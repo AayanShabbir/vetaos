@@ -22,6 +22,11 @@ import styles from './LifeStation.module.css';
 const TAG_CUT = { '--cut': `${innerChamfer(6, 8)}px` } as CSSProperties;
 const ASK_CUT = { '--cut': `${innerChamfer(8, 8)}px` } as CSSProperties;
 
+function formatScheduleTime(time: string): string {
+  return time.replace(/(\d:\d{2})([ap])?–(\d:\d{2})([ap])/i, (_, start: string, startPeriod: string | undefined, end: string, endPeriod: string) =>
+    `${start} ${startPeriod ?? endPeriod}m–${end} ${endPeriod}m`);
+}
+
 export function statusLabel(status: HoloStatus): string {
   if (status === 'working') return 'Running';
   if (status === 'attention') return 'Error';
@@ -130,7 +135,7 @@ export function LifeTodayList({ now }: { now: Date }) {
       </div>
       <LifeOption id="class-next" label={next?.course ?? '—'} className={`life-class ${chamferStyles.chamfer} ${chamferStyles.chMd} ${styles.lifeClassCard} ${styles.lifeScheduleRow}`}>
         <span className={styles.lifeClassRow}>
-          <span className={styles.lifeRowMeta}>{next?.time ?? '—'}</span>
+          <span className={styles.lifeRowMeta}>{next ? formatScheduleTime(next.time) : '—'}</span>
           <span className={`${styles.lifeCoursePill} life-course`} data-course-tone={coursePillTone(next?.course)}>{next?.course ?? '—'}</span>
           <span className={`${styles.lifeScheduleKind} life-class-kind`}>{next?.kind ?? '—'}</span>
           {next?.room ? <span className={styles.lifeRowMeta}>{`· ${next.room}`}</span> : null}
@@ -144,7 +149,7 @@ export function LifeTodayList({ now }: { now: Date }) {
           label={block.course}
           className={`life-wide-detail life-detail-row ${chamferStyles.chamfer} ${chamferStyles.chMd} ${styles.lifeScheduleRow}`}
         >
-          <span className={styles.lifeRowMeta}>{block.time}</span>
+          <span className={styles.lifeRowMeta}>{formatScheduleTime(block.time)}</span>
           <span className={styles.lifeCoursePill} data-course-tone={coursePillTone(block.course)}>{block.course}</span>
           <span className={`${styles.lifeRowText} life-row-text`}>{`${block.kind} · ${block.room}`}</span>
         </LifeOption>
@@ -194,7 +199,7 @@ export function LifeTodayList({ now }: { now: Date }) {
             label={block.course}
             className="life-calendar-row"
           >
-            <span className={`${styles.lifeRowMeta} life-muted`}>{block.time}</span>
+            <span className={`${styles.lifeRowMeta} life-muted`}>{formatScheduleTime(block.time)}</span>
             <span className={styles.lifeCoursePill} data-course-tone={coursePillTone(block.course)}>{block.course}</span>
             <span className={`${styles.lifeRowText} life-row-text`}>{`· ${block.kind}`}</span>
             <span className={`${styles.lifeRowMeta} life-muted`}>{block.room}</span>
@@ -277,11 +282,9 @@ export function LifeAthenaBlock() {
             <div key={item.id} className={`${styles.lifePriorityRow} life-detail-row`}>
               <PriorityIcon course={course} />
               <span className={styles.lifePriorityText}>
-                {course ? (
-                  <span className={`${chamferStyles.chamfer} ${chamferStyles.chSm} ${styles.lifePriorityPill}`} data-course-tone={coursePillTone(course)}>
-                    {course}
-                  </span>
-                ) : null}
+                <span className={`${chamferStyles.chamfer} ${chamferStyles.chSm} ${styles.lifePriorityPill}`} data-course-tone={coursePillTone(course)} aria-hidden={!course || undefined}>
+                  {course}
+                </span>
                 <span>{rest}</span>
               </span>
             </div>

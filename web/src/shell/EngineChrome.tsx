@@ -309,12 +309,17 @@ export function EngineChrome() {
         role="contentinfo"
         aria-label="Engine status"
       >
-        <span id="status-active">{ENGINE_STATUSBAR_METRICS.activeRuns} active runs</span>
-        <span id="status-queue">Queue {ENGINE_STATUSBAR_METRICS.queue}</span>
-        <span id="status-spend">Spend today ${ENGINE_STATUSBAR_METRICS.spendToday.toFixed(2)}</span>
+        <div className={styles.statusZone}>
+          <span className={styles.zoneLabel}>Activity</span>
+          <span id="status-active">{ENGINE_STATUSBAR_METRICS.activeRuns} active runs</span>
+          <span id="status-queue">Queue {ENGINE_STATUSBAR_METRICS.queue}</span>
+        </div>
+        <div className={styles.statusZone}>
+          <span className={styles.zoneLabel}>Operations</span>
+          <span id="status-spend">Spend today ${ENGINE_STATUSBAR_METRICS.spendToday.toFixed(2)}</span>
         <span>
           {ENGINE_STATUSBAR_METRICS.rigName}{' '}
-          <i className={`status-dot is-green ${styles.statusDot}`} aria-hidden="true">
+          <i className={`status-dot is-green ${styles.statusDot} ${styles.connectionDot}`} aria-hidden="true">
             ●
           </i>
         </span>
@@ -330,6 +335,17 @@ export function EngineChrome() {
             ●
           </span>
         </span>
+        </div>
+        <div className={`${styles.statusZone} ${styles.statusZoneRight}`}>
+          <span className={styles.zoneLabel}>Local</span>
+          <span className={styles.footerClock}>
+            <time id="veta-date" dateTime={menuClock.iso}>
+              {menuClock.date}
+            </time>
+            <time id="engine-status-clock" className="tabular-nums" aria-label="Local time" dateTime={menuClock.iso}>
+              {engineClock}
+            </time>
+          </span>
         <span className={styles.footerActions}>
           <button
             id="btn-veta-ai-toggle"
@@ -366,14 +382,7 @@ export function EngineChrome() {
             </svg>
           </button>
         </span>
-        <span className={styles.footerClock}>
-          <time id="veta-date" dateTime={menuClock.iso}>
-            {menuClock.date}
-          </time>
-          <time id="engine-status-clock" className="tabular-nums" aria-label="Local time" dateTime={menuClock.iso}>
-            {engineClock}
-          </time>
-        </span>
+        </div>
         <span id="v4-active-tab-name" className="sr-only">
           {activeTabLabel}
         </span>

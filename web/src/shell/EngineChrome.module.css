@@ -221,7 +221,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: var(--hud-statusbar, 28px);
+  height: 44px;
   display: flex;
   align-items: center;
   padding: 0 16px;
@@ -230,7 +230,7 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--hv-text-primary);
-  overflow: hidden;
+  overflow: auto hidden;
   white-space: nowrap;
   opacity: 1;
   visibility: visible;
@@ -327,6 +327,46 @@
 
 :root[data-motion='reduced'] .footerBtn:active {
   transform: none;
+}
+
+.statusZone {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  height: 100%;
+  padding: 0 16px;
+  border-left: 1px solid var(--hv-edge-dim);
+  color: var(--hv-text-primary);
+}
+
+.statusZone:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.statusZoneRight {
+  margin-left: auto;
+  padding-right: 0;
+}
+
+.zoneLabel {
+  color: var(--hv-text-secondary);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.statusZone .footerClock {
+  margin-left: 0;
+}
+
+.statusZone .statusDot {
+  color: var(--hv-text-secondary);
+}
+
+.statusZone .connectionDot {
+  color: var(--hv-status-working);
 }
 
 @media (prefers-reduced-motion: reduce) {

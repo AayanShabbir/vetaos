@@ -1584,3 +1584,51 @@
     background: var(--hv-panel-solid);
   }
 }
+
+/* Life refinement: aligned navigation and a stable date column. */
+/* stylelint-disable no-descending-specificity, no-duplicate-selectors, rule-empty-line-before -- scoped cascade overrides for the existing station */
+.lifeList.lifeList, .lifeInspector.lifeInspector { gap: 16px; padding: 20px; }
+.lifeHeader { align-items: flex-start; flex-direction: column; gap: 8px; }
+.lifeTabs.lifeTabs, :root[data-transparency='reduced'] .lifeTabs.lifeTabs, :root:not([data-transparency='full']) .lifeTabs.lifeTabs {
+  align-self: flex-start; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; backdrop-filter: none; clip-path: none;
+}
+.lifeTabs.lifeTabs > [aria-hidden='true'] { display: none; }
+.lifeTabs.lifeTabs > [role='tab'] { min-height: 40px; padding: 0 12px; border-radius: 0; background: transparent; }
+.lifeTabs.lifeTabs > [role='tab']:first-of-type { padding-left: 0; }
+.lifeTabs.lifeTabs > [role='tab'][aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--hv-accent); }
+.lifeScroll { gap: 8px; padding: 4px 0 16px; }
+.lifeHero { gap: 16px; padding: 16px; }
+.lifeGlanceStat.lifeGlanceStat { min-height: 40px; padding: 8px; border-color: var(--hv-edge-dim); }
+.lifeGlanceStat .lifeGlanceValue, .lifeGlanceUnit, .lifeGlanceIcon { color: var(--hv-text-secondary); }
+.lifeLabelWithDot { gap: 8px; margin-top: 8px; }
+.lifeScheduleDot { background: var(--hv-text-secondary); box-shadow: none; }
+.lifeScheduleRow.lifeScheduleRow { gap: 4px 8px; min-height: 40px; padding: 8px; }
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- existing global hook */
+.lifeScroll[data-life-pane='today'] :global(.life-calendar-row) { gap: 4px 8px; min-height: 40px; padding: 8px; }
+.lifeDueList { gap: 0; }
+.lifeDueCard.lifeDueCard, .lifeDueCard.lifeDueCard[data-urgency] {
+  grid-template-columns: 56px minmax(0, 1fr); gap: 8px; height: 56px; min-height: 56px; padding: 0; border: 0; clip-path: none; box-shadow: inset 0 -1px 0 var(--hud-row-divider);
+}
+.lifeDueCard .lifeDueDate { align-items: flex-start; font-variant-numeric: tabular-nums; }
+.lifeDueDate[data-urgency] .lifeDueMonth { color: var(--hv-text-secondary); }
+.lifeDueCard[data-urgency='overdue']:first-child .lifeDueMonth, .lifeDueCard[data-urgency='overdue']:first-child .lifeDueDay { color: var(--hv-accent); }
+.lifeDueLine1 { gap: 0; flex-wrap: nowrap; }
+.lifeDueBadge { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lifeDueLine1 .lifeRowText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lifeCoursePill[data-course-tone], .lifePriorityPill[data-course-tone], .lifeCourseTag[data-course-tone] {
+  padding: 0 4px; color: var(--hv-text-secondary); background: var(--hv-surface); border-color: var(--hv-edge-dim);
+}
+.lifeInspector .lifeVetaHero { gap: 12px; padding: 20px; border-color: var(--hv-edge-dim); background: var(--hv-surface); box-shadow: none; }
+.lifeInspector .lifeVetaEyebrow { align-self: flex-start; text-align: left; color: var(--hv-text-secondary); }
+.lifeInspector .lifePriorityRow { gap: 8px; padding: 4px 0; }
+.lifePriorityIcon[data-tone] { margin-top: 4px; color: var(--hv-text-secondary); }
+.lifePriorityText { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; align-items: start; }
+.lifePriorityPill { width: fit-content; max-width: 100%; margin: 0; }
+.lifePriorityPill[aria-hidden='true'] { visibility: hidden; }
+.lifeTodayInspector .lifeBlock.lifeAgentsRoster { gap: 12px; padding: 20px; border-color: var(--hv-edge-dim); }
+.lifeInspector .lifeAsk { gap: 8px; margin-top: 8px; padding: 8px 16px; background: var(--hv-surface); box-shadow: none; }
+.lifeInspector .lifeAskIcon { color: var(--hv-text-secondary); }
+.lifeAgentGrid { gap: 8px; }
+.lifeInspector .lifeAgent[data-status] { border-color: var(--hv-edge-dim); background: var(--hv-surface); }
+.lifeInspector .lifeAgent[data-status='error'] .lifeAgentName { color: var(--hv-text-primary); }
+

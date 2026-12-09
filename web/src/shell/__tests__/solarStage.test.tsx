@@ -962,7 +962,7 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
       expect(document.querySelectorAll('#solar-stage svg')).toHaveLength(0);
     });
 
-    it('pauses orbital drift in overview while keeping axial spin, and adds neutral fill only in overview', async () => {
+    it('animates orbital drift and axial spin in overview while keeping neutral fill', async () => {
       const fake = createFakeThree();
       const { scheduler } = await mountShell('/life', fake);
 
@@ -976,7 +976,7 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
         scheduler.step(50);
         scheduler.step(50);
       });
-      expect(projectMars()).toEqual(marsBefore);
+      expect(projectMars()).not.toEqual(marsBefore);
       expect(fake.meshes[0]?.rotation.y).toBeGreaterThan(sunSpinBefore);
 
       fireEvent.click(document.querySelector('[data-testid="dock-school"]')!);

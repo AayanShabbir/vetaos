@@ -1134,7 +1134,8 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
         const ov = OVERVIEW_PLANET_OVERRIDES[p.spec.id];
         scaleFactor = ov.radius / p.spec.radius;
         p.group.scale?.set(scaleFactor, scaleFactor, scaleFactor);
-        p.group.position.set(Math.cos(ov.initialAngle) * ov.orbitRadius, 0, Math.sin(ov.initialAngle) * ov.orbitRadius);
+        p.angle = ov.initialAngle + simTimeSec * p.spec.orbitSpeed;
+        p.group.position.set(Math.cos(p.angle) * ov.orbitRadius, 0, Math.sin(p.angle) * ov.orbitRadius);
       } else {
         p.group.scale?.set(1, 1, 1);
         p.angle = p.spec.initialAngle + simTimeSec * p.spec.orbitSpeed;
@@ -1418,22 +1419,18 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     if (!reducedMotion) {
       visualTimeSec += dt;
       syncShaderTime();
-      const advanceOrbit = currentFocus !== 'overview';
-      if (advanceOrbit) {
-        simTimeSec += dt;
-      }
+      simTimeSec += dt;
       sunMesh.rotation.y += dt * 0.04;
       for (const p of planets) {
-        if (advanceOrbit) {
-          p.angle = p.spec.initialAngle + simTimeSec * p.spec.orbitSpeed;
-          p.group.position.set(
-            Math.cos(p.angle) * p.spec.orbitRadius,
-            0,
-            Math.sin(p.angle) * p.spec.orbitRadius,
-          );
-          if (p.spec.id === 'saturn') {
-            syncSaturnUniforms(p, 1);
-          }
+        const ov = currentFocus === 'overview' ? OVERVIEW_PLANET_OVERRIDES[p.spec.id] : null;
+        p.angle = (ov?.initialAngle ?? p.spec.initialAngle) + simTimeSec * p.spec.orbitSpeed;
+        const radius = ov?.orbitRadius ?? p.spec.orbitRadius;
+        p.group.position.set(Math.cos(p.angle) * radius, 0, Math.sin(p.angle) * radius);
+        if (p.overviewOrbitMat?.uniforms.uPlanetAngle) {
+          p.overviewOrbitMat.uniforms.uPlanetAngle.value = p.angle;
+        }
+        if (p.spec.id === 'saturn') {
+          syncSaturnUniforms(p, ov ? ov.radius / p.spec.radius : 1);
         }
         if (anchorLock !== p.spec.id) {
           p.mesh.rotation.y += dt * p.spec.axialSpeed;
