@@ -1621,17 +1621,18 @@
 .lifeCoursePill[data-course-tone], .lifePriorityPill[data-course-tone], .lifeCourseTag[data-course-tone] {
   padding: 0 4px; color: var(--hv-text-secondary); background: var(--hv-surface); border-color: var(--hv-edge-dim);
 }
-.lifeInspector .lifeVetaHero { gap: 12px; padding: 20px; border-color: var(--hv-edge-dim); background: var(--hv-surface); box-shadow: none; }
+.lifeInspector .lifeVetaHero { gap: 12px; padding: 12px 20px; border-color: var(--hv-edge-dim); background: var(--hv-surface); box-shadow: none; }
 .lifeInspector .lifeVetaEyebrow { align-self: flex-start; text-align: left; color: var(--hv-text-secondary); }
 .lifeInspector .lifePriorityRow { gap: 8px; padding: 4px 0; }
 .lifePriorityIcon[data-tone] { margin-top: 4px; color: var(--hv-text-secondary); }
 .lifePriorityText { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; align-items: start; }
 .lifePriorityPill { width: fit-content; max-width: 100%; margin: 0; }
 .lifePriorityPill[aria-hidden='true'] { visibility: hidden; }
-.lifeTodayInspector .lifeBlock.lifeAgentsRoster { gap: 12px; padding: 20px; border-color: var(--hv-edge-dim); }
+.lifeTodayInspector .lifeBlock.lifeAgentsRoster { gap: 12px; padding: 12px 20px; border-color: var(--hv-edge-dim); }
 .lifeInspector .lifeAsk { gap: 8px; margin-top: 8px; padding: 8px 16px; background: var(--hv-surface); box-shadow: none; }
 .lifeInspector .lifeAskIcon { color: var(--hv-text-secondary); }
-.lifeAgentGrid { gap: 8px; }
+.lifeAgentGrid { gap: 0 8px; }
+.lifeInspector .lifeAgent { padding: 0 8px; gap: 0; }
 .lifeInspector .lifeAgent[data-status] { border-color: var(--hv-edge-dim); background: var(--hv-surface); }
 .lifeInspector .lifeAgent[data-status='error'] .lifeAgentName { color: var(--hv-text-primary); }
 
@@ -1663,4 +1664,41 @@
   :root:not([data-transparency='full']) .lifeInspector.lifeInspector,
   :root:not([data-transparency='full']) .lifeStrip.lifeStrip,
   :root:not([data-transparency='full']) .lifeHero { background: var(--hv-panel-solid); backdrop-filter: none; }
+}
+
+/* Nested surfaces use a lighter glass than their enclosing pane. */
+/* stylelint-disable function-disallowed-list -- explicitly specified glass colors */
+.lifeInspector .lifeAgent[data-status]:not([data-status='error']),
+.lifeGlanceStat.lifeGlanceStat,
+.lifeStockRow.lifeStockRow,
+.lifeInspector .lifeVetaHero {
+  background: linear-gradient(180deg, rgb(140 190 240 / 10%) 0%, rgb(20 40 60 / 22%) 100%);
+  backdrop-filter: blur(10px) saturate(160%);
+  border: 1px solid rgb(255 255 255 / 10%);
+}
+/* stylelint-enable function-disallowed-list */
+
+/* Keep the scrollport inside the space above the fixed status bar. */
+.lifeInspector.lifeTodayInspector {
+  bottom: 44px;
+  max-height: none;
+  overflow-y: auto;
+}
+
+:root[data-transparency='reduced'] .lifeInspector .lifeAgent[data-status]:not([data-status='error']),
+:root[data-transparency='reduced'] .lifeGlanceStat.lifeGlanceStat,
+:root[data-transparency='reduced'] .lifeStockRow.lifeStockRow,
+:root[data-transparency='reduced'] .lifeInspector .lifeVetaHero {
+  background: var(--hv-panel-solid);
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-transparency='full']) .lifeInspector .lifeAgent[data-status]:not([data-status='error']),
+  :root:not([data-transparency='full']) .lifeGlanceStat.lifeGlanceStat,
+  :root:not([data-transparency='full']) .lifeStockRow.lifeStockRow,
+  :root:not([data-transparency='full']) .lifeInspector .lifeVetaHero {
+    background: var(--hv-panel-solid);
+    backdrop-filter: none;
+  }
 }
