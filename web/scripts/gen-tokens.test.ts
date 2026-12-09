@@ -18,10 +18,10 @@ describe('gen-tokens', () => {
     expect(onDisk).toBe(generated);
   });
 
-  it('contains all 324 :root custom properties and all 19 mode selectors', () => {
+  it('contains all 328 :root custom properties and all 19 mode selectors', () => {
     const rootBlock = generated.slice(generated.indexOf(':root {'), generated.indexOf('\n@media'));
     const varMatches = rootBlock.match(/^\s*--[a-z0-9-]+:/gm) ?? [];
-    expect(varMatches).toHaveLength(324);
+    expect(varMatches).toHaveLength(328);
 
     for (const selector of Object.values(MODE_SELECTOR_MAP)) {
       expect(generated).toContain(`${selector} {`);

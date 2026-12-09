@@ -61,8 +61,57 @@
   stroke-dasharray: 4 8;
 }
 
+.skyBackdrop[data-space='life'] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.ambientField[data-space='life'] {
+  position: fixed;
+  z-index: 2;
+  opacity: 0.42;
+  visibility: visible;
+  background: var(--hv-sky-aurora);
+  filter: blur(56px);
+  animation: life-ambient-drift 40s ease-in-out infinite alternate;
+}
+
+.ambientField[data-space='life'] .opticalRings {
+  display: none;
+}
+
+@keyframes life-ambient-drift {
+  from { transform: scale(1.12) translate3d(-1%, -1%, 0); }
+  to { transform: scale(1.12) translate3d(1%, 1%, 0); }
+}
+
+:root[data-transparency='reduced'] .skyBackdrop[data-space='life'] {
+  background: var(--hv-surface);
+}
+
+:root[data-transparency='reduced'] .ambientField[data-space='life'] {
+  visibility: hidden;
+  animation: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-transparency='full']) .skyBackdrop[data-space='life'] {
+    background: var(--hv-surface);
+  }
+
+  :root:not([data-transparency='full']) .ambientField[data-space='life'] {
+    visibility: hidden;
+    animation: none;
+  }
+}
+
+:root[data-motion='reduced'] .ambientField[data-space='life'] {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .skyBackdrop {
+  .skyBackdrop,
+  .ambientField[data-space='life'] {
     transition: none;
     animation: none;
   }

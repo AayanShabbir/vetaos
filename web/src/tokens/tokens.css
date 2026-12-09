@@ -3,6 +3,10 @@
 :root {
   color-scheme: dark;
 
+  --life-glass-surface: linear-gradient(180deg, rgb(140 190 240 / 13%) 0%, rgb(18 38 58 / 30%) 55%, rgb(10 22 34 / 34%) 100%);
+  --life-glass-filter: blur(22px) saturate(180%) brightness(1.12);
+  --life-glass-rim: rgb(255 255 255 / 13%);
+  --life-glass-shadow: inset 0 1px 0 rgb(255 255 255 / 22%), 0 12px 40px rgb(0 0 0 / 45%);
   --bg-void: #05070c;
   --bg-depth: #0a1422;
   --bg-slate-deep: #0d1d30;

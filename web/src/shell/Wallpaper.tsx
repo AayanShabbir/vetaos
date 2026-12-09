@@ -3,7 +3,7 @@ import styles from './Wallpaper.module.css';
 
 export function Wallpaper() {
   const { activeDomain } = useStation();
-  const space = activeDomain === 'engine' ? 'engine' : 'apple';
+  const space = activeDomain === 'engine' ? 'engine' : activeDomain === 'life' ? 'life' : 'apple';
 
   return (
     <>

@@ -27,7 +27,7 @@
   z-index: 15;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   padding: 12px;
   overflow: auto;
   scroll-padding-block: 12px;
@@ -70,13 +70,13 @@
   bottom: 44px;
   z-index: 15;
   display: flex;
-  gap: 10px;
+  gap: 8px;
   height: auto;
   min-height: 152px;
   max-height: 176px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   overflow: hidden auto;
-  scroll-padding-block: 10px;
+  scroll-padding-block: 8px;
   pointer-events: auto;
 }
 
@@ -87,8 +87,8 @@
   flex-direction: column;
   gap: 4px;
   overflow: hidden auto;
-  padding: 4px 2px 16px 0;
-  scroll-padding-block: 10px;
+  padding: 4px 0 16px;
+  scroll-padding-block: 8px;
   scrollbar-width: thin;
   scrollbar-color: var(--hv-edge-dim) transparent;
 }
@@ -246,9 +246,9 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   min-height: 196px;
-  padding: 14px 16px;
+  padding: 16px;
   overflow: hidden;
   border-radius: 0;
   background: var(--hud-card-bg);
@@ -368,13 +368,13 @@
   .lifeStrip {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
     height: auto;
     min-height: 0;
     max-height: 156px;
-    padding: 10px 14px 14px;
+    padding: 8px 16px 16px;
     overflow: hidden auto;
-    scroll-padding-block: 10px;
+    scroll-padding-block: 8px;
   }
 
   .lifeStripCell {
@@ -393,12 +393,12 @@
   /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
   .lifeRings :global(.life-chart-rings) {
     min-height: 0;
-    gap: 10px;
+    gap: 8px;
   }
 
   /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
   .lifeRings :global(.life-chart-ring-values) {
-    gap: 3px;
+    gap: 4px;
     font-size: 12px;
     line-height: 16px;
   }
@@ -451,7 +451,7 @@
 
 .lifeAgentGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
 }
 
@@ -459,7 +459,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -469,7 +469,10 @@
 }
 
 .lifeAgentName {
-  overflow-wrap: anywhere;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
@@ -491,7 +494,7 @@
 
 .lifeStockChange {
   margin-left: auto;
-  padding: 2px 6px;
+  padding: 0 8px;
   font-family: var(--font-mono);
   font-size: 11px;
 }
@@ -508,7 +511,7 @@
 
 .lifeCourseTag {
   flex: none;
-  padding: 2px 6px;
+  padding: 0 8px;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--hv-accent);
@@ -517,7 +520,7 @@
 
 .lifeAsk {
   align-self: flex-start;
-  padding: 6px 8px;
+  padding: 8px;
   font-weight: 600;
   background: var(--hv-prism-tab-active-bg);
 }
@@ -578,7 +581,7 @@
 .lifeClassCard {
   height: auto;
   min-height: 52px;
-  padding: 8px 10px;
+  padding: 8px;
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
@@ -588,7 +591,7 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: baseline;
-  gap: 2px 6px;
+  gap: 0 8px;
   min-width: 0;
 }
 
@@ -651,7 +654,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px 8px;
+  gap: 8px;
 }
 
 .lifeAgentsTitle {
@@ -719,9 +722,9 @@
 .lifeInspector .lifeAsk {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 7px 14px;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 16px;
   border: 1.5px solid var(--hv-edge);
   background: color-mix(in srgb, var(--hv-accent) 16%, var(--hv-surface));
   box-shadow:
@@ -814,7 +817,7 @@
   row-gap: 0;
   align-items: center;
   height: 44px;
-  padding: 6px 8px;
+  padding: 8px;
 }
 
 .lifeTwoLine > .lifeRowText {
@@ -874,10 +877,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 6px;
+  gap: 0 8px;
   height: auto;
   min-height: 32px;
-  padding: 5px 8px;
+  padding: 4px 8px;
 }
 
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
@@ -975,7 +978,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 2px 6px;
+  padding: 0 8px;
   overflow: hidden;
   border: 0;
   border-left: 2px solid var(--blk, var(--hv-accent));
@@ -1193,7 +1196,7 @@
   gap: 8px;
   height: auto;
   min-height: 38px;
-  padding: 6px 10px;
+  padding: 8px;
   border: 1px solid color-mix(in srgb, var(--hv-accent) 28%, transparent);
   background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
 }
@@ -1230,8 +1233,8 @@
 .lifeLabelWithDot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .lifeScheduleDot {
@@ -1245,11 +1248,11 @@
 
 .lifeScheduleRow.lifeScheduleRow {
   flex-wrap: nowrap;
-  gap: 2px 6px;
+  gap: 0 8px;
   align-items: center;
   height: auto;
   min-height: 32px;
-  padding: 5px 10px;
+  padding: 4px 8px;
   border: 0;
   background: transparent;
   box-shadow: inset 0 -1px 0 var(--hud-row-divider);
@@ -1277,7 +1280,7 @@
   display: inline-flex;
   align-items: center;
   flex: none;
-  padding: 1px 6px;
+  padding: 0 8px;
   font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 600;
@@ -1298,17 +1301,17 @@
 .lifeDueList {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .lifeDueCard.lifeDueCard {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: auto;
   min-height: 40px;
-  padding: 5px 10px;
+  padding: 4px 8px;
   border: 0;
   background: transparent;
   box-shadow: inset 0 -1px 0 var(--hud-row-divider);
@@ -1372,14 +1375,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
 }
 
 .lifeDueBadge {
   flex: none;
-  padding: 1px 6px;
+  padding: 0 8px;
   border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
@@ -1430,7 +1433,7 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 2px 0;
+  padding: 0;
   font-size: 13px;
   line-height: 19px;
   color: var(--hv-text-primary);
@@ -1438,7 +1441,7 @@
 
 .lifePriorityIcon {
   flex: none;
-  margin-top: 2px;
+  margin-top: 0;
   color: var(--apple-blue-label);
 }
 
@@ -1456,7 +1459,7 @@
 }
 
 .lifePriorityPill {
-  margin-right: 6px;
+  margin-right: 8px;
 }
 
 .lifeInspector .lifeAgentsCapsule {
@@ -1467,7 +1470,7 @@
 }
 
 .lifeInspector .lifeAgentsCount {
-  padding: 2px 8px;
+  padding: 0 8px;
   font-size: 11px;
   font-weight: 600;
   line-height: 16px;
@@ -1476,7 +1479,7 @@
 }
 
 .lifeInspector .lifeAgentsTally {
-  padding: 2px 8px;
+  padding: 0 8px;
   border-left: 1px solid var(--hv-edge-dim);
   font-family: var(--font-ui);
   font-size: 11px;
@@ -1526,7 +1529,7 @@
 .lifeAgentStatusWrap {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .lifeAgentDot {
@@ -1632,3 +1635,32 @@
 .lifeInspector .lifeAgent[data-status] { border-color: var(--hv-edge-dim); background: var(--hv-surface); }
 .lifeInspector .lifeAgent[data-status='error'] .lifeAgentName { color: var(--hv-text-primary); }
 
+/* Life-only material and four-point spacing refinement. */
+.lifeList.lifeList, .lifeInspector.lifeInspector, .lifeStrip.lifeStrip {
+  background: var(--life-glass-surface);
+  backdrop-filter: var(--life-glass-filter);
+  border: 1px solid var(--life-glass-rim);
+  box-shadow: var(--life-glass-shadow);
+}
+.lifeList.lifeList, .lifeInspector.lifeInspector { gap: 24px; padding: 20px; }
+.lifeStrip.lifeStrip { left: calc(88px + var(--engine-roster) + 24px); right: calc(16px + var(--engine-inspector) + 24px); gap: 24px; padding: 20px; }
+.lifeScroll { gap: 8px; }
+.lifeScroll > .lifeLabel { margin-top: 16px; margin-bottom: 4px; }
+.lifeGlanceList, .lifeDueList { gap: 8px; }
+.lifeInspector .lifeAgent[data-status], .lifeGlanceStat.lifeGlanceStat, .lifeStockRow.lifeStockRow {
+  border: 0;
+  box-shadow: inset 0 -1px 0 var(--hud-row-divider);
+}
+.lifeBlock { gap: 12px; }
+.lifeHero { backdrop-filter: blur(20px) saturate(170%); box-shadow: inset 0 0 0 1px var(--hv-edge-dim), var(--glass-shadow-liquid); }
+:root[data-transparency='reduced'] .lifeList.lifeList,
+:root[data-transparency='reduced'] .lifeInspector.lifeInspector,
+:root[data-transparency='reduced'] .lifeStrip.lifeStrip,
+:root[data-transparency='reduced'] .lifeHero { background: var(--hv-panel-solid); backdrop-filter: none; }
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-transparency='full']) .lifeList.lifeList,
+  :root:not([data-transparency='full']) .lifeInspector.lifeInspector,
+  :root:not([data-transparency='full']) .lifeStrip.lifeStrip,
+  :root:not([data-transparency='full']) .lifeHero { background: var(--hv-panel-solid); backdrop-filter: none; }
+}
