@@ -1,4 +1,7 @@
 .overviewContainer {
+  --text-cockpit-micro: 12px;
+  --text-cockpit-body: 14px;
+
   width: 100%;
   max-width: 2200px;
   margin: 0 auto;
@@ -6,14 +9,15 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 64px 16px 44px 88px;
+  gap: 8px;
+  padding: 56px 16px 44px 88px;
+  background: color-mix(in srgb, var(--hv-surface) 42%, transparent);
   overflow: hidden;
   pointer-events: auto;
   font-variant-numeric: tabular-nums;
   color: var(--hv-text-primary);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
 }
 
@@ -58,7 +62,7 @@
 .mastTitle {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(18px, 1.35vw, 24px);
+  font-size: clamp(20px, 1.5vw, 24px);
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -66,7 +70,7 @@
 
 .mastSubtitle {
   margin: 0;
-  font-size: clamp(13px, 0.85vw, 15px);
+  font-size: clamp(14px, 0.95vw, 16px);
   color: var(--text-secondary);
 }
 
@@ -116,7 +120,7 @@
 .provenanceDot {
   width: 6px;
   height: 6px;
-  border-radius: var(--radius-pill);
+  border-radius: 50%;
   background-color: var(--apple-blue);
 }
 
@@ -125,8 +129,8 @@
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) 168px;
+  gap: 8px;
 }
 
 .bentoCard {
@@ -159,7 +163,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  border-radius: 0;
   background: var(--glass-sheen);
   pointer-events: none;
   z-index: 0;
@@ -191,6 +195,17 @@
   grid-column: span 4;
 }
 
+.signalRow {
+  grid-column: span 12;
+  display: flex;
+  min-height: 0;
+}
+
+.signalRow > section {
+  flex: 1;
+  min-height: 0;
+}
+
 .topologyHead,
 .cardHead {
   display: flex;
@@ -203,7 +218,7 @@
 
 .panelTitle {
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -213,7 +228,7 @@
 .panelMeta {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.07em;
   color: var(--text-tertiary);
 }
@@ -334,7 +349,7 @@
   align-items: flex-start;
   gap: 2px;
   padding: var(--space-1);
-  border-radius: var(--radius-row);
+  border-radius: 0;
   border: 1px solid var(--border-hairline-subtle);
   background-color: var(--surface-content-regular);
   text-align: left;
@@ -363,9 +378,9 @@
 
 .topologyEmpty {
   border: 1px dashed var(--border-hairline);
-  border-radius: 4px;
+  border-radius: 0;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   padding: 4px 8px;
   align-self: center;
 }
@@ -395,7 +410,7 @@
 .kpiCell {
   background-color: var(--surface-content-regular);
   border: 1px solid var(--border-hairline-subtle);
-  border-radius: var(--radius-row);
+  border-radius: 0;
   padding: var(--space-1);
   display: flex;
   flex-direction: column;
@@ -404,14 +419,14 @@
 
 .kpiLabel {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.07em;
   color: var(--text-tertiary);
 }
 
 .kpiValue {
   font-family: var(--font-mono);
-  font-size: clamp(22px, 1.7vw, 30px);
+  font-size: clamp(24px, 1.8vw, 32px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -432,7 +447,7 @@
 .priorityCell {
   background-color: var(--surface-content-regular);
   border: 1px solid var(--border-hairline-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   padding: var(--space-hairline) var(--space-1);
   display: flex;
   flex-direction: column;
@@ -453,7 +468,7 @@
 .priorityTrack {
   width: 100%;
   height: 4px;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   background-color: var(--border-subtle);
   border: 1px solid var(--border-hairline-subtle);
   overflow: hidden;
@@ -462,7 +477,7 @@
 .priorityFill {
   display: block;
   height: 100%;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
 }
 
 .isP0 { width: 22%; background-color: var(--apple-red); }
@@ -476,7 +491,7 @@
   gap: var(--space-1);
   padding: 5px var(--space-hairline);
   min-height: 32px;
-  border-radius: var(--hv-radius-sharp);
+  border-radius: 0;
   backdrop-filter: none;
   transition: background-color var(--motion-fast) var(--ease-settle);
 }
@@ -514,7 +529,7 @@
 
 .statusGlyph {
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 14px;
   line-height: normal;
   font-variant-numeric: tabular-nums;
 }

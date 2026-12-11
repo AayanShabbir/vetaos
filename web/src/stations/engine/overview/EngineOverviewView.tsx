@@ -8,6 +8,7 @@ import styles from './EngineOverviewView.module.css';
 import { OverviewHarnessMatrixCard } from './parts/OverviewHarnessMatrixCard';
 import { OverviewRunStreamCard } from './parts/OverviewRunStreamCard';
 import { OverviewScheduleCard } from './parts/OverviewScheduleCard';
+import { OverviewSignalCard } from './parts/OverviewSignalCard';
 import { OverviewStatusQueueCard } from './parts/OverviewStatusQueueCard';
 import { OverviewWorkstreamsCard } from './parts/OverviewWorkstreamsCard';
 
@@ -85,6 +86,10 @@ export function EngineOverviewView() {
         />
 
         <OverviewScheduleCard />
+
+        <div className={styles.signalRow}>
+          <OverviewSignalCard />
+        </div>
       </div>
     </div>
   );
