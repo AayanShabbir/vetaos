@@ -140,6 +140,31 @@ Life, School, Fitness, Money, Knowledge and Settings are Apple operating surface
 
 Engine only, scoped with `[data-space="engine"]` in `styles/hud.css`. Pencil file `Vetaos.pen` is the source. One bright element. Tokens: `--hv-chamfer-sm`, `--hv-accent`, `--hv-status-working`, `--hv-motion-lock`. Layout: 56px left rail, center, 280px inspector at 1440 and 320px at 1920, 24px status bar.
 
+### 8.1 Station kit (Engine views, 2026-12)
+
+The rules every Engine view follows. They came from the owner's design contract and are enforced by the Plan workspace and the Overview signal row.
+
+1. **Type.** Geist / Geist Mono. Sizes 12, 14, 16, 20, 24, 32 only. Nothing under 12. Sentence case, no uppercase transforms. Mono is for IDs, metrics, timestamps and status words; sans is for titles and body.
+2. **Shape.** Radius is 0 everywhere except the status dot (50%). A 45° chamfer is allowed only on: a panel, the primary button, the active tab, the selected rail item. Everything else is square.
+3. **Status.** One shape and one word. Filled dot = Working/Complete, hollow ring = Idle/Ready, triangle = waiting/attention, slashed circle = Offline. No bare colour without a word.
+4. **Space.** Padding and gaps are multiples of 8. Panels fill their grid column; no fixed heights that leave dead bands.
+5. **Colour.** `--hv-accent` marks one interactive or selected thing. One filled control per view. No new hard-coded colours.
+6. **Depth.** At most one backdrop blur per view. Panels use `color-mix(... var(--hv-surface) ...)` and a 1px `--hv-edge-dim` rim.
+7. **Density.** Target ≤48 text nodes and ≤8 bordered boxes per 1440×900 view. Detail belongs in a drawer, not on the surface.
+8. **Navigation.** A full-height 56px rail with one line-icon family. Active rail items are chamfered and carry a cyan bar. Tab strips use a cyan underline; only the active tab is chamfered.
+9. **Data.** Every non-live source carries one visible `Sample` marker. Fixtures are typed (`PlanDataSource`, `EngineSignalSample`) so a live backend can replace them.
+
+**Known conflicts with §1-§7 and their resolution**
+
+| Conflict | Resolution |
+| --- | --- |
+| §3 lists Data 13 and Caption 11; the station rule allows only 12/14/16/20/24/32 with a 12px floor. | Engine text uses the station scale. `--text-cockpit-micro/body/sub` are overridden to 12/14/13 under `[data-space="engine"]`; Apple stations keep 11/13. |
+| §1.2 defines liquid-glass blur tiers; the station rule allows one blur per view. | One blurred surface at most. The Plan workspace uses opaque `color-mix` panels with no blur. |
+| §1 says Engine corners are chamfered; the station rule limits chamfers to four element types and otherwise radius 0. | Square corners; chamfer only panels, primary button, active tab, selected rail item. |
+| §4 sets a 4px spacing quantum; the station rule says multiples of 8. | Engine padding and gaps use 8/16/24/32/48. The 4px quantum remains for Apple stations. |
+| Existing Engine CSS used uppercase zone labels and 10-11px captions. | Status-bar zone labels are sentence case at 12px; changed Engine stylesheets have no sub-12px font sizes and no radius other than 0/50%. |
+
+
 ## Alignment audit
 
 `tests/alignment_audit.cjs` runs on the rig with the same Playwright path as `rig_render.sh`. After `document.fonts.ready` it writes JSON and exits nonzero when shell chrome (`[data-shell-chrome]`) has a 1-4px left-edge or baseline near-miss, an empty band taller than 160px, or the page scrolls at 1440x900. Findings inside old station content are listed and do not fail the run.
