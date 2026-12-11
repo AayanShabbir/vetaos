@@ -70,6 +70,9 @@
   --hv-status-idle: #ffc857;
   --hv-status-attention: #ffc857;
   --hv-status-offline: #ff8a8a;
+  --text-cockpit-micro: 12px;
+  --text-cockpit-body: 14px;
+  --text-cockpit-sub: 13px;
   --hud-window-bg: rgb(8 12 20 / 12%);
   --hud-window-filter: blur(14px) saturate(160%);
   --hud-card-bg: rgb(10 16 26 / 68%);

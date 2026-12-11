@@ -13,6 +13,10 @@
   line-height: 1.45;
   color: var(--hv-text-primary);
   font-family: var(--font-ui);
+
+  --text-cockpit-micro: 12px;
+  --text-cockpit-body: 14px;
+  --text-cockpit-sub: 13px;
 }
 
 :where(.overlay) button,
@@ -44,7 +48,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  border-radius: 0;
   background: var(--glass-sheen);
   pointer-events: none;
   z-index: 0;
@@ -129,7 +133,7 @@
 .panelMeta {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.07em;
   color: var(--text-secondary);
 }
@@ -159,7 +163,7 @@
   border: 1px solid var(--border-hairline);
   background: var(--surface-control);
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
   cursor: pointer;
@@ -252,7 +256,7 @@
   min-height: 30px;
   padding: 0 8px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-row);
+  border-radius: 0;
   background: var(--surface-recessed-bg);
 }
 
@@ -368,7 +372,7 @@
   padding: 4px 0;
   background: none;
   color: var(--hv-accent);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   text-align: center;
 }
@@ -417,7 +421,7 @@
   border: 1px solid var(--hv-accent);
   background: transparent;
   color: var(--hv-accent);
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
 }
 
 .facts {
@@ -434,7 +438,7 @@
 
 .facts dt {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -463,7 +467,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .meter {
@@ -504,7 +508,7 @@
   gap: 4px;
   height: 32px;
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .run:nth-of-type(n + 9) {
@@ -608,7 +612,7 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.35;
 }
 
@@ -643,7 +647,7 @@
 
 .commTime {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 
@@ -696,7 +700,7 @@
   padding: 2px 8px;
   background: var(--surface-recessed-bg);
   border: 1px solid var(--border-hairline);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.45;
   color: var(--text-primary);
@@ -712,7 +716,7 @@
 
 .commMode {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 

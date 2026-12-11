@@ -8,6 +8,10 @@
   font-size: var(--text-cockpit-body);
   line-height: 1.45;
   color: var(--hv-text-primary);
+
+  --text-cockpit-micro: 12px;
+  --text-cockpit-body: 14px;
+  --text-cockpit-sub: 13px;
 }
 
 :where(.v4PipelinesStage) button {
@@ -35,7 +39,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  border-radius: 0;
   background: var(--glass-sheen);
   pointer-events: none;
   z-index: 0;
@@ -163,7 +167,7 @@
 .panelMeta {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -181,7 +185,7 @@
   min-height: var(--hit-target-min);
   padding: 0;
   box-sizing: border-box;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   border: 1px solid var(--border-hairline);
   background-color: var(--surface-control);
   color: var(--text-secondary);
@@ -208,7 +212,7 @@
   gap: var(--space-1);
   min-height: var(--hit-target-min);
   padding: 0 var(--space-1);
-  border-radius: var(--radius-row);
+  border-radius: 0;
   background-color: var(--surface-recessed-bg);
   border: 1px solid var(--border-hairline);
   box-sizing: border-box;
@@ -254,7 +258,7 @@
 
 .filterGroupLabel {
   display: block;
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-tertiary);
@@ -299,7 +303,7 @@
   box-shadow: none;
   white-space: nowrap;
   padding: 4px 2px;
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   color: var(--text-secondary);
 }
 
@@ -339,7 +343,7 @@
   border: 1px solid var(--border-hairline);
   background-color: var(--surface-control);
   color: var(--text-primary);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;
@@ -469,7 +473,7 @@
   flex: none;
   min-width: 48px;
   text-align: center;
-  font: 500 11px/16px var(--font-ui);
+  font: 500 12px/16px var(--font-ui);
   letter-spacing: 0.04em;
   position: relative;
   top: 1px;
@@ -485,7 +489,7 @@
   justify-content: flex-start;
   gap: 4px;
   white-space: nowrap;
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
 }
@@ -496,7 +500,7 @@
 
 .pipelineRecentRuns h3 {
   color: var(--text-secondary);
-  font: 600 11px var(--font-ui);
+  font: 600 12px var(--font-ui);
   margin: 0 0 8px;
 }
 
@@ -513,7 +517,7 @@
   gap: 4px;
   height: 32px;
   border-bottom: 1px solid var(--border-hairline-subtle);
-  font: 11px var(--font-ui);
+  font: 12px var(--font-ui);
 }
 
 .pipelineRecentRuns li span {
@@ -523,7 +527,7 @@
 }
 
 .pipelineRecentRuns time {
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   color: var(--text-secondary);
 }
 
@@ -594,7 +598,7 @@
   gap: var(--space-1);
   min-height: var(--hit-target-min);
   padding: 2px var(--space-1);
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   border: 1px solid var(--border-hairline);
   background-color: var(--surface-recessed-bg);
   color: inherit;
@@ -606,13 +610,13 @@
 .pipelineWsTriggerDot {
   width: 6px;
   height: 6px;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   background-color: var(--apple-blue);
   flex: none;
 }
 
 .pipelineWsTriggerName {
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -621,7 +625,7 @@
 
 .pipelineWsTriggerCounts {
   font-family: var(--font-mono);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -633,7 +637,7 @@
   left: calc(88px + var(--engine-roster) + 16px);
   z-index: 24;
   padding: var(--space-2);
-  border-radius: var(--radius-panel);
+  border-radius: 0;
 }
 
 .pipelineWorkspacePopover[hidden] {
@@ -647,8 +651,8 @@
   left: calc(var(--hv-safe-left) + 264px);
   z-index: 14;
   padding: var(--space-hairline) var(--space-2);
-  border-radius: var(--radius-pill);
-  font-size: var(--text-cockpit-micro);
+  border-radius: 0;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
@@ -673,7 +677,7 @@
 .pipelineUnlinkedBar {
   display: inline-flex;
   align-items: center;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   padding: 2px var(--space-1);
 }
 
@@ -684,7 +688,7 @@
   min-height: var(--hit-target-min);
   border: 0;
   background: var(--bg-transparent);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
 }
 
 .pipelineUnlinkedHint {
@@ -698,7 +702,7 @@
   max-height: 180px;
   overflow-y: auto;
   padding: var(--space-2);
-  border-radius: var(--radius-panel);
+  border-radius: 0;
   background-color: var(--surface-content-thick);
   border: 1px solid var(--border-hairline);
 }
@@ -713,10 +717,10 @@
   gap: var(--space-1);
   min-height: var(--hit-target-min);
   padding: 2px var(--space-1);
-  border-radius: var(--radius-row);
+  border-radius: 0;
   border: 1px solid var(--border-hairline);
   background-color: var(--surface-recessed-bg);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
 }
 
 .pipelineUtilityBar {
@@ -748,7 +752,7 @@
   min-width: 48px;
   text-align: center;
   font-family: var(--font-mono);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -758,14 +762,14 @@
   gap: var(--space-1);
   padding: 0 var(--space-1);
   font-family: var(--font-ui);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 
 .legendDot {
   width: 6px;
   height: 6px;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   display: inline-block;
 }
 
@@ -798,7 +802,7 @@
 .pipelineOverlayCard {
   max-width: 480px;
   padding: var(--space-3);
-  border-radius: var(--radius-island);
+  border-radius: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -845,14 +849,14 @@
 .pipelineDepthTitle {
   fill: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-weight: 600;
 }
 
 .pipelineDepthCount {
   fill: var(--text-tertiary);
   font-family: var(--font-mono);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
 }
 
 .pipelineEdgeGroup {
@@ -1072,7 +1076,7 @@
 .pipelineNodeGateText,
 .pipelineNodeDepText {
   fill: var(--text-secondary);
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
 }
 
 .pipelineNodeGateText.isGreen {
@@ -1153,7 +1157,7 @@
   bottom: auto;
   width: auto;
   padding: var(--space-1);
-  border-radius: var(--radius-pill);
+  border-radius: 0;
 }
 
 .pipelineInspectorPanel[data-collapsed='true'] .panelBody,
@@ -1170,7 +1174,7 @@
     top: 64px;
     right: 0;
     padding: 0;
-    border-radius: var(--radius-pill);
+    border-radius: 0;
   }
 
   .pipelineInspectorPanel[data-collapsed='true'] .panelHeader {
@@ -1271,11 +1275,11 @@
   display: inline-flex;
   align-items: center;
   padding: 2px var(--space-1);
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   border: 1px solid var(--border-hairline);
   background-color: var(--surface-content-regular);
   font-family: var(--font-ui);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1314,7 +1318,7 @@
   );
   border: 1px solid var(--border-hairline);
   font-family: var(--font-ui);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1352,7 +1356,7 @@
 .inspectorSectionLabel {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--apple-blue-label);
@@ -1362,7 +1366,7 @@
 .pipelineTimeAxis {
   margin: 0;
   color: var(--text-secondary);
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
 }
 
 .pipelineTimeline {
@@ -1380,7 +1384,7 @@
 }
 
 .pipelineTimelineLabel {
-  font-size: var(--type-min, 11px);
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1428,7 +1432,7 @@
   gap: 2px;
   min-width: 0;
   padding: 6px 10px;
-  border-radius: var(--hv-radius-sharp);
+  border-radius: 0;
   background-color: var(--surface-recessed-bg);
   border: 0;
   transition: background-color var(--motion-fast) ease;
@@ -1443,14 +1447,14 @@
 }
 
 .inspectorDt {
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 
 .inspectorDd {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
   overflow: hidden;
@@ -1499,11 +1503,11 @@
 .pipelineLogPreview {
   margin: 0;
   padding: var(--space-1);
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background-color: var(--surface-recessed-bg);
   border: 1px solid var(--border-hairline-subtle);
   font-family: var(--font-mono);
-  font-size: var(--text-cockpit-micro);
+  font-size: 12px;
   color: var(--text-secondary);
   white-space: pre-wrap;
   line-height: 1.45;

@@ -123,7 +123,7 @@ export function FleetHistoryCharts({
         axes: [
           {
             stroke: CHART_PALETTE.muted,
-            font: '11px Geist Mono, monospace',
+            font: '12px Geist Mono, monospace',
             size: 24,
             grid: { show: false },
             splits: () => [0, 6, 12, 18, 24],
@@ -132,7 +132,7 @@ export function FleetHistoryCharts({
           },
           {
             stroke: CHART_PALETTE.muted,
-            font: '11px Geist Mono, monospace',
+            font: '12px Geist Mono, monospace',
             size: 32,
             grid: { stroke: CHART_PALETTE.grid, width: 1 },
           },
@@ -200,7 +200,7 @@ export function FleetHistoryCharts({
                     y={y + 3}
                     fill={CHART_PALETTE.muted}
                     textAnchor="end"
-                    fontSize="11"
+                    fontSize="12"
                     fontFamily="monospace"
                   >
                     {v}
@@ -233,7 +233,7 @@ export function FleetHistoryCharts({
                     y={barH - 5}
                     fill={CHART_PALETTE.muted}
                     textAnchor="middle"
-                    fontSize="11"
+                    fontSize="12"
                     fontFamily="monospace"
                   >
                     {day}

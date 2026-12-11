@@ -5,7 +5,7 @@
   box-sizing: border-box;
   flex-direction: column;
   gap: clamp(12px, 1.2vw, 18px);
-  padding: 64px 16px 44px 88px;
+  padding: 64px 16px 56px 88px;
   overflow: hidden;
   pointer-events: auto;
   font-variant-numeric: tabular-nums;
@@ -13,6 +13,10 @@
   font-family: var(--font-ui);
   font-size: 13px;
   line-height: 1.45;
+
+  --text-cockpit-micro: 12px;
+  --text-cockpit-body: 14px;
+  --text-cockpit-sub: 13px;
 }
 
 :where(.layout) button {
@@ -40,7 +44,7 @@
 .mastTitle {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(18px, 1.35vw, 24px);
+  font-size: clamp(20px, 1.5vw, 24px);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -48,7 +52,7 @@
 .mastSubtitle {
   margin: 0;
   color: var(--text-secondary);
-  font-size: clamp(13px, 0.85vw, 15px);
+  font-size: clamp(14px, 0.95vw, 16px);
 }
 
 .badge {
@@ -60,7 +64,7 @@
   border: 1px solid var(--apple-blue-border);
   background: var(--apple-blue-soft);
   color: var(--apple-blue-label);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   clip-path: polygon(
     var(--hv-chamfer-sm) 0,
@@ -112,7 +116,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  border-radius: 0;
   background: var(--glass-sheen);
   pointer-events: none;
   z-index: 0;
@@ -254,7 +258,7 @@
   display: flex;
   gap: 12px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .loadKey::before {
@@ -276,7 +280,7 @@
 
 .yAxis,
 .xAxis {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .yAxis {
@@ -384,7 +388,7 @@
   padding: 1px 8px;
   background: var(--surface-content-regular);
   border: 1px solid var(--border-hairline-subtle);
-  border-radius: var(--radius-panel);
+  border-radius: 0;
 }
 
 .switchCopy {
@@ -421,7 +425,7 @@
   align-items: center;
   padding: 2px;
   border: 1px solid var(--hv-accent);
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--surface-control);
 }
 
@@ -432,7 +436,7 @@
 .switchThumb {
   width: 22px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--text-primary);
   transform: translateX(0);
 }
@@ -492,7 +496,7 @@
   }
 
   .switchDesc {
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1.1;
   }
 

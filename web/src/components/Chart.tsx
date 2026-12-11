@@ -375,7 +375,7 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
         axes: [
           {
             stroke: MUTED,
-            font: '11px -apple-system, BlinkMacSystemFont, system-ui, sans-serif',
+            font: '12px -apple-system, BlinkMacSystemFont, system-ui, sans-serif',
             grid: { show: false },
             ticks: { stroke: MUTED, size: 4, width: 1 },
             size: 28,
@@ -386,7 +386,7 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
           {
             side: 1,
             stroke: MUTED,
-            font: '11px -apple-system, BlinkMacSystemFont, system-ui, sans-serif',
+            font: '12px -apple-system, BlinkMacSystemFont, system-ui, sans-serif',
             grid: { stroke: GRID, width: 1 },
             ticks: { show: false },
             size: ySize,
@@ -859,7 +859,7 @@ function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
             y={12}
             fill={MUTED}
             textAnchor="middle"
-            fontSize="11"
+            fontSize="12"
             fontFamily="Geist, system-ui, sans-serif"
           >
             {dateLabel(i, spec)}
@@ -871,7 +871,7 @@ function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
             x={0}
             y={20 + i * cell + cell / 2}
             fill={MUTED}
-            fontSize="11"
+            fontSize="12"
             fontFamily="Geist, system-ui, sans-serif"
           >
             {rowLabels[i] || ''}
