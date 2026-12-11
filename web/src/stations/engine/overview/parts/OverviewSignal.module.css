@@ -22,7 +22,8 @@
 .head {
   display: flex;
   align-items: baseline;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
 .title {
@@ -84,18 +85,19 @@
 .body {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .chartBlock {
   display: flex;
+  flex: none;
   min-height: 0;
 }
 
 .chartFrame {
-  height: 104px;
+  height: 150px;
 }
 
 .breakdown {
@@ -103,7 +105,6 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  justify-content: center;
 }
 
 .breakdownList {
