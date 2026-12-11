@@ -63,6 +63,13 @@ function EngineTabIcon({ tab }: { tab: EngineTabId }) {
       </svg>
     );
   }
+  if (tab === 'plan') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5" />
+      </svg>
+    );
+  }
   if (tab === 'overview') {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">

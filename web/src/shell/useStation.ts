@@ -46,6 +46,7 @@ const APPLE_STATIONS: ReadonlySet<string> = new Set([
 const ENGINE_TABS: ReadonlySet<string> = new Set([
   'orbital',
   'pipelines',
+  'plan',
   'fleet',
   'overview',
   'system',
@@ -109,6 +110,9 @@ export function resolveStationFromLocation(
   }
   if (normalized === '/engine/pipelines') {
     return { domain: 'engine', activeTab: 'pipelines', engineTab: 'pipelines' };
+  }
+  if (normalized === '/engine/plan') {
+    return { domain: 'engine', activeTab: 'plan', engineTab: 'plan' };
   }
   if (normalized === '/engine/workspaces') {
     return {

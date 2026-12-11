@@ -11,7 +11,7 @@ export type StationId =
 
 export type AppleStationId = Exclude<StationId, 'engine'>;
 
-export type EngineTabId = 'orbital' | 'pipelines' | 'fleet' | 'overview' | 'system';
+export type EngineTabId = 'orbital' | 'pipelines' | 'plan' | 'fleet' | 'overview' | 'system';
 
 export type SubTabStation = 'life' | 'school' | 'fitness' | 'money' | 'knowledge' | 'settings';
 
@@ -28,6 +28,7 @@ export const DOMAIN_ORDER: readonly StationId[] = [
 export const ENGINE_TAB_ORDER: readonly EngineTabId[] = [
   'orbital',
   'pipelines',
+  'plan',
   'fleet',
   'overview',
   'system',
@@ -92,6 +93,7 @@ export const STATION_MENUS: Record<StationId, readonly MenuWordItem[]> = {
   engine: [
     { id: 'orbital', label: 'Map' },
     { id: 'pipelines', label: 'Pipelines' },
+    { id: 'plan', label: 'Plan' },
     { id: 'fleet', label: 'Fleet' },
     { id: 'overview', label: 'Overview' },
     { id: 'system', label: 'System' },
@@ -151,6 +153,7 @@ export const SPOTLIGHT_ASKS: Record<StationId, readonly [string, string, string]
 export const ENGINE_ROUTE_MAP: Record<EngineTabId, string> = {
   orbital: '/engine/map',
   pipelines: '/engine/pipelines',
+  plan: '/engine/plan',
   fleet: '/engine/fleet',
   overview: '/engine/overview',
   system: '/engine/system',
@@ -159,6 +162,7 @@ export const ENGINE_ROUTE_MAP: Record<EngineTabId, string> = {
 export const ENGINE_TAB_LABELS: Record<EngineTabId, string> = {
   orbital: 'Map',
   pipelines: 'Pipelines',
+  plan: 'Plan',
   fleet: 'Fleet',
   overview: 'Overview',
   system: 'System',
