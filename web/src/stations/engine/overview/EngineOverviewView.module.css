@@ -129,7 +129,7 @@
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) 168px;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) 184px;
   gap: 8px;
 }
 
