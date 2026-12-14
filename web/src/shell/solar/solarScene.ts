@@ -281,6 +281,9 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   if (opts.afterFirstPaint) {
     void opts.afterFirstPaint.then(() => {
       deferredReady = true;
+      if (disposed || failed || !running || !reducedMotion) return;
+      drainDeferredForReducedMotion();
+      renderCurrentFrame();
     });
   }
 
@@ -1656,6 +1659,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   }
 
   function drainDeferredForReducedMotion() {
+    if (!deferredReady || disposed || failed) return;
     flushCropWaiters();
     while (deferredLoads.length > 0 && !disposed && !failed) {
       const entry = deferredLoads.shift()!;

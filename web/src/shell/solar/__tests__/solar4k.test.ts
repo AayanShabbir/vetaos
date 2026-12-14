@@ -1079,4 +1079,122 @@ describe('Solar 4K Upgrade', () => {
       ctrl.dispose();
     }
   });
+
+  it('holds the reduced-motion drain until first paint, then loads all 18 with frozen Sun uTime', async () => {
+    const inspector = createInspectorThree();
+    const scheduler = new FakeScheduler();
+    let resolveFirstPaint!: () => void;
+    const afterFirstPaint = new Promise<void>((resolve) => {
+      resolveFirstPaint = resolve;
+    });
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: true,
+      scheduler,
+      onFallback: () => {},
+      afterFirstPaint,
+    });
+
+    try {
+      const urls = () => inspector.loadedTextures.map((t) => t.url);
+      const hero = ['/assets/planets/4k_sun.webp', '/assets/planets/4k_stars_milky_way.webp'];
+      ctrl.start();
+      expect(urls()).toEqual(hero);
+      expect(ctrl.getState().texturedFrames).toBe(0);
+
+      const sunMat = inspector.shaderMaterials.find(
+        (m) => 'uSunMap' in m.uniforms && 'uTime' in m.uniforms,
+      )!;
+      const t0 = Number(sunMat.uniforms.uTime!.value);
+      scheduler.step(50);
+      expect(Number(sunMat.uniforms.uTime!.value)).toBe(t0);
+
+      ctrl.setReducedMotion(false);
+      ctrl.setReducedMotion(true);
+      expect(urls()).toEqual(hero);
+
+      resolveFirstPaint();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(urls()).toHaveLength(18);
+      expect(ctrl.getState().texturedFrames).toBeGreaterThan(0);
+      expect(Number(sunMat.uniforms.uTime!.value)).toBe(t0);
+    } finally {
+      ctrl.dispose();
+    }
+  });
+
+  it('does not resume a gated reduced-motion drain after stop, dispose, or switch to motion', async () => {
+    const hero = ['/assets/planets/4k_sun.webp', '/assets/planets/4k_stars_milky_way.webp'];
+    const make = () => {
+      const inspector = createInspectorThree();
+      let resolveFirstPaint!: () => void;
+      const afterFirstPaint = new Promise<void>((resolve) => {
+        resolveFirstPaint = resolve;
+      });
+      const ctrl = createSolarController({
+        three: inspector.three,
+        canvas: document.createElement('canvas'),
+        initialFocus: 'sun',
+        reducedMotion: true,
+        scheduler: new FakeScheduler(),
+        onFallback: () => {},
+        afterFirstPaint,
+      });
+      return { inspector, ctrl, resolveFirstPaint };
+    };
+
+    for (const mode of ['stop', 'dispose'] as const) {
+      const { inspector, ctrl, resolveFirstPaint } = make();
+      ctrl.start();
+      if (mode === 'stop') ctrl.stop();
+      else ctrl.dispose();
+      resolveFirstPaint();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(inspector.loadedTextures.map((t) => t.url), mode).toEqual(hero);
+      if (mode === 'stop') ctrl.dispose();
+    }
+
+    const unstarted = make();
+    unstarted.resolveFirstPaint();
+    await Promise.resolve();
+    expect(unstarted.inspector.loadedTextures.map((t) => t.url)).toEqual(hero);
+    unstarted.ctrl.start();
+    expect(unstarted.inspector.loadedTextures).toHaveLength(18);
+    unstarted.ctrl.dispose();
+
+    const scheduler = new FakeScheduler();
+    const inspector = createInspectorThree();
+    let resolveToggle!: () => void;
+    const afterFirstPaint = new Promise<void>((resolve) => {
+      resolveToggle = resolve;
+    });
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: true,
+      scheduler,
+      onFallback: () => {},
+      afterFirstPaint,
+    });
+    try {
+      ctrl.start();
+      ctrl.setReducedMotion(false);
+      resolveToggle();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(inspector.loadedTextures.map((t) => t.url)).toEqual(hero);
+      for (let i = 0; i < 80; i += 1) {
+        await Promise.resolve();
+        scheduler.step(16);
+      }
+      expect(inspector.loadedTextures).toHaveLength(18);
+    } finally {
+      ctrl.dispose();
+    }
+  });
 });
