@@ -297,7 +297,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   let firstFrameRendered = false;
   let settled = true;
   const loadedTextureUrls = new Set<string>();
-  const requiredTextureUrls = new Set<string>(focusTextureUrls(currentFocus));
+  let requiredTextureUrls = new Set<string>(focusTextureUrls(currentFocus));
   let deferredReady = !opts.afterFirstPaint;
   if (opts.afterFirstPaint) {
     void opts.afterFirstPaint.then(() => {
@@ -1835,8 +1835,13 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     stop: stopLoop,
     setFocus: (nextFocus: SolarFocusTarget) => {
       if (currentFocus === nextFocus) return;
+      const previousFocus = currentFocus;
       currentFocus = nextFocus;
-      for (const url of focusTextureUrls(currentFocus)) requiredTextureUrls.add(url);
+      if (previousFocus === 'overview' && nextFocus !== 'sun' && nextFocus !== 'earth') {
+        for (const url of focusTextureUrls(nextFocus)) requiredTextureUrls.add(url);
+      } else {
+        requiredTextureUrls = new Set<string>(focusTextureUrls(nextFocus));
+      }
       applyFocusComposition();
       prevFocusCenter = computePlanetCenter(currentFocus);
       updateOrbitHighlight();

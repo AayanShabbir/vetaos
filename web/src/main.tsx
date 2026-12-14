@@ -4,7 +4,7 @@ import './tokens/tokens.css';
 import './tokens/apple.css';
 import './tokens/hud.css';
 import './styles/base.css';
-import { App } from './App';
+import { App } from './ProductionApp';
 import { armFirstPaint } from './shell/solar/firstPaint';
 
 function FirstPaintSignal() {
