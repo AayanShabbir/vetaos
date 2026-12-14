@@ -256,6 +256,27 @@ function blackbodyColor(t: number): [number, number, number] {
   return [1.0, 0.82, 0.64]; // K/M pale orange
 }
 
+// Textures that make the current view truthful: Sun and sky always, the focused body's maps,
+// and every visible body's maps in the overview. Deferred off-screen maps do not gate readiness.
+function focusTextureUrls(focus: SolarFocusTarget): string[] {
+  const urls = [SUN_TEXTURE_URL, SKY_DOME_TEXTURE_URL];
+  if (focus === 'sun') return urls;
+  const specs = focus === 'overview' ? PLANET_SPECS : PLANET_SPECS.filter((spec) => spec.id === focus);
+  for (const spec of specs) {
+    for (const url of [
+      spec.textureUrl,
+      spec.normalTextureUrl,
+      spec.nightTextureUrl,
+      spec.specularTextureUrl,
+      spec.cloudsTextureUrl,
+      spec.ringTextureUrl,
+    ]) {
+      if (url) urls.push(url);
+    }
+  }
+  return urls;
+}
+
 export function createSolarController(opts: CreateSolarControllerOptions): SolarController {
   const { three: THREE, canvas, onFallback, onFirstTexturedFrame, onFirstFrame } = opts;
   const scheduler = opts.scheduler ?? DEFAULT_SCHEDULER;
@@ -275,8 +296,8 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   let texturedFrames = 0;
   let firstFrameRendered = false;
   let settled = true;
-  let loadedTextures = 0;
-  let expectedTextures = 0;
+  const loadedTextureUrls = new Set<string>();
+  const requiredTextureUrls = new Set<string>(focusTextureUrls(currentFocus));
   let deferredReady = !opts.afterFirstPaint;
   if (opts.afterFirstPaint) {
     void opts.afterFirstPaint.then(() => {
@@ -452,7 +473,6 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
 
   const handleTextureLoad = (tex: ThreeTexture, isColor: boolean, isPriority = true, skipInitQueue = false) => {
     configureTexture(tex, isColor);
-    loadedTextures += 1;
     if (!skipInitQueue) {
       pendingInitTextures.push(tex);
     }
@@ -485,7 +505,9 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     onReady?: (tex: ThreeTexture) => void,
     bodyId = 'global',
   ): ThreeTexture => {
-    expectedTextures += 1;
+    const markTextureReady = () => {
+      loadedTextureUrls.add(url);
+    };
     if (canUseImageBitmap && THREE.Texture) {
       const tex = trackTex(new THREE.Texture());
       configureTexture(tex, isColor);
@@ -539,6 +561,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
                     (tex as ThreeTexture & { image?: unknown }).image = bitmap;
                     tex.needsUpdate = true;
                     onReady?.(tex);
+                    markTextureReady();
                     handleTextureLoad(tex, isColor, true, true);
                     renderer.initTexture?.(tex);
                   };
@@ -676,6 +699,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
                             tex.minFilter = THREE.LinearMipmapLinearFilter;
                           }
                           onReady?.(tex);
+                          markTextureReady();
                           handleTextureLoad(tex, isColor, true, true);
                         },
                       });
@@ -723,6 +747,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
         url,
         (loaded) => {
           onReady?.(loaded);
+          markTextureReady();
           handleTextureLoad(loaded, isColor);
         },
         undefined,
@@ -986,12 +1011,10 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     if (priority) {
       assign(loadTex(url, isColor, spec.id));
     } else {
-      expectedTextures += 1;
       deferredLoads.push({
         bodyId: spec.id,
         run: () => {
           if (disposed || failed) return;
-          expectedTextures -= 1;
           const tex = loadTexAsync(url, isColor, assign, spec.id);
           assign(tex);
         },
@@ -1649,7 +1672,16 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
       firstFrameRendered = true;
       onFirstFrame?.();
     }
-    if (loadedTextures >= expectedTextures) {
+    let requiredReady = deferredReady && requiredTextureUrls.size > 0;
+    if (requiredReady) {
+      for (const url of requiredTextureUrls) {
+        if (!loadedTextureUrls.has(url)) {
+          requiredReady = false;
+          break;
+        }
+      }
+    }
+    if (requiredReady) {
       const prev = texturedFrames;
       texturedFrames += 1;
       if (prev === 0) {
@@ -1804,6 +1836,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     setFocus: (nextFocus: SolarFocusTarget) => {
       if (currentFocus === nextFocus) return;
       currentFocus = nextFocus;
+      for (const url of focusTextureUrls(currentFocus)) requiredTextureUrls.add(url);
       applyFocusComposition();
       prevFocusCenter = computePlanetCenter(currentFocus);
       updateOrbitHighlight();
