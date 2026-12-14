@@ -65,7 +65,9 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
   const activeRef = useRef(active);
   const focusRef = useRef(focus);
   const reducedMotionRef = useRef(reducedMotion);
+  const contextLostRef = useRef(false);
   const [fallbackReason, setFallbackReason] = useState<SolarFallbackReason | null>(null);
+  const [recoveryNonce, setRecoveryNonce] = useState(0);
 
   useLayoutEffect(() => {
     activeRef.current = active;
@@ -135,6 +137,24 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
     };
   }, [fallbackReason]);
 
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handleRestored = () => {
+      // Only a matching loss on this canvas may recover; spurious and duplicate events are ignored.
+      if (!contextLostRef.current) return;
+      contextLostRef.current = false;
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+      // The fallback still covers the gap; the replacement clears it after its first frame.
+      if (activeRef.current) setRecoveryNonce((nonce) => nonce + 1);
+    };
+    canvas.addEventListener('webglcontextrestored', handleRestored);
+    return () => {
+      canvas.removeEventListener('webglcontextrestored', handleRestored);
+    };
+  }, []);
+
   const inFlightThreeRef = useRef<Promise<ThreeModuleLike> | null>(null);
 
   useEffect(() => {
@@ -168,7 +188,12 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
           reducedMotion: reducedMotionRef.current,
           scheduler,
           onFallback: (reason) => {
+            if (reason === 'context-lost') contextLostRef.current = true;
             setFallbackReason(reason);
+          },
+          onFirstFrame: () => {
+            // The replacement's first successful draw is what retires the fallback still.
+            setFallbackReason(null);
           },
         });
         controllerRef.current = ctrl;
@@ -189,7 +214,7 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
     return () => {
       cancelled = true;
     };
-  }, [active, loadThree, scheduler]);
+  }, [active, loadThree, scheduler, recoveryNonce]);
 
   useEffect(() => {
     controllerRef.current?.setFocus(focus);
@@ -244,7 +269,7 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
           hidden={!showFallback}
         />
       </picture>
-      {focus !== 'overview' ? (
+      {focus !== 'overview' && focus !== 'sun' ? (
         <div className={styles.hudOverlay} aria-hidden="true">
           <svg
             className={styles.hudRings}
@@ -262,7 +287,7 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
           Orbital overview · not to scale
         </span>
       ) : null}
-      <div className={styles.scrim} aria-hidden="true" />
+      {focus === 'sun' ? null : <div className={styles.scrim} aria-hidden="true" />}
     </div>
   );
 });

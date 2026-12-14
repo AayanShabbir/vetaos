@@ -273,6 +273,75 @@ export function overviewCameraOffset(length: number): [number, number, number] {
   ];
 }
 
+/**
+ * Life hero composition: the Sun's limb crosses the right and bottom edges, the disk covers
+ * ~43% of a 1440x900 frame, and the left 40% is left to the corona. Fractions of the frame.
+ */
+export const SUN_CLOSEUP_FRAME = {
+  centreX: 1340 / 1440,
+  centreY: 600 / 900,
+  radius: 600 / 900,
+} as const;
+
+export interface SunCloseUpFrame {
+  centreX: number;
+  centreY: number;
+  radius: number;
+}
+
+export function sunCloseUpFrame(width: number, height: number): SunCloseUpFrame {
+  const w = Number.isFinite(width) && width > 0 ? width : 1440;
+  const h = Number.isFinite(height) && height > 0 ? height : 900;
+  return {
+    centreX: w * SUN_CLOSEUP_FRAME.centreX,
+    centreY: h * SUN_CLOSEUP_FRAME.centreY,
+    radius: h * SUN_CLOSEUP_FRAME.radius,
+  };
+}
+
+/** Camera distance whose perspective silhouette matches the composed disk radius. */
+export function sunCloseUpDistance(height: number, fovDeg = 42): number {
+  const h = Number.isFinite(height) && height > 0 ? height : 900;
+  const fov = Number.isFinite(fovDeg) && fovDeg > 0 ? fovDeg : 42;
+  const focal = h / 2 / Math.tan((fov * Math.PI) / 360);
+  const radiusPx = h * SUN_CLOSEUP_FRAME.radius;
+  return Math.sqrt(SUN_RADIUS * SUN_RADIUS + ((focal * SUN_RADIUS) / radiusPx) ** 2);
+}
+
+export interface SunCameraGoal {
+  pos: [number, number, number];
+  look: [number, number, number];
+  viewOffset: [number, number];
+}
+
+/**
+ * Close-up Sun camera. The lens shift (not an off-axis look-at) keeps the disk circular.
+ * Drift is frozen when reducedMotion is true.
+ */
+export function sunCameraGoal(
+  width: number,
+  height: number,
+  fovDeg: number,
+  timeSec: number,
+  reducedMotion: boolean,
+): SunCameraGoal {
+  const w = Number.isFinite(width) && width > 0 ? width : 1440;
+  const h = Number.isFinite(height) && height > 0 ? height : 900;
+  const frame = sunCloseUpFrame(w, h);
+  const distance = sunCloseUpDistance(h, fovDeg);
+  const drift = reducedMotion ? 0 : 1;
+  const t = Number.isFinite(timeSec) ? timeSec : 0;
+  return {
+    pos: [
+      Math.sin(t * 0.07) * 0.22 * drift,
+      Math.sin(t * 0.053 + 1.2) * 0.14 * drift,
+      distance + Math.sin(t * 0.031) * 0.1 * drift,
+    ],
+    look: [0, 0, 0],
+    viewOffset: [w / 2 - frame.centreX, h / 2 - frame.centreY],
+  };
+}
+
 export interface SolarThemeColors {
   bg: string;
   starfield: string;

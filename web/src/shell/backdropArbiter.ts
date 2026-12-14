@@ -24,7 +24,8 @@ export interface BackdropArbiterInput {
 export const STATION_BACKDROP_FOCUS: SolarFocusTarget = 'overview';
 
 export function resolveSolarFocus(domain: StationId): SolarFocusTarget {
-  if (domain === 'engine') return 'sun';
+  // Life is the Sun close-up; the other stations keep the overview. Engine's tabs decide their own backdrop.
+  if (domain === 'engine' || domain === 'life') return 'sun';
   return STATION_BACKDROP_FOCUS;
 }
 

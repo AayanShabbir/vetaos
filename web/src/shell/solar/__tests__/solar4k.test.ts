@@ -35,6 +35,10 @@ class FakeScheduler implements SolarScheduler {
 function createInspectorThree(maxAnisotropy = 16) {
   const sphereCalls: Array<{ r: number; wSeg: number; hSeg: number }> = [];
   const ringCalls: Array<{ inner: number; outer: number; thetaSeg: number; phiSeg?: number }> = [];
+  const bufferGeometries: Array<{
+    attributes: Record<string, { array: Float32Array; itemSize: number }>;
+    index: { array: Uint16Array } | null;
+  }> = [];
   const shaderMaterials: Array<{
     uniforms: Record<string, { value: unknown }>;
     vertexShader: string;
@@ -113,11 +117,15 @@ function createInspectorThree(maxAnisotropy = 16) {
 
   class Geo {
     attributes: Record<string, { array: Float32Array; itemSize: number }> = {};
+    index: { array: Uint16Array; itemSize: number } | null = null;
     rotateX() {
       return this;
     }
     setAttribute(name: string, attr: { array: Float32Array; itemSize: number }) {
       this.attributes[name] = attr;
+    }
+    setIndex(attr: { array: Uint16Array; itemSize: number }) {
+      this.index = attr;
     }
     setFromPoints() {
       return this;
@@ -166,7 +174,12 @@ function createInspectorThree(maxAnisotropy = 16) {
       }
     },
     PlaneGeometry: Geo,
-    BufferGeometry: Geo,
+    BufferGeometry: class extends Geo {
+      constructor() {
+        super();
+        bufferGeometries.push(this);
+      }
+    },
     BufferAttribute: class {
       array: Float32Array;
       itemSize: number;
@@ -265,6 +278,7 @@ function createInspectorThree(maxAnisotropy = 16) {
     three: three as unknown as ThreeModuleLike,
     sphereCalls,
     ringCalls,
+    bufferGeometries,
     shaderMaterials,
     standardMaterialCalls,
     pointsCalls,
@@ -951,6 +965,45 @@ describe('Solar 4K Upgrade', () => {
 
     const orbitMat = inspector.shaderMaterials.find((m) => 'uPlanetAngle' in m.uniforms)!;
     expect(orbitMat.fragmentShader).toContain('trail');
+
+    ctrl.dispose();
+  });
+
+  it('builds 2-4 tapered limb prominence ribbons and an evenly emissive Sun shader', () => {
+    const inspector = createInspectorThree();
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: true,
+      scheduler: new FakeScheduler(),
+      onFallback: () => {},
+    });
+
+    // Limb prominences are tapered ribbon strips (position + uv), not torus tubes: 2 to 4 of them.
+    const ribbons = inspector.bufferGeometries.filter((g) => g.attributes.position && g.attributes.uv);
+    expect(ribbons.length).toBeGreaterThanOrEqual(2);
+    expect(ribbons.length).toBeLessThanOrEqual(4);
+    for (const ribbon of ribbons) {
+      const pos = ribbon.attributes.position!;
+      const uv = ribbon.attributes.uv!;
+      expect(pos.itemSize).toBe(3);
+      expect(uv.itemSize).toBe(2);
+      // Two vertices per arc sample, so a full strip has equal vertex and uv corner counts.
+      expect(pos.array.length).toBe((uv.array.length / 2) * 3);
+      // And it must be indexed as a strip, not read as loose triangles.
+      const samples = pos.array.length / 3 / 2;
+      expect(ribbon.index).not.toBeNull();
+      expect(ribbon.index!.array.length).toBe((samples - 1) * 6);
+    }
+
+    // Surface shader: unlit emission with low-contrast granulation and spot structure, and
+    // the flat HDR core colour. The old bulb-hotspot term must stay gone.
+    const sunMat = inspector.shaderMaterials.find((m) => 'uSunMap' in m.uniforms)!;
+    expect(sunMat.fragmentShader).toContain('worleyCell');
+    expect(sunMat.fragmentShader).toContain('umbra');
+    expect(sunMat.fragmentShader).toContain('vec3(1.0, 0.93, 0.78)');
+    expect(sunMat.fragmentShader).not.toContain('vec3(1.40, 1.28, 0.90)');
 
     ctrl.dispose();
   });

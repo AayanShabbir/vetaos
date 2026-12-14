@@ -86,6 +86,9 @@ export function createHeroSunMaterial(three: ShaderThreeLike, sunTex: unknown): 
       uSunMap: { value: sunTex },
       uTime: { value: 0 },
     },
+    // Unlit emitter: no light, no specular, no hotspot. Brightness is granulation plus gentle
+    // limb darkening only, so the disc reads as a surface radiating evenly rather than a lit ball.
+    // Values are HDR (>1) and are tone-mapped by the bloom compositor, not clipped at 8-bit.
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       varying vec3 vObjDir;
@@ -112,51 +115,116 @@ export function createHeroSunMaterial(three: ShaderThreeLike, sunTex: unknown): 
 
       ${GLSL_SIMPLEX_3D}
 
+      // Cheap 3D hash (no trig) for the Worley cell offsets.
+      vec3 hash3(vec3 p) {
+        p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.xxy + p.yzz) * p.zyx);
+      }
+
+      // One soft Worley octave, 8 taps instead of 27: F1 distance plus a per-cell id.
+      // Reduced jitter keeps the nearest point inside the 2x2x2 neighbourhood (no lattice facets).
+      vec2 worleyCell(vec3 p) {
+        vec3 ip = floor(p);
+        vec3 fp = fract(p);
+        float d1 = 8.0;
+        float id = 0.0;
+        for (int x = 0; x < 2; x++) {
+          for (int y = 0; y < 2; y++) {
+            for (int z = 0; z < 2; z++) {
+              vec3 g = vec3(float(x), float(y), float(z));
+              vec3 o = 0.25 + 0.5 * hash3(ip + g);
+              vec3 r = g + o - fp;
+              float d = dot(r, r);
+              if (d < d1) { d1 = d; id = o.x; }
+            }
+          }
+        }
+        return vec2(sqrt(d1), id);
+      }
+
+      // Sunspot: near-black umbra, fibrous radial penumbra, sharp-ish edge.
+      // The 3D angular distance foreshortens the spot at the limb for free.
+      float spotShade(vec3 dir, vec3 c, float seed, float t) {
+        float a = acos(clamp(dot(dir, c), -1.0, 1.0));
+        // ragged rim: the spot radius wobbles with angle, so the outline is never a circle
+        vec3 e0 = normalize(cross(c, vec3(0.0, 1.0, 0.0)));
+        float wobble = 1.0 + 0.18 * snoise(vec3(dot(dir, e0) * 26.0, dot(dir, cross(c, e0)) * 26.0, seed));
+        a /= wobble;
+        float uR = 0.052;
+        float pR = 0.120;
+        float umbra = 1.0 - smoothstep(uR * 0.86, uR, a);
+        float penumbra = (1.0 - smoothstep(pR * 0.70, pR, a)) - umbra;
+        vec3 e1 = normalize(cross(c, vec3(0.0, 0.0, 1.0)));
+        vec3 e2 = cross(c, e1);
+        float ang = atan(dot(dir, e2), dot(dir, e1));
+        // radial fibrils: streak noise that runs out along the penumbra
+        float fib = snoise(vec3(cos(ang) * 11.0, sin(ang) * 11.0, a * 30.0 + seed + t * 0.05));
+        float fibrils = 0.40 + 0.60 * fib;
+        return (1.0 - 0.93 * umbra) * (1.0 - 0.48 * penumbra * fibrils);
+      }
+
       void main() {
         vec3 N = normalize(vWorldNormal);
         vec3 V = normalize(cameraPosition - vWorldPosition);
-        float ndotv = clamp(dot(N, V), 0.0, 1.0);
+        float mu = clamp(dot(N, V), 0.0, 1.0);
 
-        float t = uTime * 0.20;
-        // Bulk convection: a slow domain warp drags the whole surface, so motion reads as flow, not shimmer.
-        float bulk = snoise(vObjDir * 3.4 + vec3(0.0, t * 0.55, t * 0.32));
-        vec3 flow = vObjDir + bulk * 0.06;
-        float warp = snoise(flow * 7.5 + vec3(t, -t * 0.65, t * 0.45));
-        vec2 uvWarped = vUv + vec2(warp * 0.006, -warp * 0.005);
-        vec3 tex = texture2D(uSunMap, uvWarped).rgb;
+        float t = uTime * 0.04;
 
-        float luma = dot(tex, vec3(0.2126, 0.7152, 0.0722));
-        // Larger cells over two octaves: stylized convection instead of photographic grain.
-        float g1 = snoise(flow * 26.0 + vec3(0.0, t * 1.1, -t * 0.7));
-        float g2 = snoise(flow * 58.0 - vec3(t * 0.8, 0.0, t * 1.3));
-        float g3 = snoise(flow * 120.0 + vec3(t * 1.4, -t * 0.9, 0.0));
-        float fineCell = 0.46 * g1 + 0.34 * g2 + 0.20 * g3;
-        float granule = 0.45 + 0.95 * smoothstep(-0.16, 0.34, fineCell);
+        // Slow photospheric flow in object space (the mesh itself also rotates).
+        vec3 flow = vObjDir + 0.030 * vec3(
+          snoise(vObjDir * 1.6 + vec3(0.0, t * 0.5, 0.0)),
+          snoise(vObjDir * 1.6 + vec3(5.2, t * 0.4, 0.0)),
+          snoise(vObjDir * 1.6 + vec3(0.0, 9.1, t * 0.3))
+        );
 
-        // Dark sunspot umbrae/pores & bright magnetic faculae
-        float sunspot = smoothstep(0.08, 0.30, luma);
-        float facula = smoothstep(0.46, 0.88, luma + fineCell * 0.12);
+        // Domain warp so granules are irregular instead of a synthetic lattice. It stays gentle:
+        // too much warp turns the cell field into uniform fine noise.
+        vec3 q = flow + 0.006 * vec3(
+          snoise(flow * 6.0 + vec3(0.0, 0.0, t * 0.8)),
+          snoise(flow * 6.0 + vec3(3.1, t * 0.6, 0.0)),
+          snoise(flow * 6.0 + vec3(0.0, 7.7, 0.0))
+        );
 
-        // True 5800K white-gold core -> Eddington limb darkening -> solar gold -> crimson chromospheric rim
-        float mu = max(ndotv, 0.015);
-        float eddington = 0.14 + 0.86 * pow(mu, 0.88);
-        vec3 coreTint = vec3(1.0, 0.98, 0.91);
-        vec3 goldTint = vec3(1.0, 0.72, 0.30);
-        vec3 limbTint = vec3(0.85, 0.24, 0.05);
-        vec3 thermalRamp = mix(limbTint, mix(goldTint, coreTint, smoothstep(0.36, 0.92, mu)), smoothstep(0.04, 0.62, mu));
+        // Granulation: many small cells (~96 per unit of direction, ~6-7 px at the close-up),
+        // soft lanes, low contrast. No threshold, no cell border.
+        float fq = 72.0 * (0.72 + 0.55 * (0.5 + 0.5 * snoise(flow * 3.1 + vec3(0.0, t * 0.10, 0.0))));
+        vec2 cell = worleyCell(q * fq + vec3(0.0, 0.0, t * 0.25));
+        // Lane width breathes with the flow so the cell rims never read as a regular mesh.
+        float laneW = 0.34 + 0.16 * snoise(flow * 9.0 + vec3(0.0, 0.0, t * 0.3));
+        float lane = smoothstep(laneW, 1.0, cell.x / 0.78);
+        float gran = (1.0 - 0.42 * lane) * (0.90 + 0.20 * cell.y);
 
-        vec3 baseTex = pow(max(tex, vec3(0.001)), vec3(0.75));
-        vec3 surface = baseTex * (0.65 + 0.85 * sunspot) * granule * eddington * thermalRamp * 2.15;
-        surface *= 0.90 + 0.18 * bulk;
-        surface += coreTint * facula * pow(mu, 2.2) * 0.75;
+        // A coarser convective octave keeps the cell field from looking uniform in size.
+        vec2 cell2 = worleyCell(q * 41.0 + vec3(11.0, 0.0, t * 0.18));
+        gran *= 0.93 + 0.14 * (1.0 - cell2.x);
 
-        // Chromospheric rim with travelling licks, so the limb is never a static ring.
-        float rim = pow(1.0 - ndotv, 5.5);
-        float lick = 0.5 + 0.5 * sin(atan(vObjDir.y, vObjDir.x + 1e-5) * 3.0 + uTime * 1.25);
-        surface += vec3(0.95, 0.30, 0.05) * rim * (0.72 + 0.60 * lick);
+        // Fine micro texture inside the cells.
+        gran *= 0.99 + 0.02 * snoise(q * 210.0 + vec3(0.0, t * 1.1, 0.0));
 
-        // Smooth filmic shoulder preserving granulation & true warm-gold spectrum (zero olive/green clamp)
-        surface = surface / (vec3(1.0) + surface * 0.14);
+        // Supergranulation / active regions: subtle (+-6%), smooth, low frequency.
+        float macro = 1.0 + 0.06 * snoise(flow * 2.0 + vec3(0.0, t * 0.08, 0.0));
+
+        // Limb darkening (Eddington): 35% of centre at the limb, redder.
+        float eddington = 0.38 + 0.62 * pow(mu, 1.05);
+        vec3 core = vec3(1.0, 0.93, 0.78);
+        vec3 limb = vec3(0.95, 0.45, 0.18);
+        vec3 surface = mix(limb, core, smoothstep(0.0, 0.62, mu)) * eddington * gran * macro * 1.35;
+
+        // Two sunspots on the visible hemisphere (spots at 0.90 and 0.74 eye-cosine).
+        // Spot angular distance needs a unit direction: vObjDir is a linearly interpolated
+        // varying, and acos() of a slightly-short vector turns the umbra outline into a polygon.
+        vec3 dir = normalize(vObjDir);
+        surface *= spotShade(dir, normalize(vec3(-0.36, 0.50, 0.79)), 3.1, t);
+        surface *= spotShade(dir, normalize(vec3(-0.58, -0.30, 0.76)), 8.7, t);
+
+        // Thin chromosphere just inside the limb.
+        surface += vec3(1.15, 0.32, 0.08) * pow(1.0 - mu, 4.0) * 0.9;
+
+        // Hue and brightness come entirely from the procedural emission; the baked map is
+        // not sampled, so its tiled row and seam cannot bleed through.
+        float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        surface += (dither - 0.5) / 255.0;
 
         gl_FragColor = vec4(surface, 1.0);
         #include <colorspace_fragment>
@@ -202,35 +270,98 @@ export function createSunCoronaMaterial(three: ShaderThreeLike, noiseTex: unknow
       varying vec3 vWorldPosition;
 
       void main() {
+        if (uIntensity <= 0.001) discard;
         float camDist = length(cameraPosition);
-        float nearHide = smoothstep(5.8, 8.4, camDist);
-        if (nearHide < 0.005 || uIntensity <= 0.001) discard;
+        // Never draw the shell from inside it: that would flash a full-frame wall of light.
+        float nearHide = smoothstep(5.42, 5.76, camDist);
+        if (nearHide < 0.005) discard;
 
-        vec3 N = normalize(vWorldNormal);
-        vec3 V = normalize(cameraPosition - vWorldPosition);
-        // BackSide sphere: ndotv ~ 0.80 at solar limb for 1.68R shell, 0.0 at outer edge
-        float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        // Smooth physical radial decay so outer boundary vanishes completely into black space
-        float outerFade = smoothstep(0.03, 0.52, ndotv);
-        float radialDecay = exp(-4.8 * (1.0 - ndotv)) * outerFade;
-        if (radialDecay < 0.002) discard;
+        // Angular radius of the live Sun from the camera; the shell is 1.68x the Sun radius.
+        float shellR = length(vWorldPosition);
+        float sunR = shellR / 1.68;
+        float thetaL = asin(clamp(sunR / max(camDist, 1e-3), 0.001, 0.999));
+        vec3 rayDir = normalize(vWorldPosition - cameraPosition);
+        vec3 sunDir = normalize(-cameraPosition); // the Sun sits at the world origin
+        float ang = acos(clamp(dot(rayDir, sunDir), -1.0, 1.0));
+        float t = max(ang - thetaL, 0.0) / thetaL; // 0 at the limb, 1 one limb-radius out
 
-        float t = uTime * 0.035;
-        vec3 radialDir = normalize(vObjDir - V * dot(vObjDir, V) + vec3(1e-5));
-        float theta = atan(radialDir.y, radialDir.x + radialDir.z * 0.35) / 6.2831853 + 0.5;
-        float streamer = 0.84;
+        // Screen-space angle around the Sun fans the streamers out radially.
+        float theta = atan(rayDir.y, rayDir.x) / 6.2831853 + 0.5;
+        float streamerNoise = 0.55;
         if (uHasNoiseMap > 0.5) {
-          float n1 = texture2D(uNoiseMap, vec2(theta * 2.5 + t * 0.08, 0.35 + radialDir.z * 0.16)).r;
-          float n2 = texture2D(uNoiseMap, vec2(theta * 5.5 - t * 0.11, 0.72 - radialDir.y * 0.16)).r;
-          streamer = 0.72 + 0.36 * n1 + 0.20 * n2;
+          float n1 = texture2D(uNoiseMap, vec2(theta * 3.1 + uTime * 0.005, 0.32 + rayDir.z * 0.18)).r;
+          float n2 = texture2D(uNoiseMap, vec2(theta * 7.4 - uTime * 0.004, 0.68)).r;
+          float n3 = texture2D(uNoiseMap, vec2(theta * 15.0 + 0.31, 0.12)).r;
+          streamerNoise = 0.30 + 0.70 * n1 + 0.45 * n2 + 0.30 * n3;
         }
-        float eqBias = 0.82 + 0.28 * (1.0 - abs(vObjDir.y));
+        // Low-frequency noise stretches single streamers instead of a uniform radial blur.
+        float lenMod = 0.80 + 0.85 * streamerNoise;
+        float radialDecay = exp(-3.0 * t / lenMod);
+        radialDecay *= 1.0 - smoothstep(0.40, 0.72, t); // fade to zero before the shell edge
+        if (radialDecay < 0.0015) discard;
 
-        float glow = radialDecay * streamer * eqBias * uIntensity * nearHide * 1.65;
-        if (glow < 0.003) discard;
-        vec3 col = mix(vec3(0.92, 0.30, 0.05), vec3(1.0, 0.82, 0.42), smoothstep(0.24, 0.80, ndotv));
+        // Warm halo hugs the limb; a thin reddish chromosphere sits right on it.
+        float halo = exp(-6.5 * t);
+        float chromosphere = exp(-42.0 * t);
+        float shape = radialDecay * 1.20 + halo * 1.10 + chromosphere * 1.60;
+        // Angular noise modulates streamer brightness so the corona reads as rays, not a smooth halo.
+        shape *= 0.75 + 0.30 * streamerNoise;
+        float glow = shape * uIntensity * nearHide * 0.26;
+        if (glow < 0.002) discard;
+
+        // Inner corona is pearly white-yellow right on the limb, then warms outward.
+        vec3 pearl = vec3(1.00, 0.86, 0.62);
+        vec3 warm = vec3(1.00, 0.56, 0.16);
+        vec3 red = vec3(1.00, 0.22, 0.06);
+        vec3 col = mix(pearl, warm, smoothstep(0.0, 0.22, t));
+        col = mix(col, red, smoothstep(0.22, 0.65, t));
+        col = mix(col, vec3(1.0, 0.80, 0.42), chromosphere * 0.45);
+        float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        col += (dither - 0.5) / 255.0;
         gl_FragColor = vec4(col * glow, glow);
         #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
+export function createProminenceMaterial(three: ShaderThreeLike): ShaderMaterialLike {
+  return new three.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: 0.0 },
+      uTime: { value: 0 },
+    },
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    side: three.DoubleSide,
+    blending: three.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec2 vUv;
+
+      ${GLSL_SIMPLEX_3D}
+
+      void main() {
+        // vUv.x runs along the ribbon, vUv.y across it: soft noisy edge, fading to zero at both
+        // feet so the loop never shows a stroked end.
+        float across = abs(vUv.y - 0.5) * 2.0;
+        float ends = smoothstep(0.0, 0.14, vUv.x) * smoothstep(0.0, 0.14, 1.0 - vUv.x);
+        float n = snoise(vec3(vUv.x * 9.0, vUv.y * 4.0, uTime * 0.12));
+        float width = 1.0 - smoothstep(0.55, 1.0, across * (1.0 + 0.35 * n));
+        float a = width * ends * uOpacity * 0.85;
+        if (a < 0.004) discard;
+        // H-alpha pink-red, brightest along the spine; HDR so the bloom picks it up.
+        vec3 col = mix(vec3(1.0, 0.35, 0.29), vec3(1.0, 0.54, 0.42), smoothstep(0.1, 0.9, vUv.y));
+        gl_FragColor = vec4(col * 3.2 * a, a);
       }
     `,
   });

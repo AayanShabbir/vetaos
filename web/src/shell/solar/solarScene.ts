@@ -29,6 +29,7 @@ import {
   SUN_TEXTURE_URL,
   TONE_MAPPING_EXPOSURE,
   computeSolarPixelRatio,
+  sunCameraGoal,
   type PlanetSpec,
 } from './solarConfig';
 import {
@@ -41,9 +42,11 @@ import {
   createSkyDomeMaterial,
   createStarfieldMaterial,
   createSunCoronaMaterial,
+  createProminenceMaterial,
   type ShaderMaterialLike,
   type ShaderThreeLike,
 } from './solarShaders';
+import { createSunBloom } from './sunBloom';
 
 export type SolarFallbackReason = 'renderer-error' | 'texture-error' | 'context-lost' | 'import-error';
 
@@ -137,6 +140,7 @@ interface ThreeMaterial {
 interface ThreeGeometry {
   rotateX?(angle: number): ThreeGeometry;
   setAttribute?(name: string, attr: unknown): void;
+  setIndex?(attr: unknown): void;
   dispose(): void;
 }
 
@@ -174,6 +178,7 @@ export interface ThreeModuleLike {
   PerspectiveCamera: new (fov: number, aspect: number, near: number, far: number) => ThreeCamera;
   WebGLRenderer: new (opts: Record<string, unknown>) => ThreeRenderer;
   SphereGeometry: new (r: number, wSeg: number, hSeg: number) => ThreeGeometry;
+  TorusGeometry?: new (radius: number, tube: number, radialSegments: number, tubularSegments: number, arc?: number) => ThreeGeometry;
   RingGeometry: new (inner: number, outer: number, thetaSeg: number, phiSeg?: number) => ThreeGeometry;
   PlaneGeometry?: new (w: number, h: number) => ThreeGeometry;
   BufferGeometry: new () => ThreeGeometry & { setFromPoints(pts: ThreeVector3[]): ThreeGeometry };
@@ -240,6 +245,7 @@ export interface CreateSolarControllerOptions {
   scheduler?: SolarScheduler;
   onFallback: (reason: SolarFallbackReason) => void;
   onFirstTexturedFrame?: () => void;
+  onFirstFrame?: () => void;
 }
 
 function blackbodyColor(t: number): [number, number, number] {
@@ -250,7 +256,7 @@ function blackbodyColor(t: number): [number, number, number] {
 }
 
 export function createSolarController(opts: CreateSolarControllerOptions): SolarController {
-  const { three: THREE, canvas, onFallback, onFirstTexturedFrame } = opts;
+  const { three: THREE, canvas, onFallback, onFirstTexturedFrame, onFirstFrame } = opts;
   const scheduler = opts.scheduler ?? DEFAULT_SCHEDULER;
   const colors = readSolarThemeColors();
 
@@ -260,11 +266,13 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   let disposed = false;
   let failed = false;
   let rafId: number | null = null;
+  let rafGeneration = 0;
   let lastTimeMs = 0;
   let simTimeSec = 0;
   let visualTimeSec = 0;
   let frameCount = 0;
   let texturedFrames = 0;
+  let firstFrameRendered = false;
   let settled = true;
   let loadedTextures = 0;
   let expectedTextures = 0;
@@ -354,6 +362,15 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   if (THREE.SRGBColorSpace !== undefined) {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
   }
+
+  // Real HDR bloom, used only for the Sun close-up. Earth/Engine and the overview station
+  // frames keep the direct render path.
+  const sunBloom = createSunBloom(
+    THREE,
+    renderer,
+    Math.max(1, Math.round(width * dpr)),
+    Math.max(1, Math.round(height * dpr)),
+  );
 
   const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() ?? SOLAR_TEXTURE_ANISOTROPY_CAP;
   const targetAniso = Math.min(SOLAR_TEXTURE_ANISOTROPY_CAP, maxAniso);
@@ -789,6 +806,73 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   const coronaMesh = new THREE.Mesh(coronaGeo, coronaMat);
   scene.add(coronaMesh);
 
+  // Limb prominences: soft additive plasma ribbons sitting on the visible upper-left limb.
+  // Built as tapered strips (not torus tubes) so the width can fade to nothing at both feet.
+  const prominenceGroup = new THREE.Group();
+  scene.add(prominenceGroup);
+  const prominences: Array<{ mesh: ThreeObject3D; mat: ShaderMaterialLike; base: number; phase: number; speed: number }> = [];
+  if (shaderThree && THREE.BufferGeometry && THREE.BufferAttribute) {
+    const loops = [
+      { a0: 1.72, a1: 2.02, height: 0.58, width: 0.082 },
+      { a0: 2.20, a1: 2.55, height: 0.44, width: 0.070 },
+      { a0: 2.75, a1: 2.95, height: 0.34, width: 0.055 },
+    ];
+    const SEG = 28;
+    for (let i = 0; i < loops.length; i += 1) {
+      const loop = loops[i]!;
+      const pts: Array<[number, number]> = [];
+      for (let s = 0; s <= SEG; s += 1) {
+        const u = s / SEG;
+        const ang = loop.a0 + (loop.a1 - loop.a0) * u;
+        const r = SUN_RADIUS + loop.height * Math.sin(Math.PI * u) ** 0.8;
+        pts.push([Math.cos(ang) * r, Math.sin(ang) * r]);
+      }
+      const position = new Float32Array((SEG + 1) * 2 * 3);
+      const uv = new Float32Array((SEG + 1) * 2 * 2);
+      for (let s = 0; s <= SEG; s += 1) {
+        const u = s / SEG;
+        const p = pts[s]!;
+        const prev = pts[Math.max(0, s - 1)]!;
+        const next = pts[Math.min(SEG, s + 1)]!;
+        const tx = next[0] - prev[0];
+        const ty = next[1] - prev[1];
+        const len = Math.hypot(tx, ty) || 1;
+        const nx = -ty / len;
+        const ny = tx / len;
+        const w = loop.width * Math.sin(Math.PI * u) ** 0.6;
+        const base = s * 6;
+        position[base] = p[0] + nx * w;
+        position[base + 1] = p[1] + ny * w;
+        position[base + 2] = 0.18;
+        position[base + 3] = p[0] - nx * w;
+        position[base + 4] = p[1] - ny * w;
+        position[base + 5] = 0.18;
+        const uvBase = s * 4;
+        uv[uvBase] = u;
+        uv[uvBase + 1] = 0;
+        uv[uvBase + 2] = u;
+        uv[uvBase + 3] = 1;
+      }
+      const geo = trackGeo(new THREE.BufferGeometry());
+      geo.setAttribute?.('position', new THREE.BufferAttribute(position, 3));
+      geo.setAttribute?.('uv', new THREE.BufferAttribute(uv, 2));
+      // Two vertices per sample: index the strip explicitly, otherwise the vertex list is read
+      // as loose triangles and the ribbon turns into sawtooth spikes.
+      const index = new Uint16Array(SEG * 6);
+      for (let s = 0; s < SEG; s += 1) {
+        const v = s * 2;
+        index.set([v, v + 1, v + 2, v + 1, v + 3, v + 2], s * 6);
+      }
+      geo.setIndex?.(new (THREE.BufferAttribute as unknown as new (a: Uint16Array, n: number) => unknown)(index, 1));
+      const mat = trackMat(createProminenceMaterial(shaderThree));
+      mat.uniforms.uOpacity!.value = 0.7;
+      const mesh = new THREE.Mesh(geo, mat);
+      prominenceGroup.add(mesh);
+      prominences.push({ mesh, mat, base: 0.7, phase: i * 2.1, speed: 0.13 + i * 0.02 });
+    }
+  }
+  prominenceGroup.visible = false;
+
   // Deep-space Milky Way sky dome (low-exposure BackSide)
   const skyTex = loadTex(SKY_DOME_TEXTURE_URL, true, 'sky');
   const skyGeo = trackGeo(new THREE.SphereGeometry(320, 48, 32));
@@ -801,7 +885,8 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
           depthWrite: false,
         }),
       );
-  scene.add(new THREE.Mesh(skyGeo, skyMat));
+  const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+  scene.add(skyMesh);
 
   // 2,400 multi-magnitude blackbody-colored stars with circular ShaderMaterial
   const starPositions = new Float32Array(STAR_COUNT * 3);
@@ -849,7 +934,8 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
         opacity: 0.62,
       }),
     );
-  scene.add(new THREE.Points(starGeo, starMat));
+  const starPoints = new THREE.Points(starGeo, starMat);
+  scene.add(starPoints);
 
   function orbitOpacity(): number {
     return 0;
@@ -1119,12 +1205,18 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
 
   function applyFocusComposition() {
     const isOverview = currentFocus === 'overview';
+    const isSunCloseUp = currentFocus === 'sun';
+    // A close-up Sun fills the frame with its own light; the starfield and Milky Way only add
+    // high-luminance noise to the text-safe side.
+    if (skyMesh.visible !== undefined) skyMesh.visible = !isSunCloseUp;
+    if (starPoints.visible !== undefined) starPoints.visible = !isSunCloseUp;
+    prominenceGroup.visible = isSunCloseUp;
     const sunScale = isOverview ? OVERVIEW_SUN_RADIUS / SUN_RADIUS : 1;
     sunMesh.scale?.set(sunScale, sunScale, sunScale);
     coronaMesh.scale?.set(sunScale, sunScale, sunScale);
     coronaMesh.visible = isOverview || currentFocus === 'sun';
     if ('uniforms' in coronaMat && coronaMat.uniforms.uIntensity) {
-      coronaMat.uniforms.uIntensity.value = isOverview ? 1.0 : currentFocus === 'sun' ? 0.95 : 0.0;
+      coronaMat.uniforms.uIntensity.value = isOverview ? 1.0 : currentFocus === 'sun' ? 0.70 : 0.0;
     }
 
     for (const p of planets) {
@@ -1167,8 +1259,10 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
 
   function computeCameraGoal(focus: SolarFocusTarget): { pos: [number, number, number]; look: [number, number, number] } {
     if (focus === 'sun') {
-      const d = earthCameraDistance(viewHeight, SUN_RADIUS, camera.fov || 42);
-      return { pos: [0, d * 0.14, d * 0.99], look: [0, 0, 0] };
+      // Base framing only; the slow drift is added on top of the settled spring so texture
+      // streaming (which gates on `settled`) is never starved by a permanently moving goal.
+      const goal = sunCameraGoal(viewWidth, viewHeight, camera.fov || 42, 0, true);
+      return { pos: goal.pos, look: goal.look };
     }
     if (focus === 'overview') {
       return {
@@ -1386,7 +1480,13 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   }
 
   function frameFocusOnScreen() {
-    if (currentFocus === 'sun' || viewWidth < 1 || viewHeight < 1) {
+    if (currentFocus === 'sun') {
+      if (!camera.setViewOffset || viewWidth < 1 || viewHeight < 1) return;
+      const { viewOffset } = sunCameraGoal(viewWidth, viewHeight, camera.fov || 42, 0, true);
+      camera.setViewOffset(viewWidth, viewHeight, viewOffset[0], viewOffset[1], viewWidth, viewHeight);
+      return;
+    }
+    if (viewWidth < 1 || viewHeight < 1) {
       camera.clearViewOffset?.();
       return;
     }
@@ -1421,6 +1521,13 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
       syncShaderTime();
       simTimeSec += dt;
       sunMesh.rotation.y += dt * 0.04;
+      for (let i = 0; i < prominences.length; i += 1) {
+        const pr = prominences[i]!;
+        pr.mat.uniforms.uTime!.value = visualTimeSec;
+        pr.mat.uniforms.uOpacity!.value = pr.base * (0.68 + 0.32 * Math.sin(visualTimeSec * pr.speed + pr.phase));
+        const s = 0.92 + 0.12 * Math.sin(visualTimeSec * pr.speed * 0.7 + pr.phase);
+        pr.mesh.scale?.set(s, s, s);
+      }
       for (const p of planets) {
         const ov = currentFocus === 'overview' ? OVERVIEW_PLANET_OVERRIDES[p.spec.id] : null;
         p.angle = (ov?.initialAngle ?? p.spec.initialAngle) + simTimeSec * p.spec.orbitSpeed;
@@ -1493,6 +1600,15 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     settled = maxPosDiff < SETTLE_POS_EPS && maxVel < SETTLE_VEL_EPS;
     camera.position.set(camPos[0], camPos[1], camPos[2]);
     camera.lookAt(lookPos[0], lookPos[1], lookPos[2]);
+    if (currentFocus === 'sun') {
+      const base = sunCameraGoal(viewWidth, viewHeight, camera.fov || 42, 0, true);
+      const drift = sunCameraGoal(viewWidth, viewHeight, camera.fov || 42, visualTimeSec, reducedMotion);
+      camera.position.set(
+        camPos[0] + drift.pos[0] - base.pos[0],
+        camPos[1] + drift.pos[1] - base.pos[1],
+        camPos[2] + drift.pos[2] - base.pos[2],
+      );
+    }
     advanceYaw(dt);
   }
 
@@ -1513,8 +1629,16 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
 
   function renderCurrentFrame() {
     if (disposed || failed) return;
-    renderer.render(scene, camera);
+    if (sunBloom && currentFocus === 'sun') {
+      sunBloom.render(scene, camera);
+    } else {
+      renderer.render(scene, camera);
+    }
     frameCount += 1;
+    if (!firstFrameRendered) {
+      firstFrameRendered = true;
+      onFirstFrame?.();
+    }
     if (loadedTextures >= expectedTextures) {
       const prev = texturedFrames;
       texturedFrames += 1;
@@ -1552,8 +1676,9 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   let heavyPreWaitDone = false;
   let wasSettled = settled;
 
-  function tick(nowMs: number) {
-    if (!running || disposed || failed) return;
+  function tick(nowMs: number, gen: number) {
+    if (gen !== rafGeneration || !running || reducedMotion || disposed || failed) return;
+    rafId = null;
     const rawFrameDtMs = lastTimeMs > 0 ? nowMs - lastTimeMs : 16.67;
     const dt = lastTimeMs > 0 ? Math.max(0, Math.min(0.1, rawFrameDtMs / 1000)) : 1 / 60;
     lastTimeMs = nowMs;
@@ -1615,11 +1740,24 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     stepSimulation(dt);
     renderCurrentFrame();
     if (!didUpload && pendingCropWaiters.length > 0) pendingCropWaiters.shift()!();
-    if (running && !reducedMotion && !disposed && !failed) {
-      rafId = scheduler.requestAnimationFrame(tick);
-    } else {
+    if (gen === rafGeneration && running && !reducedMotion && !disposed && !failed) {
+      scheduleFrame();
+    }
+  }
+
+  function cancelFrame() {
+    rafGeneration += 1;
+    if (rafId !== null) {
+      scheduler.cancelAnimationFrame(rafId);
       rafId = null;
     }
+  }
+
+  function scheduleFrame() {
+    if (disposed || failed || !running || reducedMotion) return;
+    cancelFrame();
+    const gen = rafGeneration;
+    rafId = scheduler.requestAnimationFrame((now) => tick(now, gen));
   }
 
   function startLoop() {
@@ -1632,15 +1770,12 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
       renderCurrentFrame();
       return;
     }
-    rafId = scheduler.requestAnimationFrame(tick);
+    scheduleFrame();
   }
 
   function stopLoop() {
     running = false;
-    if (rafId !== null) {
-      scheduler.cancelAnimationFrame(rafId);
-      rafId = null;
-    }
+    cancelFrame();
   }
 
   const onContextLost = (event: Event) => {
@@ -1691,10 +1826,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
       reducedMotion = next;
       syncShaderTime();
       if (reducedMotion) {
-        if (rafId !== null) {
-          scheduler.cancelAnimationFrame(rafId);
-          rafId = null;
-        }
+        cancelFrame();
         snapToGoal();
         if (running) {
           renderCurrentFrame();
@@ -1702,7 +1834,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
         drainDeferredForReducedMotion();
       } else if (running && rafId === null) {
         lastTimeMs = scheduler.now();
-        rafId = scheduler.requestAnimationFrame(tick);
+        scheduleFrame();
       }
     },
     setOverviewOrbits: (visible: boolean) => {
@@ -1733,6 +1865,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
       camera.aspect = nextWidth / nextHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(nextWidth, nextHeight, false);
+      sunBloom?.setSize(Math.max(1, Math.round(nextWidth * dpr)), Math.max(1, Math.round(nextHeight * dpr)));
       const halfNdc = computeClearNdcHalfWidth(nextWidth);
       for (const p of planets) {
         if (p.overviewOrbitMat) {
@@ -1762,6 +1895,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();
+      sunBloom?.dispose();
       renderer.dispose();
     },
     getState: () => ({
