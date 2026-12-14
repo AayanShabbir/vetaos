@@ -57,3 +57,14 @@ Notes: the build prints the pre-existing Vite chunk-size advisory (`index-*.js 8
 ## CI
 
 CI is verified on the exact pushed head of this PR after push; the authoritative per-head check output, commit/tree, and local evidence paths are recorded outside the repo in the run's `build/report.md` and in the consolidated PR audit commit before merge. This report file is a docs-only delta on top of the measured source commit and does not change the dist digest.
+
+## Corrections (repair-01)
+
+Superseded for the current candidate by `2026-12-14-vetaos-b4-0-repair-01.md`; the statements above are kept as the historical `f7cf397` report. Corrections from the historical reviews (`verification-f7cf397`, `quality-f7cf397`):
+
+- Reduced-motion drain was described as "unchanged"; it was actually a first-paint gate bypass (F-C3-1 / F1). Repair gates the shared reduced-motion drain and resumes it once after first paint for a live started controller in reduced-motion mode.
+- The `main.tsx` first-paint signal had no test (F-C3-2). Repair replaces the empty-root rAF poll with a mounted lifecycle that arms buffered paint-timing observation, with a two-frame post-commit fallback for engines lacking paint timing, and adds startup wiring tests that fail on immediate release at module load.
+- `diff-prhead-candidate.patch` was labelled "app-only" in the local report, but it also contained `docs/audits/2026-12-14-vetaos-b4-0-startup.md`; the label was wrong. The repair diff from `f7cf397` is named as a full candidate diff.
+- The TypeScript rejection of the missing `afterFirstPaint` option was observed in editor diagnostics during the original pass and was not separately re-run for the report.
+- Historical CI on `f7cf397` was 4/4 green (run 49348464767). Exact final-head CI for the repair is recorded in the local readback until the consolidated D1a report.
+- Disclosure: the verifier's historical review observed one isolated `EarthStage.test.tsx` failure in one of three full HEAD runs (file not in this PR diff; cause unknown; two further full runs and three isolated runs passed) and inadvertently reran the full suite on the pre-PR base while confirming report counts. Prior evidence and prior release snapshots were preserved.
