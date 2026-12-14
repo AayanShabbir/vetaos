@@ -44,9 +44,38 @@
 }
 
 .earthStage:not([data-tab='orbital']) .markersLayer,
+.earthStage[data-subview='workspace'] .markersLayer,
 .earthStage[data-space='apple'] .markersLayer {
   display: none;
   pointer-events: none;
+}
+
+.earthStage[data-space='engine'][data-subview='workspace'] {
+  transition: transform var(--hv-motion-open) cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translateX(14%);
+}
+
+@media (width <= 900px) {
+  .earthStage[data-space='engine'][data-subview='workspace'] {
+    transform: none;
+  }
+}
+
+@media (width <= 720px) {
+  .earthStage .markersLayer,
+  .earthStage .unmappedCluster {
+    display: none;
+  }
+}
+
+:root[data-motion='reduced'] .earthStage[data-space='engine'][data-subview='workspace'] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .earthStage[data-space='engine'][data-subview='workspace'] {
+    transition: none;
+  }
 }
 
 .fallback {
@@ -106,6 +135,7 @@
 }
 
 .earthStage:not([data-tab='orbital']) .unmappedCluster,
+.earthStage[data-subview='workspace'] .unmappedCluster,
 .earthStage[data-space='apple'] .unmappedCluster {
   display: none;
 }

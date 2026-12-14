@@ -217,7 +217,8 @@
 }
 
 .pillBtn {
-  flex: 1;
+  flex: 0 1 auto;
+  white-space: nowrap;
   border-radius: 0;
   clip-path: polygon(
     var(--hv-chamfer-sm) 0,
@@ -751,5 +752,67 @@
   .harnessDock,
   .harnessInspector {
     width: 212px;
+  }
+}
+
+.workspaceEntryRow {
+  display: flex;
+  flex: none;
+}
+
+.workspaceEntryBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--hv-accent) 10%, var(--hv-surface));
+  color: var(--hv-text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  clip-path: polygon(
+    var(--hv-chamfer-sm) 0,
+    100% 0,
+    100% calc(100% - var(--hv-chamfer-sm)),
+    calc(100% - var(--hv-chamfer-sm)) 100%,
+    0 100%,
+    0 var(--hv-chamfer-sm)
+  );
+}
+
+.workspaceEntryBtn:hover {
+  border-color: var(--hv-edge);
+  background: color-mix(in srgb, var(--hv-accent) 18%, var(--hv-surface));
+}
+
+.workspaceEntryBtn:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (width <= 720px) {
+  .harnessDock {
+    inset: 56px 16px 50% 84px;
+    width: auto;
+  }
+
+  .harnessInspector {
+    inset: calc(50% + 8px) 16px 56px 84px;
+    width: auto;
+  }
+
+  .workspaceEntryBtn {
+    min-height: 40px;
+  }
+
+  .bottomCluster {
+    display: none;
   }
 }

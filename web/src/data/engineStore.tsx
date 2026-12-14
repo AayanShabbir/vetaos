@@ -2,10 +2,14 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { readWorkspaces, type WorkspaceReadPolicy, type WorkspaceTransport } from '../workspace/readAdapter';
+import type { Workspace } from '../workspace/readContract';
 import { EngineMapProvider } from './engineMapStore';
 import { HARNESS_SPECS, canonicalHarnessName } from './harnesses';
 import { liveHarnessNamesOf } from './engineProvenance';
@@ -24,11 +28,18 @@ import {
 
 export type PipelineMode = 'demo' | 'live';
 export type WorkspaceFilterScope = 'open' | 'edges' | 'all';
+export type WorkspaceSourceMode = 'preview' | 'live';
+export type WorkspaceReadStatus = 'idle' | 'loading' | 'live' | 'cached' | 'unavailable' | 'denied';
 
 export interface EngineContextValue {
   mode: PipelineMode;
   status: 'ready' | 'error';
   error: string | null;
+  workspaceSourceMode: WorkspaceSourceMode;
+  workspaceReadStatus: WorkspaceReadStatus;
+  liveWorkspaces: Workspace[];
+  liveFetchedAt: string | null;
+  selectedLiveWorkspaceId: string | null;
   workspaceFilter: WorkspaceFilterScope;
   statusFilters: ReadonlySet<string>;
   priorityFilters: ReadonlySet<string>;
@@ -47,6 +58,9 @@ export interface EngineContextValue {
   selectedTask: SavantTask | null;
   refreshTick: number;
   setMode: (nextMode: PipelineMode) => void;
+  setWorkspaceSourceMode: (nextMode: WorkspaceSourceMode) => void;
+  refreshLiveWorkspaces: () => Promise<void>;
+  selectLiveWorkspace: (workspaceId: string | null) => void;
   setWorkspaceFilter: (filter: WorkspaceFilterScope) => void;
   toggleStatusFilter: (key: string) => void;
   togglePriorityFilter: (key: string) => void;
@@ -88,9 +102,45 @@ function cloneSnapshot(snap: SavantSnapshot): SavantSnapshot {
   };
 }
 
+const DEFAULT_WORKSPACE_MAX_AGE_MS = 60_000;
+
+const defaultWorkspaceTransport: WorkspaceTransport = async (request, signal) => {
+  if (request.operation !== 'listWorkspaces' || typeof fetch !== 'function') {
+    return { status: 503, body: '' };
+  }
+  const response = await fetch('/api/savant/snapshot', {
+    method: 'GET',
+    signal,
+    headers: { Accept: 'application/json' },
+  });
+  const body = await response.text();
+  return { status: response.status, body };
+};
+
+const defaultWorkspacePolicy: WorkspaceReadPolicy = {
+  now: () => Date.now(),
+  maxAgeMs: DEFAULT_WORKSPACE_MAX_AGE_MS,
+};
+
 export function EngineProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<SavantSnapshot>(() => cloneSnapshot(DEMO_SNAPSHOT));
   const [mode, setModeState] = useState<PipelineMode>('demo');
+  const [workspaceSourceMode, setWorkspaceSourceModeState] =
+    useState<WorkspaceSourceMode>('preview');
+  const [workspaceReadStatus, setWorkspaceReadStatus] = useState<WorkspaceReadStatus>('idle');
+  const [liveWorkspaces, setLiveWorkspaces] = useState<Workspace[]>([]);
+  const [liveFetchedAt, setLiveFetchedAt] = useState<string | null>(null);
+  const [selectedLiveWorkspaceId, setSelectedLiveWorkspaceId] = useState<string | null>(null);
+  const readGenRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      readGenRef.current += 1;
+    };
+  }, []);
   const [workspaceFilter, setWorkspaceFilter] = useState<WorkspaceFilterScope>('open');
   const [statusFilters, setStatusFilters] = useState<Set<string>>(() => new Set());
   const [priorityFilters, setPriorityFilters] = useState<Set<string>>(() => new Set());
@@ -174,6 +224,55 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   const setMode = useCallback((nextMode: PipelineMode) => {
     setModeState(nextMode);
     setUnlinkedExpanded(false);
+  }, []);
+
+  const refreshLiveWorkspaces = useCallback(async () => {
+    const gen = ++readGenRef.current;
+    setWorkspaceReadStatus('loading');
+    const result = await readWorkspaces(defaultWorkspaceTransport, defaultWorkspacePolicy);
+    if (!mountedRef.current || gen !== readGenRef.current) return;
+
+    if (result.state === 'denied') {
+      setLiveWorkspaces([]);
+      setLiveFetchedAt(null);
+      setSelectedLiveWorkspaceId(null);
+      setWorkspaceReadStatus('denied');
+      return;
+    }
+
+    if (result.state === 'unavailable') {
+      setLiveWorkspaces([]);
+      setLiveFetchedAt(null);
+      setSelectedLiveWorkspaceId(null);
+      setWorkspaceReadStatus('unavailable');
+      return;
+    }
+
+    setLiveWorkspaces(result.workspaces);
+    setLiveFetchedAt(result.fetched_at);
+    setSelectedLiveWorkspaceId((prev) =>
+      prev && result.workspaces.some((w) => w.workspace_id === prev)
+        ? prev
+        : result.workspaces[0]?.workspace_id ?? null,
+    );
+    setWorkspaceReadStatus(result.state);
+  }, []);
+
+  const setWorkspaceSourceMode = useCallback(
+    (nextMode: WorkspaceSourceMode) => {
+      setWorkspaceSourceModeState(nextMode);
+      if (nextMode === 'live') {
+        void refreshLiveWorkspaces();
+      } else {
+        readGenRef.current += 1;
+        setWorkspaceReadStatus('idle');
+      }
+    },
+    [refreshLiveWorkspaces],
+  );
+
+  const selectLiveWorkspace = useCallback((workspaceId: string | null) => {
+    setSelectedLiveWorkspaceId(workspaceId);
   }, []);
 
   const toggleStatusFilter = useCallback((key: string) => {
@@ -330,6 +429,11 @@ export function EngineProvider({ children }: { children: ReactNode }) {
       mode,
       status: mode === 'demo' ? 'ready' : 'error',
       error: mode === 'demo' ? null : 'Offline state preview (pure design surface)',
+      workspaceSourceMode,
+      workspaceReadStatus,
+      liveWorkspaces,
+      liveFetchedAt,
+      selectedLiveWorkspaceId,
       workspaceFilter,
       statusFilters,
       priorityFilters,
@@ -348,6 +452,9 @@ export function EngineProvider({ children }: { children: ReactNode }) {
       refreshTick,
       liveHarnessNames,
       setMode,
+      setWorkspaceSourceMode,
+      refreshLiveWorkspaces,
+      selectLiveWorkspace,
       setWorkspaceFilter,
       toggleStatusFilter,
       togglePriorityFilter,
@@ -365,6 +472,11 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     }),
     [
       mode,
+      workspaceSourceMode,
+      workspaceReadStatus,
+      liveWorkspaces,
+      liveFetchedAt,
+      selectedLiveWorkspaceId,
       workspaceFilter,
       statusFilters,
       priorityFilters,
@@ -382,6 +494,9 @@ export function EngineProvider({ children }: { children: ReactNode }) {
       selectedTask,
       refreshTick,
       setMode,
+      setWorkspaceSourceMode,
+      refreshLiveWorkspaces,
+      selectLiveWorkspace,
       toggleStatusFilter,
       togglePriorityFilter,
       resetFilters,

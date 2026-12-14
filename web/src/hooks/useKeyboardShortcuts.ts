@@ -12,6 +12,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export function useKeyboardShortcuts(): void {
   const {
     activeDomain,
+    subView,
     spotlightOpen,
     athenaOpen,
     commandPaletteOpen,
@@ -23,6 +24,7 @@ export function useKeyboardShortcuts(): void {
     closeAthena,
     toggleCommandPalette,
     closeCommandPalette,
+    leaveWorkspaceToEarth,
     leaveEngine,
   } = useStation();
 
@@ -79,6 +81,11 @@ export function useKeyboardShortcuts(): void {
           closeAthena();
           return;
         }
+        if (activeDomain === 'engine' && subView === 'workspace') {
+          event.preventDefault();
+          leaveWorkspaceToEarth();
+          return;
+        }
         if (activeDomain === 'engine') {
           event.preventDefault();
           leaveEngine();
@@ -113,6 +120,7 @@ export function useKeyboardShortcuts(): void {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeDomain,
+    subView,
     spotlightOpen,
     athenaOpen,
     commandPaletteOpen,
@@ -124,6 +132,7 @@ export function useKeyboardShortcuts(): void {
     closeAthena,
     toggleCommandPalette,
     closeCommandPalette,
+    leaveWorkspaceToEarth,
     leaveEngine,
   ]);
 }

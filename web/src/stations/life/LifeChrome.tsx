@@ -15,7 +15,7 @@ const LIFE_TABS = [
 ] as const;
 
 export function LifeListHeader() {
-  const { activeSubTabs, selectSubTab } = useStation();
+  const { activeSubTabs, selectSubTab, selectStation } = useStation();
   const pane = activeSubTabs.life ?? 'today';
   const options = LIFE_TABS.map(([id, label]) => ({
     value: id,
@@ -31,7 +31,26 @@ export function LifeListHeader() {
 
   return (
     <div className={styles.lifeHeader}>
-      <span className={styles.lifeWord}>Life</span>
+      <div className={styles.lifeHeaderTop}>
+        <span className={styles.lifeWord}>Life</span>
+        <button
+          id="life-open-earth"
+          type="button"
+          className={styles.lifeEarthLink}
+          data-testid="life-open-earth"
+          aria-label="Open Earth in Engine"
+          onClick={() =>
+            selectStation('engine', {
+              subTab: 'orbital',
+              returnFocusSelector: '[data-testid="life-open-earth"]',
+            })
+          }
+        >
+          <span className={styles.lifeEarthDot} aria-hidden="true" />
+          <span>Earth · Engine</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </div>
       <Segmented
         variant="hud"
         className={`${chamferStyles.chamfer} ${styles.lifeTabs}`}

@@ -384,3 +384,24 @@
     transform: none;
   }
 }
+
+@media (width <= 720px) {
+  .backBtn {
+    top: 10px;
+    min-height: 36px;
+    padding: 0 12px;
+  }
+
+  .statusZone {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .statusZone:first-child {
+    display: none;
+  }
+
+  .statusZone:nth-child(2) > :nth-child(n + 5) {
+    display: none;
+  }
+}

@@ -14,6 +14,7 @@ import {
   harnessRecords,
 } from '../../../../data/engineProvenance';
 import { useEngine } from '../../../../data/engineStore';
+import { useStation } from '../../../../shell/useStation';
 import styles from '../EngineMapView.module.css';
 
 const FILTERS: { id: ClusterFilter; label: string }[] = [
@@ -35,6 +36,7 @@ function statusClass(status: string): string {
 
 export function HarnessDock() {
   const map = useEngineMap();
+  const { openEngineWorkspace } = useStation();
   const query = map.harnessSearch.trim().toLowerCase();
   const { liveHarnessNames } = useEngine();
   const rows = harnessRecords(liveHarnessNames).filter((item) => {
@@ -108,6 +110,19 @@ export function HarnessDock() {
           {map.dockCollapsed ? 'Show' : 'Hide'}
         </button>
       </header>
+      <div className={styles.workspaceEntryRow}>
+        <button
+          id="btn-earth-open-workspace"
+          type="button"
+          className={styles.workspaceEntryBtn}
+          data-testid="earth-open-workspace"
+          aria-label="Open Engine workspace"
+          onClick={() => openEngineWorkspace('[data-testid="earth-open-workspace"]')}
+        >
+          <span>Engine workspace</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </div>
       <div id="harness-dock-body" className={styles.panelBody}>
         <div id="orbital-cluster-filters" className={styles.clusterFilters} role="group" aria-label="Filter harness cluster">
           {FILTERS.map((filter) => (

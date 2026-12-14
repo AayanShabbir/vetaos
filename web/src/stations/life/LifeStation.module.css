@@ -125,6 +125,50 @@
   flex-shrink: 0;
 }
 
+.lifeHeaderTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.lifeEarthLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
+  color: var(--hv-text-secondary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.lifeEarthLink:hover {
+  border-color: var(--planet-earth-edge);
+  color: var(--hv-text-primary);
+  background: color-mix(in srgb, var(--planet-earth) 14%, var(--hv-surface));
+}
+
+.lifeEarthLink:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--hv-focus-ring) 26%, transparent);
+}
+
+.lifeEarthDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--planet-earth);
+  flex: none;
+}
+
 .lifeWord,
 .lifeSectionTitle {
   margin: 0;
@@ -1700,5 +1744,22 @@
   :root:not([data-transparency='full']) .lifeInspector .lifeVetaHero {
     background: var(--hv-panel-solid);
     backdrop-filter: none;
+  }
+}
+
+@media (width <= 720px) {
+  .lifeList.lifeList {
+    inset: 16px 16px 52% 80px;
+    width: auto;
+  }
+
+  .lifeInspector.lifeInspector,
+  .lifeInspector.lifeTodayInspector {
+    inset: calc(48% + 8px) 16px 52px 80px;
+    width: auto;
+  }
+
+  .lifeStrip.lifeStrip {
+    display: none;
   }
 }
