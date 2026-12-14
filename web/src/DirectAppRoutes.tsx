@@ -6,3 +6,8 @@ import { ViewportShell } from './shell/ViewportShell';
 export function AppRoutes() {
   return <AppRouteTree gallery={GalleryPage} shell={<ViewportShell />} />;
 }
+
+/** Lazy route boundary for the standalone gallery route. */
+export function GalleryRoute() {
+  return <GalleryPage />;
+}

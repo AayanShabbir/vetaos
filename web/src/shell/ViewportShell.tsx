@@ -1,4 +1,4 @@
-import { SolarStage } from './SolarStage';
+import { DeferredSolarStage } from './DeferredSolarStage';
 import { ViewportShellCore } from './ViewportShellCore';
 import type { SolarScheduler } from './solar/solarScene';
 
@@ -13,13 +13,14 @@ export function ViewportShell(props: ViewportShellProps = {}) {
     <ViewportShellCore
       {...props}
       renderSolar={({ solarRef, active, focus, reducedMotion, loadThree, scheduler }) => (
-        <SolarStage
-          ref={solarRef}
+        <DeferredSolarStage
+          stageRef={solarRef}
           active={active}
           focus={focus}
           reducedMotion={reducedMotion}
           loadThree={loadThree}
           scheduler={scheduler}
+          deferUntilPaint={false}
         />
       )}
     />

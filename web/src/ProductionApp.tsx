@@ -4,15 +4,15 @@ import { AppRouteTree } from './routes';
 import { DeferredViewportShell } from './shell/DeferredViewportShell';
 import type { SolarStageLoader } from './shell/DeferredSolarStage';
 
-const GalleryPage = lazy(() =>
-  import('./gallery/GalleryPage').then((mod) => ({ default: mod.GalleryPage })),
+const GalleryRoute = lazy(() =>
+  import('./App').then((mod) => ({ default: mod.GalleryRoute })),
 );
 
 export function App({ loadSolarStage }: { loadSolarStage?: SolarStageLoader } = {}) {
   return (
     <BrowserRouter>
       <AppRouteTree
-        gallery={GalleryPage}
+        gallery={GalleryRoute}
         shell={<DeferredViewportShell loadSolarStage={loadSolarStage} />}
       />
     </BrowserRouter>

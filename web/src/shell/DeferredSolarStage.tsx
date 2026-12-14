@@ -28,6 +28,7 @@ export interface DeferredSolarStageProps {
   loadThree?: () => Promise<unknown>;
   scheduler?: SolarScheduler;
   loadSolarStage?: SolarStageLoader;
+  deferUntilPaint?: boolean;
 }
 
 export function DeferredSolarStage({
@@ -38,6 +39,7 @@ export function DeferredSolarStage({
   loadThree,
   scheduler,
   loadSolarStage,
+  deferUntilPaint = true,
 }: DeferredSolarStageProps) {
   const [Stage, setStage] = useState<SolarStageComponent | null>(null);
   const [hidden, setHidden] = useState<boolean>(
@@ -51,23 +53,62 @@ export function DeferredSolarStage({
   }, []);
 
   useEffect(() => {
-    if (hidden || Stage) return;
+    if (Stage || (deferUntilPaint && hidden)) return;
     let cancelled = false;
     const load = loadSolarStage ?? (() => import('./SolarStage'));
-    void firstPaintReady.then(() => {
-      if (cancelled || document.hidden) return undefined;
-      return load()
+    const mount = () =>
+      load()
         .then((mod) => {
-          if (!cancelled && !document.hidden) setStage(() => mod.SolarStage);
+          if (!cancelled && (!deferUntilPaint || !document.hidden)) setStage(() => mod.SolarStage);
         })
         .catch(() => {
           // Keep the safe fallback still when the deferred chunk cannot load.
         });
-    });
+    if (deferUntilPaint) {
+      void firstPaintReady.then(() => {
+        if (cancelled || document.hidden) return undefined;
+        return mount();
+      });
+    } else {
+      void mount();
+    }
     return () => {
       cancelled = true;
     };
-  }, [hidden, Stage, loadSolarStage]);
+  }, [hidden, Stage, loadSolarStage, deferUntilPaint]);
+
+  useEffect(() => {
+    if (deferUntilPaint || Stage) return;
+    const pending: NonNullable<Window['__vetaSolar']> = {
+      getState: () => ({
+        mode: 'paused',
+        focus,
+        settled: true,
+        frameCount: 0,
+        texturedFrames: 0,
+        running: false,
+        fallbackReason: null,
+      }),
+      setFocus: () => undefined,
+      setAnchor: () => undefined,
+      getAnchor: () => ({
+        yaw: 2.1,
+        targetYaw: 2.1,
+        yawVel: 0,
+        settled: true,
+        bearing: 0,
+        restYaw: 2.1,
+        anchor: null,
+      }),
+      projectFocused: () => null,
+      projectBody: () => null,
+      setOverviewOrbits: () => undefined,
+    };
+    window.__vetaSolar = pending;
+    return () => {
+      if (window.__vetaSolar === pending) delete window.__vetaSolar;
+    };
+  }, [deferUntilPaint, Stage, focus]);
 
   if (Stage) {
     return (
