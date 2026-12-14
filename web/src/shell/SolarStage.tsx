@@ -22,6 +22,7 @@ import {
   type SolarScheduler,
   type ThreeModuleLike,
 } from './solar/solarScene';
+import { firstPaintReady } from './solar/firstPaint';
 import { useStation } from './useStation';
 import styles from './SolarStage.module.css';
 
@@ -187,6 +188,7 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
           initialFocus: focusRef.current,
           reducedMotion: reducedMotionRef.current,
           scheduler,
+          afterFirstPaint: firstPaintReady,
           onFallback: (reason) => {
             if (reason === 'context-lost') contextLostRef.current = true;
             setFallbackReason(reason);

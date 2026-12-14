@@ -246,6 +246,7 @@ export interface CreateSolarControllerOptions {
   onFallback: (reason: SolarFallbackReason) => void;
   onFirstTexturedFrame?: () => void;
   onFirstFrame?: () => void;
+  afterFirstPaint?: Promise<void>;
 }
 
 function blackbodyColor(t: number): [number, number, number] {
@@ -276,6 +277,12 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   let settled = true;
   let loadedTextures = 0;
   let expectedTextures = 0;
+  let deferredReady = !opts.afterFirstPaint;
+  if (opts.afterFirstPaint) {
+    void opts.afterFirstPaint.then(() => {
+      deferredReady = true;
+    });
+  }
 
   const geometries: ThreeGeometry[] = [];
   const materials: ThreeMaterial[] = [];
@@ -1689,7 +1696,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     wasSettled = settled;
     const isVisibleBody = (bodyId: string) =>
       currentFocus === 'overview' || bodyId === currentFocus || bodyId === 'sky' || bodyId === 'sun';
-    if (settled && frameCount >= 2 && deferredLoads.length > 0) {
+    if (settled && frameCount >= 2 && deferredReady && deferredLoads.length > 0) {
       if (deferredCooldownFrames > 0) {
         deferredCooldownFrames -= 1;
       } else if (rawFrameDtMs > 22.0 && deferredSlowSkips < 2) {

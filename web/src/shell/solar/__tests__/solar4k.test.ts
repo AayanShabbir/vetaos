@@ -1039,4 +1039,44 @@ describe('Solar 4K Upgrade', () => {
 
     ctrl.dispose();
   });
+
+  it('holds non-hero 4k planet texture loads until after first paint while hero sun and sky load immediately', async () => {
+    const inspector = createInspectorThree();
+    const scheduler = new FakeScheduler();
+    let resolveFirstPaint!: () => void;
+    const afterFirstPaint = new Promise<void>((resolve) => {
+      resolveFirstPaint = resolve;
+    });
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: false,
+      scheduler,
+      onFallback: () => {},
+      afterFirstPaint,
+    });
+
+    try {
+      const urls = () => inspector.loadedTextures.map((t) => t.url);
+      const hero = ['/assets/planets/4k_sun.webp', '/assets/planets/4k_stars_milky_way.webp'];
+      ctrl.start();
+      expect(urls()).toEqual(hero);
+
+      for (let i = 0; i < 20; i += 1) scheduler.step(16);
+      expect(ctrl.getState().frameCount).toBeGreaterThanOrEqual(3);
+      expect(urls()).toEqual(hero);
+
+      resolveFirstPaint();
+      for (let i = 0; i < 80; i += 1) {
+        await Promise.resolve();
+        scheduler.step(16);
+      }
+      expect(urls()).toContain('/assets/planets/4k_earth_day.webp');
+      expect(urls()).toContain('/assets/planets/4k_saturn_ring_alpha.webp');
+      expect(inspector.loadedTextures).toHaveLength(18);
+    } finally {
+      ctrl.dispose();
+    }
+  });
 });
