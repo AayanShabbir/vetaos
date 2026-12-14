@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../App';
 import { resetLifeSelection } from '../../life/lifeSelection';
 
+// captured before any test stubs global fetch, so a loopback test always reaches the network
+const NATIVE_FETCH = globalThis.fetch.bind(globalThis);
+
 function jsonResponse(status: number, payload: unknown): Response {
   return {
     status,
@@ -52,6 +55,7 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('completes Life -> Earth -> Engine workspace -> Back by mouse and restores prior selection and focus without reload', async () => {
@@ -312,6 +316,70 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
     for (const [url, init] of fetchMock.mock.calls) {
       expect(url).toBe('/api/savant/snapshot');
       expect((init?.method ?? 'GET').toUpperCase()).toBe('GET');
+    }
+  });
+
+  it('real HTTP 403 on /api/savant/snapshot denies the live view: no fixture rows, no stale rows, no detail pane', async () => {
+    const http = await import('node:http');
+    const hits: Array<{ url: string; method: string }> = [];
+    let consumedStatus = 0;
+    const server = http.createServer((req, res) => {
+      hits.push({ url: req.url ?? '', method: req.method ?? '' });
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'forbidden' }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const port = (server.address() as { port: number }).port;
+
+    // Only the relative URL is rebased onto the loopback server; the real adapter,
+    // the real fetch and the real HTTP response are used end to end.
+    const realFetch = NATIVE_FETCH;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const target = url.startsWith('/api/') ? `http://127.0.0.1:${port}${url}` : url;
+      // jsdom's AbortSignal is not an undici signal; the loopback call is local and
+      // bounded by the adapter's own timeout, so the signal is not forwarded.
+      const response = await realFetch(target, init ? { ...init, signal: undefined } : init);
+      consumedStatus = response.status;
+      return response;
+    });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/engine/workspace']}>
+          <AppRoutes />
+        </MemoryRouter>,
+      );
+      const wsPanel = screen.getByTestId('engine-workspace-panel');
+
+      // Preview is explicitly labelled and nothing is requested until the user chooses Live.
+      expect(wsPanel).toHaveTextContent(/Simulated preview/i);
+      expect(hits).toHaveLength(0);
+
+      fireEvent.click(screen.getByTestId('workspace-mode-live'));
+
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('workspace-status-badge')).toHaveTextContent(/Denied/i);
+        },
+        { timeout: 5000 },
+      );
+      expect(wsPanel).toHaveTextContent(/Workspace access denied/i);
+
+      // exactly one real GET, and the adapter consumed a real 403
+      expect(hits).toHaveLength(1);
+      expect(hits[0]).toEqual({ url: '/api/savant/snapshot', method: 'GET' });
+      expect(consumedStatus).toBe(403);
+
+      // denial wins over fixture rows, stale rows and the detail pane
+      expect(wsPanel.querySelectorAll('[data-testid^="workspace-item-"]')).toHaveLength(0);
+      expect(screen.queryByTestId('workspace-detail')).not.toBeInTheDocument();
+      // the mode toggle keeps its own label; the badge and rows must not claim fixture data
+      expect(screen.getByTestId('workspace-status-badge')).not.toHaveTextContent(/Simulated preview/i);
+      expect(screen.getByTestId('workspace-status-badge')).not.toHaveTextContent(/Sample fixture/i);
+    } finally {
+      vi.unstubAllGlobals();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 
