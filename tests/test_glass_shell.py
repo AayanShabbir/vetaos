@@ -80,7 +80,7 @@ class GlassShellTests(unittest.TestCase):
             def handle_data(self, data) -> None:
                 if self.stack and self.stack[-1][1]:
                     self.text += data
-                if any(t == "h1" for t, _ in self.stack):
+                if any(t == "h1" and inside for t, inside in self.stack):
                     self.h1 += data
 
         parser = ShellParser()

@@ -41,6 +41,6 @@ Frozen test hashes: `tests/test_gallery.py` `1242a04910a552d3be535d79388650d1b7c
 ## Limitations and Unverified Items
 
 - This is a local test-only change. Remote GitHub CI was not rerun for this candidate; no remote-green claim is made, and CI at the parent remains red.
-- Python checks inspect real production files/HTML statically; semantic browser/lazy-route behavior relies on the existing Vitest suites and prior approved-source probes. No new build/browser/Electron/GPU/benchmark/rig run was performed for this test-only packet.
+- Python checks inspect real production files/HTML statically; semantic browser/lazy-route behavior relies on the existing Vitest suites and prior approved-source probes. A local Vite build was run and passed for this test-only packet (recorded above); no live browser, Electron, GPU, benchmark, or rig run was performed.
 - Disposable D1a harness results remain as previously reported: accepted source only; legacy suite `36/38` and combined suite `47/49` still fail on preserved issued-ID/FCP conflicts; live-only gates remain unmeasured.
 - The approved application source and disposable harness are unchanged; no series was spent.
