@@ -56,9 +56,46 @@ class GalleryTests(unittest.TestCase):
 
     def test_legacy_gallery_pruned_and_react_route_registered(self) -> None:
         self.assertFalse(LEGACY_GALLERY.exists(), "Legacy gallery.html must be pruned at R6")
-        app_text = APP_TSX.read_text(encoding="utf-8")
-        self.assertIn('path="/gallery"', app_text)
-        self.assertIn("GalleryPage", app_text)
+
+        def source(name: str) -> str:
+            p = REPO / "web" / "src" / name
+            text = p.read_text(encoding="utf-8") if p.is_file() else ""
+            return re.sub(r"(?m)^\s*//.*$", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
+
+        prod = source("ProductionApp.tsx")
+        lazy = re.search(
+            r"\bconst\s+(\w+)\s*=\s*lazy\(\s*\(\)\s*=>\s*import\(\s*['\"]([^'\"]+)['\"]\s*\)"
+            r"\s*\.then\(\s*\(\s*(\w+)\s*\)\s*=>\s*\(\s*\{\s*default\s*:\s*\3\.(\w+)\s*\}\s*\)"
+            r"\s*\)\s*,?\s*\)\s*;", prod, flags=re.S,
+        )
+        if lazy is None:
+            self.fail("production App must lazy-load a gallery route component")
+        lazy_var, lazy_spec, _, member = lazy.groups()
+        self.assertEqual(lazy_spec, "./App", "production App must lazy-import the App re-export module")
+        self.assertRegex(source("main.tsx"), r"import\s*\{\s*App\s*\}\s*from\s*['\"]\./ProductionApp['\"]",
+                         "main entry must import the production App")
+        self.assertRegex(prod, r"<AppRouteTree\b[^>]*\bgallery\s*=\s*\{\s*" + re.escape(lazy_var) + r"\s*\}",
+                         "the lazy gallery component must be wired into the shared route tree")
+        self.assertNotRegex(prod, r"(?m)^\s*import\b[^;]*\bfrom\s*['\"]" + re.escape(lazy_spec) + r"['\"]",
+                            "the gallery route module must not be statically imported into the production entry")
+        app = source("App.tsx")
+        self.assertRegex(app, r"export\s*\{[^}]*\b" + re.escape(member) + r"\b[^}]*\}\s*from\s*['\"]\./DirectAppRoutes['\"]",
+                         f"App must re-export {member} from the direct route module")
+        direct = source("DirectAppRoutes.tsx")
+        self.assertRegex(direct, r"import\s*\{[^}]*\bGalleryPage\b[^}]*\}\s*from\s*['\"]\./gallery/GalleryPage['\"]",
+                         "GalleryPage must be imported from its module")
+        self.assertRegex(direct, r"export\s+function\s+" + re.escape(member) + r"\s*\(\s*\)\s*\{\s*return\s*<GalleryPage\s*/>\s*;?\s*\}",
+                         f"{member} must render GalleryPage")
+        self.assertRegex(direct, r"<AppRouteTree\b[^>]*\bgallery\s*=\s*\{\s*GalleryPage\s*\}",
+                         "direct routes must map GalleryPage for direct callers too")
+        routes = source("routes.tsx")
+        tags = re.findall(r"<Route\b(?:[^>{}]|\{[^{}]*\})*>", routes, flags=re.S)
+        gallery_routes = [tag for tag in tags if re.search(r'\bpath\s*=\s*["\']/gallery["\']', tag)]
+        self.assertEqual(len(gallery_routes), 1, "the shared route tree must register /gallery exactly once")
+        self.assertRegex(gallery_routes[0], r"\belement\s*=\s*\{\s*<\s*Gallery\s*/>\s*\}",
+                         "/gallery must render the injected gallery component")
+        self.assertRegex(routes, r"function\s+AppRouteTree\s*\(\s*\{[^}]*\bgallery\s*:\s*Gallery\b[^}]*\}",
+                         "AppRouteTree must accept the injected gallery prop")
 
     def test_gallery_sources_and_fonts_linked(self) -> None:
         index_text = WEB_INDEX.read_text(encoding="utf-8")
