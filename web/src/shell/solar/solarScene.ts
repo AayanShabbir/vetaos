@@ -29,6 +29,7 @@ import {
   SUN_TEXTURE_URL,
   TONE_MAPPING_EXPOSURE,
   computeSolarPixelRatio,
+  computeSunBloomScale,
   sunCameraGoal,
   type PlanetSpec,
 } from './solarConfig';
@@ -401,6 +402,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     renderer,
     Math.max(1, Math.round(width * dpr)),
     Math.max(1, Math.round(height * dpr)),
+    computeSunBloomScale(width, height, dpr),
   );
 
   const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() ?? SOLAR_TEXTURE_ANISOTROPY_CAP;
@@ -1914,7 +1916,11 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
       camera.aspect = nextWidth / nextHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(nextWidth, nextHeight, false);
-      sunBloom?.setSize(Math.max(1, Math.round(nextWidth * dpr)), Math.max(1, Math.round(nextHeight * dpr)));
+      sunBloom?.setSize(
+        Math.max(1, Math.round(nextWidth * dpr)),
+        Math.max(1, Math.round(nextHeight * dpr)),
+        computeSunBloomScale(nextWidth, nextHeight, dpr),
+      );
       const halfNdc = computeClearNdcHalfWidth(nextWidth);
       for (const p of planets) {
         if (p.overviewOrbitMat) {

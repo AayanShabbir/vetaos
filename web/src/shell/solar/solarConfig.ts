@@ -12,6 +12,7 @@ export const STAR_COUNT = 2400;
 export const SKY_EXPOSURE = 0.26;
 export const SOLAR_MAX_BACKING_PIXELS = 5_600_000;
 export const SOLAR_MSAA_MAX_BACKING_PIXELS = 4_000_000;
+export const SOLAR_BLOOM_MAX_BACKING_PIXELS = 4_000_000;
 
 export function computeSolarPixelRatio(width: number, height: number, devicePixelRatio: number): number {
   const clampedDpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? Math.min(devicePixelRatio, 2) : 1;
@@ -20,6 +21,19 @@ export function computeSolarPixelRatio(width: number, height: number, devicePixe
   }
   const maxRatio = Math.sqrt(SOLAR_MAX_BACKING_PIXELS / (width * height));
   return Math.max(1, Math.min(clampedDpr, Math.floor(maxRatio * 1000) / 1000));
+}
+
+/**
+ * Linear scale for the Sun close-up HDR bloom intermediate. Native at ordinary DPI and up to the
+ * backing-pixel budget; on large Retina backing sizes the intermediate runs at quarter pixels
+ * (half linear), while the canvas, final composite and bloom chain keep their full sizes.
+ */
+export function computeSunBloomScale(width: number, height: number, devicePixelRatio: number): number {
+  const clampedDpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? Math.min(devicePixelRatio, 2) : 1;
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return 1;
+  const backingPixels = width * height * clampedDpr * clampedDpr;
+  if (backingPixels <= SOLAR_BLOOM_MAX_BACKING_PIXELS) return 1;
+  return 0.5;
 }
 
 export const SUN_TEXTURE_URL = '/assets/planets/4k_sun.webp';

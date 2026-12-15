@@ -23,6 +23,7 @@ interface BloomScene {
 interface BloomRenderer {
   setRenderTarget(target: BloomTarget | null): void;
   render(scene: unknown, camera: unknown): void;
+  autoClear?: boolean;
 }
 
 interface BloomThree {
@@ -39,7 +40,7 @@ interface BloomThree {
 
 export interface SunBloom {
   render(scene: unknown, camera: unknown): void;
-  setSize(width: number, height: number): void;
+  setSize(width: number, height: number, sceneScale?: number): void;
   dispose(): void;
 }
 
@@ -110,7 +111,7 @@ const COMPOSITE_FRAG = /* glsl */ `
   }
 `;
 
-export function createSunBloom(three: unknown, renderer: unknown, width: number, height: number): SunBloom | null {
+export function createSunBloom(three: unknown, renderer: unknown, width: number, height: number, sceneScale = 1): SunBloom | null {
   const T = three as BloomThree;
   const r = renderer as BloomRenderer;
   if (!T.WebGLRenderTarget || !T.ShaderMaterial || !T.PlaneGeometry || !T.OrthographicCamera || !T.Scene) return null;
@@ -126,8 +127,14 @@ export function createSunBloom(three: unknown, renderer: unknown, width: number,
   };
   const BLUR_DIV = 4;
   const passes = 3;
+  // Only the HDR scene target follows the scale; the bright/blur targets stay at width/4 so the
+  // glow keeps the same screen-space radius at every scale.
+  let scale = Number.isFinite(sceneScale) && sceneScale > 0 ? Math.min(sceneScale, 1) : 1;
+  const scaled = (value: number) => Math.max(1, Math.round(value * scale));
+  let sw = scaled(width);
+  let sh = scaled(height);
 
-  const sceneRT = new T.WebGLRenderTarget(width, height, { ...rtOpts, depthBuffer: true });
+  const sceneRT = new T.WebGLRenderTarget(sw, sh, { ...rtOpts, depthBuffer: true });
   let bw = Math.max(1, Math.floor(width / BLUR_DIV));
   let bh = Math.max(1, Math.floor(height / BLUR_DIV));
   const brightRT = new T.WebGLRenderTarget(bw, bh, rtOpts);
@@ -145,7 +152,7 @@ export function createSunBloom(three: unknown, renderer: unknown, width: number,
 
   const brightMat = material(BRIGHT_FRAG, {
     tScene: { value: sceneRT.texture },
-    uTexel: { value: { x: 1 / Math.max(width, 1), y: 1 / Math.max(height, 1) } },
+    uTexel: { value: { x: 1 / Math.max(sw, 1), y: 1 / Math.max(sh, 1) } },
     // Whole disc sits above 1.0 in HDR; threshold there so bloom comes from plasma, not from the dark sky.
     uThreshold: { value: 0.55 },
     uKnee: { value: 0.40 },
@@ -183,10 +190,13 @@ export function createSunBloom(three: unknown, renderer: unknown, width: number,
         r.render(scene, camera);
         return;
       }
+      const prevAutoClear = r.autoClear;
       try {
         r.setRenderTarget(sceneRT);
         r.render(scene, camera);
 
+        // Every quad pass draws over its whole target, so the per-pass clear is pure fill.
+        r.autoClear = false;
         pass(brightMat, brightRT);
 
         let src: BloomTarget = brightRT;
@@ -206,18 +216,26 @@ export function createSunBloom(three: unknown, renderer: unknown, width: number,
       } catch {
         // Half-float render targets unavailable: fall back to the direct 8-bit path.
         enabled = false;
+        r.autoClear = prevAutoClear ?? true;
         r.setRenderTarget(null);
         r.render(scene, camera);
+      } finally {
+        if (prevAutoClear !== undefined) r.autoClear = prevAutoClear;
       }
     },
-    setSize(nextWidth, nextHeight) {
-      sceneRT.setSize(nextWidth, nextHeight);
+    setSize(nextWidth, nextHeight, nextSceneScale) {
+      if (nextSceneScale !== undefined) {
+        scale = Number.isFinite(nextSceneScale) && nextSceneScale > 0 ? Math.min(nextSceneScale, 1) : 1;
+      }
+      sw = scaled(nextWidth);
+      sh = scaled(nextHeight);
+      sceneRT.setSize(sw, sh);
       bw = Math.max(1, Math.floor(nextWidth / BLUR_DIV));
       bh = Math.max(1, Math.floor(nextHeight / BLUR_DIV));
       brightRT.setSize(bw, bh);
       blurA.setSize(bw, bh);
       blurB.setSize(bw, bh);
-      brightMat.uniforms.uTexel!.value = { x: 1 / Math.max(nextWidth, 1), y: 1 / Math.max(nextHeight, 1) };
+      brightMat.uniforms.uTexel!.value = { x: 1 / Math.max(sw, 1), y: 1 / Math.max(sh, 1) };
     },
     dispose() {
       sceneRT.dispose();
