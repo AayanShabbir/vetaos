@@ -25,15 +25,15 @@ export function computeSolarPixelRatio(width: number, height: number, devicePixe
 
 /**
  * Linear scale for the Sun close-up HDR bloom intermediate. Native at ordinary DPI and up to the
- * backing-pixel budget; on large Retina backing sizes the intermediate is capped instead of
- * rendering the full-frame half-float target, while the canvas and the bloom chain keep their sizes.
+ * backing-pixel budget; on large Retina backing sizes the intermediate runs at quarter pixels
+ * (half linear), while the canvas, final composite and bloom chain keep their full sizes.
  */
 export function computeSunBloomScale(width: number, height: number, devicePixelRatio: number): number {
   const clampedDpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? Math.min(devicePixelRatio, 2) : 1;
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return 1;
   const backingPixels = width * height * clampedDpr * clampedDpr;
   if (backingPixels <= SOLAR_BLOOM_MAX_BACKING_PIXELS) return 1;
-  return Math.sqrt(SOLAR_BLOOM_MAX_BACKING_PIXELS / backingPixels);
+  return 0.5;
 }
 
 export const SUN_TEXTURE_URL = '/assets/planets/4k_sun.webp';

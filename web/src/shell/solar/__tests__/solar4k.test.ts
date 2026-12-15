@@ -477,7 +477,7 @@ describe('Solar 4K Upgrade', () => {
     expect(1920 * 1080 * ratio1080 * ratio1080).toBeLessThanOrEqual(5_600_000);
   });
 
-  it('bounds the Sun bloom HDR intermediate at 4 MP and leaves ordinary-DPI sizing untouched', () => {
+  it('halves the Sun bloom HDR intermediate at Retina backing sizes and leaves ordinary-DPI sizing untouched', () => {
     // 1440x900 at DPR 1 (the Linux path) and smaller high-DPI windows keep the native intermediate.
     expect(solarConfig.computeSunBloomScale(1440, 900, 1)).toBe(1);
     expect(solarConfig.computeSunBloomScale(2560, 1440, 1)).toBe(1);
@@ -485,13 +485,11 @@ describe('Solar 4K Upgrade', () => {
     expect(solarConfig.computeSunBloomScale(0, 900, 2)).toBe(1);
     expect(solarConfig.computeSunBloomScale(1440, 900, Number.NaN)).toBe(1);
 
-    // 1440x900 at DPR 2 backs 5.184 MP: the sun close-up HDR intermediate is capped at 4.0 MP.
+    // 1440x900 at DPR 2 backs 5.184 MP: the HDR intermediate drops to quarter pixels (1440x900).
     const scale2 = solarConfig.computeSunBloomScale(1440, 900, 2);
-    expect(scale2).toBeLessThan(1);
-    expect(scale2).toBeGreaterThanOrEqual(0.85);
-    const backing2 = 1440 * 2 * 900 * 2;
-    expect(backing2 * scale2 * scale2).toBeLessThanOrEqual(4_000_000);
-    expect(backing2 * scale2 * scale2).toBeGreaterThan(3_900_000);
+    expect(scale2).toBe(0.5);
+    expect(Math.max(1, Math.round(1440 * 2 * scale2))).toBe(1440);
+    expect(Math.max(1, Math.round(900 * 2 * scale2))).toBe(900);
     // Above DPR 2 the helper never asks for more than the DPR 2 backing size.
     expect(solarConfig.computeSunBloomScale(1440, 900, 3)).toBe(scale2);
   });
