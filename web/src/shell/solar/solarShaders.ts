@@ -146,7 +146,11 @@ export function createHeroSunMaterial(three: ShaderThreeLike, sunTex: unknown): 
       // Sunspot: near-black umbra, fibrous radial penumbra, sharp-ish edge.
       // The 3D angular distance foreshortens the spot at the limb for free.
       float spotShade(vec3 dir, vec3 c, float seed, float t) {
-        float a = acos(clamp(dot(dir, c), -1.0, 1.0));
+        float cosA = dot(dir, c);
+        // Penumbra ends at pR * max wobble = 0.120 * 1.18 = 0.1416 rad (cos 0.142 = 0.98993);
+        // outside it umbra and penumbra are both zero, so the whole spot term is exactly 1.
+        if (cosA < 0.9898) return 1.0;
+        float a = acos(clamp(cosA, -1.0, 1.0));
         // ragged rim: the spot radius wobbles with angle, so the outline is never a circle
         vec3 e0 = normalize(cross(c, vec3(0.0, 1.0, 0.0)));
         float wobble = 1.0 + 0.18 * snoise(vec3(dot(dir, e0) * 26.0, dot(dir, cross(c, e0)) * 26.0, seed));

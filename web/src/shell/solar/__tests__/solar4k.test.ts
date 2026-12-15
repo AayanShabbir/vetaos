@@ -477,6 +477,25 @@ describe('Solar 4K Upgrade', () => {
     expect(1920 * 1080 * ratio1080 * ratio1080).toBeLessThanOrEqual(5_600_000);
   });
 
+  it('bounds the Sun bloom HDR intermediate at 4 MP and leaves ordinary-DPI sizing untouched', () => {
+    // 1440x900 at DPR 1 (the Linux path) and smaller high-DPI windows keep the native intermediate.
+    expect(solarConfig.computeSunBloomScale(1440, 900, 1)).toBe(1);
+    expect(solarConfig.computeSunBloomScale(2560, 1440, 1)).toBe(1);
+    expect(solarConfig.computeSunBloomScale(1024, 600, 2)).toBe(1);
+    expect(solarConfig.computeSunBloomScale(0, 900, 2)).toBe(1);
+    expect(solarConfig.computeSunBloomScale(1440, 900, Number.NaN)).toBe(1);
+
+    // 1440x900 at DPR 2 backs 5.184 MP: the sun close-up HDR intermediate is capped at 4.0 MP.
+    const scale2 = solarConfig.computeSunBloomScale(1440, 900, 2);
+    expect(scale2).toBeLessThan(1);
+    expect(scale2).toBeGreaterThanOrEqual(0.85);
+    const backing2 = 1440 * 2 * 900 * 2;
+    expect(backing2 * scale2 * scale2).toBeLessThanOrEqual(4_000_000);
+    expect(backing2 * scale2 * scale2).toBeGreaterThan(3_900_000);
+    // Above DPR 2 the helper never asks for more than the DPR 2 backing size.
+    expect(solarConfig.computeSunBloomScale(1440, 900, 3)).toBe(scale2);
+  });
+
   it('tints per-body atmosphere shells and fades out cleanly at the outer limb', () => {
     const inspector = createInspectorThree();
     const ctrl = createSolarController({
@@ -1004,6 +1023,28 @@ describe('Solar 4K Upgrade', () => {
     expect(sunMat.fragmentShader).toContain('umbra');
     expect(sunMat.fragmentShader).toContain('vec3(1.0, 0.93, 0.78)');
     expect(sunMat.fragmentShader).not.toContain('vec3(1.40, 1.28, 0.90)');
+
+    ctrl.dispose();
+  });
+
+  it('rejects sunspot fragments outside the widest penumbra reach before their noise work', () => {
+    const inspector = createInspectorThree();
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: true,
+      scheduler: new FakeScheduler(),
+      onFallback: () => {},
+    });
+
+    const sunMat = inspector.shaderMaterials.find((m) => 'uSunMap' in m.uniforms)!;
+    // pR * max wobble = 0.120 * 1.18 = 0.1416 rad; cos(0.142) = 0.98993, so cosA < 0.9898 is outside it.
+    expect(sunMat.fragmentShader).toContain('cosA < 0.9898');
+    // The spot structure itself (umbra, penumbra, fibrils) still runs inside the reach.
+    expect(sunMat.fragmentShader).toContain('float penumbra');
+    expect(sunMat.fragmentShader).toContain('float fibrils');
+    expect(sunMat.fragmentShader).toContain('acos(clamp(cosA');
 
     ctrl.dispose();
   });
