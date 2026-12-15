@@ -224,7 +224,7 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
   { active, onImportStateChange, loadEarthEngine },
   ref,
 ) {
-  const { activeDomain, activeEngineTab } = useStation();
+  const { activeDomain, activeEngineTab, subView } = useStation();
   const { optics, setReducedMotion } = useOptics();
   const { selectedHarnessId, selectHarness } = useEngineMap();
   const [importFailed, setImportFailed] = useState(false);
@@ -233,7 +233,7 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
   const isEngine = activeDomain === 'engine';
   const isEarthActive = active ?? isEngine;
   const isOrbital = isEngine && activeEngineTab === 'orbital';
-  const showTethers = isOrbital && optics.earthBackdrop === 'on';
+  const showTethers = isOrbital && subView !== 'workspace' && optics.earthBackdrop === 'on';
   const reduced =
     optics.reducedMotion || document.documentElement.getAttribute('data-motion') === 'reduced';
 
@@ -535,6 +535,7 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
         className={`earth-stage ${styles.earthStage}`}
         data-space={isEngine ? 'engine' : 'apple'}
         data-tab={isEngine ? activeEngineTab : undefined}
+        data-subview={isEngine ? subView : undefined}
         data-earth-backdrop={optics.earthBackdrop}
         role="region"
         aria-label="Persistent 3D Earth backdrop"

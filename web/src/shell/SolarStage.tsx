@@ -22,8 +22,10 @@ import {
   type SolarScheduler,
   type ThreeModuleLike,
 } from './solar/solarScene';
-import { useStation } from './useStation';
+import { firstPaintReady } from './solar/firstPaint';
 import styles from './SolarStage.module.css';
+
+export { MarsTarget } from './MarsTarget';
 
 const THREE_SPECIFIER = '/vendor/three.module.min.js';
 
@@ -65,7 +67,9 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
   const activeRef = useRef(active);
   const focusRef = useRef(focus);
   const reducedMotionRef = useRef(reducedMotion);
+  const contextLostRef = useRef(false);
   const [fallbackReason, setFallbackReason] = useState<SolarFallbackReason | null>(null);
+  const [recoveryNonce, setRecoveryNonce] = useState(0);
 
   useLayoutEffect(() => {
     activeRef.current = active;
@@ -135,6 +139,24 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
     };
   }, [fallbackReason]);
 
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handleRestored = () => {
+      // Only a matching loss on this canvas may recover; spurious and duplicate events are ignored.
+      if (!contextLostRef.current) return;
+      contextLostRef.current = false;
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+      // The fallback still covers the gap; the replacement clears it after its first frame.
+      if (activeRef.current) setRecoveryNonce((nonce) => nonce + 1);
+    };
+    canvas.addEventListener('webglcontextrestored', handleRestored);
+    return () => {
+      canvas.removeEventListener('webglcontextrestored', handleRestored);
+    };
+  }, []);
+
   const inFlightThreeRef = useRef<Promise<ThreeModuleLike> | null>(null);
 
   useEffect(() => {
@@ -167,8 +189,14 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
           initialFocus: focusRef.current,
           reducedMotion: reducedMotionRef.current,
           scheduler,
+          afterFirstPaint: firstPaintReady,
           onFallback: (reason) => {
+            if (reason === 'context-lost') contextLostRef.current = true;
             setFallbackReason(reason);
+          },
+          onFirstFrame: () => {
+            // The replacement's first successful draw is what retires the fallback still.
+            setFallbackReason(null);
           },
         });
         controllerRef.current = ctrl;
@@ -189,7 +217,7 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
     return () => {
       cancelled = true;
     };
-  }, [active, loadThree, scheduler]);
+  }, [active, loadThree, scheduler, recoveryNonce]);
 
   useEffect(() => {
     controllerRef.current?.setFocus(focus);
@@ -244,7 +272,7 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
           hidden={!showFallback}
         />
       </picture>
-      {focus !== 'overview' ? (
+      {focus !== 'overview' && focus !== 'sun' ? (
         <div className={styles.hudOverlay} aria-hidden="true">
           <svg
             className={styles.hudRings}
@@ -262,60 +290,7 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
           Orbital overview · not to scale
         </span>
       ) : null}
-      <div className={styles.scrim} aria-hidden="true" />
+      {focus === 'sun' ? null : <div className={styles.scrim} aria-hidden="true" />}
     </div>
   );
 });
-
-/**
- * Life's only way to School: a native button over the live projection of the real Mars body.
- * Mount it only while the overview is the active, rendered backdrop. Position is written straight to the DOM
- * each frame (no React state), and the button is hidden while there is no live, in-frustum projection.
- */
-export function MarsTarget({ projectMars }: { projectMars: () => SolarFocusProjection | null }) {
-  const { selectStation } = useStation();
-  const buttonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    let frame = 0;
-    const tick = () => {
-      const button = buttonRef.current;
-      const mars = projectMars();
-      if (button) {
-        if (mars) {
-          const size = Math.max(44, mars.diameter);
-          button.style.width = `${size}px`;
-          button.style.height = `${size}px`;
-          button.style.transform = `translate(${mars.centreX - size / 2}px, ${mars.centreY - size / 2}px)`;
-        }
-        button.hidden = !mars;
-      }
-      frame = window.requestAnimationFrame(tick);
-    };
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
-  }, [projectMars]);
-
-  return (
-    <button
-      ref={buttonRef}
-      id="life-mars-target"
-      type="button"
-      className={styles.marsTarget}
-      aria-label="Mars: Open School"
-      hidden
-      onClick={() => {
-        const mars = projectMars();
-        if (!mars) {
-          if (buttonRef.current) buttonRef.current.hidden = true;
-          return;
-        }
-        selectStation('school');
-      }}
-    >
-      <span className={styles.marsCue} aria-hidden="true">
-        Mars · School
-      </span>
-    </button>
-  );
-}

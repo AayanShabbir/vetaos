@@ -31,7 +31,7 @@ export interface StationResolution {
   domain: StationId;
   activeTab: StationId | EngineTabId;
   engineTab: EngineTabId;
-  subView?: 'workspaces';
+  subView?: 'workspaces' | 'workspace';
 }
 
 const APPLE_STATIONS: ReadonlySet<string> = new Set([
@@ -108,6 +108,14 @@ export function resolveStationFromLocation(
   if (normalized === '/engine' || normalized === '/engine/map') {
     return { domain: 'engine', activeTab: 'orbital', engineTab: 'orbital' };
   }
+  if (normalized === '/engine/workspace') {
+    return {
+      domain: 'engine',
+      activeTab: 'orbital',
+      engineTab: 'orbital',
+      subView: 'workspace',
+    };
+  }
   if (normalized === '/engine/pipelines') {
     return { domain: 'engine', activeTab: 'pipelines', engineTab: 'pipelines' };
   }
@@ -149,16 +157,21 @@ export interface StationContextValue {
   activeDomain: StationId;
   activeTab: StationId | EngineTabId;
   activeEngineTab: EngineTabId;
-  subView?: 'workspaces';
+  subView?: 'workspaces' | 'workspace';
   previousStation: AppleStationId;
   activeSubTabs: Record<SubTabStation, string>;
   spotlightOpen: boolean;
   athenaOpen: boolean;
   commandPaletteOpen: boolean;
   athenaMessages: readonly AthenaMessage[];
-  selectStation: (id: StationId | 'vault' | EngineTabId, opts?: { subTab?: EngineTabId }) => void;
+  selectStation: (
+    id: StationId | 'vault' | EngineTabId,
+    opts?: { subTab?: EngineTabId; returnFocusSelector?: string },
+  ) => void;
   selectEngineTab: (tab: EngineTabId) => void;
   selectSubTab: (station: SubTabStation, subId: string) => void;
+  openEngineWorkspace: (returnFocusSelector?: string) => void;
+  leaveWorkspaceToEarth: () => void;
   leaveEngine: () => void;
   openSpotlight: () => void;
   closeSpotlight: () => void;
@@ -189,6 +202,50 @@ declare global {
   }
 }
 
+interface SavedViewContext {
+  focusSelector: string | null;
+  scrollTops: Array<{ selector: string; top: number }>;
+}
+
+function captureFocusSelector(fallbackSelector?: string): string | null {
+  if (typeof document === 'undefined') return fallbackSelector ?? null;
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body && active !== document.documentElement) {
+    const testId = active.getAttribute('data-testid');
+    if (testId) return `[data-testid="${CSS.escape(testId)}"]`;
+    const lifeId = active.getAttribute('data-life-id');
+    if (lifeId) return `[data-life-id="${CSS.escape(lifeId)}"]`;
+    if (active.id) return `#${CSS.escape(active.id)}`;
+  }
+  return fallbackSelector ?? null;
+}
+
+function captureScrollTops(selectors: readonly string[]): Array<{ selector: string; top: number }> {
+  if (typeof document === 'undefined') return [];
+  const out: Array<{ selector: string; top: number }> = [];
+  for (const selector of selectors) {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (el && el.scrollTop > 0) {
+      out.push({ selector, top: el.scrollTop });
+    }
+  }
+  return out;
+}
+
+function restoreSavedContext(saved: SavedViewContext | null): void {
+  if (!saved || typeof document === 'undefined') return;
+  for (const entry of saved.scrollTops) {
+    const el = document.querySelector<HTMLElement>(entry.selector);
+    if (el) el.scrollTop = entry.top;
+  }
+  if (saved.focusSelector) {
+    const target = document.querySelector<HTMLElement>(saved.focusSelector);
+    if (target && !target.hasAttribute('disabled')) {
+      target.focus({ preventScroll: true });
+    }
+  }
+}
+
 export function StationProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -198,6 +255,16 @@ export function StationProvider({ children }: { children: ReactNode }) {
   const [activeSubTabs, setActiveSubTabs] = useState<Record<SubTabStation, string>>(() =>
     readInitialSubTabs(location.search),
   );
+  const [restoreState, setRestoreState] = useState<{
+    seq: number;
+    apple: Partial<Record<AppleStationId, SavedViewContext>>;
+    earth: SavedViewContext | null;
+    pending:
+      | { seq: number; kind: 'apple'; station: AppleStationId }
+      | { seq: number; kind: 'earth' }
+      | null;
+  }>({ seq: 0, apple: {}, earth: null, pending: null });
+  const handledRestoreSeqRef = useRef(0);
 
   const initialParams = new URLSearchParams(location.search);
   const [spotlightOpen, setSpotlightOpen] = useState(
@@ -251,6 +318,23 @@ export function StationProvider({ children }: { children: ReactNode }) {
     }
   }, [resolution.domain]);
 
+  useLayoutEffect(() => {
+    const pending = restoreState.pending;
+    if (!pending || pending.seq === handledRestoreSeqRef.current) return;
+    if (pending.kind === 'apple' && resolution.domain === pending.station) {
+      handledRestoreSeqRef.current = pending.seq;
+      restoreSavedContext(restoreState.apple[pending.station] ?? null);
+    } else if (
+      pending.kind === 'earth' &&
+      resolution.domain === 'engine' &&
+      resolution.engineTab === 'orbital' &&
+      resolution.subView !== 'workspace'
+    ) {
+      handledRestoreSeqRef.current = pending.seq;
+      restoreSavedContext(restoreState.earth);
+    }
+  }, [resolution.domain, resolution.engineTab, resolution.subView, restoreState]);
+
   useEffect(() => {
     return () => {
       if (leavingTimerRef.current !== null) {
@@ -259,46 +343,80 @@ export function StationProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const navigateIfChanged = useCallback(
+    (target: string) => {
+      const current = `${location.pathname}${location.search}`;
+      if (current === target) return;
+      navigate(target);
+    },
+    [location.pathname, location.search, navigate],
+  );
+
+  const captureAppleReturnContext = useCallback(
+    (station: AppleStationId, fallbackFocusSelector?: string) => {
+      const snapshot: SavedViewContext = {
+        focusSelector: captureFocusSelector(fallbackFocusSelector),
+        scrollTops: captureScrollTops([
+          `#${station}-list [data-${station}-pane]`,
+          `#${station}-list`,
+          `#${station}-inspector`,
+        ]),
+      };
+      setRestoreState((prev) => ({
+        ...prev,
+        apple: { ...prev.apple, [station]: snapshot },
+      }));
+    },
+    [],
+  );
+
   const selectStation = useCallback(
-    (id: StationId | 'vault' | EngineTabId, opts?: { subTab?: EngineTabId }) => {
+    (
+      id: StationId | 'vault' | EngineTabId,
+      opts?: { subTab?: EngineTabId; returnFocusSelector?: string },
+    ) => {
       const normalized = id === 'vault' ? 'knowledge' : id;
 
       if (ENGINE_TABS.has(normalized)) {
         const engTab = normalized as EngineTabId;
         if (resolution.domain !== 'engine') {
+          captureAppleReturnContext(resolution.domain, opts?.returnFocusSelector);
           setPreviousStation(resolution.domain);
         }
         setLastEngineTab(engTab);
-        navigate(ENGINE_ROUTE_MAP[engTab]);
+        navigateIfChanged(ENGINE_ROUTE_MAP[engTab]);
         return;
       }
 
       if (normalized === 'engine') {
         if (resolution.domain !== 'engine') {
+          captureAppleReturnContext(resolution.domain, opts?.returnFocusSelector);
           setPreviousStation(resolution.domain);
         }
         const targetTab = opts?.subTab ?? lastEngineTab;
         setLastEngineTab(targetTab);
-        navigate(ENGINE_ROUTE_MAP[targetTab]);
+        navigateIfChanged(ENGINE_ROUTE_MAP[targetTab]);
         return;
       }
 
       const appleId = normalized as AppleStationId;
+      setRestoreState((prev) => ({ ...prev, pending: null }));
       setPreviousStation(appleId);
-      navigate(STATION_ROUTE_MAP[appleId]);
+      navigateIfChanged(STATION_ROUTE_MAP[appleId]);
     },
-    [lastEngineTab, navigate, resolution.domain],
+    [captureAppleReturnContext, lastEngineTab, navigateIfChanged, resolution.domain],
   );
 
   const selectEngineTab = useCallback(
     (tab: EngineTabId) => {
       if (resolution.domain !== 'engine') {
+        captureAppleReturnContext(resolution.domain);
         setPreviousStation(resolution.domain);
       }
       setLastEngineTab(tab);
-      navigate(ENGINE_ROUTE_MAP[tab]);
+      navigateIfChanged(ENGINE_ROUTE_MAP[tab]);
     },
-    [navigate, resolution.domain],
+    [captureAppleReturnContext, navigateIfChanged, resolution.domain],
   );
 
   const selectSubTab = useCallback((station: SubTabStation, subId: string) => {
@@ -316,9 +434,45 @@ export function StationProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const openEngineWorkspace = useCallback(
+    (returnFocusSelector?: string) => {
+      if (resolution.domain !== 'engine') {
+        captureAppleReturnContext(resolution.domain);
+        setPreviousStation(resolution.domain);
+      }
+      const earthSnapshot: SavedViewContext = {
+        focusSelector: captureFocusSelector(
+          returnFocusSelector ?? '[data-testid="earth-open-workspace"]',
+        ),
+        scrollTops: captureScrollTops(['#dock-scroll-area', '.inspectorScroll']),
+      };
+      setRestoreState((prev) => ({ ...prev, earth: earthSnapshot }));
+      setLastEngineTab('orbital');
+      navigateIfChanged('/engine/workspace');
+    },
+    [captureAppleReturnContext, navigateIfChanged, resolution.domain],
+  );
+
+  const leaveWorkspaceToEarth = useCallback(() => {
+    setRestoreState((prev) => {
+      const seq = prev.seq + 1;
+      return { ...prev, seq, pending: { seq, kind: 'earth' } };
+    });
+    setLastEngineTab('orbital');
+    navigateIfChanged(ENGINE_ROUTE_MAP.orbital);
+  }, [navigateIfChanged]);
+
   const leaveEngine = useCallback(() => {
-    selectStation(previousStation || 'life');
-  }, [previousStation, selectStation]);
+    const target = previousStation || 'life';
+    setRestoreState((prev) => {
+      const seq = prev.seq + 1;
+      return { ...prev, seq, pending: { seq, kind: 'apple', station: target } };
+    });
+    const subTab = activeSubTabs[target];
+    const defaultSub = DEFAULT_SUB_TABS[target];
+    const suffix = subTab && subTab !== defaultSub ? `?${target}=${encodeURIComponent(subTab)}` : '';
+    navigateIfChanged(`${STATION_ROUTE_MAP[target]}${suffix}`);
+  }, [activeSubTabs, navigateIfChanged, previousStation]);
 
   const openSpotlight = useCallback(() => setSpotlightOpen(true), []);
   const closeSpotlight = useCallback(() => setSpotlightOpen(false), []);
@@ -406,6 +560,8 @@ export function StationProvider({ children }: { children: ReactNode }) {
       selectStation,
       selectEngineTab,
       selectSubTab,
+      openEngineWorkspace,
+      leaveWorkspaceToEarth,
       leaveEngine,
       openSpotlight,
       closeSpotlight,
@@ -432,6 +588,8 @@ export function StationProvider({ children }: { children: ReactNode }) {
       selectStation,
       selectEngineTab,
       selectSubTab,
+      openEngineWorkspace,
+      leaveWorkspaceToEarth,
       leaveEngine,
       openSpotlight,
       closeSpotlight,

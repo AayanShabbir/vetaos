@@ -12,5 +12,4 @@ export {
   type StationContextValue,
   type StationResolution,
 } from './useStation';
-export { ViewportShell } from './ViewportShell';
 export { Wallpaper } from './Wallpaper';

@@ -15,11 +15,20 @@
         }
       }
     </script>
-    <script src="/vendor/uplot/uPlot.iife.min.js"></script>
-    <script src="/vendor/gridstack/gridstack-all.js"></script>
+    <script defer src="/vendor/uplot/uPlot.iife.min.js"></script>
+    <script defer src="/vendor/gridstack/gridstack-all.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="v4-viewport-shell veta-shell-active" data-backdrop-owner="solar">
+        <main class="r1-shell" aria-label="VetaOS Horizon workspace">
+          <img src="/assets/sprites/vetaos-mark.svg" alt="" width="32" height="32" />
+          <h1 class="r1-title">VetaOS</h1>
+          <p class="r1-meta">Horizon workspace</p>
+          <p role="status" aria-live="polite">Preparing stations</p>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

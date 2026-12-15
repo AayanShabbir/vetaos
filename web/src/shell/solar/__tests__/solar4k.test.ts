@@ -35,6 +35,10 @@ class FakeScheduler implements SolarScheduler {
 function createInspectorThree(maxAnisotropy = 16) {
   const sphereCalls: Array<{ r: number; wSeg: number; hSeg: number }> = [];
   const ringCalls: Array<{ inner: number; outer: number; thetaSeg: number; phiSeg?: number }> = [];
+  const bufferGeometries: Array<{
+    attributes: Record<string, { array: Float32Array; itemSize: number }>;
+    index: { array: Uint16Array } | null;
+  }> = [];
   const shaderMaterials: Array<{
     uniforms: Record<string, { value: unknown }>;
     vertexShader: string;
@@ -113,11 +117,15 @@ function createInspectorThree(maxAnisotropy = 16) {
 
   class Geo {
     attributes: Record<string, { array: Float32Array; itemSize: number }> = {};
+    index: { array: Uint16Array; itemSize: number } | null = null;
     rotateX() {
       return this;
     }
     setAttribute(name: string, attr: { array: Float32Array; itemSize: number }) {
       this.attributes[name] = attr;
+    }
+    setIndex(attr: { array: Uint16Array; itemSize: number }) {
+      this.index = attr;
     }
     setFromPoints() {
       return this;
@@ -166,7 +174,12 @@ function createInspectorThree(maxAnisotropy = 16) {
       }
     },
     PlaneGeometry: Geo,
-    BufferGeometry: Geo,
+    BufferGeometry: class extends Geo {
+      constructor() {
+        super();
+        bufferGeometries.push(this);
+      }
+    },
     BufferAttribute: class {
       array: Float32Array;
       itemSize: number;
@@ -265,6 +278,7 @@ function createInspectorThree(maxAnisotropy = 16) {
     three: three as unknown as ThreeModuleLike,
     sphereCalls,
     ringCalls,
+    bufferGeometries,
     shaderMaterials,
     standardMaterialCalls,
     pointsCalls,
@@ -955,6 +969,45 @@ describe('Solar 4K Upgrade', () => {
     ctrl.dispose();
   });
 
+  it('builds 2-4 tapered limb prominence ribbons and an evenly emissive Sun shader', () => {
+    const inspector = createInspectorThree();
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: true,
+      scheduler: new FakeScheduler(),
+      onFallback: () => {},
+    });
+
+    // Limb prominences are tapered ribbon strips (position + uv), not torus tubes: 2 to 4 of them.
+    const ribbons = inspector.bufferGeometries.filter((g) => g.attributes.position && g.attributes.uv);
+    expect(ribbons.length).toBeGreaterThanOrEqual(2);
+    expect(ribbons.length).toBeLessThanOrEqual(4);
+    for (const ribbon of ribbons) {
+      const pos = ribbon.attributes.position!;
+      const uv = ribbon.attributes.uv!;
+      expect(pos.itemSize).toBe(3);
+      expect(uv.itemSize).toBe(2);
+      // Two vertices per arc sample, so a full strip has equal vertex and uv corner counts.
+      expect(pos.array.length).toBe((uv.array.length / 2) * 3);
+      // And it must be indexed as a strip, not read as loose triangles.
+      const samples = pos.array.length / 3 / 2;
+      expect(ribbon.index).not.toBeNull();
+      expect(ribbon.index!.array.length).toBe((samples - 1) * 6);
+    }
+
+    // Surface shader: unlit emission with low-contrast granulation and spot structure, and
+    // the flat HDR core colour. The old bulb-hotspot term must stay gone.
+    const sunMat = inspector.shaderMaterials.find((m) => 'uSunMap' in m.uniforms)!;
+    expect(sunMat.fragmentShader).toContain('worleyCell');
+    expect(sunMat.fragmentShader).toContain('umbra');
+    expect(sunMat.fragmentShader).toContain('vec3(1.0, 0.93, 0.78)');
+    expect(sunMat.fragmentShader).not.toContain('vec3(1.40, 1.28, 0.90)');
+
+    ctrl.dispose();
+  });
+
   it('defers off-focus planet diffuse textures in single-planet focus and paces deferredLoads at most 1 per cooldown', () => {
     const inspector = createInspectorThree();
     const scheduler = new FakeScheduler();
@@ -985,5 +1038,163 @@ describe('Solar 4K Upgrade', () => {
     expect(inspector.loadedTextures.length).toBeLessThan(18);
 
     ctrl.dispose();
+  });
+
+  it('holds non-hero 4k planet texture loads until after first paint while hero sun and sky load immediately', async () => {
+    const inspector = createInspectorThree();
+    const scheduler = new FakeScheduler();
+    let resolveFirstPaint!: () => void;
+    const afterFirstPaint = new Promise<void>((resolve) => {
+      resolveFirstPaint = resolve;
+    });
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: false,
+      scheduler,
+      onFallback: () => {},
+      afterFirstPaint,
+    });
+
+    try {
+      const urls = () => inspector.loadedTextures.map((t) => t.url);
+      const hero = ['/assets/planets/4k_sun.webp', '/assets/planets/4k_stars_milky_way.webp'];
+      ctrl.start();
+      expect(urls()).toEqual(hero);
+
+      for (let i = 0; i < 20; i += 1) scheduler.step(16);
+      expect(ctrl.getState().frameCount).toBeGreaterThanOrEqual(3);
+      expect(urls()).toEqual(hero);
+
+      resolveFirstPaint();
+      for (let i = 0; i < 80; i += 1) {
+        await Promise.resolve();
+        scheduler.step(16);
+      }
+      expect(urls()).toContain('/assets/planets/4k_earth_day.webp');
+      expect(urls()).toContain('/assets/planets/4k_saturn_ring_alpha.webp');
+      expect(inspector.loadedTextures).toHaveLength(18);
+    } finally {
+      ctrl.dispose();
+    }
+  });
+
+  it('holds the reduced-motion drain until first paint, then loads all 18 with frozen Sun uTime', async () => {
+    const inspector = createInspectorThree();
+    const scheduler = new FakeScheduler();
+    let resolveFirstPaint!: () => void;
+    const afterFirstPaint = new Promise<void>((resolve) => {
+      resolveFirstPaint = resolve;
+    });
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: true,
+      scheduler,
+      onFallback: () => {},
+      afterFirstPaint,
+    });
+
+    try {
+      const urls = () => inspector.loadedTextures.map((t) => t.url);
+      const hero = ['/assets/planets/4k_sun.webp', '/assets/planets/4k_stars_milky_way.webp'];
+      ctrl.start();
+      expect(urls()).toEqual(hero);
+      expect(ctrl.getState().texturedFrames).toBe(0);
+
+      const sunMat = inspector.shaderMaterials.find(
+        (m) => 'uSunMap' in m.uniforms && 'uTime' in m.uniforms,
+      )!;
+      const t0 = Number(sunMat.uniforms.uTime!.value);
+      scheduler.step(50);
+      expect(Number(sunMat.uniforms.uTime!.value)).toBe(t0);
+
+      ctrl.setReducedMotion(false);
+      ctrl.setReducedMotion(true);
+      expect(urls()).toEqual(hero);
+
+      resolveFirstPaint();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(urls()).toHaveLength(18);
+      expect(ctrl.getState().texturedFrames).toBeGreaterThan(0);
+      expect(Number(sunMat.uniforms.uTime!.value)).toBe(t0);
+    } finally {
+      ctrl.dispose();
+    }
+  });
+
+  it('does not resume a gated reduced-motion drain after stop, dispose, or switch to motion', async () => {
+    const hero = ['/assets/planets/4k_sun.webp', '/assets/planets/4k_stars_milky_way.webp'];
+    const make = () => {
+      const inspector = createInspectorThree();
+      let resolveFirstPaint!: () => void;
+      const afterFirstPaint = new Promise<void>((resolve) => {
+        resolveFirstPaint = resolve;
+      });
+      const ctrl = createSolarController({
+        three: inspector.three,
+        canvas: document.createElement('canvas'),
+        initialFocus: 'sun',
+        reducedMotion: true,
+        scheduler: new FakeScheduler(),
+        onFallback: () => {},
+        afterFirstPaint,
+      });
+      return { inspector, ctrl, resolveFirstPaint };
+    };
+
+    for (const mode of ['stop', 'dispose'] as const) {
+      const { inspector, ctrl, resolveFirstPaint } = make();
+      ctrl.start();
+      if (mode === 'stop') ctrl.stop();
+      else ctrl.dispose();
+      resolveFirstPaint();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(inspector.loadedTextures.map((t) => t.url), mode).toEqual(hero);
+      if (mode === 'stop') ctrl.dispose();
+    }
+
+    const unstarted = make();
+    unstarted.resolveFirstPaint();
+    await Promise.resolve();
+    expect(unstarted.inspector.loadedTextures.map((t) => t.url)).toEqual(hero);
+    unstarted.ctrl.start();
+    expect(unstarted.inspector.loadedTextures).toHaveLength(18);
+    unstarted.ctrl.dispose();
+
+    const scheduler = new FakeScheduler();
+    const inspector = createInspectorThree();
+    let resolveToggle!: () => void;
+    const afterFirstPaint = new Promise<void>((resolve) => {
+      resolveToggle = resolve;
+    });
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: true,
+      scheduler,
+      onFallback: () => {},
+      afterFirstPaint,
+    });
+    try {
+      ctrl.start();
+      ctrl.setReducedMotion(false);
+      resolveToggle();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(inspector.loadedTextures.map((t) => t.url)).toEqual(hero);
+      for (let i = 0; i < 80; i += 1) {
+        await Promise.resolve();
+        scheduler.step(16);
+      }
+      expect(inspector.loadedTextures).toHaveLength(18);
+    } finally {
+      ctrl.dispose();
+    }
   });
 });

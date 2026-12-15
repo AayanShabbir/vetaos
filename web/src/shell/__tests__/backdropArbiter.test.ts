@@ -87,9 +87,10 @@ describe('backdropArbiter', () => {
     ).toBe('none');
   });
 
-  it('gives every station the same backdrop composition', () => {
-    const stations = ['life', 'school', 'money', 'fitness', 'knowledge', 'settings'] as const;
-    expect(new Set(stations.map((d) => resolveSolarFocus(d)))).toEqual(new Set(['overview']));
+  it('gives Life the Sun close-up and every other station the overview', () => {
+    expect(resolveSolarFocus('life')).toBe('sun');
+    const otherStations = ['school', 'money', 'fitness', 'knowledge', 'settings'] as const;
+    expect(new Set(otherStations.map((d) => resolveSolarFocus(d)))).toEqual(new Set(['overview']));
     expect(resolveSolarFocus('engine')).toBe('sun');
   });
 });

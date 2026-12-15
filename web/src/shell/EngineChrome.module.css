@@ -384,3 +384,57 @@
     transform: none;
   }
 }
+
+@media (width <= 720px) {
+  .backBtn {
+    top: 10px;
+    min-height: 36px;
+    padding: 0 12px;
+  }
+
+  /* Narrow statusbar: wrap into two compact rows inside the same 44px band so
+     nothing is clipped and the bar never grows over the workspace. Zone labels
+     are dropped; every value, the full Harnesses count and every action stay. */
+  .engineStatusbar {
+    flex-wrap: wrap;
+    align-content: center;
+    overflow: visible;
+    padding: 0 10px;
+    row-gap: 0;
+  }
+
+  .engineStatusbar > span {
+    padding: 0 6px;
+  }
+
+  .statusZone {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    height: auto;
+    padding: 0 6px;
+    gap: 6px;
+  }
+
+  .statusZone:first-child {
+    display: none;
+  }
+
+  .statusZone:nth-child(2) > :nth-child(n + 5) {
+    display: none;
+  }
+
+  .statusZone .zoneLabel {
+    display: none;
+  }
+
+  .statusZoneRight {
+    margin-left: auto;
+    padding-right: 0;
+  }
+
+  .footerBtn {
+    width: 24px;
+    height: 24px;
+  }
+}
