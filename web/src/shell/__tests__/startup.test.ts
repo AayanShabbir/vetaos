@@ -1,9 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PLANET_SPECS, SKY_DOME_TEXTURE_URL, SUN_TEXTURE_URL } from '../solar/solarConfig';
 
+const mountedRoots = vi.hoisted(() => [] as Array<{ unmount: () => void }>);
+
 vi.mock('../../App', () => ({ App: () => null }));
+vi.mock('react-dom/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-dom/client')>();
+  return {
+    ...actual,
+    createRoot: (...args: Parameters<typeof actual.createRoot>) => {
+      const root = actual.createRoot(...args);
+      mountedRoots.push(root);
+      return root;
+    },
+  };
+});
 
 type PaintCallback = (list: { getEntries: () => Array<{ name: string }> }) => void;
 
@@ -26,12 +40,21 @@ class FakePaintObserver {
   }
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  vi.resetModules();
-  FakePaintObserver.instances = [];
-  document.body.replaceChildren();
+afterEach(async () => {
+  try {
+    const roots = mountedRoots.splice(0);
+    if (roots.length > 0) {
+      await act(async () => {
+        for (const root of roots) root.unmount();
+      });
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.resetModules();
+    FakePaintObserver.instances = [];
+    document.body.replaceChildren();
+  }
 });
 
 function mountRoot(): void {
