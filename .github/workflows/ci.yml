@@ -132,3 +132,60 @@ jobs:
               sys.exit(1)
           print(f"Scanned {len(targets)} files: 0 forbidden pattern violations.")
           PY
+
+  omarchy-linux:
+    name: omarchy-linux
+    # Self-hosted runner executes trusted code only: same-repo owner PRs and main pushes.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.author_association == 'OWNER')
+    runs-on: [self-hosted, omarchy]
+    permissions:
+      contents: read
+    env:
+      WAYLAND_DISPLAY: wayland-1
+      XDG_RUNTIME_DIR: /run/user/1000
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify staged Electron 44.10.2
+        run: |
+          set -euo pipefail
+          ELECTRON="$HOME/veta-rig-prep/electron-44.10.2/dist/electron"
+          test -f "$ELECTRON"
+          test -x "$ELECTRON"
+          test "$(cat "$HOME/veta-rig-prep/electron-44.10.2/dist/version")" = "44.10.2"
+          echo "8a411f05cbc67ce8bc9a9ffaf9840c81cba28d6ea0565ebd507419dad6cbc5fe  $ELECTRON" | sha256sum -c -
+          "$ELECTRON" --version
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+
+      - name: Lint JS and CSS
+        working-directory: web
+        run: npm run lint
+
+      - name: Unit tests
+        working-directory: web
+        run: npm test
+
+      - name: Build
+        working-directory: web
+        run: npm run build
