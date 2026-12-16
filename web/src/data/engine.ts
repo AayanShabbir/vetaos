@@ -40,9 +40,6 @@ export const SYSTEM_STORAGE = {
 } as const;
 
 export const ENGINE_STATUSBAR_METRICS = {
-  activeRuns: 5,
-  queue: 12,
-  spendToday: 4.12,
   totalHarnesses: HARNESS_PROVENANCE.length,
   mappedHarnesses: HARNESS_PROVENANCE.filter((h) => h.mapped).length,
   rigName: 'Rig thedon · linked',
@@ -56,15 +53,6 @@ export const FLEET_DEMO_HISTORY = {
     [1, 2, 1, 2, 1, 2, 1],
   ],
 } as const;
-
-export const OVERVIEW_SAMPLE_RUNS = [
-  { time: '11:04', harness: 'Antigravity', action: 'phase: Intake & Lock', duration: '11ms', statusKey: 'working', glyph: '●' },
-  { time: '10:58', harness: 'Claude', action: 'pipeline: Worker Execution', duration: '14ms', statusKey: 'working', glyph: '●' },
-  { time: '10:42', harness: 'Codex', action: 'phase: Independent Verify', duration: '22ms', statusKey: 'working', glyph: '●' },
-  { time: '10:28', harness: 'Hermes', action: 'phase: Red-Green SHA Gate', duration: '88ms', statusKey: 'attention', glyph: '▲' },
-  { time: '09:50', harness: 'Gemini', action: 'parallel: Tokens + Shell UI', duration: '18ms', statusKey: 'working', glyph: '●' },
-  { time: '09:34', harness: 'OpenCode', action: 'phase: Release Signoff', duration: 'Local', statusKey: 'offline', glyph: '⊘' },
-] as const;
 
 export const OVERVIEW_SAMPLE_SCHEDULE = [
   { pillClass: 'is-green', pillText: '✓ Done', title: 'phase: Intake & Lock · Antigravity', phase: 'VERIFIED' },

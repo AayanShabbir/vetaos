@@ -61,6 +61,20 @@ function isValidUtcInstant(value) {
   );
 }
 
+function isBridgeDenied(body) {
+  try {
+    const parsed = JSON.parse(body);
+    return Boolean(
+      parsed &&
+        typeof parsed === 'object' &&
+        typeof parsed.error === 'string' &&
+        /^Savant upstream returned HTTP (401|403)$/.test(parsed.error),
+    );
+  } catch {
+    return false;
+  }
+}
+
 function sameOrigin(urlString, expectedOrigin) {
   if (typeof urlString !== 'string') return false;
   try {
@@ -171,7 +185,7 @@ function fetchSnapshot({ upstreamHost, upstreamPort, now }) {
         fail('redirect');
         return;
       }
-      if (status !== 200) {
+      if (status !== 200 && status !== 503) {
         fail('http_status');
         return;
       }
@@ -210,6 +224,11 @@ function fetchSnapshot({ upstreamHost, upstreamPort, now }) {
         if (settled) return;
         try {
           const body = Buffer.concat(chunks).toString('utf8');
+          if (status === 503) {
+            if (isBridgeDenied(body)) succeed({ state: 'denied' });
+            else fail('http_status');
+            return;
+          }
           succeed(parseSnapshot(body, now()));
         } catch (err) {
           fail(err && err.code ? String(err.code) : 'malformed');

@@ -133,3 +133,16 @@ in those files changed (protected `assertCommonHardening` logic, P0b `pidGone` c
 - No frame-persistence operation was specified; resting shows a caller-provided saved frame
   when present, otherwise the honest "No frame saved yet" plate.
 - The P2 account namespace stays the single constant `owner` for B5-2.
+
+## Merge resolution (origin/main P3b + P5a)
+
+Merged `origin/main` `0508b547b3eccc7c0bed2efa2db55166de336654` (P3b workspace read and P5a
+ledger reader) into `feat/b5-p8-workshop-capture` at `1dd2d3e3a4ac0a49130377a70b5411dfcc15fcb2`
+with one merge commit. One conflicted file: `desktop/src/main.mjs` smoke-mode dispatch. Both
+sides appended a branch to the same `else if` chain; resolved by keeping both: `workshop` ->
+`runWorkshopCaptureSmoke` and `workspace-read` -> `runWorkspaceReadSmoke`. Both smoke functions
+and services merged cleanly. Because the P8 preload exposes the additive `workshop` bridge key,
+main's new `desktop/test/workspace-read.test.mjs` bridgeKeys assertion takes the merge-union
+`['listWorkspaces', 'store', 'workshop']`. No assertion was removed or loosened. P3b/P5a wiring
+(`workspaceReadService`, `LedgerProvider` in `routes.tsx`, `EngineChrome` ledger status) and P8
+wiring (`WorkshopLiveMount` in `LifeStation.tsx`) are all present.

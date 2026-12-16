@@ -10,7 +10,13 @@ import {
 } from 'react';
 import { readWorkspaces, type WorkspaceReadPolicy, type WorkspaceTransport } from '../workspace/readAdapter';
 import type { Workspace } from '../workspace/readContract';
-import { hasDesktopWorkspaceBridge, readDesktopWorkspaces } from '../desktop/bridge';
+import {
+  hasDesktopWorkspaceBridge,
+  OWNER_ACCOUNT_ID,
+  readDesktopWorkspaces,
+  readLocalCache,
+  writeLocalCache,
+} from '../desktop/bridge';
 import { EngineMapProvider } from './engineMapStore';
 import { HARNESS_SPECS, canonicalHarnessName } from './harnesses';
 import { liveHarnessNamesOf } from './engineProvenance';
@@ -115,6 +121,21 @@ const defaultWorkspaceTransport: WorkspaceTransport = async (request, signal) =>
     headers: { Accept: 'application/json' },
   });
   const body = await response.text();
+  if (response.status === 503) {
+    try {
+      const parsed: unknown = JSON.parse(body);
+      const error =
+        typeof parsed === 'object' && parsed !== null
+          ? (parsed as { error?: unknown }).error
+          : null;
+      // server.py keeps the Savant key and surfaces upstream 401/403 as a sanitized 503 error.
+      if (typeof error === 'string' && /Savant upstream returned HTTP (401|403)$/.test(error)) {
+        return { status: 403, body: '' };
+      }
+    } catch {
+      // Non-JSON bridge body stays unavailable.
+    }
+  }
   return { status: response.status, body };
 };
 
@@ -244,6 +265,20 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     }
 
     if (result.state === 'unavailable') {
+      const cached = await readLocalCache(OWNER_ACCOUNT_ID);
+      if (!mountedRef.current || gen !== readGenRef.current) return;
+      if (cached.state === 'cached') {
+        const cachedWorkspaces = cached.snapshot.workspaces;
+        setLiveWorkspaces(cachedWorkspaces);
+        setLiveFetchedAt(cached.snapshot.fetched_at);
+        setSelectedLiveWorkspaceId((prev) =>
+          prev && cachedWorkspaces.some((w) => w.workspace_id === prev)
+            ? prev
+            : cachedWorkspaces[0]?.workspace_id ?? null,
+        );
+        setWorkspaceReadStatus('cached');
+        return;
+      }
       setLiveWorkspaces([]);
       setLiveFetchedAt(null);
       setSelectedLiveWorkspaceId(null);
@@ -259,6 +294,13 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         : result.workspaces[0]?.workspace_id ?? null,
     );
     setWorkspaceReadStatus(result.state);
+    if (result.state === 'live') {
+      await writeLocalCache(OWNER_ACCOUNT_ID, {
+        source: 'savant_live_snapshot',
+        fetched_at: result.fetched_at,
+        workspaces: result.workspaces,
+      });
+    }
   }, []);
 
   const setWorkspaceSourceMode = useCallback(

@@ -61,7 +61,10 @@ describe('Engine Overview', () => {
     expect(document.querySelectorAll('#overview-workstreams tbody tr')).toHaveLength(4);
     expect(document.querySelectorAll('#overview-topology-strip .v4-topology-node-btn')).toHaveLength(3);
     expect(document.querySelectorAll('#overview-status-queue .bento-queue-list .overview-row')).toHaveLength(5);
-    expect(document.querySelectorAll('#overview-run-stream .bento-stream-list .overview-row')).toHaveLength(6);
+    expect(document.querySelectorAll('#overview-run-stream .bento-stream-list .overview-row')).toHaveLength(0);
+    expect(document.getElementById('overview-run-stream')).toHaveTextContent(
+      'Unavailable · Engine ledger not connected',
+    );
     expect(document.querySelectorAll('#overview-harness-matrix .bento-matrix-list .overview-row')).toHaveLength(9);
     expect(document.querySelectorAll('#overview-schedule .bento-schedule-list .overview-row')).toHaveLength(6);
   });

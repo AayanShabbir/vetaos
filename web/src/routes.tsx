@@ -2,6 +2,7 @@ import { Suspense, type ComponentType, type ReactNode, useEffect, useRef } from 
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { DomainsProvider } from './data/domainsStore';
 import { EngineProvider } from './data/engineStore';
+import { LedgerProvider } from './ledger/ledgerStore';
 import { StationProvider } from './shell/useStation';
 
 function isGalleryPath(pathname: string): boolean {
@@ -43,7 +44,9 @@ export function AppRouteTree({ shell, gallery: Gallery }: AppRouteTreeProps) {
           element={
             <DomainsProvider>
               <EngineProvider>
-                <StationProvider>{shell}</StationProvider>
+                <LedgerProvider>
+                  <StationProvider>{shell}</StationProvider>
+                </LedgerProvider>
               </EngineProvider>
             </DomainsProvider>
           }
