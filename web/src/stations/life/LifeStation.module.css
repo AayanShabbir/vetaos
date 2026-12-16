@@ -760,7 +760,7 @@
 
 .lifeBack:focus-visible {
   outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .lifeInspector .lifeAsk {
@@ -1762,4 +1762,8 @@
   .lifeStrip.lifeStrip {
     display: none;
   }
+}
+
+.lifeScroll .lifeAgent:focus-visible {
+  outline-offset: -2px;
 }

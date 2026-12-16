@@ -265,6 +265,8 @@ export function StationProvider({ children }: { children: ReactNode }) {
       | null;
   }>({ seq: 0, apple: {}, earth: null, pending: null });
   const handledRestoreSeqRef = useRef(0);
+  const [forwardFocus, setForwardFocus] = useState<{ seq: number; selector: string } | null>(null);
+  const handledForwardFocusRef = useRef(0);
 
   const initialParams = new URLSearchParams(location.search);
   const [spotlightOpen, setSpotlightOpen] = useState(
@@ -335,6 +337,22 @@ export function StationProvider({ children }: { children: ReactNode }) {
     }
   }, [resolution.domain, resolution.engineTab, resolution.subView, restoreState]);
 
+  // Forward journey entry moves keyboard focus onto the next control instead of dropping it on <body>.
+  useLayoutEffect(() => {
+    if (!forwardFocus || forwardFocus.seq === handledForwardFocusRef.current) return;
+    if (
+      resolution.domain !== 'engine' ||
+      resolution.engineTab !== 'orbital' ||
+      resolution.subView === 'workspace'
+    ) {
+      return;
+    }
+    const target = document.querySelector<HTMLElement>(forwardFocus.selector);
+    if (!target) return;
+    handledForwardFocusRef.current = forwardFocus.seq;
+    target.focus({ preventScroll: true });
+  }, [forwardFocus, resolution]);
+
   useEffect(() => {
     return () => {
       if (leavingTimerRef.current !== null) {
@@ -395,6 +413,12 @@ export function StationProvider({ children }: { children: ReactNode }) {
         }
         const targetTab = opts?.subTab ?? lastEngineTab;
         setLastEngineTab(targetTab);
+        if (targetTab === 'orbital') {
+          setForwardFocus((prev) => ({
+            seq: (prev?.seq ?? 0) + 1,
+            selector: '[data-testid="earth-open-workspace"]',
+          }));
+        }
         navigateIfChanged(ENGINE_ROUTE_MAP[targetTab]);
         return;
       }

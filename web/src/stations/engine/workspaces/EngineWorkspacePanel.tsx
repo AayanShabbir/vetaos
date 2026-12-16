@@ -1,4 +1,4 @@
-import { useMemo, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import { useEngine } from '../../../data/engineStore';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
 import { useStation } from '../../../shell/useStation';
@@ -43,6 +43,7 @@ function StatusCue({ status }: { status: string }) {
 }
 
 export function EngineWorkspacePanel() {
+  const panelRef = useRef<HTMLElement | null>(null);
   const { leaveWorkspaceToEarth, selectEngineTab } = useStation();
   const {
     workspaceSourceMode,
@@ -58,6 +59,11 @@ export function EngineWorkspacePanel() {
     selectWorkspace,
     jumpToPipelineWorkspace,
   } = useEngine();
+
+  // Opening the workspace moves keyboard focus into the view instead of dropping it on <body>.
+  useEffect(() => {
+    panelRef.current?.focus({ preventScroll: true });
+  }, []);
 
   const isLiveMode = workspaceSourceMode === 'live';
   const isLoading = isLiveMode && workspaceReadStatus === 'loading';
@@ -148,10 +154,12 @@ export function EngineWorkspacePanel() {
 
   return (
     <section
+      ref={panelRef}
       id="engine-workspace-panel"
       className={styles.panel}
       data-testid="engine-workspace-panel"
       aria-label="Engine workspace"
+      tabIndex={-1}
     >
       <div className={styles.topBar}>
         <button

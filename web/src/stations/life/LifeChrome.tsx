@@ -92,6 +92,7 @@ export function LifeOption({
       role="option"
       className={`${chamferStyles.chamfer} ${styles.lifeOption} ${className ?? ''}`}
       style={CUT}
+      data-testid={`life-item-${id}`}
       data-life-id={id}
       data-life-label={label}
       data-urgency={urgency}

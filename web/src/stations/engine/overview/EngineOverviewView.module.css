@@ -679,3 +679,20 @@
     gap: 6px;
   }
 }
+
+.badge:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: -2px;
+}
+
+:root[data-motion='reduced'] .overviewRow,
+:root[data-motion='reduced'] .overviewTableRow {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overviewRow,
+  .overviewTableRow {
+    transition: none;
+  }
+}
