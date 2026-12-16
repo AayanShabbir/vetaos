@@ -60,7 +60,7 @@
 
 .engineBack:focus-visible {
   outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .engineBack:not([data-space='engine']) {
@@ -385,6 +385,37 @@
   }
 }
 
+@media (width <= 1200px) {
+  .engineStatusbar {
+    padding: 0 12px;
+  }
+
+  .statusZone {
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .zoneLabel {
+    display: none;
+  }
+}
+
+@media (width <= 1000px) {
+  .engineStatusbar {
+    font-size: 11px;
+  }
+
+  .statusZone {
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  .footerClock time:first-child,
+  .footerStation {
+    display: none;
+  }
+}
+
 @media (width <= 720px) {
   .backBtn {
     top: 10px;
@@ -394,7 +425,7 @@
 
   /* Narrow statusbar: wrap into two compact rows inside the same 44px band so
      nothing is clipped and the bar never grows over the workspace. Zone labels
-     are dropped; every value, the full Harnesses count and every action stay. */
+     are dropped; the ledger label and local clock stay visible. */
   .engineStatusbar {
     flex-wrap: wrap;
     align-content: center;
@@ -416,11 +447,7 @@
     gap: 6px;
   }
 
-  .statusZone:first-child {
-    display: none;
-  }
-
-  .statusZone:nth-child(2) > :nth-child(n + 5) {
+  .statusZone:nth-child(2) {
     display: none;
   }
 

@@ -99,3 +99,8 @@
     transition: none;
   }
 }
+
+:root[data-motion='reduced'] .indicator,
+:root[data-motion='reduced'] .option {
+  transition: none;
+}
