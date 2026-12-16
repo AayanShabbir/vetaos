@@ -1,0 +1,59 @@
+# VetaOS B7 P6b — read-only stations (School, Fitness, Money, Settings, Knowledge/Olympus)
+
+Date: 2026-12-16 (UTC) · Runtime `deepseek-v4.1-flash` / `opencode-go`
+Branch: `feat/b7-p6b-stations`
+Base: `vetaos` `main` `44c71a53a97efcececafef10bfc2f738a65a875c`
+Designer head: `5e2c15a84f2ef3e4ec3a0dcac9eac8063cb616f4`
+
+## Scope
+
+Read-only station shells in the Engine look, the light Engine palette, and Geist typography. No new IPC op, no read-contract change, no write controls, no protected files.
+
+- Designer leg: `web/src/components/StationReadout.tsx` (+ CSS), `web/src/shell/StationSwitcher.tsx` (+ CSS), `web/src/shell/useStation.ts` (`leaveStation` return-station history), `web/src/hooks/useKeyboardShortcuts.ts` (Escape leaves a P6b station), the five station components `web/src/stations/{school,fitness,money,knowledge,settings}/`, `web/src/tokens/{tokens.css,hud.css}` and `tokens.json` light Engine `--hv-*` block, `web/src/tokens/lightEngineContrast.test.ts`, `web/src/gallery/GalleryPage.tsx`, and the rewritten per-station vitest suites.
+- Engineer leg: `desktop/test/p6b-stations.test.mjs`, test-only Electron entry `desktop/test/p6b-app/`, red test `web/src/stations/__tests__/p6bDeniedNoData.test.tsx`, `.github/workflows/ci.yml` (one appended upload step for `p6b-native-screens`), this audit doc.
+- `connectors-inventory.md` was not present in `/Users/aayan/Documents/VetaVault` or the repo; Settings Connections lists the B7 decision sources with status text only and states the inventory file is absent.
+- Knowledge ships the honest Olympus shell (`Savant Olympus · Unavailable · Olympus read port not built`) with the static Obsidian note and no mock rail or deep link.
+
+Selector contract and state rules: `run-09/p6b/designer-plan.md` and `run-09/b7-root-decisions.md` section "L1 P6b" items 1-9.
+
+## Red check — "denied content shown" (unchanged base `44c71a53`)
+
+- Separate detached worktree `run-09/p6b/red-worktree` at `44c71a53a97efcececafef10bfc2f738a65a875c`.
+- Test file `web/src/stations/__tests__/p6bDeniedNoData.test.tsx` (rendered through `AppRoutes` at `/?tab=<station>&readState=denied` on the unchanged base, and the same file on the branch), sha256 `9762ae5890ded9a5c2b26acb3d9b95caf68986e3c96d8a8ccde12e4d4ab319cb`.
+- Command: `cd run-09/p6b/red-worktree/web && npx vitest run src/stations/__tests__/p6bDeniedNoData.test.tsx`
+- Exit code on base: `1`; 4 failed / 4. All four failures are behavioral assertions that fixture/data text is rendered under a denied source (no missing imports):
+  - School: `AssertionError: expected 'SchoolMarsBoardCalendarCoursesAllCHEM…' not to match /CQ9 Reactions|Overdue|Partial Lab Rep…/`
+  - Fitness: `AssertionError: expected 'FitnessVenusTRAIN · TRACK · ANALYZE ·…' not to match /Move 420|Exercise 24|Stand…/600|Protein/`
+  - Money: `AssertionError: expected 'Mon*** · BUDGET · PAPER …' not to match /NVDA|AAPL|MSFT|QQQ|Long Bias|Paper tr…/`
+  - Knowledge: `AssertionError: expected 'KnowledgeVETAVAULT · NOTES · GRAPH · …' not to match /VetaOS Design System|Kahn Topological…/`
+- Evidence saved in `run-09/p6b/red/`: `assertion.txt`, `command.txt`, `exit_code.txt` (`1`), `test.sha256`, `run.log`.
+- Same test on the branch: `cd worktree/web && npx vitest run src/stations/__tests__/p6bDeniedNoData.test.tsx` -> exit 0, 4 passed.
+
+## W / S gates (worktree)
+
+- `npm --prefix web run test` — exit 0, 84 files / 506 tests passed (`run-09/p6b/logs/W-test.log`).
+- `npm --prefix web run lint` — exit 0 (one pre-existing warning in `web/src/stations/life/workshop/WorkshopLiveMount.tsx`) (`logs/W-lint.log`).
+- `npm --prefix web run typecheck` — exit 0 (`logs/W-typecheck.log`).
+- `npm --prefix web run build` — exit 0 (`logs/W-build.log`).
+- `python3.12 -m unittest discover -s tests -p 'test_*security.py' -v` — exit 0, Ran 9 tests OK (`logs/S-security.log`).
+
+## Native leg (omarchy-linux CI, real Electron)
+
+- `desktop/test/p6b-stations.test.mjs` spawns `desktop/test/p6b-app/main.mjs`, which imports the unmodified production `desktop/src/main.mjs` and drives the real `BrowserWindow` with `webContents.sendInputEvent` keyboard events (Tab / Enter / Escape) and `webContents.capturePage()` PNGs. No Mac Electron run; Mac leg HELD.
+- Scenarios:
+  1. `journey-dark` and `journey-light` at 1280x800: keyboard from Life via dock controls through School -> Fitness -> Back (restores School and focuses `[data-testid="dock-school"]`) -> Money -> Knowledge -> Settings; asserts each station title/back/tabs/source label/state, no fixture text, geometry inside the viewport with no overlapping back/title/tabs/body, and captures `<theme>-<station>-1280x800.png`.
+  2. `viewport-dark` and `viewport-light` at 900x700: each station through its direct route, same assertions and geometry, captures `<theme>-<station>-900x700.png`.
+  3. `empty`: each station at `?readState=empty`; asserts `data-state="empty"`, `Empty` heading, `· Empty ·` source label, no fixture text, settings rows/controls absent.
+  4. `denied`: each station at `?readState=denied`; asserts `data-state="denied"`, `role=alert`, `Access denied`, no cached fallback text, zero fixture text, settings rows/connections/controls absent, and captures `denied-<station>.png`.
+- Named lines emitted by the test: `P6B_STATION <station> ok`, `P6B_SOURCE_LABEL <station> <label>`, `P6B_EMPTY <station> ok`, `P6B_DENIED <station> data=none`, `P6B_NAV back restored=true focus=<selector>`, `P6B_THEME dark|light ok`, `P6B_VIEWPORT 1280x800|900x700 ok`.
+- Artifact: `p6b-native-screens` uploaded from the new omarchy-linux step (`actions/upload-artifact@v4`, `if: always()`), 25 PNGs (5 stations x 2 themes x 2 viewports + 5 denied samples).
+- No production desktop, preload, IPC, `server.py`, or read-contract files changed. No new IPC op. No write control introduced.
+
+## Verification record
+
+- Exact-head CI 5/5 (frontend, backend, protected-files, forbidden-patterns, omarchy-linux), the omarchy-linux `P6B_*` lines, artifact id, PR URL, and head SHA are recorded in `run-09/p6b/SUMMARY.json` and CI logs under `run-09/p6b/logs/`.
+- Visual inspection of the artifact PNGs is performed by Root and the fresh verifier (not claimed here).
+
+## Evidence paths
+
+- `run-09/p6b/designer-plan.md`, `run-09/p6b/designer-SUMMARY.json`, `run-09/p6b/red/`, `run-09/p6b/red-worktree/`, `run-09/p6b/logs/`, `run-09/p6b/SUMMARY.json`.
