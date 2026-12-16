@@ -6,6 +6,8 @@ import {
   type WorkspaceReadResult,
 } from '../workspace/readContract';
 
+export const OWNER_ACCOUNT_ID = 'owner';
+
 export type LocalSnapshot = {
   source: 'savant_live_snapshot';
   fetched_at: string;

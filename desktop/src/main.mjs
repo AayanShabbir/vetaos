@@ -441,6 +441,57 @@ async function runStoreSmoke(mode) {
   app.quit();
 }
 
+async function runWorkspaceReadSmoke(mode) {
+  const readCount = Number.parseInt(process.env.VETAOS_SMOKE_READS || '1', 10) || 1;
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const probeScript = `(async () => {
+    const bridge = window.vetaosDesktop;
+    const out = {
+      bridgeKeys: bridge ? Object.keys(bridge) : [],
+      storeKeys: bridge && bridge.store ? Object.keys(bridge.store) : [],
+      hasRequire: typeof window.require !== 'undefined',
+      hasIpcRenderer: typeof window.ipcRenderer !== 'undefined',
+      hasProcess: typeof window.process !== 'undefined',
+      reads: [],
+    };
+    const reads = ${readCount};
+    for (let i = 0; i < reads; i += 1) {
+      const entry = {};
+      entry.result = await bridge.listWorkspaces({ operation: 'listWorkspaces' });
+      if (entry.result.state === 'live') {
+        entry.cacheWrite = await bridge.store.cache.write('owner', {
+          source: entry.result.source,
+          fetched_at: entry.result.fetched_at,
+          workspaces: entry.result.workspaces,
+        });
+        entry.cacheRead = await bridge.store.cache.read('owner');
+      } else if (entry.result.state === 'unavailable') {
+        entry.cacheRead = await bridge.store.cache.read('owner');
+      }
+      out.reads.push(entry);
+    }
+    return out;
+  })()`;
+  const renderer = await mainWindow.webContents.executeJavaScript(probeScript, true);
+  const workspaceStats = service.getStats();
+  const storeStats = storeService.getStats();
+  const cleanup = await cleanupOwned();
+  await waitForRendererExit(cleanup.rendererPid);
+  await writeLine(
+    `VETAOS_WORKSPACE_SMOKE_JSON ${JSON.stringify({
+      mode,
+      electron: process.versions.electron,
+      platform: process.platform,
+      renderer,
+      workspaceStats,
+      storeStats,
+      cleanup,
+    })}\n`,
+  );
+  app.quit();
+}
+
 async function runIdleSmoke({ smokeMode }) {
   const result = {
     mode: smokeMode,
@@ -657,6 +708,8 @@ function startApp() {
       await runHiddenBootSmoke({ smokeMode });
     } else if (smokeMode === 'store-write' || smokeMode === 'store-read') {
       await runStoreSmoke(smokeMode);
+    } else if (smokeMode === 'workspace-read') {
+      await runWorkspaceReadSmoke(smokeMode);
     } else {
       await mainWindow.loadURL(`${staticServer.origin}/`);
     }
