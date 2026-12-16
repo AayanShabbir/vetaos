@@ -250,6 +250,70 @@ function assertSingleLoop(sampleStart, sampleEnd, label) {
 }
 
 test(
+  'real Electron hidden boot keeps frames and glass animations paused until restore',
+  { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 90000 },
+  async () => {
+    await withUpstream(async ({ port }) => {
+      const run = await runSmoke('hidden-boot', port, 75000);
+      assert.equal(run.code, 0, run.stderr);
+      assert.equal(run.signal, null);
+      const result = run.result;
+      assert.equal(result.mode, 'hidden-boot');
+      assert.equal(result.electron, '44.10.2');
+      assert.equal(result.hiddenStart.window.visible, false);
+      assert.equal(result.hiddenEnd.window.visible, false);
+      assert.equal(result.hiddenStart.renderer.stageMode, 'fallback');
+
+      if (result.hiddenStart.renderer.cssAnimation) {
+        const cssTimeDelta =
+          result.hiddenEnd.renderer.cssAnimation.currentTime -
+          result.hiddenStart.renderer.cssAnimation.currentTime;
+        assert.ok(
+          Math.abs(cssTimeDelta) <= 1,
+          `hidden frames continue: hidden glass CSS animation advanced by ${cssTimeDelta}ms`,
+        );
+        assert.equal(
+          result.hiddenEnd.renderer.cssAnimation.transform,
+          result.hiddenStart.renderer.cssAnimation.transform,
+          'hidden frames continue: hidden glass CSS transform advanced',
+        );
+      }
+      const hiddenRafDelta =
+        result.hiddenEnd.renderer.rafTicks - result.hiddenStart.renderer.rafTicks;
+      assert.equal(
+        hiddenRafDelta,
+        0,
+        `hidden frames continue: hidden rAF ticks advanced ${result.hiddenStart.renderer.rafTicks} -> ${result.hiddenEnd.renderer.rafTicks}`,
+      );
+      assert.equal(
+        result.hiddenStart.renderer.hidden,
+        true,
+        'hidden boot must expose document.hidden',
+      );
+      assert.equal(result.hiddenStart.renderer.visibilityState, 'hidden');
+      assert.deepEqual(result.hiddenEnd.renderer.errors, []);
+
+      assert.equal(result.visibleStart.window.visible, true);
+      assert.equal(result.visibleStart.renderer.hidden, false);
+      assert.equal(result.visibleStart.renderer.visibilityState, 'visible');
+      assert.equal(result.visibleStart.renderer.solar.mode, 'webgl');
+      assertSingleLoop(result.visibleStart, result.visibleEnd, 'hidden-boot restore');
+      assert.deepEqual(result.visibleEnd.renderer.errors, []);
+
+      assert.equal(result.cleanup.ipcHandlerRemoved, true);
+      assert.equal(result.cleanup.windowDestroyed, true);
+      assert.equal(result.cleanup.staticServerClosed, true);
+      await assertPortClosed(result.staticOrigin);
+      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      assert.ok(
+        result.ownedPids.every((pid) => pidGone(pid)),
+        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
+      );
+    });
+  },
+);
+
+test(
   'real Electron lifecycle pauses hidden Solar and glass animations then restores one loop over two cycles',
   { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 90000 },
   async () => {
@@ -356,6 +420,7 @@ test(
       assert.equal(result.idleStart.renderer.motion, 'reduced');
       assert.equal(result.idleStart.renderer.solar.mode, 'webgl');
       assert.equal(result.idleEnd.renderer.motion, 'reduced');
+      assert.equal(result.quiescent, true, 'reduced-motion textures should settle');
       assert.equal(
         result.idleEnd.renderer.solar.frameCount - result.idleStart.renderer.solar.frameCount,
         0,

@@ -388,6 +388,7 @@ async function runIdleSmoke({ smokeMode }) {
     true,
   );
   await sleep(150);
+  const quiescent = await waitForReducedQuiescence();
   const idleStart = await readLifecycleSnapshot();
   await sleep(700);
   const idleEnd = await readLifecycleSnapshot();
@@ -415,6 +416,7 @@ async function runIdleSmoke({ smokeMode }) {
     `VETAOS_SMOKE_JSON ${JSON.stringify({
       ...result,
       staticOrigin: staticServer.origin,
+      quiescent,
       idleStart,
       idleEnd,
       resumedStart,
@@ -427,7 +429,7 @@ async function runIdleSmoke({ smokeMode }) {
   app.quit();
 }
 
-async function runHiddenBootProbe({ smokeMode }) {
+async function runHiddenBootSmoke({ smokeMode }) {
   const result = {
     mode: smokeMode,
     electron: process.versions.electron,
@@ -444,8 +446,15 @@ async function runHiddenBootProbe({ smokeMode }) {
   await sleep(800);
   const hiddenEnd = await readLifecycleSnapshot();
   mainWindow.show();
-  await sleep(1500);
-  const shown = await readLifecycleSnapshot();
+  await waitForRenderer(
+    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > 5; })()`,
+    15000,
+    'hidden-boot show frames',
+  );
+  await sleep(250);
+  const visibleStart = await readLifecycleSnapshot();
+  await sleep(500);
+  const visibleEnd = await readLifecycleSnapshot();
   const cleanup = await cleanupOwned();
   const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
   await writeLine(
@@ -454,13 +463,34 @@ async function runHiddenBootProbe({ smokeMode }) {
       staticOrigin: staticServer.origin,
       hiddenStart,
       hiddenEnd,
-      shown,
+      visibleStart,
+      visibleEnd,
       stats: service.getStats(),
       cleanup,
       ownedPids,
     })}\n`,
   );
   app.quit();
+}
+
+async function waitForReducedQuiescence(timeoutMs = 12000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastFrameCount = -1;
+  let stableSince = 0;
+  while (Date.now() < deadline) {
+    const snapshot = await readLifecycleSnapshot();
+    const solar = snapshot.renderer.solar;
+    if (solar && solar.texturedFrames > 0) {
+      if (solar.frameCount === lastFrameCount) {
+        if (stableSince > 0 && Date.now() - stableSince >= 600) return true;
+      } else {
+        lastFrameCount = solar.frameCount;
+        stableSince = Date.now();
+      }
+    }
+    await sleep(100);
+  }
+  return false;
 }
 
 function startApp() {
@@ -507,7 +537,7 @@ function startApp() {
     } else if (smokeMode === 'idle') {
       await runIdleSmoke({ smokeMode });
     } else if (smokeMode === 'hidden-boot') {
-      await runHiddenBootProbe({ smokeMode });
+      await runHiddenBootSmoke({ smokeMode });
     } else {
       await mainWindow.loadURL(`${staticServer.origin}/`);
     }
