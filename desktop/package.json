@@ -6,6 +6,7 @@
   "main": "src/main.mjs",
   "scripts": {
     "start": "node scripts/start.mjs",
+    "smoke:bundle": "node scripts/smoke-bundle.mjs",
     "test:native": "node --test --test-concurrency=1 test/*.test.mjs"
   },
   "devDependencies": {

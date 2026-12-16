@@ -209,3 +209,29 @@ jobs:
           name: p6a-native-screens
           path: desktop/test-artifacts/p6a-native-screens
           if-no-files-found: error
+
+      - name: Bundle smoke
+        working-directory: desktop
+        env:
+          VETAOS_ELECTRON_HEADLESS: '1'
+        run: VETAOS_ELECTRON_BIN="$HOME/veta-rig-prep/electron-44.10.2/dist/electron" npm run smoke:bundle
+
+      - name: Bundle smoke missing asset detection
+        working-directory: desktop
+        env:
+          VETAOS_ELECTRON_HEADLESS: '1'
+          SMOKE_REMOVE_ASSET: resources/app/web/dist/index.html
+        run: |
+          set +e
+          OUTPUT=$(VETAOS_ELECTRON_BIN="$HOME/veta-rig-prep/electron-44.10.2/dist/electron" npm run smoke:bundle 2>&1)
+          STATUS=$?
+          set -e
+          printf '%s\n' "$OUTPUT"
+          if [ "$STATUS" -eq 0 ]; then
+            echo "Expected smoke:bundle to fail with a removed asset" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$OUTPUT" | grep -q 'P9A_ASSET_MISSING resources/app/web/dist/index.html'; then
+            echo "Missing P9A_ASSET_MISSING line for removed asset" >&2
+            exit 1
+          fi
