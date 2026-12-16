@@ -1,0 +1,14 @@
+{
+  "name": "vetaos-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/main.mjs",
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "test:native": "node --test --test-concurrency=1 test/*.test.mjs"
+  },
+  "devDependencies": {
+    "electron": "44.10.2"
+  }
+}

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { readWorkspaces, type WorkspaceReadPolicy, type WorkspaceTransport } from '../workspace/readAdapter';
 import type { Workspace } from '../workspace/readContract';
+import { hasDesktopWorkspaceBridge, readDesktopWorkspaces } from '../desktop/bridge';
 import { EngineMapProvider } from './engineMapStore';
 import { HARNESS_SPECS, canonicalHarnessName } from './harnesses';
 import { liveHarnessNamesOf } from './engineProvenance';
@@ -229,7 +230,9 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   const refreshLiveWorkspaces = useCallback(async () => {
     const gen = ++readGenRef.current;
     setWorkspaceReadStatus('loading');
-    const result = await readWorkspaces(defaultWorkspaceTransport, defaultWorkspacePolicy);
+    const desktopResult = hasDesktopWorkspaceBridge() ? await readDesktopWorkspaces() : null;
+    const result =
+      desktopResult ?? (await readWorkspaces(defaultWorkspaceTransport, defaultWorkspacePolicy));
     if (!mountedRef.current || gen !== readGenRef.current) return;
 
     if (result.state === 'denied') {
