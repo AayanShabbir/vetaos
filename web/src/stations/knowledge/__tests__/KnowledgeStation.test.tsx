@@ -82,6 +82,11 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     expect(css).not.toMatch(/rgb\(\s*10\s*,\s*132\s*,\s*255/i);
     expect(css).not.toMatch(/var\(--apple-font\)/);
     expect(css).not.toMatch(/var\(--apple-system-blue\)/);
+    expect(css).not.toMatch(/--apple-(?!\*)/);
+    expect(css).not.toMatch(/expression\s*\(/);
+    expect(css).not.toMatch(/javascript:/i);
+    expect(css).not.toMatch(/behavior\s*:/);
+    expect(css).not.toMatch(/@import\b/);
     const nonZeroRadii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g))
       .map((m) => m[1]!.trim())
       .filter((val) => val !== '0' && val !== '50%');
@@ -110,6 +115,10 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
       expect(src, file).not.toMatch(forbidden[1]!);
       expect(src, file).not.toMatch(forbidden[2]!);
       expect(src, file).not.toMatch(forbidden[3]!);
+      expect(src, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(src, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(src, file).not.toMatch(/https?:\/\//);
+      expect(src, file).not.toMatch(/\bnew Function\b/);
     }
   });
 });
