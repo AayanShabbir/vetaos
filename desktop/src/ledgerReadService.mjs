@@ -6,7 +6,7 @@ export const MAX_READ_BYTES = 4_194_304;
 export const LEDGER_TIMEOUT_MS = 5000;
 
 const LEDGER_PATH = '/api/ledger/runs';
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
 const RUN_STATES = new Set(['queued', 'running', 'succeeded', 'failed', 'cancelled', 'unknown']);
 const UTC_INSTANT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z$/;
 const UNAVAILABLE = Object.freeze({ state: 'unavailable' });
@@ -66,6 +66,8 @@ export function parseLoopbackEngineUrl(raw) {
     return null;
   }
   if (url.protocol !== 'http:') return null;
+  // No credentials in the upstream config: a URL carrying userinfo is refused.
+  if (url.username !== '' || url.password !== '') return null;
   const host = url.hostname.toLowerCase();
   if (!LOOPBACK_HOSTS.has(host)) return null;
   return { host, port: url.port === '' ? 80 : Number(url.port) };

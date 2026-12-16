@@ -199,6 +199,30 @@ test('arm kind and mediaTypes must match; wrong kind, mixed types and foreign or
   assert.equal(service.isArmed(), false);
 });
 
+test('permission check without a known matching kind is denied and leaves the grant armed', async () => {
+  const { service, trustedEvent } = makeService();
+  await service.handleInvoke(trustedEvent, armRequest('camera'));
+  const deniedChecks = [
+    { permission: 'media', requestingOrigin: `${TRUSTED_ORIGIN}/`, details: { requestingUrl: `${TRUSTED_ORIGIN}/` } },
+    {
+      permission: 'media',
+      requestingOrigin: `${TRUSTED_ORIGIN}/`,
+      details: { mediaTypes: ['screen'], requestingUrl: `${TRUSTED_ORIGIN}/` },
+    },
+    {
+      permission: 'media',
+      requestingOrigin: `${TRUSTED_ORIGIN}/`,
+      details: { mediaType: 'audio', requestingUrl: `${TRUSTED_ORIGIN}/` },
+    },
+  ];
+  for (const args of deniedChecks) {
+    assert.equal(service.allowMediaPermissionCheck(args), false);
+    assert.equal(service.isArmed(), true);
+  }
+  assert.equal(service.allowMediaPermissionCheck(mediaRequest('camera')), true);
+  assert.equal(service.isArmed(), false);
+});
+
 test('grant expires at the 10 s boundary and release disarms immediately', async () => {
   const nowRef = { now: FIXED_NOW };
   const { service, trustedEvent } = makeService(nowRef);
