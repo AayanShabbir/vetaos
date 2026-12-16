@@ -501,10 +501,13 @@ function startApp() {
     if (smokeMode && process.platform === 'darwin') app.dock?.hide();
 
     staticServer = await startStaticServer({ distDir: DIST_DIR });
+    const initiallyVisible = smokeMode !== 'hidden' && smokeMode !== 'hidden-boot';
     mainWindow = new BrowserWindow({
       width: 1440,
       height: 900,
-      show: smokeMode !== 'hidden' && smokeMode !== 'hidden-boot',
+      show: initiallyVisible,
+      // Without this, a show:false window loads as visible and keeps CSS/rAF running while hidden.
+      paintWhenInitiallyHidden: initiallyVisible,
       backgroundColor: '#0b0f14',
       webPreferences: {
         ...HARDENED_WEB_PREFERENCES,
