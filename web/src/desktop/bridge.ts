@@ -5,6 +5,8 @@ import {
   type WorkspaceReadRequest,
   type WorkspaceReadResult,
 } from '../workspace/readContract';
+import { parseLedgerReadRequest, parseLedgerReadResult } from '../ledger/ledgerContract';
+import type { LedgerTransport } from '../ledger/ledgerReader';
 
 export const OWNER_ACCOUNT_ID = 'owner';
 
@@ -47,6 +49,7 @@ type DesktopLocalStoreBridge = {
 type DesktopWorkspaceBridge = {
   listWorkspaces: (request: WorkspaceReadRequest) => Promise<unknown>;
   store?: DesktopLocalStoreBridge;
+  listRuns?: (request: { operation: 'listRuns'; limit: number }) => Promise<unknown>;
 };
 
 declare global {
@@ -74,6 +77,27 @@ export async function readDesktopWorkspaces(): Promise<WorkspaceReadResult | nul
   } catch {
     return { state: 'unavailable' };
   }
+}
+
+/**
+ * P5b: desktop-only live ledger transport. Browser mode has no bridge, so callers
+ * keep P5a's `unavailableLedgerTransport` and never reach the Engine.
+ */
+export function desktopLedgerTransport(): LedgerTransport | null {
+  if (typeof window === 'undefined') return null;
+  const listRuns = window.vetaosDesktop?.listRuns;
+  if (typeof listRuns !== 'function') return null;
+  return async (request) => {
+    try {
+      const body = JSON.stringify(await listRuns(parseLedgerReadRequest(request)));
+      const parsed = parseLedgerReadResult(body);
+      if (parsed.state === 'denied') return { status: 401, body: '' };
+      if (parsed.state !== 'live' && parsed.state !== 'cached') return { status: 503, body: '' };
+      return { status: 200, body };
+    } catch {
+      return { status: 503, body: '' };
+    }
+  };
 }
 
 const ACCOUNT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;

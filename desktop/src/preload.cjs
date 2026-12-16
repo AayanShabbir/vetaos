@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const WORKSPACE_READ_CHANNEL = 'vetaos:workspace-read';
 const LOCAL_STORE_CHANNEL = 'vetaos:local-store';
+const LEDGER_READ_CHANNEL = 'vetaos:ledger-read';
 
 contextBridge.exposeInMainWorld(
   'vetaosDesktop',
@@ -25,5 +26,6 @@ contextBridge.exposeInMainWorld(
           ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.delete', accountId }),
       }),
     }),
+    listRuns: (request) => ipcRenderer.invoke(LEDGER_READ_CHANNEL, request),
   }),
 );

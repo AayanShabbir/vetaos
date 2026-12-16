@@ -6,6 +6,7 @@ import { createLogger } from './redact.mjs';
 import { startStaticServer } from './staticServer.mjs';
 import { createWorkspaceReadService, WORKSPACE_READ_CHANNEL } from './workspaceReadService.mjs';
 import { createLocalStoreService, LOCAL_STORE_CHANNEL } from './localStoreService.mjs';
+import { createLedgerReadService, LEDGER_READ_CHANNEL } from './ledgerReadService.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = path.resolve(__dirname, '..');
@@ -37,6 +38,7 @@ let mainWindow = null;
 let staticServer = null;
 let service = null;
 let storeService = null;
+let ledgerService = null;
 let cleanupPromise = null;
 
 function readUpstreamPort() {
@@ -62,6 +64,7 @@ function cleanupOwned() {
     const report = {
       ipcHandlerRemoved: false,
       storeHandlerRemoved: false,
+      ledgerHandlerRemoved: false,
       windowDestroyed: false,
       staticServerClosed: false,
     };
@@ -74,6 +77,12 @@ function cleanupOwned() {
     try {
       ipcMain.removeHandler(LOCAL_STORE_CHANNEL);
       report.storeHandlerRemoved = true;
+    } catch {
+      // Handler was never registered.
+    }
+    try {
+      ipcMain.removeHandler(LEDGER_READ_CHANNEL);
+      report.ledgerHandlerRemoved = true;
     } catch {
       // Handler was never registered.
     }
@@ -650,6 +659,63 @@ async function waitForReducedQuiescence(timeoutMs = 12000) {
   return false;
 }
 
+async function runLedgerSmoke(mode) {
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const probeScript = `(async () => {
+    const out = {
+      bridgeKeys: window.vetaosDesktop ? Object.keys(window.vetaosDesktop) : [],
+      hasRequire: typeof window.require !== 'undefined',
+      hasIpcRenderer: typeof window.ipcRenderer !== 'undefined',
+      hasProcess: typeof window.process !== 'undefined',
+      refreshClicks: 0,
+      snaps: [],
+    };
+    window.history.pushState({}, '', '/engine/overview');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    const panel = () => document.querySelector('[data-testid="engine-ledger-panel"]');
+    const snap = () => {
+      const el = panel();
+      return {
+        state: el ? el.getAttribute('data-ledger-state') : null,
+        runs: el
+          ? Array.from(el.querySelectorAll('[data-testid^="ledger-run-"]')).map((n) => n.getAttribute('data-testid'))
+          : [],
+      };
+    };
+    for (let i = 0; i < 60 && !(panel() && panel().getAttribute('data-ledger-state') === 'live'); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    out.snaps.push(snap());
+    for (let i = 0; i < 2; i += 1) {
+      const button = document.querySelector('[data-testid="ledger-refresh"]');
+      if (button) {
+        button.click();
+        out.refreshClicks += 1;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    out.snaps.push(snap());
+    return out;
+  })()`;
+  const renderer = await mainWindow.webContents.executeJavaScript(probeScript, true);
+  const ledgerStats = ledgerService.getStats();
+  const cleanup = await cleanupOwned();
+  await waitForRendererExit(cleanup.rendererPid);
+  await writeLine(
+    `VETAOS_LEDGER_SMOKE_JSON ${JSON.stringify({
+      mode,
+      electron: process.versions.electron,
+      platform: process.platform,
+      renderer,
+      ledgerStats,
+      cleanup,
+    })}\n`,
+  );
+  app.quit();
+}
+
 function startApp() {
   return app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
@@ -698,6 +764,17 @@ function startApp() {
     });
     ipcMain.handle(LOCAL_STORE_CHANNEL, (event, request) => storeService.handleInvoke(event, request));
 
+    // Secrets stay in main: the token and workspace id never reach preload or the renderer.
+    ledgerService = createLedgerReadService({
+      engineUrl: process.env.VETAOS_ENGINE_URL,
+      sessionToken: process.env.VETAOS_ENGINE_SESSION_TOKEN,
+      workspaceId: process.env.VETAOS_ENGINE_WORKSPACE_ID,
+      trustedOrigin: staticServer.origin,
+      getTrustedFrame: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null),
+      now: Date.now,
+    });
+    ipcMain.handle(LEDGER_READ_CHANNEL, (event, request) => ledgerService.handleInvoke(event, request));
+
     if (smokeMode === 'visible' || smokeMode === 'hidden') {
       await runSmoke({ smokeMode });
     } else if (smokeMode === 'lifecycle') {
@@ -710,6 +787,8 @@ function startApp() {
       await runStoreSmoke(smokeMode);
     } else if (smokeMode === 'workspace-read') {
       await runWorkspaceReadSmoke(smokeMode);
+    } else if (smokeMode === 'ledger-read') {
+      await runLedgerSmoke(smokeMode);
     } else {
       await mainWindow.loadURL(`${staticServer.origin}/`);
     }

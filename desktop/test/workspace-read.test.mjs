@@ -362,7 +362,7 @@ test(
       assert.equal(live.code, 0, live.stderr);
       assert.equal(live.signal, null);
       const liveRenderer = live.result.renderer;
-      assert.deepEqual(liveRenderer.bridgeKeys, ['listWorkspaces', 'store']);
+      assert.deepEqual(liveRenderer.bridgeKeys, ['listWorkspaces', 'store', 'listRuns']);
       assert.deepEqual(liveRenderer.storeKeys, ['cache', 'draft']);
       assert.equal(liveRenderer.hasRequire, false);
       assert.equal(liveRenderer.hasIpcRenderer, false);
