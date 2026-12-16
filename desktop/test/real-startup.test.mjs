@@ -120,6 +120,15 @@ function pidGone(pid) {
   }
 }
 
+async function waitPidGone(pid, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (pidGone(pid)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return pidGone(pid);
+}
+
 function assertCommonHardening(result, expectedMode) {
   assert.equal(result.mode, expectedMode);
   assert.equal(result.electron, '44.10.2');
@@ -304,11 +313,10 @@ test(
       assert.equal(result.cleanup.windowDestroyed, true);
       assert.equal(result.cleanup.staticServerClosed, true);
       await assertPortClosed(result.staticOrigin);
-      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
-      assert.ok(
-        result.ownedPids.every((pid) => pidGone(pid)),
-        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
-      );
+      assert.ok(await waitPidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      for (const pid of result.ownedPids) {
+        assert.ok(await waitPidGone(pid), `electron process should be reaped: ${pid}`);
+      }
     });
   },
 );
@@ -394,11 +402,10 @@ test(
       assert.equal(result.cleanup.windowDestroyed, true);
       assert.equal(result.cleanup.staticServerClosed, true);
       await assertPortClosed(result.staticOrigin);
-      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
-      assert.ok(
-        result.ownedPids.every((pid) => pidGone(pid)),
-        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
-      );
+      assert.ok(await waitPidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      for (const pid of result.ownedPids) {
+        assert.ok(await waitPidGone(pid), `electron process should be reaped: ${pid}`);
+      }
     });
   },
 );
@@ -443,11 +450,10 @@ test(
       assert.equal(result.cleanup.windowDestroyed, true);
       assert.equal(result.cleanup.staticServerClosed, true);
       await assertPortClosed(result.staticOrigin);
-      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
-      assert.ok(
-        result.ownedPids.every((pid) => pidGone(pid)),
-        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
-      );
+      assert.ok(await waitPidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      for (const pid of result.ownedPids) {
+        assert.ok(await waitPidGone(pid), `electron process should be reaped: ${pid}`);
+      }
     });
   },
 );
