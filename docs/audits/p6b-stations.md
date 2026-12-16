@@ -55,6 +55,13 @@ Selector contract and state rules: `run-09/p6b/designer-plan.md` and `run-09/b7-
 - Exact-head CI 5/5 (frontend, backend, protected-files, forbidden-patterns, omarchy-linux), the omarchy-linux `P6B_*` lines, artifact id, PR URL, and head SHA are recorded in `run-09/p6b/SUMMARY.json` and CI logs under `run-09/p6b/logs/`.
 - Visual inspection of the artifact PNGs is performed by Root and the fresh verifier (not claimed here).
 
+## Repair 01 (review-01 F1-F4)
+
+- F1: hygiene guards restored in the five station tests, retargeted to the files that ship now: `SettingsStation.tsx`, `SettingsEngine.module.css`, `settingsAnchor.ts`, `settingsSelection.ts`, `index.ts`; `SchoolStation.tsx/.module.css`, `index.ts`; `MoneyStation.tsx/.module.css`, `index.ts`; `FitnessStation.tsx/.module.css`, `index.ts`; `KnowledgeStation.tsx/.module.css`, `knowledgeAnchor.ts`, `knowledgeSelection.ts`, `index.ts`. Pattern lists match or extend base.
+- F2: Settings Harnesses source label is `VetaOS built-in roster · Static list · not live status` (no age suffix); `SourceLabel` accepts `age={null}` to omit the `as of` segment. Native expectation updated to match.
+- F3: light Engine `--hv-text-secondary` darkened `#33475b` -> `#24364a`, `--hv-text-tertiary` `#46596c` -> `#2d4155` in `web/src/tokens/tokens.css` and `tokens.json`. On the rendered 84% panel `rgb(200,204,208)` the ratios are ~7.64:1 and ~6.51:1 (token test vs `#eef3f7`: ~11.05:1 and ~9.40:1).
+- F4: deleted unreachable P6b station parts and dead fixture-era modules/tests: 52 files under `web/src/stations/{school,money,knowledge,fitness,settings}` (all `parts/`, `*Planet.module.css`, dead anchors/selections, `schoolAnchor.test.ts`). Station `index.ts` style exports and all files imported by Life, Engine or shell remain. Gallery had no specimens of the deleted parts.
+
 ## Evidence paths
 
-- `run-09/p6b/designer-plan.md`, `run-09/p6b/designer-SUMMARY.json`, `run-09/p6b/red/`, `run-09/p6b/red-worktree/`, `run-09/p6b/logs/`, `run-09/p6b/SUMMARY.json`.
+- `run-09/p6b/designer-plan.md`, `run-09/p6b/designer-SUMMARY.json`, `run-09/p6b/red/`, `run-09/p6b/red-worktree/`, `run-09/p6b/logs/`, `run-09/p6b/SUMMARY.json`, `run-09/p6b/repair-01/SUMMARY.json`.

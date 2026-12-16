@@ -48,7 +48,7 @@ if (scenario) {
       id: 'settings',
       region: 'harnesses',
       title: 'Settings',
-      source: 'VetaOS harness roster · Local · as of current session',
+      source: 'VetaOS built-in roster · Static list · not live status',
       fixture: null,
     },
   ];

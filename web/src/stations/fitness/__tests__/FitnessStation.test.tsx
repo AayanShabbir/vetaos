@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
@@ -63,5 +66,40 @@ describe('P6b FitnessStation read-only shell', () => {
     expect(screen.getByTestId('fitness-workouts-source')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('menubar-word-trends'));
     expect(screen.getByTestId('fitness-trends-source')).toBeInTheDocument();
+  });
+
+  it('CSS guards: no override flags, no raw colour, no --apple-font, no --apple-system-blue, 0/50% radii only, reduced-motion blocks present', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const stationCss = readFileSync(join(dir, 'FitnessStation.module.css'), 'utf8');
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(new RegExp('!' + 'import' + 'ant'));
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/\brgba?\(|\bhsla?\(/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(
+      new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+    );
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/var\(--apple-font\)/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/var\(--apple-system-blue\)/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/#0a84ff/i);
+    const nonZeroRadii = Array.from(stationCss.matchAll(/border-radius:\s*([^;]+);/g))
+      .map((m) => m[1]!.trim())
+      .filter((val) => val !== '0' && val !== '50%');
+    expect(nonZeroRadii, 'FitnessStation.module.css unexpected border-radius').toEqual([]);
+    expect(stationCss, 'FitnessStation.module.css @media prefers-reduced-motion').toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*transition:\s*none;/,
+    );
+    expect(stationCss, "FitnessStation.module.css :root[data-motion='reduced']").toMatch(
+      /:root\[data-motion='reduced'\][\s\S]*transition:\s*none;/,
+    );
+    for (const file of ['FitnessStation.tsx', 'index.ts']) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      expect(src, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(src, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(src, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(src, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(src, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
   });
 });

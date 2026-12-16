@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
@@ -63,5 +66,48 @@ describe('P6b MoneyStation read-only shell', () => {
     expect(screen.getByTestId('money-budget-source')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('menubar-word-paper'));
     expect(screen.getByTestId('money-paper-source')).toBeInTheDocument();
+  });
+
+  it('hygiene: no override flags, no raw colours, no unsafe DOM sinks or external URLs in Money files', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const cssFiles = ['MoneyStation.module.css'];
+    for (const file of cssFiles) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
+    const tsFiles = ['MoneyStation.tsx', 'index.ts'];
+    for (const file of tsFiles) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
+  });
+
+  it('CSS regression guard: no --apple-font, no --apple-system-blue, no unintended border-radius', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    for (const cssFile of ['MoneyStation.module.css']) {
+      const css = readFileSync(join(dir, cssFile), 'utf8');
+      expect(css, cssFile).not.toMatch(/var\(--apple-font\)/);
+      expect(css, cssFile).not.toMatch(/var\(--apple-system-blue\)/);
+      expect(css, cssFile).not.toMatch(/#0a84ff/i);
+      expect(css, cssFile).not.toMatch(/rgb\(\s*10\s*,\s*132\s*,\s*255/i);
+      expect(css, cssFile).not.toMatch(/#[A-Za-z_-]/);
+      expect(css, cssFile).not.toMatch(/expression\s*\(/);
+      const nonZeroRadii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g))
+        .map((m) => m[1]!.trim())
+        .filter((val) => val !== '0' && val !== '4px' && val !== '50%');
+      expect(nonZeroRadii, `${cssFile} unexpected border-radius`).toEqual([]);
+    }
   });
 });

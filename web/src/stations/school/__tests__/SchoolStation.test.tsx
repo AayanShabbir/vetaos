@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
@@ -82,5 +85,31 @@ describe('P6b SchoolStation read-only shell', () => {
     );
     fireEvent.click(screen.getByTestId('menubar-word-courses'));
     expect(screen.getByTestId('school-courses-source')).toBeInTheDocument();
+  });
+
+  it('T20 hygiene: no override flags, no raw colour, no unsafe DOM sinks or external URLs in School files', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const cssFiles = ['SchoolStation.module.css'];
+    for (const file of cssFiles) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
+    const tsFiles = ['SchoolStation.tsx', 'index.ts'];
+    for (const file of tsFiles) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
   });
 });

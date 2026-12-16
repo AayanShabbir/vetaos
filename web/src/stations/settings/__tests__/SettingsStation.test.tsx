@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
@@ -36,6 +39,9 @@ describe('P6b SettingsStation read-only shell', () => {
     }
     expect(screen.getByTestId('settings-tab-connections')).toBeInTheDocument();
     expect(screen.getByTestId('settings-harness-rows')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-harnesses-source')).toHaveTextContent(
+      'VetaOS built-in roster · Static list · not live status',
+    );
   });
 
   it('Appearance exposes theme and glass controls with local preferences', () => {
@@ -74,7 +80,7 @@ describe('P6b SettingsStation read-only shell', () => {
     renderSettings('denied');
     expect(screen.getByTestId('settings-harnesses-state')).toHaveAttribute('data-state', 'denied');
     expect(screen.getByTestId('settings-harnesses-source')).toHaveTextContent(
-      'VetaOS harness roster · Access denied · as of —',
+      'VetaOS built-in roster · Access denied · as of —',
     );
     expect(document.body.textContent).not.toMatch(/Claude Opus|GPT-6\.1|Hermes Agent/);
     expect(screen.queryByTestId('settings-harness-rows')).toBeNull();
@@ -84,7 +90,7 @@ describe('P6b SettingsStation read-only shell', () => {
     renderSettings('empty');
     expect(screen.getByTestId('settings-harnesses-state')).toHaveAttribute('data-state', 'empty');
     expect(screen.getByTestId('settings-harnesses-source')).toHaveTextContent(
-      'VetaOS harness roster · Empty · as of —',
+      'VetaOS built-in roster · Empty · as of —',
     );
   });
 
@@ -100,5 +106,40 @@ describe('P6b SettingsStation read-only shell', () => {
     fireEvent.click(screen.getByTestId('settings-back'));
     expect(document.documentElement.dataset.domain).toBe('life');
     expect(screen.getByTestId('dock-life')).toHaveFocus();
+  });
+
+  it('T9: Settings files contain zero forbidden CSS/DOM patterns and zero --apple-* tokens', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const cssFiles = ['SettingsStation.module.css', 'SettingsEngine.module.css'];
+    for (const file of cssFiles) {
+      const css = readFileSync(join(dir, file), 'utf8');
+      expect(css, file).not.toMatch(new RegExp(`!${'important'}`));
+      expect(css, file).not.toMatch(/#[A-Za-z_-]/);
+      expect(css, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(css, file).not.toMatch(/rgba?\(/);
+      expect(css, file).not.toMatch(/https?:\/\//);
+      expect(css, file).not.toMatch(/--apple-/);
+    }
+
+    const forbidden = [
+      new RegExp(`dangerouslySet${'InnerHTML'}`),
+      new RegExp(`inner${'HTML'}`),
+      new RegExp(`insertAdjacent${'HTML'}`),
+      new RegExp(`eval${'\\('}`),
+    ];
+    const tsxFiles = [
+      'SettingsStation.tsx',
+      'settingsAnchor.ts',
+      'settingsSelection.ts',
+      'index.ts',
+    ];
+    for (const file of tsxFiles) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      expect(src, file).not.toMatch(/--apple-/);
+      expect(src, file).not.toMatch(forbidden[0]!);
+      expect(src, file).not.toMatch(forbidden[1]!);
+      expect(src, file).not.toMatch(forbidden[2]!);
+      expect(src, file).not.toMatch(forbidden[3]!);
+    }
   });
 });

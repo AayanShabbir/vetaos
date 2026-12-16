@@ -26,7 +26,7 @@ export interface SourceLabelProps {
   stateLabel: string;
   region: string;
   testId: string;
-  age?: string;
+  age?: string | null;
 }
 
 export interface StationStateViewProps {
@@ -153,7 +153,7 @@ export function SourceLabel({ source, stateLabel, region, testId, age = '—' }:
       data-source={source}
       data-state={stateLabel}
     >
-      {`${source} · ${stateLabel} · as of ${age}`}
+      {age === null ? `${source} · ${stateLabel}` : `${source} · ${stateLabel} · as of ${age}`}
     </p>
   );
 }

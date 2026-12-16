@@ -49,8 +49,8 @@ const PAGE_META: Record<
   },
   harnesses: {
     title: 'Harnesses',
-    description: 'Harness roster known to this workspace. Read only in this batch.',
-    source: 'VetaOS harness roster',
+    description: 'Built-in harness roster. Static list, not live status. Read only in this batch.',
+    source: 'VetaOS built-in roster',
     noun: 'harnesses',
   },
   stations: {
@@ -178,10 +178,10 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
           <>
             <SourceLabel
               source={meta.source}
-              stateLabel={stateLabel}
+              stateLabel={page === 'harnesses' ? 'Static list · not live status' : stateLabel}
               region={page}
               testId={`settings-${page}-source`}
-              age="current session"
+              age={page === 'harnesses' ? null : 'current session'}
             />
 
             {page === 'general' ? (

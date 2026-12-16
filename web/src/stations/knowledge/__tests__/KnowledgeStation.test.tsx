@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
@@ -64,5 +67,49 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     expect(screen.getByTestId('knowledge-outline-source')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('menubar-word-properties'));
     expect(screen.getByTestId('knowledge-properties-source')).toBeInTheDocument();
+  });
+
+  it('T13: Knowledge files contain zero forbidden CSS/DOM patterns and zero --apple-* tokens', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const css = readFileSync(join(dir, 'KnowledgeStation.module.css'), 'utf8');
+    expect(css).not.toMatch(new RegExp(`!${'important'}`));
+    expect(css).not.toMatch(/#[A-Za-z_-]/);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/rgba?\(/);
+    expect(css).not.toMatch(/https?:\/\//);
+    expect(css).not.toMatch(/var\(--apple-/);
+    expect(css).not.toMatch(/#0a84ff/i);
+    expect(css).not.toMatch(/rgb\(\s*10\s*,\s*132\s*,\s*255/i);
+    expect(css).not.toMatch(/var\(--apple-font\)/);
+    expect(css).not.toMatch(/var\(--apple-system-blue\)/);
+    const nonZeroRadii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g))
+      .map((m) => m[1]!.trim())
+      .filter((val) => val !== '0' && val !== '50%');
+    expect(nonZeroRadii, 'KnowledgeStation.module.css unexpected border-radius').toEqual([]);
+    expect(css, '@media prefers-reduced-motion').toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)/,
+    );
+    expect(css, ":root[data-motion='reduced']").toMatch(/:root\[data-motion='reduced'\]/);
+
+    const forbidden = [
+      new RegExp(`dangerouslySet${'InnerHTML'}`),
+      new RegExp(`inner${'HTML'}`),
+      new RegExp(`insertAdjacent${'HTML'}`),
+      new RegExp(`eval${'\\('}`),
+    ];
+    const tsxFiles = [
+      'KnowledgeStation.tsx',
+      'knowledgeAnchor.ts',
+      'knowledgeSelection.ts',
+      'index.ts',
+    ];
+    for (const file of tsxFiles) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      expect(src, file).not.toMatch(/--apple-/);
+      expect(src, file).not.toMatch(forbidden[0]!);
+      expect(src, file).not.toMatch(forbidden[1]!);
+      expect(src, file).not.toMatch(forbidden[2]!);
+      expect(src, file).not.toMatch(forbidden[3]!);
+    }
   });
 });
