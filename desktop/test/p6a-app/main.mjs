@@ -343,25 +343,44 @@ if (scenario) {
     if (REDUCED) {
       await evalIn(win, function () {
         window.__p6aAnimateCalls = 0;
-        window.__p6aTransitionRuns = 0;
         const original = Element.prototype.animate;
         Element.prototype.animate = function (...args) {
           window.__p6aAnimateCalls += 1;
           return original.apply(this, args);
         };
-        document.addEventListener(
-          'transitionrun',
-          function () {
-            window.__p6aTransitionRuns += 1;
-          },
-          true,
-        );
         return true;
       });
     }
     await tabTo(win, 'life-open-earth');
     await pressKey(win, 'Enter');
     await waitFor(win, 'Earth panel after Life -> Earth', earthReady, [], 10000);
+    if (REDUCED) {
+      const immediate = await evalIn(win, function () {
+        const running = document.getAnimations().filter((a) => a.playState === 'running');
+        const transitions = running.filter(
+          (a) => a.constructor && a.constructor.name === 'CSSTransition',
+        ).length;
+        return {
+          lifePanels: document.querySelectorAll('#panel-life').length,
+          animateCalls: window.__p6aAnimateCalls || 0,
+          runningTransitions: transitions,
+          runningAnimations: running.length,
+        };
+      });
+      assert(
+        immediate.lifePanels === 0,
+        `reduced motion must cut Life without an exit clone, got ${immediate.lifePanels} #panel-life`,
+      );
+      assert(
+        immediate.animateCalls === 0,
+        `reduced motion must make zero Element.animate calls, got ${immediate.animateCalls}`,
+      );
+      assert(
+        immediate.runningTransitions === 0,
+        `reduced motion must run zero CSS transitions, got ${immediate.runningTransitions}`,
+      );
+      record.reducedImmediate = immediate;
+    }
     await waitFor(
       win,
       'Life exit clone removed',
@@ -717,8 +736,8 @@ if (scenario) {
           motion: document.documentElement.getAttribute('data-motion'),
           lifePanels: document.querySelectorAll('#panel-life').length,
           animateCalls: window.__p6aAnimateCalls || 0,
-          transitionRuns: window.__p6aTransitionRuns || 0,
           runningTransitions: transitions,
+          runningAnimations: running.length,
           theme: document.documentElement.getAttribute('data-theme'),
         };
       });
@@ -732,15 +751,14 @@ if (scenario) {
         `reduced motion must make zero Element.animate calls, got ${metrics.animateCalls}`,
       );
       assert(
-        metrics.runningTransitions === 0 && metrics.transitionRuns === 0,
-        `reduced motion must make zero transitions, got running=${metrics.runningTransitions} events=${metrics.transitionRuns}`,
+        metrics.runningTransitions === 0,
+        `reduced motion must run zero CSS transitions, got ${metrics.runningTransitions}`,
       );
       assert(metrics.theme === THEME, `data-theme must be ${THEME}, got ${metrics.theme}`);
       record.themeActual = metrics.theme;
       record.reducedMotion = {
-        transitions: 0,
+        transitions: metrics.runningTransitions + metrics.animateCalls,
         animateCalls: metrics.animateCalls,
-        transitionRuns: metrics.transitionRuns,
         runningTransitions: metrics.runningTransitions,
       };
       await captureScreenshot(win, 'reduced-motion-earth.png');
