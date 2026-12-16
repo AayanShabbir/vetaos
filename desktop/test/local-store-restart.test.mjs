@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON_BIN = process.env.VETAOS_ELECTRON_BIN || require('electron');
+const accountFileName = (accountId) => `${Buffer.from(accountId, 'utf8').toString('hex')}.json`;
 
 async function withUpstream(run) {
   const hits = [];
@@ -127,9 +128,9 @@ test(
         assert.equal(firstResult.cleanup.storeHandlerRemoved, true);
 
         const storeDir = path.join(userDataDir, 'vetaos-store');
-        const accountPath = path.join(storeDir, 'acct-alpha.json');
+        const accountPath = path.join(storeDir, accountFileName('acct-alpha'));
         assert.equal(fs.existsSync(accountPath), true);
-        assert.deepEqual(fs.readdirSync(storeDir), ['acct-alpha.json']);
+        assert.deepEqual(fs.readdirSync(storeDir), [accountFileName('acct-alpha')]);
         assert.equal(fs.statSync(accountPath).mode & 0o777, 0o600);
         const storedBytes = fs.readFileSync(accountPath);
         const stored = JSON.parse(storedBytes.toString('utf8'));
@@ -163,7 +164,7 @@ test(
         assert.equal(secondResult.workspaceStats.upstreamCalls, 0);
         assert.equal(secondResult.cleanup.storeHandlerRemoved, true);
         assert.deepEqual(fs.readFileSync(accountPath), storedBytes);
-        assert.deepEqual(fs.readdirSync(storeDir), ['acct-alpha.json']);
+        assert.deepEqual(fs.readdirSync(storeDir), [accountFileName('acct-alpha')]);
 
         const upstreamHits = hits.length;
         const automaticSubmissions = hits.filter((hit) => hit.method !== 'GET').length;

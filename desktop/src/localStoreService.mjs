@@ -171,7 +171,7 @@ function migrateV0ToV1(raw, nowIso) {
   if (rawCache !== null) {
     const snapshot = normalizeSnapshot(rawCache);
     if (!snapshot) throw new Error('malformed');
-    cache = { savedAt: nowIso, snapshot };
+    cache = { savedAt: snapshot.fetched_at, snapshot };
   }
   let draft = null;
   if (rawDraft !== null) {
@@ -270,7 +270,9 @@ export function createLocalStoreService({
     throw denyError(code);
   };
 
-  const fileFor = (accountId) => path.join(root, `${accountId}.json`);
+  // Hex of the exact UTF-8 bytes keeps case-only ids distinct on case-insensitive volumes.
+  const fileFor = (accountId) =>
+    path.join(root, `${Buffer.from(accountId, 'utf8').toString('hex')}.json`);
 
   const writeJsonAtomic = (target, value) => {
     fs.mkdirSync(root, { recursive: true, mode: 0o700 });

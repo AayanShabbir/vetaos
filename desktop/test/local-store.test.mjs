@@ -65,7 +65,8 @@ async function withStore(run, { now = () => FIXED_NOW } = {}) {
 }
 
 const storeDir = (userDataDir) => path.join(userDataDir, STORE_DIR_NAME);
-const accountFile = (userDataDir, accountId) => path.join(storeDir(userDataDir), `${accountId}.json`);
+const accountFileName = (accountId) => `${Buffer.from(accountId, 'utf8').toString('hex')}.json`;
+const accountFile = (userDataDir, accountId) => path.join(storeDir(userDataDir), accountFileName(accountId));
 
 test('wrong-account restore: account B never restores account A cache or draft', async () => {
   await withStore(async ({ userDataDir, invoke }) => {
@@ -93,7 +94,7 @@ test('wrong-account restore: account B never restores account A cache or draft',
     const draftA = await invoke({ operation: 'draft.read', accountId: 'acct-a' });
     assert.equal(draftA.state, 'present');
     assert.deepEqual(draftA.draft, draft());
-    assert.deepEqual(fs.readdirSync(storeDir(userDataDir)), ['acct-a.json']);
+    assert.deepEqual(fs.readdirSync(storeDir(userDataDir)), [accountFileName('acct-a')]);
   });
 });
 
@@ -130,7 +131,22 @@ test('accounts keep independent cache and draft files', async () => {
     assert.equal((await invoke({ operation: 'draft.read', accountId: 'acct-b' })).draft.body, 'from b');
     assert.equal((await invoke({ operation: 'cache.read', accountId: 'acct-a' })).state, 'cached');
 
-    assert.deepEqual(fs.readdirSync(storeDir(userDataDir)).sort(), ['acct-a.json', 'acct-b.json']);
+    assert.deepEqual(fs.readdirSync(storeDir(userDataDir)).sort(), [accountFileName('acct-a'), accountFileName('acct-b')].sort());
+  });
+});
+
+test('case-only account ids never share a store file or data', async () => {
+  await withStore(async ({ userDataDir, invoke }) => {
+    await invoke({ operation: 'cache.write', accountId: 'AccountA', snapshot: snapshot() });
+    await invoke({ operation: 'draft.write', accountId: 'AccountA', draft: draft() });
+
+    assert.deepEqual(await invoke({ operation: 'cache.read', accountId: 'accounta' }), { state: 'absent' });
+    assert.deepEqual(await invoke({ operation: 'draft.read', accountId: 'accounta' }), { state: 'absent' });
+
+    await invoke({ operation: 'cache.write', accountId: 'accounta', snapshot: snapshot() });
+    const names = fs.readdirSync(storeDir(userDataDir)).sort();
+    assert.equal(names.length, 2);
+    assert.notEqual(names[0].toLowerCase(), names[1].toLowerCase());
   });
 });
 
@@ -177,7 +193,7 @@ test('corrupt JSON returns absent without crashing or deleting other account dat
     assert.deepEqual(await invoke({ operation: 'cache.read', accountId: 'acct-a' }), { state: 'absent' });
     assert.deepEqual(await invoke({ operation: 'draft.read', accountId: 'acct-a' }), { state: 'absent' });
     assert.equal(fs.readFileSync(accountFile(userDataDir, 'acct-a'), 'utf8'), '{not json');
-    assert.deepEqual(fs.readdirSync(storeDir(userDataDir)).sort(), ['acct-a.json', 'acct-b.json']);
+    assert.deepEqual(fs.readdirSync(storeDir(userDataDir)).sort(), [accountFileName('acct-a'), accountFileName('acct-b')].sort());
 
     assert.equal((await invoke({ operation: 'cache.read', accountId: 'acct-b' })).state, 'cached');
     assert.equal((await invoke({ operation: 'draft.read', accountId: 'acct-b' })).state, 'present');
@@ -206,7 +222,7 @@ test('schema v0 migrates to v1 through one migrator and persists', async () => {
 
     const cache = await invoke({ operation: 'cache.read', accountId: 'acct-a' });
     assert.equal(cache.state, 'cached');
-    assert.equal(cache.savedAt, new Date(FIXED_NOW).toISOString());
+    assert.equal(cache.savedAt, snapshot().fetched_at);
     assert.deepEqual(cache.snapshot, snapshot());
     const stored = await invoke({ operation: 'draft.read', accountId: 'acct-a' });
     assert.equal(stored.state, 'present');
@@ -214,8 +230,43 @@ test('schema v0 migrates to v1 through one migrator and persists', async () => {
 
     const migrated = JSON.parse(fs.readFileSync(accountFile(userDataDir, 'acct-a'), 'utf8'));
     assert.equal(migrated.schemaVersion, CURRENT_SCHEMA_VERSION);
-    assert.equal(migrated.cache.savedAt, new Date(FIXED_NOW).toISOString());
+    assert.equal(migrated.cache.savedAt, snapshot().fetched_at);
     assert.equal(migrated.draft.updatedAt, new Date(FIXED_NOW).toISOString());
+  });
+});
+
+test('v0 cache expiry uses the record timestamp and never restamps to migration time', async () => {
+  await withStore(async ({ userDataDir, invoke }) => {
+    fs.mkdirSync(storeDir(userDataDir), { recursive: true });
+    const old = snapshot({ fetched_at: '2026-10-30T12:00:00Z' });
+    const fresh = snapshot({ fetched_at: '2026-12-10T12:00:00Z' });
+    const noTimestamp = JSON.stringify({
+      schemaVersion: 0,
+      cache: { source: 'savant_live_snapshot', workspaces: [] },
+      draft: null,
+    });
+    fs.writeFileSync(
+      accountFile(userDataDir, 'acct-old'),
+      JSON.stringify({ schemaVersion: 0, cache: old, draft: null }),
+      'utf8',
+    );
+    fs.writeFileSync(
+      accountFile(userDataDir, 'acct-fresh'),
+      JSON.stringify({ schemaVersion: 0, cache: fresh, draft: null }),
+      'utf8',
+    );
+    fs.writeFileSync(accountFile(userDataDir, 'acct-no-ts'), noTimestamp, 'utf8');
+
+    assert.deepEqual(await invoke({ operation: 'cache.read', accountId: 'acct-old' }), { state: 'absent' });
+    const oldMigrated = JSON.parse(fs.readFileSync(accountFile(userDataDir, 'acct-old'), 'utf8'));
+    assert.equal(oldMigrated.cache.savedAt, old.fetched_at);
+
+    const freshRead = await invoke({ operation: 'cache.read', accountId: 'acct-fresh' });
+    assert.equal(freshRead.state, 'cached');
+    assert.equal(freshRead.savedAt, fresh.fetched_at);
+
+    assert.deepEqual(await invoke({ operation: 'cache.read', accountId: 'acct-no-ts' }), { state: 'absent' });
+    assert.equal(fs.readFileSync(accountFile(userDataDir, 'acct-no-ts'), 'utf8'), noTimestamp);
   });
 });
 
@@ -360,9 +411,9 @@ test('snapshot 4 MiB and draft 256 KiB limits accept exact limit and reject one 
     assert.equal(stats.deniedTooLarge, 2);
     assert.equal(stats.denials, 2);
     assert.deepEqual(fs.readdirSync(storeDir(userDataDir)).sort(), [
-      'acct-draft.json',
-      'acct-snap.json',
-    ]);
+      accountFileName('acct-draft'),
+      accountFileName('acct-snap'),
+    ].sort());
   });
 });
 
