@@ -201,3 +201,11 @@ jobs:
         env:
           VETAOS_ELECTRON_HEADLESS: '1'
         run: VETAOS_ELECTRON_BIN="$HOME/veta-rig-prep/electron-44.10.2/dist/electron" npm run test:native
+
+      - name: Upload native journey screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p6a-native-screens
+          path: desktop/test-artifacts/p6a-native-screens
+          if-no-files-found: error
