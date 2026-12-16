@@ -154,10 +154,12 @@ export const WORKSHOP_PHASE_STOP = `(async () => {
   const indicatorGoneImmediately = !document.querySelector('[data-testid="workshop-live-indicator"]');
   await new Promise((resolve) => requestAnimationFrame(() => resolve()));
   const indicatorGoneNextFrame = !document.querySelector('[data-testid="workshop-live-indicator"]');
+  const tracksAtNextFrame = smoke.entryStates(beforeIndex);
   await smoke.waitFor(() => smoke.liveTrackCount() === 0, 'all tracks stop on Stop');
   return {
     indicatorGoneImmediately,
     indicatorGoneNextFrame,
+    tracksEndedAtNextFrame: tracksAtNextFrame.length > 0 && tracksAtNextFrame.every((track) => track.readyState === 'ended'),
     state: smoke.current(),
     stoppedTracks: smoke.entryStates(beforeIndex),
     liveTracks: smoke.liveTrackCount(),
@@ -218,7 +220,11 @@ export const WORKSHOP_PHASE_PTT = `(async () => {
   if (!smoke.fetchSpyInstalled) {
     const originalFetch = window.fetch.bind(window);
     window.fetch = (...args) => {
-      smoke.fetchCalls.push(String(args[0]));
+      const input = args[0];
+      const init = args[1];
+      const url = typeof input === 'string' ? input : input && input.url ? String(input.url) : String(input);
+      const method = (init && init.method ? String(init.method) : input && input.method ? String(input.method) : 'GET').toUpperCase();
+      smoke.fetchCalls.push({ url, method });
       return originalFetch(...args);
     };
     smoke.fetchSpyInstalled = true;

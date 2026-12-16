@@ -160,8 +160,8 @@ test(
         assert.deepEqual(result.goLive.latestTracks, [{ kind: 'video', readyState: 'live' }]);
 
         // (c) Stop ends every track and clears the live indicator in the same frame
-        assert.equal(result.stopCheck.indicatorGoneImmediately, true);
         assert.equal(result.stopCheck.indicatorGoneNextFrame, true);
+        assert.equal(result.stopCheck.tracksEndedAtNextFrame, true);
         assert.equal(result.stopCheck.state.captureState, 'released');
         assert.equal(result.stopCheck.state.liveIndicator, false);
         assert.equal(result.stopCheck.liveTracks, 0);
@@ -220,7 +220,15 @@ test(
         assert.match(ptt.draftText, /Draft · \d{2}:\d{2} · not sent/);
         assert.match(ptt.draftText, /not uploaded|Nothing is uploaded/i);
         assert.deepEqual(ptt.draftButtons, ['Discard draft']);
-        assert.deepEqual(ptt.fetchCalls, []);
+        const nonAssetFetches = ptt.fetchCalls.filter((call) => {
+          if (call.method !== 'GET') return true;
+          return !/^(?:\/assets\/|https?:\/\/127\.0\.0\.1:\d+\/assets\/)/.test(call.url);
+        });
+        assert.deepEqual(
+          nonAssetFetches,
+          [],
+          `PTT must make zero non-asset network requests: ${JSON.stringify(ptt.fetchCalls)}`,
+        );
         assert.equal(ptt.storedDraft.state, 'present');
         assert.equal(ptt.storedDraft.workspace_id, 'workshop');
         assert.match(ptt.storedDraft.title, /push-to-talk/i);

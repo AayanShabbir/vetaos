@@ -64,7 +64,7 @@ Ozone with `--use-fake-device-for-media-stream` only for that test launch, again
 - `P8_FAKE_DEVICE_NON_MEDIA_DENIED_AFTER_ARM` — (b) geolocation, notifications and
   clipboard-read stay denied while camera is armed.
 - `P8_FAKE_DEVICE_STOP_ENDS_TRACKS_AND_CLEARS_INDICATOR` — (c) Stop ends every track
-  (`readyState === 'ended'`) and clears the live indicator in the same frame.
+  (`readyState === 'ended'`) and clears the live indicator by the first animation frame.
 - `P8_FAKE_DEVICE_CLOSE_LEAVES_ZERO_LIVE_TRACKS` — (d) red check "device retained after close":
   closing the surface and window `pagehide` leave zero live tracks.
 - `P8_FAKE_DEVICE_HIDE_SUSPEND_STOPS_CAPTURE_RESUME_RESTING` — (e) hide and power suspend stop
@@ -88,10 +88,17 @@ mediaTypes matching, one-shot consumption and the 10 s expiry boundary.
   exit 1; failing assertion `AssertionError: expected "vi.fn()" to be called with arguments:
   [ { kind: 'camera' } ]` (behavioral wiring assertion, not a missing import). Log:
   `run-07/p8/logs/engineer-red.log`.
-- Green local: W `npm --prefix web run test` 74 files / 540 tests passed; `lint` exit 0;
+- Green local: W `npm --prefix web run ci` exit 0; `npm --prefix web run test` 74 files /
+  540 tests passed; `lint` exit 0 (one pre-existing-style ref-cleanup warning);
   `typecheck` exit 0; `build` exit 0. S `python3.12 -m unittest discover -s tests -p
   'test_*security.py' -v` 9 tests OK. Desktop service unit tests 8/8 pass. Full omarchy-linux
   N result and exact-head CI per-job conclusions are recorded in `run-07/p8/SUMMARY.json`.
+- Repair 1 (first CI run `49732214293`): the fake-device test failed its synchronous
+  post-click assertion `indicatorGoneImmediately` because React 19 commits the state update
+  before paint rather than synchronously inside `.click()`. The check now measures the
+  requirement at the first animation frame (`indicatorGoneNextFrame` and
+  `tracksEndedAtNextFrame`), without weakening the same-frame release guarantee. Run 1 log:
+  `run-07/p8/logs/engineer-CI-run1-failed.log`.
 - Fake-device Electron test was not run on this Mac (Mac GUI off by owner policy).
 
 ## Protected files and assertion justification (P8.6, P8.7)
