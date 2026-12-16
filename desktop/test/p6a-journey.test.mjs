@@ -192,7 +192,23 @@ function startBridge(bridgePort, savantPort) {
           resolve();
           return;
         }
-        child.once('exit', resolve);
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(killTimer);
+          resolve();
+        };
+        const killTimer = setTimeout(() => {
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // Process already gone.
+          }
+          finish();
+        }, 3000);
+        if (killTimer.unref) killTimer.unref();
+        child.once('exit', finish);
         child.kill('SIGTERM');
       }),
   };
@@ -320,7 +336,7 @@ async function runScenarioOrThrow(params) {
 
 test(
   'real Electron keyboard-only P6a journey (Life -> Earth -> workspace -> Back) with theme, reduced-motion, viewport, ledger, offline and denied states',
-  { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 420000 },
+  { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 360000 },
   async () => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetaos-p6a-userdata-'));
     const resultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetaos-p6a-results-'));
