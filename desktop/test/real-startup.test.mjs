@@ -55,7 +55,12 @@ function runSmoke(mode, upstreamPort) {
       VETAOS_READ_PORT: String(upstreamPort),
     };
     delete env.ELECTRON_RUN_AS_NODE;
-    const child = spawn(ELECTRON_BIN, [DESKTOP_ROOT], {
+    const args = [];
+    if (process.platform === 'linux' && process.env.WAYLAND_DISPLAY) {
+      args.push('--ozone-platform=wayland');
+    }
+    args.push(DESKTOP_ROOT);
+    const child = spawn(ELECTRON_BIN, args, {
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
