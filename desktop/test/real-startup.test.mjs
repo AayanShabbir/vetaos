@@ -120,15 +120,6 @@ function pidGone(pid) {
   }
 }
 
-async function waitPidGone(pid, timeoutMs = 3000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (pidGone(pid)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return pidGone(pid);
-}
-
 function assertCommonHardening(result, expectedMode) {
   assert.equal(result.mode, expectedMode);
   assert.equal(result.electron, '44.10.2');
@@ -313,10 +304,11 @@ test(
       assert.equal(result.cleanup.windowDestroyed, true);
       assert.equal(result.cleanup.staticServerClosed, true);
       await assertPortClosed(result.staticOrigin);
-      assert.ok(await waitPidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
-      for (const pid of result.ownedPids) {
-        assert.ok(await waitPidGone(pid), `electron process should be reaped: ${pid}`);
-      }
+      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      assert.ok(
+        result.ownedPids.every((pid) => pidGone(pid)),
+        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
+      );
     });
   },
 );
@@ -383,29 +375,35 @@ test(
       }
 
       assert.deepEqual(result.beforeLoss.renderer.errors, []);
-      if (result.contextLoss.supported) {
-        assert.equal(result.contextLoss.exhausted, true);
-        assert.equal(result.contextFallback.renderer.solar.fallbackReason, 'context-lost');
-        assert.equal(result.contextFallback.renderer.fallbackHidden, false);
-        assert.equal(result.contextFallback.renderer.solar.mode, 'fallback');
-        assert.deepEqual(result.contextFallback.renderer.errors, []);
-        assert.equal(result.recoveredStart.renderer.fallbackHidden, true);
-        assert.equal(result.recoveredStart.renderer.solar.fallbackReason, null);
-        assert.equal(result.recoveredStart.renderer.solar.mode, 'webgl');
-        assertSingleLoop(result.recoveredStart, result.recoveredEnd, 'context recovery');
-        assert.deepEqual(result.recoveredEnd.renderer.errors, []);
-      } else {
-        assert.equal(typeof result.contextLoss.reason, 'string');
-      }
+      assert.equal(
+        result.contextLoss.supported,
+        true,
+        `WEBGL_lose_context must be supported on CI: ${result.contextLoss.reason}`,
+      );
+      assert.equal(result.contextLoss.exhausted, true, 'loseContext must report the context lost');
+      assert.equal(result.contextFallback.renderer.solar.fallbackReason, 'context-lost');
+      assert.equal(result.contextFallback.renderer.fallbackHidden, false);
+      assert.equal(result.contextFallback.renderer.solar.mode, 'fallback');
+      assert.deepEqual(result.contextFallback.renderer.errors, []);
+      assert.equal(result.recoveredStart.renderer.fallbackHidden, true);
+      assert.equal(result.recoveredStart.renderer.solar.fallbackReason, null);
+      assert.equal(result.recoveredStart.renderer.solar.mode, 'webgl');
+      assertSingleLoop(result.recoveredStart, result.recoveredEnd, 'context recovery');
+      assert.deepEqual(result.recoveredEnd.renderer.errors, []);
+      // solarScene.ts stops on loss; SolarStage.tsx rebuilds one controller on webglcontextrestored.
+      console.log(
+        `P1B_CONTEXT_LOSS supported=${result.contextLoss.supported} lost=${result.contextLoss.exhausted} outcome=restored`,
+      );
 
       assert.equal(result.cleanup.ipcHandlerRemoved, true);
       assert.equal(result.cleanup.windowDestroyed, true);
       assert.equal(result.cleanup.staticServerClosed, true);
       await assertPortClosed(result.staticOrigin);
-      assert.ok(await waitPidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
-      for (const pid of result.ownedPids) {
-        assert.ok(await waitPidGone(pid), `electron process should be reaped: ${pid}`);
-      }
+      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      assert.ok(
+        result.ownedPids.every((pid) => pidGone(pid)),
+        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
+      );
     });
   },
 );
@@ -450,10 +448,11 @@ test(
       assert.equal(result.cleanup.windowDestroyed, true);
       assert.equal(result.cleanup.staticServerClosed, true);
       await assertPortClosed(result.staticOrigin);
-      assert.ok(await waitPidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
-      for (const pid of result.ownedPids) {
-        assert.ok(await waitPidGone(pid), `electron process should be reaped: ${pid}`);
-      }
+      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      assert.ok(
+        result.ownedPids.every((pid) => pidGone(pid)),
+        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
+      );
     });
   },
 );

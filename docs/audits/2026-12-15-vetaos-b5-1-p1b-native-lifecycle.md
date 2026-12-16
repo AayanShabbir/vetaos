@@ -7,7 +7,7 @@ Base: `main` `c92f6b656c22a400f76351c531c52369e43863ba`
 ## Scope
 
 - Extends the existing `VETAOS_SMOKE_MODE` real-Electron harness (`desktop/src/main.mjs`) with test-only modes `hidden-boot`, `lifecycle`, and `idle`. No production telemetry, new IPC channels, dependencies, UI changes, or lifecycle framework.
-- Adds three real-Electron tests in `desktop/test/real-startup.test.mjs`, each skipped on `darwin` before any Electron spawn. Existing P0b `assertCommonHardening` and startup assertions are unchanged.
+- Adds three real-Electron tests in `desktop/test/real-startup.test.mjs`, each skipped on `darwin` before any Electron spawn. Existing P0b `assertCommonHardening` and startup assertions are unchanged; the three new tests' P0b cleanup assertions are the synchronous `pidGone` checks, byte-identical to base `c92f6b65` (pre-repair commit `1e92ed3` had weakened them to 3 s polling; reverted in the launch-26 repair below).
 - One demonstrated baseline behavior fix in `desktop/src/main.mjs`: BrowserWindow now passes `paintWhenInitiallyHidden: initiallyVisible` (and `show: initiallyVisible`), so an initially hidden window exposes `document.hidden`/`visibilityState` and pauses CSS/rAF on first load. Normal visible production startup is unchanged.
 
 ## Evidence identity and red/green
@@ -25,9 +25,9 @@ Base: `main` `c92f6b656c22a400f76351c531c52369e43863ba`
 
 - Hidden boot: while the window is created hidden, `document.hidden` is true, `visibilityState` is `hidden`, the ambient glass CSS animation does not advance, rAF ticks do not advance, and the Solar stage stays in fallback. After show, Solar reaches WebGL and renders at one loop per rAF.
 - Hidden/minimized lifecycle: cycle 1 hides, cycle 2 minimizes. In both hidden intervals Solar stops (`mode: paused`, `running: false`), `frameCount` and rAF ticks are frozen, ambient glass CSS `currentTime` and transform are frozen, and uncaught errors stay empty. Each restore resumes at one Solar frame per rAF over a measured interval.
-- Context loss: `WEBGL_lose_context.loseContext()` transitions Solar to `fallback` with `fallbackReason: context-lost`; `restoreContext()` rebuilds one new WebGL loop with no uncaught errors.
+- Context loss: `WEBGL_lose_context.loseContext()` is asserted supported (the test fails closed if the extension is missing) and `isContextLost()` must be true. Solar enters `fallback` with `fallbackReason: context-lost`; `restoreContext()` rebuilds exactly one new WebGL loop (`assertSingleLoop`) with no uncaught errors. The test prints `P1B_CONTEXT_LOSS supported=true lost=true outcome=restored`.
 - Reduced-motion idle: `data-motion="reduced"` stops Solar frame scheduling and CSS ambient animation; after quiescence, no rAF scheduling and no frame advance occur over the measured idle interval. Clearing reduced motion resumes one loop per rAF.
-- Harness teardown: IPC handler removed, window destroyed, static server closed, renderer/owned processes reaped within a bounded wait.
+- Harness teardown: IPC handler removed, window destroyed, static server closed, renderer/owned processes reaped synchronously (`pidGone`, byte-identical to base).
 
 ## Checks
 
@@ -35,6 +35,12 @@ Base: `main` `c92f6b656c22a400f76351c531c52369e43863ba`
 - N on Omarchy Linux headless Ozone + software SwiftShader: `VETAOS_ELECTRON_HEADLESS=1 npm --prefix desktop run test:native` — 26/26 pass.
 - Protected files untouched: `server.py`, `web/src/workspace/readContract.ts`, `web/src/workspace/readAdapter.ts`, web security tests, `desktop/test/ipc-*`, `desktop/test/static-server.test.mjs`.
 - `git diff --check c92f6b656c22a400f76351c531c52369e43863ba...HEAD` clean; worktree clean.
+
+## Repair (launch 26)
+
+- BI-1 (context loss): fixed. The lifecycle test fails closed when `WEBGL_lose_context` is unsupported (no skip, any-string else-branch removed). Outcome asserted from the real renderer (`solarScene.ts` stops on `webglcontextlost`; `SolarStage.tsx` rebuilds one controller on `webglcontextrestored`): `restored`, one Solar rAF loop per frame measurement, no uncaught errors. CI omarchy-linux log contains `P1B_CONTEXT_LOSS supported=true lost=true outcome=restored` (grep count 1).
+- BI-2 (P0b cleanup): fixed. `waitPidGone` polling removed; the three cleanup assertion blocks are byte-identical to base `c92f6b65` synchronous `pidGone` checks.
+- Pre-repair state at `088d65c` did weaken the cleanup assertions; the earlier "within a bounded wait" wording is superseded by this repair. `assertCommonHardening` was never changed.
 
 ## Limitations and review notes
 
