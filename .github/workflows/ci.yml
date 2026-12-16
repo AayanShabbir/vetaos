@@ -198,4 +198,6 @@ jobs:
 
       - name: Native desktop tests
         working-directory: desktop
+        env:
+          VETAOS_ELECTRON_HEADLESS: '1'
         run: VETAOS_ELECTRON_BIN="$HOME/veta-rig-prep/electron-44.10.2/dist/electron" npm run test:native

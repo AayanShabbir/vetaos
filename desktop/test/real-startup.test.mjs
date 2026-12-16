@@ -56,8 +56,12 @@ function runSmoke(mode, upstreamPort) {
     };
     delete env.ELECTRON_RUN_AS_NODE;
     const args = [];
-    if (process.platform === 'linux' && process.env.WAYLAND_DISPLAY) {
-      args.push('--ozone-platform=wayland');
+    if (process.platform === 'linux') {
+      if (process.env.VETAOS_ELECTRON_HEADLESS === '1') {
+        args.push('--ozone-platform=headless');
+      } else if (process.env.WAYLAND_DISPLAY) {
+        args.push('--ozone-platform=wayland');
+      }
     }
     args.push(DESKTOP_ROOT);
     const child = spawn(ELECTRON_BIN, args, {
