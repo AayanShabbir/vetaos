@@ -99,6 +99,16 @@ mediaTypes matching, one-shot consumption and the 10 s expiry boundary.
   requirement at the first animation frame (`indicatorGoneNextFrame` and
   `tracksEndedAtNextFrame`), without weakening the same-frame release guarantee. Run 1 log:
   `run-07/p8/logs/engineer-CI-run1-failed.log`.
+- Repair 2 (CI run `49732979979`, head `6fc4cc5`): the fake-device test failed
+  `workshop-fake-device.test.mjs:206` (`windowClose.state.captureState` expected `'off'`, actual
+  `'live'`): the smoke phase read the DOM synchronously right after dispatching `pagehide`/
+  `beforeunload`, while React commits the `off` state after the event handler returns. Tracks
+  were already ended and `liveTracks=0`. Fix in `desktop/src/workshopSmoke.mjs`: after window
+  close, poll for the committed resting `off` state bounded to 2 s (R5); the zero-live-tracks
+  assertion stays unconditional. The Stop check now reads the indicator and track states inside
+  the first animation-frame callback itself, so the same-frame requirement is measured at (not
+  after) that callback. Test assertions and expected values are unchanged. Run log:
+  `run-07/p8/logs/repair-42-ci-fail.log`.
 - Fake-device Electron test was not run on this Mac (Mac GUI off by owner policy).
 
 ## Protected files and assertion justification (P8.6, P8.7)

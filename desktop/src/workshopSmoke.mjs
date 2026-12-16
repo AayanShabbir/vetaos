@@ -152,9 +152,16 @@ export const WORKSHOP_PHASE_STOP = `(async () => {
   const beforeIndex = smoke.streams.length - 1;
   stopButton.click();
   const indicatorGoneImmediately = !document.querySelector('[data-testid="workshop-live-indicator"]');
-  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-  const indicatorGoneNextFrame = !document.querySelector('[data-testid="workshop-live-indicator"]');
-  const tracksAtNextFrame = smoke.entryStates(beforeIndex);
+  const atNextFrame = await new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      resolve({
+        indicatorGone: !document.querySelector('[data-testid="workshop-live-indicator"]'),
+        tracks: smoke.entryStates(beforeIndex),
+      });
+    });
+  });
+  const indicatorGoneNextFrame = atNextFrame.indicatorGone;
+  const tracksAtNextFrame = atNextFrame.tracks;
   await smoke.waitFor(() => smoke.liveTrackCount() === 0, 'all tracks stop on Stop');
   return {
     indicatorGoneImmediately,
@@ -207,6 +214,8 @@ export const WORKSHOP_PHASE_CLOSE_AND_PAGEHIDE = `(async () => {
   window.dispatchEvent(new Event('pagehide'));
   window.dispatchEvent(new Event('beforeunload'));
   await smoke.waitFor(() => smoke.liveTrackCount() === 0, 'zero live tracks after window close');
+  // Poll at most 2 s for the resting state React commits after window close; tracks stay asserted unconditionally.
+  await smoke.waitFor(() => smoke.current().captureState === 'off', 'resting after window close', 2000);
   out.windowClose = {
     liveTracks: smoke.liveTrackCount(),
     latestTracks: smoke.trackStates(),
