@@ -232,8 +232,8 @@ export function createWorkshopCaptureService({
       return false;
     }
     const types = mediaTypesOf(details);
-    // Some Chromium permission checks omit media types; the request handler enforces them.
-    if (types.length > 0 && !mediaTypesMatch(active.kind, types)) {
+    // Absent, unknown or different media type: deny and leave the grant armed.
+    if (!mediaTypesMatch(active.kind, types)) {
       stats.deniedPermissions += 1;
       return false;
     }

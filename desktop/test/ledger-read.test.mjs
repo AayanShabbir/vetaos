@@ -146,6 +146,11 @@ test('config is refused before any request leaves main', async () => {
       `https://127.0.0.1:${port}`,
       `http://[::2]:${port}`,
       'not-a-url',
+      `http://127.0.0.1.evil.com:${port}`,
+      `http://10.0.0.1:${port}`,
+      'file:///etc/passwd',
+      `http://user:pass@127.0.0.1:${port}`,
+      `http://[::1]:${port}`,
     ];
     for (const engineUrl of cases) {
       assert.deepEqual(

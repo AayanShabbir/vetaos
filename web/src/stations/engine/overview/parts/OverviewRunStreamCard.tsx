@@ -13,6 +13,18 @@ function formatUtcStamp(iso: string): string {
   return `${yyyy}-${mm}-${dd} ${hh}:${min} UTC`;
 }
 
+function formatLedgerAge(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return 'unknown age';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 48) return `${diffHours}h ago`;
+  return `${Math.floor(diffHours / 24)}d ago`;
+}
+
 export function OverviewRunStreamCard() {
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
   const snapshot =
@@ -27,7 +39,7 @@ export function OverviewRunStreamCard() {
       : 'unavailable';
   const runs = snapshot ? snapshot.runs : [];
 
-  let badgeText = 'Log';
+  let badgeText = 'Unavailable';
   if (isSnapshot) badgeText = snapshotState === 'cached' ? 'Cached' : 'Live';
   else if (snapshotState === 'denied') badgeText = 'Denied';
 
@@ -58,7 +70,9 @@ export function OverviewRunStreamCard() {
       {snapshot ? (
         <>
           <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-as-of">
-            {`As of ${formatUtcStamp(snapshot.fetched_at)} · ${snapshot.source}`}
+            {`As of ${formatUtcStamp(snapshot.fetched_at)} · ${snapshot.source} · ${formatLedgerAge(
+              snapshot.fetched_at,
+            )}`}
           </p>
           {runs.length === 0 ? (
             <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">

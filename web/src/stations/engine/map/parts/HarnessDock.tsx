@@ -179,6 +179,7 @@ export function HarnessDock() {
                     type="button"
                     className={`harness-row-btn ${styles.rowBtn}`}
                     role="option"
+                    data-testid={`harness-row-${harness.id}`}
                     data-harness-id={harness.id}
                     data-harness={harness.id}
                     data-role={harness.roleClass}
