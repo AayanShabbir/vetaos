@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = path.resolve(DESKTOP_ROOT, '..');
 const SERVER_PY = path.join(REPO_ROOT, 'server.py');
-const MAIN_PATH = path.join(DESKTOP_ROOT, 'test', 'p6a-journey-main.mjs');
+const MAIN_APP_DIR = path.join(DESKTOP_ROOT, 'test', 'p6a-app');
 const ELECTRON_BIN = process.env.VETAOS_ELECTRON_BIN || require('electron');
 const SCREEN_DIR =
   process.env.VETAOS_P6A_SCREEN_DIR || path.join(DESKTOP_ROOT, 'test-artifacts', 'p6a-native-screens');
@@ -236,7 +236,7 @@ function runP6aScenario({
         args.push('--ozone-platform=wayland');
       }
     }
-    args.push(MAIN_PATH);
+    args.push(MAIN_APP_DIR);
     const child = spawn(ELECTRON_BIN, args, {
       env,
       stdio: ['ignore', 'pipe', 'pipe'],

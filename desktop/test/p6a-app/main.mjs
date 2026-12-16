@@ -4,7 +4,7 @@ import path from 'node:path';
 
 // P6a test entry: runs the production Electron main module unchanged, then drives its
 // real window with keyboard input events, DOM reads and webContents.capturePage() PNGs.
-import '../src/main.mjs';
+import '../../src/main.mjs';
 
 const scenario = process.env.VETAOS_P6A_SCENARIO || '';
 
