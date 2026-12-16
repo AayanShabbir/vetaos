@@ -10,6 +10,7 @@ import {
   ThinkingOrb,
 } from '../components';
 import chamferStyles from '../components/chamfer.module.css';
+import { SourceLabel, StationStateView } from '../components/StationReadout';
 import { HARNESS_TOTAL_COUNT } from '../data/engineProvenance';
 import { HARNESS_SPECS } from '../data/harnesses';
 import styles from './Gallery.module.css';
@@ -732,6 +733,52 @@ export function GalleryPage() {
                 ))}
               </div>
             ))}
+          </div>
+        </section>
+
+        <section id="p6b-stations" className={styles.section}>
+          <h2 className={styles.sectionTitle}>P6b station states</h2>
+          <p className={styles.states}>
+            Gallery fixture only · unavailable · empty · denied · never shipped as station data
+          </p>
+          <div className={styles.stack}>
+            <SourceLabel
+              source="Gallery fixture"
+              stateLabel="Fixture · read-only"
+              region="gallery-fixture"
+              testId="gallery-p6b-source"
+              age="2026-12-16"
+            />
+            <div className={styles.cell} data-testid="gallery-p6b-fixture-data">
+              <span className={styles.cap}>Sample fixture row (tests and gallery only)</span>
+              <strong>School assignment example · CHEM-107 · due Friday</strong>
+            </div>
+            <div className={styles.row}>
+              <StationStateView
+                state="unavailable"
+                source="Brightspace via MCPHub"
+                stateLabel="Unavailable · not connected"
+                region="gallery-unavailable"
+                testId="gallery-p6b-state-unavailable"
+                body="Brightspace via MCPHub is not connected in this build. No assignments, calendar, or course data are shown."
+              />
+              <StationStateView
+                state="empty"
+                source="Alpaca paper (unverified)"
+                stateLabel="Empty"
+                region="gallery-empty"
+                testId="gallery-p6b-state-empty"
+                body="Alpaca paper (unverified) returned no holdings."
+              />
+              <StationStateView
+                state="denied"
+                source="Savant Olympus"
+                stateLabel="Access denied"
+                region="gallery-denied"
+                testId="gallery-p6b-state-denied"
+                body="Savant Olympus denied this read. No graph, outline, or properties are shown, and no cached knowledge is used."
+              />
+            </div>
           </div>
         </section>
       </main>

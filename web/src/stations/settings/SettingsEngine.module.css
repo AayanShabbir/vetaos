@@ -1,0 +1,123 @@
+/* Read-only Settings station content. Uses Engine tokens only. */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--hv-card-border);
+  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: var(--row-height-regular);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hv-card-border);
+  color: var(--hv-text-primary);
+  font: 400 var(--text-sm) / 1.4 var(--font-ui);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row dt {
+  margin: 0;
+  font-weight: 500;
+}
+
+.row dd {
+  margin: 0;
+  color: var(--hv-text-secondary);
+}
+
+.valueMono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--hv-text-secondary);
+}
+
+.connectionsWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.connectionStatus {
+  color: var(--hv-status-idle);
+  font-weight: 500;
+}
+
+.note {
+  margin: 0;
+  max-width: 70ch;
+  color: var(--hv-text-tertiary);
+  font: 400 var(--text-xs) / 1.45 var(--font-ui);
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.controlGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.controlLabel {
+  color: var(--hv-text-secondary);
+  font: 500 var(--text-xs) / 16px var(--font-ui);
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.optionBtn {
+  min-height: var(--hit-target-min);
+  padding: 4px 10px;
+  border: 1px solid var(--hv-card-border);
+  background: transparent;
+  color: var(--hv-text-primary);
+  font: 500 var(--text-xs) / 16px var(--font-ui);
+  cursor: pointer;
+}
+
+.optionBtn:hover {
+  border-color: var(--hv-card-border-hover);
+  background: var(--hv-card-bg-hover);
+}
+
+.optionBtn[aria-pressed='true'],
+.optionBtn[aria-checked='true'] {
+  border-color: var(--hv-selection-outline);
+  background: color-mix(in srgb, var(--hv-accent) 12%, transparent);
+}
+
+.optionBtn:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .optionBtn {
+    transition: none;
+  }
+}
+
+:root[data-motion='reduced'] .optionBtn {
+  transition: none;
+}

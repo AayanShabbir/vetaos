@@ -172,6 +172,7 @@ export interface StationContextValue {
   selectSubTab: (station: SubTabStation, subId: string) => void;
   openEngineWorkspace: (returnFocusSelector?: string) => void;
   leaveWorkspaceToEarth: () => void;
+  leaveStation: () => void;
   leaveEngine: () => void;
   openSpotlight: () => void;
   closeSpotlight: () => void;
@@ -267,6 +268,7 @@ export function StationProvider({ children }: { children: ReactNode }) {
   const handledRestoreSeqRef = useRef(0);
   const [forwardFocus, setForwardFocus] = useState<{ seq: number; selector: string } | null>(null);
   const handledForwardFocusRef = useRef(0);
+  const [stationReturn, setStationReturn] = useState<{ target: StationId; seq: number } | null>(null);
 
   const initialParams = new URLSearchParams(location.search);
   const [spotlightOpen, setSpotlightOpen] = useState(
@@ -424,6 +426,9 @@ export function StationProvider({ children }: { children: ReactNode }) {
       }
 
       const appleId = normalized as AppleStationId;
+      if (resolution.domain !== appleId) {
+        setStationReturn((prev) => ({ target: resolution.domain, seq: (prev?.seq ?? 0) + 1 }));
+      }
       setRestoreState((prev) => ({ ...prev, pending: null }));
       setPreviousStation(appleId);
       navigateIfChanged(STATION_ROUTE_MAP[appleId]);
@@ -497,6 +502,48 @@ export function StationProvider({ children }: { children: ReactNode }) {
     const suffix = subTab && subTab !== defaultSub ? `?${target}=${encodeURIComponent(subTab)}` : '';
     navigateIfChanged(`${STATION_ROUTE_MAP[target]}${suffix}`);
   }, [activeSubTabs, navigateIfChanged, previousStation]);
+
+  const leaveStation = useCallback(() => {
+    const current = resolution.domain;
+    let target: StationId = stationReturn?.target ?? 'life';
+    if (target === current) target = 'life';
+
+    if (target === 'engine') {
+      setRestoreState((prev) => {
+        const seq = prev.seq + 1;
+        return {
+          ...prev,
+          seq,
+          earth: { focusSelector: '[data-testid="dock-engine"]', scrollTops: [] },
+          pending: { seq, kind: 'earth' },
+        };
+      });
+      setLastEngineTab('orbital');
+      navigateIfChanged(ENGINE_ROUTE_MAP.orbital);
+      return;
+    }
+
+    const targetApple = target as AppleStationId;
+    setRestoreState((prev) => {
+      const seq = prev.seq + 1;
+      return {
+        ...prev,
+        seq,
+        apple: {
+          ...prev.apple,
+          [targetApple]: {
+            focusSelector: `[data-testid="dock-${CSS.escape(targetApple)}"]`,
+            scrollTops: [],
+          },
+        },
+        pending: { seq, kind: 'apple', station: targetApple },
+      };
+    });
+    const subTab = activeSubTabs[targetApple];
+    const defaultSub = DEFAULT_SUB_TABS[targetApple];
+    const suffix = subTab && subTab !== defaultSub ? `?${targetApple}=${encodeURIComponent(subTab)}` : '';
+    navigateIfChanged(`${STATION_ROUTE_MAP[targetApple]}${suffix}`);
+  }, [activeSubTabs, navigateIfChanged, resolution.domain, stationReturn]);
 
   const openSpotlight = useCallback(() => setSpotlightOpen(true), []);
   const closeSpotlight = useCallback(() => setSpotlightOpen(false), []);
@@ -586,6 +633,7 @@ export function StationProvider({ children }: { children: ReactNode }) {
       selectSubTab,
       openEngineWorkspace,
       leaveWorkspaceToEarth,
+      leaveStation,
       leaveEngine,
       openSpotlight,
       closeSpotlight,
@@ -614,6 +662,7 @@ export function StationProvider({ children }: { children: ReactNode }) {
       selectSubTab,
       openEngineWorkspace,
       leaveWorkspaceToEarth,
+      leaveStation,
       leaveEngine,
       openSpotlight,
       closeSpotlight,

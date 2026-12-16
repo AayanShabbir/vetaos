@@ -1,0 +1,221 @@
+/* Shared read-only Engine station surface: source labels, state cards, focus order. */
+
+.station {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 16px 20px 12px;
+  gap: 12px;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--hv-text-primary);
+  background: color-mix(in srgb, var(--hv-surface) 84%, transparent);
+  border: 1px solid var(--hv-card-border);
+  clip-path: polygon(
+    var(--hv-chamfer-panel) 0,
+    calc(100% - var(--hv-chamfer-panel)) 0,
+    100% var(--hv-chamfer-panel),
+    100% calc(100% - var(--hv-chamfer-panel)),
+    calc(100% - var(--hv-chamfer-panel)) 100%,
+    var(--hv-chamfer-panel) 100%,
+    0 calc(100% - var(--hv-chamfer-panel)),
+    0 var(--hv-chamfer-panel)
+  );
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 16px;
+  flex: none;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hv-card-border);
+}
+
+.headingBlock {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--hit-target-min);
+  padding: 4px 10px;
+  border: 1px solid var(--hv-card-border);
+  background: transparent;
+  color: var(--hv-text-primary);
+  font: 500 var(--text-xs) / 16px var(--font-ui);
+  cursor: pointer;
+}
+
+.back:hover {
+  border-color: var(--hv-card-border-hover);
+  background: var(--hv-card-bg-hover);
+}
+
+.title {
+  margin: 0;
+  font: 600 var(--text-xl) / 1.2 var(--font-display);
+  color: var(--hv-text-primary);
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  margin: 4px 0 0;
+  max-width: 70ch;
+  color: var(--hv-text-secondary);
+  font: 400 var(--text-sm) / 1.45 var(--font-ui);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.tab {
+  min-height: var(--hit-target-min);
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--hv-text-secondary);
+  font: 500 var(--text-xs) / 16px var(--font-ui);
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--hv-text-primary);
+  border-color: var(--hv-card-border);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--hv-text-primary);
+  border-color: var(--hv-selection-outline);
+  background: color-mix(in srgb, var(--hv-accent) 12%, transparent);
+}
+
+.back:focus-visible,
+.tab:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: -2px;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.region {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.regionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.regionTitle {
+  margin: 0;
+  font: 600 var(--text-md) / 1.3 var(--font-ui);
+  color: var(--hv-text-primary);
+}
+
+.regionDescription {
+  margin: 0;
+  color: var(--hv-text-tertiary);
+  font: 400 var(--text-xs) / 1.4 var(--font-ui);
+}
+
+.sourceLabel {
+  margin: 0;
+  color: var(--hv-text-secondary);
+  font: 500 var(--text-xs) / 16px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stateCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 680px;
+  padding: 14px 16px;
+  border: 1px solid var(--hv-card-border);
+  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
+}
+
+.stateMark {
+  flex: none;
+  width: 20px;
+  color: var(--hv-accent);
+  font: 600 var(--text-md) / 1.4 var(--font-mono);
+  text-align: center;
+}
+
+.stateCard[data-state='denied'] .stateMark {
+  color: var(--hv-status-offline);
+}
+
+.stateCard[data-state='empty'] .stateMark {
+  color: var(--hv-text-tertiary);
+}
+
+.stateCopy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stateTitle {
+  margin: 0;
+  font: 600 var(--text-md) / 1.3 var(--font-ui);
+  color: var(--hv-text-primary);
+}
+
+.stateBody {
+  margin: 0;
+  color: var(--hv-text-secondary);
+  font: 400 var(--text-sm) / 1.45 var(--font-ui);
+}
+
+@media (width <= 1000px), (height <= 700px) {
+  .station {
+    padding: 12px 14px 10px;
+    gap: 8px;
+  }
+
+  .title {
+    font-size: var(--text-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back,
+  .tab {
+    transition: none;
+  }
+}
+
+:root[data-motion='reduced'] .back,
+:root[data-motion='reduced'] .tab {
+  transition: none;
+}

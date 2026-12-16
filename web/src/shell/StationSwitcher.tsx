@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { type AppleStationId, type StationId } from '../data/shell';
 import { EngineStation } from '../stations/engine';
-import { FitnessStation, fitnessStyles } from '../stations/fitness';
-import { KnowledgeStation, knowledgeStyles } from '../stations/knowledge';
+import { FitnessStation } from '../stations/fitness';
+import { KnowledgeStation } from '../stations/knowledge';
 import { LifeStation, lifeStyles } from '../stations/life';
-import { MoneyStation, moneyStyles } from '../stations/money';
-import { SchoolStation, schoolStyles } from '../stations/school';
-import { SettingsStation, settingsStyles } from '../stations/settings';
+import { MoneyStation } from '../stations/money';
+import { SchoolStation } from '../stations/school';
+import { SettingsStation } from '../stations/settings';
 import { StationWindow } from './StationWindow';
 import { useStation } from './useStation';
 import styles from './StationSwitcher.module.css';
@@ -18,6 +18,14 @@ function isReducedMotion(): boolean {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 }
+
+const P6B_STATIONS: ReadonlySet<StationId> = new Set([
+  'school',
+  'fitness',
+  'money',
+  'knowledge',
+  'settings',
+]);
 
 export function StationSwitcher() {
   const { activeDomain, activeEngineTab } = useStation();
@@ -120,6 +128,16 @@ export function StationSwitcher() {
     };
   }, []);
 
+  const renderStationContent = (station: StationId, isExiting: boolean) => {
+    if (station === 'engine') return <EngineStation />;
+    if (station === 'life') return <LifeStation />;
+    if (station === 'school') return <SchoolStation isExiting={isExiting} />;
+    if (station === 'fitness') return <FitnessStation isExiting={isExiting} />;
+    if (station === 'money') return <MoneyStation isExiting={isExiting} />;
+    if (station === 'knowledge') return <KnowledgeStation isExiting={isExiting} />;
+    return <SettingsStation isExiting={isExiting} />;
+  };
+
   const renderPanel = (station: StationId, isExiting: boolean) => {
     const isEngine = station === 'engine';
     const panelId = isEngine ? `panel-${activeEngineTab}` : `panel-${station}`;
@@ -147,33 +165,16 @@ export function StationSwitcher() {
         aria-hidden={isExiting ? 'true' : 'false'}
         inert={isExiting ? true : undefined}
       >
-        {isEngine ? (
-          <EngineStation />
+        {P6B_STATIONS.has(station) ? (
+          <div className={styles.p6bHost}>{renderStationContent(station, isExiting)}</div>
         ) : (
           <StationWindow
             station={station as AppleStationId}
             shellClassName={
-              station === 'life'
-                ? `${lifeStyles.lifeShell} life-shell`
-                : station === 'school'
-                  ? `${schoolStyles.schoolShell} school-shell`
-                  : station === 'fitness'
-                    ? `${fitnessStyles.fitnessShell} fitness-shell`
-                    : station === 'money'
-                      ? `${moneyStyles.moneyShell} money-shell`
-                      : station === 'knowledge'
-                        ? `${knowledgeStyles.knWindow} kn-window`
-                        : station === 'settings'
-                          ? `${settingsStyles.settingsShell} settings-shell`
-                          : undefined
+              station === 'life' ? `${lifeStyles.lifeShell} life-shell` : undefined
             }
           >
-            {station === 'life' ? <LifeStation /> : null}
-            {station === 'school' ? <SchoolStation isExiting={isExiting} /> : null}
-            {station === 'fitness' ? <FitnessStation isExiting={isExiting} /> : null}
-            {station === 'money' ? <MoneyStation isExiting={isExiting} /> : null}
-            {station === 'knowledge' ? <KnowledgeStation isExiting={isExiting} /> : null}
-            {station === 'settings' ? <SettingsStation isExiting={isExiting} /> : null}
+            {renderStationContent(station, isExiting)}
           </StationWindow>
         )}
       </section>

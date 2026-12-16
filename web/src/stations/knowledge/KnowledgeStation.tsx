@@ -1,105 +1,108 @@
-import { useEffect, useMemo, type CSSProperties } from 'react';
-import chamferStyles from '../../components/chamfer.module.css';
-import { useDomains } from '../../data/domainsStore';
+import { useEffect, useMemo } from 'react';
 import {
-  getFilteredKnowledgeDocs,
-  KNOWLEDGE_DOCS,
-  knowledgeDocById,
-} from '../../data/knowledge';
-import { PlanetAnchorLayer, planetStripGlass } from '../../shell/PlanetAnchorLayer';
-import planet from './KnowledgePlanet.module.css';
-import styles from './KnowledgeStation.module.css';
-import {
-  KNOWLEDGE_TAB_LABELS,
-  SATURN_FACTS,
-  knowledgeDocAnchorId,
-  knowledgeLabelForId,
-  knowledgePinDetail,
-} from './knowledgeAnchor';
+  StationPage,
+  StationRegion,
+  StationStateView,
+  resolveStationReadState,
+  stationStateLabel,
+  type StationDataState,
+  type StationReadState,
+} from '../../components/StationReadout';
+import { STATION_MENUS } from '../../data/shell';
+import { useStation } from '../../shell';
 import {
   clearKnowledgeAnchor,
   focusKnowledgeAnchor,
-  selectKnowledge,
   useKnowledgeSelection,
 } from './knowledgeSelection';
-import { KnowledgeOlympusRail } from './parts/KnowledgeOlympusRail';
-import { KnowledgeSidebar } from './parts/KnowledgeSidebar';
-import { KnowledgeStrip } from './parts/KnowledgeStrip';
 
 export interface KnowledgeStationProps {
   /** True only for the 160 ms outgoing copy rendered by StationSwitcher. */
   isExiting?: boolean;
+  /** Read state override for tests and the gallery. Shipped default is unavailable. */
+  readState?: StationReadState;
 }
 
-const CUT_MD = { '--cut': 'var(--hv-chamfer-md)' } as CSSProperties;
-const CUT_SM = { '--cut': 'var(--hv-chamfer-sm)' } as CSSProperties;
+type KnowledgePaneId = 'graph' | 'outline' | 'properties';
 
-/** Knowledge on Saturn in the Engine Map composition. */
-export function KnowledgeStation({ isExiting = false }: KnowledgeStationProps) {
-  const { knowledgeDocId, setKnowledgeDocId, knowledgeType, knowledgeTag, knowledgeQuery } =
-    useDomains();
+const SOURCE = 'Savant Olympus';
+const UNAVAILABLE = 'Unavailable · Olympus read port not built';
+
+const PANES: Record<KnowledgePaneId, { title: string; description: string; noun: string }> = {
+  graph: {
+    title: 'Olympus graph',
+    description: 'Neighbours and links from the Savant Olympus read port.',
+    noun: 'graph nodes',
+  },
+  outline: {
+    title: 'Outline',
+    description: 'Document outline from the Savant Olympus read port.',
+    noun: 'outline rows',
+  },
+  properties: {
+    title: 'Properties',
+    description: 'Document properties from the Savant Olympus read port.',
+    noun: 'properties',
+  },
+};
+
+function normalizeKnowledgePane(raw: string | undefined): KnowledgePaneId {
+  const value = (raw ?? '').toLowerCase();
+  return value === 'outline' || value === 'properties' ? value : 'graph';
+}
+
+function stateBody(state: StationDataState, noun: string): string {
+  if (state === 'denied') {
+    return 'Savant Olympus denied this read. No graph, outline, or properties are shown, and no cached knowledge is used.';
+  }
+  if (state === 'empty') {
+    return `Savant Olympus returned no ${noun}.`;
+  }
+  return 'The Savant Olympus read port is not built. No graph, outline, or properties are shown, and no mock knowledge is presented as real.';
+}
+
+/** Knowledge on Saturn: honest Olympus shell; the Savant Olympus read port is not built in B7. */
+export function KnowledgeStation({ isExiting, readState }: KnowledgeStationProps) {
+  const { activeSubTabs, selectSubTab } = useStation();
   const { selectedId } = useKnowledgeSelection();
-
-  const filteredDocs = getFilteredKnowledgeDocs(knowledgeQuery, knowledgeType, knowledgeTag);
-
-  useEffect(() => {
-    const first = filteredDocs[0];
-    if (first && !filteredDocs.some((doc) => doc.id === knowledgeDocId)) {
-      setKnowledgeDocId(first.id);
-    }
-  }, [filteredDocs, knowledgeDocId, setKnowledgeDocId]);
-
-  const activeDoc =
-    (filteredDocs.length > 0 && filteredDocs.find((d) => d.id === knowledgeDocId)) ||
-    knowledgeDocById(knowledgeDocId) ||
-    filteredDocs[0] ||
-    KNOWLEDGE_DOCS[0]!;
+  const resolved = resolveStationReadState(readState);
+  const state: StationDataState = resolved === 'local' ? 'unavailable' : resolved;
+  const pane = normalizeKnowledgePane(activeSubTabs.knowledge);
+  const tabs = useMemo(() => STATION_MENUS.knowledge, []);
+  const meta = PANES[pane];
+  const stateLabel = stationStateLabel(
+    state === 'unavailable' ? 'unavailable' : state,
+    UNAVAILABLE,
+  );
 
   useEffect(() => {
     if (isExiting) return;
-    const anchorId = knowledgeDocAnchorId(activeDoc.id);
-    selectKnowledge(anchorId);
-    focusKnowledgeAnchor(anchorId);
-  }, [isExiting, activeDoc.id]);
+    focusKnowledgeAnchor(selectedId);
+  }, [isExiting, selectedId]);
 
   useEffect(() => () => clearKnowledgeAnchor(), []);
 
-  const pinDetail = useMemo(() => knowledgePinDetail(activeDoc), [activeDoc]);
-
   return (
-    <>
-      <div className={`${styles.knShell} kn-shell`}>
-        <KnowledgeSidebar filteredDocs={filteredDocs} activeDocId={activeDoc.id} />
-        <KnowledgeOlympusRail activeDoc={activeDoc} filteredDocs={filteredDocs} />
-      </div>
-
-      <div
-        id="knowledge-strip"
-        className={`${chamferStyles.chamfer} ${planetStripGlass} ${planet.knowledgeStrip}`}
-        style={CUT_MD}
-      >
-        <KnowledgeStrip activeDoc={activeDoc} filteredDocs={filteredDocs} />
-      </div>
-
-      <div id="knowledge-saturn-caption" className={planet.saturnCaption} aria-hidden="true">
-        <span className={`${chamferStyles.chamfer} ${planet.saturnBadge}`} style={CUT_SM}>
-          SATURN
-        </span>
-        <span className={planet.saturnFacts}>
-          {`♄ · ${SATURN_FACTS.orbitalDistance} · REQ ${SATURN_FACTS.equatorialRadius} · P ${SATURN_FACTS.orbitalPeriod} · CASSINI DIV ${SATURN_FACTS.cassiniDivision}`}
-        </span>
-      </div>
-
-      <div className={planet.knowledgeAnchorScope}>
-        <PlanetAnchorLayer
-          prefix="knowledge"
-          selectedId={selectedId}
-          tabLabels={KNOWLEDGE_TAB_LABELS}
-          resolveLabel={knowledgeLabelForId}
-          pinDetail={pinDetail}
-          compactGapDiameter
+    <StationPage
+      station="knowledge"
+      title="Knowledge"
+      lede="Direct Savant Olympus view. Read only. Notes live in Obsidian."
+      tabs={tabs}
+      activeTab={pane}
+      onSelectTab={(id) => selectSubTab('knowledge', id)}
+      readState={resolved}
+    >
+      <StationRegion title={meta.title} description={meta.description}>
+        <StationStateView
+          state={state}
+          source={SOURCE}
+          stateLabel={stateLabel}
+          region={pane}
+          testId={`knowledge-${pane}-state`}
+          body={stateBody(state, meta.noun)}
         />
-      </div>
-    </>
+        <p data-testid="knowledge-obsidian-note">Notes live in Obsidian. VetaOS stores no notes.</p>
+      </StationRegion>
+    </StationPage>
   );
 }

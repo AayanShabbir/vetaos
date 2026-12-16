@@ -25,6 +25,7 @@ export function useKeyboardShortcuts(): void {
     toggleCommandPalette,
     closeCommandPalette,
     leaveWorkspaceToEarth,
+    leaveStation,
     leaveEngine,
   } = useStation();
 
@@ -89,6 +90,17 @@ export function useKeyboardShortcuts(): void {
         if (activeDomain === 'engine') {
           event.preventDefault();
           leaveEngine();
+          return;
+        }
+        if (
+          activeDomain === 'school' ||
+          activeDomain === 'fitness' ||
+          activeDomain === 'money' ||
+          activeDomain === 'knowledge' ||
+          activeDomain === 'settings'
+        ) {
+          event.preventDefault();
+          leaveStation();
         }
         return;
       }
@@ -133,6 +145,7 @@ export function useKeyboardShortcuts(): void {
     toggleCommandPalette,
     closeCommandPalette,
     leaveWorkspaceToEarth,
+    leaveStation,
     leaveEngine,
   ]);
 }
