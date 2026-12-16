@@ -427,6 +427,42 @@ async function runIdleSmoke({ smokeMode }) {
   app.quit();
 }
 
+async function runHiddenBootProbe({ smokeMode }) {
+  const result = {
+    mode: smokeMode,
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: process.platform,
+    upstreamPort: readUpstreamPort(),
+  };
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await sleep(1500);
+  await mainWindow.webContents.executeJavaScript(INSTALL_PROBE_SCRIPT, true);
+  await sleep(250);
+  const hiddenStart = await readLifecycleSnapshot();
+  await sleep(800);
+  const hiddenEnd = await readLifecycleSnapshot();
+  mainWindow.show();
+  await sleep(1500);
+  const shown = await readLifecycleSnapshot();
+  const cleanup = await cleanupOwned();
+  const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
+  await writeLine(
+    `VETAOS_SMOKE_JSON ${JSON.stringify({
+      ...result,
+      staticOrigin: staticServer.origin,
+      hiddenStart,
+      hiddenEnd,
+      shown,
+      stats: service.getStats(),
+      cleanup,
+      ownedPids,
+    })}\n`,
+  );
+  app.quit();
+}
+
 function startApp() {
   return app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
@@ -438,7 +474,7 @@ function startApp() {
     mainWindow = new BrowserWindow({
       width: 1440,
       height: 900,
-      show: smokeMode !== 'hidden',
+      show: smokeMode !== 'hidden' && smokeMode !== 'hidden-boot',
       backgroundColor: '#0b0f14',
       webPreferences: {
         ...HARDENED_WEB_PREFERENCES,
@@ -470,6 +506,8 @@ function startApp() {
       await runLifecycleSmoke({ smokeMode });
     } else if (smokeMode === 'idle') {
       await runIdleSmoke({ smokeMode });
+    } else if (smokeMode === 'hidden-boot') {
+      await runHiddenBootProbe({ smokeMode });
     } else {
       await mainWindow.loadURL(`${staticServer.origin}/`);
     }
