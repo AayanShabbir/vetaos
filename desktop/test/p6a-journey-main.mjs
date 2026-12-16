@@ -1,23 +1,14 @@
-'use strict';
+import { app, BrowserWindow } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 
-// P6a test hook: loaded into the real Electron main process via NODE_OPTIONS=--require.
-// Drives the shipped app window with real keyboard input events, reads DOM state,
-// and saves webContents.capturePage() PNGs. No production file is modified.
+// P6a test entry: runs the production Electron main module unchanged, then drives its
+// real window with keyboard input events, DOM reads and webContents.capturePage() PNGs.
+import '../src/main.mjs';
 
-const fs = require('node:fs');
-const path = require('node:path');
+const scenario = process.env.VETAOS_P6A_SCENARIO || '';
 
-let electron = null;
-try {
-  electron = require('electron');
-} catch {
-  electron = null;
-}
-
-const scenario = process.env.VETAOS_P6A_SCENARIO;
-
-if (process.type === 'browser' && electron && electron.app && scenario) {
-  const { app, BrowserWindow } = electron;
+if (scenario) {
   const RESULT_FILE = process.env.VETAOS_P6A_RESULT_FILE;
   const OUT_DIR = process.env.VETAOS_P6A_OUT_DIR;
   const THEME = process.env.VETAOS_P6A_THEME || 'dark';

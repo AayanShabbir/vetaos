@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = path.resolve(DESKTOP_ROOT, '..');
 const SERVER_PY = path.join(REPO_ROOT, 'server.py');
-const HOOK_PATH = path.join(DESKTOP_ROOT, 'test', 'p6a-journey-hook.cjs');
+const MAIN_PATH = path.join(DESKTOP_ROOT, 'test', 'p6a-journey-main.mjs');
 const ELECTRON_BIN = process.env.VETAOS_ELECTRON_BIN || require('electron');
 const SCREEN_DIR =
   process.env.VETAOS_P6A_SCREEN_DIR || path.join(DESKTOP_ROOT, 'test-artifacts', 'p6a-native-screens');
@@ -218,7 +218,6 @@ function runP6aScenario({
       VETAOS_ENGINE_URL: `http://127.0.0.1:${enginePort}`,
       VETAOS_ENGINE_SESSION_TOKEN: 'sess-p6a-stub',
       VETAOS_ENGINE_WORKSPACE_ID: 'ws-earth-shader',
-      NODE_OPTIONS: `--require=${HOOK_PATH}`,
       VETAOS_P6A_SCENARIO: scenario,
       VETAOS_P6A_THEME: theme || 'dark',
       VETAOS_P6A_WIDTH: String(width || 1280),
@@ -237,12 +236,36 @@ function runP6aScenario({
         args.push('--ozone-platform=wayland');
       }
     }
-    args.push(DESKTOP_ROOT);
-    const child = spawn(ELECTRON_BIN, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    args.push(MAIN_PATH);
+    const child = spawn(ELECTRON_BIN, args, {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+    });
+    const killGroup = () => {
+      if (process.platform !== 'win32') {
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          // Process group already gone.
+        }
+      }
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Process already gone.
+      }
+    };
     let stdout = '';
     let stderr = '';
     const timer = setTimeout(() => {
-      child.kill('SIGKILL');
+      killGroup();
+      try {
+        child.stdout.destroy();
+        child.stderr.destroy();
+      } catch {
+        // Streams already closed.
+      }
       reject(new Error(`P6a journey Electron timed out (${scenario}); stderr=${stderr.slice(-2000)}`));
     }, timeoutMs);
     child.stdout.on('data', (chunk) => {
@@ -257,6 +280,14 @@ function runP6aScenario({
     });
     child.on('exit', (code, signal) => {
       clearTimeout(timer);
+      // Reap any Electron child processes in the same process group and close pipes.
+      killGroup();
+      try {
+        child.stdout.destroy();
+        child.stderr.destroy();
+      } catch {
+        // Streams already closed.
+      }
       let result = null;
       try {
         result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
