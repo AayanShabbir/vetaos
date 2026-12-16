@@ -1,12 +1,50 @@
 import {
   parseWorkspaceReadRequest,
   parseWorkspaceReadResult,
+  type Workspace,
   type WorkspaceReadRequest,
   type WorkspaceReadResult,
 } from '../workspace/readContract';
 
+export type LocalSnapshot = {
+  source: 'savant_live_snapshot';
+  fetched_at: string;
+  workspaces: Workspace[];
+};
+
+export type LocalDraft = {
+  workspace_id: string;
+  title: string;
+  body: string;
+};
+
+export type LocalCacheReadResult =
+  | { state: 'absent' }
+  | { state: 'cached'; savedAt: string; snapshot: LocalSnapshot };
+
+export type LocalDraftReadResult =
+  | { state: 'absent' }
+  | { state: 'present'; updatedAt: string; draft: LocalDraft };
+
+export type LocalCacheWriteResult = { ok: true; savedAt: string } | { ok: false; reason?: string };
+export type LocalDraftWriteResult = { ok: true; updatedAt: string } | { ok: false; reason?: string };
+export type LocalDraftDeleteResult = { ok: true; deleted: boolean } | { ok: false; reason?: string };
+
+type DesktopLocalStoreBridge = {
+  cache: {
+    read: (accountId: string) => Promise<unknown>;
+    write: (accountId: string, snapshot: LocalSnapshot) => Promise<unknown>;
+  };
+  draft: {
+    read: (accountId: string) => Promise<unknown>;
+    write: (accountId: string, draft: LocalDraft) => Promise<unknown>;
+    delete: (accountId: string) => Promise<unknown>;
+  };
+};
+
 type DesktopWorkspaceBridge = {
   listWorkspaces: (request: WorkspaceReadRequest) => Promise<unknown>;
+  store?: DesktopLocalStoreBridge;
 };
 
 declare global {
@@ -33,5 +71,157 @@ export async function readDesktopWorkspaces(): Promise<WorkspaceReadResult | nul
     return parseWorkspaceReadResult(serialized);
   } catch {
     return { state: 'unavailable' };
+  }
+}
+
+const ACCOUNT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasExactKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
+  const names = Object.keys(value);
+  return names.length === allowed.length && allowed.every((key) => names.includes(key));
+}
+
+function parseLocalSnapshot(value: unknown): LocalSnapshot | null {
+  if (!isRecord(value)) return null;
+  if (!hasExactKeys(value, ['source', 'fetched_at', 'workspaces'])) return null;
+  if (value.source !== 'savant_live_snapshot') return null;
+  if (typeof value.fetched_at !== 'string' || !Array.isArray(value.workspaces)) return null;
+  const workspaces: Workspace[] = [];
+  for (const item of value.workspaces) {
+    if (!isRecord(item) || !hasExactKeys(item, ['workspace_id', 'name', 'status'])) return null;
+    if (
+      typeof item.workspace_id !== 'string' ||
+      typeof item.name !== 'string' ||
+      typeof item.status !== 'string'
+    ) {
+      return null;
+    }
+    workspaces.push({
+      workspace_id: item.workspace_id,
+      name: item.name,
+      status: item.status,
+    });
+  }
+  return { source: 'savant_live_snapshot', fetched_at: value.fetched_at, workspaces };
+}
+
+function parseLocalDraft(value: unknown): LocalDraft | null {
+  if (!isRecord(value) || !hasExactKeys(value, ['workspace_id', 'title', 'body'])) return null;
+  if (
+    typeof value.workspace_id !== 'string' ||
+    typeof value.title !== 'string' ||
+    typeof value.body !== 'string'
+  ) {
+    return null;
+  }
+  return { workspace_id: value.workspace_id, title: value.title, body: value.body };
+}
+
+function getLocalStore(): DesktopLocalStoreBridge | null {
+  if (typeof window === 'undefined') return null;
+  const store = window.vetaosDesktop?.store;
+  if (!store) return null;
+  if (typeof store.cache?.read !== 'function' || typeof store.cache?.write !== 'function') return null;
+  if (
+    typeof store.draft?.read !== 'function' ||
+    typeof store.draft?.write !== 'function' ||
+    typeof store.draft?.delete !== 'function'
+  ) {
+    return null;
+  }
+  return store;
+}
+
+export function hasDesktopLocalStoreBridge(): boolean {
+  return getLocalStore() !== null;
+}
+
+export async function readLocalCache(accountId: string): Promise<LocalCacheReadResult> {
+  const store = getLocalStore();
+  if (!store || !ACCOUNT_ID_RE.test(accountId)) return { state: 'absent' };
+  try {
+    const raw = await store.cache.read(accountId);
+    if (!isRecord(raw) || raw.state !== 'cached' || typeof raw.savedAt !== 'string') {
+      return { state: 'absent' };
+    }
+    const snapshot = parseLocalSnapshot(raw.snapshot);
+    if (!snapshot) return { state: 'absent' };
+    return { state: 'cached', savedAt: raw.savedAt, snapshot };
+  } catch {
+    return { state: 'absent' };
+  }
+}
+
+export async function writeLocalCache(
+  accountId: string,
+  snapshot: LocalSnapshot,
+): Promise<LocalCacheWriteResult> {
+  const store = getLocalStore();
+  if (!store || !ACCOUNT_ID_RE.test(accountId)) return { ok: false, reason: 'denied' };
+  try {
+    const raw = await store.cache.write(accountId, snapshot);
+    if (isRecord(raw) && raw.ok === true && typeof raw.savedAt === 'string') {
+      return { ok: true, savedAt: raw.savedAt };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+export async function readLocalDraft(accountId: string): Promise<LocalDraftReadResult> {
+  const store = getLocalStore();
+  if (!store || !ACCOUNT_ID_RE.test(accountId)) return { state: 'absent' };
+  try {
+    const raw = await store.draft.read(accountId);
+    if (!isRecord(raw) || raw.state !== 'present' || typeof raw.updatedAt !== 'string') {
+      return { state: 'absent' };
+    }
+    const draft = parseLocalDraft(raw.draft);
+    if (!draft) return { state: 'absent' };
+    return { state: 'present', updatedAt: raw.updatedAt, draft };
+  } catch {
+    return { state: 'absent' };
+  }
+}
+
+export async function writeLocalDraft(
+  accountId: string,
+  draft: LocalDraft,
+): Promise<LocalDraftWriteResult> {
+  const store = getLocalStore();
+  if (!store || !ACCOUNT_ID_RE.test(accountId)) return { ok: false, reason: 'denied' };
+  try {
+    const raw = await store.draft.write(accountId, draft);
+    if (isRecord(raw) && raw.ok === true && typeof raw.updatedAt === 'string') {
+      return { ok: true, updatedAt: raw.updatedAt };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+export async function deleteLocalDraft(accountId: string): Promise<LocalDraftDeleteResult> {
+  const store = getLocalStore();
+  if (!store || !ACCOUNT_ID_RE.test(accountId)) return { ok: false, reason: 'denied' };
+  try {
+    const raw = await store.draft.delete(accountId);
+    if (isRecord(raw) && raw.ok === true && typeof raw.deleted === 'boolean') {
+      return { ok: true, deleted: raw.deleted };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
   }
 }

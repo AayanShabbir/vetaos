@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createLogger } from './redact.mjs';
 import { startStaticServer } from './staticServer.mjs';
 import { createWorkspaceReadService, WORKSPACE_READ_CHANNEL } from './workspaceReadService.mjs';
+import { createLocalStoreService, LOCAL_STORE_CHANNEL } from './localStoreService.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = path.resolve(__dirname, '..');
@@ -22,11 +23,20 @@ const HARDENED_WEB_PREFERENCES = Object.freeze({
   backgroundThrottling: true,
 });
 
+const userDataDirOverride = process.env.VETAOS_USER_DATA_DIR;
+if (userDataDirOverride !== undefined && userDataDirOverride !== '') {
+  if (!path.isAbsolute(userDataDirOverride)) {
+    throw new RangeError('VETAOS_USER_DATA_DIR must be an absolute path');
+  }
+  app.setPath('userData', userDataDirOverride);
+}
+
 const logger = createLogger({ version: app.getVersion() });
 
 let mainWindow = null;
 let staticServer = null;
 let service = null;
+let storeService = null;
 let cleanupPromise = null;
 
 function readUpstreamPort() {
@@ -49,10 +59,21 @@ function isTrustedOriginUrl(rawUrl, origin) {
 function cleanupOwned() {
   if (cleanupPromise) return cleanupPromise;
   cleanupPromise = (async () => {
-    const report = { ipcHandlerRemoved: false, windowDestroyed: false, staticServerClosed: false };
+    const report = {
+      ipcHandlerRemoved: false,
+      storeHandlerRemoved: false,
+      windowDestroyed: false,
+      staticServerClosed: false,
+    };
     try {
       ipcMain.removeHandler(WORKSPACE_READ_CHANNEL);
       report.ipcHandlerRemoved = true;
+    } catch {
+      // Handler was never registered.
+    }
+    try {
+      ipcMain.removeHandler(LOCAL_STORE_CHANNEL);
+      report.storeHandlerRemoved = true;
     } catch {
       // Handler was never registered.
     }
@@ -158,6 +179,69 @@ async function runSmoke({ smokeMode }) {
   app.quit();
 }
 
+async function runStoreSmoke(mode) {
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const bridgeShape = `
+    bridgeKeys: window.vetaosDesktop ? Object.keys(window.vetaosDesktop) : [],
+    storeKeys: window.vetaosDesktop && window.vetaosDesktop.store ? Object.keys(window.vetaosDesktop.store) : [],
+    cacheKeys: window.vetaosDesktop && window.vetaosDesktop.store && window.vetaosDesktop.store.cache ? Object.keys(window.vetaosDesktop.store.cache) : [],
+    draftKeys: window.vetaosDesktop && window.vetaosDesktop.store && window.vetaosDesktop.store.draft ? Object.keys(window.vetaosDesktop.store.draft) : [],
+    hasRequire: typeof window.require !== 'undefined',
+    hasIpcRenderer: typeof window.ipcRenderer !== 'undefined',
+    hasProcess: typeof window.process !== 'undefined',`;
+  const probeScript =
+    mode === 'store-write'
+      ? `(async () => {
+    const store = window.vetaosDesktop && window.vetaosDesktop.store;
+    const out = {${bridgeShape}
+    };
+    out.cacheWrite = await store.cache.write('acct-alpha', {
+      source: 'savant_live_snapshot',
+      fetched_at: '2026-12-15T12:00:00Z',
+      workspaces: [{ workspace_id: 'ws-persist', name: 'Persisted', status: 'open' }],
+    });
+    out.draftWrite = await store.draft.write('acct-alpha', {
+      workspace_id: 'ws-persist',
+      title: 'Offline draft',
+      body: 'persists across two Electron launches',
+    });
+    out.cacheRead = await store.cache.read('acct-alpha');
+    out.draftRead = await store.draft.read('acct-alpha');
+    return out;
+  })()`
+      : `(async () => {
+    const store = window.vetaosDesktop && window.vetaosDesktop.store;
+    const out = {${bridgeShape}
+    };
+    out.cacheRead = await store.cache.read('acct-alpha');
+    out.draftRead = await store.draft.read('acct-alpha');
+    out.wrongCache = await store.cache.read('acct-beta');
+    out.wrongDraft = await store.draft.read('acct-beta');
+    out.badAccount = await store.draft.read('../escape').then(
+      () => null,
+      (error) => String(error && error.message ? error.message : error),
+    );
+    return out;
+  })()`;
+  const renderer = await mainWindow.webContents.executeJavaScript(probeScript, true);
+  const workspaceStats = service.getStats();
+  const storeStats = storeService.getStats();
+  const cleanup = await cleanupOwned();
+  await writeLine(
+    `VETAOS_STORE_SMOKE_JSON ${JSON.stringify({
+      mode,
+      electron: process.versions.electron,
+      platform: process.platform,
+      renderer,
+      workspaceStats,
+      storeStats,
+      cleanup,
+    })}\n`,
+  );
+  app.quit();
+}
+
 function startApp() {
   return app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
@@ -195,8 +279,18 @@ function startApp() {
     });
     ipcMain.handle(WORKSPACE_READ_CHANNEL, (event, request) => service.handleInvoke(event, request));
 
+    storeService = createLocalStoreService({
+      userDataDir: app.getPath('userData'),
+      trustedOrigin: staticServer.origin,
+      getTrustedFrame: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null),
+      now: Date.now,
+    });
+    ipcMain.handle(LOCAL_STORE_CHANNEL, (event, request) => storeService.handleInvoke(event, request));
+
     if (smokeMode === 'visible' || smokeMode === 'hidden') {
       await runSmoke({ smokeMode });
+    } else if (smokeMode === 'store-write' || smokeMode === 'store-read') {
+      await runStoreSmoke(smokeMode);
     } else {
       await mainWindow.loadURL(`${staticServer.origin}/`);
     }
