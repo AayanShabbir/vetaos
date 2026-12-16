@@ -15,7 +15,9 @@ are unchanged.
 - `desktop/src/localStoreService.mjs` (new): allowlisted operations
   `cache.read`, `cache.write`, `draft.read`, `draft.write`, `draft.delete`;
   sender/origin validation, account and payload validation, per-account file
-  storage, atomic write, one explicit schema migrator, named 7-day cache TTL.
+  storage (file name = lowercase hex of the exact `accountId` UTF-8 bytes plus
+  `.json`, so case-only ids never collide on case-insensitive volumes), atomic
+  write, one explicit schema migrator, named 7-day cache TTL.
 - `desktop/src/preload.cjs`: exposes one frozen `store` namespace on
   `window.vetaosDesktop` with only the five typed methods. No raw
   `ipcRenderer`, paths, or arbitrary keys.
@@ -69,7 +71,10 @@ and byte caps on the decoded JSON payload: snapshot 4 MiB inclusive, draft
 ## Schema, migration, rollback, expiry
 
 - Account record carries `schemaVersion: 1`. One migrator (`migrateRecord`)
-  handles `0 -> 1`.
+  handles `0 -> 1`. The v0 cache is the bare snapshot, so migration carries the
+  snapshot's own `fetched_at` into `savedAt`; a missing or invalid timestamp
+  fails migration and reads absent, never fresh. `savedAt` is never restamped
+  to migration time.
 - A failing migration returns absent, increments `migrationFailures`, and
   leaves the original file bytes untouched. Writes also refuse to clobber a
   migration-failing, corrupt, or future-version file.
@@ -127,3 +132,41 @@ in that file changed.
   `desktop/src/preload.cjs`, `desktop/test/real-startup.test.mjs`, and
   `web/src/desktop/bridge.ts`. Merge order should account for both PRs touching
   these files.
+- N1 (deferred, non-blocking): a corrupt account file has no recovery path;
+  reads return absent and writes for that account are refused while the original
+  bytes stay untouched. Recovery is out of scope for P2.
+- N3 (merge order): Root merges serially, PR #72 first, then PR #71.
+- N4: `restart-proof.log` in the run-05/p2 `logs/` directory is a CI excerpt
+  from the omarchy-linux headless Ozone job, not a local run; Darwin skips the
+  three real-Electron tests.
+
+## Repair 27 (head 977600b0 -> repair commits)
+
+Verifier 25 blockers B1 and B2 repaired on `feat/b5-p2-isolated-store`; PR base
+and all other files unchanged.
+
+- **B1 fixed.** `fileFor` now names each account file lowercase hex of the
+  exact `accountId` UTF-8 bytes plus `.json`. Case-only ids (e.g. `AccountA` and
+  `accounta`) map to distinct names even after `.toLowerCase()`, and the account
+  id regex is unchanged. Case-only-variant regression test added to
+  `desktop/test/local-store.test.mjs`; the restart test's hardcoded file name
+  now uses the same encoding (fixture only, no behavior change).
+- **B2 fixed.** v0 migration sets `savedAt` from the v0 snapshot's `fetched_at`.
+  Missing or invalid timestamps fail migration and read absent. The two
+  restamp assertions in `desktop/test/local-store.test.mjs` now expect the
+  original `fetched_at`; a new test covers a 46-day-old v0 cache reading absent,
+  a v0 cache inside TTL keeping its original timestamp, and a v0 cache with no
+  timestamp reading absent with the file untouched.
+- **Red.** New tests run against `977600b0`'s `localStoreService.mjs` fail:
+  19 tests, 8 pass, 11 fail (`repair-27/logs/red-local-store-old-service.log`);
+  an isolated run using the old fixture naming fails exactly the case-collision
+  test and the two v0 tests (`repair-27/logs/red-b2-old-service.log`).
+- **Green.** `node --test desktop/test/local-store.test.mjs` on the repair tree:
+  19 tests, 19 pass, 0 fail (`repair-27/logs/green-local-store.log`).
+- **Probes.** Reviewer case-collision probe rerun on the repair code: writing
+  `AccountA`, reading `accounta` -> absent, store holds one hex-named file; the
+  v0 TTL probe adapted only for the new fixture file name: the 46-day v0
+  snapshot reads absent and the migrated file keeps `2026-10-30T12:00:00Z`.
+- **N2 corrected.** `VETAOS_USER_DATA_DIR` and the `VETAOS_SMOKE_MODE` store
+  modes are env-gated and live in production code; the code does not enforce
+  that they are test-only. This is a known limit, not a test-only guarantee.
