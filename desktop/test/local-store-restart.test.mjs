@@ -87,7 +87,7 @@ function runStoreSmoke(mode, userDataDir, upstreamPort) {
 }
 
 function assertBridgeShape(renderer) {
-  assert.deepEqual(renderer.bridgeKeys, ['listWorkspaces', 'store', 'listRuns']);
+  assert.deepEqual(renderer.bridgeKeys, ['listWorkspaces', 'store', 'workshop', 'listRuns']);
   assert.deepEqual(renderer.storeKeys, ['cache', 'draft']);
   assert.deepEqual(renderer.cacheKeys, ['read', 'write']);
   assert.deepEqual(renderer.draftKeys, ['read', 'write', 'delete']);

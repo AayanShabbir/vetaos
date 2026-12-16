@@ -132,3 +132,21 @@ P5a ledger contract, and stamps its own receipt time. The renderer injects a liv
   bridgeKeys key, because it asserts the bridge shape the new op extends.
 - `src/shell/__tests__/startup.test.ts` failed once in a full-suite run and passed on
   rerun and in isolation (paint-entry timing); unrelated to this change and pre-existing.
+
+## Merge resolution (origin/main P3b + P5a + P8)
+
+Merged `origin/main` `28bab06a1155ae08b52d22413372202bb440930c` (P3b, P5a and P8)
+into `feat/b5-p5b-live-ledger` at `86686be8c1faefeb6929dfb454c2a093922a2e6b` with one
+merge commit that keeps both verified sides. Conflicts and resolutions:
+
+- `desktop/src/preload.cjs`: kept both the `workshop` namespace (P8) and the `listRuns`
+  op (P5b). Merged bridge key order: `listWorkspaces`, `store`, `workshop`, `listRuns`.
+- `desktop/src/main.mjs`: kept both import sets, state variables, cleanup report fields
+  and try/catch handler removals, both the ledger and workshop smoke functions, both
+  IPC handler registrations, and every smoke-mode branch (`workshop`, `workspace-read`,
+  `ledger-read`).
+- `desktop/test/real-startup.test.mjs`, `desktop/test/local-store-restart.test.mjs`,
+  `desktop/test/workspace-read.test.mjs`, `desktop/test/ledger-read.test.mjs`: each
+  `bridgeKeys` assertion becomes the exact ordered union
+  `['listWorkspaces', 'store', 'workshop', 'listRuns']`. No assertion was weakened or
+  deleted; this is the authorized additive-only union (Root ruling R4, P5b item 7).

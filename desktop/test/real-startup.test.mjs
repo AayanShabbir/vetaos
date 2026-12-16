@@ -124,7 +124,7 @@ function assertCommonHardening(result, expectedMode) {
   assert.equal(result.mode, expectedMode);
   assert.equal(result.electron, '44.10.2');
   assert.equal(result.renderer.hasBridge, true);
-  assert.deepEqual(result.renderer.bridgeKeys, ['listWorkspaces', 'store', 'listRuns']);
+  assert.deepEqual(result.renderer.bridgeKeys, ['listWorkspaces', 'store', 'workshop', 'listRuns']);
   assert.equal(result.renderer.hasRequire, false);
   assert.equal(result.renderer.hasIpcRenderer, false);
   assert.equal(result.renderer.hasProcess, false);
@@ -189,7 +189,7 @@ test(
       assert.equal(result.mode, 'hidden');
       assert.equal(result.electron, '44.10.2');
       assert.equal(result.renderer.hasBridge, true);
-      assert.deepEqual(result.renderer.bridgeKeys, ['listWorkspaces', 'store', 'listRuns']);
+      assert.deepEqual(result.renderer.bridgeKeys, ['listWorkspaces', 'store', 'workshop', 'listRuns']);
       assert.equal(result.renderer.hasRequire, false);
       assert.equal(result.renderer.hasIpcRenderer, false);
       assert.equal(result.renderer.hasProcess, false);

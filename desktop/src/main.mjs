@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, session } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, powerMonitor, session } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,6 +7,19 @@ import { startStaticServer } from './staticServer.mjs';
 import { createWorkspaceReadService, WORKSPACE_READ_CHANNEL } from './workspaceReadService.mjs';
 import { createLocalStoreService, LOCAL_STORE_CHANNEL } from './localStoreService.mjs';
 import { createLedgerReadService, LEDGER_READ_CHANNEL } from './ledgerReadService.mjs';
+import {
+  createWorkshopCaptureService,
+  WORKSHOP_CAPTURE_CHANNEL,
+} from './workshopCaptureService.mjs';
+import {
+  WORKSHOP_PROBE_INSTALL,
+  WORKSHOP_PHASE_BOOT,
+  WORKSHOP_PHASE_GO_LIVE,
+  WORKSHOP_PHASE_STOP,
+  WORKSHOP_PHASE_CHECK,
+  WORKSHOP_PHASE_CLOSE_AND_PAGEHIDE,
+  WORKSHOP_PHASE_PTT,
+} from './workshopSmoke.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = path.resolve(__dirname, '..');
@@ -39,6 +52,7 @@ let staticServer = null;
 let service = null;
 let storeService = null;
 let ledgerService = null;
+let workshopCapture = null;
 let cleanupPromise = null;
 
 function readUpstreamPort() {
@@ -65,6 +79,7 @@ function cleanupOwned() {
       ipcHandlerRemoved: false,
       storeHandlerRemoved: false,
       ledgerHandlerRemoved: false,
+      workshopHandlerRemoved: false,
       windowDestroyed: false,
       staticServerClosed: false,
     };
@@ -86,6 +101,13 @@ function cleanupOwned() {
     } catch {
       // Handler was never registered.
     }
+    try {
+      ipcMain.removeHandler(WORKSHOP_CAPTURE_CHANNEL);
+      report.workshopHandlerRemoved = true;
+    } catch {
+      // Handler was never registered.
+    }
+    if (workshopCapture) workshopCapture.release();
     if (mainWindow && !mainWindow.isDestroyed()) {
       report.rendererPid = mainWindow.webContents.getOSProcessId?.() ?? null;
       mainWindow.destroy();
@@ -711,6 +733,102 @@ async function runLedgerSmoke(mode) {
       renderer,
       ledgerStats,
       cleanup,
+    })}
+`,
+  );
+  app.quit();
+}
+
+function stopWorkshopCaptureForLifecycle() {
+  if (workshopCapture) workshopCapture.release();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(WORKSHOP_CAPTURE_CHANNEL, {
+      namespace: 'workshop.capture',
+      event: 'stop',
+    });
+  }
+}
+
+async function runWorkshopCaptureSmoke({ smokeMode }) {
+  const result = {
+    mode: smokeMode,
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: process.platform,
+    upstreamPort: readUpstreamPort(),
+    fakeMediaDevice: app.commandLine.hasSwitch('use-fake-device-for-media-stream'),
+  };
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await mainWindow.webContents.executeJavaScript(WORKSHOP_PROBE_INSTALL, true);
+  const boot = await mainWindow.webContents.executeJavaScript(WORKSHOP_PHASE_BOOT, true);
+  const goLive = await mainWindow.webContents.executeJavaScript(WORKSHOP_PHASE_GO_LIVE, true);
+  const stopCheck = await mainWindow.webContents.executeJavaScript(WORKSHOP_PHASE_STOP, true);
+  const liveBeforeHide = await mainWindow.webContents.executeJavaScript(
+    WORKSHOP_PHASE_GO_LIVE,
+    true,
+  );
+  mainWindow.hide();
+  await sleep(800);
+  const hiddenCheck = await mainWindow.webContents.executeJavaScript(WORKSHOP_PHASE_CHECK, true);
+  mainWindow.show();
+  await sleep(400);
+  const hideResumeCheck = await mainWindow.webContents.executeJavaScript(
+    WORKSHOP_PHASE_CHECK,
+    true,
+  );
+  const liveBeforeSuspend = await mainWindow.webContents.executeJavaScript(
+    WORKSHOP_PHASE_GO_LIVE,
+    true,
+  );
+  let suspendEmitted = false;
+  try {
+    suspendEmitted = Boolean(powerMonitor.emit && powerMonitor.emit('suspend'));
+  } catch {
+    suspendEmitted = false;
+  }
+  if (!suspendEmitted) stopWorkshopCaptureForLifecycle();
+  await sleep(800);
+  const suspendCheck = await mainWindow.webContents.executeJavaScript(WORKSHOP_PHASE_CHECK, true);
+  let resumeEmitted = false;
+  try {
+    resumeEmitted = Boolean(powerMonitor.emit && powerMonitor.emit('resume'));
+  } catch {
+    resumeEmitted = false;
+  }
+  await sleep(400);
+  const suspendResumeCheck = await mainWindow.webContents.executeJavaScript(
+    WORKSHOP_PHASE_CHECK,
+    true,
+  );
+  const closeAndWindowClose = await mainWindow.webContents.executeJavaScript(
+    WORKSHOP_PHASE_CLOSE_AND_PAGEHIDE,
+    true,
+  );
+  const ptt = await mainWindow.webContents.executeJavaScript(WORKSHOP_PHASE_PTT, true);
+  const workshopStats = workshopCapture.getStats();
+  const cleanup = await cleanupOwned();
+  await waitForRendererExit(cleanup.rendererPid);
+  const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
+  await writeLine(
+    `VETAOS_WORKSHOP_SMOKE_JSON ${JSON.stringify({
+      ...result,
+      boot,
+      goLive,
+      stopCheck,
+      liveBeforeHide,
+      hiddenCheck,
+      hideResumeCheck,
+      liveBeforeSuspend,
+      suspendEmitted,
+      resumeEmitted,
+      suspendCheck,
+      suspendResumeCheck,
+      closeAndWindowClose,
+      ptt,
+      workshopStats,
+      cleanup,
+      ownedPids,
     })}\n`,
   );
   app.quit();
@@ -742,10 +860,33 @@ function startApp() {
       if (!isTrustedOriginUrl(url, staticServer.origin)) event.preventDefault();
     });
     mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
-    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
-      callback(false);
+    mainWindow.on('hide', stopWorkshopCaptureForLifecycle);
+    mainWindow.on('minimize', stopWorkshopCaptureForLifecycle);
+    mainWindow.on('close', stopWorkshopCaptureForLifecycle);
+    powerMonitor.on('suspend', stopWorkshopCaptureForLifecycle);
+    workshopCapture = createWorkshopCaptureService({
+      trustedOrigin: staticServer.origin,
+      getTrustedFrame: () =>
+        mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null,
+      now: Date.now,
     });
-    session.defaultSession.setPermissionCheckHandler(() => false);
+    session.defaultSession.setPermissionRequestHandler(
+      (webContents, permission, callback, details) => {
+        callback(
+          workshopCapture.allowMediaPermissionRequest({ webContents, permission, details }),
+        );
+      },
+    );
+    session.defaultSession.setPermissionCheckHandler(
+      (webContents, permission, requestingOrigin, details) => {
+        return workshopCapture.allowMediaPermissionCheck({
+          webContents,
+          permission,
+          requestingOrigin,
+          details,
+        });
+      },
+    );
 
     service = createWorkspaceReadService({
       upstreamHost: '127.0.0.1',
@@ -775,6 +916,10 @@ function startApp() {
     });
     ipcMain.handle(LEDGER_READ_CHANNEL, (event, request) => ledgerService.handleInvoke(event, request));
 
+    ipcMain.handle(WORKSHOP_CAPTURE_CHANNEL, (event, request) =>
+      workshopCapture.handleInvoke(event, request),
+    );
+
     if (smokeMode === 'visible' || smokeMode === 'hidden') {
       await runSmoke({ smokeMode });
     } else if (smokeMode === 'lifecycle') {
@@ -785,6 +930,8 @@ function startApp() {
       await runHiddenBootSmoke({ smokeMode });
     } else if (smokeMode === 'store-write' || smokeMode === 'store-read') {
       await runStoreSmoke(smokeMode);
+    } else if (smokeMode === 'workshop') {
+      await runWorkshopCaptureSmoke({ smokeMode });
     } else if (smokeMode === 'workspace-read') {
       await runWorkspaceReadSmoke(smokeMode);
     } else if (smokeMode === 'ledger-read') {
