@@ -834,6 +834,59 @@ async function runWorkshopCaptureSmoke({ smokeMode }) {
   app.quit();
 }
 
+async function runBundleSmoke() {
+  // WebRequest sees every renderer resource URL so the smoke can prove the
+  // packaged app loads only files under the extracted bundle.
+  const loadedUrls = new Set();
+  session.defaultSession.webRequest.onCompleted({ urls: ['*://*/*'] }, (details) => {
+    loadedUrls.add(details.url);
+  });
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await waitForRenderer(`Boolean(document.querySelector('#v4-viewport-shell'))`, 15000, 'shell root');
+  const probeScript = `(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    window.history.pushState({}, '', '/engine/workspace');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    let liveButton = null;
+    for (let i = 0; i < 100 && !liveButton; i += 1) {
+      liveButton = document.querySelector('[data-testid="workspace-mode-live"]');
+      if (!liveButton) await wait(100);
+    }
+    if (liveButton) liveButton.click();
+    let badge = null;
+    for (let i = 0; i < 150; i += 1) {
+      badge = document.querySelector('[data-testid="workspace-status-badge"]');
+      const text = badge ? badge.textContent.trim() : '';
+      if (/Unavailable|Cached|Access denied|Live/i.test(text)) break;
+      await wait(100);
+    }
+    const shell = document.querySelector('#v4-viewport-shell.veta-shell-active');
+    return {
+      shellPresent: Boolean(shell),
+      stateLabel: badge ? badge.textContent.trim() : null,
+      stateLabelVisible: Boolean(badge && badge.getClientRects().length > 0),
+    };
+  })()`;
+  const renderer = await mainWindow.webContents.executeJavaScript(probeScript, true);
+  const cleanup = await cleanupOwned();
+  await waitForRendererExit(cleanup.rendererPid);
+  await writeLine(
+    `VETAOS_BUNDLE_SMOKE_JSON ${JSON.stringify({
+      electron: process.versions.electron,
+      platform: process.platform,
+      cwd: process.cwd(),
+      appPath: app.getAppPath(),
+      distDir: DIST_DIR,
+      preloadPath: path.join(__dirname, 'preload.cjs'),
+      staticOrigin: staticServer.origin,
+      loadedUrls: [...loadedUrls].sort(),
+      renderer,
+      cleanup,
+    })}\n`,
+  );
+  app.quit();
+}
+
 function startApp() {
   return app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
@@ -936,6 +989,8 @@ function startApp() {
       await runWorkspaceReadSmoke(smokeMode);
     } else if (smokeMode === 'ledger-read') {
       await runLedgerSmoke(smokeMode);
+    } else if (smokeMode === 'bundle') {
+      await runBundleSmoke();
     } else {
       await mainWindow.loadURL(`${staticServer.origin}/`);
     }
