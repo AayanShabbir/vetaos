@@ -47,7 +47,7 @@ async function withUpstream(run) {
   }
 }
 
-function runSmoke(mode, upstreamPort) {
+function runSmoke(mode, upstreamPort, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     const env = {
       ...process.env,
@@ -73,7 +73,7 @@ function runSmoke(mode, upstreamPort) {
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
       reject(new Error(`electron smoke timed out; stderr=${stderr.slice(-2000)}`));
-    }, 30000);
+    }, timeoutMs);
     child.stdout.on('data', (chunk) => {
       stdout += chunk.toString('utf8');
     });
@@ -216,6 +216,163 @@ test(
       assert.equal(result.cleanup.staticServerClosed, true);
       assert.equal(hits.length, 1);
       assert.equal(hits[0].url, '/api/savant/snapshot');
+      await assertPortClosed(result.staticOrigin);
+      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      assert.ok(
+        result.ownedPids.every((pid) => pidGone(pid)),
+        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
+      );
+    });
+  },
+);
+
+function frameRate(sampleStart, sampleEnd) {
+  const dtMs = sampleEnd.renderer.now - sampleStart.renderer.now;
+  assert.ok(dtMs > 0, 'measurement interval must be positive');
+  return {
+    frames: sampleEnd.renderer.solar.frameCount - sampleStart.renderer.solar.frameCount,
+    rafTicks: sampleEnd.renderer.rafTicks - sampleStart.renderer.rafTicks,
+    fps: ((sampleEnd.renderer.solar.frameCount - sampleStart.renderer.solar.frameCount) * 1000) / dtMs,
+  };
+}
+
+function assertSingleLoop(sampleStart, sampleEnd, label) {
+  const { frames, rafTicks, fps } = frameRate(sampleStart, sampleEnd);
+  assert.ok(frames > 0, `${label}: Solar frames should advance`);
+  assert.ok(rafTicks > 0, `${label}: rAF should advance`);
+  assert.ok(fps > 5, `${label}: expected a live frame rate, got ${fps.toFixed(1)} fps`);
+  const ratio = frames / rafTicks;
+  assert.ok(
+    ratio >= 0.6 && ratio <= 1.4,
+    `${label}: expected one Solar loop per rAF, got ${frames} frames / ${rafTicks} ticks (${ratio.toFixed(2)}x)`,
+  );
+  return { frames, rafTicks, fps, ratio };
+}
+
+test(
+  'real Electron lifecycle pauses hidden Solar and glass animations then restores one loop over two cycles',
+  { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 90000 },
+  async () => {
+    await withUpstream(async ({ port }) => {
+      const run = await runSmoke('lifecycle', port, 75000);
+      assert.equal(run.code, 0, run.stderr);
+      assert.equal(run.signal, null);
+      const result = run.result;
+      assert.equal(result.mode, 'lifecycle');
+      assert.equal(result.electron, '44.10.2');
+      assert.equal(result.initial.window.visible, true);
+      assert.equal(result.initial.renderer.visibilityState, 'visible');
+      assert.equal(result.initial.renderer.hidden, false);
+      assert.equal(result.initial.renderer.solar.mode, 'webgl');
+      assert.equal(result.initial.renderer.solar.running, true);
+      assertSingleLoop(result.initial, result.initialAfter, 'initial visible');
+      assert.deepEqual(result.initialAfter.renderer.errors, []);
+
+      assert.equal(result.cycles.length, 2);
+      for (let i = 0; i < result.cycles.length; i += 1) {
+        const { hiddenStart, hiddenEnd, visibleStart, visibleEnd } = result.cycles[i];
+        const label = `cycle ${i + 1}`;
+        assert.equal(hiddenStart.window.visible, false, `${label}: window should be hidden`);
+        assert.equal(typeof hiddenStart.renderer.hidden, 'boolean');
+        assert.equal(typeof hiddenStart.renderer.visibilityState, 'string');
+        assert.equal(typeof hiddenStart.window.frameVisibilityState, 'string');
+        assert.equal(
+          hiddenEnd.renderer.solar.frameCount - hiddenStart.renderer.solar.frameCount,
+          0,
+          `${label}: hidden frames continue (${hiddenStart.renderer.solar.frameCount} -> ${hiddenEnd.renderer.solar.frameCount})`,
+        );
+        assert.equal(
+          hiddenEnd.renderer.rafTicks - hiddenStart.renderer.rafTicks,
+          0,
+          `${label}: hidden rAF ticks should stop`,
+        );
+        assert.ok(hiddenStart.renderer.cssAnimation, `${label}: expected the glass ambient CSS animation`);
+        const cssTimeDelta = hiddenEnd.renderer.cssAnimation.currentTime - hiddenStart.renderer.cssAnimation.currentTime;
+        assert.ok(
+          Math.abs(cssTimeDelta) <= 1,
+          `${label}: hidden glass CSS animation advanced by ${cssTimeDelta}ms`,
+        );
+        assert.equal(
+          hiddenEnd.renderer.cssAnimation.transform,
+          hiddenStart.renderer.cssAnimation.transform,
+          `${label}: hidden glass CSS transform advanced`,
+        );
+        assert.deepEqual(hiddenEnd.renderer.errors, [], `${label}: hidden errors`);
+
+        assert.equal(visibleEnd.window.visible, true, `${label}: window should be restored`);
+        assert.equal(visibleStart.renderer.visibilityState, 'visible');
+        assert.equal(visibleStart.renderer.solar.mode, 'webgl');
+        assertSingleLoop(visibleStart, visibleEnd, `${label} restored`);
+        assert.deepEqual(visibleEnd.renderer.errors, [], `${label}: restored errors`);
+      }
+
+      assert.deepEqual(result.beforeLoss.renderer.errors, []);
+      if (result.contextLoss.supported) {
+        assert.equal(result.contextLoss.exhausted, true);
+        assert.equal(result.contextFallback.renderer.solar.fallbackReason, 'context-lost');
+        assert.equal(result.contextFallback.renderer.fallbackHidden, false);
+        assert.equal(result.contextFallback.renderer.solar.mode, 'fallback');
+        assert.deepEqual(result.contextFallback.renderer.errors, []);
+        assert.equal(result.recoveredStart.renderer.fallbackHidden, true);
+        assert.equal(result.recoveredStart.renderer.solar.fallbackReason, null);
+        assert.equal(result.recoveredStart.renderer.solar.mode, 'webgl');
+        assertSingleLoop(result.recoveredStart, result.recoveredEnd, 'context recovery');
+        assert.deepEqual(result.recoveredEnd.renderer.errors, []);
+      } else {
+        assert.equal(typeof result.contextLoss.reason, 'string');
+      }
+
+      assert.equal(result.cleanup.ipcHandlerRemoved, true);
+      assert.equal(result.cleanup.windowDestroyed, true);
+      assert.equal(result.cleanup.staticServerClosed, true);
+      await assertPortClosed(result.staticOrigin);
+      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      assert.ok(
+        result.ownedPids.every((pid) => pidGone(pid)),
+        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
+      );
+    });
+  },
+);
+
+test(
+  'real Electron reduced-motion idle schedules no frames and resumes cleanly',
+  { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 90000 },
+  async () => {
+    await withUpstream(async ({ port }) => {
+      const run = await runSmoke('idle', port, 75000);
+      assert.equal(run.code, 0, run.stderr);
+      assert.equal(run.signal, null);
+      const result = run.result;
+      assert.equal(result.mode, 'idle');
+      assert.equal(result.electron, '44.10.2');
+      assert.equal(result.idleStart.window.visible, true);
+      assert.equal(result.idleStart.renderer.hidden, false);
+      assert.equal(result.idleStart.renderer.visibilityState, 'visible');
+      assert.equal(result.idleStart.renderer.motion, 'reduced');
+      assert.equal(result.idleStart.renderer.solar.mode, 'webgl');
+      assert.equal(result.idleEnd.renderer.motion, 'reduced');
+      assert.equal(
+        result.idleEnd.renderer.solar.frameCount - result.idleStart.renderer.solar.frameCount,
+        0,
+        'reduced-motion idle should not render frames',
+      );
+      assert.equal(
+        result.idleEnd.renderer.rafRequests - result.idleStart.renderer.rafRequests,
+        0,
+        'reduced-motion idle should not schedule animation frames',
+      );
+      assert.equal(result.idleEnd.renderer.cssAnimationCount, 0);
+      assert.deepEqual(result.idleEnd.renderer.errors, []);
+
+      assert.equal(result.resumedStart.renderer.motion, null);
+      assert.equal(result.resumedStart.renderer.solar.mode, 'webgl');
+      assertSingleLoop(result.resumedStart, result.resumedEnd, 'reduced-motion resume');
+      assert.deepEqual(result.resumedEnd.renderer.errors, []);
+
+      assert.equal(result.cleanup.ipcHandlerRemoved, true);
+      assert.equal(result.cleanup.windowDestroyed, true);
+      assert.equal(result.cleanup.staticServerClosed, true);
       await assertPortClosed(result.staticOrigin);
       assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
       assert.ok(
