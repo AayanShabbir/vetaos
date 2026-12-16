@@ -49,7 +49,7 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
           aria-modal="true"
           aria-label="Workshop"
         >
-          <WorkshopProject {...props} onClose={() => setOpen(false)} />
+          <WorkshopProject {...props} onClose={() => { setOpen(false); props.onClose?.(); }} />
         </div>
       ) : null}
     </>

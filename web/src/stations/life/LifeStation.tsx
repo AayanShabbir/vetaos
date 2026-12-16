@@ -8,7 +8,7 @@ import { LifeInspector } from './LifeInspector';
 import { getLifeSelection, selectLife, useLifeSelection } from './lifeSelection';
 import { LifeTodayList, LifeTodayStrip } from './LifeTodayPane';
 import { LifeWeekList } from './LifeWeekPane';
-import { WorkshopLifeMount } from './workshop';
+import { WorkshopLiveMount } from './workshop';
 import styles from './LifeStation.module.css';
 
 function normalizePane(raw: string | undefined): LifePaneId {
@@ -82,7 +82,7 @@ export function LifeStation() {
           <LifeTodayStrip />
         </div>
       ) : null}
-      <WorkshopLifeMount />
+      <WorkshopLiveMount />
     </>
   );
 }
