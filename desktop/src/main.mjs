@@ -253,12 +253,17 @@ async function runLifecycleSmoke({ smokeMode }) {
 
   const cycles = [];
   for (let cycle = 0; cycle < 2; cycle += 1) {
-    mainWindow.hide();
+    if (cycle === 0) {
+      mainWindow.hide();
+    } else {
+      mainWindow.minimize();
+    }
     await sleep(250);
     const hiddenStart = await readLifecycleSnapshot();
     await sleep(800);
     const hiddenEnd = await readLifecycleSnapshot();
-    mainWindow.show();
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
     const framesBeforeRestore =
       hiddenEnd.renderer.solar && typeof hiddenEnd.renderer.solar.frameCount === 'number'
         ? hiddenEnd.renderer.solar.frameCount

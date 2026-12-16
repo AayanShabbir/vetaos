@@ -272,7 +272,11 @@ test(
       for (let i = 0; i < result.cycles.length; i += 1) {
         const { hiddenStart, hiddenEnd, visibleStart, visibleEnd } = result.cycles[i];
         const label = `cycle ${i + 1}`;
-        assert.equal(hiddenStart.window.visible, false, `${label}: window should be hidden`);
+        if (i === 0) {
+          assert.equal(hiddenStart.window.visible, false, `${label}: window should be hidden`);
+        } else {
+          assert.equal(hiddenStart.window.minimized, true, `${label}: window should be minimized`);
+        }
         assert.equal(typeof hiddenStart.renderer.hidden, 'boolean');
         assert.equal(typeof hiddenStart.renderer.visibilityState, 'string');
         assert.equal(typeof hiddenStart.window.frameVisibilityState, 'string');
