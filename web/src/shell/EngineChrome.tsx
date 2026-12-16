@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ENGINE_STATUSBAR_METRICS } from '../data/engine';
+import type { LedgerReadResult } from '../ledger/ledgerContract';
+import { useLedger, type LedgerReadStatus } from '../ledger/ledgerStore';
 import {
   ENGINE_TAB_LABELS,
   ENGINE_TAB_ORDER,
@@ -32,6 +34,34 @@ function formatMenuClock(now: Date) {
       minute: '2-digit',
     }),
   };
+}
+
+function formatLedgerStamp(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  const d = new Date(ms);
+  const yyyy = d.getUTCFullYear();
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const min = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min} UTC`;
+}
+
+function formatLedgerFooter(status: LedgerReadStatus, result: LedgerReadResult | null): string {
+  if (
+    (status === 'live' || status === 'cached') &&
+    result &&
+    (result.state === 'live' || result.state === 'cached')
+  ) {
+    const active = result.runs.filter((run) => run.state === 'running').length;
+    const queued = result.runs.filter((run) => run.state === 'queued').length;
+    const prefix = status === 'cached' ? 'Cached · ' : '';
+    const activeLabel = active === 1 ? '1 active run' : `${active} active runs`;
+    return `${prefix}${activeLabel} · Queue ${queued} · as of ${formatLedgerStamp(result.fetched_at)}`;
+  }
+  if (status === 'denied') return 'Access denied';
+  return 'Unavailable · Engine ledger not connected';
 }
 
 function EngineTabIcon({ tab }: { tab: EngineTabId }) {
@@ -157,6 +187,7 @@ export function EngineChrome() {
 
   const [clock, setClock] = useState(() => new Date());
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -164,6 +195,12 @@ export function EngineChrome() {
     }, 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (isEngine && ledgerReadStatus === 'idle') {
+      void refreshLedger();
+    }
+  }, [isEngine, ledgerReadStatus, refreshLedger]);
 
   const menuClock = formatMenuClock(clock);
   const engineClock = formatEngineClock(clock);
@@ -317,13 +354,13 @@ export function EngineChrome() {
         aria-label="Engine status"
       >
         <div className={styles.statusZone}>
-          <span className={styles.zoneLabel}>Activity</span>
-          <span id="status-active">{ENGINE_STATUSBAR_METRICS.activeRuns} active runs</span>
-          <span id="status-queue">Queue {ENGINE_STATUSBAR_METRICS.queue}</span>
+          <span className={styles.zoneLabel}>Ledger</span>
+          <span id="status-ledger" data-testid="status-ledger">
+            {formatLedgerFooter(ledgerReadStatus, ledgerResult)}
+          </span>
         </div>
         <div className={styles.statusZone}>
           <span className={styles.zoneLabel}>Operations</span>
-          <span id="status-spend">Spend today ${ENGINE_STATUSBAR_METRICS.spendToday.toFixed(2)}</span>
         <span>
           {ENGINE_STATUSBAR_METRICS.rigName}{' '}
           <i className={`status-dot is-green ${styles.statusDot} ${styles.connectionDot}`} aria-hidden="true">
