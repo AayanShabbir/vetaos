@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const WORKSPACE_READ_CHANNEL = 'vetaos:workspace-read';
 const LOCAL_STORE_CHANNEL = 'vetaos:local-store';
+const LEDGER_READ_CHANNEL = 'vetaos:ledger-read';
 const WORKSHOP_CAPTURE_CHANNEL = 'vetaos:workshop-capture';
 
 function forwardWorkshopCaptureStop(_event, message) {
@@ -64,5 +65,6 @@ contextBridge.exposeInMainWorld(
           }),
       }),
     }),
+    listRuns: (request) => ipcRenderer.invoke(LEDGER_READ_CHANNEL, request),
   }),
 );

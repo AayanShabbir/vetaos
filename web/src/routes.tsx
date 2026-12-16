@@ -2,6 +2,7 @@ import { Suspense, type ComponentType, type ReactNode, useEffect, useRef } from 
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { DomainsProvider } from './data/domainsStore';
 import { EngineProvider } from './data/engineStore';
+import { desktopLedgerTransport } from './desktop/bridge';
 import { LedgerProvider } from './ledger/ledgerStore';
 import { StationProvider } from './shell/useStation';
 
@@ -18,6 +19,8 @@ export interface AppRouteTreeProps {
 export function AppRouteTree({ shell, gallery: Gallery }: AppRouteTreeProps) {
   const location = useLocation();
   const prevPathRef = useRef(location.pathname);
+  // Resolved per render: the preload bridge appears before the app boots, and tests set it per case.
+  const ledgerTransport = desktopLedgerTransport();
 
   useEffect(() => {
     const prev = prevPathRef.current;
@@ -44,7 +47,7 @@ export function AppRouteTree({ shell, gallery: Gallery }: AppRouteTreeProps) {
           element={
             <DomainsProvider>
               <EngineProvider>
-                <LedgerProvider>
+                <LedgerProvider transport={ledgerTransport ?? undefined}>
                   <StationProvider>{shell}</StationProvider>
                 </LedgerProvider>
               </EngineProvider>
