@@ -162,6 +162,15 @@ if (scenario) {
       ...base,
       ...(mods ? { modifiers: mods } : {}),
     });
+    if (keyCode === 'Enter' || keyCode === 'Space') {
+      await sleep(10);
+      // Chromium button activation listens on the char/keypress event.
+      win.webContents.sendInputEvent({
+        type: 'char',
+        keyCode,
+        ...(mods ? { modifiers: mods } : {}),
+      });
+    }
     await sleep(30);
     win.webContents.sendInputEvent({
       type: 'keyUp',
