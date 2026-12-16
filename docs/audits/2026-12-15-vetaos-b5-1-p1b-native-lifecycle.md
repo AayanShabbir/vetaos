@@ -39,7 +39,7 @@ Base: `main` `c92f6b656c22a400f76351c531c52369e43863ba`
 ## Repair (launch 26)
 
 - BI-1 (context loss): fixed. The lifecycle test fails closed when `WEBGL_lose_context` is unsupported (no skip, any-string else-branch removed). Outcome asserted from the real renderer (`solarScene.ts` stops on `webglcontextlost`; `SolarStage.tsx` rebuilds one controller on `webglcontextrestored`): `restored`, one Solar rAF loop per frame measurement, no uncaught errors. CI omarchy-linux log contains `P1B_CONTEXT_LOSS supported=true lost=true outcome=restored` (grep count 1).
-- BI-2 (P0b cleanup): fixed. `waitPidGone` polling removed; the three cleanup assertion blocks are byte-identical to base `c92f6b65` synchronous `pidGone` checks.
+- BI-2 (P0b cleanup): fixed. `waitPidGone` polling removed; the three cleanup assertion blocks are byte-identical to base `c92f6b65` synchronous `pidGone` checks. CI cycle 1 proved the restored synchronous check honest but racy: the idle test's renderer outlived `app.quit()` and the check failed (`renderer process should be reaped`). Smoke teardown in `desktop/src/main.mjs` now waits (bounded 3 s) for the renderer pid to exit after `mainWindow.destroy()` and before `app.quit()`; the assertion is unchanged.
 - Pre-repair state at `088d65c` did weaken the cleanup assertions; the earlier "within a bounded wait" wording is superseded by this repair. `assertCommonHardening` was never changed.
 
 ## Limitations and review notes

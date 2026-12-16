@@ -70,6 +70,19 @@ function cleanupOwned() {
   return cleanupPromise;
 }
 
+async function waitForRendererExit(pid, timeoutMs = 3000) {
+  if (!pid) return;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 function writeLine(text) {
   return new Promise((resolve) => {
     process.stdout.write(text, resolve);
@@ -141,6 +154,8 @@ async function runSmoke({ smokeMode }) {
     Boolean(renderer.hidden) || renderer.visibilityState !== 'visible' || occluded;
 
   const cleanup = await cleanupOwned();
+  // Electron children can outlive app.quit(); settle the renderer before the process exits.
+  await waitForRendererExit(cleanup.rendererPid);
   const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
   await writeLine(
     `VETAOS_SMOKE_JSON ${JSON.stringify({
@@ -318,6 +333,8 @@ async function runLifecycleSmoke({ smokeMode }) {
   }
 
   const cleanup = await cleanupOwned();
+  // Electron children can outlive app.quit(); settle the renderer before the process exits.
+  await waitForRendererExit(cleanup.rendererPid);
   const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
   await writeLine(
     `VETAOS_SMOKE_JSON ${JSON.stringify({
@@ -411,6 +428,8 @@ async function runIdleSmoke({ smokeMode }) {
   const resumedEnd = await readLifecycleSnapshot();
 
   const cleanup = await cleanupOwned();
+  // Electron children can outlive app.quit(); settle the renderer before the process exits.
+  await waitForRendererExit(cleanup.rendererPid);
   const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
   await writeLine(
     `VETAOS_SMOKE_JSON ${JSON.stringify({
@@ -456,6 +475,8 @@ async function runHiddenBootSmoke({ smokeMode }) {
   await sleep(500);
   const visibleEnd = await readLifecycleSnapshot();
   const cleanup = await cleanupOwned();
+  // Electron children can outlive app.quit(); settle the renderer before the process exits.
+  await waitForRendererExit(cleanup.rendererPid);
   const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
   await writeLine(
     `VETAOS_SMOKE_JSON ${JSON.stringify({
