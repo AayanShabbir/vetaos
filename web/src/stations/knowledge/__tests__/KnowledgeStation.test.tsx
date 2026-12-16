@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
+import { DOC_COLOR_LITERALS } from '../../../tokens/docLiterals';
+import { KNOWLEDGE_DOCS } from '../../../data/knowledge';
 import { StationProvider } from '../../../shell/useStation';
 import { KnowledgeStation } from '../KnowledgeStation';
 
@@ -122,5 +124,60 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
       expect(src, file).not.toMatch(/https?:\/\//);
       expect(src, file).not.toMatch(/\bnew Function\b/);
     }
+  });
+
+  it('T11: exportSnapshot omits Knowledge UI state', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const snap = (
+      window.__vetaDomains as { exportSnapshot: () => Record<string, unknown> }
+    ).exportSnapshot();
+    expect(snap).not.toHaveProperty('knowledgeDocId');
+    expect(snap).not.toHaveProperty('knowledgeType');
+    expect(snap).not.toHaveProperty('knowledgeTag');
+    expect(snap).not.toHaveProperty('knowledgeQuery');
+  });
+
+  it('T12: clean unmount on station switch', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/?tab=knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(document.querySelector('[data-testid="knowledge-station"]')).toBeInTheDocument();
+    const dockLife = document.querySelector<HTMLButtonElement>('[data-testid="dock-life"]')!;
+    fireEvent.click(dockLife);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(document.querySelector('[data-testid="knowledge-station"]')).toBeNull();
+
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it('T14: KNOWLEDGE_DOCS interpolates DOC_COLOR_LITERALS into legacy prose strings', () => {
+    const machado = KNOWLEDGE_DOCS.find((doc) => doc.id === 'machado-shape-color');
+    const contrast = KNOWLEDGE_DOCS.find((doc) => doc.id === 'apple-hig-contrast');
+    expect(machado?.sections[0]?.bullets).toEqual([
+      `● Working (${DOC_COLOR_LITERALS.working}) = active / running.`,
+      `○ Idle (${DOC_COLOR_LITERALS.idle}) = standby / queued.`,
+      `▲ Attention (${DOC_COLOR_LITERALS.attention}) = blocked / stale / warning.`,
+      `⊘ Offline (${DOC_COLOR_LITERALS.offline}) = unavailable / halted.`,
+    ]);
+    expect(contrast?.sections[0]?.paragraphs[0]).toContain(
+      `sunlit Earth ${DOC_COLOR_LITERALS.sunlitEarth}, hv-surface ${DOC_COLOR_LITERALS.hvSurface}, and light midtone ${DOC_COLOR_LITERALS.lightMidtone}`,
+    );
+    expect(contrast?.sections[0]?.bullets?.[2]).toContain(
+      `Non-text borders and ${DOC_COLOR_LITERALS.focusRing} focus rings`,
+    );
   });
 });

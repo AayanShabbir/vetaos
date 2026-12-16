@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { StationProvider } from '../../../shell/useStation';
@@ -111,5 +111,24 @@ describe('P6b SchoolStation read-only shell', () => {
       );
       expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
     }
+  });
+
+  it('T19 snapshot carries schoolCourse, not schoolQuery', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    act(() => {
+      (window.__vetaDomains as { importSnapshot: (s: Record<string, unknown>) => void }).importSnapshot({
+        schoolCourse: 'CHEM-107',
+      });
+    });
+    const snapshot = (window.__vetaDomains as {
+      exportSnapshot: () => Record<string, unknown>;
+    }).exportSnapshot();
+    expect(window.__vetaDomains?.getState).toBeDefined();
+    expect(snapshot.schoolCourse).toBe('CHEM-107');
+    expect(snapshot).not.toHaveProperty('schoolQuery');
   });
 });

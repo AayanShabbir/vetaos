@@ -186,7 +186,7 @@ export interface StationContextValue {
   toggleCommandPalette: () => void;
 }
 
-const StationContext = createContext<StationContextValue | null>(null);
+export const StationContext = createContext<StationContextValue | null>(null);
 
 function isReducedMotionActive(): boolean {
   if (document.documentElement.getAttribute('data-motion') === 'reduced') return true;

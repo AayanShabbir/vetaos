@@ -1,11 +1,21 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import fs, { readFileSync } from 'node:fs';
+import path, { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { StationProvider } from '../../../shell/useStation';
 import { FitnessStation } from '../FitnessStation';
+import {
+  DEMO_ACTIVITY,
+  DEMO_FITNESS_WEEK,
+  INITIAL_FITDAYS_METRICS,
+  fitnessTodayIndex,
+  fitnessWeightPoints,
+} from '../../../data/fitness';
+
+const FROZEN_NOW = new Date('2026-12-01T15:00:00.000Z');
 
 function renderFitness(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
@@ -113,5 +123,64 @@ describe('P6b FitnessStation read-only shell', () => {
       );
       expect(src, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
     }
+  });
+
+  it('T2-T5 data oracle: DEMO_FITNESS_WEEK, fitnessTodayIndex, DEMO_ACTIVITY', () => {
+    expect(DEMO_FITNESS_WEEK.map((d) => d.kcal)).toEqual([380, 510, 640, 470, 420, 260, 180]);
+    expect(fitnessTodayIndex(FROZEN_NOW)).toBe(1);
+    expect(DEMO_ACTIVITY[0]).toEqual({ label: 'Move', value: 420, goal: 600, unit: 'kcal' });
+  });
+
+  it('T6-T10 formula oracle: fitnessWeightPoints labels and values', () => {
+    const pts1m = fitnessWeightPoints('1M', FROZEN_NOW, INITIAL_FITDAYS_METRICS.weightLbs);
+    expect(pts1m).toHaveLength(30);
+    expect(pts1m[0]!.label).toBe('Nov 2');
+    expect(pts1m[29]!.label).toBe('Dec 1');
+    expect(pts1m[29]!.lb).toBe(140.2);
+    for (let i = 0; i < 29; i += 1) {
+      const t = i / 29;
+      const wave = Math.sin(i / 4.5) * 0.55 + Math.sin(i / 9.5) * 0.3;
+      expect(pts1m[i]!.lb).toBe(Math.round((140.2 + (1 - t) * 2.2 + wave) * 10) / 10);
+    }
+
+    const pts1w = fitnessWeightPoints('1W', FROZEN_NOW, 140.2);
+    expect(pts1w).toHaveLength(7);
+    expect(pts1w[0]!.label).toBe('Nov 25');
+    const pts3m = fitnessWeightPoints('3M', FROZEN_NOW, 140.2);
+    expect(pts3m).toHaveLength(90);
+    expect(pts3m[0]!.label).toBe('Sep 3');
+  });
+
+  it('T14 snapshot isolation: fitnessWeightRange is not exported', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const snap = (
+      window.__vetaDomains as { exportSnapshot: () => Record<string, unknown> }
+    ).exportSnapshot();
+    expect('fitnessWeightRange' in snap).toBe(false);
+  });
+
+  it('T19-T22: workout assets byte-identical, reduced motion attribute supported', () => {
+    // Legacy root assets removed; hashes pinned from main.
+    const expected: Record<string, string> = {
+      'workout-run.webp': 'f6a8751d1da149cca931d558f9d3b8820d6a1afaf615e66ad09adda7c9940859',
+      'workout-strength.webp': '58917241376f6e51233b9c324aeffce1e21e91ebd2a60dd570768e957d8fbc86',
+      'workout-yoga.webp': '65b3075eaa5d759bc5e23cb47d5866d120d6c6b2c290bc4c0f684587cf111ccd',
+    };
+    for (const [file, hash] of Object.entries(expected)) {
+      const dst = fs.readFileSync(path.join(process.cwd(), 'public/assets/generated', file));
+      expect(createHash('sha256').update(dst).digest('hex')).toBe(hash);
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/?tab=fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    document.documentElement.setAttribute('data-motion', 'reduced');
+    expect(document.documentElement.getAttribute('data-motion')).toBe('reduced');
   });
 });

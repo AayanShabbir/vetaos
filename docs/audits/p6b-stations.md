@@ -70,6 +70,15 @@ Selector contract and state rules: `run-09/p6b/designer-plan.md` and `run-09/b7-
 - O3: Connections note is `Connection status is not tracked yet. Sources VetaOS will read:`, followed by the source list with status `Not connected`; no `connectors-inventory` copy.
 - W gates after repair-02: `npm --prefix web run test` exit 0, 85 files / 516 tests; `lint` exit 0 (one pre-existing Life warning); `typecheck` exit 0; `build` exit 0. `python3.12 -m unittest discover -s tests -p 'test_*security.py' -v` exit 0, Ran 9 tests OK.
 
+## Repair 03 (review-03 F1-F4)
+
+- F1: restored the verbatim sha256 asset pins for `workout-run.webp`, `workout-strength.webp`, `workout-yoga.webp` in `FitnessStation.test.tsx` and `news-chips.webp`, `news-markets.webp`, `news-ev.webp` in `MoneyStation.test.tsx`; hashes match base.
+- F2: recorded the removed Fitness `.isSelected` focus-ring loop and `.fitnessTab` focus check as OBSOLETE in `run-09/p6b/repair-03/removed-expects.md` with the root-ordered grep proof (`grep -rn 'isSelected\|fitnessTab' web/src/stations/fitness` empty; `FitnessPlanet.module.css` deleted).
+- F3: restored the verbatim `PlanetAnchorLayer compactGapDiameter` compact-clamp test in `KnowledgePlanet.test.tsx` (live shared component); also restored the live anchor/helper, data-oracle, snapshot, and Settings appearance/selection tests whose subjects still ship.
+- F4: `SolarStage` renders the `Orbital overview · not to scale` caption only in the overview state and hides it while a station frame is open (`StationContext.activeDomain`); `solarStage.test.tsx` covers both states.
+- `run-09/p6b/repair-03/removed-expects.md`: every one of the 711 base `expect(` lines removed across the 10 modified/deleted pre-existing test files has a disposition (107 RESTORED, 57 MAPPED, 546 OBSOLETE with empty grep proof, 1 ROOT-ORDERED).
+- W gates after repair-03: `npm --prefix web run test` exit 0, 85 files / 544 tests; `lint` exit 0 (one pre-existing Life warning); `typecheck` exit 0; `build` exit 0. `python3.12 -m unittest discover -s tests -p 'test_*security.py' -v` exit 0, Ran 9 tests OK.
+
 ## Evidence paths
 
-- `run-09/p6b/designer-plan.md`, `run-09/p6b/designer-SUMMARY.json`, `run-09/p6b/red/`, `run-09/p6b/red-worktree/`, `run-09/p6b/logs/`, `run-09/p6b/SUMMARY.json`, `run-09/p6b/repair-01/SUMMARY.json`, `run-09/p6b/repair-02/`.
+- `run-09/p6b/designer-plan.md`, `run-09/p6b/designer-SUMMARY.json`, `run-09/p6b/red/`, `run-09/p6b/red-worktree/`, `run-09/p6b/logs/`, `run-09/p6b/SUMMARY.json`, `run-09/p6b/repair-01/SUMMARY.json`, `run-09/p6b/repair-02/`, `run-09/p6b/repair-03/`.

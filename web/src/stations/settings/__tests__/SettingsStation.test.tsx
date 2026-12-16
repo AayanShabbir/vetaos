@@ -1,12 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { HARNESS_SPECS } from '../../../data/harnesses';
 import { StationProvider } from '../../../shell/useStation';
 import { SettingsStation } from '../SettingsStation';
+import { settingsStyles } from '../index';
+import * as settingsSelection from '../settingsSelection';
+import {
+  clearSettingsAnchor,
+  focusSettingsAnchor,
+  selectSettings,
+  useSettingsSelection,
+} from '../settingsSelection';
 
 function renderSettings(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
@@ -156,5 +164,138 @@ describe('P6b SettingsStation read-only shell', () => {
       expect(src, file).not.toMatch(forbidden[2]!);
       expect(src, file).not.toMatch(forbidden[3]!);
     }
+  });
+
+  it('T4: Appearance switches toggle useOptics reducedMotion and reduceTransparency', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings?settings=appearance']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const motionSwitch = screen.getByTestId('settings-toggle-reduced-motion');
+    const transparencySwitch = screen.getByTestId('settings-toggle-reduced-transparency');
+
+    expect(motionSwitch).toHaveAttribute('aria-checked', 'false');
+    expect(transparencySwitch).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(motionSwitch);
+    expect(motionSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(document.documentElement.getAttribute('data-motion')).toBe('reduced');
+    expect(localStorage.getItem('vetaos.v3.reducedMotion')).toBe('true');
+
+    fireEvent.click(transparencySwitch);
+    expect(transparencySwitch).toHaveAttribute('aria-checked', 'true');
+    expect(document.documentElement.getAttribute('data-transparency')).toBe('reduced');
+    expect(localStorage.getItem('vetaos.v4.reduceTransparency')).toBe('true');
+  });
+
+  it('T7: exportSnapshot contains no Settings keys', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const snap = (
+      window.__vetaDomains as { exportSnapshot: () => Record<string, unknown> }
+    ).exportSnapshot();
+    const keys = Object.keys(snap).filter((k) => k.toLowerCase().includes('setting'));
+    expect(keys).toEqual([]);
+  });
+
+  it('T8: clean unmount on station switch', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(document.querySelector('[data-testid="settings-station"]')).toBeInTheDocument();
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(document.querySelector('[data-testid="settings-station"]')).toBeNull();
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it('T12: glass mode buttons update data-glass, storage', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings?settings=appearance']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const crystalBtn = screen.getByTestId('settings-glass-crystal');
+    const frostedBtn = screen.getByTestId('settings-glass-frosted');
+    const solidBtn = screen.getByTestId('settings-glass-solid');
+
+    expect(crystalBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement.getAttribute('data-glass')).toBe('crystal');
+
+    fireEvent.click(frostedBtn);
+    expect(frostedBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement.getAttribute('data-glass')).toBe('frosted');
+    expect(localStorage.getItem('vetaos.v5.glassMode')).toBe('frosted');
+
+    fireEvent.click(solidBtn);
+    expect(solidBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement.getAttribute('data-glass')).toBe('solid');
+    expect(localStorage.getItem('vetaos.v5.glassMode')).toBe('solid');
+  });
+
+  it('T13 (D1: M01/M02/M04): syncs selection/focus on mount/navigation, clears on unmount', () => {
+    const selectSpy = vi.spyOn(settingsSelection, 'selectSettings');
+    const focusSpy = vi.spyOn(settingsSelection, 'focusSettingsAnchor');
+    const clearSpy = vi.spyOn(settingsSelection, 'clearSettingsAnchor');
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(settingsStyles.settingsRoot).toBeTruthy();
+    expect(selectSpy).toHaveBeenCalledWith('settings-page-harnesses');
+    expect(focusSpy).toHaveBeenCalledWith('settings-page-harnesses');
+
+    selectSpy.mockClear();
+    focusSpy.mockClear();
+
+    fireEvent.click(screen.getByTestId('settings-tab-appearance'));
+    expect(selectSpy).toHaveBeenCalledWith('settings-page-appearance');
+    expect(focusSpy).toHaveBeenCalledWith('settings-page-appearance');
+
+    unmount();
+    expect(clearSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('T14 (D1): useSettingsSelection reflects selectSettings, focusSettingsAnchor, and clearSettingsAnchor', () => {
+    function SelectionProbe() {
+      const { selectedId } = useSettingsSelection();
+      return <output data-testid="settings-selection-probe">{selectedId}</output>;
+    }
+
+    act(() => {
+      selectSettings('settings-page-harnesses');
+    });
+    const { getByTestId } = render(<SelectionProbe />);
+    expect(getByTestId('settings-selection-probe').textContent).toBe('settings-page-harnesses');
+
+    act(() => {
+      selectSettings('settings-page-about');
+      focusSettingsAnchor('settings-page-about');
+    });
+    expect(getByTestId('settings-selection-probe').textContent).toBe('settings-page-about');
+
+    act(() => {
+      clearSettingsAnchor();
+    });
+    expect(getByTestId('settings-selection-probe').textContent).toBe('settings-page-about');
   });
 });

@@ -1,11 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import fs, { readFileSync } from 'node:fs';
+import path, { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { StationProvider } from '../../../shell/useStation';
 import { MoneyStation } from '../MoneyStation';
+import { DEMO_MONEY_PAPER, moneyQuote } from '../../../data/money';
 
 function renderMoney(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
@@ -108,6 +110,56 @@ describe('P6b MoneyStation read-only shell', () => {
         .map((m) => m[1]!.trim())
         .filter((val) => val !== '0' && val !== '4px' && val !== '50%');
       expect(nonZeroRadii, `${cssFile} unexpected border-radius`).toEqual([]);
+    }
+  });
+
+  it('T9-T12 data oracle: DEMO_MONEY_PAPER and moneyQuote NVDA', () => {
+    expect(DEMO_MONEY_PAPER.equity).toBeCloseTo(147350.86, 2);
+    expect(moneyQuote('NVDA').price).toBe(146.13);
+  });
+
+  it('T9-T12 snapshot isolation: money UI state is not exported', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const snap = (
+      window.__vetaDomains?.exportSnapshot as () => Record<string, unknown>
+    )();
+    expect('moneySymbol' in snap).toBe(false);
+    expect('moneyRange' in snap).toBe(false);
+    expect('moneyQuery' in snap).toBe(false);
+  });
+
+  it('T9-T12 clean unmount on station switch', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/?tab=money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(document.getElementById('panel-money')).toBeNull();
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it('T14: news assets byte-identical to main', () => {
+    // Legacy root assets removed; hashes pinned from main.
+    const expected: Record<string, string> = {
+      'news-chips.webp': 'f36ccb239fc54c5549f25880094199aea01c01278824132ba2cd121cbd24fa8f',
+      'news-markets.webp': '9c631db63b42cbea31fd566c60ab20e10cbefce1e4b9bcdc41d264c36fbfb527',
+      'news-ev.webp': 'cd9b51f44d29090540322471d14ac4a9e2f820baaa474f36a341d189e6a0c719',
+    };
+    const webPublic = path.resolve(process.cwd(), 'public/assets/generated');
+    for (const [file, hash] of Object.entries(expected)) {
+      const a = fs.readFileSync(path.join(webPublic, file));
+      expect(createHash('sha256').update(a).digest('hex')).toBe(hash);
     }
   });
 });

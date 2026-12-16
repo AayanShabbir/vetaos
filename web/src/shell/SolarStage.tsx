@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useEffect,
+  useContext,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -23,6 +24,7 @@ import {
   type ThreeModuleLike,
 } from './solar/solarScene';
 import { firstPaintReady } from './solar/firstPaint';
+import { StationContext } from './useStation';
 import styles from './SolarStage.module.css';
 
 export { MarsTarget } from './MarsTarget';
@@ -249,6 +251,8 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
   }, []);
 
   const showFallback = fallbackReason !== null;
+  const station = useContext(StationContext);
+  const stationFrameOpen = station !== null && station.activeDomain !== 'engine' && station.activeDomain !== 'life';
 
   return (
     <div
@@ -285,7 +289,7 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
           </svg>
         </div>
       ) : null}
-      {focus === 'overview' && !showFallback ? (
+      {focus === 'overview' && !showFallback && !stationFrameOpen ? (
         <span className={styles.scaleNote} aria-hidden="true">
           Orbital overview · not to scale
         </span>
