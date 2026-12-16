@@ -24,6 +24,10 @@ const HARDENED_WEB_PREFERENCES = Object.freeze({
 
 const logger = createLogger({ version: app.getVersion() });
 
+if (process.platform === 'linux' && process.env.WAYLAND_DISPLAY) {
+  app.commandLine.appendSwitch('ozone-platform', 'wayland');
+}
+
 let mainWindow = null;
 let staticServer = null;
 let service = null;
