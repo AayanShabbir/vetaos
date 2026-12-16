@@ -125,6 +125,40 @@ describe('P6b FitnessStation read-only shell', () => {
     }
   });
 
+  it('ships the dark scrim and solid glass fallback tokens', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const css = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
+    expect(css).toContain('--surface-scrim-dark');
+    expect(css).toContain('--glass-solid-fallback');
+  });
+
+  it('keeps the default Summary tab selection and menubar word state', () => {
+    const full = render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const panel = document.getElementById('panel-fitness')!;
+    expect(screen.getByTestId('fitness-tab-summary')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('fitness-tab-workouts')).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByTestId('fitness-tab-trends')).toHaveAttribute('aria-selected', 'false');
+    expect(document.querySelectorAll('#panel-fitness [data-testid^="fitness-tab-"]')).toHaveLength(3);
+    expect(panel.querySelectorAll('[data-testid^="fitness-tab-"]')).toHaveLength(3);
+    expect(panel?.querySelector('[data-testid="fitness-tab-summary"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    fireEvent.click(screen.getByTestId('menubar-word-workouts'));
+    expect(full.container.querySelector('[data-testid="fitness-tab-workouts"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(document.querySelector('[data-testid="menubar-word-workouts"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
   it('T2-T5 data oracle: DEMO_FITNESS_WEEK, fitnessTodayIndex, DEMO_ACTIVITY', () => {
     expect(DEMO_FITNESS_WEEK.map((d) => d.kcal)).toEqual([380, 510, 640, 470, 420, 260, 180]);
     expect(fitnessTodayIndex(FROZEN_NOW)).toBe(1);

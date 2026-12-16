@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { StationProvider } from '../../../shell/useStation';
 import { MoneyStation } from '../MoneyStation';
+import { moneyStyles } from '../index';
 import { DEMO_MONEY_PAPER, moneyQuote } from '../../../data/money';
 
 function renderMoney(readState?: 'denied' | 'empty' | 'unavailable') {
@@ -64,10 +65,31 @@ describe('P6b MoneyStation read-only shell', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    const panel = document.getElementById('panel-money');
+    expect(screen.getByTestId('money-tab-stocks')).toHaveAttribute('aria-selected', 'true');
+    expect(panel?.querySelector('[data-testid="money-tab-stocks"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     fireEvent.click(screen.getByTestId('menubar-word-budget'));
     expect(screen.getByTestId('money-budget-source')).toBeInTheDocument();
+    expect(document.querySelector('[data-testid="menubar-word-budget"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     fireEvent.click(screen.getByTestId('menubar-word-paper'));
     expect(screen.getByTestId('money-paper-source')).toBeInTheDocument();
+    expect(document.querySelector('[data-testid="menubar-word-paper"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('exports moneyStyles and keeps the rectangular 2px outline off option focus', () => {
+    expect(moneyStyles).toBeDefined();
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const css = readFileSync(join(dir, 'MoneyStation.module.css'), 'utf8');
+    expect(css).not.toMatch(/\.moneyOption:focus-visible\s*\{[^}]*outline:\s*2px/s);
   });
 
   it('hygiene: no override flags, no raw colours, no unsafe DOM sinks or external URLs in Money files', () => {

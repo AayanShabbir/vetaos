@@ -131,6 +131,25 @@ describe('P6b SettingsStation read-only shell', () => {
     expect(screen.getByTestId('dock-life')).toHaveFocus();
   });
 
+  it('marks the menu bar word for the active settings page', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('settings-tab-appearance'));
+    expect(document.querySelector('[data-testid="menubar-word-appearance"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    for (const word of ['general', 'harnesses', 'stations', 'connections']) {
+      expect(document.querySelector(`[data-testid="menubar-word-${word}"]`)).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    }
+  });
+
   it('T9: Settings files contain zero forbidden CSS/DOM patterns and zero --apple-* tokens', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const cssFiles = ['SettingsStation.module.css', 'SettingsEngine.module.css'];

@@ -1,34 +1,11 @@
 /* Money: Apple Stocks dark station. Green up, red down. */
 
-.moneyShell[data-pane] {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-  overflow: hidden;
-  margin: 0;
-  padding: 8px 16px 16px;
-  gap: 0;
 
-  --engine-roster: 280px;
-  --engine-inspector: 340px;
-
-  font-family: var(--font-ui);
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--hv-text-primary);
-  font-variant-numeric: tabular-nums;
-}
 
 .moneyPane {
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
-}
-
-.moneyShell .moneyPane[hidden] {
-  display: none;
 }
 
 .moneyStocks {
@@ -39,8 +16,8 @@
 }
 
 .moneyWatch,
-.moneyMain,
-.moneyRail {
+  .moneyMain,
+  .moneyRail {
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -88,10 +65,9 @@
 }
 
 .moneyWatchList,
-.moneyPositionRows,
-.moneyNewsList,
-.moneyBudgetList,
-.moneyPaperBody {
+  .moneyNewsList,
+  .moneyBudgetList,
+  .moneyPaperBody {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -99,10 +75,9 @@
 }
 
 .moneyRow,
-.moneyPair,
-.moneyNewsItem,
-.moneyBudgetRow,
-.moneyPaperRow {
+  .moneyPair,
+  .moneyNewsItem,
+  .moneyPaperRow {
   flex: 1 1 52px;
   min-height: 52px;
   width: 100%;
@@ -130,7 +105,7 @@
 }
 
 .moneyCopy,
-.moneyNewsCopy {
+  .moneyNewsCopy {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
@@ -139,22 +114,13 @@
   gap: 2px;
 }
 
-.moneySymbol,
-.moneyIdSymbol {
-  font-family: var(--font-mono);
-  font-size: 16px;
-  line-height: 20px;
-  font-weight: 600;
-}
-
 .moneyCompany,
-.moneyIdCompany,
-.moneyVenue,
-.moneySource,
-.moneyStatLabel,
-.moneyPairLabel,
-.moneyBudgetNote,
-.moneyPaperCash {
+  .moneyIdCompany,
+  .moneySource,
+  .moneyStatLabel,
+  .moneyPairLabel,
+  .moneyBudgetNote,
+  .moneyPaperCash {
   color: var(--apple-secondary-label);
   font-size: 12px;
   line-height: 16px;
@@ -162,8 +128,8 @@
 }
 
 .moneyCompany,
-.moneyHeadline,
-.moneyIdCompany {
+  .moneyHeadline,
+  .moneyIdCompany {
   display: block;
   min-width: 0;
   max-width: 100%;
@@ -220,13 +186,11 @@
 }
 
 .moneyLast,
-.moneyPrice,
-.moneyPriceChange,
-.moneyStatValue,
-.moneyPairValue,
-.moneyBudgetNums,
-.moneyPaperCell,
-.moneyPaperEquity {
+  .moneyPriceChange,
+  .moneyStatValue,
+  .moneyPairValue,
+  .moneyBudgetNums,
+  .moneyPaperCell {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -289,15 +253,8 @@
   min-width: 0;
 }
 
-.moneyIdSymbol {
-  font-size: 20px;
-  line-height: 28px;
-}
-
-.moneyVenue,
-.moneyBudgetAssigned,
 .moneyBudgetNote,
-.moneyPaperCash {
+  .moneyPaperCash {
   margin: 0;
 }
 
@@ -307,13 +264,6 @@
   align-items: baseline;
   gap: 8px;
   min-height: 40px;
-}
-
-.moneyPrice {
-  font-size: 24px;
-  line-height: 40px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
 }
 
 .moneyPriceChange {
@@ -381,8 +331,8 @@
 }
 
 .moneyChart > div,
-.moneyChart .chartFrame,
-.moneyChart .chartPlot {
+  .moneyChart .chartFrame,
+  .moneyChart .chartPlot {
   position: absolute;
   inset: 0;
   width: auto;
@@ -470,11 +420,11 @@
 }
 
 .moneyPairLabel,
-.moneyPairValue,
-.moneyBudgetName,
-.moneyBudgetNums,
-.moneyPaperCell,
-.moneyPaperH {
+  .moneyPairValue,
+  .moneyBudgetName,
+  .moneyBudgetNums,
+  .moneyPaperCell,
+  .moneyPaperH {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -504,7 +454,7 @@
 }
 
 .moneyBudget,
-.moneyPaper {
+  .moneyPaper {
   height: 100%;
   display: grid;
   gap: 16px;
@@ -516,12 +466,6 @@
 
 .moneyPaper {
   grid-template-rows: auto minmax(0, 1fr) minmax(0, 0.9fr);
-}
-
-.moneyBudgetAssigned {
-  font-size: 13px;
-  line-height: 16px;
-  color: var(--apple-secondary-label);
 }
 
 .moneyBudgetName {
@@ -564,24 +508,17 @@
 }
 
 .moneyBudgetChartCard,
-.moneyPnl {
+  .moneyPnl {
   position: relative;
 }
 
 .moneyBudgetChartCard .moneyChart,
-.moneyPnl .moneyChart {
+  .moneyPnl .moneyChart {
   inset: 40px 8px 8px;
 }
 
 .moneyPaperHead {
   min-width: 0;
-}
-
-.moneyPaperEquity {
-  margin: 0;
-  font-size: 24px;
-  line-height: 40px;
-  font-weight: 600;
 }
 
 .moneyPaperTable {
@@ -596,7 +533,7 @@
 }
 
 .moneyPaperHeader,
-.moneyPaperRow {
+  .moneyPaperRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 8px;
@@ -626,32 +563,10 @@
 }
 
 .moneyPaperRow > :nth-child(2),
-.moneyPaperRow > :nth-child(4),
-.moneyPaperHeader > :nth-child(2) {
+  .moneyPaperRow > :nth-child(4),
+  .moneyPaperHeader > :nth-child(2) {
   text-align: right;
   justify-self: end;
-}
-
-.moneyShell button {
-  transition: transform 120ms ease;
-}
-
-.moneyShell button:active {
-  transform: scale(0.97);
-}
-
-.moneyShell button:focus-visible,
-.moneyShell input:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: -2px;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-@media (width >= 1920px) {
-  .moneyShell[data-pane] {
-    --engine-roster: 320px;
-    --engine-inspector: 400px;
-  }
 }
 
 @media (width >= 1700px) {
@@ -665,23 +580,8 @@
     gap: 1px;
   }
 
-  .moneyIdSymbol {
-    font-size: 16px;
-    line-height: 20px;
-  }
-
-  .moneyVenue {
-    font-size: 11px;
-    line-height: 13px;
-  }
-
   .moneyPriceRow {
     min-height: 22px;
-  }
-
-  .moneyPrice {
-    font-size: 20px;
-    line-height: 22px;
   }
 
   .moneyPriceChange {
@@ -691,8 +591,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .moneyShell button,
-  .moneyShell button:active,
   .moneyCard,
   .moneyCard:hover,
   .moneyRangeIndicator {

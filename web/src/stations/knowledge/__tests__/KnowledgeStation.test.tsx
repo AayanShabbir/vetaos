@@ -71,6 +71,33 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     expect(screen.getByTestId('knowledge-properties-source')).toBeInTheDocument();
   });
 
+  it('ships the solid glass fallback token used by the knowledge HUD', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const planetCss = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
+    expect(planetCss).toContain('--glass-solid-fallback');
+  });
+
+  it('selects the Graph knowledge tab by default and updates tab selection on click', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const panel = document.querySelector('[data-testid="knowledge-station"]')!;
+    expect(screen.getByTestId('knowledge-tab-graph')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('knowledge-tab-outline')).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByTestId('knowledge-tab-properties')).toHaveAttribute('aria-selected', 'false');
+    expect(panel.querySelector('[data-testid="knowledge-tab-graph"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    fireEvent.click(panel.querySelector('[data-testid="knowledge-tab-outline"]')!);
+    expect(document.querySelector('[data-testid="menubar-word-outline"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
   it('T13: Knowledge files contain zero forbidden CSS/DOM patterns and zero --apple-* tokens', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const css = readFileSync(join(dir, 'KnowledgeStation.module.css'), 'utf8');

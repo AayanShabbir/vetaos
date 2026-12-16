@@ -78,6 +78,7 @@ describe('P6b SchoolStation read-only shell', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    expect(screen.getByTestId('school-tab-board')).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByTestId('menubar-word-calendar'));
     expect(screen.getByTestId('school-tab-calendar')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('school-calendar-source')).toHaveTextContent(
