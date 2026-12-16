@@ -39,7 +39,7 @@ const STATIONS = [
   {
     id: 'settings',
     title: 'Settings',
-    source: 'VetaOS harness roster · Local · current session',
+    source: 'VetaOS harness roster · Local · as of current session',
   },
 ];
 
