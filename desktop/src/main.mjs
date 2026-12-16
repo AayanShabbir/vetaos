@@ -583,6 +583,8 @@ startApp().catch(async (error) => {
 });
 
 app.on('window-all-closed', () => {
+  // Smoke modes write their JSON and quit explicitly after renderer teardown.
+  if (process.env.VETAOS_SMOKE_MODE) return;
   app.quit();
 });
 
