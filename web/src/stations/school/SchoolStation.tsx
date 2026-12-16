@@ -8,7 +8,6 @@ import {
   type StationDataState,
   type StationReadState,
 } from '../../components/StationReadout';
-import { STATION_MENUS } from '../../data/shell';
 import { useStation } from '../../shell';
 
 export interface SchoolStationProps {
@@ -21,6 +20,12 @@ export interface SchoolStationProps {
 type SchoolPaneId = 'board' | 'calendar' | 'courses';
 
 const SOURCE = 'Brightspace via MCPHub';
+
+const TABS: readonly { id: SchoolPaneId; label: string }[] = [
+  { id: 'board', label: 'Board' },
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'courses', label: 'Courses' },
+];
 
 const PANES: Record<SchoolPaneId, { title: string; description: string; noun: string }> = {
   board: {
@@ -61,7 +66,7 @@ export function SchoolStation({ readState }: SchoolStationProps) {
   const resolved = resolveStationReadState(readState);
   const state: StationDataState = resolved === 'local' ? 'unavailable' : resolved;
   const pane = normalizeSchoolPane(activeSubTabs.school);
-  const tabs = useMemo(() => STATION_MENUS.school, []);
+  const tabs = useMemo(() => TABS, []);
   const meta = PANES[pane];
   const stateLabel = stationStateLabel(state === 'unavailable' ? 'unavailable' : state);
 

@@ -1,11 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
-import { DomainsProvider } from '../../../data/domainsStore';
-import { KNOWLEDGE_DOCS } from '../../../data/knowledge';
-import { StationProvider } from '../../../shell';
 import { PlanetAnchorLayer, type PlanetAnchorLayerProps } from '../../../shell/PlanetAnchorLayer';
-import { KnowledgeStation } from '../KnowledgeStation';
 import { knowledgeStyles } from '../index';
 import {
   KNOWLEDGE_TAB_LABELS,
@@ -13,7 +9,6 @@ import {
   knowledgeAnchorForId,
   knowledgeDocAnchorId,
   knowledgeLabelForId,
-  knowledgePinDetail,
   knowledgeTabId,
 } from '../knowledgeAnchor';
 import {
@@ -106,16 +101,11 @@ describe('Knowledge anchor helpers (restored)', () => {
     expect(window.__planetPendingAnchor).toBeNull();
   });
 
-  it('knowledgeLabelForId and knowledgePinDetail resolve human labels and never return raw ids', () => {
-    expect(knowledgeLabelForId('knowledge-doc-vetaos-design-system')).toBe('Design System');
-    expect(knowledgeLabelForId('knowledge-doc-liquid-glass-formula')).toBe('Liquid Glass');
+  it('knowledgeLabelForId resolves human labels and never returns raw ids', () => {
     expect(knowledgeLabelForId('knowledge-tab-outline')).toBe('Outline');
     expect(knowledgeLabelForId('knowledge-unknown-xyz')).toBe('Unknown xyz');
     expect(knowledgeLabelForId('knowledge-')).toBe('Knowledge');
 
-    const detail = knowledgePinDetail(KNOWLEDGE_DOCS[0]!);
-    expect(detail.badge).toBe('DES');
-    expect(detail.value).toContain('links');
     expect(SATURN_FACTS.orbitalDistance).toBe('9.537 AU');
     expect(SATURN_FACTS.equatorialRadius).toBe('60,268 km');
     expect(SATURN_FACTS.orbitalPeriod).toBe('29.457 yr');
@@ -171,7 +161,7 @@ describe('Knowledge anchor helpers (restored)', () => {
       selectedId: 'knowledge-doc-vetaos-design-system',
       tabLabels: KNOWLEDGE_TAB_LABELS,
       resolveLabel: knowledgeLabelForId,
-      pinDetail: knowledgePinDetail(KNOWLEDGE_DOCS[0]!),
+      pinDetail: { badge: 'DES', value: '5 links', delta: '3 tags', tone: 'neutral' },
       compactGapDiameter: false,
     };
 
@@ -191,38 +181,6 @@ describe('Knowledge anchor helpers (restored)', () => {
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerW });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerH });
-  });
-
-  it('D4 (M02): KnowledgeStation calls focusKnowledgeAnchor on mount to update Saturn anchor', () => {
-    const setAnchor = vi.fn();
-    window.__vetaSolar = {
-      getState: () => ({
-        mode: 'webgl',
-        focus: 'saturn',
-        settled: true,
-        frameCount: 1,
-        texturedFrames: 1,
-        running: true,
-        fallbackReason: null,
-      }),
-      setFocus: vi.fn(),
-      setAnchor,
-    };
-    window.__planetPendingAnchor = null;
-
-    render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
-        <DomainsProvider>
-          <StationProvider>
-            <KnowledgeStation />
-          </StationProvider>
-        </DomainsProvider>
-      </MemoryRouter>,
-    );
-
-    const expected = knowledgeAnchorForId(knowledgeDocAnchorId('vetaos-design-system'));
-    expect(setAnchor).toHaveBeenCalledWith(expected);
-    expect(window.__planetPendingAnchor).toEqual(expected);
   });
 
   it('preserves reduced-motion attribute and hidden-tab backdrop owner', () => {

@@ -10,7 +10,6 @@ import {
   type StationReadState,
 } from '../../components/StationReadout';
 import { HARNESS_SPECS } from '../../data/harnesses';
-import { STATION_MENUS, STATIONS } from '../../data/shell';
 import { useOptics, type GlassMode, type ThemeMode } from '../../hooks/useOptics';
 import { useStation } from '../../shell';
 import styles from './SettingsEngine.module.css';
@@ -67,8 +66,21 @@ const PAGE_META: Record<
 };
 
 const TABS: readonly { id: SettingsPaneId; label: string }[] = [
-  ...STATION_MENUS.settings.map((item) => ({ id: item.id as SettingsPaneId, label: item.label })),
+  { id: 'general', label: 'General' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'harnesses', label: 'Harnesses' },
+  { id: 'stations', label: 'Stations' },
   { id: 'connections', label: 'Connections' },
+];
+
+const STATIONS: readonly { id: string; label: string }[] = [
+  { id: 'life', label: 'Life' },
+  { id: 'school', label: 'School' },
+  { id: 'fitness', label: 'Fitness' },
+  { id: 'money', label: 'Money' },
+  { id: 'knowledge', label: 'Knowledge' },
+  { id: 'engine', label: 'Engine' },
+  { id: 'settings', label: 'Settings' },
 ];
 
 const GENERAL_ROWS: readonly { label: string; value: string }[] = [

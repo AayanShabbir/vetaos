@@ -8,7 +8,6 @@ import {
   type StationDataState,
   type StationReadState,
 } from '../../components/StationReadout';
-import { STATION_MENUS } from '../../data/shell';
 import { useStation } from '../../shell';
 
 export interface FitnessStationProps {
@@ -21,6 +20,12 @@ export interface FitnessStationProps {
 type FitnessPaneId = 'summary' | 'workouts' | 'trends';
 
 const SOURCE = 'Hevy / MyFitnessPal / Fitdays';
+
+const TABS: readonly { id: FitnessPaneId; label: string }[] = [
+  { id: 'summary', label: 'Summary' },
+  { id: 'workouts', label: 'Workouts' },
+  { id: 'trends', label: 'Trends' },
+];
 
 const PANES: Record<FitnessPaneId, { title: string; description: string; noun: string }> = {
   summary: {
@@ -61,7 +66,7 @@ export function FitnessStation({ readState }: FitnessStationProps) {
   const resolved = resolveStationReadState(readState);
   const state: StationDataState = resolved === 'local' ? 'unavailable' : resolved;
   const pane = normalizeFitnessPane(activeSubTabs.fitness);
-  const tabs = useMemo(() => STATION_MENUS.fitness, []);
+  const tabs = useMemo(() => TABS, []);
   const meta = PANES[pane];
   const stateLabel = stationStateLabel(state === 'unavailable' ? 'unavailable' : state);
 

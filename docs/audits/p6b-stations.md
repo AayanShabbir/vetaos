@@ -79,6 +79,13 @@ Selector contract and state rules: `run-09/p6b/designer-plan.md` and `run-09/b7-
 - `run-09/p6b/repair-03/removed-expects.md`: every one of the 711 base `expect(` lines removed across the 10 modified/deleted pre-existing test files has a disposition (107 RESTORED, 57 MAPPED, 546 OBSOLETE with empty grep proof, 1 ROOT-ORDERED).
 - W gates after repair-03: `npm --prefix web run test` exit 0, 85 files / 544 tests; `lint` exit 0 (one pre-existing Life warning); `typecheck` exit 0; `build` exit 0. `python3.12 -m unittest discover -s tests -p 'test_*security.py' -v` exit 0, Ran 9 tests OK.
 
+## Repair 04 (review-04 H1, H2)
+
+- H2: removed all fixture-data imports from the five shipped P6b station directories. `knowledgeAnchor.ts` no longer imports `data/knowledge`; the fixture doc label and pin helpers are removed and `knowledgeAnchorForId` maps doc anchors to a static band. `knowledgeSelection.ts` defaults to `null`; `KnowledgeStation` clears/no longer focuses a doc anchor on mount and focuses its Back control. `settingsAnchor.ts` uses local page labels and row counts, and the four station tab arrays plus the Settings station list are local constants; only `web/src/data/harnesses.ts` remains imported by Settings.
+- H2 guard: `web/src/stations/__tests__/p6bNoFixtureImports.test.ts` statically scans every non-test `.ts`/`.tsx` file in the five station directories and fails on any `data/` import other than Settings `data/harnesses`.
+- H1: `run-09/p6b/repair-03/removed-expects.md` rows 336, 337, 661, 662 relabelled `OBSOLETE` with grep proof (subjects `kn-window` and `settings-root` are gone). Rows 223, 224, 228, 229, 281, 282 were also relabelled `OBSOLETE` after the H2 repair removed the fixture-doc label/pin helpers and the doc-anchor mount assertion; counts are now 97 RESTORED, 57 MAPPED, 556 OBSOLETE, 1 ROOT-ORDERED, with KnowledgePlanet head line references refreshed.
+- W gates after repair-04: `npm --prefix web run test` exit 0, 86 files / 544 tests; `lint` exit 0 (one pre-existing Life warning); `typecheck` exit 0; `build` exit 0. `python3.12 -m unittest discover -s tests -p 'test_*security.py' -v` exit 0, Ran 9 tests OK.
+
 ## Evidence paths
 
-- `run-09/p6b/designer-plan.md`, `run-09/p6b/designer-SUMMARY.json`, `run-09/p6b/red/`, `run-09/p6b/red-worktree/`, `run-09/p6b/logs/`, `run-09/p6b/SUMMARY.json`, `run-09/p6b/repair-01/SUMMARY.json`, `run-09/p6b/repair-02/`, `run-09/p6b/repair-03/`.
+- `run-09/p6b/designer-plan.md`, `run-09/p6b/designer-SUMMARY.json`, `run-09/p6b/red/`, `run-09/p6b/red-worktree/`, `run-09/p6b/logs/`, `run-09/p6b/SUMMARY.json`, `run-09/p6b/repair-01/SUMMARY.json`, `run-09/p6b/repair-02/`, `run-09/p6b/repair-03/`, `run-09/p6b/repair-04/`.

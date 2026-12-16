@@ -10,22 +10,33 @@ declare global {
 /** Only the station that set the pin may clear it, so an exiting copy cannot clear the next station's pin. */
 let anchorOwner: object | null = null;
 
-export interface PlanetSelection {
-  getSelection(): string;
-  setSelection(id: string): void;
-  resetSelection(id?: string): void;
-  useSelection(): { selectedId: string };
-  select(id: string): void;
-  focusAnchor(id: string): void;
+export interface PlanetSelection<T extends string | null = string> {
+  getSelection(): T;
+  setSelection(id: T): void;
+  resetSelection(id?: T): void;
+  useSelection(): { selectedId: T };
+  select(id: T): void;
+  focusAnchor(id: T | null): void;
   clearAnchor(): void;
 }
 
 /** One selection store per planet station. Shared by Life and School. */
-export function createPlanetSelection(defaultId: string, anchorFor: (id: string) => LifeLatLon): PlanetSelection {
-  let selectedId = defaultId;
+export function createPlanetSelection(
+  defaultId: string,
+  anchorFor: (id: string) => LifeLatLon,
+): PlanetSelection<string>;
+export function createPlanetSelection(
+  defaultId: null,
+  anchorFor: (id: string) => LifeLatLon,
+): PlanetSelection<string | null>;
+export function createPlanetSelection(
+  defaultId: string | null,
+  anchorFor: (id: string) => LifeLatLon,
+): PlanetSelection<string | null> {
+  let selectedId: string | null = defaultId;
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((listener) => listener());
-  const store: PlanetSelection = {
+  const store: PlanetSelection<string | null> = {
     getSelection: () => selectedId,
     setSelection(id) {
       if (selectedId === id) return;
@@ -51,6 +62,10 @@ export function createPlanetSelection(defaultId: string, anchorFor: (id: string)
       store.focusAnchor(id);
     },
     focusAnchor(id) {
+      if (id === null) {
+        store.clearAnchor();
+        return;
+      }
       const anchor = anchorFor(id);
       anchorOwner = store;
       window.__planetPendingAnchor = anchor;

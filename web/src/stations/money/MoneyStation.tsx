@@ -8,7 +8,6 @@ import {
   type StationDataState,
   type StationReadState,
 } from '../../components/StationReadout';
-import { STATION_MENUS } from '../../data/shell';
 import { useStation } from '../../shell';
 
 export interface MoneyStationProps {
@@ -21,6 +20,12 @@ export interface MoneyStationProps {
 type MoneyPaneId = 'stocks' | 'budget' | 'paper';
 
 const SOURCE = 'Alpaca paper (unverified)';
+
+const TABS: readonly { id: MoneyPaneId; label: string }[] = [
+  { id: 'stocks', label: 'Stocks' },
+  { id: 'budget', label: 'Budget' },
+  { id: 'paper', label: 'Paper' },
+];
 
 const PANES: Record<MoneyPaneId, { title: string; description: string; noun: string }> = {
   stocks: {
@@ -63,13 +68,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
   const resolved = resolveStationReadState(readState);
   const state: StationDataState = resolved === 'local' ? 'unavailable' : resolved;
   const pane = normalizeMoneyPane(activeSubTabs.money);
-  const tabs = useMemo(
-    () =>
-      STATION_MENUS.money.map((item) =>
-        item.id === 'paper' ? { ...item, label: 'Paper' } : item,
-      ),
-    [],
-  );
+  const tabs = useMemo(() => TABS, []);
   const meta = PANES[pane];
   const stateLabel = stationStateLabel(state === 'unavailable' ? 'unavailable' : state);
 

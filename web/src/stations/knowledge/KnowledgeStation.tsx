@@ -8,7 +8,6 @@ import {
   type StationDataState,
   type StationReadState,
 } from '../../components/StationReadout';
-import { STATION_MENUS } from '../../data/shell';
 import { useStation } from '../../shell';
 import {
   clearKnowledgeAnchor,
@@ -27,6 +26,12 @@ type KnowledgePaneId = 'graph' | 'outline' | 'properties';
 
 const SOURCE = 'Savant Olympus';
 const UNAVAILABLE = 'Unavailable · Olympus read port not built';
+
+const TABS: readonly { id: KnowledgePaneId; label: string }[] = [
+  { id: 'graph', label: 'Graph' },
+  { id: 'outline', label: 'Outline' },
+  { id: 'properties', label: 'Properties' },
+];
 
 const PANES: Record<KnowledgePaneId, { title: string; description: string; noun: string }> = {
   graph: {
@@ -68,7 +73,7 @@ export function KnowledgeStation({ isExiting, readState }: KnowledgeStationProps
   const resolved = resolveStationReadState(readState);
   const state: StationDataState = resolved === 'local' ? 'unavailable' : resolved;
   const pane = normalizeKnowledgePane(activeSubTabs.knowledge);
-  const tabs = useMemo(() => STATION_MENUS.knowledge, []);
+  const tabs = useMemo(() => TABS, []);
   const meta = PANES[pane];
   const stateLabel = stationStateLabel(
     state === 'unavailable' ? 'unavailable' : state,
@@ -79,6 +84,11 @@ export function KnowledgeStation({ isExiting, readState }: KnowledgeStationProps
     if (isExiting) return;
     focusKnowledgeAnchor(selectedId);
   }, [isExiting, selectedId]);
+
+  useEffect(() => {
+    if (isExiting) return;
+    document.querySelector<HTMLElement>('[data-testid="knowledge-back"]')?.focus();
+  }, [isExiting]);
 
   useEffect(() => () => clearKnowledgeAnchor(), []);
 
