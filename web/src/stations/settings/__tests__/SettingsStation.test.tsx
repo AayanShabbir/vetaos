@@ -4,18 +4,16 @@ import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
-import { EngineProvider } from '../../../data/engineStore';
+import { HARNESS_SPECS } from '../../../data/harnesses';
 import { StationProvider } from '../../../shell/useStation';
 import { SettingsStation } from '../SettingsStation';
 
 function renderSettings(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
     <MemoryRouter initialEntries={['/settings']}>
-      <EngineProvider>
-        <StationProvider>
-          <SettingsStation readState={readState} />
-        </StationProvider>
-      </EngineProvider>
+      <StationProvider>
+        <SettingsStation readState={readState} />
+      </StationProvider>
     </MemoryRouter>,
   );
 }
@@ -71,9 +69,26 @@ describe('P6b SettingsStation read-only shell', () => {
     expect(screen.getByTestId('settings-connection-fitdays')).toBeInTheDocument();
     expect(screen.getByTestId('settings-connection-alpaca')).toBeInTheDocument();
     expect(screen.getByTestId('settings-connection-savant-olympus')).toHaveTextContent(
-      'Unavailable · Olympus read port not built',
+      'Not connected',
+    );
+    expect(screen.getByTestId('settings-connections-note')).toHaveTextContent(
+      'Connection status is not tracked yet. Sources VetaOS will read:',
+    );
+    expect(screen.getByTestId('settings-connections-note')).not.toHaveTextContent(
+      new RegExp(['connectors', 'inventory'].join('-')),
     );
     expect(screen.queryByRole('button', { name: /connect/i })).toBeNull();
+  });
+
+  it('Harnesses come only from the static roster and never from engineStore or demo state', () => {
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', 'SettingsStation.tsx'),
+      'utf8',
+    );
+    expect(source).not.toMatch(/useEngine|DEMO_SNAPSHOT|engineStore/);
+    renderSettings();
+    expect(screen.getByTestId('settings-harness-rows').children).toHaveLength(HARNESS_SPECS.length);
+    expect(document.querySelectorAll('[data-testid^="settings-harness-unavailable-"]')).toHaveLength(0);
   });
 
   it('denied source hides settings data and shows denial text', () => {

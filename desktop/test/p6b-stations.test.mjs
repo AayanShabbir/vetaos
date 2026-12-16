@@ -43,6 +43,16 @@ const STATIONS = [
   },
 ];
 
+const EXPECTED_NAV = { restored: true, focus: '[data-testid="dock-life"]' };
+
+function assertStationNav(nav, label) {
+  assert.deepEqual(Object.keys(nav || {}), STATIONS.map((station) => station.id), `${label} nav keys`);
+  for (const station of STATIONS) {
+    assert.deepEqual(nav[station.id]?.back, EXPECTED_NAV, `${label} ${station.id} Back restore`);
+    assert.deepEqual(nav[station.id]?.escape, EXPECTED_NAV, `${label} ${station.id} Escape restore`);
+  }
+}
+
 function freePort() {
   const probe = net.createServer();
   return new Promise((resolve, reject) => {
@@ -169,7 +179,7 @@ async function runScenarioOrThrow(params) {
 }
 
 test(
-  'real Electron keyboard P6b stations (5 stations, dark/light, 1280x800/900x700, empty, denied, Back restores focus)',
+  'real Electron keyboard P6b stations (5 stations, dark/light, 1280x800/900x700, empty, denied, Back and Escape restore focus)',
   { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 420000 },
   async () => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetaos-p6b-userdata-'));
@@ -203,7 +213,7 @@ test(
           `dark ${station.id} source label`,
         );
       }
-      assert.deepEqual(dark.nav, { restored: true, focus: '[data-testid="dock-school"]' });
+      assertStationNav(dark.nav, 'dark');
       for (const station of STATIONS) {
         assert.ok(
           dark.viewports.some((item) => item.station === station.id && item.name === '1280x800' && item.ok),
@@ -215,9 +225,12 @@ test(
       for (const station of STATIONS) {
         console.log(`P6B_SOURCE_LABEL ${station.id} ${dark.stations[station.id].sourceLabel}`);
       }
-      console.log(
-        `P6B_NAV back restored=${dark.nav.restored} focus=${dark.nav.focus}`,
-      );
+      for (const station of STATIONS) {
+        for (const action of ['back', 'escape']) {
+          const nav = dark.nav[station.id][action];
+          console.log(`P6B_NAV ${station.id} ${action} restored=${nav.restored} focus=${nav.focus}`);
+        }
+      }
       console.log('P6B_THEME dark ok');
 
       // 2. Light 1280x800: same five stations, light theme screenshots.
@@ -235,7 +248,7 @@ test(
           `light 1280x800 geometry missing for ${station.id}`,
         );
       }
-      assert.deepEqual(light.nav, { restored: true, focus: '[data-testid="dock-school"]' });
+      assertStationNav(light.nav, 'light');
       console.log('P6B_THEME light ok');
 
       // 3. 900x700 in both themes: every station fits without clipped or overlapping controls.

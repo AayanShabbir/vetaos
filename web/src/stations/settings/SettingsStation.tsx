@@ -9,8 +9,7 @@ import {
   type StationDataState,
   type StationReadState,
 } from '../../components/StationReadout';
-import { HARNESS_SPECS, UNAVAILABLE_HARNESS_LABEL, resolveHarnessRecord } from '../../data/harnesses';
-import { useEngine } from '../../data/engineStore';
+import { HARNESS_SPECS } from '../../data/harnesses';
 import { STATION_MENUS, STATIONS } from '../../data/shell';
 import { useOptics, type GlassMode, type ThemeMode } from '../../hooks/useOptics';
 import { useStation } from '../../shell';
@@ -61,8 +60,8 @@ const PAGE_META: Record<
   },
   connections: {
     title: 'Connections',
-    description: 'Read-only source list. No connect controls exist in this batch.',
-    source: 'Connectors inventory',
+    description: 'Read-only list of sources VetaOS will read.',
+    source: 'VetaOS connection list',
     noun: 'connections',
   },
 };
@@ -81,16 +80,12 @@ const GENERAL_ROWS: readonly { label: string; value: string }[] = [
 ];
 
 const CONNECTIONS: readonly { id: string; source: string; status: string }[] = [
-  { id: 'brightspace', source: 'Brightspace via MCPHub', status: 'Unavailable · not connected' },
-  { id: 'hevy', source: 'Hevy', status: 'Unavailable · not connected' },
-  { id: 'myfitnesspal', source: 'MyFitnessPal', status: 'Unavailable · not connected' },
-  { id: 'fitdays', source: 'Fitdays', status: 'Unavailable · not connected' },
-  { id: 'alpaca', source: 'Alpaca paper (unverified)', status: 'Unavailable · not connected' },
-  {
-    id: 'savant-olympus',
-    source: 'Savant Olympus',
-    status: 'Unavailable · Olympus read port not built',
-  },
+  { id: 'brightspace', source: 'Brightspace via MCPHub', status: 'Not connected' },
+  { id: 'hevy', source: 'Hevy', status: 'Not connected' },
+  { id: 'myfitnesspal', source: 'MyFitnessPal', status: 'Not connected' },
+  { id: 'fitdays', source: 'Fitdays', status: 'Not connected' },
+  { id: 'alpaca', source: 'Alpaca paper (unverified)', status: 'Not connected' },
+  { id: 'savant-olympus', source: 'Savant Olympus', status: 'Not connected' },
 ];
 
 const THEMES: readonly { id: ThemeMode; label: string }[] = [
@@ -124,10 +119,6 @@ function unavailableBody(): string {
 
 export function SettingsStation({ isExiting = false, readState }: SettingsStationProps) {
   const { activeSubTabs, selectSubTab } = useStation();
-  const { liveHarnessNames } = useEngine();
-  const unavailableHarnesses = [
-    ...new Set(liveHarnessNames.filter((name) => !resolveHarnessRecord(name).spec)),
-  ];
   const { optics, setTheme, setGlass, setReducedMotion, setReduceTransparency } = useOptics();
   const page = normalizePage(activeSubTabs.settings);
   const meta = PAGE_META[page];
@@ -269,16 +260,6 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
                     <span className={styles.valueMono}>{harness.model || '—'}</span>
                   </li>
                 ))}
-                {unavailableHarnesses.map((name) => (
-                  <li
-                    key={`unavailable-${name}`}
-                    className={styles.row}
-                    data-testid={`settings-harness-unavailable-${name}`}
-                  >
-                    <span>{UNAVAILABLE_HARNESS_LABEL}</span>
-                    <span className={styles.valueMono}>—</span>
-                  </li>
-                ))}
               </ul>
             ) : null}
 
@@ -295,6 +276,9 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
 
             {page === 'connections' ? (
               <div className={styles.connectionsWrap}>
+                <p className={styles.note} data-testid="settings-connections-note">
+                  Connection status is not tracked yet. Sources VetaOS will read:
+                </p>
                 <ul className={styles.rows} data-testid="settings-connection-list">
                   {CONNECTIONS.map((connection) => (
                     <li
@@ -308,9 +292,6 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
                     </li>
                   ))}
                 </ul>
-                <p className={styles.note} data-testid="settings-connections-note">
-                  connectors-inventory.md is not present in this checkout. Rows list the sources named in the B7 decisions file.
-                </p>
               </div>
             ) : null}
           </>

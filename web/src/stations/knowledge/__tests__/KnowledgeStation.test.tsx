@@ -87,6 +87,8 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     expect(css).not.toMatch(/javascript:/i);
     expect(css).not.toMatch(/behavior\s*:/);
     expect(css).not.toMatch(/@import\b/);
+    expect(css).toContain('--surface-scrim-dark');
+    expect(css).toMatch(/\.knFile\.isSelected:focus-visible\s*\{[^}]*--hv-focus-ring/);
     const nonZeroRadii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g))
       .map((m) => m[1]!.trim())
       .filter((val) => val !== '0' && val !== '50%');

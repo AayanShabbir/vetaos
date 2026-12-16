@@ -91,6 +91,18 @@ describe('P6b FitnessStation read-only shell', () => {
     expect(stationCss, "FitnessStation.module.css :root[data-motion='reduced']").toMatch(
       /:root\[data-motion='reduced'\][\s\S]*transition:\s*none;/,
     );
+    expect(stationCss, 'FitnessStation.module.css .fitnessRange').toMatch(
+      /\.fitnessRange\s*\{[^}]*border-radius:\s*0;/s,
+    );
+    expect(stationCss, 'FitnessStation.module.css .fitnessRangeIndicator').toMatch(
+      /\.fitnessRangeIndicator\s*\{[^}]*border-radius:\s*0;/s,
+    );
+    expect(stationCss, 'FitnessStation.module.css .fitnessRangeBtn').toMatch(
+      /\.fitnessRangeBtn\s*\{[^}]*border-radius:\s*0;/s,
+    );
+    expect(stationCss, 'FitnessStation.module.css .fitnessScanLine').toMatch(
+      /\.fitnessScanLine\s*\{\s*animation:\s*none;/s,
+    );
     for (const file of ['FitnessStation.tsx', 'index.ts']) {
       const src = readFileSync(join(dir, file), 'utf8');
       expect(src, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));

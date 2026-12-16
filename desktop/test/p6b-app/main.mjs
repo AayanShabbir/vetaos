@@ -59,7 +59,7 @@ if (scenario) {
     electron: process.versions.electron,
     themeActual: null,
     stations: {},
-    nav: null,
+    nav: {},
     viewports: [],
     empty: {},
     denied: {},
@@ -513,49 +513,47 @@ if (scenario) {
     const sizeName = `${WIDTH}x${HEIGHT}`;
     const shot = (id) => `${THEME}-${id}-${sizeName}.png`;
 
-    const school = STATIONS.find((item) => item.id === 'school');
-    await tabTo(win, 'dock-school');
-    await pressKey(win, 'Enter');
-    await waitStation(win, school, 'unavailable');
-    await assertStation(win, school, 'unavailable');
-    await assertGeometry(win, school, sizeName);
-    await captureScreenshot(win, shot('school'));
+    const waitLifeRestored = async (stationId, action) => {
+      await waitFor(win, `Life station after ${stationId} ${action}`, lifeReady, [], 12000);
+      await waitFor(
+        win,
+        `focus [data-testid="dock-life"] after ${stationId} ${action}`,
+        () => {
+          const el = document.activeElement;
+          return !!el && el.getAttribute('data-testid') === 'dock-life';
+        },
+        [],
+        5000,
+      );
+      const path = await evalIn(win, () => location.pathname);
+      assert(path === '/life', `${stationId} ${action} must restore /life, got ${path}`);
+    };
 
-    // School -> Fitness via dock, then Back must restore School and focus its dock control.
-    const fitness = STATIONS.find((item) => item.id === 'fitness');
-    await tabTo(win, 'dock-fitness');
-    await pressKey(win, 'Enter');
-    await waitStation(win, fitness, 'unavailable');
-    await assertStation(win, fitness, 'unavailable');
-    await assertGeometry(win, fitness, sizeName);
-    await captureScreenshot(win, shot('fitness'));
+    for (const station of STATIONS) {
+      const expectedState = station.id === 'settings' ? 'local' : 'unavailable';
 
-    await tabTo(win, 'fitness-back');
-    await pressKey(win, 'Enter');
-    await waitStation(win, school, 'unavailable');
-    await waitFor(
-      win,
-      'focus [data-testid="dock-school"] after Back',
-      () => {
-        const el = document.activeElement;
-        return !!el && el.getAttribute('data-testid') === 'dock-school';
-      },
-      [],
-      5000,
-    );
-    const backPath = await evalIn(win, () => location.pathname);
-    assert(backPath === '/school', `Back must restore /school, got ${backPath}`);
-    record.nav = { restored: true, focus: '[data-testid="dock-school"]' };
-
-    for (const id of ['money', 'knowledge', 'settings']) {
-      const station = STATIONS.find((item) => item.id === id);
-      await tabTo(win, `dock-${id}`);
+      await tabTo(win, `dock-${station.id}`);
       await pressKey(win, 'Enter');
-      const expectedState = id === 'settings' ? 'local' : 'unavailable';
       await waitStation(win, station, expectedState);
       await assertStation(win, station, expectedState);
       await assertGeometry(win, station, sizeName);
-      await captureScreenshot(win, shot(id));
+      await captureScreenshot(win, shot(station.id));
+
+      // Back control restores Life and its dock focus.
+      await tabTo(win, `${station.id}-back`);
+      await pressKey(win, 'Enter');
+      await waitLifeRestored(station.id, 'Back');
+      record.nav[station.id] = {
+        back: { restored: true, focus: '[data-testid="dock-life"]' },
+      };
+
+      // Escape leaves the same station and restores Life focus.
+      await tabTo(win, `dock-${station.id}`);
+      await pressKey(win, 'Enter');
+      await waitStation(win, station, expectedState);
+      await pressKey(win, 'Escape');
+      await waitLifeRestored(station.id, 'Escape');
+      record.nav[station.id].escape = { restored: true, focus: '[data-testid="dock-life"]' };
     }
   }
 
