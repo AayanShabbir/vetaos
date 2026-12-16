@@ -179,7 +179,7 @@ test(
 
 test(
   'real Electron hidden startup captures hidden/visibility/occlusion and flags paused boot',
-  { timeout: 45000 },
+  { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 45000 },
   async () => {
     await withUpstream(async ({ port, hits }) => {
       const run = await runSmoke('hidden', port);

@@ -1,6 +1,6 @@
 # VetaOS B4-2 (`P0b`) hardened Electron desktop shell and read-only IPC bridge
 
-**Status:** P0b implementation and native regression suite complete on branch `feat/b4-2-p0b-electron-shell` based on `main` `d1f49db89735feb9f24dbe83bd0a414d285a1153` (PR #69 merged). No merge performed.
+**Status:** P0b implementation and native regression suite complete on branch `feat/b4-2-p0b-electron-shell` based on `main` `d1f49db89735feb9f24dbe83bd0a414d285a1153` (PR #69 merged). No merge performed. One bounded correction adds B1 assertion red/green replay evidence and the B2 Darwin guard for both real-startup cases.
 
 Host paths, user names, secrets, and raw logs are omitted; measured values and verdicts are unchanged. Full private command evidence is retained under the local `run-04b/p0b/` packet for Root and the independent verifier.
 
@@ -18,8 +18,9 @@ Host paths, user names, secrets, and raw logs are omitted; measured values and v
 ## Red-first evidence
 
 - Frozen test file: `desktop/test/ipc-boundary.test.mjs`, SHA-256 `7779747e1194d011acdf13cfd9dc9e02b0bbd04dbe2573ce3adead8740e42785`.
-- Red run before implementation: `npm --prefix desktop run test:native` exited `1` with `ERR_MODULE_NOT_FOUND` for `desktop/src/workspaceReadService.mjs` (missing rejection boundary), saved under local packet `red-test.log` / `red-test.rc`.
-- Green run with the identical test file SHA: `16/16` assertions passed, exit `0`, saved as `green-ipc.log`. Additional native suites cover static policy, redaction, non-gzip truncation, and real Electron startup.
+- Historical red is preserved but does not count: the original pre-implementation run exited `1` with `ERR_MODULE_NOT_FOUND` for missing `desktop/src/workspaceReadService.mjs`, not an assertion failure, and is not backdated as §6.2.1 assertion-red (local packet `red-test.log` / `red-test.rc`).
+- B1 assertion replay, labeled replay and not historical TDD: in disposable test-only copies outside the repository, one guard at a time was removed from a baseline with the same public call shape and loopback fixture, then the identical frozen test file ran. Untrusted-sender test: rc `1`, `AssertionError: Missing expected rejection.` Unknown-operation test: rc `1`, `AssertionError: Missing expected rejection.` Restored implementation: identical commands rc `0` (`1/1` each), full file `16/16`. Evidence: local `repair/replay/` (`provenance.txt`, `red-*.log`, `green-*.log`). No insecure baseline is in the tree.
+- Original green run with the identical test file SHA: `16/16` assertions passed, exit `0`, saved as `green-ipc.log`. Additional native suites cover static policy, redaction, non-gzip truncation, and real Electron startup.
 
 ## Security and read-only regression coverage
 
@@ -33,17 +34,18 @@ Host paths, user names, secrets, and raw logs are omitted; measured values and v
 - Redaction fixture containing a bearer token, a workspace title, a `/Users/...` path, and a Windows user path yields zero fixture hits; bounded error records expose only `{version, phase, error_class, command_id}`.
 - Real Electron startup captures `document.hidden`, `document.visibilityState`, `window.isVisible()`, `window.isMinimized()`, window focus, frame `visibilityState`, derived occlusion and `pausedBoot`, bridge result, forbidden op denial, same-origin `/api` `403`, blocked renderer loopback fetch, absence of raw Node/IPC globals, owned static listener closure, renderer/Electron pid reaping, and quit cleanup.
 - Hostile static requests exercised directly against the owned server: document `200` with exact CSP, `/api/savant/snapshot` and `/api` `403` with exact `DENIED:privileged-namespace` body, missing `404`, raw/encoded/double-encoded traversal `403`, foreign and wrong-port `Host` `421`, `POST` `405`, and `HEAD` empty body.
-- Real startup visible (non-paused) and hidden coverage runs on the omarchy Linux CI runner using Electron's real `--ozone-platform=headless` startup, because the self-hosted runner has no active graphical session; headless still boots the real Electron window/static server/preload/IPC and reports coherent visibility, occlusion, and `pausedBoot` values. `npm start` on Linux with `WAYLAND_DISPLAY` set passes `--ozone-platform=wayland` before browser init. Hidden-window paused-boot detection also runs on macOS with `show:false` and the Dock hidden, honoring Mac GUI OFF; the visible immutable case is skipped on macOS by owner policy.
+- Real startup visible (non-paused) and hidden coverage runs on the omarchy Linux CI runner using Electron's real `--ozone-platform=headless` startup, because the self-hosted runner has no active graphical session; headless still boots the real Electron window/static server/preload/IPC and reports coherent visibility, occlusion, and `pausedBoot` values. `npm start` on Linux with `WAYLAND_DISPLAY` set passes `--ozone-platform=wayland` before browser init.
+- B2 correction and prior-launch disclosure: at previous head `843b561`, the hidden real-startup case had no Darwin guard and launched hidden Electron on macOS, contrary to Mac GUI OFF; that earlier run is disclosed in the verifier proof and is not repeated. Both visible and hidden real-startup tests now skip on Darwin before spawning Electron. On Linux CI both cases still execute; the guard is Darwin-only.
 
 ## Verification results
 
 - `W`: `npm --prefix web run test` -> `512 passed (512)`; `lint`, `typecheck`, and `build` each exit `0`.
-- `N`: `npm --prefix desktop run test:native` -> `23` tests, `22 passed`, `1 skipped` (macOS visible-GUI-only case), `0 failed`, exit `0` on the measured macOS checkout; omarchy Linux CI executes both visible and hidden real-startup cases.
+- `N`: on macOS after the guard, `npm --prefix desktop run test:native` -> `23` tests, `21 passed`, `2 skipped` (both real-startup cases), `0 failed`, exit `0`; the same run with `VETAOS_ELECTRON_BIN=/nonexistent/electron-must-not-run` also exited `0` with both cases skipped, confirming no spawn. Linux CI executes both visible and hidden real-startup cases (Darwin-only guard).
 - `S`: `python3.12 -m unittest discover -s tests -p 'test_*security.py' -v` -> `9` tests passed, exit `0`; protected Python and web files untouched.
 - Exact-head CI (`frontend`, `backend`, `protected-files`, `forbidden-patterns`, `omarchy-linux`) is recorded on the PR check run for the pushed head; no merge.
 
 ## Limitations
 
 - No live Savant backend, credentials, or production data were used; upstream responses were owned loopback fixtures. No claim about live workspace contents is made.
-- Mac visible GUI startup is intentionally excluded by owner policy; macOS coverage is hidden/offscreen startup plus unit/boundary suites.
+- On macOS both visible and hidden Electron startup are excluded by owner policy; macOS coverage is unit/boundary suites only and no Electron process is launched there.
 - Single-monitor Linux real startup is verified through the serialized `omarchy-linux` CI job using Electron's headless Ozone platform; the rig had no active graphical session at test time, so physical-display/Wayland-surface rendering was not exercised. No D1b re-soak, D1a benchmark, write path, command status, media stream, or packaging/signing work is included.
