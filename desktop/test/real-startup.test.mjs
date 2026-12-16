@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import http from 'node:http';
+import net from 'node:net';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ELECTRON_BIN = process.env.VETAOS_ELECTRON_BIN || require('electron');
+
+function testSnapshot() {
+  return JSON.stringify({
+    status: 'ok',
+    source: 'savant_live_snapshot',
+    metadata_only: true,
+    read_only: true,
+    fetched_at: new Date(Date.now() - 1000).toISOString(),
+    summary: { workspaces_total: 1, workspaces_open: 1, tasks_total: 0, dependency_edges: 0 },
+    workspaces: [{ workspace_id: 'ws-smoke', name: 'Smoke Workspace', status: 'open' }],
+    tasks: [],
+  });
+}
+
+async function withUpstream(run) {
+  const hits = [];
+  const body = testSnapshot();
+  const server = http.createServer((req, res) => {
+    hits.push({ url: req.url, method: req.method });
+    if (req.url === '/api/savant/snapshot') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(body);
+    } else {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end('{"status":"error"}');
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  try {
+    return await run({ port, hits });
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+function runSmoke(mode, upstreamPort) {
+  return new Promise((resolve, reject) => {
+    const env = {
+      ...process.env,
+      VETAOS_SMOKE_MODE: mode,
+      VETAOS_READ_PORT: String(upstreamPort),
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const child = spawn(ELECTRON_BIN, [DESKTOP_ROOT], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`electron smoke timed out; stderr=${stderr.slice(-2000)}`));
+    }, 30000);
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk.toString('utf8');
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString('utf8');
+    });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on('exit', (code, signal) => {
+      clearTimeout(timer);
+      const line = stdout.split('\n').find((item) => item.startsWith('VETAOS_SMOKE_JSON '));
+      if (!line) {
+        reject(new Error(`no smoke JSON (exit=${code} signal=${signal}); stderr=${stderr.slice(-2000)}`));
+        return;
+      }
+      resolve({ code, signal, stdout, stderr, result: JSON.parse(line.slice('VETAOS_SMOKE_JSON '.length)) });
+    });
+  });
+}
+
+async function assertPortClosed(origin) {
+  const url = new URL(origin);
+  await assert.rejects(
+    new Promise((resolve, reject) => {
+      const socket = net.connect(Number(url.port), '127.0.0.1', () => {
+        socket.destroy();
+        resolve();
+      });
+      socket.on('error', reject);
+    }),
+    /ECONNREFUSED/,
+  );
+}
+
+function pidGone(pid) {
+  if (!pid) return true;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function assertCommonHardening(result, expectedMode) {
+  assert.equal(result.mode, expectedMode);
+  assert.equal(result.electron, '44.10.2');
+  assert.equal(result.renderer.hasBridge, true);
+  assert.deepEqual(result.renderer.bridgeKeys, ['listWorkspaces']);
+  assert.equal(result.renderer.hasRequire, false);
+  assert.equal(result.renderer.hasIpcRenderer, false);
+  assert.equal(result.renderer.hasProcess, false);
+  assert.equal(result.renderer.visibilityState, 'visible');
+  assert.equal(result.renderer.hidden, false);
+  assert.equal(result.renderer.bridgeResult.state, 'live');
+  assert.equal(result.renderer.bridgeResult.source, 'savant_live_snapshot');
+  assert.deepEqual(result.renderer.bridgeResult.workspaces, [
+    { workspace_id: 'ws-smoke', name: 'Smoke Workspace', status: 'open' },
+  ]);
+  assert.match(result.renderer.badOpError, /DENIED:unknown-op/);
+  assert.equal(result.renderer.sameOriginApi.status, 403);
+  assert.equal(
+    result.renderer.sameOriginApi.body,
+    '{"error":"DENIED:privileged-namespace","path":"/api/savant/snapshot"}',
+  );
+  assert.equal(result.renderer.loopbackFetch.ok, false);
+  assert.equal(result.stats.deniedOps, 1);
+  assert.equal(result.stats.upstreamCalls, 1);
+  assert.equal(result.cleanup.ipcHandlerRemoved, true);
+  assert.equal(result.cleanup.windowDestroyed, true);
+  assert.equal(result.cleanup.staticServerClosed, true);
+}
+
+test(
+  'real Electron visible startup reports visible frame/window and a non-paused boot',
+  { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 45000 },
+  async () => {
+    await withUpstream(async ({ port, hits }) => {
+      const run = await runSmoke('visible', port);
+      assert.equal(run.code, 0, run.stderr);
+      assert.equal(run.signal, null);
+      const result = run.result;
+      assertCommonHardening(result, 'visible');
+      assert.equal(result.windowState.visible, true);
+      assert.equal(result.windowState.minimized, false);
+      assert.equal(result.windowState.frameVisibilityState, 'visible');
+      assert.equal(result.occluded, false);
+      assert.equal(result.pausedBoot, false);
+      assert.equal(hits.length, 1);
+      assert.equal(hits[0].url, '/api/savant/snapshot');
+      assert.equal(hits[0].method, 'GET');
+      await assertPortClosed(result.staticOrigin);
+      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      assert.ok(
+        result.ownedPids.every((pid) => pidGone(pid)),
+        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
+      );
+    });
+  },
+);
+
+test(
+  'real Electron hidden startup captures hidden/visibility/occlusion and flags paused boot',
+  { timeout: 45000 },
+  async () => {
+    await withUpstream(async ({ port, hits }) => {
+      const run = await runSmoke('hidden', port);
+      assert.equal(run.code, 0, run.stderr);
+      assert.equal(run.signal, null);
+      const result = run.result;
+      assert.equal(result.mode, 'hidden');
+      assert.equal(result.electron, '44.10.2');
+      assert.equal(result.renderer.hasBridge, true);
+      assert.deepEqual(result.renderer.bridgeKeys, ['listWorkspaces']);
+      assert.equal(result.renderer.hasRequire, false);
+      assert.equal(result.renderer.hasIpcRenderer, false);
+      assert.equal(result.renderer.hasProcess, false);
+      assert.equal(typeof result.renderer.hidden, 'boolean');
+      assert.equal(typeof result.renderer.visibilityState, 'string');
+      assert.equal(typeof result.windowState.frameVisibilityState, 'string');
+      assert.equal(result.windowState.visible, false);
+      assert.equal(result.occluded, true);
+      assert.equal(result.pausedBoot, true);
+      assert.ok(
+        result.renderer.hidden ||
+          result.renderer.visibilityState !== 'visible' ||
+          !result.windowState.visible ||
+          result.windowState.frameVisibilityState !== 'visible',
+      );
+      assert.equal(result.renderer.bridgeResult.state, 'live');
+      assert.match(result.renderer.badOpError, /DENIED:unknown-op/);
+      assert.equal(result.renderer.sameOriginApi.status, 403);
+      assert.equal(result.renderer.loopbackFetch.ok, false);
+      assert.equal(result.stats.deniedOps, 1);
+      assert.equal(result.stats.upstreamCalls, 1);
+      assert.equal(result.cleanup.ipcHandlerRemoved, true);
+      assert.equal(result.cleanup.windowDestroyed, true);
+      assert.equal(result.cleanup.staticServerClosed, true);
+      assert.equal(hits.length, 1);
+      assert.equal(hits[0].url, '/api/savant/snapshot');
+      await assertPortClosed(result.staticOrigin);
+      assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
+      assert.ok(
+        result.ownedPids.every((pid) => pidGone(pid)),
+        `electron processes should be reaped: ${result.ownedPids.join(',')}`,
+      );
+    });
+  },
+);
