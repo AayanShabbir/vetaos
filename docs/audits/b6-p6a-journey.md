@@ -48,14 +48,34 @@ Selector plan and per-step DOM states: `run-08/p6a/designer-plan.md`.
 - Diff scope: no `server.py`, `web/src/workspace/readContract.ts`, `web/src/workspace/readAdapter.ts`, `tests/test_*security.py`, `desktop/**`, `web/public/js/earth.js`, `.github/**`.
 - No native Electron run on this Mac (Mac leg held). No real camera/microphone.
 
-## Engineer leg (to complete — do not treat as done)
+## Engineer leg (complete)
 
-- [ ] `desktop/test/p6a-journey.test.mjs` in real Electron, keyboard-only, DOM-state assertions per `designer-plan.md` selectors; print `P6A_STEP`, `P6A_BACK`, `P6A_THEME`, `P6A_REDUCED_MOTION`, `P6A_VIEWPORT`, `P6A_OFFLINE`, `P6A_DENIED`.
-- [ ] `capturePage()` PNGs: dark, light, 1280×800, 900×700, reduced motion; upload as `p6a-native-screens` from a new omarchy-linux CI step (do not weaken/reorder existing steps).
-- [ ] Red check “Back loses selection” on base (`7a4b9556`): the designer’s web journey test shows base keeps the same selected workspace when the workspace is reopened after Back, while base fails the journey focus-continuity assertion first (`expect(earthOpen).toHaveFocus()`; see `logs/designer-red.log`). Engineer records the native red/first failing journey assertion per root decision 6 with logs.
-- [ ] Fill native run results, exact P6A lines, screenshots directory, exact-head CI run id, and PR link here.
+- **Native test:** `desktop/test/p6a-journey.test.mjs` with test-only Electron entry `desktop/test/p6a-app/` (`main.mjs` imports the unmodified production `desktop/src/main.mjs` and drives the real `BrowserWindow`). Loopback stubs only: real `server.py` bridge + stub Savant (workspaces/tasks, denied/unavailable modes), stub Engine for `listRuns`; no real upstream, no new IPC op, no production desktop source change.
+- **Keyboard-only journey:** boots `/` (Life) → Tab to `life-open-earth` + Enter → Earth (`panel-orbital`, `data-backdrop-owner=earth`, harness dock/inspector/comm dock, ledger footer) → Enter on `earth-open-workspace` → workspace panel focused on `/engine/workspace` → Tab to `workspace-mode-live`, Enter → live stub badge `● Live · Savant snapshot` with age → Tab to non-default `workspace-item-ws-earth-shader`, Enter (`aria-selected=true`, detail `Earth Shader Calibration`) → Back via visible `workspace-back-to-earth` (Enter) → focus returns to `[data-testid="earth-open-workspace"]`, reopen keeps `ws-earth-shader` selected → Escape leaves workspace, restores focus and selection → Escape returns to Earth. All actions use `webContents.sendInputEvent` (keyDown/keyUp, plus Enter char event); no programmatic clicks/focus.
+- **Named lines (green, exact log `run-08/p6a/logs/green-omarchy-linux-49812057820.log`):**
+  - `P6A_STEP life`, `P6A_STEP earth`, `P6A_STEP workspace`, `P6A_STEP back`
+  - `P6A_BACK selection=ws-earth-shader restored=true focus=[data-testid="earth-open-workspace"]` (twice: visible control and Escape)
+  - `P6A_THEME dark ok`, `P6A_THEME light ok`
+  - `P6A_LEDGER label=live age=1`
+  - `P6A_VIEWPORT 1280x800 ok`, `P6A_VIEWPORT 900x700 ok`
+  - `P6A_REDUCED_MOTION transitions=0` (zero running CSS transitions, zero `Element.animate` calls, no exit clone)
+  - `P6A_OFFLINE label=cached age=8` (P2 cache fallback, badge never Live)
+  - `P6A_DENIED data=none` (zero workspace items/detail despite populated cache)
+- **Screenshots:** `webContents.capturePage()` PNGs uploaded as artifact `p6a-native-screens` (id `17005834005`, 2,711,284 bytes) from the new `Upload native journey screenshots` step (`if: always()`, omarchy-linux):
+  - `dark-1280x800.png` — 1280×800, 582,522 bytes, sha256 `96e783c150549c88465a0e49d8209882b9512c5f75493c95988fdb99c552a05b`
+  - `dark-900x700.png` — 900×700, 409,733 bytes, sha256 `a7fb5cd81945c6334bbf174236a81084d84c9e6bbacbe400946f56643f73ffaf`
+  - `light-1280x800.png` — 1280×800, 577,098 bytes, sha256 `0b524757aafc50f45d3c5e9db4904882021310316497bb30e66102e7dd582b19`
+  - `light-900x700.png` — 900×700, 402,753 bytes, sha256 `1ecf6fef0b482569a3ea3fc7a5cb0a0c3d8fa765e49fef53e806e144d57534d8`
+  - `reduced-motion-earth.png` — 1280×800, 738,510 bytes, sha256 `b6243f1ddafd9bc099943e748a2bb9e7a498905c5cf9bd374428147ff9b02c97`
+  - Visual inspection of the artifact is performed by Root and the verifier (not claimed here).
+- **Red check "Back loses selection" (unchanged base `7a4b9556`):** branch `red/b6-p6a` head `62bc3ce84c826f2a8e665e6448615dde532cc2d5` (base + only test, test-only `p6a-app/`, and the CI upload step); PR #79 (closed, branch kept). CI run `49810325571` (VetaOS CI) failed `omarchy-linux` 1 test (`not ok 44`), other 4 jobs passed. Failing assertion (first failing journey assertion on base): `timeout waiting for focus [data-testid="earth-open-workspace"] after Life -> Earth; state={"path":"/engine/map","activeTestId":null,"activeId":null,"activeTag":"BODY","lifePanels":0,"orbital":true,"workspacePanel":false,"domain":"engine","backdrop":"earth","theme":"dark","motion":null,"ledgerState":null,"ledgerText":"1 active run · Queue 1 · as of 2026-12-16 13:42 UTC","badge":"","age":""}` — base drops focus to `<body>` after the opener unmounts, and base also lacks `data-ledger-state`/state label in the ledger footer. Log: `run-08/p6a/logs/red-omarchy-linux-49810325571.log`. Red test hashes: `p6a-journey.test.mjs` sha256 `c1f1ee57e8c7f83819cb46bc625db50ea554e80ebb7490b5c46800d1c8401e86`, `p6a-app/main.mjs` sha256 `60c1513817a326d76d472977425bb4e2f6f4d1491829728106c6bbdffe6691f1`.
+- **Green exact-head CI:** PR #80 (`feat/b6-p6a-native-journey` -> `main`). Run `49812057820` at code head `171321a694884614029fa5bb6ef5fac868959e06`: 5/5 jobs success (frontend, backend, protected-files, forbidden-patterns, omarchy-linux). The docs-only audit completion commit follows; exact-head CI for the final PR head is recorded in `run-08/p6a/SUMMARY.json`. Full logs: `run-08/p6a/logs/green-omarchy-linux-49812057820.log`.
+- **Engineer gates in worktree:** `npm --prefix web run test` exit 0 (82 files, 581 tests); `run lint` exit 0 (1 pre-existing warning); `run typecheck` exit 0; `run build` exit 0; `python3.12 -m unittest discover -s tests -p 'test_*security.py' -v` exit 0 (Ran 9 tests, OK). Logs: `run-08/p6a/logs/engineer-W-*.log`, `engineer-S-security.log`.
+- **Scope:** changed `.github/workflows/ci.yml` (append upload step only), `desktop/test/p6a-journey.test.mjs`, `desktop/test/p6a-app/{main.mjs,package.json}`, this audit doc. No protected files, no production desktop source, no new IPC op, no web production change (web already carried the designer's P6a states and passed natively). Mac leg HELD (no Electron on Mac). Branch not merged/rebase/force-pushed.
 
 ## Evidence paths
 
 - `run-08/p6a/logs/designer-red.log`, `designer-green-focused.log`, `designer-W-test.log`, `designer-W-lint.log`, `designer-W-typecheck.log`, `designer-W-build.log`, `designer-S-security.log`, `base-test.log`, `npm-ci.log`.
-- `run-08/p6a/designer-plan.md`, `run-08/p6a/designer-SUMMARY.json`.
+- `run-08/p6a/logs/engineer-W-test.log`, `engineer-W-lint.log`, `engineer-W-typecheck.log`, `engineer-W-build.log`, `engineer-S-security.log`, `engineer-test-sha256.txt`, `red-test-sha256.txt`.
+- `run-08/p6a/logs/red-omarchy-linux-49810325571.log`, `red-run-49810325571.log`, `green-omarchy-linux-49812057820.log`, `green-run-49812057820.log`.
+- `run-08/p6a/designer-plan.md`, `run-08/p6a/designer-SUMMARY.json`, `run-08/p6a/SUMMARY.json`.
