@@ -116,6 +116,17 @@ if (scenario) {
     return el && el.getAttribute ? el.getAttribute('data-testid') || null : null;
   }
 
+  function activeDescriptorFn() {
+    const el = document.activeElement;
+    if (!el || !el.getAttribute) return 'none';
+    const testId = el.getAttribute('data-testid');
+    if (testId) return `testid:${testId}`;
+    if (el.id) return `id:${el.id}`;
+    const label = el.getAttribute('aria-label');
+    if (label) return `${el.tagName}:${label}`;
+    return `${el.tagName}:${(el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30)}`;
+  }
+
   function stateSnapshot() {
     const active = document.activeElement;
     const shell = document.getElementById('v4-viewport-shell');
@@ -249,25 +260,29 @@ if (scenario) {
     return evalIn(win, activeTestIdFn);
   }
 
+  async function activeDescriptor(win) {
+    return evalIn(win, activeDescriptorFn);
+  }
+
   async function tabTo(win, testId, options = {}) {
     const backward = Boolean(options.backward);
     const maxTabs = options.maxTabs || 120;
     const seen = [];
     for (let i = 0; i < maxTabs; i += 1) {
-      const current = await activeTestId(win);
-      if (current === testId) return seen.length;
+      if ((await activeTestId(win)) === testId) return seen.length;
+      const prev = await activeDescriptor(win);
       await pressKey(win, 'Tab', backward ? ['shift'] : undefined);
-      let next = await activeTestId(win);
-      if (next === current) {
+      let next = await activeDescriptor(win);
+      if (next === prev) {
         await sleep(140);
-        next = await activeTestId(win);
+        next = await activeDescriptor(win);
       }
-      seen.push(next || '(none)');
-      if (next === testId) return seen.length;
-      if (next === current) {
-        throw new Error(`Tab did not move focus while seeking ${testId}; stuck on ${current || '(none)'}`);
+      seen.push(next);
+      if ((await activeTestId(win)) === testId) return seen.length;
+      if (next === prev) {
+        throw new Error(`Tab did not move focus while seeking ${testId}; stuck on ${next}`);
       }
-      if (next && seen.length > 2 && next === seen[0]) {
+      if (seen.length > 2 && next === seen[0]) {
         throw new Error(`Tab cycle did not reach ${testId}; visited ${seen.slice(0, 30).join(' > ')}`);
       }
     }
