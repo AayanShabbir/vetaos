@@ -564,7 +564,7 @@ if (scenario) {
     await setContentSize(win, WIDTH, HEIGHT);
     const sizeName = `${WIDTH}x${HEIGHT}`;
     for (const station of STATIONS) {
-      await gotoRoute(win, `/${station.id}`);
+      await gotoRoute(win, `/?tab=${station.id}`);
       const expectedState = station.id === 'settings' ? 'local' : 'unavailable';
       await waitStation(win, station, expectedState);
       await assertStation(win, station, expectedState);
@@ -577,7 +577,7 @@ if (scenario) {
     await applyPrefs(win);
     await setContentSize(win, WIDTH, HEIGHT);
     for (const station of STATIONS) {
-      await gotoRoute(win, `/${station.id}?readState=empty`);
+      await gotoRoute(win, `/?tab=${station.id}&readState=empty`);
       await waitStation(win, station, 'empty');
       const { snap, state } = await verifyVisibleState(win, station, 'empty', '· Empty · as of —');
       assert(state.text.includes('Empty'), `${station.id}: empty state heading missing: ${state.text}`);
@@ -594,7 +594,7 @@ if (scenario) {
     await applyPrefs(win);
     await setContentSize(win, WIDTH, HEIGHT);
     for (const station of STATIONS) {
-      await gotoRoute(win, `/${station.id}?readState=denied`);
+      await gotoRoute(win, `/?tab=${station.id}&readState=denied`);
       await waitStation(win, station, 'denied');
       const { snap, state } = await verifyVisibleState(win, station, 'denied', '· Access denied · as of —');
       assert(state.role === 'alert', `${station.id}: denied state card must have role=alert, got ${state.role}`);
