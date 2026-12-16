@@ -58,7 +58,7 @@ function runSmoke(mode, upstreamPort, timeoutMs = 30000) {
     const args = [];
     if (process.platform === 'linux') {
       if (process.env.VETAOS_ELECTRON_HEADLESS === '1') {
-        args.push('--ozone-platform=headless');
+        args.push('--ozone-platform=headless', '--enable-unsafe-swiftshader');
       } else if (process.env.WAYLAND_DISPLAY) {
         args.push('--ozone-platform=wayland');
       }
