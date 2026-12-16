@@ -70,6 +70,19 @@ function cleanupOwned() {
   return cleanupPromise;
 }
 
+async function waitForRendererExit(pid, timeoutMs = 3000) {
+  if (!pid) return;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 function writeLine(text) {
   return new Promise((resolve) => {
     process.stdout.write(text, resolve);
@@ -141,6 +154,8 @@ async function runSmoke({ smokeMode }) {
     Boolean(renderer.hidden) || renderer.visibilityState !== 'visible' || occluded;
 
   const cleanup = await cleanupOwned();
+  // Electron children can outlive app.quit(); settle the renderer before the process exits.
+  await waitForRendererExit(cleanup.rendererPid);
   const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
   await writeLine(
     `VETAOS_SMOKE_JSON ${JSON.stringify({
@@ -158,6 +173,347 @@ async function runSmoke({ smokeMode }) {
   app.quit();
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function measureRendererScript() {
+  return `(() => {
+    const ambient = document.querySelector('.v4-ambient-field');
+    const ambientAnimations = ambient ? ambient.getAnimations() : [];
+    const solar = window.__vetaSolar ? window.__vetaSolar.getState() : null;
+    return {
+      now: performance.now(),
+      hidden: document.hidden,
+      visibilityState: document.visibilityState,
+      motion: document.documentElement.getAttribute('data-motion'),
+      solar,
+      rafTicks: window.__vetaRafTicks ?? null,
+      rafRequests: window.__vetaRafRequests ?? null,
+      stageMode: document.getElementById('solar-stage')?.getAttribute('data-mode') ?? null,
+      fallbackHidden: document.getElementById('solar-fallback-still')?.hidden ?? null,
+      cssAnimationCount: ambientAnimations.length,
+      cssAnimation: ambientAnimations.length
+        ? {
+            currentTime: ambientAnimations[0].currentTime,
+            playState: ambientAnimations[0].playState,
+            transform: getComputedStyle(ambient).transform,
+          }
+        : null,
+      errors: window.__vetaErrors ?? [],
+    };
+  })()`;
+}
+
+async function waitForRenderer(script, timeoutMs, label) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const value = await mainWindow.webContents.executeJavaScript(script, true);
+    if (value) return value;
+    await sleep(50);
+  }
+  throw new Error(`Smoke wait timed out: ${label}`);
+}
+
+async function readLifecycleSnapshot() {
+  const renderer = await mainWindow.webContents.executeJavaScript(measureRendererScript(), true);
+  return {
+    renderer,
+    window: {
+      visible: mainWindow.isVisible(),
+      minimized: mainWindow.isMinimized(),
+      frameVisibilityState: mainWindow.webContents.mainFrame.visibilityState,
+    },
+  };
+}
+
+const INSTALL_PROBE_SCRIPT = `(() => {
+  if (window.__vetaLifecycleInstalled) return true;
+  window.__vetaLifecycleInstalled = true;
+  window.__vetaErrors = [];
+  window.addEventListener('error', (event) => {
+    window.__vetaErrors.push(String(event.message || event.error || 'error'));
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    window.__vetaErrors.push('unhandledrejection:' + String(event.reason));
+  });
+  window.__vetaRafTicks = 0;
+  const tick = () => {
+    window.__vetaRafTicks += 1;
+    window.requestAnimationFrame(tick);
+  };
+  window.requestAnimationFrame(tick);
+  return true;
+})()`;
+
+async function runLifecycleSmoke({ smokeMode }) {
+  const result = {
+    mode: smokeMode,
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: process.platform,
+    upstreamPort: readUpstreamPort(),
+  };
+
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await waitForRenderer(
+    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > 5; })()`,
+    15000,
+    'solar first frames',
+  );
+  await mainWindow.webContents.executeJavaScript(INSTALL_PROBE_SCRIPT, true);
+  await sleep(250);
+  const initial = await readLifecycleSnapshot();
+  await sleep(500);
+  const initialAfter = await readLifecycleSnapshot();
+
+  const cycles = [];
+  for (let cycle = 0; cycle < 2; cycle += 1) {
+    if (cycle === 0) {
+      mainWindow.hide();
+    } else {
+      mainWindow.minimize();
+    }
+    await sleep(250);
+    const hiddenStart = await readLifecycleSnapshot();
+    await sleep(800);
+    const hiddenEnd = await readLifecycleSnapshot();
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
+    const framesBeforeRestore =
+      hiddenEnd.renderer.solar && typeof hiddenEnd.renderer.solar.frameCount === 'number'
+        ? hiddenEnd.renderer.solar.frameCount
+        : 0;
+    await waitForRenderer(
+      `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > ${framesBeforeRestore}; })()`,
+      10000,
+      `restore frames cycle ${cycle + 1}`,
+    );
+    await sleep(300);
+    const visibleStart = await readLifecycleSnapshot();
+    await sleep(600);
+    const visibleEnd = await readLifecycleSnapshot();
+    cycles.push({ hiddenStart, hiddenEnd, visibleStart, visibleEnd });
+  }
+
+  const beforeLoss = await readLifecycleSnapshot();
+  const contextLoss = await mainWindow.webContents.executeJavaScript(
+    `(() => {
+      const canvas = document.getElementById('solar-webgl-canvas');
+      if (!canvas) return { supported: false, reason: 'no-canvas' };
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+      if (!gl) return { supported: false, reason: 'no-context' };
+      const ext = gl.getExtension('WEBGL_lose_context');
+      if (!ext) return { supported: false, reason: 'no-extension' };
+      window.__vetaLoseContext = ext;
+      ext.loseContext();
+      return { supported: true, exhausted: Boolean(gl.isContextLost()) };
+    })()`,
+    true,
+  );
+  let contextFallback = null;
+  let recoveredStart = null;
+  let recoveredEnd = null;
+  if (contextLoss.supported) {
+    await waitForRenderer(
+      `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.fallbackReason === 'context-lost'; })()`,
+      5000,
+      'context-lost fallback',
+    );
+    contextFallback = await readLifecycleSnapshot();
+    await mainWindow.webContents.executeJavaScript(`window.__vetaLoseContext.restoreContext(); true`, true);
+    await waitForRenderer(
+      `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && !s.fallbackReason && s.mode === 'webgl' && s.frameCount > 3; })()`,
+      15000,
+      'context recovery',
+    );
+    await sleep(250);
+    recoveredStart = await readLifecycleSnapshot();
+    await sleep(500);
+    recoveredEnd = await readLifecycleSnapshot();
+  }
+
+  const cleanup = await cleanupOwned();
+  // Electron children can outlive app.quit(); settle the renderer before the process exits.
+  await waitForRendererExit(cleanup.rendererPid);
+  const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
+  await writeLine(
+    `VETAOS_SMOKE_JSON ${JSON.stringify({
+      ...result,
+      staticOrigin: staticServer.origin,
+      initial,
+      initialAfter,
+      cycles,
+      beforeLoss,
+      contextLoss,
+      contextFallback,
+      recoveredStart,
+      recoveredEnd,
+      stats: service.getStats(),
+      cleanup,
+      ownedPids,
+    })}\n`,
+  );
+  app.quit();
+}
+
+async function runIdleSmoke({ smokeMode }) {
+  const result = {
+    mode: smokeMode,
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: process.platform,
+    upstreamPort: readUpstreamPort(),
+  };
+
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await waitForRenderer(
+    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > 5; })()`,
+    15000,
+    'solar initial frames',
+  );
+
+  const reducedLoaded = new Promise((resolve) => mainWindow.webContents.once('did-finish-load', resolve));
+  await mainWindow.webContents.executeJavaScript(
+    `localStorage.setItem('vetaos.v3.reducedMotion', 'true'); location.reload(); true`,
+    true,
+  );
+  await reducedLoaded;
+  await waitForRenderer(
+    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount >= 1; })()`,
+    15000,
+    'reduced-motion solar ready',
+  );
+  await sleep(500);
+  await mainWindow.webContents.executeJavaScript(
+    `(() => {
+      window.__vetaErrors = [];
+      window.addEventListener('error', (event) => {
+        window.__vetaErrors.push(String(event.message || event.error || 'error'));
+      });
+      window.addEventListener('unhandledrejection', (event) => {
+        window.__vetaErrors.push('unhandledrejection:' + String(event.reason));
+      });
+      window.__vetaRafRequests = 0;
+      const original = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => {
+        window.__vetaRafRequests += 1;
+        return original(cb);
+      };
+      return true;
+    })()`,
+    true,
+  );
+  await sleep(150);
+  const quiescent = await waitForReducedQuiescence();
+  const idleStart = await readLifecycleSnapshot();
+  await sleep(700);
+  const idleEnd = await readLifecycleSnapshot();
+
+  const resumedLoaded = new Promise((resolve) => mainWindow.webContents.once('did-finish-load', resolve));
+  await mainWindow.webContents.executeJavaScript(
+    `localStorage.removeItem('vetaos.v3.reducedMotion'); location.reload(); true`,
+    true,
+  );
+  await resumedLoaded;
+  await waitForRenderer(
+    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > 5; })()`,
+    15000,
+    'resumed solar frames',
+  );
+  await mainWindow.webContents.executeJavaScript(INSTALL_PROBE_SCRIPT, true);
+  await sleep(250);
+  const resumedStart = await readLifecycleSnapshot();
+  await sleep(500);
+  const resumedEnd = await readLifecycleSnapshot();
+
+  const cleanup = await cleanupOwned();
+  // Electron children can outlive app.quit(); settle the renderer before the process exits.
+  await waitForRendererExit(cleanup.rendererPid);
+  const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
+  await writeLine(
+    `VETAOS_SMOKE_JSON ${JSON.stringify({
+      ...result,
+      staticOrigin: staticServer.origin,
+      quiescent,
+      idleStart,
+      idleEnd,
+      resumedStart,
+      resumedEnd,
+      stats: service.getStats(),
+      cleanup,
+      ownedPids,
+    })}\n`,
+  );
+  app.quit();
+}
+
+async function runHiddenBootSmoke({ smokeMode }) {
+  const result = {
+    mode: smokeMode,
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: process.platform,
+    upstreamPort: readUpstreamPort(),
+  };
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await sleep(1500);
+  await mainWindow.webContents.executeJavaScript(INSTALL_PROBE_SCRIPT, true);
+  await sleep(250);
+  const hiddenStart = await readLifecycleSnapshot();
+  await sleep(800);
+  const hiddenEnd = await readLifecycleSnapshot();
+  mainWindow.show();
+  await waitForRenderer(
+    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > 5; })()`,
+    15000,
+    'hidden-boot show frames',
+  );
+  await sleep(250);
+  const visibleStart = await readLifecycleSnapshot();
+  await sleep(500);
+  const visibleEnd = await readLifecycleSnapshot();
+  const cleanup = await cleanupOwned();
+  // Electron children can outlive app.quit(); settle the renderer before the process exits.
+  await waitForRendererExit(cleanup.rendererPid);
+  const ownedPids = app.getAppMetrics().map((metric) => metric.pid);
+  await writeLine(
+    `VETAOS_SMOKE_JSON ${JSON.stringify({
+      ...result,
+      staticOrigin: staticServer.origin,
+      hiddenStart,
+      hiddenEnd,
+      visibleStart,
+      visibleEnd,
+      stats: service.getStats(),
+      cleanup,
+      ownedPids,
+    })}\n`,
+  );
+  app.quit();
+}
+
+async function waitForReducedQuiescence(timeoutMs = 12000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastFrameCount = -1;
+  let stableSince = 0;
+  while (Date.now() < deadline) {
+    const snapshot = await readLifecycleSnapshot();
+    const solar = snapshot.renderer.solar;
+    if (solar && solar.texturedFrames > 0) {
+      if (solar.frameCount === lastFrameCount) {
+        if (stableSince > 0 && Date.now() - stableSince >= 600) return true;
+      } else {
+        lastFrameCount = solar.frameCount;
+        stableSince = Date.now();
+      }
+    }
+    await sleep(100);
+  }
+  return false;
+}
+
 function startApp() {
   return app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
@@ -166,10 +522,13 @@ function startApp() {
     if (smokeMode && process.platform === 'darwin') app.dock?.hide();
 
     staticServer = await startStaticServer({ distDir: DIST_DIR });
+    const initiallyVisible = smokeMode !== 'hidden' && smokeMode !== 'hidden-boot';
     mainWindow = new BrowserWindow({
       width: 1440,
       height: 900,
-      show: smokeMode !== 'hidden',
+      show: initiallyVisible,
+      // Without this, a show:false window loads as visible and keeps CSS/rAF running while hidden.
+      paintWhenInitiallyHidden: initiallyVisible,
       backgroundColor: '#0b0f14',
       webPreferences: {
         ...HARDENED_WEB_PREFERENCES,
@@ -197,6 +556,12 @@ function startApp() {
 
     if (smokeMode === 'visible' || smokeMode === 'hidden') {
       await runSmoke({ smokeMode });
+    } else if (smokeMode === 'lifecycle') {
+      await runLifecycleSmoke({ smokeMode });
+    } else if (smokeMode === 'idle') {
+      await runIdleSmoke({ smokeMode });
+    } else if (smokeMode === 'hidden-boot') {
+      await runHiddenBootSmoke({ smokeMode });
     } else {
       await mainWindow.loadURL(`${staticServer.origin}/`);
     }
@@ -218,6 +583,8 @@ startApp().catch(async (error) => {
 });
 
 app.on('window-all-closed', () => {
+  // Smoke modes write their JSON and quit explicitly after renderer teardown.
+  if (process.env.VETAOS_SMOKE_MODE) return;
   app.quit();
 });
 
