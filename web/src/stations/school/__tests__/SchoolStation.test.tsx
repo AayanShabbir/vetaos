@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { StationProvider } from '../../../shell/useStation';
+import { StationWindow } from '../../../shell/StationWindow';
 import { SchoolStation } from '../SchoolStation';
 
 function renderSchool(readState?: 'denied' | 'empty' | 'unavailable') {
@@ -131,5 +132,49 @@ describe('P6b SchoolStation read-only shell', () => {
     expect(window.__vetaDomains?.getState).toBeDefined();
     expect(snapshot.schoolCourse).toBe('CHEM-107');
     expect(snapshot).not.toHaveProperty('schoolQuery');
+  });
+});
+
+describe('P6b School station shared-shell, labels, and hygiene contracts (restored)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-motion');
+  });
+
+  it('marks the School station shell with data-pane board and calendar', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <StationProvider>
+          <StationWindow station="school">
+            <SchoolStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const shell = document.querySelector(
+      '.veta-station-window[data-station="school"] .veta-pillar-shell',
+    )!;
+    expect(shell).toHaveAttribute('data-pane', 'board');
+    fireEvent.click(screen.getByTestId('menubar-word-calendar'));
+    expect(shell).toHaveAttribute('data-pane', 'calendar');
+  });
+
+  it('keeps the active school panel is-active, removes it under reduced motion, and labels Board, Calendar, Courses tabs', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(document.getElementById('panel-school')).toHaveClass('is-active');
+    expect([...document.querySelectorAll('[data-testid^="school-tab-"]')].map((el) => el.textContent)).toEqual(['Board', 'Calendar', 'Courses']);
+    document.documentElement.setAttribute('data-motion', 'reduced');
+    fireEvent.click(screen.getByTestId('dock-life'));
+    expect(document.querySelectorAll('[data-v4-panel="school"]')).toHaveLength(0);
+  });
+
+  it('School CSS contains no unsafe DOM sink pattern', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const text = readFileSync(join(dir, 'SchoolStation.module.css'), 'utf8');
+    expect(text, 'SchoolStation.module.css').not.toMatch(new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('));
   });
 });

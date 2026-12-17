@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { HARNESS_SPECS } from '../../../data/harnesses';
 import { StationProvider } from '../../../shell/useStation';
+import { StationWindow } from '../../../shell/StationWindow';
 import { SettingsStation } from '../SettingsStation';
 import { settingsStyles } from '../index';
 import * as settingsSelection from '../settingsSelection';
@@ -316,5 +317,36 @@ describe('P6b SettingsStation read-only shell', () => {
       clearSettingsAnchor();
     });
     expect(getByTestId('settings-selection-probe').textContent).toBe('settings-page-about');
+  });
+});
+
+describe('P6b Settings station shared-shell and tab label contracts (restored)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('marks the Settings station shell with data-hud, data-planet mercury, and data-station settings', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <StationProvider>
+          <StationWindow station="settings">
+            <SettingsStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const win = document.querySelector('.veta-station-window[data-station="settings"]')!;
+    expect(win).toHaveAttribute('data-hud', 'on');
+    expect(win).toHaveAttribute('data-planet', 'mercury');
+    expect(win).toHaveAttribute('data-station', 'settings');
+  });
+
+  it('labels the Appearance tab', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('menubar-word-appearance')).toHaveTextContent('Appearance');
   });
 });

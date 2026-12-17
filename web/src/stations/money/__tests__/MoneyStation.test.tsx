@@ -6,7 +6,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { StationProvider } from '../../../shell/useStation';
-import { MoneyStation } from '../MoneyStation';
+import { StationWindow } from '../../../shell/StationWindow';
+import { MoneyStation, type MoneyStationProps } from '../MoneyStation';
 import { moneyStyles } from '../index';
 import { DEMO_MONEY_PAPER, moneyQuote } from '../../../data/money';
 
@@ -183,5 +184,54 @@ describe('P6b MoneyStation read-only shell', () => {
       const a = fs.readFileSync(path.join(webPublic, file));
       expect(createHash('sha256').update(a).digest('hex')).toBe(hash);
     }
+  });
+});
+
+describe('P6b Money station shared-shell and label contracts (restored)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('marks the Money station shell with data-hud, data-planet jupiter, and data-pane stocks/budget/paper', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <StationProvider>
+          <StationWindow station="money">
+            <MoneyStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const win = document.querySelector('.veta-station-window[data-station="money"]')!;
+    const shell = win.querySelector('.veta-pillar-shell')!;
+    expect(win).toHaveAttribute('data-hud', 'on');
+    expect(win).toHaveAttribute('data-planet', 'jupiter');
+    expect(shell).toHaveAttribute('data-pane', 'stocks');
+    fireEvent.click(screen.getByTestId('menubar-word-budget'));
+    expect(shell).toHaveAttribute('data-pane', 'budget');
+    fireEvent.click(screen.getByTestId('menubar-word-paper'));
+    expect(shell).toHaveAttribute('data-pane', 'paper');
+  });
+
+  it('labels Budget and Paper tabs, marks the active panel is-active, keeps the solid fallback token, and renders no legacy motion-indicator', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('menubar-word-budget')).toHaveTextContent('Budget');
+    expect(screen.getByTestId('menubar-word-paper')).toHaveTextContent('Paper');
+    expect(document.getElementById('panel-money')).toHaveClass('is-active');
+    expect(document.querySelector('#panel-money .motion-indicator')).toBeNull();
+    const tokens = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'tokens', 'tokens.css'),
+      'utf8',
+    );
+    expect(tokens).toContain('--glass-solid-fallback');
+  });
+
+  it('accepts the isExiting prop on MoneyStationProps', () => {
+    const stationProps: MoneyStationProps = { isExiting: true };
+    expect(stationProps.isExiting).toBe(true);
   });
 });

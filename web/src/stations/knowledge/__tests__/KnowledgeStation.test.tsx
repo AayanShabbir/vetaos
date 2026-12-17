@@ -7,6 +7,7 @@ import { AppRoutes } from '../../../App';
 import { DOC_COLOR_LITERALS } from '../../../tokens/docLiterals';
 import { KNOWLEDGE_DOCS } from '../../../data/knowledge';
 import { StationProvider } from '../../../shell/useStation';
+import { StationWindow } from '../../../shell/StationWindow';
 import { KnowledgeStation } from '../KnowledgeStation';
 
 function renderKnowledge(readState?: 'denied' | 'empty' | 'unavailable') {
@@ -206,5 +207,35 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     expect(contrast?.sections[0]?.bullets?.[2]).toContain(
       `Non-text borders and ${DOC_COLOR_LITERALS.focusRing} focus rings`,
     );
+  });
+});
+
+describe('P6b Knowledge station shared-shell and motion contracts (restored)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('marks the Knowledge station shell with data-hud and data-planet saturn', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <StationProvider>
+          <StationWindow station="knowledge">
+            <KnowledgeStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const win = document.querySelector('.veta-station-window[data-station="knowledge"]')!;
+    expect(win).toHaveAttribute('data-hud', 'on');
+    expect(win).toHaveAttribute('data-planet', 'saturn');
+  });
+
+  it('renders no legacy motion-indicator on the P6b Knowledge station surface', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(document.querySelector('#panel-knowledge .motion-indicator')).toBeNull();
   });
 });

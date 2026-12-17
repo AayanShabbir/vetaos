@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { StationProvider } from '../../../shell/useStation';
+import { StationWindow } from '../../../shell/StationWindow';
 import { FitnessStation } from '../FitnessStation';
 import {
   DEMO_ACTIVITY,
@@ -216,5 +217,40 @@ describe('P6b FitnessStation read-only shell', () => {
     );
     document.documentElement.setAttribute('data-motion', 'reduced');
     expect(document.documentElement.getAttribute('data-motion')).toBe('reduced');
+  });
+});
+
+describe('P6b Fitness station shared-shell and label contracts (restored)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('marks the Fitness station shell with data-hud, data-planet venus, and data-pane summary', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <StationWindow station="fitness">
+            <FitnessStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const win = document.querySelector('.veta-station-window[data-station="fitness"]')!;
+    expect(win).toHaveAttribute('data-hud', 'on');
+    expect(win).toHaveAttribute('data-planet', 'venus');
+    expect(win.querySelector('.veta-pillar-shell')).toHaveAttribute('data-pane', 'summary');
+  });
+
+  it('labels the Fitness title and Trends tab, marks only the active panel is-active, and renders no legacy motion-indicator', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('fitness-title')).toHaveTextContent('Fitness');
+    expect(screen.getByTestId('menubar-word-trends')).toHaveTextContent('Trends');
+    expect(document.getElementById('panel-fitness')).toHaveClass('is-active');
+    expect(screen.getByTestId('fitness-tab-workouts')).not.toHaveClass('is-active');
+    expect(document.querySelector('#panel-fitness .motion-indicator')).toBeNull();
   });
 });
