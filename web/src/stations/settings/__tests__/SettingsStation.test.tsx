@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { HARNESS_SPECS } from '../../../data/harnesses';
-import { StationProvider } from '../../../shell/useStation';
+import { StationProvider, useStation } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { PlanetAnchorLayer } from '../../../shell/PlanetAnchorLayer';
 import { SettingsStation } from '../SettingsStation';
@@ -144,6 +144,7 @@ describe('P6b SettingsStation read-only shell', () => {
     );
     fireEvent.click(screen.getByTestId('settings-tab-appearance'));
     expect(new URLSearchParams(window.location.search).get('settings')).toBe('appearance');
+    expect(screen.getByTestId('settings-title')?.textContent).toBe('Settings');
     expect(document.querySelector('[data-testid="menubar-word-appearance"]')).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -188,6 +189,22 @@ describe('P6b SettingsStation read-only shell', () => {
       expect(src, file).not.toMatch(forbidden[1]!);
       expect(src, file).not.toMatch(forbidden[2]!);
       expect(src, file).not.toMatch(forbidden[3]!);
+    }
+    for (const file of ['SettingsStation.module.css']) {
+      const css = readFileSync(join(dir, file), 'utf8');
+      expect(css).not.toMatch(new RegExp(`!${'important'}`));
+      expect(css).not.toMatch(/#[A-Za-z_-]/);
+      expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(css).not.toMatch(/rgba?\(/);
+      expect(css).not.toMatch(/https?:\/\//);
+      expect(css).not.toMatch(/--apple-/);
+    }
+    for (const file of ['SettingsStation.tsx']) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      expect(src).not.toMatch(/--apple-/);
+      for (const rx of forbidden) {
+        expect(src).not.toMatch(rx);
+      }
     }
   });
 
@@ -459,5 +476,27 @@ describe('P6b Settings live URL contract (review-09)', () => {
     fireEvent.click(screen.getByTestId('settings-tab-stations'));
     expect(screen.getByTestId('settings-station')).toBeInTheDocument();
     expect(new URLSearchParams(window.location.search).get('settings')).toBe('stations');
+  });
+});
+
+describe('P6b Settings live URL wallpaper contract (restored)', () => {
+  it('writes settings=wallpaper through the live station sub-tab URL writer', () => {
+    function WallpaperProbe() {
+      const { selectSubTab } = useStation();
+      return (
+        <button type="button" onClick={() => selectSubTab('settings', 'wallpaper')}>
+          set-settings-wallpaper
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <StationProvider>
+          <WallpaperProbe />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('set-settings-wallpaper'));
+    expect(new URLSearchParams(window.location.search).get('settings')).toBe('wallpaper');
   });
 });

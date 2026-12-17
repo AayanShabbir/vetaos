@@ -78,6 +78,7 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const planetCss = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
     expect(planetCss).toContain('--glass-solid-fallback');
+    expect(planetCss).toContain('--surface-scrim-dark');
   });
 
   it('applies the live --surface-scrim-dark token in the knowledge station stylesheet', () => {
@@ -170,6 +171,12 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
       expect(src, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
       expect(src, file).not.toMatch(/https?:\/\//);
       expect(src, file).not.toMatch(/\bnew Function\b/);
+    }
+    for (const file of ['KnowledgeStation.tsx']) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      for (const rx of forbidden) {
+        expect(src).not.toMatch(rx);
+      }
     }
   });
 
@@ -373,5 +380,42 @@ describe('P6b Knowledge station live URL and pending anchor contracts (review-09
     );
     expect(anchorSpy).toHaveBeenCalledWith(knowledgeAnchorForId(docId));
     expect(window.__planetPendingAnchor).toEqual(knowledgeAnchorForId(docId));
+    const expected = knowledgeAnchorForId(docId);
+    expect(window.__planetPendingAnchor).toEqual(expected);
+  });
+});
+
+describe('P6b Knowledge station ResizeObserver disconnect contract (restored)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('counts a ResizeObserver disconnect when switching away from the shipped Life station', () => {
+    vi.useFakeTimers();
+    let disconnectedCount = 0;
+    class MockResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        disconnectedCount += 1;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    localStorage.clear();
+    render(
+      <MemoryRouter initialEntries={['/?tab=knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.click(document.querySelector('[data-testid="dock-knowledge"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(disconnectedCount).toBeGreaterThanOrEqual(1);
   });
 });

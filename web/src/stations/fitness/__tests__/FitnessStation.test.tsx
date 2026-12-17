@@ -86,6 +86,9 @@ describe('P6b FitnessStation read-only shell', () => {
   it('CSS guards: no override flags, no raw colour, no --apple-font, no --apple-system-blue, 0/50% radii only, reduced-motion blocks present', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const stationCss = readFileSync(join(dir, 'FitnessStation.module.css'), 'utf8');
+    const css = stationCss;
+    expect(css).not.toContain(['!', 'important'].join(''));
+    expect(css).not.toMatch(/#0a84ff/i);
     expect(stationCss, 'FitnessStation.module.css').not.toMatch(new RegExp('!' + 'import' + 'ant'));
     expect(stationCss, 'FitnessStation.module.css').not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(stationCss, 'FitnessStation.module.css').not.toMatch(/\brgba?\(|\bhsla?\(/);
@@ -133,6 +136,8 @@ describe('P6b FitnessStation read-only shell', () => {
   it('ships the dark scrim and solid glass fallback tokens as live CSS custom properties', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const css = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
+    expect(css).toContain('--surface-scrim-dark');
+    expect(css).toContain('--glass-solid-fallback');
     const style = document.createElement('style');
     style.textContent = css;
     document.head.appendChild(style);
@@ -261,6 +266,7 @@ describe('P6b Fitness station shared-shell and label contracts (restored)', () =
       </MemoryRouter>,
     );
     expect(screen.getByTestId('fitness-title')).toHaveTextContent('Fitness');
+    expect(screen.getByTestId('fitness-tabs')).toBeInTheDocument();
     expect(screen.getByTestId('menubar-word-trends')).toHaveTextContent('Trends');
     expect(document.getElementById('panel-fitness')).toHaveClass('is-active');
     expect(screen.getByTestId('fitness-tab-workouts')).not.toHaveClass('is-active');
@@ -387,5 +393,40 @@ describe('P6b Fitness weight-range store defaults and updates (review-09)', () =
       setRange!('3M');
     });
     expect(range).toBe('3M');
+  });
+});
+
+describe('P6b Fitness station ResizeObserver disconnect contract (restored)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('counts a ResizeObserver disconnect when switching away from the shipped Life station', () => {
+    vi.useFakeTimers();
+    let disconnectedCount = 0;
+    class MockResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        disconnectedCount += 1;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    localStorage.clear();
+    render(
+      <MemoryRouter initialEntries={['/?tab=fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.click(document.querySelector('[data-testid="dock-fitness"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(disconnectedCount).toBeGreaterThan(0);
   });
 });

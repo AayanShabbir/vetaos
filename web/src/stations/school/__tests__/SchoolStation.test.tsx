@@ -381,3 +381,15 @@ describe('P6b School aria-selected tab contract (review-08)', () => {
     expect(boardTab?.getAttribute('aria-selected')).toBe('true');
   });
 });
+
+describe('P6b School station Quick Look thumbnail host contract (restored)', () => {
+  it('counts Quick Look thumbs inside the shipped school panel host', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=school']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const panel = () => document.getElementById('panel-school') as HTMLElement;
+    expect(panel().querySelectorAll('[data-testid^="school-ql-thumb-"]')).toHaveLength(0);
+  });
+});

@@ -73,6 +73,7 @@ describe('P6b MoneyStation read-only shell', () => {
     );
     const panel = document.getElementById('panel-money');
     expect(panel).toBeInTheDocument();
+    expect(screen.getByTestId('money-tabs')).toBeInTheDocument();
     expect(panel!.querySelectorAll('[data-testid]')).toHaveLength(13);
     expect(Array.from(panel!.querySelectorAll('[id]')).map((el) => el.id)).toEqual([]);
     expect(screen.getByTestId('money-tab-stocks')).toHaveAttribute('aria-selected', 'true');
@@ -116,6 +117,16 @@ describe('P6b MoneyStation read-only shell', () => {
     }
     const tsFiles = ['MoneyStation.tsx', 'index.ts'];
     for (const file of tsFiles) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
+    for (const file of ['MoneyStation.tsx']) {
       const text = readFileSync(join(dir, file), 'utf8');
       expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
       expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
@@ -335,5 +346,40 @@ describe('P6b Money live domains store and asset contracts (review-08)', () => {
     expect(
       (window.__vetaDomains?.getState as () => { moneySymbol: string })().moneySymbol,
     ).toBe('MSFT');
+  });
+});
+
+describe('P6b Money station ResizeObserver disconnect contract (restored)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('counts a ResizeObserver disconnect when switching away from the shipped Life station', () => {
+    vi.useFakeTimers();
+    let disconnectedCount = 0;
+    class MockResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        disconnectedCount += 1;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    localStorage.clear();
+    render(
+      <MemoryRouter initialEntries={['/?tab=money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.click(document.querySelector('[data-testid="dock-money"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(disconnectedCount).toBeGreaterThan(0);
   });
 });
