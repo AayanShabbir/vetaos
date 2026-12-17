@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { QuickLook, QuickLookThumb, type QuickLookItem } from '../../../components/QuickLook';
 import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
@@ -62,14 +63,66 @@ describe('School Quick Look (shipped component)', () => {
   });
 });
 
-describe('School Quick Look shipped-data thumbnail contract (review-08)', () => {
-  it('renders one shipped sch-1 thumbnail inside the preview container', () => {
-    const { container } = render(
-      <div className="school-preview">
-        <QuickLookThumb item={INITIAL_SCHOOL_DUE_ITEMS[0]!} onOpen={noop} />
-      </div>,
-    );
-    const thumbs = container.querySelectorAll('[data-testid^="school-ql-thumb-"]');
-    expect(thumbs).toHaveLength(1);
+describe('School Quick Look shipped-data thumbnail contract (review-09)', () => {
+  it('renders one shipped sch-1 thumbnail through the real QuickLookThumb component', () => {
+    render(<QuickLookThumb item={INITIAL_SCHOOL_DUE_ITEMS[0]!} onOpen={noop} />);
+    expect(document.querySelectorAll('[data-testid^="school-ql-thumb-"]')).toHaveLength(1);
+  });
+});
+
+describe('School Quick Look shipped close and focus contracts (review-09)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function dialog(): Element | null {
+    return document.querySelector('section[role="dialog"][aria-labelledby="school-ql-title"]');
+  }
+
+  function Harness({ origin }: { origin?: HTMLElement }) {
+    const [open, setOpen] = useState(true);
+    return open ? <QuickLook item={sch1} origin={origin} onClose={() => setOpen(false)} /> : null;
+  }
+
+  it('renders no dialog for a null item', () => {
+    render(<QuickLook item={null} onClose={noop} />);
+    expect(dialog()).toBeNull();
+  });
+
+  it('restores focus to the origin thumb on Escape and unmounts the dialog after 160 ms', () => {
+    vi.useFakeTimers();
+    const thumb = document.createElement('button');
+    document.body.appendChild(thumb);
+    thumb.focus();
+    render(<Harness origin={thumb} />);
+    expect(dialog()).not.toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(thumb);
+    act(() => {
+      vi.advanceTimersByTime(160);
+    });
+    expect(dialog()).toBeNull();
+    thumb.remove();
+  });
+
+  it('stays open on card click and closes on scrim click after 160 ms', () => {
+    vi.useFakeTimers();
+    render(<Harness />);
+    fireEvent.click(document.querySelector('.school-ql-card')!);
+    expect(dialog()).not.toBeNull();
+    fireEvent.click(document.querySelector('.school-ql-scrim')!);
+    act(() => {
+      vi.advanceTimersByTime(160);
+    });
+    expect(dialog()).toBeNull();
+  });
+
+  it('unmounts without leaving Quick Look timers behind', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<Harness />);
+    const timersBefore = vi.getTimerCount();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    unmount();
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(timersBefore);
   });
 });

@@ -349,3 +349,37 @@ describe('P6b Fitness exportSnapshot contract (review-08)', () => {
     expect('fitnessWeightRange' in inlineSnap).toBe(false);
   });
 });
+
+describe('P6b Fitness weight-range store defaults and updates (review-09)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('defaults fitnessWeightRange to 1M and updates to 1W and 3M through DomainsProvider', () => {
+    let range = '';
+    function RangeProbe() {
+      const { fitnessWeightRange, setFitnessWeightRange } = useDomains();
+      range = fitnessWeightRange;
+      return (
+        <>
+          <button type="button" onClick={() => setFitnessWeightRange('1W')}>
+            range-1w
+          </button>
+          <button type="button" onClick={() => setFitnessWeightRange('3M')}>
+            range-3m
+          </button>
+        </>
+      );
+    }
+    render(
+      <DomainsProvider>
+        <RangeProbe />
+      </DomainsProvider>,
+    );
+    expect(range).toBe('1M');
+    fireEvent.click(screen.getByText('range-1w'));
+    expect(range).toBe('1W');
+    fireEvent.click(screen.getByText('range-3m'));
+    expect(range).toBe('3M');
+  });
+});

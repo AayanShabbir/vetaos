@@ -4,6 +4,7 @@ import { AppRoutes } from '../../../App';
 import { DEMO_ACTIVITY, DEMO_FITNESS_WORKOUTS } from '../../../data/fitness';
 import { fitnessStyles } from '../index';
 import { createPlanetSelection } from '../../../shell/planetSelection';
+import * as planetAnchorModule from '../../../shell/planetAnchor';
 import { LIFE_BANDS, lifeAnchor } from '../../../shell/planetAnchor';
 import { PlanetAnchorLayer } from '../../../shell/PlanetAnchorLayer';
 
@@ -53,6 +54,7 @@ describe('Fitness data and style exports (restored)', () => {
 describe('P6b Fitness shared anchor layer and pending anchor contracts (review-08)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     delete window.__vetaSolar;
     delete window.__planetPendingAnchor;
   });
@@ -162,8 +164,8 @@ describe('P6b Fitness shared anchor layer and pending anchor contracts (review-0
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
   });
 
-  it('createPlanetSelection drives the solar setAnchor spy and window.__planetPendingAnchor', () => {
-    const setAnchor = vi.fn();
+  it('drives the shipped setAnchor spy through createPlanetSelection, the real lifeAnchor module, and window.__planetPendingAnchor', () => {
+    const setAnchorSpy = vi.fn();
     window.__vetaSolar = {
       getState: () => ({
         mode: 'webgl',
@@ -175,29 +177,26 @@ describe('P6b Fitness shared anchor layer and pending anchor contracts (review-0
         fallbackReason: null,
       }),
       setFocus: vi.fn(),
-      setAnchor,
+      setAnchor: setAnchorSpy,
     } as unknown as typeof window.__vetaSolar;
-    const fitnessAnchor = (id: string) =>
+    const anchorForSpy = vi.spyOn(planetAnchorModule, 'anchorForId').mockImplementation((id: string) =>
       id.startsWith('fitness-workout-') || id.startsWith('fitness-history-')
         ? lifeAnchor(id, LIFE_BANDS.week)
-        : lifeAnchor(id, LIFE_BANDS.today);
-    const store = createPlanetSelection(null, fitnessAnchor);
-    expect(setAnchor).not.toHaveBeenCalled();
-    const runAnchor = fitnessAnchor('fitness-workout-run');
+        : lifeAnchor(id, LIFE_BANDS.today),
+    );
+    const store = createPlanetSelection(null, anchorForSpy);
+    expect(setAnchorSpy).not.toHaveBeenCalled();
     store.focusAnchor('fitness-workout-run');
-    expect(setAnchor).toHaveBeenCalledWith(runAnchor);
-    expect(window.__planetPendingAnchor).toEqual(runAnchor);
-    const strengthAnchor = fitnessAnchor('fitness-workout-strength');
+    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('fitness-workout-run', LIFE_BANDS.week));
+    expect(window.__planetPendingAnchor).toEqual(lifeAnchor('fitness-workout-run', LIFE_BANDS.week));
     store.focusAnchor('fitness-workout-strength');
-    expect(setAnchor).toHaveBeenCalledWith(strengthAnchor);
-    const exerciseAnchor = fitnessAnchor('fitness-metric-exercise');
+    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('fitness-workout-strength', LIFE_BANDS.week));
     store.focusAnchor('fitness-metric-exercise');
-    expect(setAnchor).toHaveBeenCalledWith(exerciseAnchor);
-    const moveAnchor = fitnessAnchor('fitness-metric-move');
+    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('fitness-metric-exercise', LIFE_BANDS.today));
     store.focusAnchor('fitness-metric-move');
-    expect(setAnchor).toHaveBeenCalledWith(moveAnchor);
+    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('fitness-metric-move', LIFE_BANDS.today));
     store.clearAnchor();
-    expect(setAnchor).toHaveBeenCalledWith(null);
+    expect(setAnchorSpy).toHaveBeenCalledWith(null);
     expect(window.__planetPendingAnchor).toBeNull();
   });
 });

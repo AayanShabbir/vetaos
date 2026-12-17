@@ -444,3 +444,16 @@ describe('P6b Settings anchor layer and selection probe contracts (review-08)', 
     expect(probe.textContent).toBe('settings-page-about');
   });
 });
+
+describe('P6b Settings live URL contract (review-09)', () => {
+  it('writes settings=stations through window.history.replaceState when the Stations tab is clicked', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('settings-tab-stations'));
+    expect(screen.getByTestId('settings-station')).toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).get('settings')).toBe('stations');
+  });
+});

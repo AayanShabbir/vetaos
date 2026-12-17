@@ -9,6 +9,8 @@ import { KNOWLEDGE_DOCS } from '../../../data/knowledge';
 import { StationProvider } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { KnowledgeStation } from '../KnowledgeStation';
+import { knowledgeAnchorForId, knowledgeDocAnchorId } from '../knowledgeAnchor';
+import { selectKnowledge } from '../knowledgeSelection';
 
 function renderKnowledge(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
@@ -305,5 +307,54 @@ describe('P6b Knowledge shipped data record contract (review-08)', () => {
   it('ships the Apple Liquid Glass and Engine HUD Rim label on the liquid-glass-formula doc', () => {
     const rim = KNOWLEDGE_DOCS.find((d) => d.id === 'liquid-glass-formula')!;
     expect(rim.title).toBe('Apple Liquid Glass and Engine HUD Rim');
+  });
+});
+
+describe('P6b Knowledge station live URL and pending anchor contracts (review-09)', () => {
+  afterEach(() => {
+    delete window.__vetaSolar;
+    delete window.__planetPendingAnchor;
+    vi.restoreAllMocks();
+  });
+
+  it('writes knowledge=outline through window.history.replaceState when the Outline tab is clicked', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    fireEvent.click(screen.getByTestId('knowledge-tab-outline'));
+    expect(replaceSpy).toHaveBeenCalled();
+    const lastUrl = String(replaceSpy.mock.calls.at(-1)?.[2] ?? '');
+    expect(lastUrl).toContain('knowledge=outline');
+  });
+
+  it('KnowledgeStation focuses the vetaos-design-system doc anchor and sets window.__planetPendingAnchor', () => {
+    const anchorSpy = vi.fn();
+    window.__vetaSolar = {
+      getState: () => ({
+        mode: 'webgl',
+        focus: 'saturn',
+        settled: true,
+        frameCount: 1,
+        texturedFrames: 1,
+        running: true,
+        fallbackReason: null,
+      }),
+      setFocus: vi.fn(),
+      setAnchor: anchorSpy,
+    } as unknown as typeof window.__vetaSolar;
+    const docId = knowledgeDocAnchorId('vetaos-design-system');
+    selectKnowledge(docId);
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <StationProvider>
+          <KnowledgeStation />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    expect(anchorSpy).toHaveBeenCalledWith(knowledgeAnchorForId(docId));
+    expect(window.__planetPendingAnchor).toEqual(knowledgeAnchorForId(docId));
   });
 });

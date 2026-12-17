@@ -6,9 +6,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { DomainsProvider, useDomains } from '../../../data/domainsStore';
 import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
-import { knowledgeAnchorForId } from '../../knowledge/knowledgeAnchor';
 import { createPlanetSelection } from '../../../shell/planetSelection';
-import { anchorForId, LIFE_BANDS, lifeAnchor } from '../../../shell/planetAnchor';
+import { anchorForId } from '../../../shell/planetAnchor';
 import { StationProvider } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { SchoolStation } from '../SchoolStation';
@@ -270,10 +269,8 @@ describe('P6b School station live store, data, and anchor contracts (review-07)'
     expect(panel().querySelector('[data-row-id="sch-1"]')).toHaveClass('is-done');
   });
 
-  it('ships sch-1 and resolves its anchor deterministically', () => {
-    const schoolRowId = (id: string) => INITIAL_SCHOOL_DUE_ITEMS.find((item) => item.id === id)!.id;
-    const schoolAnchorForId = (id: string) => knowledgeAnchorForId(id);
-    expect(schoolAnchorForId(schoolRowId('sch-1'))).toEqual(schoolAnchorForId(schoolRowId('sch-1')));
+  it('ships sch-1 and resolves its anchor deterministically through the shared anchorForId', () => {
+    expect(anchorForId('row-sch-1')).toEqual(anchorForId('row-sch-1'));
     expect(INITIAL_SCHOOL_DUE_ITEMS.some((item) => item.id === 'sch-1')).toBe(true);
   });
 });
@@ -359,14 +356,13 @@ describe('P6b School live store, shipped data, and anchor ownership contracts (r
   });
 
   it('keeps the pending anchor owned by the station that set it', () => {
-    const schoolAnchor = (id: string) => lifeAnchor(id, LIFE_BANDS.today);
     const a = createPlanetSelection('a', anchorForId);
-    const b = createPlanetSelection('b', schoolAnchor);
+    const b = createPlanetSelection('b', anchorForId);
     a.focusAnchor('a');
     b.focusAnchor('b');
-    expect(window.__planetPendingAnchor).toEqual(schoolAnchor('b'));
+    expect(window.__planetPendingAnchor).toEqual(anchorForId('b'));
     a.clearAnchor();
-    expect(window.__planetPendingAnchor).toEqual(schoolAnchor('b'));
+    expect(window.__planetPendingAnchor).toEqual(anchorForId('b'));
     b.clearAnchor();
     expect(window.__planetPendingAnchor).toBeNull();
   });

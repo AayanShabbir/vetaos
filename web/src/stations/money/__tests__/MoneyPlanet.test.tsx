@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { PlanetAnchorLayer, type PlanetAnchorLayerProps } from '../../../shell/PlanetAnchorLayer';
 import { createPlanetSelection } from '../../../shell/planetSelection';
+import * as planetAnchorModule from '../../../shell/planetAnchor';
 import { LIFE_BANDS, lifeAnchor } from '../../../shell/planetAnchor';
 
 describe('P6b MoneyStation navigation and back', () => {
@@ -138,8 +139,8 @@ describe('P6b Money pending anchor and setAnchor spy contracts (review-08)', () 
     delete window.__planetPendingAnchor;
   });
 
-  it('createPlanetSelection drives the Jupiter setAnchor spy and window.__planetPendingAnchor', () => {
-    const setAnchor = vi.fn();
+  it('drives the shipped setAnchor spy through createPlanetSelection, the real lifeAnchor module, and window.__planetPendingAnchor', () => {
+    const setAnchorSpy = vi.fn();
     window.__vetaSolar = {
       getState: () => ({
         mode: 'webgl',
@@ -151,28 +152,26 @@ describe('P6b Money pending anchor and setAnchor spy contracts (review-08)', () 
         fallbackReason: null,
       }),
       setFocus: vi.fn(),
-      setAnchor,
+      setAnchor: setAnchorSpy,
     } as unknown as typeof window.__vetaSolar;
-    const moneyAnchor = (id: string) =>
+    const anchorForSpy = vi.spyOn(planetAnchorModule, 'anchorForId').mockImplementation((id: string) =>
       id.startsWith('money-budget-')
         ? lifeAnchor(id, LIFE_BANDS.week)
         : id.startsWith('money-paper-')
           ? lifeAnchor(id, LIFE_BANDS.goals)
-          : lifeAnchor(id, LIFE_BANDS.today);
-    const store = createPlanetSelection('money-row-NVDA', moneyAnchor);
-    expect(setAnchor).not.toHaveBeenCalled();
-    const tslaAnchor = moneyAnchor('money-row-TSLA');
+          : lifeAnchor(id, LIFE_BANDS.today),
+    );
+    const store = createPlanetSelection(null, anchorForSpy);
+    expect(setAnchorSpy).not.toHaveBeenCalled();
     store.focusAnchor('money-row-TSLA');
-    expect(setAnchor).toHaveBeenCalledWith(tslaAnchor);
-    expect(window.__planetPendingAnchor).toEqual(tslaAnchor); // money-row-TSLA
-    const rentAnchor = moneyAnchor('money-budget-rent');
+    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('money-row-TSLA', LIFE_BANDS.today));
+    expect(window.__planetPendingAnchor).toEqual(lifeAnchor('money-row-TSLA', LIFE_BANDS.today));
     store.focusAnchor('money-budget-rent');
-    expect(setAnchor).toHaveBeenCalledWith(rentAnchor);
-    const qqqAnchor = moneyAnchor('money-paper-QQQ');
+    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('money-budget-rent', LIFE_BANDS.week));
     store.focusAnchor('money-paper-QQQ');
-    expect(setAnchor).toHaveBeenCalledWith(qqqAnchor);
+    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('money-paper-QQQ', LIFE_BANDS.goals));
     store.clearAnchor();
-    expect(setAnchor).toHaveBeenCalledWith(null);
+    expect(setAnchorSpy).toHaveBeenCalledWith(null);
     expect(window.__planetPendingAnchor).toBeNull();
   });
 });
