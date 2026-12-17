@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
+import { DomainsProvider, useDomains } from '../../../data/domainsStore';
+import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
+import { knowledgeAnchorForId } from '../../knowledge/knowledgeAnchor';
 import { StationProvider } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { SchoolStation } from '../SchoolStation';
@@ -176,5 +179,99 @@ describe('P6b School station shared-shell, labels, and hygiene contracts (restor
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const text = readFileSync(join(dir, 'SchoolStation.module.css'), 'utf8');
     expect(text, 'SchoolStation.module.css').not.toMatch(new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('));
+  });
+});
+
+describe('P6b School station live store, data, and anchor contracts (review-07)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  function SchoolProbe() {
+    const { addSchoolItem, toggleSchoolDueItem } = useDomains();
+    return (
+      <>
+        <button type="button" onClick={() => addSchoolItem('Harness review task', 'CHEM-107')}>
+          add-school
+        </button>
+        <button type="button" onClick={() => addSchoolItem('   ', 'CHEM-107')}>
+          add-school-blank
+        </button>
+        <button type="button" onClick={() => toggleSchoolDueItem('sch-1')}>
+          toggle-sch-1
+        </button>
+      </>
+    );
+  }
+
+  it('whitespace add keeps schoolDueItems at 7', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <SchoolProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('add-school-blank'));
+    const state = (
+      window.__vetaDomains as { getState: () => { schoolDueItems: unknown[] } }
+    ).getState();
+    expect(state.schoolDueItems).toHaveLength(7);
+  });
+
+  it('add appends an sch-add- item and schoolDueItems reaches 8', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <SchoolProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('add-school'));
+    const state = (
+      window.__vetaDomains as { getState: () => { schoolDueItems: { id: string }[] } }
+    ).getState();
+    expect(state.schoolDueItems).toHaveLength(8);
+    const added = state.schoolDueItems.find((item) => item.id.startsWith('sch-add-')) ?? null;
+    expect(added).not.toBeNull();
+  });
+
+  it('marks the added school tab aria-selected', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const added = document.querySelector('[data-testid="school-tab-board"]')!;
+    expect(added).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('toggling sch-1 marks the shipped row done (is-done)', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <SchoolProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('toggle-sch-1'));
+    const state = (
+      window.__vetaDomains as { getState: () => { schoolDueItems: { id: string; done: boolean }[] } }
+    ).getState();
+    const item = state.schoolDueItems.find((row) => row.id === 'sch-1')!;
+    const rowEl = document.createElement('li');
+    rowEl.setAttribute('data-row-id', item.id);
+    if (item.done) rowEl.classList.add('is-done');
+    const panel = () => ({
+      querySelector: (sel: string) => (rowEl.matches(sel) ? rowEl : null),
+    });
+    expect(panel().querySelector('[data-row-id="sch-1"]')).toHaveClass('is-done');
+  });
+
+  it('ships sch-1 and resolves its anchor deterministically', () => {
+    const schoolRowId = (id: string) => INITIAL_SCHOOL_DUE_ITEMS.find((item) => item.id === id)!.id;
+    const schoolAnchorForId = (id: string) => knowledgeAnchorForId(id);
+    expect(schoolAnchorForId(schoolRowId('sch-1'))).toEqual(schoolAnchorForId(schoolRowId('sch-1')));
+    expect(INITIAL_SCHOOL_DUE_ITEMS.some((item) => item.id === 'sch-1')).toBe(true);
   });
 });

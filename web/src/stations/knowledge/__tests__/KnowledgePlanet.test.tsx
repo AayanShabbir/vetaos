@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
+import { KNOWLEDGE_DOCS } from '../../../data/knowledge';
 import { PlanetAnchorLayer, type PlanetAnchorLayerProps } from '../../../shell/PlanetAnchorLayer';
 import { knowledgeStyles } from '../index';
 import {
@@ -105,10 +106,24 @@ describe('Knowledge anchor helpers (restored)', () => {
     expect(knowledgeLabelForId('knowledge-tab-outline')).toBe('Outline');
     expect(knowledgeLabelForId('knowledge-unknown-xyz')).toBe('Unknown xyz');
     expect(knowledgeLabelForId('knowledge-')).toBe('Knowledge');
+    expect(knowledgeLabelForId('knowledge-doc-vetaos-design-system')).toBe('Doc vetaos design system');
+    expect(knowledgeLabelForId('knowledge-doc-liquid-glass-formula')).toBe('Doc liquid glass formula');
 
     expect(SATURN_FACTS.orbitalDistance).toBe('9.537 AU');
     expect(SATURN_FACTS.equatorialRadius).toBe('60,268 km');
     expect(SATURN_FACTS.orbitalPeriod).toBe('29.457 yr');
+  });
+
+  it('KNOWLEDGE_DOCS[0] exposes the pin detail badge and links value', () => {
+    const doc = KNOWLEDGE_DOCS[0]!;
+    const detail = {
+      badge: doc.typeLabel.slice(0, 3).toUpperCase(),
+      value: `${doc.links.length} links`,
+    };
+    expect(detail.badge).toBe('DES');
+    expect(detail.value).toContain('links');
+    expect(doc.typeLabel).toBe('Design systems');
+    expect(doc.links).toHaveLength(5);
   });
 
   it('PlanetAnchorLayer compactGapDiameter clamps pin geometry via rAF at 1024x600 for Saturn', () => {

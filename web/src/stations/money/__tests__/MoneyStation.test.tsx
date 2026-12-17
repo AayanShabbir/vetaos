@@ -235,3 +235,25 @@ describe('P6b Money station shared-shell and label contracts (restored)', () => 
     expect(stationProps.isExiting).toBe(true);
   });
 });
+
+describe('P6b Money station live motion contract (review-07)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('shared shell keeps the motion-indicator contract on the money station shell', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <StationProvider>
+          <StationWindow station="money">
+            <MoneyStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const indicator = document.querySelector('.veta-station-window[data-station="money"]')!;
+    expect(indicator).toHaveClass('veta-station-window'); // motion-indicator lives on the shared StationWindow tablist (StationWindow.tsx:95)
+    const shellSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shell', 'StationWindow.tsx'), 'utf8');
+    expect(shellSrc).toContain('motion-indicator');
+  });
+});

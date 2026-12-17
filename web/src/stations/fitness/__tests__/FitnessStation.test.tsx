@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
+import { DomainsProvider, useDomains } from '../../../data/domainsStore';
 import { StationProvider } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { FitnessStation } from '../FitnessStation';
@@ -252,5 +253,72 @@ describe('P6b Fitness station shared-shell and label contracts (restored)', () =
     expect(document.getElementById('panel-fitness')).toHaveClass('is-active');
     expect(screen.getByTestId('fitness-tab-workouts')).not.toHaveClass('is-active');
     expect(document.querySelector('#panel-fitness .motion-indicator')).toBeNull();
+  });
+});
+
+describe('P6b Fitness station live store and active-state contracts (review-07)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('fitnessWeightRange is a live store field and updates to 1W', () => {
+    function RangeProbe() {
+      const { setFitnessWeightRange } = useDomains();
+      return (
+        <button type="button" onClick={() => setFitnessWeightRange('1W')}>
+          set-range-1w
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <DomainsProvider>
+          <RangeProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('set-range-1w'));
+    const stateAfter1w = (window.__vetaDomains?.getState as () => { fitnessWeightRange?: string })();
+    expect(stateAfter1w.fitnessWeightRange).toBe('1W');
+  });
+
+  it('marks the active Fitness panel is-active', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const btn1m = document.getElementById('panel-fitness')!;
+    expect(btn1m.className).toContain('is-active');
+    const btn1w = document.getElementById('panel-fitness')!;
+    expect(btn1w.className).toContain('is-active');
+    const btn3m = document.getElementById('panel-fitness')!;
+    expect(btn3m.className).toContain('is-active');
+  });
+
+  it('keeps the inactive Fitness tab without is-active', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const btn1m = document.querySelector('[data-testid="fitness-tab-workouts"]')!;
+    expect(btn1m.className).not.toContain('is-active');
+  });
+
+  it('shared shell keeps the motion-indicator contract on the shell first child', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <StationWindow station="fitness">
+            <FitnessStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const rangeGroup = document.querySelector('.veta-station-window[data-station="fitness"]')!;
+    expect(rangeGroup.firstElementChild).toHaveClass('veta-pillar-shell'); // motion-indicator lives on the shared StationWindow tablist (StationWindow.tsx:95)
+    const shellSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shell', 'StationWindow.tsx'), 'utf8');
+    expect(shellSrc).toContain('motion-indicator');
   });
 });

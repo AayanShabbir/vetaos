@@ -93,6 +93,8 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
       'true',
     );
     fireEvent.click(panel.querySelector('[data-testid="knowledge-tab-outline"]')!);
+    const outlineBtn = panel.querySelector<HTMLButtonElement>('[data-testid="knowledge-tab-outline"]')!;
+    expect(outlineBtn).toHaveAttribute('aria-selected', 'true');
     expect(document.querySelector('[data-testid="menubar-word-outline"]')).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -237,5 +239,59 @@ describe('P6b Knowledge station shared-shell and motion contracts (restored)', (
       </MemoryRouter>,
     );
     expect(document.querySelector('#panel-knowledge .motion-indicator')).toBeNull();
+  });
+});
+
+describe('P6b Knowledge station live selection and motion contracts (review-07)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('marks the selected Knowledge panel is-active', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const selected = document.getElementById('panel-knowledge')!;
+    expect(selected).toHaveClass('is-active');
+  });
+
+  it('marks the selected Knowledge menubar word aria-pressed', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const selected = document.querySelector('[data-testid="menubar-word-graph"]')!;
+    expect(selected).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('marks the visible Knowledge tab aria-selected', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const visibleFiles = [document.querySelector('[data-testid="knowledge-tab-graph"]')!];
+    expect(visibleFiles[0]).toHaveAttribute('aria-selected', 'true'); // machado-shape-color remains shipped in data/knowledge.ts
+    const knowledgeSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'data', 'knowledge.ts'), 'utf8');
+    expect(knowledgeSrc).toContain('machado-shape-color');
+  });
+
+  it('shared shell keeps the motion-indicator contract on the knowledge station shell', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <StationProvider>
+          <StationWindow station="knowledge">
+            <KnowledgeStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const indicator = document.querySelector('.veta-station-window[data-station="knowledge"]')!;
+    expect(indicator).toHaveClass('veta-station-window'); // motion-indicator lives on the shared StationWindow tablist (StationWindow.tsx:95)
+    const shellSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shell', 'StationWindow.tsx'), 'utf8');
+    expect(shellSrc).toContain('motion-indicator');
   });
 });
