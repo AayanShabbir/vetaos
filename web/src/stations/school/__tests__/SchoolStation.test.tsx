@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { DomainsProvider, useDomains } from '../../../data/domainsStore';
-import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
+import { INITIAL_SCHOOL_DUE_ITEMS, SCHOOL_BOARD_EXTRAS } from '../../../data/school';
 import { createPlanetSelection } from '../../../shell/planetSelection';
 import { anchorForId } from '../../../shell/planetAnchor';
 import { StationProvider } from '../../../shell/useStation';
@@ -391,5 +391,41 @@ describe('P6b School station Quick Look thumbnail host contract (restored)', () 
     );
     const panel = () => document.getElementById('panel-school') as HTMLElement;
     expect(panel().querySelectorAll('[data-testid^="school-ql-thumb-"]')).toHaveLength(0);
+  });
+});
+
+describe('P6b School to Life open-count glance contract (restored)', () => {
+  it('shows 8, 6, and 7 open school items in the Life glance as schoolDueItems change', () => {
+    localStorage.clear();
+    render(
+      <MemoryRouter initialEntries={['/?tab=life']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const lifeOpenCount = () =>
+      document.querySelectorAll('#panel-life .life-glance-value')[1]?.textContent;
+    const importState = (snapshot: Record<string, unknown>) => {
+      act(() => {
+        (window.__vetaDomains as { importSnapshot: (s: Record<string, unknown>) => void }).importSnapshot(
+          snapshot,
+        );
+      });
+    };
+    importState({
+      schoolDueItems: [
+        ...INITIAL_SCHOOL_DUE_ITEMS,
+        { id: 'sch-add-1', course: 'CHEM-107', text: 'Harness review task', meta: 'task', done: false },
+      ],
+    });
+    expect(lifeOpenCount()).toBe('8');
+    importState({
+      schoolDueItems: INITIAL_SCHOOL_DUE_ITEMS.map((item) => (item.id === 'sch-1' ? { ...item, done: true } : item)),
+    });
+    expect(lifeOpenCount()).toBe('6');
+    importState({
+      schoolDueItems: INITIAL_SCHOOL_DUE_ITEMS,
+      schoolBoardExtras: SCHOOL_BOARD_EXTRAS.map((item) => (item.id === 'sch-8' ? { ...item, done: false } : item)),
+    });
+    expect(lifeOpenCount()).toBe('7');
   });
 });

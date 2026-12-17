@@ -414,7 +414,7 @@ describe('P6b Fitness station ResizeObserver disconnect contract (restored)', ()
     }
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
     localStorage.clear();
-    render(
+    const { unmount } = render(
       <MemoryRouter initialEntries={['/?tab=fitness']}>
         <AppRoutes />
       </MemoryRouter>,
@@ -428,6 +428,8 @@ describe('P6b Fitness station ResizeObserver disconnect contract (restored)', ()
       vi.advanceTimersByTime(300);
     });
     expect(disconnectedCount).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
