@@ -500,3 +500,45 @@ describe('P6b Settings live URL wallpaper contract (restored)', () => {
     expect(new URLSearchParams(window.location.search).get('settings')).toBe('wallpaper');
   });
 });
+
+describe('P6b Settings station testid population (restored)', () => {
+  it('station testids include the moved menu words', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const panel = document.getElementById('panel-settings')!;
+    const testIds = Array.from(panel.querySelectorAll('[data-testid]')).map((el) =>
+      el.getAttribute('data-testid'),
+    );
+    expect(testIds.sort()).toEqual([
+      'menubar-word-appearance',
+      'menubar-word-connections',
+      'menubar-word-general',
+      'menubar-word-harnesses',
+      'menubar-word-stations',
+      'settings-back',
+      'settings-body',
+      'settings-harness-antigravity',
+      'settings-harness-claude',
+      'settings-harness-codex',
+      'settings-harness-deepseek',
+      'settings-harness-gemini',
+      'settings-harness-grok',
+      'settings-harness-hermes',
+      'settings-harness-opencode',
+      'settings-harness-perplexity',
+      'settings-harness-rows',
+      'settings-harnesses-source',
+      'settings-station',
+      'settings-tab-appearance',
+      'settings-tab-connections',
+      'settings-tab-general',
+      'settings-tab-harnesses',
+      'settings-tab-stations',
+      'settings-tabs',
+      'settings-title',
+    ]);
+  });
+});

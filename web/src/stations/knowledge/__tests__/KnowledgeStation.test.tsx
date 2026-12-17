@@ -102,7 +102,7 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
-    const panel = document.getElementById('panel-knowledge')!;
+    const panel = document.querySelector('[data-testid="knowledge-station"]')!;
     expect(screen.getByTestId('knowledge-tab-graph')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('knowledge-tab-outline')).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByTestId('knowledge-tab-properties')).toHaveAttribute('aria-selected', 'false');
@@ -417,5 +417,35 @@ describe('P6b Knowledge station ResizeObserver disconnect contract (restored)', 
       vi.advanceTimersByTime(300);
     });
     expect(disconnectedCount).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('P6b Knowledge station testid population (restored)', () => {
+  it('T10: station testids include Knowledge panes and moved menu words', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const panel = document.getElementById('panel-knowledge')!;
+    const testIds = Array.from(panel.querySelectorAll('[data-testid]')).map((el) =>
+      el.getAttribute('data-testid'),
+    );
+    expect(testIds).toEqual([
+      'knowledge-station',
+      'knowledge-back',
+      'knowledge-title',
+      'knowledge-tabs',
+      'knowledge-tab-graph',
+      'menubar-word-graph',
+      'knowledge-tab-outline',
+      'menubar-word-outline',
+      'knowledge-tab-properties',
+      'menubar-word-properties',
+      'knowledge-body',
+      'knowledge-graph-state',
+      'knowledge-graph-source',
+      'knowledge-obsidian-note',
+    ]);
   });
 });

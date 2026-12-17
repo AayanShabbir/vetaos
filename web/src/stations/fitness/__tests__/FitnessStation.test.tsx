@@ -133,7 +133,7 @@ describe('P6b FitnessStation read-only shell', () => {
     }
   });
 
-  it('ships the dark scrim and solid glass fallback tokens as live CSS custom properties', () => {
+  it('ships the dark scrim and solid glass fallback tokens', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const css = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
     expect(css).toContain('--surface-scrim-dark');
@@ -428,5 +428,17 @@ describe('P6b Fitness station ResizeObserver disconnect contract (restored)', ()
       vi.advanceTimersByTime(300);
     });
     expect(disconnectedCount).toBeGreaterThan(0);
+  });
+});
+
+describe('P6b Fitness station testid population (restored)', () => {
+  it('T6-T10: the fitness panel exposes the shipped data-testid population', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const panel = document.getElementById('panel-fitness')!;
+    expect(panel.querySelectorAll('[data-testid]')).toHaveLength(13);
   });
 });
