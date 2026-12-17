@@ -295,3 +295,15 @@ describe('P6b Knowledge station live selection and motion contracts (review-07)'
     expect(shellSrc).toContain('motion-indicator');
   });
 });
+
+describe('P6b Knowledge shipped data record contract (review-08)', () => {
+  it('ships the vetaos-design-system knowledge doc record', () => {
+    const doc = KNOWLEDGE_DOCS.find((d) => d.id === 'vetaos-design-system')!;
+    expect(doc.id).toBe('vetaos-design-system');
+  });
+
+  it('ships the Apple Liquid Glass and Engine HUD Rim label on the liquid-glass-formula doc', () => {
+    const rim = KNOWLEDGE_DOCS.find((d) => d.id === 'liquid-glass-formula')!;
+    expect(rim.title).toBe('Apple Liquid Glass and Engine HUD Rim');
+  });
+});

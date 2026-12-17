@@ -18,6 +18,9 @@ import {
 } from '../../../data/fitness';
 
 const FROZEN_NOW = new Date('2026-12-01T15:00:00.000Z');
+const assetDigestBytes = fs.readFileSync(
+  path.join(process.cwd(), 'public/assets/generated', 'workout-run.webp'),
+);
 
 function renderFitness(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
@@ -320,5 +323,29 @@ describe('P6b Fitness station live store and active-state contracts (review-07)'
     expect(rangeGroup.firstElementChild).toHaveClass('veta-pillar-shell'); // motion-indicator lives on the shared StationWindow tablist (StationWindow.tsx:95)
     const shellSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shell', 'StationWindow.tsx'), 'utf8');
     expect(shellSrc).toContain('motion-indicator');
+  });
+});
+
+describe('P6b Fitness asset digest contract (review-08)', () => {
+  it('hashes the shipped workout-run asset', () => {
+    expect(createHash('sha256').update(assetDigestBytes).digest('hex')).toBe(
+      'f6a8751d1da149cca931d558f9d3b8820d6a1afaf615e66ad09adda7c9940859',
+    );
+  });
+});
+
+describe('P6b Fitness exportSnapshot contract (review-08)', () => {
+  it('omits fitnessWeightRange from the domains export snapshot', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <DomainsProvider>
+          <StationProvider>
+            <FitnessStation />
+          </StationProvider>
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    const inlineSnap = (window.__vetaDomains as { exportSnapshot: () => Record<string, unknown> }).exportSnapshot();
+    expect('fitnessWeightRange' in inlineSnap).toBe(false);
   });
 });

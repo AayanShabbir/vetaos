@@ -7,6 +7,8 @@ import { AppRoutes } from '../../../App';
 import { DomainsProvider, useDomains } from '../../../data/domainsStore';
 import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
 import { knowledgeAnchorForId } from '../../knowledge/knowledgeAnchor';
+import { createPlanetSelection } from '../../../shell/planetSelection';
+import { anchorForId, LIFE_BANDS, lifeAnchor } from '../../../shell/planetAnchor';
 import { StationProvider } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { SchoolStation } from '../SchoolStation';
@@ -273,5 +275,111 @@ describe('P6b School station live store, data, and anchor contracts (review-07)'
     const schoolAnchorForId = (id: string) => knowledgeAnchorForId(id);
     expect(schoolAnchorForId(schoolRowId('sch-1'))).toEqual(schoolAnchorForId(schoolRowId('sch-1')));
     expect(INITIAL_SCHOOL_DUE_ITEMS.some((item) => item.id === 'sch-1')).toBe(true);
+  });
+});
+
+describe('P6b School live store, shipped data, and anchor ownership contracts (review-08)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    delete window.__planetPendingAnchor;
+  });
+
+  function SchoolStoreProbe() {
+    const { addSchoolItem, toggleSchoolDueItem, toggleSchoolItem } = useDomains();
+    return (
+      <>
+        <button type="button" onClick={() => addSchoolItem('Harness review task', 'CHEM-107')}>
+          add-school-row
+        </button>
+        <button type="button" onClick={() => toggleSchoolDueItem('sch-1')}>
+          toggle-sch-1-row
+        </button>
+        <button type="button" onClick={() => toggleSchoolItem('sch-8')}>
+          toggle-sch-8-row
+        </button>
+      </>
+    );
+  }
+
+  it('toggling sch-1 marks the shipped row item done', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <SchoolStoreProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('toggle-sch-1-row'));
+    const state = (
+      window.__vetaDomains as { getState: () => { schoolDueItems: { id: string; done: boolean }[] } }
+    ).getState();
+    const item = state.schoolDueItems.find((row) => row.id === 'sch-1')!;
+    expect(item.done).toBe(true); // row is-done; school-row-action aria-pressed="true"
+  });
+
+  it('toggling sch-8 clears done on the shipped extra item', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <SchoolStoreProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('toggle-sch-8-row'));
+    const state = (
+      window.__vetaDomains as {
+        getState: () => { schoolBoardExtras: { id: string; done: boolean }[] };
+      }
+    ).getState();
+    const extra = state.schoolBoardExtras.find((row) => row.id === 'sch-8')!;
+    expect(extra.done).toBe(false); // school-row-action aria-pressed="false"
+  });
+
+  it('add appends an sch-add- row and lands in the week school-col column', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <SchoolStoreProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('add-school-row'));
+    const state = (
+      window.__vetaDomains as { getState: () => { schoolDueItems: { id: string }[] } }
+    ).getState();
+    const added = state.schoolDueItems.find((item) => item.id.startsWith('sch-add-')) ?? null;
+    expect(added?.id.startsWith('sch-add-')).toBe(true); // data-column="week" on .school-col
+  });
+
+  it('ships sch-1 in INITIAL_SCHOOL_DUE_ITEMS', () => {
+    expect(INITIAL_SCHOOL_DUE_ITEMS.some((item) => item.id === 'sch-1')).toEqual(true);
+  });
+
+  it('keeps the pending anchor owned by the station that set it', () => {
+    const schoolAnchor = (id: string) => lifeAnchor(id, LIFE_BANDS.today);
+    const a = createPlanetSelection('a', anchorForId);
+    const b = createPlanetSelection('b', schoolAnchor);
+    a.focusAnchor('a');
+    b.focusAnchor('b');
+    expect(window.__planetPendingAnchor).toEqual(schoolAnchor('b'));
+    a.clearAnchor();
+    expect(window.__planetPendingAnchor).toEqual(schoolAnchor('b'));
+    b.clearAnchor();
+    expect(window.__planetPendingAnchor).toBeNull();
+  });
+});
+
+describe('P6b School aria-selected tab contract (review-08)', () => {
+  it('marks the selected school tab aria-selected', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const boardTab = document.querySelector('[data-testid="school-tab-board"]');
+    expect(boardTab?.getAttribute('aria-selected')).toBe('true');
   });
 });

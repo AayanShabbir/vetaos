@@ -7,6 +7,7 @@ import { AppRoutes } from '../../../App';
 import { HARNESS_SPECS } from '../../../data/harnesses';
 import { StationProvider } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
+import { PlanetAnchorLayer } from '../../../shell/PlanetAnchorLayer';
 import { SettingsStation } from '../SettingsStation';
 import { settingsStyles } from '../index';
 import * as settingsSelection from '../settingsSelection';
@@ -348,5 +349,98 @@ describe('P6b Settings station shared-shell and tab label contracts (restored)',
       </MemoryRouter>,
     );
     expect(screen.getByTestId('menubar-word-appearance')).toHaveTextContent('Appearance');
+  });
+});
+
+describe('P6b Settings anchor layer and selection probe contracts (review-08)', () => {
+  afterEach(() => {
+    delete window.__vetaSolar;
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the shared earth-marker-dot under #settings-anchor-layer within the compact top bound', () => {
+    const origW = window.innerWidth;
+    const origH = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+    let rafId = 0;
+    const rafMap = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafId += 1;
+      rafMap.set(rafId, cb);
+      return rafId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      rafMap.delete(id);
+    });
+    const flushRaf = (time = 16) => {
+      const entries = Array.from(rafMap.entries());
+      rafMap.clear();
+      for (const [, cb] of entries) cb(time);
+    };
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.id === 'settings-list') {
+          return { left: 88, right: 368, top: 64, bottom: 556, width: 280, height: 492, x: 88, y: 64, toJSON: () => ({}) } as DOMRect;
+        }
+        if (this.id === 'settings-inspector') {
+          return { left: 668, right: 1008, top: 64, bottom: 556, width: 340, height: 492, x: 668, y: 64, toJSON: () => ({}) } as DOMRect;
+        }
+        if (this.id === 'settings-strip') {
+          return { left: 384, right: 652, top: 400, bottom: 556, width: 268, height: 156, x: 384, y: 400, toJSON: () => ({}) } as DOMRect;
+        }
+        if (this.id === 'settings-mercury-caption') {
+          return { left: 384, right: 652, top: 260, bottom: 300, width: 268, height: 40, x: 384, y: 260, toJSON: () => ({}) } as DOMRect;
+        }
+        return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      },
+    );
+    window.__vetaSolar = {
+      getAnchor: () => ({ yaw: 0, bearing: 0, restYaw: 0, anchor: { lat: -54, lon: 0 } }),
+    } as unknown as typeof window.__vetaSolar;
+    render(
+      <>
+        <div id="settings-mercury-caption" />
+        <PlanetAnchorLayer
+          prefix="settings"
+          selectedId="settings-page-about"
+          tabLabels={{}}
+          compactGapDiameter
+          pinDetail={{ value: '9 ITEMS', delta: 'CRYSTAL', tone: 'neutral', badge: 'ABT' }}
+        />
+      </>,
+    );
+    act(() => {
+      flushRaf(16);
+    });
+    const dot = document.querySelector<HTMLElement>('#settings-anchor-layer .earth-marker-dot');
+    expect(dot).toBeInTheDocument();
+    const topPx = Number.parseFloat(dot!.style.top);
+    expect(topPx).toBeLessThanOrEqual(246);
+    rectSpy.mockRestore();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+  });
+
+  it('useSettingsSelection reflects selection state through a probe variable', () => {
+    function Probe() {
+      const { selectedId } = useSettingsSelection();
+      return <output data-testid="settings-selection-probe">{selectedId}</output>;
+    }
+    act(() => {
+      selectSettings('settings-page-harnesses');
+    });
+    const { getByTestId } = render(<Probe />);
+    const probe = getByTestId('settings-selection-probe');
+    expect(probe.textContent).toBe('settings-page-harnesses');
+    act(() => {
+      selectSettings('settings-page-about');
+      focusSettingsAnchor('settings-page-about');
+    });
+    expect(probe.textContent).toBe('settings-page-about');
+    act(() => {
+      clearSettingsAnchor();
+    });
+    expect(probe.textContent).toBe('settings-page-about');
   });
 });

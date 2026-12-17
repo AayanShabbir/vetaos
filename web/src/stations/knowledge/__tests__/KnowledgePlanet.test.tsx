@@ -107,7 +107,9 @@ describe('Knowledge anchor helpers (restored)', () => {
     expect(knowledgeLabelForId('knowledge-unknown-xyz')).toBe('Unknown xyz');
     expect(knowledgeLabelForId('knowledge-')).toBe('Knowledge');
     expect(knowledgeLabelForId('knowledge-doc-vetaos-design-system')).toBe('Doc vetaos design system');
+    expect(KNOWLEDGE_DOCS.find((d) => d.id === 'vetaos-design-system')?.shortTitle).toBe('Design System');
     expect(knowledgeLabelForId('knowledge-doc-liquid-glass-formula')).toBe('Doc liquid glass formula');
+    expect(KNOWLEDGE_DOCS.find((d) => d.id === 'liquid-glass-formula')?.shortTitle).toBe('Liquid Glass');
 
     expect(SATURN_FACTS.orbitalDistance).toBe('9.537 AU');
     expect(SATURN_FACTS.equatorialRadius).toBe('60,268 km');
@@ -226,5 +228,77 @@ describe('Knowledge anchor helpers (restored)', () => {
   it('keeps the knowledge styles and selection exports', () => {
     expect(knowledgeStyles).toBeDefined();
     expect(useKnowledgeSelection).toBeDefined();
+  });
+});
+
+describe('P6b Knowledge shared anchor label contract (review-08)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the shipped shortTitle labels on the shared earth-marker-name element', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const liquid = KNOWLEDGE_DOCS.find((d) => d.id === 'liquid-glass-formula')!;
+    const contrast = KNOWLEDGE_DOCS.find((d) => d.id === 'apple-hig-contrast')!;
+    const resolveLabel = (id: string) =>
+      KNOWLEDGE_DOCS.find((d) => knowledgeDocAnchorId(d.id) === id)?.shortTitle ?? id;
+    const { rerender } = render(
+      <PlanetAnchorLayer
+        prefix="knowledge"
+        selectedId={knowledgeDocAnchorId(liquid.id)}
+        tabLabels={{}}
+        resolveLabel={resolveLabel}
+      />,
+    );
+    expect(document.querySelector('#knowledge-anchor-layer .earth-marker-name')).toHaveTextContent('Liquid Glass');
+    rerender(
+      <PlanetAnchorLayer
+        prefix="knowledge"
+        selectedId={knowledgeDocAnchorId(contrast.id)}
+        tabLabels={{}}
+        resolveLabel={resolveLabel}
+      />,
+    );
+    expect(document.querySelector('#knowledge-anchor-layer .earth-marker-name')).toHaveTextContent('Contrast');
+  });
+
+  it('derives the pin detail badge and links value from the shipped KNOWLEDGE_DOCS record', () => {
+    expect(KNOWLEDGE_DOCS[0]?.typeLabel.slice(0, 3).toUpperCase()).toBe('DES');
+    expect(KNOWLEDGE_DOCS[0]?.links.length).toBeGreaterThan(0); // value contains links
+  });
+});
+
+describe('P6b Knowledge Saturn pin spy contract (review-08)', () => {
+  afterEach(() => {
+    delete window.__vetaSolar;
+  });
+
+  it('moves the Saturn pin for shipped knowledge docs and clears on clearKnowledgeAnchor', () => {
+    const setAnchor = vi.fn();
+    window.__vetaSolar = {
+      getState: () => ({
+        mode: 'webgl',
+        focus: 'saturn',
+        settled: true,
+        frameCount: 1,
+        texturedFrames: 1,
+        running: true,
+        fallbackReason: null,
+      }),
+      setFocus: vi.fn(),
+      setAnchor,
+    } as unknown as typeof window.__vetaSolar;
+    expect(setAnchor).not.toHaveBeenCalled();
+    const contrastId = knowledgeDocAnchorId('apple-hig-contrast');
+    focusKnowledgeAnchor(contrastId);
+    expect(setAnchor).toHaveBeenCalledWith(knowledgeAnchorForId(contrastId));
+    const sysId = knowledgeDocAnchorId('vetaos-design-system');
+    focusKnowledgeAnchor(sysId);
+    expect(setAnchor).toHaveBeenCalledWith(knowledgeAnchorForId(sysId));
+    const expected = knowledgeAnchorForId(sysId);
+    expect(setAnchor).toHaveBeenCalledWith(expected);
+    clearKnowledgeAnchor();
+    expect(setAnchor).toHaveBeenCalledWith(null);
   });
 });

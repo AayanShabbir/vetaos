@@ -5,11 +5,16 @@ import { fileURLToPath } from 'node:url';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
+import { DomainsProvider, useDomains } from '../../../data/domainsStore';
 import { StationProvider } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { MoneyStation, type MoneyStationProps } from '../MoneyStation';
 import { moneyStyles } from '../index';
 import { DEMO_MONEY_PAPER, moneyQuote } from '../../../data/money';
+
+const newsDigestBytes = fs.readFileSync(
+  path.join(process.cwd(), 'public/assets/generated', 'news-chips.webp'),
+);
 
 function renderMoney(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
@@ -255,5 +260,53 @@ describe('P6b Money station live motion contract (review-07)', () => {
     expect(indicator).toHaveClass('veta-station-window'); // motion-indicator lives on the shared StationWindow tablist (StationWindow.tsx:95)
     const shellSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shell', 'StationWindow.tsx'), 'utf8');
     expect(shellSrc).toContain('motion-indicator');
+  });
+});
+
+describe('P6b Money live domains store and asset contracts (review-08)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('exports moneyStyles', () => {
+    expect(moneyStyles).toBeDefined();
+  });
+
+  it('hashes the shipped news-chips asset', () => {
+    expect(createHash('sha256').update(newsDigestBytes).digest('hex')).toBe(
+      'f36ccb239fc54c5549f25880094199aea01c01278824132ba2cd121cbd24fa8f',
+    );
+  });
+
+  function StoreProbe() {
+    const { setMoneyRange, setMoneySymbol } = useDomains();
+    return (
+      <>
+        <button type="button" onClick={() => setMoneyRange('1M')}>
+          set-money-range
+        </button>
+        <button type="button" onClick={() => setMoneySymbol('MSFT')}>
+          set-money-symbol
+        </button>
+      </>
+    );
+  }
+
+  it('updates moneyRange and moneySymbol in the live domains store', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <DomainsProvider>
+          <StoreProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('set-money-range'));
+    expect(
+      (window.__vetaDomains?.getState as () => { moneyRange: string })().moneyRange,
+    ).toBe('1M');
+    fireEvent.click(screen.getByText('set-money-symbol'));
+    expect(
+      (window.__vetaDomains?.getState as () => { moneySymbol: string })().moneySymbol,
+    ).toBe('MSFT');
   });
 });

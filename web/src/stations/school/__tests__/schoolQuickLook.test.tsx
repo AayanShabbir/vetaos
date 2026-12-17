@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { QuickLook, QuickLookThumb, type QuickLookItem } from '../../../components/QuickLook';
+import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
 
 const sch1: QuickLookItem = {
   id: 'sch-1',
@@ -58,5 +59,17 @@ describe('School Quick Look (shipped component)', () => {
     );
     unmount();
     expect(document.querySelector('.school-ql-scrim')).toBeNull();
+  });
+});
+
+describe('School Quick Look shipped-data thumbnail contract (review-08)', () => {
+  it('renders one shipped sch-1 thumbnail inside the preview container', () => {
+    const { container } = render(
+      <div className="school-preview">
+        <QuickLookThumb item={INITIAL_SCHOOL_DUE_ITEMS[0]!} onOpen={noop} />
+      </div>,
+    );
+    const thumbs = container.querySelectorAll('[data-testid^="school-ql-thumb-"]');
+    expect(thumbs).toHaveLength(1);
   });
 });

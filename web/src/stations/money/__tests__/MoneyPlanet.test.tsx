@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { PlanetAnchorLayer, type PlanetAnchorLayerProps } from '../../../shell/PlanetAnchorLayer';
+import { createPlanetSelection } from '../../../shell/planetSelection';
+import { LIFE_BANDS, lifeAnchor } from '../../../shell/planetAnchor';
 
 describe('P6b MoneyStation navigation and back', () => {
   beforeEach(() => {
@@ -127,5 +129,50 @@ describe('Money PlanetAnchorLayer and telescoping metadata (restored)', () => {
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerW });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerH });
+  });
+});
+
+describe('P6b Money pending anchor and setAnchor spy contracts (review-08)', () => {
+  afterEach(() => {
+    delete window.__vetaSolar;
+    delete window.__planetPendingAnchor;
+  });
+
+  it('createPlanetSelection drives the Jupiter setAnchor spy and window.__planetPendingAnchor', () => {
+    const setAnchor = vi.fn();
+    window.__vetaSolar = {
+      getState: () => ({
+        mode: 'webgl',
+        focus: 'jupiter',
+        settled: true,
+        frameCount: 1,
+        texturedFrames: 1,
+        running: true,
+        fallbackReason: null,
+      }),
+      setFocus: vi.fn(),
+      setAnchor,
+    } as unknown as typeof window.__vetaSolar;
+    const moneyAnchor = (id: string) =>
+      id.startsWith('money-budget-')
+        ? lifeAnchor(id, LIFE_BANDS.week)
+        : id.startsWith('money-paper-')
+          ? lifeAnchor(id, LIFE_BANDS.goals)
+          : lifeAnchor(id, LIFE_BANDS.today);
+    const store = createPlanetSelection('money-row-NVDA', moneyAnchor);
+    expect(setAnchor).not.toHaveBeenCalled();
+    const tslaAnchor = moneyAnchor('money-row-TSLA');
+    store.focusAnchor('money-row-TSLA');
+    expect(setAnchor).toHaveBeenCalledWith(tslaAnchor);
+    expect(window.__planetPendingAnchor).toEqual(tslaAnchor); // money-row-TSLA
+    const rentAnchor = moneyAnchor('money-budget-rent');
+    store.focusAnchor('money-budget-rent');
+    expect(setAnchor).toHaveBeenCalledWith(rentAnchor);
+    const qqqAnchor = moneyAnchor('money-paper-QQQ');
+    store.focusAnchor('money-paper-QQQ');
+    expect(setAnchor).toHaveBeenCalledWith(qqqAnchor);
+    store.clearAnchor();
+    expect(setAnchor).toHaveBeenCalledWith(null);
+    expect(window.__planetPendingAnchor).toBeNull();
   });
 });
