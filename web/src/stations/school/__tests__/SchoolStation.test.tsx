@@ -83,6 +83,8 @@ describe('P6b SchoolStation read-only shell', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    const panel = document.getElementById('panel-school')!;
+    expect(panel.querySelectorAll('[data-testid]')).toHaveLength(13);
     expect(screen.getByTestId('school-tab-board')).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByTestId('menubar-word-calendar'));
     expect(screen.getByTestId('school-tab-calendar')).toHaveAttribute('aria-selected', 'true');
@@ -270,7 +272,7 @@ describe('P6b School station live store, data, and anchor contracts (review-07)'
   });
 
   it('ships sch-1 and resolves its anchor deterministically through the shared anchorForId', () => {
-    expect(anchorForId('row-sch-1')).toEqual(anchorForId('row-sch-1'));
+    expect(anchorForId('row-sch-1')).toEqual({ lat: 47.85, lon: -54.55 });
     expect(INITIAL_SCHOOL_DUE_ITEMS.some((item) => item.id === 'sch-1')).toBe(true);
   });
 });
@@ -360,9 +362,9 @@ describe('P6b School live store, shipped data, and anchor ownership contracts (r
     const b = createPlanetSelection('b', anchorForId);
     a.focusAnchor('a');
     b.focusAnchor('b');
-    expect(window.__planetPendingAnchor).toEqual(anchorForId('b'));
+    expect(window.__planetPendingAnchor).toEqual({ lat: 32.22, lon: -111.52 });
     a.clearAnchor();
-    expect(window.__planetPendingAnchor).toEqual(anchorForId('b'));
+    expect(window.__planetPendingAnchor).toEqual({ lat: 32.22, lon: -111.52 });
     b.clearAnchor();
     expect(window.__planetPendingAnchor).toBeNull();
   });

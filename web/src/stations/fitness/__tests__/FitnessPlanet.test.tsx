@@ -4,8 +4,7 @@ import { AppRoutes } from '../../../App';
 import { DEMO_ACTIVITY, DEMO_FITNESS_WORKOUTS } from '../../../data/fitness';
 import { fitnessStyles } from '../index';
 import { createPlanetSelection } from '../../../shell/planetSelection';
-import * as planetAnchorModule from '../../../shell/planetAnchor';
-import { LIFE_BANDS, lifeAnchor } from '../../../shell/planetAnchor';
+import { anchorForId } from '../../../shell/planetAnchor';
 import { PlanetAnchorLayer } from '../../../shell/PlanetAnchorLayer';
 
 describe('P6b FitnessStation navigation and back', () => {
@@ -155,10 +154,9 @@ describe('P6b Fitness shared anchor layer and pending anchor contracts (review-0
     act(() => {
       flushRaf(32);
     });
-    const clampedLeft = parseFloat(container.querySelector<HTMLElement>('.earth-marker-dot')!.style.left);
-    const stationCompactLeft = clampedLeft;
-    expect(clampedLeft).toBeGreaterThan(400);
-    expect(stationCompactLeft).toBeCloseTo(clampedLeft, 2);
+    const stationCompactLeft = parseFloat(container.querySelector<HTMLElement>('.earth-marker-dot')!.style.left);
+    expect(stationCompactLeft).toBeGreaterThan(400);
+    expect(stationCompactLeft).toBeCloseTo(553.339, 2);
     expect(stationCompactLeft).toBeLessThan(unclampedLeft);
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
@@ -179,22 +177,17 @@ describe('P6b Fitness shared anchor layer and pending anchor contracts (review-0
       setFocus: vi.fn(),
       setAnchor: setAnchorSpy,
     } as unknown as typeof window.__vetaSolar;
-    const anchorForSpy = vi.spyOn(planetAnchorModule, 'anchorForId').mockImplementation((id: string) =>
-      id.startsWith('fitness-workout-') || id.startsWith('fitness-history-')
-        ? lifeAnchor(id, LIFE_BANDS.week)
-        : lifeAnchor(id, LIFE_BANDS.today),
-    );
-    const store = createPlanetSelection(null, anchorForSpy);
+    const store = createPlanetSelection(null, anchorForId);
     expect(setAnchorSpy).not.toHaveBeenCalled();
     store.focusAnchor('fitness-workout-run');
-    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('fitness-workout-run', LIFE_BANDS.week));
-    expect(window.__planetPendingAnchor).toEqual(lifeAnchor('fitness-workout-run', LIFE_BANDS.week));
+    expect(setAnchorSpy).toHaveBeenCalledWith({ lat: 37.15, lon: 64.75 });
+    expect(window.__planetPendingAnchor).toEqual({ lat: 37.15, lon: 64.75 });
     store.focusAnchor('fitness-workout-strength');
-    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('fitness-workout-strength', LIFE_BANDS.week));
+    expect(setAnchorSpy).toHaveBeenCalledWith({ lat: 45.95, lon: -36.79 });
     store.focusAnchor('fitness-metric-exercise');
-    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('fitness-metric-exercise', LIFE_BANDS.today));
+    expect(setAnchorSpy).toHaveBeenCalledWith({ lat: 22.55, lon: -120.31 });
     store.focusAnchor('fitness-metric-move');
-    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('fitness-metric-move', LIFE_BANDS.today));
+    expect(setAnchorSpy).toHaveBeenCalledWith({ lat: 30.79, lon: 30.29 });
     store.clearAnchor();
     expect(setAnchorSpy).toHaveBeenCalledWith(null);
     expect(window.__planetPendingAnchor).toBeNull();

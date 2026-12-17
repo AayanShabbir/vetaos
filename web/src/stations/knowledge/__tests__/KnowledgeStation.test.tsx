@@ -80,13 +80,28 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     expect(planetCss).toContain('--glass-solid-fallback');
   });
 
+  it('applies the live --surface-scrim-dark token in the knowledge station stylesheet', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const tokens = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
+    const station = readFileSync(join(dir, 'KnowledgeStation.module.css'), 'utf8');
+    const style = document.createElement('style');
+    style.textContent = `${tokens}\n${station}`;
+    document.head.appendChild(style);
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--surface-scrim-dark').trim()).toBe(
+      'rgb(5 7 12 / 82%)',
+    );
+    const sheet = document.styleSheets[document.styleSheets.length - 1] as CSSStyleSheet;
+    expect(Array.from(sheet.cssRules).some((rule) => rule.cssText.includes('var(--surface-scrim-dark)'))).toBe(true);
+    style.remove();
+  });
+
   it('selects the Graph knowledge tab by default and updates tab selection on click', () => {
     render(
       <MemoryRouter initialEntries={['/knowledge']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-    const panel = document.querySelector('[data-testid="knowledge-station"]')!;
+    const panel = document.getElementById('panel-knowledge')!;
     expect(screen.getByTestId('knowledge-tab-graph')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('knowledge-tab-outline')).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByTestId('knowledge-tab-properties')).toHaveAttribute('aria-selected', 'false');
@@ -256,6 +271,8 @@ describe('P6b Knowledge station live selection and motion contracts (review-07)'
       </MemoryRouter>,
     );
     const selected = document.getElementById('panel-knowledge')!;
+    expect(selected).toBeInTheDocument();
+    expect(selected).toHaveAttribute('aria-labelledby', 'domain-btn-knowledge');
     expect(selected).toHaveClass('is-active');
   });
 

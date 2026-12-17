@@ -65,8 +65,8 @@ describe('School Quick Look (shipped component)', () => {
 
 describe('School Quick Look shipped-data thumbnail contract (review-09)', () => {
   it('renders one shipped sch-1 thumbnail through the real QuickLookThumb component', () => {
-    render(<QuickLookThumb item={INITIAL_SCHOOL_DUE_ITEMS[0]!} onOpen={noop} />);
-    expect(document.querySelectorAll('[data-testid^="school-ql-thumb-"]')).toHaveLength(1);
+    const { container } = render(<QuickLookThumb item={INITIAL_SCHOOL_DUE_ITEMS[0]!} onOpen={noop} />);
+    expect(container.querySelectorAll('[data-testid^="school-ql-thumb-"]')).toHaveLength(1);
   });
 });
 
@@ -91,8 +91,8 @@ describe('School Quick Look shipped close and focus contracts (review-09)', () =
 
   it('restores focus to the origin thumb on Escape and unmounts the dialog after 160 ms', () => {
     vi.useFakeTimers();
-    const thumb = document.createElement('button');
-    document.body.appendChild(thumb);
+    render(<QuickLookThumb item={sch1} onOpen={noop} />);
+    const thumb = screen.getByTestId('school-ql-thumb-sch-1');
     thumb.focus();
     render(<Harness origin={thumb} />);
     expect(dialog()).not.toBeNull();
@@ -102,7 +102,6 @@ describe('School Quick Look shipped close and focus contracts (review-09)', () =
       vi.advanceTimersByTime(160);
     });
     expect(dialog()).toBeNull();
-    thumb.remove();
   });
 
   it('stays open on card click and closes on scrim click after 160 ms', () => {

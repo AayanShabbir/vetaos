@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs, { readFileSync } from 'node:fs';
 import path, { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { DomainsProvider, useDomains } from '../../../data/domainsStore';
@@ -130,11 +130,19 @@ describe('P6b FitnessStation read-only shell', () => {
     }
   });
 
-  it('ships the dark scrim and solid glass fallback tokens', () => {
+  it('ships the dark scrim and solid glass fallback tokens as live CSS custom properties', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const css = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
-    expect(css).toContain('--surface-scrim-dark');
-    expect(css).toContain('--glass-solid-fallback');
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--surface-scrim-dark').trim()).toBe(
+      'rgb(5 7 12 / 82%)',
+    );
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--glass-solid-fallback').trim()).toBe(
+      '#0b0f17',
+    );
+    style.remove();
   });
 
   it('keeps the default Summary tab selection and menubar word state', () => {
@@ -144,6 +152,7 @@ describe('P6b FitnessStation read-only shell', () => {
       </MemoryRouter>,
     );
     const panel = document.getElementById('panel-fitness')!;
+    expect(panel).toBeInTheDocument();
     expect(screen.getByTestId('fitness-tab-summary')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('fitness-tab-workouts')).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByTestId('fitness-tab-trends')).toHaveAttribute('aria-selected', 'false');
@@ -357,19 +366,12 @@ describe('P6b Fitness weight-range store defaults and updates (review-09)', () =
 
   it('defaults fitnessWeightRange to 1M and updates to 1W and 3M through DomainsProvider', () => {
     let range = '';
+    let setRange: ((next: '1M' | '1W' | '3M') => void) | null = null;
     function RangeProbe() {
-      const { fitnessWeightRange, setFitnessWeightRange } = useDomains();
-      range = fitnessWeightRange;
-      return (
-        <>
-          <button type="button" onClick={() => setFitnessWeightRange('1W')}>
-            range-1w
-          </button>
-          <button type="button" onClick={() => setFitnessWeightRange('3M')}>
-            range-3m
-          </button>
-        </>
-      );
+      const domains = useDomains();
+      range = domains.fitnessWeightRange;
+      setRange = domains.setFitnessWeightRange;
+      return null;
     }
     render(
       <DomainsProvider>
@@ -377,9 +379,13 @@ describe('P6b Fitness weight-range store defaults and updates (review-09)', () =
       </DomainsProvider>,
     );
     expect(range).toBe('1M');
-    fireEvent.click(screen.getByText('range-1w'));
+    act(() => {
+      setRange!('1W');
+    });
     expect(range).toBe('1W');
-    fireEvent.click(screen.getByText('range-3m'));
+    act(() => {
+      setRange!('3M');
+    });
     expect(range).toBe('3M');
   });
 });

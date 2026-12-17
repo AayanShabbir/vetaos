@@ -42,6 +42,9 @@ describe('P6b SettingsStation read-only shell', () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId('settings-station')).toHaveAttribute('data-station-state', 'local');
+    const panel = document.getElementById('panel-settings')!;
+    expect(panel).toBeInTheDocument();
+    expect(panel).toHaveAttribute('aria-labelledby', 'domain-btn-settings');
     for (const word of ['general', 'appearance', 'harnesses', 'stations']) {
       expect(screen.getByTestId(`menubar-word-${word}`)).toBeInTheDocument();
     }
@@ -140,6 +143,7 @@ describe('P6b SettingsStation read-only shell', () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByTestId('settings-tab-appearance'));
+    expect(new URLSearchParams(window.location.search).get('settings')).toBe('appearance');
     expect(document.querySelector('[data-testid="menubar-word-appearance"]')).toHaveAttribute(
       'aria-pressed',
       'true',

@@ -3,8 +3,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { PlanetAnchorLayer, type PlanetAnchorLayerProps } from '../../../shell/PlanetAnchorLayer';
 import { createPlanetSelection } from '../../../shell/planetSelection';
-import * as planetAnchorModule from '../../../shell/planetAnchor';
-import { LIFE_BANDS, lifeAnchor } from '../../../shell/planetAnchor';
+import { anchorForId } from '../../../shell/planetAnchor';
+import { StationProvider } from '../../../shell/useStation';
+import { MoneyStation } from '../MoneyStation';
 
 describe('P6b MoneyStation navigation and back', () => {
   beforeEach(() => {
@@ -154,24 +155,30 @@ describe('P6b Money pending anchor and setAnchor spy contracts (review-08)', () 
       setFocus: vi.fn(),
       setAnchor: setAnchorSpy,
     } as unknown as typeof window.__vetaSolar;
-    const anchorForSpy = vi.spyOn(planetAnchorModule, 'anchorForId').mockImplementation((id: string) =>
-      id.startsWith('money-budget-')
-        ? lifeAnchor(id, LIFE_BANDS.week)
-        : id.startsWith('money-paper-')
-          ? lifeAnchor(id, LIFE_BANDS.goals)
-          : lifeAnchor(id, LIFE_BANDS.today),
-    );
-    const store = createPlanetSelection(null, anchorForSpy);
+    const store = createPlanetSelection(null, anchorForId);
     expect(setAnchorSpy).not.toHaveBeenCalled();
     store.focusAnchor('money-row-TSLA');
-    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('money-row-TSLA', LIFE_BANDS.today));
-    expect(window.__planetPendingAnchor).toEqual(lifeAnchor('money-row-TSLA', LIFE_BANDS.today));
+    expect(setAnchorSpy).toHaveBeenCalledWith({ lat: 48, lon: -84.44 });
+    expect(window.__planetPendingAnchor).toEqual({ lat: 48, lon: -84.44 });
     store.focusAnchor('money-budget-rent');
-    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('money-budget-rent', LIFE_BANDS.week));
+    expect(setAnchorSpy).toHaveBeenCalledWith({ lat: 21.78, lon: -160.48 });
     store.focusAnchor('money-paper-QQQ');
-    expect(setAnchorSpy).toHaveBeenCalledWith(lifeAnchor('money-paper-QQQ', LIFE_BANDS.goals));
+    expect(setAnchorSpy).toHaveBeenCalledWith({ lat: 20.35, lon: 73.89 });
     store.clearAnchor();
     expect(setAnchorSpy).toHaveBeenCalledWith(null);
     expect(window.__planetPendingAnchor).toBeNull();
+  });
+
+  it('an exiting MoneyStation does not claim the planet anchor', () => {
+    const setAnchorSpy = vi.fn();
+    window.__vetaSolar = { setAnchor: setAnchorSpy } as unknown as typeof window.__vetaSolar;
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <StationProvider>
+          <MoneyStation isExiting />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    expect(setAnchorSpy).not.toHaveBeenCalled();
   });
 });

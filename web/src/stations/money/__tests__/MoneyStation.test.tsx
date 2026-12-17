@@ -72,6 +72,9 @@ describe('P6b MoneyStation read-only shell', () => {
       </MemoryRouter>,
     );
     const panel = document.getElementById('panel-money');
+    expect(panel).toBeInTheDocument();
+    expect(panel!.querySelectorAll('[data-testid]')).toHaveLength(13);
+    expect(Array.from(panel!.querySelectorAll('[id]')).map((el) => el.id)).toEqual([]);
     expect(screen.getByTestId('money-tab-stocks')).toHaveAttribute('aria-selected', 'true');
     expect(panel?.querySelector('[data-testid="money-tab-stocks"]')).toHaveAttribute(
       'aria-selected',
@@ -158,6 +161,30 @@ describe('P6b MoneyStation read-only shell', () => {
     expect('moneySymbol' in snap).toBe(false);
     expect('moneyRange' in snap).toBe(false);
     expect('moneyQuery' in snap).toBe(false);
+  });
+
+  it('keeps the active stocks control pressed after leaving and returning to Money', () => {
+    vi.useFakeTimers();
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(
+      document.getElementById('panel-money')?.querySelector('[data-testid="menubar-word-stocks"]'),
+    ).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.click(document.querySelector('[data-testid="dock-money"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(
+      document.getElementById('panel-money')?.querySelector('[data-testid="menubar-word-stocks"]'),
+    ).toHaveAttribute('aria-pressed', 'true');
+    vi.useRealTimers();
   });
 
   it('T9-T12 clean unmount on station switch', () => {
