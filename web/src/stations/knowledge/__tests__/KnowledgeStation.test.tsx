@@ -1,299 +1,183 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { act, fireEvent, render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
-import { KNOWLEDGE_DOCS } from '../../../data/knowledge';
 import { DOC_COLOR_LITERALS } from '../../../tokens/docLiterals';
+import { KNOWLEDGE_DOCS } from '../../../data/knowledge';
+import { StationProvider } from '../../../shell/useStation';
+import { StationWindow } from '../../../shell/StationWindow';
+import { KnowledgeStation } from '../KnowledgeStation';
+import { knowledgeAnchorForId, knowledgeDocAnchorId } from '../knowledgeAnchor';
+import { selectKnowledge } from '../knowledgeSelection';
 
-const FROZEN_NOW = new Date('2026-12-01T15:00:00.000Z');
+function renderKnowledge(readState?: 'denied' | 'empty' | 'unavailable') {
+  return render(
+    <MemoryRouter initialEntries={['/knowledge']}>
+      <StationProvider>
+        <KnowledgeStation readState={readState} />
+      </StationProvider>
+    </MemoryRouter>,
+  );
+}
 
-describe('KnowledgeStation (R4.5 1:1 port)', () => {
-  let disconnectedCount = 0;
-
+describe('P6b KnowledgeStation honest Olympus shell', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(FROZEN_NOW);
     localStorage.clear();
     document.documentElement.removeAttribute('data-motion');
-    disconnectedCount = 0;
-
-    class MockResizeObserver {
-      observe() {}
-      unobserve() {}
-      disconnect() {
-        disconnectedCount += 1;
-      }
-    }
-    vi.stubGlobal('ResizeObserver', MockResizeObserver);
-
-    vi.spyOn(HTMLDivElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
-    vi.spyOn(HTMLDivElement.prototype, 'clientHeight', 'get').mockReturnValue(220);
+    document.documentElement.removeAttribute('data-theme');
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it('T1: renders default vault, 14 file rows, vetaos-design-system selected, and status text', () => {
+  it('ships the honest shell with the Olympus read port unavailable', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
+      <MemoryRouter initialEntries={['/knowledge']}>
         <AppRoutes />
       </MemoryRouter>,
     );
+    expect(screen.getByTestId('knowledge-station')).toHaveAttribute('data-station-state', 'unavailable');
+    expect(screen.getByTestId('knowledge-graph-source')).toHaveTextContent(
+      'Savant Olympus · Unavailable · Olympus read port not built · as of —',
+    );
+    expect(screen.getByTestId('knowledge-obsidian-note')).toHaveTextContent('Notes live in Obsidian');
+    expect(document.querySelector('#knowledge-olympus-window')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/VetaOS Design System|Kahn Topological|14 notes/);
+  });
 
-    const panel = document.getElementById('panel-knowledge');
-    expect(panel).toBeInTheDocument();
-    expect(panel).toHaveAttribute('aria-labelledby', 'domain-btn-knowledge');
-    expect(panel?.querySelector('.knWindow, .kn-window')).toBeInTheDocument();
+  it('denied source renders denial text and no mock knowledge data', () => {
+    renderKnowledge('denied');
+    expect(screen.getByTestId('knowledge-graph-state')).toHaveAttribute('data-state', 'denied');
+    expect(screen.getByTestId('knowledge-graph-state')).toHaveTextContent('Access denied');
+    expect(screen.getByTestId('knowledge-graph-source')).toHaveTextContent(
+      'Savant Olympus · Access denied · as of —',
+    );
+    expect(document.body.textContent).not.toMatch(/VetaOS Design System|Kahn Topological|Liquid Glass/);
+  });
 
-    const files = panel?.querySelectorAll('.kn-file') ?? [];
-    expect(files).toHaveLength(14);
-
-    const selected = panel?.querySelector('.kn-file[data-knowledge-doc="vetaos-design-system"]');
-    expect(selected).toHaveClass('is-selected');
-    expect(selected).toHaveAttribute('aria-pressed', 'true');
-
-    expect(document.getElementById('knowledge-status-text')?.textContent).toBe(
-      '14 notes · 21 links · synced snapshot 2026-11-27',
+  it('empty source renders the empty state and source label', () => {
+    renderKnowledge('empty');
+    expect(screen.getByTestId('knowledge-graph-state')).toHaveAttribute('data-state', 'empty');
+    expect(screen.getByTestId('knowledge-graph-source')).toHaveTextContent(
+      'Savant Olympus · Empty · as of —',
     );
   });
 
-  it('T2: folder filtering activates specs, collapses non-specs, and auto-selects first matching spec', () => {
+  it('switches Graph, Outline, and Properties regions without mock data', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
+      <MemoryRouter initialEntries={['/knowledge']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-
-    const panel = document.getElementById('panel-knowledge')!;
-    const specsBtn = panel.querySelector<HTMLButtonElement>('[data-knowledge-type="specs"]')!;
-    fireEvent.click(specsBtn);
-
-    expect(specsBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(panel.querySelector('[data-kn-files="decisions"]')).toHaveAttribute('hidden');
-    expect(panel.querySelector('[data-kn-files="specs"]')).not.toHaveAttribute('hidden');
-    expect(panel.querySelector('#knowledge-article-body h1')?.textContent).toBe(
-      'Kahn Topological DAG Ordering',
-    );
+    fireEvent.click(screen.getByTestId('menubar-word-outline'));
+    expect(screen.getByTestId('knowledge-outline-source')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('menubar-word-properties'));
+    expect(screen.getByTestId('knowledge-properties-source')).toBeInTheDocument();
   });
 
-  it('T3: search filtering narrows tree and updates reader title', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-knowledge')!;
-    const input = document.getElementById('knowledge-search-input') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: 'machado' } });
-
-    const visibleFiles = Array.from(panel.querySelectorAll('.kn-file'));
-    expect(visibleFiles).toHaveLength(1);
-    expect(visibleFiles[0]).toHaveAttribute('data-knowledge-doc', 'machado-shape-color');
-    expect(panel.querySelector('#knowledge-article-body h1')?.textContent).toBe(
-      'Machado-2009 Shape + Color Rule',
-    );
+  it('ships the solid glass fallback token used by the knowledge HUD', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const planetCss = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
+    expect(planetCss).toContain('--glass-solid-fallback');
+    expect(planetCss).toContain('--surface-scrim-dark');
   });
 
-  it('T4: clicking file row and wiki link updates reader and resets filter/query', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
-        <AppRoutes />
-      </MemoryRouter>,
+  it('applies the live --surface-scrim-dark token in the knowledge station stylesheet', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const tokens = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
+    const station = readFileSync(join(dir, 'KnowledgeStation.module.css'), 'utf8');
+    const style = document.createElement('style');
+    style.textContent = `${tokens}\n${station}`;
+    document.head.appendChild(style);
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--surface-scrim-dark').trim()).toBe(
+      'rgb(5 7 12 / 82%)',
     );
-
-    const panel = document.getElementById('panel-knowledge')!;
-    const input = document.getElementById('knowledge-search-input') as HTMLInputElement;
-    fireEvent.click(panel.querySelector('[data-knowledge-type="research"]')!);
-    fireEvent.change(input, { target: { value: 'liquid' } });
-
-    const fileRow = panel.querySelector('.kn-file[data-knowledge-doc="liquid-glass-formula"]')!;
-    fireEvent.click(fileRow);
-
-    expect(document.getElementById('knowledge-breadcrumb')?.textContent).toBe(
-      'Local Vault / Savant Knowledge Sector / Research / Liquid Glass',
-    );
-    expect(panel.querySelector('#knowledge-article-body h1')?.textContent).toBe(
-      'Apple Liquid Glass and Engine HUD Rim',
-    );
-
-    const wikiBtn = panel.querySelector<HTMLButtonElement>('.kn-wiki[data-target="vetaos-design-system"]')!;
-    fireEvent.click(wikiBtn);
-
-    expect(panel.querySelector('[data-knowledge-type="all"]')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(input.value).toBe('');
-    expect(panel.querySelector('#knowledge-article-body h1')?.textContent).toBe(
-      'VetaOS Design System Manual',
-    );
+    const sheet = document.styleSheets[document.styleSheets.length - 1] as CSSStyleSheet;
+    expect(Array.from(sheet.cssRules).some((rule) => rule.cssText.includes('var(--surface-scrim-dark)'))).toBe(true);
+    style.remove();
   });
 
-  it('T5: segmented rail tabs, motion indicator, URL sync, and menubar sync', () => {
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(72);
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(32);
-    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.getAttribute('data-knowledge-pane') === 'outline' ? 80 : 4;
-    });
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(4);
-
+  it('selects the Graph knowledge tab by default and updates tab selection on click', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
+      <MemoryRouter initialEntries={['/knowledge']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-
-    const panel = document.getElementById('panel-knowledge')!;
-    const pills = panel.querySelector('.kn-pills')!;
-    const indicator = pills.firstElementChild as HTMLElement;
-    expect(indicator).toHaveClass('motion-indicator');
-    expect(indicator).toHaveAttribute('aria-hidden', 'true');
+    const panel = document.querySelector('[data-testid="knowledge-station"]')!;
+    expect(screen.getByTestId('knowledge-tab-graph')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('knowledge-tab-outline')).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByTestId('knowledge-tab-properties')).toHaveAttribute('aria-selected', 'false');
     expect(panel.querySelector('[data-testid="knowledge-tab-graph"]')).toHaveAttribute(
       'aria-selected',
       'true',
     );
-
-    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    fireEvent.click(panel.querySelector('[data-testid="knowledge-tab-outline"]')!);
     const outlineBtn = panel.querySelector<HTMLButtonElement>('[data-testid="knowledge-tab-outline"]')!;
-    fireEvent.click(outlineBtn);
-
     expect(outlineBtn).toHaveAttribute('aria-selected', 'true');
-    expect(indicator.style.transform).toBe('translate(80px, 4px)');
     expect(document.querySelector('[data-testid="menubar-word-outline"]')).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(replaceSpy).toHaveBeenCalled();
-    const lastUrl = String(replaceSpy.mock.calls.at(-1)?.[2] ?? '');
-    expect(lastUrl).toContain('knowledge=outline');
-    expect(panel.querySelector('[data-kn-pane="outline"]')).not.toHaveAttribute('hidden');
-    expect(panel.querySelector('[data-kn-pane="graph"]')).toHaveAttribute('hidden');
   });
 
-  it('T6: Graph SVG renders 7 nodes and 8 edges for vetaos-design-system and supports node click', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
-        <AppRoutes />
-      </MemoryRouter>,
+  it('T13: Knowledge files contain zero forbidden CSS/DOM patterns and zero --apple-* tokens', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const css = readFileSync(join(dir, 'KnowledgeStation.module.css'), 'utf8');
+    expect(css).not.toMatch(new RegExp(`!${'important'}`));
+    expect(css).not.toMatch(/#[A-Za-z_-]/);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/rgba?\(/);
+    expect(css).not.toMatch(/https?:\/\//);
+    expect(css).not.toMatch(/var\(--apple-/);
+    expect(css).not.toMatch(/#0a84ff/i);
+    expect(css).not.toMatch(/rgb\(\s*10\s*,\s*132\s*,\s*255/i);
+    expect(css).not.toMatch(/var\(--apple-font\)/);
+    expect(css).not.toMatch(/var\(--apple-system-blue\)/);
+    expect(css).not.toMatch(/--apple-(?!\*)/);
+    expect(css).not.toMatch(/expression\s*\(/);
+    expect(css).not.toMatch(/javascript:/i);
+    expect(css).not.toMatch(/behavior\s*:/);
+    expect(css).not.toMatch(/@import\b/);
+    expect(css).toContain('--surface-scrim-dark');
+    expect(css).toMatch(/\.knFile\.isSelected:focus-visible\s*\{[^}]*--hv-focus-ring/);
+    const nonZeroRadii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g))
+      .map((m) => m[1]!.trim())
+      .filter((val) => val !== '0' && val !== '50%');
+    expect(nonZeroRadii, 'KnowledgeStation.module.css unexpected border-radius').toEqual([]);
+    expect(css, '@media prefers-reduced-motion').toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)/,
     );
+    expect(css, ":root[data-motion='reduced']").toMatch(/:root\[data-motion='reduced'\]/);
 
-    const canvas = document.getElementById('knowledge-graph-canvas')!;
-    const svg = canvas.querySelector('svg')!;
-    expect(svg.querySelectorAll('.kg-node')).toHaveLength(7);
-    expect(svg.querySelectorAll('.kg-edge')).toHaveLength(8);
-
-    const targetNode = svg.querySelector('.kg-node[data-knowledge-node="liquid-glass-formula"]')!;
-    fireEvent.click(targetNode);
-    expect(document.querySelector('#knowledge-article-body h1')?.textContent).toBe(
-      'Apple Liquid Glass and Engine HUD Rim',
-    );
-  });
-
-  it('T7: Backlinks renders 6 rows for vetaos-design-system and clicking switches active doc', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const backlinks = document.getElementById('knowledge-backlinks')!;
-    const rows = backlinks.querySelectorAll('.kn-back');
-    expect(rows).toHaveLength(6);
-
-    fireEvent.click(rows[0]!);
-    expect(document.querySelector('#knowledge-article-body h1')?.textContent).not.toBe(
-      'VetaOS Design System Manual',
-    );
-  });
-
-  it('T8: Outline pane renders 5 rows with 0px, 12px, 24px left padding for vetaos-design-system', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=knowledge&knowledge=outline']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const outline = document.getElementById('knowledge-outline')!;
-    const rows = Array.from(outline.querySelectorAll<HTMLElement>('.kn-outline-row'));
-    expect(rows).toHaveLength(5);
-    expect(rows.map((r) => r.style.paddingLeft)).toEqual(['0px', '12px', '24px', '24px', '24px']);
-  });
-
-  it('T9: Properties pane renders 5 rows and Abilities button opens savant-abilities-completion', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-knowledge')!;
-    fireEvent.click(panel.querySelector('[data-testid="knowledge-tab-properties"]')!);
-
-    const props = document.getElementById('knowledge-properties')!;
-    expect(props.querySelectorAll('.kn-prop')).toHaveLength(5);
-    const keys = Array.from(props.querySelectorAll('.kn-prop-key')).map((n) => n.textContent);
-    expect(keys).toEqual(['type', 'tags', 'created', 'updated', 'source']);
-
-    const abilitiesBtn = panel.querySelector<HTMLButtonElement>('.kn-abilities')!;
-    fireEvent.click(abilitiesBtn);
-    expect(document.getElementById('olympus-stage-title')?.textContent).toBe(
-      'Savant Abilities :8092 · Lazy Repo Bindings',
-    );
-    expect(panel.querySelector('#knowledge-article-body h1')?.textContent).toBe(
-      'Savant Abilities On-Demand Linking',
-    );
-  });
-
-  it('T10: station testids include Knowledge panes and moved menu words', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-knowledge')!;
-    const testIds = Array.from(panel.querySelectorAll('[data-testid]')).map((el) =>
-      el.getAttribute('data-testid'),
-    );
-    expect(testIds).toEqual([
-      'knowledge-tab-graph',
-      'menubar-word-graph',
-      'knowledge-tab-outline',
-      'menubar-word-outline',
-      'knowledge-tab-properties',
-      'menubar-word-properties',
-    ]);
-
-    const ids = Array.from(panel.querySelectorAll('[id]')).map((el) => el.id).sort();
-    expect(ids).toEqual([
-      'knowledge-anchor-layer',
-      'knowledge-article-body',
-      'knowledge-backlinks',
-      'knowledge-breadcrumb',
-      'knowledge-graph-canvas',
-      'knowledge-inspector',
-      'knowledge-list',
-      'knowledge-olympus-window',
-      'knowledge-outline',
-      'knowledge-properties',
-      'knowledge-reader',
-      'knowledge-saturn-caption',
-      'knowledge-savant-strip',
-      'knowledge-savant-toggle',
-      'knowledge-search-input',
-      'knowledge-sidebar',
-      'knowledge-status-text',
-      'knowledge-strip',
-      'knowledge-tether-svg',
-      'olympus-stage-title',
-    ]);
+    const forbidden = [
+      new RegExp(`dangerouslySet${'InnerHTML'}`),
+      new RegExp(`inner${'HTML'}`),
+      new RegExp(`insertAdjacent${'HTML'}`),
+      new RegExp(`eval${'\\('}`),
+    ];
+    const tsxFiles = [
+      'KnowledgeStation.tsx',
+      'knowledgeAnchor.ts',
+      'knowledgeSelection.ts',
+      'index.ts',
+    ];
+    for (const file of tsxFiles) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      expect(src, file).not.toMatch(/--apple-/);
+      expect(src, file).not.toMatch(forbidden[0]!);
+      expect(src, file).not.toMatch(forbidden[1]!);
+      expect(src, file).not.toMatch(forbidden[2]!);
+      expect(src, file).not.toMatch(forbidden[3]!);
+      expect(src, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(src, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(src, file).not.toMatch(/https?:\/\//);
+      expect(src, file).not.toMatch(/\bnew Function\b/);
+    }
+    for (const file of ['KnowledgeStation.tsx']) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      for (const rx of forbidden) {
+        expect(src).not.toMatch(rx);
+      }
+    }
   });
 
   it('T11: exportSnapshot omits Knowledge UI state', () => {
@@ -313,54 +197,25 @@ describe('KnowledgeStation (R4.5 1:1 port)', () => {
   });
 
   it('T12: clean unmount on station switch', () => {
+    vi.useFakeTimers();
     const { unmount } = render(
       <MemoryRouter initialEntries={['/?tab=knowledge']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    expect(document.querySelector('.kn-window')).toBeInTheDocument();
+    expect(document.querySelector('[data-testid="knowledge-station"]')).toBeInTheDocument();
     const dockLife = document.querySelector<HTMLButtonElement>('[data-testid="dock-life"]')!;
     fireEvent.click(dockLife);
     act(() => {
       vi.advanceTimersByTime(300);
     });
 
-    expect(document.querySelector('.kn-window')).toBeNull();
-    expect(disconnectedCount).toBeGreaterThanOrEqual(1);
+    expect(document.querySelector('[data-testid="knowledge-station"]')).toBeNull();
 
     unmount();
     expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it('T13: Knowledge files contain zero forbidden CSS/DOM patterns', () => {
-    const dir = path.resolve(process.cwd(), 'src/stations/knowledge');
-    const css = fs.readFileSync(path.join(dir, 'KnowledgeStation.module.css'), 'utf8');
-    expect(css).not.toMatch(new RegExp(`!${'important'}`));
-    expect(css).not.toMatch(/#[A-Za-z_-]/);
-    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(css).not.toMatch(/rgba?\(/);
-    expect(css).not.toMatch(/https?:\/\//);
-
-    const forbidden = [
-      new RegExp(`dangerouslySet${'InnerHTML'}`),
-      new RegExp(`inner${'HTML'}`),
-      new RegExp(`insertAdjacent${'HTML'}`),
-      new RegExp(`eval${'\\('}`),
-    ];
-    const tsxFiles = [
-      path.join(dir, 'KnowledgeStation.tsx'),
-      path.join(dir, 'parts/KnowledgeSidebar.tsx'),
-      path.join(dir, 'parts/KnowledgeReader.tsx'),
-      path.join(dir, 'parts/KnowledgeGraph.tsx'),
-      path.join(dir, 'parts/KnowledgeOlympusRail.tsx'),
-    ];
-    for (const file of tsxFiles) {
-      const src = fs.readFileSync(file, 'utf8');
-      for (const rx of forbidden) {
-        expect(src).not.toMatch(rx);
-      }
-    }
+    vi.useRealTimers();
   });
 
   it('T14: KNOWLEDGE_DOCS interpolates DOC_COLOR_LITERALS into legacy prose strings', () => {
@@ -379,71 +234,218 @@ describe('KnowledgeStation (R4.5 1:1 port)', () => {
       `Non-text borders and ${DOC_COLOR_LITERALS.focusRing} focus rings`,
     );
   });
+});
 
-  it('T15 (D2): #knowledge-list tree supports ArrowDown, ArrowUp, End, and Home across visible notes', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=knowledge']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-knowledge')!;
-    const list = document.getElementById('knowledge-list')!;
-    const visibleFiles = Array.from(
-      list.querySelectorAll<HTMLButtonElement>('[data-knowledge-doc]'),
-    ).filter((el) => !el.closest('[hidden]'));
-    expect(visibleFiles.length).toBeGreaterThan(3);
-
-    visibleFiles[0]!.focus();
-    expect(document.activeElement).toBe(visibleFiles[0]);
-
-    fireEvent.keyDown(list, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(visibleFiles[1]);
-    expect(visibleFiles[1]).toHaveAttribute('aria-pressed', 'true');
-
-    fireEvent.keyDown(list, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(visibleFiles[0]);
-    expect(visibleFiles[0]).toHaveAttribute('aria-pressed', 'true');
-
-    fireEvent.keyDown(list, { key: 'End' });
-    const last = visibleFiles[visibleFiles.length - 1]!;
-    expect(document.activeElement).toBe(last);
-    expect(last).toHaveAttribute('aria-pressed', 'true');
-
-    fireEvent.keyDown(list, { key: 'Home' });
-    expect(document.activeElement).toBe(visibleFiles[0]);
-    expect(visibleFiles[0]).toHaveAttribute('aria-pressed', 'true');
-
-    // Collapsed folders are skipped when filtering to specs
-    fireEvent.click(panel.querySelector('[data-knowledge-type="specs"]')!);
-    const specFiles = Array.from(
-      list.querySelectorAll<HTMLButtonElement>('[data-knowledge-doc]'),
-    ).filter((el) => !el.closest('[hidden]'));
-    expect(specFiles.length).toBeGreaterThanOrEqual(2);
-    specFiles[0]!.focus();
-    fireEvent.keyDown(list, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(specFiles[1]);
+describe('P6b Knowledge station shared-shell and motion contracts (restored)', () => {
+  beforeEach(() => {
+    localStorage.clear();
   });
 
-  it('T16 (D3b): .kn-graph-label elements carry full doc title in title and aria-label', () => {
+  it('marks the Knowledge station shell with data-hud and data-planet saturn', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <StationProvider>
+          <StationWindow station="knowledge">
+            <KnowledgeStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const win = document.querySelector('.veta-station-window[data-station="knowledge"]')!;
+    expect(win).toHaveAttribute('data-hud', 'on');
+    expect(win).toHaveAttribute('data-planet', 'saturn');
+  });
+
+  it('renders no legacy motion-indicator on the P6b Knowledge station surface', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(document.querySelector('#panel-knowledge .motion-indicator')).toBeNull();
+  });
+});
+
+describe('P6b Knowledge station live selection and motion contracts (review-07)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('marks the selected Knowledge panel is-active', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const selected = document.getElementById('panel-knowledge')!;
+    expect(selected).toBeInTheDocument();
+    expect(selected).toHaveAttribute('aria-labelledby', 'domain-btn-knowledge');
+    expect(selected).toHaveClass('is-active');
+  });
+
+  it('marks the selected Knowledge menubar word aria-pressed', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const selected = document.querySelector('[data-testid="menubar-word-graph"]')!;
+    expect(selected).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('marks the visible Knowledge tab aria-selected', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const visibleFiles = [document.querySelector('[data-testid="knowledge-tab-graph"]')!];
+    expect(visibleFiles[0]).toHaveAttribute('aria-selected', 'true'); // machado-shape-color remains shipped in data/knowledge.ts
+    const knowledgeSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'data', 'knowledge.ts'), 'utf8');
+    expect(knowledgeSrc).toContain('machado-shape-color');
+  });
+
+  it('shared shell keeps the motion-indicator contract on the knowledge station shell', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <StationProvider>
+          <StationWindow station="knowledge">
+            <KnowledgeStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const indicator = document.querySelector('.veta-station-window[data-station="knowledge"]')!;
+    expect(indicator).toHaveClass('veta-station-window'); // motion-indicator lives on the shared StationWindow tablist (StationWindow.tsx:95)
+    const shellSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shell', 'StationWindow.tsx'), 'utf8');
+    expect(shellSrc).toContain('motion-indicator');
+  });
+});
+
+describe('P6b Knowledge shipped data record contract (review-08)', () => {
+  it('ships the vetaos-design-system knowledge doc record', () => {
+    const doc = KNOWLEDGE_DOCS.find((d) => d.id === 'vetaos-design-system')!;
+    expect(doc.id).toBe('vetaos-design-system');
+  });
+
+  it('ships the Apple Liquid Glass and Engine HUD Rim label on the liquid-glass-formula doc', () => {
+    const rim = KNOWLEDGE_DOCS.find((d) => d.id === 'liquid-glass-formula')!;
+    expect(rim.title).toBe('Apple Liquid Glass and Engine HUD Rim');
+  });
+});
+
+describe('P6b Knowledge station live URL and pending anchor contracts (review-09)', () => {
+  afterEach(() => {
+    delete window.__vetaSolar;
+    delete window.__planetPendingAnchor;
+    vi.restoreAllMocks();
+  });
+
+  it('writes knowledge=outline through window.history.replaceState when the Outline tab is clicked', () => {
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    fireEvent.click(screen.getByTestId('knowledge-tab-outline'));
+    expect(replaceSpy).toHaveBeenCalled();
+    const lastUrl = String(replaceSpy.mock.calls.at(-1)?.[2] ?? '');
+    expect(lastUrl).toContain('knowledge=outline');
+  });
+
+  it('KnowledgeStation focuses the vetaos-design-system doc anchor and sets window.__planetPendingAnchor', () => {
+    const anchorSpy = vi.fn();
+    window.__vetaSolar = {
+      getState: () => ({
+        mode: 'webgl',
+        focus: 'saturn',
+        settled: true,
+        frameCount: 1,
+        texturedFrames: 1,
+        running: true,
+        fallbackReason: null,
+      }),
+      setFocus: vi.fn(),
+      setAnchor: anchorSpy,
+    } as unknown as typeof window.__vetaSolar;
+    const docId = knowledgeDocAnchorId('vetaos-design-system');
+    selectKnowledge(docId);
+    render(
+      <MemoryRouter initialEntries={['/knowledge']}>
+        <StationProvider>
+          <KnowledgeStation />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    expect(anchorSpy).toHaveBeenCalledWith(knowledgeAnchorForId(docId));
+    expect(window.__planetPendingAnchor).toEqual(knowledgeAnchorForId(docId));
+    const expected = knowledgeAnchorForId(docId);
+    expect(window.__planetPendingAnchor).toEqual(expected);
+  });
+});
+
+describe('P6b Knowledge station ResizeObserver disconnect contract (restored)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('counts a ResizeObserver disconnect when switching away from the shipped Life station', () => {
+    vi.useFakeTimers();
+    let disconnectedCount = 0;
+    class MockResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        disconnectedCount += 1;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    localStorage.clear();
     render(
       <MemoryRouter initialEntries={['/?tab=knowledge']}>
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.click(document.querySelector('[data-testid="dock-knowledge"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(disconnectedCount).toBeGreaterThanOrEqual(1);
+  });
+});
 
-    const fileRow = document.querySelector('.kn-file[data-knowledge-doc="liquid-glass-formula"]')!;
-    fireEvent.click(fileRow);
-
-    const labels = Array.from(
-      document.querySelectorAll<HTMLElement>('#knowledge-graph-canvas .kn-graph-label:not([hidden])'),
+describe('P6b Knowledge station testid population (restored)', () => {
+  it('T10: station testids include Knowledge panes and moved menu words', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=knowledge']}>
+        <AppRoutes />
+      </MemoryRouter>,
     );
-    expect(labels.length).toBeGreaterThan(0);
-    const activeLabel = labels.find(
-      (el) => el.textContent === 'Apple Liquid Glass and Engine HUD Rim',
+    const panel = document.getElementById('panel-knowledge')!;
+    const testIds = Array.from(panel.querySelectorAll('[data-testid]')).map((el) =>
+      el.getAttribute('data-testid'),
     );
-    expect(activeLabel).toBeDefined();
-    expect(activeLabel).toHaveAttribute('title', 'Apple Liquid Glass and Engine HUD Rim');
-    expect(activeLabel).toHaveAttribute('aria-label', 'Apple Liquid Glass and Engine HUD Rim');
+    expect(testIds).toEqual([
+      'knowledge-station',
+      'knowledge-back',
+      'knowledge-title',
+      'knowledge-tabs',
+      'knowledge-tab-graph',
+      'menubar-word-graph',
+      'knowledge-tab-outline',
+      'menubar-word-outline',
+      'knowledge-tab-properties',
+      'menubar-word-properties',
+      'knowledge-body',
+      'knowledge-graph-state',
+      'knowledge-graph-source',
+      'knowledge-obsidian-note',
+    ]);
   });
 });

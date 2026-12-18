@@ -25,3 +25,11 @@
   pointer-events: none;
   z-index: 1;
 }
+
+.p6bHost {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  pointer-events: auto;
+}

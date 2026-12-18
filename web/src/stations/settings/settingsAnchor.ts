@@ -1,10 +1,4 @@
 import { HARNESS_SPECS } from '../../data/harnesses';
-import {
-  getSettingsPageMeta,
-  SETTINGS_PAGE_GROUPS,
-  SETTINGS_PAGES,
-  type SettingsPageId,
-} from '../../data/settings';
 import type { OpticsState } from '../../hooks/useOptics';
 import type { PinDetail } from '../../shell/PlanetAnchorLayer';
 import { lifeAnchor, type LifeBand, type LifeLatLon } from '../../shell/planetAnchor';
@@ -16,6 +10,38 @@ export const MERCURY_FACTS = {
   inclination: '7.005°',
   orbitalPeriod: '87.969 d',
 } as const;
+
+export type SettingsPageId =
+  | 'general'
+  | 'appearance'
+  | 'harnesses'
+  | 'stations'
+  | 'wallpaper'
+  | 'notifications'
+  | 'privacy'
+  | 'about';
+
+const SETTINGS_PAGES: readonly { id: SettingsPageId; label: string }[] = [
+  { id: 'general', label: 'General' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'harnesses', label: 'Harnesses' },
+  { id: 'stations', label: 'Stations' },
+  { id: 'wallpaper', label: 'Wallpaper' },
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'privacy', label: 'Privacy & Security' },
+  { id: 'about', label: 'About' },
+];
+
+const PAGE_ROW_COUNTS: Record<SettingsPageId, number> = {
+  general: 9,
+  appearance: 10,
+  harnesses: 0,
+  stations: 7,
+  wallpaper: 1,
+  notifications: 6,
+  privacy: 6,
+  about: 9,
+};
 
 export const SETTINGS_TAB_LABELS: Record<string, string> = Object.fromEntries(
   SETTINGS_PAGES.map((p) => [`settings-page-${p.id}`, p.label]),
@@ -51,15 +77,14 @@ export function settingsLabelForId(id: string): string {
   if (mapped) return mapped;
   if (id.startsWith('settings-page-')) {
     const raw = id.slice('settings-page-'.length) as SettingsPageId;
-    return getSettingsPageMeta(raw).label;
+    return SETTINGS_TAB_LABELS[`settings-page-${raw}`] ?? 'Harnesses';
   }
   const clean = id.replace(/^settings-/, '').replace(/-/g, ' ').trim();
   return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : 'Settings';
 }
 
 export function settingsPinDetail(pageId: SettingsPageId, optics: OpticsState): PinDetail {
-  const groups = SETTINGS_PAGE_GROUPS[pageId];
-  const rowCount = groups.reduce((sum, g) => sum + g.rows.length, 0);
+  const rowCount = PAGE_ROW_COUNTS[pageId];
   if (pageId === 'harnesses') {
     return {
       badge: 'MERCURY',

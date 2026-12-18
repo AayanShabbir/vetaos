@@ -1,10 +1,7 @@
 import { createPlanetSelection } from '../../shell/planetSelection';
-import { knowledgeAnchorForId, knowledgeDocAnchorId } from './knowledgeAnchor';
+import { knowledgeAnchorForId } from './knowledgeAnchor';
 
-const knowledge = createPlanetSelection(
-  knowledgeDocAnchorId('vetaos-design-system'),
-  knowledgeAnchorForId,
-);
+const knowledge = createPlanetSelection(null, knowledgeAnchorForId);
 
 export const useKnowledgeSelection = knowledge.useSelection;
 export const selectKnowledge = knowledge.select;

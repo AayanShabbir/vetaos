@@ -60,12 +60,13 @@ describe('Unavailable harness on each surface family, from the recorded payload 
     expect(screen.getByText('6 mapped · 3 unmapped')).toBeTruthy();
   });
 
-  it('Settings: harness list keeps the record as Unavailable harness, with no sprite', () => {
+  it('Settings: harness list ignores live records and lists only the static roster', () => {
     const { container } = renderAt('/settings');
-    expect(screen.getAllByText(UNAVAILABLE_HARNESS_LABEL).length).toBeGreaterThan(0);
-    // Settings rows carry no orb for the unavailable record.
+    expect(screen.queryByText(UNAVAILABLE_HARNESS_LABEL)).toBeNull();
+    // Settings rows come from the static roster only; no live unavailable record row.
     const rows = [...container.querySelectorAll('[data-harness-sprite]')].map((el) => el.getAttribute('data-harness-sprite'));
     expect(rows).not.toContain('Cursor');
     expect(rows).toContain('antigravity');
+    expect(screen.getByTestId('settings-harness-rows').children).toHaveLength(9);
   });
 });

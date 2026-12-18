@@ -27,15 +27,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.settingsWindow {
-  position: relative;
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  pointer-events: none;
-}
-
 .hudStrip {
   display: flex;
   flex-wrap: wrap;
@@ -70,7 +61,7 @@
 }
 
 .hudTab:focus-visible,
-.hudTab[aria-pressed='true']:focus-visible {
+  .hudTab[aria-pressed='true']:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
 }
@@ -101,7 +92,7 @@
 }
 
 .settingsPerson,
-.settingsRowText {
+  .settingsRowText {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -118,7 +109,7 @@
 }
 
 .settingsPerson small,
-.settingsRowText small {
+  .settingsRowText small {
   color: var(--hv-text-secondary);
   font: 400 11px/15px var(--font-mono);
 }
@@ -200,7 +191,7 @@
 }
 
 .settingsNavRow:focus-visible,
-.settingsNavRow[aria-current='page']:focus-visible {
+  .settingsNavRow[aria-current='page']:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
 }
@@ -251,39 +242,11 @@
   background: var(--planet-mercury);
 }
 
-.settingsTitle {
-  font-size: 16px;
-  line-height: 20px;
-  margin: 0;
-  font-weight: 600;
-  color: var(--hv-text-primary);
-}
-
 .settingsDescription {
   color: var(--hv-text-secondary);
   font-size: 11px;
   line-height: 15px;
   margin: 0;
-}
-
-.settingsGroup {
-  background: var(--surface-recessed-bg);
-  border: 1px solid var(--hud-card-border);
-}
-
-.settingsRow {
-  min-height: 38px;
-  padding: 6px 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.settingsRow + .settingsRow {
-  border-top: 1px solid var(--hud-row-divider);
 }
 
 .settingsRowLabel {
@@ -470,7 +433,7 @@
 }
 
 .settingsExtra,
-.settingsLimits {
+  .settingsLimits {
   margin-top: 0;
 }
 
@@ -502,7 +465,7 @@
 }
 
 :root[data-motion='reduced'] .settingsSwitchKnob,
-:root[data-motion='reduced'] .settingsRoot button {
+  :root[data-motion='reduced'] .settingsRoot button {
   transition: none;
 }
 

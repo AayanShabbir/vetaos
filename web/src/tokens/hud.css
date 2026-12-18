@@ -50,7 +50,7 @@
   --planet-sun: #ffd88a;
 }
 
-[data-space='engine'],
+:root:not([data-theme='light']) [data-space='engine'],
 [data-hud='on'] {
   --hv-accent: #6fe3ff;
   --hv-edge: #9febff;
@@ -137,18 +137,14 @@
   --hud-card-bg: rgb(10 16 26 / 90%);
 }
 
+/* Life keeps its existing light HUD handling: dark glass with pinned dark-surface ink,
+   borders and control fills so labels stay >= 4.5:1. Engine panels use the light
+   --hv-* palette from tokens.css. */
 :root[data-theme='light'] [data-hud='on'] {
   --hv-text-primary: #f5f9fc;
   --hv-text-secondary: #c2d2de;
   --hud-card-bg: rgb(15 24 38 / 78%);
   --hud-card-bg-hover: rgb(22 34 52 / 88%);
-}
-
-/* Light theme keeps HUD surfaces dark glass. Pin the dark-surface ink, borders and
-   control fills inside Engine and HUD scopes so labels stay >= 4.5:1 instead of
-   inheriting the light-theme dark ink. */
-:root[data-theme='light'][data-space='engine'],
-:root[data-theme='light'] [data-hud='on'] {
   --text-primary: #f5f8fc;
   --text-secondary: #d6e0ee;
   --text-tertiary: #b8c6da;

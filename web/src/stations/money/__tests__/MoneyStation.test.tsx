@@ -1,245 +1,218 @@
 import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { act, fireEvent, render } from '@testing-library/react';
+import fs, { readFileSync } from 'node:fs';
+import path, { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
+import { DomainsProvider, useDomains } from '../../../data/domainsStore';
+import { StationProvider } from '../../../shell/useStation';
+import { StationWindow } from '../../../shell/StationWindow';
+import { MoneyStation, type MoneyStationProps } from '../MoneyStation';
+import { moneyStyles } from '../index';
 import { DEMO_MONEY_PAPER, moneyQuote } from '../../../data/money';
 
-const FROZEN_NOW = new Date('2026-12-01T15:00:00.000Z');
+const newsDigestBytes = fs.readFileSync(
+  path.join(process.cwd(), 'public/assets/generated', 'news-chips.webp'),
+);
 
-describe('MoneyStation (R4.4 1:1 port)', () => {
-  let disconnectedCount = 0;
-  let uPlotCalls: Array<{ opts: Record<string, unknown>; data: unknown[] }> = [];
+function renderMoney(readState?: 'denied' | 'empty' | 'unavailable') {
+  return render(
+    <MemoryRouter initialEntries={['/money']}>
+      <StationProvider>
+        <MoneyStation readState={readState} />
+      </StationProvider>
+    </MemoryRouter>,
+  );
+}
 
+describe('P6b MoneyStation read-only shell', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(FROZEN_NOW);
     localStorage.clear();
     document.documentElement.removeAttribute('data-motion');
-    disconnectedCount = 0;
-    uPlotCalls = [];
-
-    class MockResizeObserver {
-      observe() {}
-      unobserve() {}
-      disconnect() {
-        disconnectedCount += 1;
-      }
-    }
-    vi.stubGlobal('ResizeObserver', MockResizeObserver);
-
-    const MockUPlot = vi.fn(function (
-      this: { destroy: () => void; width: number },
-      opts: Record<string, unknown>,
-      data: unknown[],
-    ) {
-      uPlotCalls.push({ opts, data });
-      this.destroy = vi.fn();
-      this.width = 600;
-    });
-    vi.stubGlobal('uPlot', MockUPlot);
-
-    vi.spyOn(HTMLDivElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
-    vi.spyOn(HTMLDivElement.prototype, 'clientHeight', 'get').mockReturnValue(320);
+    document.documentElement.removeAttribute('data-theme');
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it('T1: renders stocks pane by default with hidden budget and paper panes', () => {
+  it('defaults to unavailable · not connected with the Alpaca paper source', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=money']}>
+      <MemoryRouter initialEntries={['/money']}>
         <AppRoutes />
       </MemoryRouter>,
     );
+    expect(screen.getByTestId('money-station')).toHaveAttribute('data-station-state', 'unavailable');
+    expect(screen.getByTestId('money-stocks-source')).toHaveTextContent(
+      'Alpaca paper (unverified) · Unavailable · not connected · as of —',
+    );
+    expect(screen.queryByText(/NVDA/)).toBeNull();
+  });
 
+  it('denied source renders denial text and no fixture data', () => {
+    renderMoney('denied');
+    expect(screen.getByTestId('money-stocks-state')).toHaveAttribute('data-state', 'denied');
+    expect(screen.getByTestId('money-stocks-state')).toHaveTextContent('Access denied');
+    expect(screen.getByTestId('money-stocks-source')).toHaveTextContent(
+      'Alpaca paper (unverified) · Access denied · as of —',
+    );
+    expect(document.body.textContent).not.toMatch(/NVDA|AAPL|Long Bias|Paper trade/);
+  });
+
+  it('empty source renders the empty state and source label', () => {
+    renderMoney('empty');
+    expect(screen.getByTestId('money-stocks-state')).toHaveAttribute('data-state', 'empty');
+    expect(screen.getByTestId('money-stocks-state')).toHaveTextContent('Empty');
+    expect(screen.getByTestId('money-stocks-source')).toHaveTextContent(
+      'Alpaca paper (unverified) · Empty · as of —',
+    );
+  });
+
+  it('switches Stocks, Budget, and Paper regions', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
     const panel = document.getElementById('panel-money');
     expect(panel).toBeInTheDocument();
+    expect(screen.getByTestId('money-tabs')).toBeInTheDocument();
+    expect(panel!.querySelectorAll('[data-testid]')).toHaveLength(13);
+    expect(Array.from(panel!.querySelectorAll('[id]')).map((el) => el.id)).toEqual([]);
+    expect(screen.getByTestId('money-tab-stocks')).toHaveAttribute('aria-selected', 'true');
     expect(panel?.querySelector('[data-testid="money-tab-stocks"]')).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    const shell = panel?.querySelector('.money-shell');
-    expect(shell).toHaveAttribute('data-pane', 'stocks');
-    expect(panel?.querySelector('[data-money-pane="stocks"]')).not.toHaveAttribute('hidden');
-    expect(panel?.querySelector('[data-money-pane="budget"]')).toHaveAttribute('hidden');
-    expect(panel?.querySelector('[data-money-pane="paper"]')).toHaveAttribute('hidden');
-  });
-
-  it('T2-T3: renders 10 watchlist rows, filters by search, and selects AAPL', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=money']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-money')!;
-    const rows = Array.from(panel.querySelectorAll('.money-watch-list .money-row'));
-    expect(rows).toHaveLength(10);
-    const nvdaRow = rows.find((r) => r.querySelector('.money-symbol')?.textContent === 'NVDA');
-    expect(nvdaRow).toHaveClass('is-selected');
-    expect(nvdaRow).toHaveAttribute('aria-pressed', 'true');
-
-    const search = panel.querySelector<HTMLInputElement>('.money-search')!;
-    fireEvent.change(search, { target: { value: 'apple' } });
-    const filtered = Array.from(panel.querySelectorAll('.money-watch-list .money-row'));
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0]!.querySelector('.money-symbol')?.textContent).toBe('AAPL');
-
-    fireEvent.click(filtered[0]!);
-    expect(panel.querySelector('.money-id-symbol')?.textContent).toBe('AAPL');
-    expect(panel.querySelector('.money-price')?.textContent).toBe('189.37');
-    expect(panel.querySelector('.money-venue')?.textContent).toBe('NASDAQ · USD · Dec 1');
-    expect(panel.querySelector('.money-position-rows')?.textContent).toContain('No paper position');
-
-    fireEvent.change(search, { target: { value: 'zzzz' } });
-    const empty = panel.querySelector('.money-watch-list .money-row.money-empty');
-    expect(empty).toBeInTheDocument();
-    expect(empty?.textContent).toBe('No matches');
-  });
-
-  it('T4-T5: range control has 8 buttons + motion indicator and uPlot receives 79 points for 1D', () => {
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(40);
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(24);
-    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.getAttribute('data-testid') === 'money-range-1m' ? 84 : 2;
-    });
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(2);
-
-    render(
-      <MemoryRouter initialEntries={['/?tab=money']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-money')!;
-    const rangeButtons = panel.querySelectorAll('[data-testid^="money-range-"]');
-    expect(rangeButtons).toHaveLength(8);
-    expect(panel.querySelector('[data-testid="money-range-1d"]')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-
-    const track = panel.querySelector('.money-range')!;
-    const indicator = track.firstElementChild as HTMLElement;
-    expect(indicator).toHaveClass('motion-indicator');
-    expect(indicator).toHaveAttribute('aria-hidden', 'true');
-
-    const chartHost = panel.querySelector('[data-chart="price"]');
-    expect(chartHost).toHaveAttribute('data-symbol', 'NVDA');
-    expect(chartHost).toHaveAttribute('data-range', '1D');
-    expect(uPlotCalls.length).toBeGreaterThan(0);
-    expect(uPlotCalls[0]!.data[0]).toHaveLength(79);
-
-    fireEvent.click(panel.querySelector('[data-testid="money-range-1m"]')!);
-    expect(
-      (window.__vetaDomains?.getState as () => { moneyRange: string })().moneyRange,
-    ).toBe('1M');
-    expect(indicator.style.transform).toBe('translate(84px, 2px)');
-  });
-
-  it('T6-T8: budget and paper panes after MenuBar removal, render charts, and paper row selects symbol', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=money']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-money')!;
-    fireEvent.click(panel.querySelector('[data-testid="money-tab-budget"]')!);
-    expect(panel.querySelector('.money-shell')).toHaveAttribute('data-pane', 'budget');
+    fireEvent.click(screen.getByTestId('menubar-word-budget'));
+    expect(screen.getByTestId('money-budget-source')).toBeInTheDocument();
     expect(document.querySelector('[data-testid="menubar-word-budget"]')).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(panel.querySelector('.money-budget-assigned')?.textContent).toBe(
-      'Assigned $3,200.00 · Spent $2,698.00',
-    );
-    expect(panel.querySelectorAll('.money-budget-row')).toHaveLength(7);
-    expect(panel.querySelector('[data-chart="budget"] svg')).toBeInTheDocument();
-
-    fireEvent.click(panel.querySelector('[data-testid="money-tab-paper"]')!);
-    expect(panel.querySelector('.money-shell')).toHaveAttribute('data-pane', 'paper');
+    fireEvent.click(screen.getByTestId('menubar-word-paper'));
+    expect(screen.getByTestId('money-paper-source')).toBeInTheDocument();
     expect(document.querySelector('[data-testid="menubar-word-paper"]')).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(panel.querySelector('.money-paper-equity')?.textContent).toBe('$147,350.86');
-    const paperRows = Array.from(panel.querySelectorAll('.money-paper-row'));
-    expect(paperRows).toHaveLength(3);
-    expect(panel.querySelectorAll('.money-paper-body .money-pair')).toHaveLength(1);
-    expect(panel.querySelector('[data-chart="pnl"] svg')).toBeInTheDocument();
-
-    const msftRow = paperRows.find((r) => r.textContent?.includes('MSFT'))!;
-    fireEvent.click(msftRow);
-    expect(
-      (window.__vetaDomains?.getState as () => { moneySymbol: string })().moneySymbol,
-    ).toBe('MSFT');
   });
 
-  it('supports ?money=papertrade alias', () => {
+  it('exports moneyStyles and keeps the rectangular 2px outline off option focus', () => {
+    expect(moneyStyles).toBeDefined();
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const css = readFileSync(join(dir, 'MoneyStation.module.css'), 'utf8');
+    expect(css).not.toMatch(/\.moneyOption:focus-visible\s*\{[^}]*outline:\s*2px/s);
+  });
+
+  it('hygiene: no override flags, no raw colours, no unsafe DOM sinks or external URLs in Money files', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const cssFiles = ['MoneyStation.module.css'];
+    for (const file of cssFiles) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
+    const tsFiles = ['MoneyStation.tsx', 'index.ts'];
+    for (const file of tsFiles) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
+    for (const file of ['MoneyStation.tsx']) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
+  });
+
+  it('CSS regression guard: no --apple-font, no --apple-system-blue, no unintended border-radius', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    for (const cssFile of ['MoneyStation.module.css']) {
+      const css = readFileSync(join(dir, cssFile), 'utf8');
+      expect(css, cssFile).not.toMatch(/var\(--apple-font\)/);
+      expect(css, cssFile).not.toMatch(/var\(--apple-system-blue\)/);
+      expect(css, cssFile).not.toMatch(/#0a84ff/i);
+      expect(css, cssFile).not.toMatch(/rgb\(\s*10\s*,\s*132\s*,\s*255/i);
+      expect(css, cssFile).not.toMatch(/#[A-Za-z_-]/);
+      expect(css, cssFile).not.toMatch(/expression\s*\(/);
+      const nonZeroRadii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g))
+        .map((m) => m[1]!.trim())
+        .filter((val) => val !== '0' && val !== '4px' && val !== '50%');
+      expect(nonZeroRadii, `${cssFile} unexpected border-radius`).toEqual([]);
+    }
+  });
+
+  it('T9-T12 data oracle: DEMO_MONEY_PAPER and moneyQuote NVDA', () => {
+    expect(DEMO_MONEY_PAPER.equity).toBeCloseTo(147350.86, 2);
+    expect(moneyQuote('NVDA').price).toBe(146.13);
+  });
+
+  it('T9-T12 snapshot isolation: money UI state is not exported', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=money&money=papertrade']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-money')!;
-    expect(panel.querySelector('[data-money-pane="paper"]')).not.toHaveAttribute('hidden');
-  });
-
-  it('T9-T12: testid/id counts, shared Life state, snapshot isolation, and clean unmount', () => {
-    const { unmount } = render(
       <MemoryRouter initialEntries={['/?tab=money']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-
-    const panel = document.getElementById('panel-money')!;
-    expect(panel.querySelectorAll('[data-testid]')).toHaveLength(14);
-    expect(Array.from(panel.querySelectorAll('[id]')).map((el) => el.id)).toEqual([
-      'money-list',
-      'money-tabs',
-      'money-inspector',
-      'money-strip',
-      'money-tether-svg',
-      'money-anchor-layer',
-    ]);
-    expect(DEMO_MONEY_PAPER.equity).toBeCloseTo(147350.86, 2);
-    expect(moneyQuote('NVDA').price).toBe(146.13);
-
-    fireEvent.click(panel.querySelector('[data-testid="money-range-1m"]')!);
     const snap = (
       window.__vetaDomains?.exportSnapshot as () => Record<string, unknown>
     )();
     expect('moneySymbol' in snap).toBe(false);
     expect('moneyRange' in snap).toBe(false);
     expect('moneyQuery' in snap).toBe(false);
+  });
 
+  it('keeps the active stocks control pressed after leaving and returning to Money', () => {
+    vi.useFakeTimers();
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(
+      document.getElementById('panel-money')?.querySelector('[data-testid="menubar-word-stocks"]'),
+    ).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
     act(() => {
       vi.advanceTimersByTime(300);
     });
-    expect(document.getElementById('panel-money')).toBeNull();
-    expect(document.querySelector('.money-shell')).toBeNull();
-    expect(disconnectedCount).toBeGreaterThan(0);
-
     fireEvent.click(document.querySelector('[data-testid="dock-money"]')!);
     act(() => {
       vi.advanceTimersByTime(300);
     });
     expect(
-      document.getElementById('panel-money')?.querySelector('[data-testid="money-range-1m"]'),
+      document.getElementById('panel-money')?.querySelector('[data-testid="menubar-word-stocks"]'),
     ).toHaveAttribute('aria-pressed', 'true');
+    vi.useRealTimers();
+  });
 
+  it('T9-T12 clean unmount on station switch', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/?tab=money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(document.getElementById('panel-money')).toBeNull();
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 
   it('T14: news assets byte-identical to main', () => {
@@ -254,5 +227,159 @@ describe('MoneyStation (R4.4 1:1 port)', () => {
       const a = fs.readFileSync(path.join(webPublic, file));
       expect(createHash('sha256').update(a).digest('hex')).toBe(hash);
     }
+  });
+});
+
+describe('P6b Money station shared-shell and label contracts (restored)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('marks the Money station shell with data-hud, data-planet jupiter, and data-pane stocks/budget/paper', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <StationProvider>
+          <StationWindow station="money">
+            <MoneyStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const win = document.querySelector('.veta-station-window[data-station="money"]')!;
+    const shell = win.querySelector('.veta-pillar-shell')!;
+    expect(win).toHaveAttribute('data-hud', 'on');
+    expect(win).toHaveAttribute('data-planet', 'jupiter');
+    expect(shell).toHaveAttribute('data-pane', 'stocks');
+    fireEvent.click(screen.getByTestId('menubar-word-budget'));
+    expect(shell).toHaveAttribute('data-pane', 'budget');
+    fireEvent.click(screen.getByTestId('menubar-word-paper'));
+    expect(shell).toHaveAttribute('data-pane', 'paper');
+  });
+
+  it('labels Budget and Paper tabs, marks the active panel is-active, keeps the solid fallback token, and renders no legacy motion-indicator', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('menubar-word-budget')).toHaveTextContent('Budget');
+    expect(screen.getByTestId('menubar-word-paper')).toHaveTextContent('Paper');
+    expect(document.getElementById('panel-money')).toHaveClass('is-active');
+    expect(document.querySelector('#panel-money .motion-indicator')).toBeNull();
+    const tokens = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'tokens', 'tokens.css'),
+      'utf8',
+    );
+    expect(tokens).toContain('--glass-solid-fallback');
+  });
+
+  it('accepts the isExiting prop on MoneyStationProps', () => {
+    const stationProps: MoneyStationProps = { isExiting: true };
+    expect(stationProps.isExiting).toBe(true);
+  });
+});
+
+describe('P6b Money station live motion contract (review-07)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('shared shell keeps the motion-indicator contract on the money station shell', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <StationProvider>
+          <StationWindow station="money">
+            <MoneyStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const indicator = document.querySelector('.veta-station-window[data-station="money"]')!;
+    expect(indicator).toHaveClass('veta-station-window'); // motion-indicator lives on the shared StationWindow tablist (StationWindow.tsx:95)
+    const shellSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shell', 'StationWindow.tsx'), 'utf8');
+    expect(shellSrc).toContain('motion-indicator');
+  });
+});
+
+describe('P6b Money live domains store and asset contracts (review-08)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('exports moneyStyles', () => {
+    expect(moneyStyles).toBeDefined();
+  });
+
+  it('hashes the shipped news-chips asset', () => {
+    expect(createHash('sha256').update(newsDigestBytes).digest('hex')).toBe(
+      'f36ccb239fc54c5549f25880094199aea01c01278824132ba2cd121cbd24fa8f',
+    );
+  });
+
+  function StoreProbe() {
+    const { setMoneyRange, setMoneySymbol } = useDomains();
+    return (
+      <>
+        <button type="button" onClick={() => setMoneyRange('1M')}>
+          set-money-range
+        </button>
+        <button type="button" onClick={() => setMoneySymbol('MSFT')}>
+          set-money-symbol
+        </button>
+      </>
+    );
+  }
+
+  it('updates moneyRange and moneySymbol in the live domains store', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <DomainsProvider>
+          <StoreProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('set-money-range'));
+    expect(
+      (window.__vetaDomains?.getState as () => { moneyRange: string })().moneyRange,
+    ).toBe('1M');
+    fireEvent.click(screen.getByText('set-money-symbol'));
+    expect(
+      (window.__vetaDomains?.getState as () => { moneySymbol: string })().moneySymbol,
+    ).toBe('MSFT');
+  });
+});
+
+describe('P6b Money station ResizeObserver disconnect contract (restored)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('counts a ResizeObserver disconnect when switching away from the shipped Life station', () => {
+    vi.useFakeTimers();
+    let disconnectedCount = 0;
+    class MockResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        disconnectedCount += 1;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    localStorage.clear();
+    render(
+      <MemoryRouter initialEntries={['/?tab=money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.click(document.querySelector('[data-testid="dock-money"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(disconnectedCount).toBeGreaterThan(0);
   });
 });

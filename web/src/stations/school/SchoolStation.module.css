@@ -2,39 +2,7 @@
  * Source: styles/liquid-glass.css 266-556, styles/r18-school-quicklook.css 1-22, styles/r18-apple-motion.css. */
 
 /* Shell: [0,2,0] beats StationWindow .vetaPillarShell [0,1,0] without an override flag. */
-.schoolShell[data-pane] {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  height: 100%;
-  min-height: 0;
-  overflow: visible;
-  margin: 0;
-  padding: 0;
-  pointer-events: none;
 
-  --engine-roster: 280px;
-  --engine-inspector: 340px;
-
-  font-family: var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  color: var(--apple-label);
-}
-
-@media (width >= 1920px) {
-  .schoolShell[data-pane] {
-    --engine-roster: 320px;
-    --engine-inspector: 400px;
-  }
-}
-
-.schoolShell button {
-  transition: transform 120ms ease;
-}
-
-.schoolShell button:active {
-  transform: scale(0.97);
-}
 
 .schoolPane {
   position: relative;
@@ -110,14 +78,14 @@
 }
 
 .schoolSearch,
-.schoolAdd {
+  .schoolAdd {
   flex: none;
   height: 28px;
   position: relative;
 }
 
 .schoolSearchInput,
-.schoolAddInput {
+  .schoolAddInput {
   font: inherit;
   height: 28px;
   border: 0;
@@ -139,7 +107,7 @@
 }
 
 .schoolSearchInput::placeholder,
-.schoolAddInput::placeholder {
+  .schoolAddInput::placeholder {
   color: var(--apple-secondary-label);
 }
 
@@ -160,12 +128,6 @@
   display: flex;
   flex-direction: column;
   overflow: auto;
-}
-
-.schoolCol {
-  position: relative;
-  min-width: 0;
-  color: var(--apple-focus-white);
 }
 
 /* Three cards side by side; scrolls only when the strip is narrower than 3 x 200 px. */
@@ -210,8 +172,8 @@
 }
 
 .schoolColIcon,
-.schoolColEmptyIcon,
-.schoolEmptyIcon {
+  .schoolColEmptyIcon,
+  .schoolEmptyIcon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -326,7 +288,7 @@
 }
 
 .schoolTitle,
-.schoolDue {
+  .schoolDue {
   font-size: 13px;
   line-height: 16px;
   font-weight: 400;
@@ -391,28 +353,11 @@
 }
 
 /* Up Next cards live in the strip (SchoolPlanet.module.css holds the strip layout). */
-.schoolNext {
-  font: inherit;
-  flex: 1 0 200px;
-  min-width: 200px;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  margin: 0;
-  padding: 6px 8px 6px 10px;
-  border: 0;
-  border-left: 3px solid var(--course, var(--apple-school-neutral));
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  overflow: hidden;
-}
+
 
 .schoolNextTitle,
-.schoolNextMeta,
-.schoolNextDue {
+  .schoolNextMeta,
+  .schoolNextDue {
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -465,20 +410,9 @@
 }
 
 .schoolChip:focus-visible,
-.schoolRowAction:focus-visible,
-.schoolNext:focus-visible,
-.schoolSearchInput:focus-visible,
-.schoolAddInput:focus-visible {
+  .schoolRowAction:focus-visible,
+  .schoolSearchInput:focus-visible,
+  .schoolAddInput:focus-visible {
   outline: 2px solid var(--apple-system-blue);
   outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .schoolShell button {
-    transition: none;
-  }
-
-  .schoolShell button:active {
-    transform: none;
-  }
 }

@@ -1,9 +1,15 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { act, fireEvent, render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
-import { settingsStyles } from '..';
+import { HARNESS_SPECS } from '../../../data/harnesses';
+import { StationProvider, useStation } from '../../../shell/useStation';
+import { StationWindow } from '../../../shell/StationWindow';
+import { PlanetAnchorLayer } from '../../../shell/PlanetAnchorLayer';
+import { SettingsStation } from '../SettingsStation';
+import { settingsStyles } from '../index';
 import * as settingsSelection from '../settingsSelection';
 import {
   clearSettingsAnchor,
@@ -12,119 +18,138 @@ import {
   useSettingsSelection,
 } from '../settingsSelection';
 
-const FROZEN_NOW = new Date('2026-12-01T15:00:00.000Z');
+function renderSettings(readState?: 'denied' | 'empty' | 'unavailable') {
+  return render(
+    <MemoryRouter initialEntries={['/settings']}>
+      <StationProvider>
+        <SettingsStation readState={readState} />
+      </StationProvider>
+    </MemoryRouter>,
+  );
+}
 
-describe('SettingsStation (R4.6 1:1 port)', () => {
+describe('P6b SettingsStation read-only shell', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(FROZEN_NOW);
     localStorage.clear();
     document.documentElement.removeAttribute('data-motion');
-    document.documentElement.removeAttribute('data-transparency');
+    document.documentElement.removeAttribute('data-theme');
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it('T1: renders default harnesses page, 8 nav rows across 3 sections, 9 orb rows, and exact ids/testids', () => {
+  it('renders General, Appearance, Harnesses, Stations, and Connections tabs', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
+      <MemoryRouter initialEntries={['/settings']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-
-    const panel = document.getElementById('panel-settings');
+    expect(screen.getByTestId('settings-station')).toHaveAttribute('data-station-state', 'local');
+    const panel = document.getElementById('panel-settings')!;
     expect(panel).toBeInTheDocument();
     expect(panel).toHaveAttribute('aria-labelledby', 'domain-btn-settings');
-
-    const root = panel?.querySelector('#settings-root');
-    expect(root).toBeInTheDocument();
-    expect(root?.querySelector('.settings-window')).toBeInTheDocument();
-
-    const sections = panel?.querySelectorAll('.settings-nav-section') ?? [];
-    expect(sections).toHaveLength(3);
-
-    const navRows = panel?.querySelectorAll('.settings-nav-row') ?? [];
-    expect(navRows).toHaveLength(8);
-
-    const harnessesBtn = panel?.querySelector('.settings-nav-row[data-settings-page="harnesses"]');
-    expect(harnessesBtn).toHaveAttribute('aria-current', 'page');
-
-    const orbRows = panel?.querySelectorAll('.settings-row .harness-orb') ?? [];
-    expect(orbRows).toHaveLength(9);
-
-    const testIds = Array.from(panel?.querySelectorAll('[data-testid]') ?? []).map((el) =>
-      el.getAttribute('data-testid'),
+    for (const word of ['general', 'appearance', 'harnesses', 'stations']) {
+      expect(screen.getByTestId(`menubar-word-${word}`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId('settings-tab-connections')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-harness-rows')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-harnesses-source')).toHaveTextContent(
+      'VetaOS built-in roster · Static list · not live status',
     );
-    expect(testIds.sort()).toEqual([
-      'menubar-word-appearance',
-      'menubar-word-general',
-      'menubar-word-harnesses',
-      'menubar-word-stations',
-    ]);
-    const panelIds = Array.from(panel?.querySelectorAll('[id]') ?? []).map((el) => el.id);
-    expect(panelIds).toEqual([
-      'settings-root',
-      'settings-list',
-      'settings-inspector',
-      'settings-strip',
-      'settings-mercury-caption',
-      'settings-tether-svg',
-      'settings-anchor-layer',
-    ]);
   });
 
-  it('T2: sidebar search filters nav rows and hides empty sections, clearing restores all 8', () => {
+  it('Appearance exposes theme and glass controls with local preferences', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
+      <MemoryRouter initialEntries={['/settings?settings=appearance']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-
-    const panel = document.getElementById('panel-settings')!;
-    const search = panel.querySelector<HTMLInputElement>('.settings-search')!;
-    fireEvent.change(search, { target: { value: 'app' } });
-
-    const visibleRows = Array.from(panel.querySelectorAll('.settings-nav-row')).filter(
-      (el) => !el.hasAttribute('hidden'),
-    );
-    expect(visibleRows).toHaveLength(1);
-    expect(visibleRows[0]).toHaveAttribute('data-settings-page', 'appearance');
-
-    const hiddenSections = Array.from(panel.querySelectorAll('.settings-nav-section')).filter((el) =>
-      el.hasAttribute('hidden'),
-    );
-    expect(hiddenSections).toHaveLength(2);
-
-    fireEvent.change(search, { target: { value: '' } });
-    const restoredRows = Array.from(panel.querySelectorAll('.settings-nav-row')).filter(
-      (el) => !el.hasAttribute('hidden'),
-    );
-    expect(restoredRows).toHaveLength(8);
+    fireEvent.click(screen.getByTestId('settings-theme-light'));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    fireEvent.click(screen.getByTestId('settings-glass-solid'));
+    expect(document.documentElement.dataset.glass).toBe('solid');
   });
 
-  it('T3: category navigation updates URL ?settings= and moved MenuBar aria-pressed state', () => {
+  it('Connections lists the decision sources read-only with no connect controls', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
+      <MemoryRouter initialEntries={['/settings']}>
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByTestId('settings-tab-connections'));
+    expect(screen.getByTestId('settings-connection-brightspace')).toHaveTextContent(
+      'Brightspace via MCPHub',
+    );
+    expect(screen.getByTestId('settings-connection-hevy')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-connection-myfitnesspal')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-connection-fitdays')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-connection-alpaca')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-connection-savant-olympus')).toHaveTextContent(
+      'Not connected',
+    );
+    expect(screen.getByTestId('settings-connections-note')).toHaveTextContent(
+      'Connection status is not tracked yet. Sources VetaOS will read:',
+    );
+    expect(screen.getByTestId('settings-connections-note')).not.toHaveTextContent(
+      new RegExp(['connectors', 'inventory'].join('-')),
+    );
+    expect(screen.queryByRole('button', { name: /connect/i })).toBeNull();
+  });
 
-    const panel = document.getElementById('panel-settings')!;
-    fireEvent.click(panel.querySelector('.settings-nav-row[data-settings-page="appearance"]')!);
+  it('Harnesses come only from the static roster and never from engineStore or demo state', () => {
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', 'SettingsStation.tsx'),
+      'utf8',
+    );
+    expect(source).not.toMatch(/useEngine|DEMO_SNAPSHOT|engineStore/);
+    renderSettings();
+    expect(screen.getByTestId('settings-harness-rows').children).toHaveLength(HARNESS_SPECS.length);
+    expect(document.querySelectorAll('[data-testid^="settings-harness-unavailable-"]')).toHaveLength(0);
+  });
 
+  it('denied source hides settings data and shows denial text', () => {
+    renderSettings('denied');
+    expect(screen.getByTestId('settings-harnesses-state')).toHaveAttribute('data-state', 'denied');
+    expect(screen.getByTestId('settings-harnesses-source')).toHaveTextContent(
+      'VetaOS built-in roster · Access denied · as of —',
+    );
+    expect(document.body.textContent).not.toMatch(/Claude Opus|GPT-6\.1|Hermes Agent/);
+    expect(screen.queryByTestId('settings-harness-rows')).toBeNull();
+  });
+
+  it('empty source renders the empty state and source label', () => {
+    renderSettings('empty');
+    expect(screen.getByTestId('settings-harnesses-state')).toHaveAttribute('data-state', 'empty');
+    expect(screen.getByTestId('settings-harnesses-source')).toHaveTextContent(
+      'VetaOS built-in roster · Empty · as of —',
+    );
+  });
+
+  it('reaches Settings from the solar shell and Back restores focus', () => {
+    localStorage.setItem('vetaos.v3.reducedMotion', 'true');
+    render(
+      <MemoryRouter initialEntries={['/life']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('dock-settings'));
+    expect(document.documentElement.dataset.domain).toBe('settings');
+    fireEvent.click(screen.getByTestId('settings-back'));
+    expect(document.documentElement.dataset.domain).toBe('life');
+    expect(screen.getByTestId('dock-life')).toHaveFocus();
+  });
+
+  it('marks the menu bar word for the active settings page', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('settings-tab-appearance'));
     expect(new URLSearchParams(window.location.search).get('settings')).toBe('appearance');
-    expect(panel.querySelector('.settings-title')?.textContent).toBe('Appearance');
+    expect(screen.getByTestId('settings-title')?.textContent).toBe('Settings');
     expect(document.querySelector('[data-testid="menubar-word-appearance"]')).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-
-    fireEvent.click(panel.querySelector('.settings-nav-row[data-settings-page="wallpaper"]')!);
-    expect(new URLSearchParams(window.location.search).get('settings')).toBe('wallpaper');
-    for (const word of ['general', 'appearance', 'harnesses', 'stations']) {
+    for (const word of ['general', 'harnesses', 'stations', 'connections']) {
       expect(document.querySelector(`[data-testid="menubar-word-${word}"]`)).toHaveAttribute(
         'aria-pressed',
         'false',
@@ -132,20 +157,66 @@ describe('SettingsStation (R4.6 1:1 port)', () => {
     }
   });
 
+  it('T9: Settings files contain zero forbidden CSS/DOM patterns and zero --apple-* tokens', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const cssFiles = ['SettingsStation.module.css', 'SettingsEngine.module.css'];
+    for (const file of cssFiles) {
+      const css = readFileSync(join(dir, file), 'utf8');
+      expect(css, file).not.toMatch(new RegExp(`!${'important'}`));
+      expect(css, file).not.toMatch(/#[A-Za-z_-]/);
+      expect(css, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(css, file).not.toMatch(/rgba?\(/);
+      expect(css, file).not.toMatch(/https?:\/\//);
+      expect(css, file).not.toMatch(/--apple-/);
+    }
+
+    const forbidden = [
+      new RegExp(`dangerouslySet${'InnerHTML'}`),
+      new RegExp(`inner${'HTML'}`),
+      new RegExp(`insertAdjacent${'HTML'}`),
+      new RegExp(`eval${'\\('}`),
+    ];
+    const tsxFiles = [
+      'SettingsStation.tsx',
+      'settingsAnchor.ts',
+      'settingsSelection.ts',
+      'index.ts',
+    ];
+    for (const file of tsxFiles) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      expect(src, file).not.toMatch(/--apple-/);
+      expect(src, file).not.toMatch(forbidden[0]!);
+      expect(src, file).not.toMatch(forbidden[1]!);
+      expect(src, file).not.toMatch(forbidden[2]!);
+      expect(src, file).not.toMatch(forbidden[3]!);
+    }
+    for (const file of ['SettingsStation.module.css']) {
+      const css = readFileSync(join(dir, file), 'utf8');
+      expect(css).not.toMatch(new RegExp(`!${'important'}`));
+      expect(css).not.toMatch(/#[A-Za-z_-]/);
+      expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(css).not.toMatch(/rgba?\(/);
+      expect(css).not.toMatch(/https?:\/\//);
+      expect(css).not.toMatch(/--apple-/);
+    }
+    for (const file of ['SettingsStation.tsx']) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      expect(src).not.toMatch(/--apple-/);
+      for (const rx of forbidden) {
+        expect(src).not.toMatch(rx);
+      }
+    }
+  });
+
   it('T4: Appearance switches toggle useOptics reducedMotion and reduceTransparency', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=settings&settings=appearance']}>
+      <MemoryRouter initialEntries={['/settings?settings=appearance']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    const panel = document.getElementById('panel-settings')!;
-    const motionSwitch = panel.querySelector<HTMLButtonElement>(
-      'button[role="switch"][aria-label="Reduce motion"]',
-    )!;
-    const transparencySwitch = panel.querySelector<HTMLButtonElement>(
-      'button[role="switch"][aria-label="Reduce transparency"]',
-    )!;
+    const motionSwitch = screen.getByTestId('settings-toggle-reduced-motion');
+    const transparencySwitch = screen.getByTestId('settings-toggle-reduced-transparency');
 
     expect(motionSwitch).toHaveAttribute('aria-checked', 'false');
     expect(transparencySwitch).toHaveAttribute('aria-checked', 'false');
@@ -161,56 +232,9 @@ describe('SettingsStation (R4.6 1:1 port)', () => {
     expect(localStorage.getItem('vetaos.v4.reduceTransparency')).toBe('true');
   });
 
-  it('T5: remaining 6 categories render exact group and row counts', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-settings')!;
-    const expected: Record<string, { groups: number; rows: number }> = {
-      general: { groups: 3, rows: 9 },
-      stations: { groups: 1, rows: 7 },
-      wallpaper: { groups: 1, rows: 1 },
-      notifications: { groups: 2, rows: 6 },
-      privacy: { groups: 2, rows: 6 },
-      about: { groups: 3, rows: 9 },
-    };
-
-    for (const [id, counts] of Object.entries(expected)) {
-      fireEvent.click(panel.querySelector(`.settings-nav-row[data-settings-page="${id}"]`)!);
-      expect(panel.querySelectorAll('.settings-group')).toHaveLength(counts.groups);
-      expect(panel.querySelectorAll('.settings-row')).toHaveLength(counts.rows);
-      if (id === 'about') {
-        const link = panel.querySelector<HTMLAnchorElement>('a.settings-link');
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveAttribute('href', './LICENSES/THIRD_PARTY.md');
-        expect(link?.textContent).toBe('View licenses  ›');
-      }
-    }
-  });
-
-  it('T6: MenuBar removal keeps Settings page and URL in sync from the HUD strip', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-settings')!;
-    fireEvent.click(document.querySelector('[data-testid="menubar-word-stations"]')!);
-
-    expect(panel.querySelector('.settings-nav-row[data-settings-page="stations"]')).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(new URLSearchParams(window.location.search).get('settings')).toBe('stations');
-  });
-
   it('T7: exportSnapshot contains no Settings keys', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
+      <MemoryRouter initialEntries={['/settings']}>
         <AppRoutes />
       </MemoryRouter>,
     );
@@ -223,122 +247,35 @@ describe('SettingsStation (R4.6 1:1 port)', () => {
   });
 
   it('T8: clean unmount on station switch', () => {
+    vi.useFakeTimers();
     const { unmount } = render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
+      <MemoryRouter initialEntries={['/settings']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    expect(document.getElementById('settings-root')).toBeInTheDocument();
+    expect(document.querySelector('[data-testid="settings-station"]')).toBeInTheDocument();
     fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
     act(() => {
       vi.advanceTimersByTime(300);
     });
 
-    expect(document.getElementById('settings-root')).toBeNull();
+    expect(document.querySelector('[data-testid="settings-station"]')).toBeNull();
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 
-  it('T9: Settings files contain zero forbidden CSS/DOM patterns and zero --apple-* tokens', () => {
-    const dir = path.resolve(process.cwd(), 'src/stations/settings');
-    const cssFiles = ['SettingsStation.module.css', 'SettingsPlanet.module.css'];
-    for (const file of cssFiles) {
-      const css = fs.readFileSync(path.join(dir, file), 'utf8');
-      expect(css).not.toMatch(new RegExp(`!${'important'}`));
-      expect(css).not.toMatch(/#[A-Za-z_-]/);
-      expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-      expect(css).not.toMatch(/rgba?\(/);
-      expect(css).not.toMatch(/https?:\/\//);
-      expect(css).not.toMatch(/--apple-/);
-    }
-
-    const forbidden = [
-      new RegExp(`dangerouslySet${'InnerHTML'}`),
-      new RegExp(`inner${'HTML'}`),
-      new RegExp(`insertAdjacent${'HTML'}`),
-      new RegExp(`eval${'\\('}`),
-    ];
-    const tsxFiles = [
-      path.join(dir, 'SettingsStation.tsx'),
-      path.join(dir, 'parts/SettingsSidebar.tsx'),
-      path.join(dir, 'parts/SettingsContent.tsx'),
-      path.join(dir, 'parts/SettingsStrip.tsx'),
-    ];
-    for (const file of tsxFiles) {
-      const src = fs.readFileSync(file, 'utf8');
-      expect(src).not.toMatch(/--apple-/);
-      for (const rx of forbidden) {
-        expect(src).not.toMatch(rx);
-      }
-    }
-  });
-
-  it('T10: renders Mercury planet HUD wiring, caption, strip, and anchor callout', () => {
+  it('T12: glass mode buttons update data-glass, storage', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
+      <MemoryRouter initialEntries={['/settings?settings=appearance']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    const win = document.querySelector('#panel-settings .veta-station-window');
-    expect(win).toHaveAttribute('data-hud', 'on');
-    expect(win).toHaveAttribute('data-planet', 'mercury');
-    expect(win).toHaveAttribute('data-station', 'settings');
-
-    const caption = document.getElementById('settings-mercury-caption');
-    expect(caption).toBeInTheDocument();
-    expect(caption?.textContent).toContain('MERCURY');
-    expect(caption?.textContent).toContain('0.387 AU');
-
-    const strip = document.getElementById('settings-strip');
-    expect(strip).toBeInTheDocument();
-    expect(strip?.textContent).toContain('ACTIVE CONFIGURATION');
-    expect(strip?.textContent).toContain('OPTICS & MOTION');
-    expect(document.getElementById('settings-anchor-layer')).toBeInTheDocument();
-  });
-
-  it('T11: sidebar supports ArrowDown, ArrowUp, Home, and End keyboard navigation', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const nav = document.querySelector('#panel-settings .settings-nav')!;
-    const generalBtn = nav.querySelector<HTMLButtonElement>('[data-settings-page="general"]')!;
-    const appearanceBtn = nav.querySelector<HTMLButtonElement>('[data-settings-page="appearance"]')!;
-    const aboutBtn = nav.querySelector<HTMLButtonElement>('[data-settings-page="about"]')!;
-
-    generalBtn.focus();
-    fireEvent.keyDown(nav, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(appearanceBtn);
-    expect(appearanceBtn).toHaveAttribute('aria-current', 'page');
-
-    fireEvent.keyDown(nav, { key: 'End' });
-    expect(document.activeElement).toBe(aboutBtn);
-    expect(aboutBtn).toHaveAttribute('aria-current', 'page');
-
-    fireEvent.keyDown(nav, { key: 'Home' });
-    expect(document.activeElement).toBe(generalBtn);
-    expect(generalBtn).toHaveAttribute('aria-current', 'page');
-
-    fireEvent.keyDown(nav, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(aboutBtn);
-    expect(aboutBtn).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('T12: Crystal / Frosted / Solid glass mode buttons update data-glass, storage, and strip', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=settings&settings=appearance']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-settings')!;
-    const crystalBtn = panel.querySelector<HTMLButtonElement>('[data-glass-mode="crystal"]')!;
-    const frostedBtn = panel.querySelector<HTMLButtonElement>('[data-glass-mode="frosted"]')!;
-    const solidBtn = panel.querySelector<HTMLButtonElement>('[data-glass-mode="solid"]')!;
+    const crystalBtn = screen.getByTestId('settings-glass-crystal');
+    const frostedBtn = screen.getByTestId('settings-glass-frosted');
+    const solidBtn = screen.getByTestId('settings-glass-solid');
 
     expect(crystalBtn).toHaveAttribute('aria-pressed', 'true');
     expect(document.documentElement.getAttribute('data-glass')).toBe('crystal');
@@ -347,35 +284,32 @@ describe('SettingsStation (R4.6 1:1 port)', () => {
     expect(frostedBtn).toHaveAttribute('aria-pressed', 'true');
     expect(document.documentElement.getAttribute('data-glass')).toBe('frosted');
     expect(localStorage.getItem('vetaos.v5.glassMode')).toBe('frosted');
-    expect(document.getElementById('settings-strip')?.textContent).toContain('FROSTED');
 
     fireEvent.click(solidBtn);
     expect(solidBtn).toHaveAttribute('aria-pressed', 'true');
     expect(document.documentElement.getAttribute('data-glass')).toBe('solid');
     expect(localStorage.getItem('vetaos.v5.glassMode')).toBe('solid');
-    expect(document.getElementById('settings-strip')?.textContent).toContain('SOLID');
   });
 
-  it('T13 (D1: M01/M02/M04): syncs selection/focus on mount/navigation, clears on unmount, and exposes settingsStyles', () => {
+  it('T13 (D1: M01/M02/M04): syncs selection/focus on mount/navigation, clears on unmount', () => {
     const selectSpy = vi.spyOn(settingsSelection, 'selectSettings');
     const focusSpy = vi.spyOn(settingsSelection, 'focusSettingsAnchor');
     const clearSpy = vi.spyOn(settingsSelection, 'clearSettingsAnchor');
 
     const { unmount } = render(
-      <MemoryRouter initialEntries={['/?tab=settings']}>
+      <MemoryRouter initialEntries={['/settings']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
     expect(settingsStyles.settingsRoot).toBeTruthy();
-    expect(document.getElementById('settings-root')).toHaveClass(settingsStyles.settingsRoot!);
     expect(selectSpy).toHaveBeenCalledWith('settings-page-harnesses');
     expect(focusSpy).toHaveBeenCalledWith('settings-page-harnesses');
 
     selectSpy.mockClear();
     focusSpy.mockClear();
 
-    fireEvent.click(document.querySelector('.settings-nav-row[data-settings-page="appearance"]')!);
+    fireEvent.click(screen.getByTestId('settings-tab-appearance'));
     expect(selectSpy).toHaveBeenCalledWith('settings-page-appearance');
     expect(focusSpy).toHaveBeenCalledWith('settings-page-appearance');
 
@@ -406,17 +340,67 @@ describe('SettingsStation (R4.6 1:1 port)', () => {
     });
     expect(getByTestId('settings-selection-probe').textContent).toBe('settings-page-about');
   });
+});
 
-  it('T15 (D1: M05): compactGapDiameter clamps Mercury pin above #settings-mercury-caption at 1024x600', () => {
+describe('P6b Settings station shared-shell and tab label contracts (restored)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('marks the Settings station shell with data-hud, data-planet mercury, and data-station settings', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <StationProvider>
+          <StationWindow station="settings">
+            <SettingsStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const win = document.querySelector('.veta-station-window[data-station="settings"]')!;
+    expect(win).toHaveAttribute('data-hud', 'on');
+    expect(win).toHaveAttribute('data-planet', 'mercury');
+    expect(win).toHaveAttribute('data-station', 'settings');
+  });
+
+  it('labels the Appearance tab', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('menubar-word-appearance')).toHaveTextContent('Appearance');
+  });
+});
+
+describe('P6b Settings anchor layer and selection probe contracts (review-08)', () => {
+  afterEach(() => {
+    delete window.__vetaSolar;
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the shared earth-marker-dot under #settings-anchor-layer within the compact top bound', () => {
     const origW = window.innerWidth;
     const origH = window.innerHeight;
-    const origSolar = window.__vetaSolar;
-
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
-    const rectSpy = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
+    let rafId = 0;
+    const rafMap = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafId += 1;
+      rafMap.set(rafId, cb);
+      return rafId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      rafMap.delete(id);
+    });
+    const flushRaf = (time = 16) => {
+      const entries = Array.from(rafMap.entries());
+      rafMap.clear();
+      for (const [, cb] of entries) cb(time);
+    };
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
         if (this.id === 'settings-list') {
           return { left: 88, right: 368, top: 64, bottom: 556, width: 280, height: 492, x: 88, y: 64, toJSON: () => ({}) } as DOMRect;
         }
@@ -430,36 +414,131 @@ describe('SettingsStation (R4.6 1:1 port)', () => {
           return { left: 384, right: 652, top: 260, bottom: 300, width: 268, height: 40, x: 384, y: 260, toJSON: () => ({}) } as DOMRect;
         }
         return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-      });
-    try {
-      render(
-        <MemoryRouter initialEntries={['/?tab=settings&settings=about']}>
-          <AppRoutes />
-        </MemoryRouter>,
-      );
+      },
+    );
+    window.__vetaSolar = {
+      getAnchor: () => ({ yaw: 0, bearing: 0, restYaw: 0, anchor: { lat: -54, lon: 0 } }),
+    } as unknown as typeof window.__vetaSolar;
+    render(
+      <>
+        <div id="settings-mercury-caption" />
+        <PlanetAnchorLayer
+          prefix="settings"
+          selectedId="settings-page-about"
+          tabLabels={{}}
+          compactGapDiameter
+          pinDetail={{ value: '9 ITEMS', delta: 'CRYSTAL', tone: 'neutral', badge: 'ABT' }}
+        />
+      </>,
+    );
+    act(() => {
+      flushRaf(16);
+    });
+    const dot = document.querySelector<HTMLElement>('#settings-anchor-layer .earth-marker-dot');
+    expect(dot).toBeInTheDocument();
+    const topPx = Number.parseFloat(dot!.style.top);
+    expect(topPx).toBeLessThanOrEqual(246);
+    rectSpy.mockRestore();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+  });
 
-      window.__vetaSolar = {
-        getAnchor: () => ({
-          yaw: 0,
-          bearing: 0,
-          restYaw: 0,
-          anchor: { lat: -54, lon: 0 },
-        }),
-      } as unknown as typeof window.__vetaSolar;
-
-      act(() => {
-        vi.advanceTimersByTime(32);
-      });
-
-      const dot = document.querySelector<HTMLElement>('#settings-anchor-layer .earth-marker-dot');
-      expect(dot).toBeInTheDocument();
-      const topPx = Number.parseFloat(dot!.style.top);
-      expect(topPx).toBeLessThanOrEqual(246);
-    } finally {
-      rectSpy.mockRestore();
-      window.__vetaSolar = origSolar;
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
-      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+  it('useSettingsSelection reflects selection state through a probe variable', () => {
+    function Probe() {
+      const { selectedId } = useSettingsSelection();
+      return <output data-testid="settings-selection-probe">{selectedId}</output>;
     }
+    act(() => {
+      selectSettings('settings-page-harnesses');
+    });
+    const { getByTestId } = render(<Probe />);
+    const probe = getByTestId('settings-selection-probe');
+    expect(probe.textContent).toBe('settings-page-harnesses');
+    act(() => {
+      selectSettings('settings-page-about');
+      focusSettingsAnchor('settings-page-about');
+    });
+    expect(probe.textContent).toBe('settings-page-about');
+    act(() => {
+      clearSettingsAnchor();
+    });
+    expect(probe.textContent).toBe('settings-page-about');
+  });
+});
+
+describe('P6b Settings live URL contract (review-09)', () => {
+  it('writes settings=stations through window.history.replaceState when the Stations tab is clicked', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('settings-tab-stations'));
+    expect(screen.getByTestId('settings-station')).toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).get('settings')).toBe('stations');
+  });
+});
+
+describe('P6b Settings live URL wallpaper contract (restored)', () => {
+  it('writes settings=wallpaper through the live station sub-tab URL writer', () => {
+    function WallpaperProbe() {
+      const { selectSubTab } = useStation();
+      return (
+        <button type="button" onClick={() => selectSubTab('settings', 'wallpaper')}>
+          set-settings-wallpaper
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <StationProvider>
+          <WallpaperProbe />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('set-settings-wallpaper'));
+    expect(new URLSearchParams(window.location.search).get('settings')).toBe('wallpaper');
+  });
+});
+
+describe('P6b Settings station testid population (restored)', () => {
+  it('station testids include the moved menu words', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const panel = document.getElementById('panel-settings')!;
+    const testIds = Array.from(panel.querySelectorAll('[data-testid]')).map((el) =>
+      el.getAttribute('data-testid'),
+    );
+    expect(testIds.sort()).toEqual([
+      'menubar-word-appearance',
+      'menubar-word-connections',
+      'menubar-word-general',
+      'menubar-word-harnesses',
+      'menubar-word-stations',
+      'settings-back',
+      'settings-body',
+      'settings-harness-antigravity',
+      'settings-harness-claude',
+      'settings-harness-codex',
+      'settings-harness-deepseek',
+      'settings-harness-gemini',
+      'settings-harness-grok',
+      'settings-harness-hermes',
+      'settings-harness-opencode',
+      'settings-harness-perplexity',
+      'settings-harness-rows',
+      'settings-harnesses-source',
+      'settings-station',
+      'settings-tab-appearance',
+      'settings-tab-connections',
+      'settings-tab-general',
+      'settings-tab-harnesses',
+      'settings-tab-stations',
+      'settings-tabs',
+      'settings-title',
+    ]);
   });
 });

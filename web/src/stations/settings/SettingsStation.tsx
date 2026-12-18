@@ -1,108 +1,314 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import chamferStyles from '../../components/chamfer.module.css';
-import { isSettingsPageId, type SettingsPageId } from '../../data/settings';
-import { useOptics } from '../../hooks/useOptics';
-import { PlanetAnchorLayer, planetStripGlass } from '../../shell/PlanetAnchorLayer';
-import { useStation } from '../../shell/useStation';
+import { useEffect, useMemo } from 'react';
 import {
-  MERCURY_FACTS,
-  SETTINGS_TAB_LABELS,
-  settingsLabelForId,
-  settingsPageAnchorId,
-  settingsPinDetail,
-} from './settingsAnchor';
+  SourceLabel,
+  StationPage,
+  StationRegion,
+  StationStateView,
+  resolveStationReadState,
+  stationStateLabel,
+  type StationDataState,
+  type StationReadState,
+} from '../../components/StationReadout';
+import { HARNESS_SPECS } from '../../data/harnesses';
+import { useOptics, type GlassMode, type ThemeMode } from '../../hooks/useOptics';
+import { useStation } from '../../shell';
+import styles from './SettingsEngine.module.css';
 import {
   clearSettingsAnchor,
   focusSettingsAnchor,
   selectSettings,
-  useSettingsSelection,
 } from './settingsSelection';
-import { SettingsContent } from './parts/SettingsContent';
-import { SettingsSidebar } from './parts/SettingsSidebar';
-import { SettingsStrip } from './parts/SettingsStrip';
-import planet from './SettingsPlanet.module.css';
-import styles from './SettingsStation.module.css';
+import { settingsPageAnchorId } from './settingsAnchor';
 
 export interface SettingsStationProps {
   /** True only for the 160 ms outgoing copy rendered by StationSwitcher. */
   isExiting?: boolean;
+  /** Read state override for tests and the gallery. Shipped default is local preferences. */
+  readState?: StationReadState;
 }
 
-const CUT_MD = { '--cut': 'var(--hv-chamfer-md)' } as CSSProperties;
-const CUT_SM = { '--cut': 'var(--hv-chamfer-sm)' } as CSSProperties;
+type SettingsPaneId = 'general' | 'appearance' | 'harnesses' | 'stations' | 'connections';
 
-/** Settings on Mercury in the Engine Map composition. */
-export function SettingsStation({ isExiting = false }: SettingsStationProps) {
+const PAGE_META: Record<
+  SettingsPaneId,
+  { title: string; description: string; source: string; noun: string }
+> = {
+  general: {
+    title: 'General',
+    description: 'Workspace preferences for opening VetaOS.',
+    source: 'VetaOS local preferences',
+    noun: 'preference rows',
+  },
+  appearance: {
+    title: 'Appearance',
+    description: 'Theme and glass preferences. These are local display controls only.',
+    source: 'VetaOS local preferences',
+    noun: 'appearance rows',
+  },
+  harnesses: {
+    title: 'Harnesses',
+    description: 'Built-in harness roster. Static list, not live status. Read only in this batch.',
+    source: 'VetaOS built-in roster',
+    noun: 'harnesses',
+  },
+  stations: {
+    title: 'Stations',
+    description: 'Stations available in the solar shell.',
+    source: 'VetaOS station registry',
+    noun: 'stations',
+  },
+  connections: {
+    title: 'Connections',
+    description: 'Read-only list of sources VetaOS will read.',
+    source: 'VetaOS connection list',
+    noun: 'connections',
+  },
+};
+
+const TABS: readonly { id: SettingsPaneId; label: string }[] = [
+  { id: 'general', label: 'General' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'harnesses', label: 'Harnesses' },
+  { id: 'stations', label: 'Stations' },
+  { id: 'connections', label: 'Connections' },
+];
+
+const STATIONS: readonly { id: string; label: string }[] = [
+  { id: 'life', label: 'Life' },
+  { id: 'school', label: 'School' },
+  { id: 'fitness', label: 'Fitness' },
+  { id: 'money', label: 'Money' },
+  { id: 'knowledge', label: 'Knowledge' },
+  { id: 'engine', label: 'Engine' },
+  { id: 'settings', label: 'Settings' },
+];
+
+const GENERAL_ROWS: readonly { label: string; value: string }[] = [
+  { label: 'Launch at login', value: 'Off' },
+  { label: 'Default station', value: 'Life' },
+  { label: 'Language', value: 'English' },
+  { label: 'Time format', value: '12h' },
+  { label: 'Account', value: 'Aayan' },
+];
+
+const CONNECTIONS: readonly { id: string; source: string; status: string }[] = [
+  { id: 'brightspace', source: 'Brightspace via MCPHub', status: 'Not connected' },
+  { id: 'hevy', source: 'Hevy', status: 'Not connected' },
+  { id: 'myfitnesspal', source: 'MyFitnessPal', status: 'Not connected' },
+  { id: 'fitdays', source: 'Fitdays', status: 'Not connected' },
+  { id: 'alpaca', source: 'Alpaca paper (unverified)', status: 'Not connected' },
+  { id: 'savant-olympus', source: 'Savant Olympus', status: 'Not connected' },
+];
+
+const THEMES: readonly { id: ThemeMode; label: string }[] = [
+  { id: 'dark', label: 'Dark' },
+  { id: 'light', label: 'Light' },
+];
+
+const GLASS_MODES: readonly { id: GlassMode; label: string }[] = [
+  { id: 'crystal', label: 'Crystal' },
+  { id: 'frosted', label: 'Frosted' },
+  { id: 'solid', label: 'Solid' },
+];
+
+function normalizePage(raw: string | undefined): SettingsPaneId {
+  const value = (raw ?? '').toLowerCase();
+  if (
+    value === 'general' ||
+    value === 'appearance' ||
+    value === 'harnesses' ||
+    value === 'stations' ||
+    value === 'connections'
+  ) {
+    return value;
+  }
+  return 'general';
+}
+
+function unavailableBody(): string {
+  return 'Local preferences could not be read. No settings are shown.';
+}
+
+export function SettingsStation({ isExiting = false, readState }: SettingsStationProps) {
   const { activeSubTabs, selectSubTab } = useStation();
-  const { optics, setGlass, setReducedMotion, setReduceTransparency } = useOptics();
-  const { selectedId } = useSettingsSelection();
-  const [query, setQuery] = useState('');
-
-  const raw = (activeSubTabs.settings ?? '').toLowerCase();
-  const activePage: SettingsPageId = isSettingsPageId(raw) ? raw : 'harnesses';
+  const { optics, setTheme, setGlass, setReducedMotion, setReduceTransparency } = useOptics();
+  const page = normalizePage(activeSubTabs.settings);
+  const meta = PAGE_META[page];
+  const resolved = resolveStationReadState(readState, 'local');
+  const dataState: StationDataState | null = resolved === 'local' ? null : resolved;
+  const tabs = useMemo(() => TABS, []);
 
   useEffect(() => {
     if (isExiting) return;
-    const anchorId = settingsPageAnchorId(activePage);
+    const anchorId = settingsPageAnchorId(page === 'connections' ? 'general' : page);
     selectSettings(anchorId);
     focusSettingsAnchor(anchorId);
-  }, [isExiting, activePage]);
+  }, [isExiting, page]);
 
   useEffect(() => () => clearSettingsAnchor(), []);
 
-  const pinDetail = useMemo(
-    () => settingsPinDetail(activePage, optics),
-    [activePage, optics],
-  );
+  const stateLabel = dataState
+    ? stationStateLabel(dataState, 'Unavailable · local preferences unavailable')
+    : 'Local';
 
   return (
-    <>
-      <div id="settings-root" className={styles.settingsRoot}>
-        <div className={`settings-window ${styles.settingsWindow}`}>
-          <SettingsSidebar
-            activePage={activePage}
-            query={query}
-            onQueryChange={setQuery}
-            onSelectPage={(pageId) => selectSubTab('settings', pageId)}
+    <StationPage
+      station="settings"
+      title="Settings"
+      lede="General, Appearance, Harnesses, Stations, and read-only Connections."
+      tabs={tabs}
+      activeTab={page}
+      onSelectTab={(id) => selectSubTab('settings', id)}
+      readState={resolved}
+    >
+      <StationRegion title={meta.title} description={meta.description}>
+        {dataState ? (
+          <StationStateView
+            state={dataState}
+            source={meta.source}
+            stateLabel={stateLabel}
+            region={page}
+            testId={`settings-${page}-state`}
+            body={
+              dataState === 'denied'
+                ? 'VetaOS local settings denied this read. No settings are shown, and no cached fallback is used.'
+                : dataState === 'empty'
+                  ? `${meta.source} returned no ${meta.noun}.`
+                  : unavailableBody()
+            }
           />
-          <SettingsContent
-            activePage={activePage}
-            onSelectPage={(pageId) => selectSubTab('settings', pageId)}
-            optics={optics}
-            onSetGlass={setGlass}
-            onSetReducedMotion={setReducedMotion}
-            onSetReduceTransparency={setReduceTransparency}
-          />
-        </div>
-      </div>
+        ) : (
+          <>
+            <SourceLabel
+              source={meta.source}
+              stateLabel={page === 'harnesses' ? 'Static list · not live status' : stateLabel}
+              region={page}
+              testId={`settings-${page}-source`}
+              age={page === 'harnesses' ? null : 'current session'}
+            />
 
-      <div
-        id="settings-strip"
-        className={`${chamferStyles.chamfer} ${planetStripGlass} ${planet.settingsStrip}`}
-        style={CUT_MD}
-      >
-        <SettingsStrip activePage={activePage} optics={optics} />
-      </div>
+            {page === 'general' ? (
+              <dl className={styles.rows} data-testid="settings-general-rows">
+                {GENERAL_ROWS.map((row) => (
+                  <div key={row.label} className={styles.row}>
+                    <dt>{row.label}</dt>
+                    <dd>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
 
-      <div id="settings-mercury-caption" className={planet.mercuryCaption} aria-hidden="true">
-        <span className={`${chamferStyles.chamfer} ${planet.mercuryBadge}`} style={CUT_SM}>
-          MERCURY
-        </span>
-        <span className={planet.mercuryFacts}>
-          {`☿ · a ${MERCURY_FACTS.orbitalDistance} · e ${MERCURY_FACTS.eccentricity} · i ${MERCURY_FACTS.inclination} · P ${MERCURY_FACTS.orbitalPeriod}`}
-        </span>
-      </div>
+            {page === 'appearance' ? (
+              <div className={styles.controls} data-testid="settings-appearance-controls">
+                <div className={styles.controlGroup}>
+                  <span className={styles.controlLabel}>Theme</span>
+                  <div className={styles.buttonRow} role="group" aria-label="Theme">
+                    {THEMES.map((theme) => (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        className={styles.optionBtn}
+                        data-testid={`settings-theme-${theme.id}`}
+                        aria-pressed={optics.theme === theme.id ? 'true' : 'false'}
+                        onClick={() => setTheme(theme.id)}
+                      >
+                        {theme.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.controlGroup}>
+                  <span className={styles.controlLabel}>Glass</span>
+                  <div className={styles.buttonRow} role="group" aria-label="Glass">
+                    {GLASS_MODES.map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        className={styles.optionBtn}
+                        data-testid={`settings-glass-${mode.id}`}
+                        aria-pressed={optics.glass === mode.id ? 'true' : 'false'}
+                        onClick={() => setGlass(mode.id)}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.buttonRow}>
+                  <button
+                    type="button"
+                    role="switch"
+                    className={styles.optionBtn}
+                    data-testid="settings-toggle-reduced-motion"
+                    aria-checked={optics.reducedMotion ? 'true' : 'false'}
+                    onClick={() => setReducedMotion(!optics.reducedMotion)}
+                  >
+                    Reduce motion: {optics.reducedMotion ? 'On' : 'Off'}
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    className={styles.optionBtn}
+                    data-testid="settings-toggle-reduced-transparency"
+                    aria-checked={optics.reduceTransparency ? 'true' : 'false'}
+                    onClick={() => setReduceTransparency(!optics.reduceTransparency)}
+                  >
+                    Reduce transparency: {optics.reduceTransparency ? 'On' : 'Off'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
-      <div className={planet.settingsAnchorScope}>
-        <PlanetAnchorLayer
-          prefix="settings"
-          selectedId={selectedId}
-          tabLabels={SETTINGS_TAB_LABELS}
-          resolveLabel={settingsLabelForId}
-          pinDetail={pinDetail}
-          compactGapDiameter
-        />
-      </div>
-    </>
+            {page === 'harnesses' ? (
+              <ul className={styles.rows} data-testid="settings-harness-rows">
+                {HARNESS_SPECS.map((harness) => (
+                  <li
+                    key={harness.id}
+                    className={styles.row}
+                    data-testid={`settings-harness-${harness.id}`}
+                    data-harness-sprite={harness.id}
+                  >
+                    <span>{harness.name}</span>
+                    <span className={styles.valueMono}>{harness.model || '—'}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {page === 'stations' ? (
+              <ul className={styles.rows} data-testid="settings-station-rows">
+                {STATIONS.map((station) => (
+                  <li key={station.id} className={styles.row} data-testid={`settings-station-${station.id}`}>
+                    <span>{station.label}</span>
+                    <span>Visible</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {page === 'connections' ? (
+              <div className={styles.connectionsWrap}>
+                <p className={styles.note} data-testid="settings-connections-note">
+                  Connection status is not tracked yet. Sources VetaOS will read:
+                </p>
+                <ul className={styles.rows} data-testid="settings-connection-list">
+                  {CONNECTIONS.map((connection) => (
+                    <li
+                      key={connection.id}
+                      className={styles.row}
+                      data-testid={`settings-connection-${connection.id}`}
+                      data-status={connection.status}
+                    >
+                      <span>{connection.source}</span>
+                      <span className={styles.connectionStatus}>{connection.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </>
+        )}
+      </StationRegion>
+    </StationPage>
   );
 }

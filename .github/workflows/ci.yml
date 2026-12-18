@@ -210,6 +210,14 @@ jobs:
           path: desktop/test-artifacts/p6a-native-screens
           if-no-files-found: error
 
+      - name: Upload native P6b station screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p6b-native-screens
+          path: desktop/test-artifacts/p6b-native-screens
+          if-no-files-found: error
+
       - name: Bundle smoke
         working-directory: desktop
         env:

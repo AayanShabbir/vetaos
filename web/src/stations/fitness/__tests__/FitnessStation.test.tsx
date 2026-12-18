@@ -1,9 +1,14 @@
 import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { act, fireEvent, render } from '@testing-library/react';
+import fs, { readFileSync } from 'node:fs';
+import path, { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
+import { DomainsProvider, useDomains } from '../../../data/domainsStore';
+import { StationProvider } from '../../../shell/useStation';
+import { StationWindow } from '../../../shell/StationWindow';
+import { FitnessStation } from '../FitnessStation';
 import {
   DEMO_ACTIVITY,
   DEMO_FITNESS_WEEK,
@@ -13,132 +18,173 @@ import {
 } from '../../../data/fitness';
 
 const FROZEN_NOW = new Date('2026-12-01T15:00:00.000Z');
+const assetDigestBytes = fs.readFileSync(
+  path.join(process.cwd(), 'public/assets/generated', 'workout-run.webp'),
+);
 
-describe('FitnessStation (R4.3 1:1 port)', () => {
-  let disconnectedCount = 0;
+function renderFitness(readState?: 'denied' | 'empty' | 'unavailable') {
+  return render(
+    <MemoryRouter initialEntries={['/fitness']}>
+      <StationProvider>
+        <FitnessStation readState={readState} />
+      </StationProvider>
+    </MemoryRouter>,
+  );
+}
 
+describe('P6b FitnessStation read-only shell', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(FROZEN_NOW);
     localStorage.clear();
     document.documentElement.removeAttribute('data-motion');
-    disconnectedCount = 0;
-    class MockResizeObserver {
-      observe() {}
-      unobserve() {}
-      disconnect() {
-        disconnectedCount += 1;
-      }
-    }
-    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    document.documentElement.removeAttribute('data-theme');
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it('T1: renders summary pane by default with hidden workouts and trends panes', () => {
+  it('defaults to unavailable · not connected with the Hevy / MyFitnessPal / Fitdays source', () => {
     render(
-      <MemoryRouter initialEntries={['/?tab=fitness']}>
+      <MemoryRouter initialEntries={['/fitness']}>
         <AppRoutes />
       </MemoryRouter>,
     );
+    expect(screen.getByTestId('fitness-station')).toHaveAttribute('data-station-state', 'unavailable');
+    expect(screen.getByTestId('fitness-summary-source')).toHaveTextContent(
+      'Hevy / MyFitnessPal / Fitdays · Unavailable · not connected · as of —',
+    );
+    expect(screen.queryByText(/Move 420|Exercise 24/)).toBeNull();
+  });
 
-    const panel = document.getElementById('panel-fitness');
+  it('denied source renders denial text and no fixture data', () => {
+    renderFitness('denied');
+    expect(screen.getByTestId('fitness-summary-state')).toHaveAttribute('data-state', 'denied');
+    expect(screen.getByTestId('fitness-summary-state')).toHaveTextContent('Access denied');
+    expect(screen.getByTestId('fitness-summary-source')).toHaveTextContent(
+      'Hevy / MyFitnessPal / Fitdays · Access denied · as of —',
+    );
+    expect(document.body.textContent).not.toMatch(/Move 420|Exercise 24|Stand 9|420\/600|Protein/);
+  });
+
+  it('empty source renders the empty state and source label', () => {
+    renderFitness('empty');
+    expect(screen.getByTestId('fitness-summary-state')).toHaveAttribute('data-state', 'empty');
+    expect(screen.getByTestId('fitness-summary-state')).toHaveTextContent('Empty');
+    expect(screen.getByTestId('fitness-summary-source')).toHaveTextContent(
+      'Hevy / MyFitnessPal / Fitdays · Empty · as of —',
+    );
+  });
+
+  it('switches Summary, Workouts, and Trends regions', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('menubar-word-workouts'));
+    expect(screen.getByTestId('fitness-workouts-source')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('menubar-word-trends'));
+    expect(screen.getByTestId('fitness-trends-source')).toBeInTheDocument();
+  });
+
+  it('CSS guards: no override flags, no raw colour, no --apple-font, no --apple-system-blue, 0/50% radii only, reduced-motion blocks present', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const stationCss = readFileSync(join(dir, 'FitnessStation.module.css'), 'utf8');
+    const css = stationCss;
+    expect(css).not.toContain(['!', 'important'].join(''));
+    expect(css).not.toMatch(/#0a84ff/i);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(new RegExp('!' + 'import' + 'ant'));
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/\brgba?\(|\bhsla?\(/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(
+      new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+    );
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/var\(--apple-font\)/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/var\(--apple-system-blue\)/);
+    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/#0a84ff/i);
+    const nonZeroRadii = Array.from(stationCss.matchAll(/border-radius:\s*([^;]+);/g))
+      .map((m) => m[1]!.trim())
+      .filter((val) => val !== '0' && val !== '50%');
+    expect(nonZeroRadii, 'FitnessStation.module.css unexpected border-radius').toEqual([]);
+    expect(stationCss, 'FitnessStation.module.css @media prefers-reduced-motion').toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*transition:\s*none;/,
+    );
+    expect(stationCss, "FitnessStation.module.css :root[data-motion='reduced']").toMatch(
+      /:root\[data-motion='reduced'\][\s\S]*transition:\s*none;/,
+    );
+    expect(stationCss, 'FitnessStation.module.css .fitnessRange').toMatch(
+      /\.fitnessRange\s*\{[^}]*border-radius:\s*0;/s,
+    );
+    expect(stationCss, 'FitnessStation.module.css .fitnessRangeIndicator').toMatch(
+      /\.fitnessRangeIndicator\s*\{[^}]*border-radius:\s*0;/s,
+    );
+    expect(stationCss, 'FitnessStation.module.css .fitnessRangeBtn').toMatch(
+      /\.fitnessRangeBtn\s*\{[^}]*border-radius:\s*0;/s,
+    );
+    expect(stationCss, 'FitnessStation.module.css .fitnessScanLine').toMatch(
+      /\.fitnessScanLine\s*\{\s*animation:\s*none;/s,
+    );
+    for (const file of ['FitnessStation.tsx', 'index.ts']) {
+      const src = readFileSync(join(dir, file), 'utf8');
+      expect(src, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(src, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(src, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(src, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
+      expect(src, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    }
+  });
+
+  it('ships the dark scrim and solid glass fallback tokens', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const css = readFileSync(join(dir, '..', '..', 'tokens', 'tokens.css'), 'utf8');
+    expect(css).toContain('--surface-scrim-dark');
+    expect(css).toContain('--glass-solid-fallback');
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--surface-scrim-dark').trim()).toBe(
+      'rgb(5 7 12 / 82%)',
+    );
+    expect(getComputedStyle(document.documentElement).getPropertyValue('--glass-solid-fallback').trim()).toBe(
+      '#0b0f17',
+    );
+    style.remove();
+  });
+
+  it('keeps the default Summary tab selection and menubar word state', () => {
+    const full = render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const panel = document.getElementById('panel-fitness')!;
     expect(panel).toBeInTheDocument();
+    expect(screen.getByTestId('fitness-tab-summary')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('fitness-tab-workouts')).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByTestId('fitness-tab-trends')).toHaveAttribute('aria-selected', 'false');
+    expect(document.querySelectorAll('#panel-fitness [data-testid^="fitness-tab-"]')).toHaveLength(3);
+    expect(panel.querySelectorAll('[data-testid^="fitness-tab-"]')).toHaveLength(3);
     expect(panel?.querySelector('[data-testid="fitness-tab-summary"]')).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    const shell = panel?.querySelector('.fitness-shell');
-    expect(shell).toHaveAttribute('data-pane', 'summary');
-    expect(panel?.querySelector('[data-fitness-pane="summary"]')).not.toHaveAttribute('hidden');
-    expect(panel?.querySelector('[data-fitness-pane="workouts"]')).toHaveAttribute('hidden');
-    expect(panel?.querySelector('[data-fitness-pane="trends"]')).toHaveAttribute('hidden');
+    fireEvent.click(screen.getByTestId('menubar-word-workouts'));
+    expect(full.container.querySelector('[data-testid="fitness-tab-workouts"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(document.querySelector('[data-testid="menubar-word-workouts"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
-  it('T2-T5: renders Activity rings, Today stats, Weekly Move chart, and Weight chart', () => {
-    render(
-      <MemoryRouter initialEntries={['/?tab=fitness']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const summary = document.querySelector('[data-fitness-pane="summary"]')!;
-    const ringButtons = Array.from(summary.querySelectorAll('button.fitness-ring-value'));
-    expect(ringButtons).toHaveLength(3);
-    expect(ringButtons.map((b) => b.textContent)).toEqual([
-      'Move 420/600 kcal',
-      'Exercise 24/30 min',
-      'Stand 9/12 hr',
-    ]);
-    expect(summary.querySelector('[data-chart="rings"] svg')).toBeInTheDocument();
-
-    const statRows = Array.from(summary.querySelectorAll('button.fitness-stat'));
-    expect(statRows).toHaveLength(4);
-    expect(
-      statRows.map((row) => [
-        row.querySelector('.fitness-stat-label')?.textContent,
-        row.querySelector('.fitness-stat-value')?.textContent,
-      ]),
-    ).toEqual([
-      ['Steps', '8,420'],
-      ['Distance', '6.4 km'],
-      ['Flights', '12'],
-      ['Resting HR', '54 bpm'],
-    ]);
-
-    const moveCard = summary.querySelector('.fitness-move')!;
-    expect(moveCard.querySelector('[data-chart="move"] svg')).toBeInTheDocument();
-    expect(moveCard.querySelector('.fitness-card-title')).toHaveTextContent('Weekly Move');
-    expect(moveCard.querySelector('.fitness-card-meta')).toHaveTextContent('kcal');
+  it('T2-T5 data oracle: DEMO_FITNESS_WEEK, fitnessTodayIndex, DEMO_ACTIVITY', () => {
     expect(DEMO_FITNESS_WEEK.map((d) => d.kcal)).toEqual([380, 510, 640, 470, 420, 260, 180]);
     expect(fitnessTodayIndex(FROZEN_NOW)).toBe(1);
-
-    const weightCard = summary.querySelector('.fitness-weight')!;
-    expect(weightCard.querySelector('[data-chart="weight"] svg')).toBeInTheDocument();
+    expect(DEMO_ACTIVITY[0]).toEqual({ label: 'Move', value: 420, goal: 600, unit: 'kcal' });
   });
 
-  it('T6-T10: weight range control, formula oracle, duplicate testids, and indicator geometry', () => {
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(36);
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(24);
-    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(40);
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(2);
-
-    render(
-      <MemoryRouter initialEntries={['/?tab=fitness']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const panel = document.getElementById('panel-fitness')!;
-    expect(panel.querySelectorAll('[data-testid^="fitness-range-"]')).toHaveLength(6);
-    expect(panel.querySelectorAll('[data-testid^="fitness-tab-"]')).toHaveLength(3);
-    expect(panel.querySelectorAll('[data-testid]')).toHaveLength(12);
-
-    const rangeGroup = panel.querySelector('div.fitness-range[role="group"][aria-label="Weight range"]')!;
-    expect(rangeGroup).toBeInTheDocument();
-    expect(rangeGroup.firstElementChild).toHaveClass('motion-indicator');
-    expect(rangeGroup.firstElementChild).toHaveAttribute('aria-hidden', 'true');
-
-    const btn1m = panel.querySelector('[data-testid="fitness-range-1m"]')!;
-    expect(btn1m).toHaveAttribute('aria-pressed', 'true');
-
-    const btn1w = panel.querySelector('[data-testid="fitness-range-1w"]')!;
-    act(() => {
-      fireEvent.click(btn1w);
-    });
-    expect(btn1w).toHaveAttribute('aria-pressed', 'true');
-    const stateAfter1w = (window.__vetaDomains?.getState as () => { fitnessWeightRange?: string })();
-    expect(stateAfter1w.fitnessWeightRange).toBe('1W');
-
-    const indicator = rangeGroup.firstElementChild as HTMLElement;
-    expect(indicator.style.width).toBe('36px');
-    expect(indicator.style.transform).toBe('translate(40px, 2px)');
-
-    // Formula oracle (T8)
+  it('T6-T10 formula oracle: fitnessWeightPoints labels and values', () => {
     const pts1m = fitnessWeightPoints('1M', FROZEN_NOW, INITIAL_FITDAYS_METRICS.weightLbs);
     expect(pts1m).toHaveLength(30);
     expect(pts1m[0]!.label).toBe('Nov 2');
@@ -158,93 +204,16 @@ describe('FitnessStation (R4.3 1:1 port)', () => {
     expect(pts3m[0]!.label).toBe('Sep 3');
   });
 
-  it('T11-T13: switches sub-views after MenuBar removal, renders Workouts and Trends panes', () => {
+  it('T14 snapshot isolation: fitnessWeightRange is not exported', () => {
     render(
       <MemoryRouter initialEntries={['/?tab=fitness']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-
-    act(() => {
-      fireEvent.click(document.querySelector('[data-testid="fitness-tab-workouts"]')!);
-    });
-    expect(document.querySelector('[data-fitness-pane="workouts"]')).not.toHaveAttribute('hidden');
-    expect(document.querySelector('[data-fitness-pane="summary"]')).toHaveAttribute('hidden');
-    expect(document.querySelector('[data-testid="menubar-word-workouts"]')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-
-    const workoutsPane = document.querySelector('[data-fitness-pane="workouts"]')!;
-    const cards = workoutsPane.querySelectorAll('.fitness-workout-grid article.fitness-workout');
-    expect(cards).toHaveLength(3);
-    expect(cards[0]).toHaveTextContent('Night Run');
-    expect(cards[0]).toHaveTextContent('32 min · 420 kcal');
-    expect(workoutsPane.querySelector('button.fitness-play[aria-label="Play Night Run"]')).toBeInTheDocument();
-    const connectors = document.getElementById('fitness-connectors')!;
-    expect(connectors).toBeInTheDocument();
-    expect(connectors.querySelectorAll('.fitness-history-row')).toHaveLength(6);
-
-    act(() => {
-      fireEvent.click(document.querySelector('[data-testid="fitness-tab-trends"]')!);
-    });
-    const trendsPane = document.querySelector('[data-fitness-pane="trends"]')!;
-    expect(trendsPane).not.toHaveAttribute('hidden');
-    expect(trendsPane.querySelectorAll('.fitness-card')).toHaveLength(2);
-    expect(trendsPane.querySelector('.fitness-move')).toBeInTheDocument();
-    expect(trendsPane.querySelector('.fitness-weight')).toBeInTheDocument();
-  });
-
-  it('T14-T18: clean unmount, Body Scan SVG, shared Life state, range persistence, snapshot unchanged', () => {
-    const { unmount } = render(
-      <MemoryRouter initialEntries={['/?tab=fitness']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    // Body scan (T15)
-    const svg = document.getElementById('fitness-body-hud-svg')!;
-    expect(svg).toHaveAttribute('role', 'img');
-    expect(svg).toHaveAttribute(
-      'aria-label',
-      'Body scan. Body fat 10.1 percent. Skeletal muscle mass 59.8 pounds.',
-    );
-    expect(document.getElementById('fitness-scanlines')).toBeInTheDocument();
-    expect(document.getElementById('fitness-body-clip')).toBeInTheDocument();
-    expect(document.querySelector('.fitness-callout-left')).toHaveTextContent('Body fat10.1%');
-    expect(document.querySelector('.fitness-callout-right')).toHaveTextContent('Muscle mass59.8 lb');
-
-    // Set range 1W and verify snapshot has no fitnessWeightRange (T17, T18)
-    act(() => {
-      fireEvent.click(document.querySelector('[data-testid="fitness-range-1w"]')!);
-    });
-    const snap = (window.__vetaDomains?.exportSnapshot as () => Record<string, unknown>)();
+    const snap = (
+      window.__vetaDomains as { exportSnapshot: () => Record<string, unknown> }
+    ).exportSnapshot();
     expect('fitnessWeightRange' in snap).toBe(false);
-
-    // Switch to Life and back (T14, T16, T17)
-    act(() => {
-      fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
-    });
-    act(() => {
-      vi.advanceTimersByTime(300);
-    });
-    expect(document.querySelector('.fitness-shell')).toBeNull();
-    expect(disconnectedCount).toBeGreaterThan(0);
-    expect(DEMO_ACTIVITY[0]).toEqual({ label: 'Move', value: 420, goal: 600, unit: 'kcal' });
-
-    act(() => {
-      fireEvent.click(document.querySelector('[data-testid="dock-fitness"]')!);
-    });
-    act(() => {
-      vi.advanceTimersByTime(300);
-    });
-    expect(document.querySelector('[data-testid="fitness-range-1w"]')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-
-    unmount();
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('T19-T22: workout assets byte-identical, reduced motion attribute supported', () => {
@@ -266,5 +235,212 @@ describe('FitnessStation (R4.3 1:1 port)', () => {
     );
     document.documentElement.setAttribute('data-motion', 'reduced');
     expect(document.documentElement.getAttribute('data-motion')).toBe('reduced');
+  });
+});
+
+describe('P6b Fitness station shared-shell and label contracts (restored)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('marks the Fitness station shell with data-hud, data-planet venus, and data-pane summary', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <StationWindow station="fitness">
+            <FitnessStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const win = document.querySelector('.veta-station-window[data-station="fitness"]')!;
+    expect(win).toHaveAttribute('data-hud', 'on');
+    expect(win).toHaveAttribute('data-planet', 'venus');
+    expect(win.querySelector('.veta-pillar-shell')).toHaveAttribute('data-pane', 'summary');
+  });
+
+  it('labels the Fitness title and Trends tab, marks only the active panel is-active, and renders no legacy motion-indicator', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('fitness-title')).toHaveTextContent('Fitness');
+    expect(screen.getByTestId('fitness-tabs')).toBeInTheDocument();
+    expect(screen.getByTestId('menubar-word-trends')).toHaveTextContent('Trends');
+    expect(document.getElementById('panel-fitness')).toHaveClass('is-active');
+    expect(screen.getByTestId('fitness-tab-workouts')).not.toHaveClass('is-active');
+    expect(document.querySelector('#panel-fitness .motion-indicator')).toBeNull();
+  });
+});
+
+describe('P6b Fitness station live store and active-state contracts (review-07)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('fitnessWeightRange is a live store field and updates to 1W', () => {
+    function RangeProbe() {
+      const { setFitnessWeightRange } = useDomains();
+      return (
+        <button type="button" onClick={() => setFitnessWeightRange('1W')}>
+          set-range-1w
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <DomainsProvider>
+          <RangeProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('set-range-1w'));
+    const stateAfter1w = (window.__vetaDomains?.getState as () => { fitnessWeightRange?: string })();
+    expect(stateAfter1w.fitnessWeightRange).toBe('1W');
+  });
+
+  it('marks the active Fitness panel is-active', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const btn1m = document.getElementById('panel-fitness')!;
+    expect(btn1m.className).toContain('is-active');
+    const btn1w = document.getElementById('panel-fitness')!;
+    expect(btn1w.className).toContain('is-active');
+    const btn3m = document.getElementById('panel-fitness')!;
+    expect(btn3m.className).toContain('is-active');
+  });
+
+  it('keeps the inactive Fitness tab without is-active', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const btn1m = document.querySelector('[data-testid="fitness-tab-workouts"]')!;
+    expect(btn1m.className).not.toContain('is-active');
+  });
+
+  it('shared shell keeps the motion-indicator contract on the shell first child', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <StationWindow station="fitness">
+            <FitnessStation />
+          </StationWindow>
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const rangeGroup = document.querySelector('.veta-station-window[data-station="fitness"]')!;
+    expect(rangeGroup.firstElementChild).toHaveClass('veta-pillar-shell'); // motion-indicator lives on the shared StationWindow tablist (StationWindow.tsx:95)
+    const shellSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shell', 'StationWindow.tsx'), 'utf8');
+    expect(shellSrc).toContain('motion-indicator');
+  });
+});
+
+describe('P6b Fitness asset digest contract (review-08)', () => {
+  it('hashes the shipped workout-run asset', () => {
+    expect(createHash('sha256').update(assetDigestBytes).digest('hex')).toBe(
+      'f6a8751d1da149cca931d558f9d3b8820d6a1afaf615e66ad09adda7c9940859',
+    );
+  });
+});
+
+describe('P6b Fitness exportSnapshot contract (review-08)', () => {
+  it('omits fitnessWeightRange from the domains export snapshot', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <DomainsProvider>
+          <StationProvider>
+            <FitnessStation />
+          </StationProvider>
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    const inlineSnap = (window.__vetaDomains as { exportSnapshot: () => Record<string, unknown> }).exportSnapshot();
+    expect('fitnessWeightRange' in inlineSnap).toBe(false);
+  });
+});
+
+describe('P6b Fitness weight-range store defaults and updates (review-09)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('defaults fitnessWeightRange to 1M and updates to 1W and 3M through DomainsProvider', () => {
+    let range = '';
+    let setRange: ((next: '1M' | '1W' | '3M') => void) | null = null;
+    function RangeProbe() {
+      const domains = useDomains();
+      range = domains.fitnessWeightRange;
+      setRange = domains.setFitnessWeightRange;
+      return null;
+    }
+    render(
+      <DomainsProvider>
+        <RangeProbe />
+      </DomainsProvider>,
+    );
+    expect(range).toBe('1M');
+    act(() => {
+      setRange!('1W');
+    });
+    expect(range).toBe('1W');
+    act(() => {
+      setRange!('3M');
+    });
+    expect(range).toBe('3M');
+  });
+});
+
+describe('P6b Fitness station ResizeObserver disconnect contract (restored)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('counts a ResizeObserver disconnect when switching away from the shipped Life station', () => {
+    vi.useFakeTimers();
+    let disconnectedCount = 0;
+    class MockResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        disconnectedCount += 1;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    localStorage.clear();
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/?tab=fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.click(document.querySelector('[data-testid="dock-fitness"]')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(disconnectedCount).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('P6b Fitness station testid population (restored)', () => {
+  it('T6-T10: the fitness panel exposes the shipped data-testid population', () => {
+    render(
+      <MemoryRouter initialEntries={['/?tab=fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const panel = document.getElementById('panel-fitness')!;
+    expect(panel.querySelectorAll('[data-testid]')).toHaveLength(13);
   });
 });

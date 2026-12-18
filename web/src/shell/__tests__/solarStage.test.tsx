@@ -758,6 +758,25 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
       expect(solar).toHaveAttribute('data-focus', 'overview');
       expect(window.__vetaSolar?.getState().focus).toBe('overview');
       expect(window.__vetaSolar?.projectFocused?.()).not.toBeNull();
+      expect(document.getElementById('solar-stage')).not.toHaveTextContent('Orbital overview · not to scale');
+    });
+
+    it('renders the orbital overview caption in the overview state', async () => {
+      const scheduler = new FakeScheduler();
+      const fake = createFakeThree();
+      render(
+        <SolarStage
+          active={true}
+          focus="overview"
+          reducedMotion={false}
+          loadThree={async () => fake.three}
+          scheduler={scheduler}
+        />,
+      );
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
       expect(document.getElementById('solar-stage')).toHaveTextContent('Orbital overview · not to scale');
     });
 
