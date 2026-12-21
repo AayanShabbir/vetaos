@@ -267,6 +267,27 @@ describe('Workshop lifecycle close paths', () => {
     expect(getUserMedia).toHaveBeenCalledTimes(3);
   });
 
+  it('unmounting a live camera clears the attached video srcObject and stops its tracks', async () => {
+    const bridge = installBridge();
+    const videoTrack = makeTrack('video');
+    const stream = makeStream(videoTrack);
+    const getUserMedia = vi.fn(async () => stream);
+    installMediaDevices(getUserMedia);
+    const view = renderLife();
+    openLiveWorkshop();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
+    await screen.findByTestId('workshop-live-indicator');
+    const video = screen.getByLabelText('Live camera preview') as HTMLVideoElement;
+    await waitFor(() => expect(video.srcObject).toBe(stream));
+
+    view.unmount();
+    expect(video.srcObject).toBeNull();
+    expect(videoTrack.stop).toHaveBeenCalledTimes(1);
+    expect(videoTrack.readyState).toBe('ended');
+    expect(bridge.release).toHaveBeenCalledTimes(1);
+  });
+
   it('moves focus into the surface, returns it on close, and Escape during capture still stops capture', async () => {
     const bridge = installBridge();
     const video = makeTrack('video');

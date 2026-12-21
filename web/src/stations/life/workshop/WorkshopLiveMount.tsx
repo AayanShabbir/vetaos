@@ -346,12 +346,22 @@ export function WorkshopLiveMount() {
     if (captureState !== 'live') return;
     const video = videoRef.current;
     const stream = captureStreamRef.current;
-    if (!video || !stream || video.srcObject === stream) return;
-    try {
-      video.srcObject = stream;
-    } catch {
-      // Video element cannot attach in this environment.
+    if (!video || !stream) return;
+    if (video.srcObject !== stream) {
+      try {
+        video.srcObject = stream;
+      } catch {
+        // Video element cannot attach in this environment.
+      }
     }
+    return () => {
+      if (video.srcObject !== stream) return;
+      try {
+        video.srcObject = null;
+      } catch {
+        // Element already detached.
+      }
+    };
   }, [captureState]);
 
   useEffect(() => {
@@ -370,14 +380,6 @@ export function WorkshopLiveMount() {
       const pttStream = pttStreamRef.current;
       pttStreamRef.current = null;
       stopStream(pttStream);
-      const video = videoRef.current;
-      if (video) {
-        try {
-          video.srcObject = null;
-        } catch {
-          // Element already detached.
-        }
-      }
       void releaseBridge(getCaptureBridge());
     };
   }, []);
