@@ -262,6 +262,81 @@ describe('G11 Clipping read-only example slice', () => {
     expect(screen.getByTestId('clipping-pinned-project')).toHaveFocus();
   });
 
+  it('moves focus into the draft and keeps background, body and pointer focus inside the modal', () => {
+    renderLife();
+    const trigger = screen.getByTestId('clipping-pinned-project');
+    fireEvent.click(trigger);
+    const surface = screen.getByTestId('clipping-surface');
+    expect(surface).toHaveFocus();
+
+    expect(trigger).toHaveAttribute('inert');
+    const lifeList = document.getElementById('life-list');
+    expect(lifeList).toHaveAttribute('inert');
+    expect(lifeList).toHaveAttribute('aria-hidden', 'true');
+
+    trigger.focus();
+    expect(surface.contains(document.activeElement)).toBe(true);
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    trigger.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(surface.contains(document.activeElement)).toBe(true);
+
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    expect(within(surface).getByRole('button', { name: 'Close Clipping' })).toHaveFocus();
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Tab', shiftKey: true });
+    expect(screen.getByTestId('g11-open-draft')).toHaveFocus();
+
+    fireEvent.click(screen.getByTestId('g11-open-draft'));
+    expect(screen.getByTestId('g11-back-draft')).toHaveFocus();
+    expect(screen.getByTestId('g11-named-draft')).toBeInTheDocument();
+  });
+
+  it('restores exact prior inert state and trigger focus on close, unmount and reopen', () => {
+    const outside = document.createElement('button');
+    outside.textContent = 'Outside';
+    document.body.appendChild(outside);
+    try {
+      const view = renderLife();
+      const lifeList = document.getElementById('life-list')!;
+      lifeList.setAttribute('inert', 'prior');
+      lifeList.setAttribute('aria-hidden', 'false');
+      const trigger = screen.getByTestId('clipping-pinned-project');
+      trigger.focus();
+      fireEvent.click(trigger);
+
+      expect(outside).toHaveAttribute('inert');
+      expect(outside).toHaveAttribute('aria-hidden', 'true');
+      expect(lifeList).toHaveAttribute('inert');
+      expect(lifeList).toHaveAttribute('aria-hidden', 'true');
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('clipping-surface')).toBeNull();
+      expect(trigger).toHaveFocus();
+      expect(lifeList).toHaveAttribute('inert', 'prior');
+      expect(lifeList).toHaveAttribute('aria-hidden', 'false');
+      expect(outside).not.toHaveAttribute('inert');
+      expect(outside).not.toHaveAttribute('aria-hidden');
+
+      fireEvent.click(trigger);
+      expect(screen.getByTestId('clipping-surface')).toHaveFocus();
+      expect(outside).toHaveAttribute('inert');
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(trigger).toHaveFocus();
+      expect(outside).not.toHaveAttribute('inert');
+
+      fireEvent.click(trigger);
+      expect(outside).toHaveAttribute('inert');
+      view.unmount();
+      expect(outside).not.toHaveAttribute('inert');
+      expect(outside).not.toHaveAttribute('aria-hidden');
+    } finally {
+      outside.remove();
+    }
+  });
+
   it('disables render, resume, copy and export because no transport exists and never publishes', () => {
     renderExample();
     fireEvent.click(screen.getByTestId('g11-open-draft'));

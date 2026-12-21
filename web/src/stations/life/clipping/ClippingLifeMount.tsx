@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { G11ClippingExample } from './G11ClippingExample';
 import styles from './Clipping.module.css';
 
@@ -16,40 +10,82 @@ export function ClippingLifeMount() {
 
   useEffect(() => {
     if (!open) return;
+    const surface = surfaceRef.current;
     const trigger = triggerRef.current;
-    surfaceRef.current?.focus();
-    return () => trigger?.focus();
-  }, [open]);
+    const isolated: Array<{ el: Element; inert: string | null; hidden: string | null }> = [];
+    if (surface) {
+      for (let node: Element | null = surface; node && node !== document.body; node = node.parentElement) {
+        for (const sibling of Array.from(node.parentElement?.children ?? [])) {
+          if (sibling === node) continue;
+          isolated.push({
+            el: sibling,
+            inert: sibling.getAttribute('inert'),
+            hidden: sibling.getAttribute('aria-hidden'),
+          });
+          sibling.setAttribute('inert', '');
+          sibling.setAttribute('aria-hidden', 'true');
+        }
+      }
+    }
+    surface?.focus();
 
-  useEffect(() => {
-    if (!open) return;
+    const tabbables = () =>
+      surface
+        ? Array.from(
+            surface.querySelectorAll<HTMLElement>(
+              'button, [href], input, select, textarea, [tabindex]',
+            ),
+          ).filter((el) => el.tabIndex >= 0 && !el.hasAttribute('disabled'))
+        : [];
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeSurface();
+      if (event.key === 'Escape') {
+        closeSurface();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = tabbables();
+      if (!surface || items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement;
+      const outside = active === surface || !surface.contains(active);
+      if (event.shiftKey ? active === first || outside : active === last || outside) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (surface && !surface.contains(event.target as Node)) {
+        surface.focus({ preventScroll: true });
+      }
+    };
+    const onClick = (event: MouseEvent) => {
+      if (surface && !surface.contains(event.target as Node)) {
+        event.preventDefault();
+        event.stopPropagation();
+        surface.focus({ preventScroll: true });
+      }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('click', onClick, true);
+      for (const { el, inert, hidden } of isolated) {
+        if (inert === null) el.removeAttribute('inert');
+        else el.setAttribute('inert', inert);
+        if (hidden === null) el.removeAttribute('aria-hidden');
+        else el.setAttribute('aria-hidden', hidden);
+      }
+      if (trigger?.isConnected) trigger.focus();
+    };
   }, [open, closeSurface]);
-
-  const containFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab') return;
-    const surface = surfaceRef.current;
-    if (!surface) return;
-    const items = Array.from(
-      surface.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]'),
-    ).filter((el) => el.tabIndex >= 0 && !el.hasAttribute('disabled'));
-    if (items.length === 0) {
-      event.preventDefault();
-      return;
-    }
-    const first = items[0]!;
-    const last = items[items.length - 1]!;
-    const active = document.activeElement;
-    const outside = active === surface || !surface.contains(active);
-    if (event.shiftKey ? active === first || outside : active === last || outside) {
-      event.preventDefault();
-      (event.shiftKey ? last : first).focus();
-    }
-  };
 
   return (
     <>
@@ -75,7 +111,6 @@ export function ClippingLifeMount() {
           role="dialog"
           aria-modal="true"
           aria-label="Clipping"
-          onKeyDown={containFocus}
         >
           <G11ClippingExample onClose={closeSurface} />
         </div>

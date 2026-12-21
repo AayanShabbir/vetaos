@@ -119,6 +119,7 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
   const scrollRef = useRef<Array<{ el: HTMLElement; top: number }>>([]);
   const pointRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const captionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const backRef = useRef<HTMLButtonElement>(null);
 
   // Reset on read-state change so denial or unavailable keeps no selection or draft view.
   if (selectionResolved !== resolved) {
@@ -133,6 +134,10 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
     EXAMPLE_POINTS.find((point) => point.id === selectedPointId) ?? EXAMPLE_POINTS[0]!;
   const selectedCaption =
     EXAMPLE_CAPTIONS.find((caption) => caption.id === selectedCaptionId) ?? EXAMPLE_CAPTIONS[0]!;
+
+  useEffect(() => {
+    if (view === 'draft') backRef.current?.focus({ preventScroll: true });
+  }, [view]);
 
   useEffect(() => {
     if (view === 'project' && selectionKept) {
@@ -238,6 +243,7 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
         <div className={styles.headingBlock}>
           {dataState === null && view === 'draft' ? (
             <button
+              ref={backRef}
               type="button"
               className={styles.plainBtn}
               data-testid="g11-back-draft"
