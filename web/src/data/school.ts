@@ -167,6 +167,17 @@ export function schoolDueDate(item: SchoolDueItem, today: Date): Date | null {
     return due;
   }
   if (item.dueDate) {
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.dueDate);
+    if (dateOnly) {
+      const year = Number(dateOnly[1]);
+      const month = Number(dateOnly[2]) - 1;
+      const day = Number(dateOnly[3]);
+      const due = new Date(year, month, day);
+      if (due.getFullYear() !== year || due.getMonth() !== month || due.getDate() !== day) {
+        return null;
+      }
+      return schoolStart(due);
+    }
     const parsed = new Date(item.dueDate);
     if (!Number.isNaN(parsed.getTime())) return schoolStart(parsed);
   }

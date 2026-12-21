@@ -58,10 +58,12 @@ export function summarizeSchoolHome(
   else if (open.length > 0) stationMeta = `${open.length} open.`;
   else stationMeta = 'No open items.';
 
-  const stationRight =
-    dueToday > 0 ? 'Today' : overdue > 0 ? `${overdue} overdue` : open.length > 0 ? 'Open' : 'Clear';
-
-  return { headline, why, stationMeta, stationRight };
+  return {
+    headline,
+    why: `Example data · ${why}`,
+    stationMeta: `Example data · ${stationMeta}`,
+    stationRight: 'Example',
+  };
 }
 
 export type LifeLedgerStatus = 'idle' | 'loading' | 'live' | 'cached' | 'unavailable' | 'denied';

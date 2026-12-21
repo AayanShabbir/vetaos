@@ -219,24 +219,9 @@ interface SharedDraftState {
   length: number;
 }
 
-const SHARED_DRAFT_KEY = 'vetaos.sharedDraft';
-
 function readSharedDraft(): SharedDraftState {
-  const empty: SharedDraftState = { text: '', savedAt: null, caret: 0, length: 0 };
-  try {
-    const raw = window.localStorage.getItem(SHARED_DRAFT_KEY);
-    if (!raw) return empty;
-    const parsed = JSON.parse(raw) as Partial<SharedDraftState>;
-    if (typeof parsed.text !== 'string') return empty;
-    return {
-      text: parsed.text,
-      savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : null,
-      caret: typeof parsed.caret === 'number' ? parsed.caret : parsed.text.length,
-      length: typeof parsed.length === 'number' ? parsed.length : parsed.text.length,
-    };
-  } catch {
-    return empty;
-  }
+  // Legacy key vetaos.sharedDraft is neither read nor deleted: it may hold user content and has no isolated owner.
+  return { text: '', savedAt: null, caret: 0, length: 0 };
 }
 
 interface SavedViewContext {
@@ -320,16 +305,10 @@ export function StationProvider({ children }: { children: ReactNode }) {
     const next: SharedDraftState = {
       text,
       savedAt,
-      caret: Math.min(Math.max(caret, 0), text.length),
+      caret: Number.isFinite(caret) ? Math.min(Math.max(caret, 0), text.length) : text.length,
       length: text.length,
     };
     setSharedDraftState(next);
-    try {
-      if (text) window.localStorage.setItem(SHARED_DRAFT_KEY, JSON.stringify(next));
-      else window.localStorage.removeItem(SHARED_DRAFT_KEY);
-    } catch {
-      // Draft persistence is local and best-effort; the in-memory draft still works.
-    }
   }, []);
 
   // Back/Forward restore the Life pane from the URL. selectSubTab writes ?life= via replaceState and keeps state in sync itself.

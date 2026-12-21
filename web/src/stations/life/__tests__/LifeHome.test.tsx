@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { INITIAL_SCHOOL_DUE_ITEMS, type SchoolDueItem } from '../../../data/school';
 import type { LedgerReadResult } from '../../../ledger/ledgerContract';
+import { StationProvider, useStation } from '../../../shell';
 import { resetLifeSelection } from '../lifeSelection';
 import { buildLifeStations, summarizeSchoolHome } from '../lifeHomeModel';
 
@@ -45,10 +46,10 @@ describe('G01 Life Sun home helpers', () => {
     const summary = summarizeSchoolHome([...INITIAL_SCHOOL_DUE_ITEMS], FROZEN_NOW);
     expect(summary.headline).toBe('School: open the board');
     expect(summary.why).toBe(
-      '1 due today, 2 overdue. Opening the board reads only; nothing submits.',
+      'Example data · 1 due today, 2 overdue. Opening the board reads only; nothing submits.',
     );
-    expect(summary.stationMeta).toBe('1 due today, 2 overdue.');
-    expect(summary.stationRight).toBe('Today');
+    expect(summary.stationMeta).toBe('Example data · 1 due today, 2 overdue.');
+    expect(summary.stationRight).toBe('Example');
     expect(summary.why).not.toMatch(/\d{1,2}:\d{2}/);
   });
 
@@ -58,18 +59,20 @@ describe('G01 Life Sun home helpers', () => {
       FROZEN_NOW,
     );
     expect(empty.headline).toBe('School: nothing due today');
-    expect(empty.why).toBe('No open School items. Opening the board reads only; nothing submits.');
-    expect(empty.stationMeta).toBe('No open items.');
-    expect(empty.stationRight).toBe('Clear');
+    expect(empty.why).toBe(
+      'Example data · No open School items. Opening the board reads only; nothing submits.',
+    );
+    expect(empty.stationMeta).toBe('Example data · No open items.');
+    expect(empty.stationRight).toBe('Example');
 
     const undated: SchoolDueItem[] = [
       { id: 'u-1', course: 'PHIL-150', text: 'Reading brief', meta: 'PHIL-150', done: false },
     ];
     const undatedSummary = summarizeSchoolHome(undated, FROZEN_NOW);
     expect(undatedSummary.why).toBe(
-      '1 open item not due today. Opening the board reads only; nothing submits.',
+      'Example data · 1 open item not due today. Opening the board reads only; nothing submits.',
     );
-    expect(undatedSummary.stationMeta).toBe('1 open.');
+    expect(undatedSummary.stationMeta).toBe('Example data · 1 open.');
   });
 
   it('maps station rows from real data and honest ledger states', () => {
@@ -86,7 +89,10 @@ describe('G01 Life Sun home helpers', () => {
       'Knowledge · Saturn',
       'Engine · Earth',
     ]);
-    expect(live[0]).toMatchObject({ meta: '1 due today, 2 overdue.', right: 'Today' });
+    expect(live[0]).toMatchObject({
+      meta: 'Example data · 1 due today, 2 overdue.',
+      right: 'Example',
+    });
     expect(live[1]).toMatchObject({ meta: 'Demo data only. No live sync.', right: 'Demo' });
     expect(live[2]).toMatchObject({ meta: 'Paper account only. No order path.', right: 'Paper' });
     expect(live[3]).toMatchObject({
@@ -161,11 +167,11 @@ describe('G01 Life Sun home slice', () => {
       ['H2', 'Stations'],
       ['H3', 'Direct planet entry'],
       ['H2', 'Draft'],
-      ['H3', 'Saved position'],
+      ['H3', 'Session position'],
     ]);
 
     expect(home).toHaveTextContent(
-      'Why: 1 due today, 2 overdue. Opening the board reads only; nothing submits.',
+      'Why: Example data · 1 due today, 2 overdue. Opening the board reads only; nothing submits.',
     );
     expect(within(home).getByRole('button', { name: 'Open School board' })).toBeInTheDocument();
     expect(home).toHaveTextContent(
@@ -189,7 +195,11 @@ describe('G01 Life Sun home slice', () => {
       'Knowledge · Saturn',
       'Engine · Earth',
     ]);
-    expect(home).toHaveTextContent('1 due today, 2 overdue.');
+    expect(home).toHaveTextContent('Example data · 1 due today, 2 overdue.');
+    const schoolRow = within(home).getByText('School · Mars').closest('button')!;
+    expect(schoolRow).toHaveTextContent('Example data · 1 due today, 2 overdue.');
+    expect(schoolRow).toHaveTextContent('Example');
+    expect(schoolRow).not.toHaveTextContent(/\bToday\b/);
     expect(home).toHaveTextContent('Demo data only. No live sync.');
     expect(home).toHaveTextContent('Paper account only. No order path.');
     expect(home).toHaveTextContent('Unavailable. Never shown as live.');
@@ -198,8 +208,12 @@ describe('G01 Life Sun home slice', () => {
     const draft = within(home).getByLabelText('Shared draft');
     expect(draft).toHaveAttribute('placeholder', 'Type a command or ask Veta');
     expect(home).toHaveTextContent('Never submits');
-    expect(home).toHaveTextContent('Draft never submits.');
-    expect(home).toHaveTextContent('Saved position: empty · nothing saved');
+    expect(home).toHaveTextContent('Example data · 1 due today, 2 overdue.');
+    expect(home).toHaveTextContent('Example data');
+    expect(home).toHaveTextContent(
+      'One draft for Veta, held in memory until reload. Command palette stays a command search. Draft never submits.',
+    );
+    expect(home).toHaveTextContent('Session position: empty · not saved across reloads');
     expect(within(home).queryByRole('button', { name: /send/i })).not.toBeInTheDocument();
     expect(home.querySelector('button[type="submit"], input[type="submit"]')).toBeNull();
   });
@@ -237,14 +251,16 @@ describe('G01 Life Sun home slice', () => {
     expect(document.getElementById(panelId)).toBeInTheDocument();
   });
 
-  it('shares one draft between Life home and Veta and saves it locally', () => {
+  it('shares one draft between Life home and Veta in memory only and says it is not saved across reloads', () => {
     const home = renderLife();
     const homeInput = within(home).getByLabelText('Shared draft');
     fireEvent.change(homeInput, { target: { value: 'Plan tomorrow' } });
     expect(homeInput).toHaveValue('Plan tomorrow');
-    expect(home).toHaveTextContent(/Saved position: cursor \d+ of 13 · saved \d{2}:\d{2}/);
-    const saved = JSON.parse(localStorage.getItem('vetaos.sharedDraft') ?? 'null');
-    expect(saved).toMatchObject({ text: 'Plan tomorrow', length: 13 });
+    expect(home).toHaveTextContent(
+      /Session position: cursor \d+ of 13 · edited \d{2}:\d{2} · not saved across reloads/,
+    );
+    expect(home).toHaveTextContent('held in memory until reload');
+    expect(localStorage.getItem('vetaos.sharedDraft')).toBeNull();
 
     fireEvent.click(within(home).getByRole('button', { name: 'Veta' }));
     const drawerInput = document.getElementById('veta-ai-input') as HTMLInputElement;
@@ -253,9 +269,71 @@ describe('G01 Life Sun home slice', () => {
 
     fireEvent.change(drawerInput, { target: { value: 'Updated draft' } });
     expect(homeInput).toHaveValue('Updated draft');
-    expect(JSON.parse(localStorage.getItem('vetaos.sharedDraft') ?? 'null')).toMatchObject({
-      text: 'Updated draft',
-    });
+    expect(localStorage.getItem('vetaos.sharedDraft')).toBeNull();
+  });
+
+  it('ignores an existing stored draft without reading or deleting it and loses the draft on remount', () => {
+    const raw = JSON.stringify({ text: 'Existing private draft', savedAt: '2026-12-01T14:00:00.000Z', caret: 999, length: 999 });
+    localStorage.setItem('vetaos.sharedDraft', raw);
+    const getItem = vi.spyOn(Storage.prototype, 'getItem');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+
+    const first = render(
+      <MemoryRouter initialEntries={['/?tab=life']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const draftKeyCalls = (calls: readonly (readonly unknown[])[]) =>
+      calls.filter(([key]) => key === 'vetaos.sharedDraft');
+
+    expect(draftKeyCalls(getItem.mock.calls)).toEqual([]);
+    const homeInput = screen.getByLabelText('Shared draft');
+    expect(homeInput).toHaveValue('');
+    fireEvent.change(homeInput, { target: { value: 'Session only' } });
+    expect(draftKeyCalls(setItem.mock.calls)).toEqual([]);
+    expect(draftKeyCalls(removeItem.mock.calls)).toEqual([]);
+
+    first.unmount();
+    render(
+      <MemoryRouter initialEntries={['/?tab=life']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(screen.getByLabelText('Shared draft')).toHaveValue('');
+    expect(draftKeyCalls(setItem.mock.calls)).toEqual([]);
+    expect(draftKeyCalls(removeItem.mock.calls)).toEqual([]);
+    getItem.mockRestore();
+    setItem.mockRestore();
+    removeItem.mockRestore();
+    expect(localStorage.getItem('vetaos.sharedDraft')).toBe(raw);
+  });
+
+  it('clamps draft caret positions to the text length', () => {
+    function DraftProbe() {
+      const { draft, draftCaret, draftLength, setDraft } = useStation();
+      return (
+        <>
+          <button type="button" onClick={() => setDraft('abc', 99)}>above</button>
+          <button type="button" onClick={() => setDraft('abc', -4)}>below</button>
+          <button type="button" onClick={() => setDraft('abc', Number.NaN)}>nan</button>
+          <output data-testid="draft-probe">{`${draft}|${draftCaret}|${draftLength}`}</output>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/?tab=life']}>
+        <StationProvider>
+          <DraftProbe />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'above' }));
+    expect(screen.getByTestId('draft-probe')).toHaveTextContent('abc|3|3');
+    fireEvent.click(screen.getByRole('button', { name: 'below' }));
+    expect(screen.getByTestId('draft-probe')).toHaveTextContent('abc|0|3');
+    fireEvent.click(screen.getByRole('button', { name: 'nan' }));
+    expect(screen.getByTestId('draft-probe')).toHaveTextContent('abc|3|3');
   });
 
   it('opens the Command palette from the header action', () => {

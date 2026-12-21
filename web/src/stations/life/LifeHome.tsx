@@ -25,8 +25,8 @@ export function LifeHome({ now }: { now: Date }) {
     ledgerResult,
   });
   const savedLabel = draftSavedAt
-    ? `Saved position: cursor ${draftCaret} of ${draftLength} · saved ${formatSavedClock(draftSavedAt)}`
-    : 'Saved position: empty · nothing saved';
+    ? `Session position: cursor ${draftCaret} of ${draftLength} · edited ${formatSavedClock(draftSavedAt)} · not saved across reloads`
+    : 'Session position: empty · not saved across reloads';
 
   return (
     <section className={styles.home} data-testid="life-home" aria-labelledby="life-home-title">
@@ -125,10 +125,10 @@ export function LifeHome({ now }: { now: Date }) {
             )
           }
         />
-        <h3 className={styles.srOnly}>Saved position</h3>
+        <h3 className={styles.srOnly}>Session position</h3>
         <p className={styles.draftMeta}>{savedLabel}</p>
         <p className={styles.draftNote}>
-          One draft for Veta. Command palette stays a command search. Draft never submits.
+          One draft for Veta, held in memory until reload. Command palette stays a command search. Draft never submits.
         </p>
       </section>
     </section>
