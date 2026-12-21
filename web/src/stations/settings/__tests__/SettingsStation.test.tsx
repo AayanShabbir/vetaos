@@ -501,6 +501,118 @@ describe('P6b Settings live URL wallpaper contract (restored)', () => {
   });
 });
 
+describe('G08 Harnesses read-only slice', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-motion');
+    document.documentElement.removeAttribute('data-theme');
+  });
+
+  it('renders K5 roster rows, honest counts, and model labels marked Label only', () => {
+    renderSettings();
+    expect(screen.getByTestId('settings-harness-count')).toHaveTextContent('9 listed · 0 approved');
+    const row = screen.getByTestId('settings-harness-claude');
+    const button = row.querySelector('button')!;
+    expect(button).toHaveAccessibleName(/Claude.*Claude Opus.*Label only.*Unverified.*Not yet probed/);
+    expect(button).toHaveAttribute('tabindex', '0');
+    expect(screen.getByTestId('settings-harness-codex').querySelector('button')).toHaveAttribute(
+      'tabindex',
+      '-1',
+    );
+    expect(screen.getByTestId('settings-harness-rows').textContent).not.toMatch(/Workstation|mapped|approved: 1/i);
+  });
+
+  it('selects a row to show K6 evidence rows with approval chips and no switches', () => {
+    renderSettings();
+    fireEvent.click(screen.getByTestId('settings-harness-deepseek').querySelector('button')!);
+    const panel = screen.getByRole('complementary', { name: 'DeepSeek' });
+    expect(panel).toHaveTextContent('Harness evidence');
+    expect(panel).toHaveTextContent('Unverified · not yet probed');
+    expect(panel).toHaveTextContent('MODEL LABEL');
+    expect(panel).toHaveTextContent('DeepSeek V4');
+    expect(panel).toHaveTextContent('Label only');
+    expect(panel).toHaveTextContent('ACCOUNT');
+    expect(panel).toHaveTextContent('Not linked');
+    expect(panel).toHaveTextContent('Requires owner approval');
+    expect(panel).toHaveTextContent('LAST PROBE');
+    expect(panel).toHaveTextContent('Not yet probed');
+    expect(panel.textContent).not.toMatch(/Masked|••••|4121|4821|5126|3097/);
+    expect(screen.getByTestId('settings-harness-deepseek')).toHaveAttribute('aria-current', 'true');
+    expect(
+      screen.getByTestId('settings-harness-rows').querySelectorAll('input, [role="switch"]'),
+    ).toHaveLength(0);
+    expect(panel.querySelectorAll('input, [role="switch"]')).toHaveLength(0);
+  });
+
+  it('supports roving arrow/Home/End selection and Escape returns focus to the selected row', () => {
+    renderSettings();
+    const buttons = Array.from(
+      screen.getByTestId('settings-harness-rows').querySelectorAll('button'),
+    );
+    buttons[0]!.focus();
+    fireEvent.keyDown(buttons[0]!, { key: 'ArrowDown' });
+    expect(buttons[1]).toHaveFocus();
+    expect(screen.getByTestId('settings-harness-codex')).toHaveAttribute('aria-current', 'true');
+    fireEvent.keyDown(buttons[1]!, { key: 'End' });
+    expect(buttons[8]).toHaveFocus();
+    expect(screen.getByTestId('settings-harness-hermes')).toHaveAttribute('aria-current', 'true');
+    expect(buttons[8]).toHaveAttribute('tabindex', '0');
+    expect(buttons[0]).toHaveAttribute('tabindex', '-1');
+    fireEvent.keyDown(buttons[8]!, { key: 'Home' });
+    expect(buttons[0]).toHaveFocus();
+    fireEvent.keyDown(buttons[0]!, { key: 'ArrowUp' });
+    expect(buttons[0]).toHaveFocus();
+    fireEvent.keyDown(buttons[0]!, { key: 'Enter' });
+    expect(screen.getByRole('complementary', { name: 'Claude' })).toBeInTheDocument();
+    expect(buttons[0]).toHaveFocus();
+    fireEvent.keyDown(buttons[0]!, { key: 'Escape' });
+    expect(screen.queryByRole('complementary', { name: 'Claude' })).toBeNull();
+    expect(buttons[0]).toHaveFocus();
+    expect(screen.getByTestId('settings-harness-claude')).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('routes from the denied state to Connections without showing harness data', () => {
+    function TabProbe() {
+      const { activeSubTabs } = useStation();
+      return <output data-testid="settings-subtab-probe">{activeSubTabs.settings}</output>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <StationProvider>
+          <SettingsStation readState="denied" />
+          <TabProbe />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('settings-harness-rows')).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(screen.getByTestId('settings-harnesses-state')).toHaveTextContent(
+      'No harnesses are shown and no cached fallback is used.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open Connections' }));
+    expect(screen.getByTestId('settings-subtab-probe')).toHaveTextContent('connections');
+  });
+
+  it('tabs use roving tabindex with arrow keys and manual activation', () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const harnessTab = screen.getByTestId('settings-tab-harnesses');
+    const stationsTab = screen.getByTestId('settings-tab-stations');
+    harnessTab.focus();
+    fireEvent.keyDown(harnessTab, { key: 'ArrowRight' });
+    expect(stationsTab).toHaveFocus();
+    expect(screen.getByTestId('settings-harness-rows')).toBeInTheDocument();
+    fireEvent.keyDown(stationsTab, { key: 'Enter' });
+    expect(new URLSearchParams(window.location.search).get('settings')).toBe('stations');
+    expect(screen.getByTestId('settings-tab-stations')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('settings-tab-harnesses')).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByTestId('settings-tab-stations')).toHaveAttribute('tabindex', '0');
+  });
+});
+
 describe('P6b Settings station testid population (restored)', () => {
   it('station testids include the moved menu words', () => {
     render(
@@ -523,6 +635,7 @@ describe('P6b Settings station testid population (restored)', () => {
       'settings-harness-antigravity',
       'settings-harness-claude',
       'settings-harness-codex',
+      'settings-harness-count',
       'settings-harness-deepseek',
       'settings-harness-gemini',
       'settings-harness-grok',

@@ -30,8 +30,9 @@ describe('settingsAnchor helpers', () => {
     const optics = readInitialOptics();
     expect(settingsPinDetail('harnesses', optics)).toMatchObject({
       badge: 'MERCURY',
-      value: '9/9 ON',
-      tone: 'up',
+      value: '9 LISTED',
+      delta: '0 APPROVED',
+      tone: 'neutral',
     });
     expect(settingsPinDetail('appearance', { ...optics, glass: 'crystal', reducedMotion: false })).toMatchObject({
       badge: 'OPTICS',

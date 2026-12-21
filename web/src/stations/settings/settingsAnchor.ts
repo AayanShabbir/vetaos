@@ -88,9 +88,9 @@ export function settingsPinDetail(pageId: SettingsPageId, optics: OpticsState): 
   if (pageId === 'harnesses') {
     return {
       badge: 'MERCURY',
-      value: `${HARNESS_SPECS.length}/${HARNESS_SPECS.length} ON`,
-      delta: optics.glass.toUpperCase(),
-      tone: 'up',
+      value: `${HARNESS_SPECS.length} LISTED`,
+      delta: '0 APPROVED',
+      tone: 'neutral',
     };
   }
   if (pageId === 'appearance') {
