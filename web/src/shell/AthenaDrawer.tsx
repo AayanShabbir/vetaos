@@ -1,12 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import type { FormEvent } from 'react';
 import { SPOTLIGHT_ASKS, STATIONS } from '../data/shell';
 import { useStation } from './useStation';
 import styles from './AthenaDrawer.module.css';
 
 export function AthenaDrawer() {
-  const { activeDomain, athenaOpen, athenaMessages, closeAthena, sendAthenaMessage } =
-    useStation();
-  const [draft, setDraft] = useState('');
+  const {
+    activeDomain,
+    athenaOpen,
+    athenaMessages,
+    closeAthena,
+    sendAthenaMessage,
+    draft,
+    setDraft,
+  } = useStation();
 
   const stationLabel = STATIONS.find((s) => s.id === activeDomain)?.label ?? 'Life';
   const chips = SPOTLIGHT_ASKS[activeDomain];
@@ -109,7 +115,7 @@ export function AthenaDrawer() {
             placeholder="Ask about this station"
             aria-label="Message Veta"
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => setDraft(e.target.value, e.target.selectionStart ?? e.target.value.length)}
           />
           <button
             id="veta-ai-send"

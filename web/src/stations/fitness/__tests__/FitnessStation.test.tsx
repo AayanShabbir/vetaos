@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import fs, { readFileSync } from 'node:fs';
 import path, { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { DomainsProvider, useDomains } from '../../../data/domainsStore';
-import { StationProvider } from '../../../shell/useStation';
+import { StationProvider, useStation } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { FitnessStation } from '../FitnessStation';
 import {
@@ -441,6 +441,181 @@ describe('P6b Fitness station testid population (restored)', () => {
       </MemoryRouter>,
     );
     const panel = document.getElementById('panel-fitness')!;
-    expect(panel.querySelectorAll('[data-testid]')).toHaveLength(13);
+    expect(panel.querySelectorAll('[data-testid^="fitness-ql-thumb-"]')).toHaveLength(0);
+    expect(screen.getByTestId('fitness-tabs')).toBeInTheDocument();
+    expect(screen.getByTestId('fitness-tab-summary')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('fitness-summary-state')).toBeInTheDocument();
+    expect(screen.getByTestId('fitness-summary-source')).toBeInTheDocument();
+  });
+});
+
+describe('G05 Fitness station slice (unverified source rows, denial, keyboard, route)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  function renderLocal() {
+    return render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <FitnessStation readState="local" />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  it('local state shows an unverified brief, three Example-labelled provider rows and a never-changes-access decision', () => {
+    renderLocal();
+    expect(screen.getByTestId('fitness-station')).toHaveAttribute('data-station-state', 'local');
+    const brief = screen.getByTestId('fitness-brief');
+    expect(brief).toHaveTextContent('No source has been probed');
+    expect(brief).toHaveTextContent('No training rings, targets, or readings are drawn until a read succeeds.');
+    expect(screen.getByTestId('fitness-sources-provenance')).toHaveTextContent('Sources: Example data');
+    const rows = screen.getByTestId('fitness-source-rows');
+    const buttons = within(rows).getAllByRole('button');
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toHaveTextContent('Hevy · Workouts');
+    expect(buttons[1]).toHaveTextContent('MyFitnessPal · Nutrition');
+    expect(buttons[2]).toHaveTextContent('Fitdays · Body metrics');
+    for (const button of buttons) {
+      expect(button).toHaveTextContent('Unverified');
+      expect(button).toHaveTextContent('◇');
+      expect(button).toHaveTextContent('Last sync not probed');
+      expect(button).toHaveTextContent('Example');
+    }
+    expect(screen.getByTestId('fitness-open-connections')).toHaveTextContent('Open Connections');
+    expect(screen.getByTestId('fitness-scope-caption')).toHaveTextContent('It never changes access.');
+    expect(document.body.textContent).not.toMatch(/Move 420|Exercise 24|Stand 9|420\/600|140\.2|Live · as of|probed read/i);
+  });
+
+  it('denied still names denial, clears cached data and leaks no fixture rows', () => {
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <FitnessStation readState="denied" />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('fitness-summary-state')).toHaveAttribute('data-state', 'denied');
+    expect(screen.getByTestId('fitness-denied-cleared')).toHaveTextContent(
+      'Access denied. No rows shown. No cached fallback.',
+    );
+    expect(document.body.textContent).not.toMatch(/Cached data is cleared/i);
+    expect(screen.queryByTestId('fitness-source-rows')).toBeNull();
+    expect(document.querySelector('[data-testid^="fitness-row-"]')).toBeNull();
+    expect(screen.queryByTestId('fitness-inspector')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Hevy · Workouts|MyFitnessPal · Nutrition|Fitdays · Body metrics|Example data/);
+    expect(screen.getByTestId('fitness-scope-caption')).toHaveTextContent('It does not restore access.');
+  });
+
+  it('unavailable and empty stay distinct and show no source rows', () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <FitnessStation readState="unavailable" />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('fitness-summary-state')).toHaveTextContent('is not connected');
+    expect(screen.getByTestId('fitness-summary-state')).not.toHaveTextContent(/returned no|0 /i);
+    expect(screen.queryByTestId('fitness-source-rows')).toBeNull();
+    expect(screen.getByTestId('fitness-scope-caption')).toHaveTextContent('It never changes access.');
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <FitnessStation readState="empty" />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('fitness-summary-state')).toHaveTextContent('returned no daily summary records');
+    expect(screen.queryByTestId('fitness-source-rows')).toBeNull();
+  });
+
+  it('supports arrow roving, Enter/Space details, Escape focus return and stays read only', () => {
+    renderLocal();
+    const buttons = Array.from(screen.getByTestId('fitness-source-rows').querySelectorAll('button'));
+    const first = buttons[0]!;
+    const second = buttons[1]!;
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(second).toHaveAttribute('tabindex', '-1');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(second).toHaveFocus();
+    expect(second).toHaveAttribute('aria-current', 'true');
+    expect(first).toHaveAttribute('tabindex', '-1');
+    fireEvent.keyDown(second, { key: 'Enter' });
+    const inspector = screen.getByTestId('fitness-inspector');
+    expect(inspector).toHaveTextContent('Selected source');
+    expect(inspector).toHaveTextContent('MyFitnessPal · Nutrition');
+    expect(inspector).toHaveTextContent('What stays empty');
+    expect(within(inspector).getByText('Freshness cutoff')).toBeInTheDocument();
+    expect(within(inspector).getByText('UNKNOWN')).toBeInTheDocument();
+    expect(within(inspector).queryByText('Never')).toBeNull();
+    expect(inspector.querySelectorAll('input, [role="checkbox"], [role="switch"]')).toHaveLength(0);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('fitness-inspector')).toBeNull();
+    expect(second).toHaveFocus();
+    fireEvent.keyDown(second, { key: ' ' });
+    expect(screen.getByTestId('fitness-inspector')).toBeInTheDocument();
+  });
+
+  it('resets selection and inspector when local moves to denied or unavailable so local starts clean', () => {
+    const view = (readState: 'local' | 'denied' | 'unavailable') => (
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <FitnessStation readState={readState} />
+        </StationProvider>
+      </MemoryRouter>
+    );
+    const result = render(view('local'));
+    const rows = within(screen.getByTestId('fitness-source-rows')).getAllByRole('button');
+    fireEvent.keyDown(rows[1]!, { key: 'Enter' });
+    expect(screen.getByTestId('fitness-inspector')).toHaveTextContent('MyFitnessPal · Nutrition');
+    expect(rows[1]).toHaveAttribute('aria-current', 'true');
+
+    result.rerender(view('denied'));
+    expect(screen.queryByTestId('fitness-source-rows')).toBeNull();
+    expect(screen.queryByTestId('fitness-inspector')).toBeNull();
+    result.rerender(view('local'));
+    expect(screen.queryByTestId('fitness-inspector')).toBeNull();
+    const cleanRows = within(screen.getByTestId('fitness-source-rows')).getAllByRole('button');
+    expect(cleanRows.every((row) => row.getAttribute('aria-current') === null)).toBe(true);
+    expect(cleanRows.map((row) => row.tabIndex)).toEqual([0, -1, -1]);
+    fireEvent.keyDown(cleanRows[1]!, { key: ' ' });
+    expect(screen.getByTestId('fitness-inspector')).toHaveTextContent('MyFitnessPal · Nutrition');
+
+    result.rerender(view('unavailable'));
+    result.rerender(view('local'));
+    expect(screen.queryByTestId('fitness-inspector')).toBeNull();
+  });
+
+  it('Open Connections and the route row reach Settings, Connections without changing access', () => {
+    function TabProbe() {
+      const { activeSubTabs } = useStation();
+      return <output data-testid="fitness-settings-probe">{activeSubTabs.settings}</output>;
+    }
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <FitnessStation readState="denied" />
+          <TabProbe />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('fitness-route-connections'));
+    expect(screen.getByTestId('fitness-settings-probe')).toHaveTextContent('connections');
+    expect(screen.queryByTestId('fitness-source-rows')).toBeNull();
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/fitness']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('fitness-open-connections'));
+    expect(screen.getByTestId('settings-connection-hevy')).toHaveTextContent('Hevy');
+    expect(screen.getByTestId('settings-tab-connections')).toHaveAttribute('aria-selected', 'true');
   });
 });

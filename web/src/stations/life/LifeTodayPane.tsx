@@ -10,6 +10,7 @@ import { schoolDueDate } from '../../data/school';
 import { useStation } from '../../shell';
 import { innerChamfer } from '../../tokens/radius';
 import { LifeOption } from './LifeChrome';
+import { LifeHome } from './LifeHome';
 import { selectLife } from './lifeSelection';
 import {
   computeDueUrgency,
@@ -111,6 +112,7 @@ export function LifeTodayList({ now }: { now: Date }) {
 
   return (
     <div className={`${styles.lifeScroll} life-grid`} data-life-pane="today" tabIndex={0} aria-label="Life today items">
+      <LifeHome now={now} />
       <div className={`${styles.lifeHero} life-hero`}>
         <div className="life-clock">
           <div className={`${styles.lifeClockTime} life-clock-time`}>{formatLifeClockTime(now)}</div>

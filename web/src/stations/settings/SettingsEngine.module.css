@@ -121,3 +121,252 @@
 :root[data-motion='reduced'] .optionBtn {
   transition: none;
 }
+
+/* G08 Harnesses read-only slice. Tokens only; no raw colour literals. */
+.harnessesWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.countLine {
+  margin: 0;
+  color: var(--hv-text-secondary);
+  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.harnessLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.harnessRows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.harnessRow {
+  border: 1px solid var(--hv-card-border);
+  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
+}
+
+.harnessRow[aria-current='true'] {
+  border-color: var(--hv-selection-outline);
+  background: color-mix(in srgb, var(--hv-accent) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--hv-accent);
+}
+
+.harnessRowBtn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--row-height-regular);
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--hv-text-primary);
+  font: 500 var(--text-sm) / 1.35 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.harnessRowBtn:hover {
+  background: var(--hv-card-bg-hover);
+}
+
+
+.rowIndex {
+  flex: none;
+  color: var(--hv-text-tertiary);
+  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowBody {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rowTitle {
+  font-weight: 600;
+}
+
+.rowModel {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--hv-text-secondary);
+  font: 400 var(--text-xs) / 16px var(--font-mono);
+}
+
+.rowMeta {
+  flex: none;
+  color: var(--hv-text-tertiary);
+  font: 400 var(--text-xs) / 16px var(--font-mono);
+}
+
+.rowChevron {
+  flex: none;
+  color: var(--hv-text-tertiary);
+}
+
+.harnessChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--hv-card-border);
+  color: var(--hv-text-secondary);
+  font: 500 var(--text-xs) / 16px var(--font-mono);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.chipGlyph {
+  width: 8px;
+  line-height: 1;
+  text-align: center;
+}
+
+.chipNeutral {
+  border-color: var(--hv-card-border);
+}
+
+.chipUnverified {
+  border-color: color-mix(in srgb, var(--hv-status-idle) 45%, var(--hv-card-border));
+  color: var(--hv-text-primary);
+}
+
+.chipApproval {
+  border-color: color-mix(in srgb, var(--hv-status-attention) 45%, var(--hv-card-border));
+  color: var(--hv-text-primary);
+}
+
+.harnessPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--hv-card-border);
+  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
+  clip-path: polygon(
+    var(--hv-chamfer-panel) 0,
+    calc(100% - var(--hv-chamfer-panel)) 0,
+    100% var(--hv-chamfer-panel),
+    100% calc(100% - var(--hv-chamfer-panel)),
+    calc(100% - var(--hv-chamfer-panel)) 100%,
+    var(--hv-chamfer-panel) 100%,
+    0 calc(100% - var(--hv-chamfer-panel)),
+    0 var(--hv-chamfer-panel)
+  );
+}
+
+.panelEyebrow {
+  margin: 0;
+  color: var(--hv-text-tertiary);
+  font: 500 var(--text-xs) / 16px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.panelTitle {
+  margin: 0;
+  font: 600 var(--text-md) / 1.3 var(--font-ui);
+  color: var(--hv-text-primary);
+}
+
+.panelStatus {
+  margin: 0;
+}
+
+.panelCopy,
+.panelNote {
+  margin: 0;
+  color: var(--hv-text-secondary);
+  font: 400 var(--text-xs) / 1.45 var(--font-ui);
+}
+
+.evidenceRows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.evidenceRow {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--hv-card-border);
+}
+
+.evidenceRow dt {
+  color: var(--hv-text-tertiary);
+  font: 500 var(--text-xs) / 16px var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.evidenceRow dd {
+  margin: 0;
+  color: var(--hv-text-primary);
+  font: 400 var(--text-xs) / 16px var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+.evidenceChip {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.routeBtn {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--planet-mercury);
+  font: 500 var(--text-xs) / 16px var(--font-ui);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.harnessRowBtn:focus-visible,
+.routeBtn:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+.stateActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.actionScope {
+  margin: 0;
+  color: var(--hv-text-tertiary);
+  font: 400 var(--text-xs) / 1.45 var(--font-ui);
+}
+
+@media (width <= 1000px), (height <= 700px) {
+  .harnessLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

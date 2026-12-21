@@ -436,6 +436,8 @@ describe('P6b Knowledge station testid population (restored)', () => {
       'knowledge-back',
       'knowledge-title',
       'knowledge-tabs',
+      'knowledge-tab-search',
+      'menubar-word-search',
       'knowledge-tab-graph',
       'menubar-word-graph',
       'knowledge-tab-outline',
@@ -445,6 +447,9 @@ describe('P6b Knowledge station testid population (restored)', () => {
       'knowledge-body',
       'knowledge-graph-state',
       'knowledge-graph-source',
+      'knowledge-route-connections',
+      'knowledge-open-connections',
+      'knowledge-scope-caption',
       'knowledge-obsidian-note',
     ]);
   });

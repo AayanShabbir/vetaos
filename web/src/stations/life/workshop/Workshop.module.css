@@ -263,6 +263,11 @@
   font-family: var(--font-ui);
 }
 
+.modeBar {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .projectHeader {
   display: flex;
   align-items: flex-start;

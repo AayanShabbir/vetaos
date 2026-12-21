@@ -35,9 +35,94 @@ interface RecordedEarthListener {
   options: boolean | AddEventListenerOptions | undefined;
 }
 
+interface EarthWindowCall extends RecordedEarthListener {
+  block: number;
+}
+
+interface ActiveEarthRecording {
+  listeners: RecordedEarthListener[];
+  recording: boolean;
+  syncOnly: boolean;
+  calls?: EarthWindowCall[];
+}
+
+const EARTH_BOOTSTRAP_EVENTS = [
+  'veta:harness-select',
+  'veta:viewpoint-change',
+  'veta:globe-zoom',
+  'veta:motion-change',
+  'veta:globe-spin-change',
+  'veta:globe-arcs-change',
+  'veta:globe-labels-change',
+  'veta:tab-change',
+] as const;
+
+let earthCallBlock = 0;
+let earthCallBlockActive = false;
+
+function nextEarthCallBlock() {
+  if (!earthCallBlockActive) {
+    earthCallBlock += 1;
+    earthCallBlockActive = true;
+    queueMicrotask(() => {
+      earthCallBlockActive = false;
+    });
+  }
+  return earthCallBlock;
+}
+
+function findEarthBootstrapListeners(calls: EarthWindowCall[]): RecordedEarthListener[] {
+  const length = EARTH_BOOTSTRAP_EVENTS.length;
+  const starts: number[] = [];
+  for (let start = 0; start + length <= calls.length; start++) {
+    const first = calls[start];
+    if (!first) continue;
+    const block = first.block;
+    let matches = true;
+    for (let offset = 0; offset < length; offset++) {
+      const call = calls[start + offset];
+      if (
+        !call ||
+        call.type !== EARTH_BOOTSTRAP_EVENTS[offset] ||
+        call.block !== block ||
+        call.options !== undefined
+      ) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) starts.push(start);
+  }
+  // Claim only the unique complete ordered synchronous bindShellEvents block.
+  const [start] = starts;
+  if (starts.length !== 1 || start === undefined) return [];
+  return calls
+    .slice(start, start + length)
+    .map(({ type, listener, options }) => ({ type, listener, options }));
+}
+
 const earthModuleListeners: RecordedEarthListener[] = [];
 let earthModuleBootstrapped = false;
 let earthListenersDetached = false;
+const earthProductionOwners = new Set<object>();
+const activeEarthRecordings: ActiveEarthRecording[] = [];
+let savedWindowAddEventListener: typeof window.addEventListener | null = null;
+let installedWindowAddEventListener: typeof window.addEventListener | null = null;
+let savedWindowHadOwnAddEventListener = false;
+
+function restoreWindowAddEventListener() {
+  const wrapper = installedWindowAddEventListener;
+  if (!wrapper) return;
+  installedWindowAddEventListener = null;
+  const origAdd = savedWindowAddEventListener;
+  savedWindowAddEventListener = null;
+  if (window.addEventListener !== wrapper || !origAdd) return;
+  if (savedWindowHadOwnAddEventListener) {
+    window.addEventListener = origAdd;
+  } else if (!Reflect.deleteProperty(window, 'addEventListener')) {
+    window.addEventListener = origAdd;
+  }
+}
 
 function attachRecordedEarthListeners() {
   if (!earthListenersDetached) return;
@@ -55,33 +140,81 @@ function detachRecordedEarthListeners() {
   earthListenersDetached = true;
 }
 
+function detachEarthListeners(listeners: RecordedEarthListener[]) {
+  for (const entry of listeners) {
+    window.removeEventListener(entry.type, entry.listener, entry.options);
+  }
+}
+
 async function recordVetaWindowListeners(
   loader: () => Promise<unknown>,
-): Promise<RecordedEarthListener[]> {
-  const hadOwnAdd = Object.prototype.hasOwnProperty.call(window, 'addEventListener');
-  const origAdd = window.addEventListener;
-  const recorded: RecordedEarthListener[] = [];
-  window.addEventListener = function (
-    this: Window,
-    type: string,
-    listener: EventListenerOrEventListenerObject,
-    options?: boolean | AddEventListenerOptions,
-  ) {
-    if (typeof type === 'string' && type.startsWith('veta:') && listener) {
-      recorded.push({ type, listener, options });
-    }
-    return origAdd.call(window, type, listener, options);
-  } as typeof window.addEventListener;
-  try {
-    await loader();
-  } finally {
-    if (hadOwnAdd) {
-      window.addEventListener = origAdd;
-    } else if (!Reflect.deleteProperty(window, 'addEventListener')) {
-      window.addEventListener = origAdd;
-    }
+  recorded: RecordedEarthListener[],
+  syncOnly: boolean,
+): Promise<void> {
+  if (!installedWindowAddEventListener) {
+    savedWindowHadOwnAddEventListener = Object.prototype.hasOwnProperty.call(
+      window,
+      'addEventListener',
+    );
+    const origAdd = window.addEventListener;
+    savedWindowAddEventListener = origAdd;
+    const wrapper = function (
+      this: Window,
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (typeof type === 'string' && listener) {
+        let syncOwner: ActiveEarthRecording | undefined;
+        for (let index = activeEarthRecordings.length - 1; index >= 0; index--) {
+          const recording = activeEarthRecordings[index];
+          if (recording?.syncOnly && recording.recording) {
+            syncOwner = recording;
+            break;
+          }
+        }
+        if (syncOwner) {
+          if (type.startsWith('veta:')) {
+            syncOwner.listeners.push({ type, listener, options });
+          }
+        } else {
+          for (const recording of activeEarthRecordings) {
+            if (!recording.recording || recording.syncOnly) continue;
+            recording.calls?.push({ type, listener, options, block: nextEarthCallBlock() });
+          }
+        }
+      }
+      return origAdd.call(window, type, listener, options);
+    } as typeof window.addEventListener;
+    installedWindowAddEventListener = wrapper;
+    window.addEventListener = wrapper;
   }
-  return recorded;
+  const recording: ActiveEarthRecording = {
+    listeners: recorded,
+    recording: true,
+    syncOnly,
+    calls: syncOnly ? undefined : [],
+  };
+  activeEarthRecordings.push(recording);
+  try {
+    let pending: Promise<unknown> | undefined;
+    try {
+      pending = loader();
+    } finally {
+      if (syncOnly) recording.recording = false;
+    }
+    await pending;
+  } catch (error) {
+    detachEarthListeners(recorded);
+    if (!syncOnly) detachEarthListeners(findEarthBootstrapListeners(recording.calls ?? []));
+    throw error;
+  } finally {
+    recording.recording = false;
+    const index = activeEarthRecordings.indexOf(recording);
+    if (index >= 0) activeEarthRecordings.splice(index, 1);
+    if (activeEarthRecordings.length === 0) restoreWindowAddEventListener();
+  }
+  if (!syncOnly) recorded.push(...findEarthBootstrapListeners(recording.calls ?? []));
 }
 
 const EARTH_SPECIFIER = '/js/earth.js';
@@ -241,6 +374,8 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
   activeRef.current = isEarthActive;
   const pausedByArbiterRef = useRef(false);
   const customLoadedRef = useRef(false);
+  const customListenersRef = useRef<RecordedEarthListener[][]>([]);
+  const sharedOwnerRef = useRef<object | null>(null);
   const unmountedRef = useRef(false);
   const onImportStateChangeRef = useRef(onImportStateChange);
   onImportStateChangeRef.current = onImportStateChange;
@@ -277,7 +412,13 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
       pausedByArbiterRef.current = false;
       document.documentElement.classList.remove('is-earth-paused-hidden');
       window.__vetaEngine?.simulateWebGLFallback?.(true);
-      detachRecordedEarthListeners();
+      for (const listeners of customListenersRef.current) detachEarthListeners(listeners);
+      customListenersRef.current = [];
+      if (sharedOwnerRef.current) {
+        earthProductionOwners.delete(sharedOwnerRef.current);
+        sharedOwnerRef.current = null;
+        if (earthProductionOwners.size === 0) detachRecordedEarthListeners();
+      }
       delete window.VetaV3Shell;
     };
   }, []);
@@ -295,9 +436,17 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
       window.dispatchEvent(new CustomEvent('veta:tab-change'));
     }
 
-    const alreadyLoaded = loadEarthEngine ? customLoadedRef.current : earthModuleBootstrapped;
+    const isCustom = Boolean(loadEarthEngine);
+    const alreadyLoaded = isCustom ? customLoadedRef.current : earthModuleBootstrapped;
     if (alreadyLoaded) {
-      attachRecordedEarthListeners();
+      if (!isCustom) {
+        if (!sharedOwnerRef.current) {
+          const owner = {};
+          sharedOwnerRef.current = owner;
+          earthProductionOwners.add(owner);
+        }
+        attachRecordedEarthListeners();
+      }
       syncEarthMarkerLabels();
       window.dispatchEvent(
         new CustomEvent('veta:harness-select', {
@@ -309,19 +458,38 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
       return;
     }
 
+    if (!isCustom && !sharedOwnerRef.current) {
+      const owner = {};
+      sharedOwnerRef.current = owner;
+      earthProductionOwners.add(owner);
+    }
+
     onImportStateChangeRef.current?.('loading');
 
     const startImport = async (): Promise<RecordedEarthListener[]> => {
       if (loadEarthEngine) {
-        const recorded = await recordVetaWindowListeners(loadEarthEngine);
-        customLoadedRef.current = true;
+        const recorded: RecordedEarthListener[] = [];
+        customListenersRef.current.push(recorded);
+        try {
+          await recordVetaWindowListeners(loadEarthEngine, recorded, true);
+        } catch (error) {
+          const index = customListenersRef.current.indexOf(recorded);
+          if (index >= 0) customListenersRef.current.splice(index, 1);
+          throw error;
+        }
         return recorded;
       }
       if (!earthInFlightImport) {
+        const recorded: RecordedEarthListener[] = [];
         earthInFlightImport = recordVetaWindowListeners(
           () => import(/* @vite-ignore */ EARTH_SPECIFIER),
-        ).then((recorded) => {
+          recorded,
+          false,
+        ).then(() => {
           earthModuleBootstrapped = true;
+          earthModuleListeners.length = 0;
+          earthModuleListeners.push(...recorded);
+          earthListenersDetached = false;
           earthInFlightImport = null;
           return recorded;
         });
@@ -331,11 +499,14 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
 
     void startImport()
       .then((recorded) => {
-        earthModuleListeners.length = 0;
-        earthModuleListeners.push(...recorded);
-        earthListenersDetached = false;
+        if (loadEarthEngine) {
+          if (!customListenersRef.current.includes(recorded)) return;
+          customLoadedRef.current = true;
+        }
         if (unmountedRef.current) {
-          detachRecordedEarthListeners();
+          if (!loadEarthEngine && earthProductionOwners.size === 0) {
+            detachRecordedEarthListeners();
+          }
           return;
         }
         if (!activeRef.current) {
@@ -353,7 +524,7 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
         onImportStateChangeRef.current?.('ready');
       })
       .catch(() => {
-        earthInFlightImport = null;
+        if (!loadEarthEngine) earthInFlightImport = null;
         if (!unmountedRef.current) {
           setImportFailed(true);
           onImportStateChangeRef.current?.('failed');

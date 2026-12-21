@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ENGINE_STATUSBAR_METRICS } from '../data/engine';
-import type { LedgerReadResult } from '../ledger/ledgerContract';
+import { LEDGER_UNAVAILABLE_LABEL, type LedgerReadResult } from '../ledger/ledgerContract';
 import { useLedger, type LedgerReadStatus } from '../ledger/ledgerStore';
 import {
   ENGINE_TAB_LABELS,
@@ -78,8 +78,10 @@ function formatLedgerFooter(
       result.fetched_at,
     )} · ${formatLedgerAge(now, result.fetched_at)}`;
   }
+  if (status === 'loading') return 'Checking · Engine ledger';
+  if (status === 'idle') return 'Unprobed · Engine ledger';
   if (status === 'denied') return 'Access denied';
-  return 'Unavailable · Engine ledger not connected';
+  return LEDGER_UNAVAILABLE_LABEL;
 }
 
 function EngineTabIcon({ tab }: { tab: EngineTabId }) {
@@ -122,6 +124,14 @@ function EngineTabIcon({ tab }: { tab: EngineTabId }) {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4 20V11h4v9M10 20V4h4v16M16 20v-6h4v6M3 20h18" />
+      </svg>
+    );
+  }
+  if (tab === 'approval') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5" />
+        <path d="M15 3v4h4" />
       </svg>
     );
   }

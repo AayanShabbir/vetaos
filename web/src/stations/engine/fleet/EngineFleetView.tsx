@@ -1,8 +1,10 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { resolveStationReadState, type StationReadState } from '../../../components/StationReadout';
 import { resolveHarness, useEngineMap } from '../../../data/engineMapStore';
 import { HARNESS_TOTAL_COUNT, harnessRecords } from '../../../data/engineProvenance';
 import { useEngine } from '../../../data/engineStore';
 import styles from './EngineFleetView.module.css';
+import { G09FleetRoster } from './G09FleetRoster';
 import { FleetCardsGrid } from './parts/FleetCardsGrid';
 import { FleetHistoryCharts } from './parts/FleetHistoryCharts';
 import { FleetInspector } from './parts/FleetInspector';
@@ -10,7 +12,7 @@ import { FleetPostureStrip } from './parts/FleetPostureStrip';
 import { FleetRoster } from './parts/FleetRoster';
 import { FleetTable } from './parts/FleetTable';
 
-export function EngineFleetView() {
+function BaselineFleetView({ onShowReadOnly }: { onShowReadOnly: () => void }) {
   const map = useEngineMap();
   const { liveHarnessNames } = useEngine();
 
@@ -61,6 +63,14 @@ export function EngineFleetView() {
             <p className={styles.mastSubtitle}>{HARNESS_TOTAL_COUNT} harnesses · control plane &amp; verification</p>
           </div>
           <div className={styles.mastMeta}>
+            <button
+              type="button"
+              className={`obs-btn obs-btn-pill obs-btn-ghost ${styles.pillBtn}`}
+              data-testid="fleet-view-readonly"
+              onClick={onShowReadOnly}
+            >
+              Read-only roster
+            </button>
             <div className={styles.modeSwitchGroup} role="group" aria-label="Fleet layout view">
               <button
                 id="btn-fleet-view-table"
@@ -118,5 +128,38 @@ export function EngineFleetView() {
 
       <FleetInspector />
     </div>
+  );
+}
+
+export function EngineFleetView({ readState }: { readState?: StationReadState } = {}) {
+  const map = useEngineMap();
+  // readState prop is the source state; URL ?readState is a test scenario seam only, not authorization.
+  const resolved = resolveStationReadState(readState, 'local');
+  const canUseControl = resolved === 'local';
+  // One-shot intent restores the selected-harness control inspector for Overview/Map handoffs.
+  const [view, setView] = useState<'read-only' | 'baseline'>(() =>
+    map.fleetControlRequested ? 'baseline' : 'read-only',
+  );
+
+  useEffect(() => {
+    if (map.fleetControlRequested) map.consumeFleetControl();
+  }, [map]);
+
+  if (view === 'baseline' && canUseControl) {
+    return (
+      <BaselineFleetView
+        onShowReadOnly={() => {
+          setView('read-only');
+        }}
+      />
+    );
+  }
+  return (
+    <G09FleetRoster
+      readState={resolved}
+      onShowBaseline={() => {
+        if (canUseControl) setView('baseline');
+      }}
+    />
   );
 }

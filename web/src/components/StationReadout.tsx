@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { useStation } from '../shell/useStation';
 import styles from './StationReadout.module.css';
 
@@ -77,6 +77,34 @@ export function StationPage({
   children,
 }: StationPageProps) {
   const { leaveStation } = useStation();
+  const onTabListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[role="tab"]');
+    if (!target) return;
+    const nodes = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+    );
+    const index = nodes.indexOf(target);
+    if (index < 0) return;
+    const last = nodes.length - 1;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const nextIndex =
+        event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? last
+            : event.key === 'ArrowRight'
+              ? (index + 1) % nodes.length
+              : (index - 1 + nodes.length) % nodes.length;
+      nodes[nextIndex]?.focus();
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      const tab = tabs[index];
+      if (tab) onSelectTab(tab.id);
+    }
+  };
   return (
     <section
       className={styles.station}
@@ -104,7 +132,13 @@ export function StationPage({
         </div>
       </header>
 
-      <div className={styles.tabs} role="tablist" aria-label={`${title} sections`} data-testid={`${station}-tabs`}>
+      <div
+        className={styles.tabs}
+        role="tablist"
+        aria-label={`${title} sections`}
+        data-testid={`${station}-tabs`}
+        onKeyDown={onTabListKeyDown}
+      >
         {tabs.map((tab) => {
           const selected = tab.id === activeTab;
           return (
@@ -115,6 +149,7 @@ export function StationPage({
               className={styles.tab}
               data-testid={`${station}-tab-${tab.id}`}
               aria-selected={selected ? 'true' : 'false'}
+              tabIndex={selected ? 0 : -1}
               onClick={() => onSelectTab(tab.id)}
             >
               <span data-testid={`menubar-word-${tab.id}`} aria-pressed={selected ? 'true' : 'false'}>

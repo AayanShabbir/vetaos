@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRouteTree } from '../../routes';
@@ -6,8 +6,7 @@ import { EngineChrome } from '../../shell/EngineChrome';
 import { EngineOverviewView } from '../../stations/engine/overview/EngineOverviewView';
 
 // P5b item 8: with a live bridge present, the renderer must read the ledger through
-// the typed listRuns op. On the unchanged base it makes zero bridge calls and keeps
-// showing "Unavailable · Engine ledger not connected".
+// the typed listRuns op. Without a bridge the panel stays honestly unavailable.
 const BRIDGE_RUNS = [
   {
     run_id: 'run-bridge-1',
@@ -52,13 +51,30 @@ describe('P5b live ledger wiring', () => {
     window.vetaosDesktop = { listWorkspaces: vi.fn(), listRuns };
 
     renderApp();
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     await waitFor(() => {
       expect(listRuns).toHaveBeenCalled();
     });
     expect(listRuns).toHaveBeenCalledWith({ operation: 'listRuns', limit: 200 });
     expect(await screen.findByTestId('ledger-run-run-bridge-1')).toBeTruthy();
-    expect(screen.queryByText('Unavailable · Engine ledger not connected')).toBeNull();
+    expect(screen.queryByText('Unavailable · Engine ledger could not be read')).toBeNull();
+  });
+
+  it('shows live ledger runs on the default task-first view without switching', async () => {
+    const listRuns = vi.fn(async () => ({
+      state: 'live',
+      source: 'engine_ledger',
+      fetched_at: new Date().toISOString(),
+      runs: BRIDGE_RUNS,
+    }));
+    window.vetaosDesktop = { listWorkspaces: vi.fn(), listRuns };
+
+    renderApp();
+
+    expect(await screen.findByTestId('ledger-run-run-bridge-1')).toBeTruthy();
+    expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute('data-ledger-state', 'live');
+    expect(screen.queryByText('Unavailable · Engine ledger could not be read')).toBeNull();
   });
 
   it('browser mode without a bridge keeps the P5a unavailable panel and makes no calls', async () => {
@@ -66,9 +82,10 @@ describe('P5b live ledger wiring', () => {
     vi.stubGlobal('fetch', fetchSpy);
 
     renderApp();
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     expect(
-      (await screen.findAllByText('Unavailable · Engine ledger not connected')).length,
+      (await screen.findAllByText('Unavailable · Engine ledger could not be read')).length,
     ).toBeGreaterThan(0);
     expect(fetchSpy).not.toHaveBeenCalled();
   });

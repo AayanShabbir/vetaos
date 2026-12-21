@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../App';
@@ -29,6 +29,7 @@ function renderAt(path: string) {
 describe('Unavailable harness on each surface family, from the recorded payload (G5)', () => {
   it('Fleet: roster row labelled Unavailable harness, no sprite, counts stay at the fixture', () => {
     const { container } = renderAt('/engine/fleet');
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     expect(screen.getAllByText(UNAVAILABLE_HARNESS_LABEL).length).toBeGreaterThan(0);
     const row = container.querySelector(`[data-harness="${RECORD_ID}"]`);
     expect(row).not.toBeNull();
@@ -53,6 +54,7 @@ describe('Unavailable harness on each surface family, from the recorded payload 
 
   it('Overview: matrix row labelled Unavailable harness with no sprite; run stream shows the label, not Cursor', () => {
     const { container } = renderAt('/engine/overview');
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
     expect(screen.getAllByText(UNAVAILABLE_HARNESS_LABEL).length).toBeGreaterThan(0);
     const row = container.querySelector(`[data-harness="${RECORD_ID}"]`);
     expect(row).not.toBeNull();

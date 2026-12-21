@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { schoolCourseColor } from '../data/school';
+import { schoolCourseColor, type SchoolItemOrigin } from '../data/school';
 import styles from './QuickLook.module.css';
 
 export interface QuickLookItem {
@@ -9,6 +9,8 @@ export interface QuickLookItem {
   text: string;
   meta?: string;
   prompt?: string;
+  /** Verified data-path provenance; imported snapshots arrive without it. */
+  origin?: SchoolItemOrigin;
 }
 
 export interface QuickLookProps {
@@ -60,7 +62,7 @@ export function classifyQuickLookItem(item: Pick<QuickLookItem, 'text' | 'meta'>
 export function getQuickLookPrompt(item: QuickLookItem): string {
   return (
     item.prompt ||
-    DEFAULT_PROMPTS[item.id] ||
+    (item.origin === 'fixture' ? DEFAULT_PROMPTS[item.id] : undefined) ||
     `Review the course material for ${item.text}. Identify the main concepts and work through the relevant examples. Show your reasoning and check your work before submitting.`
   );
 }

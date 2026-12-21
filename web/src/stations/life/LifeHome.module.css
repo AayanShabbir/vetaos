@@ -1,0 +1,248 @@
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--hv-edge-dim);
+  background: var(--hv-surface);
+  font-family: var(--font-ui);
+  color: var(--hv-text-primary);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--hv-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.action {
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: 0;
+  background: transparent;
+  color: var(--hv-text-secondary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.action:hover {
+  border-color: var(--hv-edge-dim-strong);
+  color: var(--hv-text-primary);
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+.chip,
+.draftChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--hv-edge-dim);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--hv-text-secondary);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.h2 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--hv-text-primary);
+}
+
+.h3 {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--hv-text-secondary);
+}
+
+.nextTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.why,
+.caption,
+.draftMeta,
+.draftNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--hv-text-secondary);
+}
+
+.cta {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--hv-accent);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--hv-accent) 18%, var(--hv-surface));
+  color: var(--hv-text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cta:hover {
+  background: color-mix(in srgb, var(--hv-accent) 28%, var(--hv-surface));
+}
+
+.cta:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+.stationList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.station {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: 0;
+  background: transparent;
+  color: var(--hv-text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.station:hover {
+  border-color: var(--hv-edge-dim-strong);
+  background: color-mix(in srgb, var(--hv-surface) 80%, var(--hv-accent));
+}
+
+.station:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+.stationNum {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--hv-text-tertiary);
+}
+
+.stationBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.stationLabel {
+  font-weight: 600;
+}
+
+.stationMeta,
+.stationRight {
+  color: var(--hv-text-secondary);
+}
+
+.stationRight {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.draftHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.draftInput {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: 0;
+  background: var(--hv-surface);
+  color: var(--hv-text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.draftInput::placeholder {
+  color: var(--hv-text-tertiary);
+}
+
+.draftInput:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action,
+  .cta,
+  .station {
+    transition: none;
+  }
+}

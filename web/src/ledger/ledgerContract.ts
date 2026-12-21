@@ -32,6 +32,7 @@ export type LedgerReadResult =
 
 export const LEDGER_MAX_LIMIT = 200;
 export const LEDGER_MAX_READ_BYTES = 4_194_304;
+export const LEDGER_UNAVAILABLE_LABEL = 'Unavailable · Engine ledger could not be read';
 
 const LEDGER_RUN_STATES: ReadonlySet<string> = new Set([
   'queued',

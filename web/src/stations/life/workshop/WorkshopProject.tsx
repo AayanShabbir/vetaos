@@ -19,6 +19,7 @@ export function WorkshopProject({
   videoRef,
   onGoLive,
   onStop,
+  onEscape,
   onHoldStart,
   onHoldEnd,
   onDraftDiscard,
@@ -49,6 +50,7 @@ export function WorkshopProject({
         videoRef={videoRef}
         onGoLive={onGoLive}
         onStop={onStop}
+        onEscape={onEscape}
       />
 
       <PushToTalk

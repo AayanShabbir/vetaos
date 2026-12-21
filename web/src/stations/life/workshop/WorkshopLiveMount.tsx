@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { deleteLocalDraft, writeLocalDraft } from '../../../desktop/bridge';
+import {
+  cancelOwnedLocalDraft,
+  completeOwnedLocalDraft,
+  deleteOwnedLocalDraft,
+  reserveLocalDraft,
+  writeOwnedLocalDraft,
+} from '../../../desktop/bridge';
 import { WorkshopLifeMount } from './WorkshopLifeMount';
 import type {
   PushToTalkDraft,
@@ -53,12 +59,14 @@ function stopStream(stream: MediaStream | null) {
   }
 }
 
-function releaseBridge(capture: Required<CaptureBridge> | null) {
-  if (!capture) return;
+async function releaseBridge(capture: Required<CaptureBridge> | null): Promise<boolean> {
+  if (!capture) return true;
   try {
-    void capture.release().catch(() => undefined);
+    await capture.release();
+    return true;
   } catch {
-    // Released by main or already disarmed.
+    // Release failed (sync throw or rejection); caller must not report a capture as saved.
+    return false;
   }
 }
 
@@ -85,7 +93,9 @@ export function WorkshopLiveMount() {
   const captureTokenRef = useRef(0);
   const pttTokenRef = useRef(0);
   const pttHoldingRef = useRef(false);
+  const pttAcquiredRef = useRef(false);
   const pttHoldStartRef = useRef(0);
+  const pendingDraftOwnerRef = useRef<string | null>(null);
 
   const updateCaptureState = useCallback((next: WorkshopCaptureState) => {
     captureStateRef.current = next;
@@ -100,6 +110,13 @@ export function WorkshopLiveMount() {
   const updateDraft = useCallback((next: PushToTalkDraft | null) => {
     draftRef.current = next;
     setDraft(next);
+  }, []);
+
+  const cancelPendingDraft = useCallback(() => {
+    const owner = pendingDraftOwnerRef.current;
+    if (!owner) return;
+    pendingDraftOwnerRef.current = null;
+    void cancelOwnedLocalDraft(ACCOUNT_ID, owner);
   }, []);
 
   const stopCaptureTracks = useCallback(() => {
@@ -120,6 +137,7 @@ export function WorkshopLiveMount() {
   const stopPttTracks = useCallback(() => {
     pttTokenRef.current += 1;
     pttHoldingRef.current = false;
+    pttAcquiredRef.current = false;
     const stream = pttStreamRef.current;
     pttStreamRef.current = null;
     stopStream(stream);
@@ -131,13 +149,17 @@ export function WorkshopLiveMount() {
       captureStateRef.current === 'live' ||
       captureStateRef.current === 'arming' ||
       captureStateRef.current === 'frozen';
-    const hadPtt = pttStreamRef.current !== null || pttHoldingRef.current;
+    const hadPtt =
+      pttStreamRef.current !== null ||
+      pttHoldingRef.current ||
+      pttStateRef.current === 'holding';
     stopCaptureTracks();
     stopPttTracks();
-    if (hadCapture || hadPtt) releaseBridge(getCaptureBridge());
+    cancelPendingDraft();
+    if (hadCapture || hadPtt) void releaseBridge(getCaptureBridge());
     if (hadCapture) updateCaptureState('off');
     if (hadPtt) updatePttState('idle');
-  }, [stopCaptureTracks, stopPttTracks, updateCaptureState, updatePttState]);
+  }, [stopCaptureTracks, stopPttTracks, cancelPendingDraft, updateCaptureState, updatePttState]);
 
   const goLive = useCallback(async () => {
     const capture = getCaptureBridge();
@@ -153,7 +175,6 @@ export function WorkshopLiveMount() {
       return;
     }
     if (captureTokenRef.current !== token || !mountedRef.current) {
-      releaseBridge(capture);
       return;
     }
     let stream: MediaStream;
@@ -161,13 +182,12 @@ export function WorkshopLiveMount() {
       stream = await media.getUserMedia({ video: true, audio: false });
     } catch (error) {
       if (captureTokenRef.current !== token) return;
-      releaseBridge(capture);
+      void releaseBridge(capture);
       updateCaptureState(isPermissionDenied(error) ? 'permission-denied' : 'device-unavailable');
       return;
     }
     if (captureTokenRef.current !== token || !mountedRef.current) {
       stopStream(stream);
-      releaseBridge(capture);
       return;
     }
     captureStreamRef.current = stream;
@@ -182,10 +202,28 @@ export function WorkshopLiveMount() {
       captureStateRef.current === 'frozen';
     stopCaptureTracks();
     if (hadCapture) {
-      releaseBridge(getCaptureBridge());
+      void releaseBridge(getCaptureBridge());
       updateCaptureState('released');
     }
   }, [stopCaptureTracks, updateCaptureState]);
+
+  const stopForEscape = useCallback(() => {
+    const hadCapture =
+      captureStreamRef.current !== null ||
+      captureStateRef.current === 'live' ||
+      captureStateRef.current === 'arming' ||
+      captureStateRef.current === 'frozen';
+    const hadPtt =
+      pttStreamRef.current !== null ||
+      pttHoldingRef.current ||
+      pttStateRef.current === 'holding';
+    stopCaptureTracks();
+    stopPttTracks();
+    cancelPendingDraft();
+    if (hadCapture || hadPtt) void releaseBridge(getCaptureBridge());
+    if (hadCapture) updateCaptureState('released');
+    if (hadPtt) updatePttState('idle');
+  }, [stopCaptureTracks, stopPttTracks, cancelPendingDraft, updateCaptureState, updatePttState]);
 
   const holdStart = useCallback(async () => {
     if (pttHoldingRef.current || pttStateRef.current === 'holding') return;
@@ -197,6 +235,7 @@ export function WorkshopLiveMount() {
     if (!capture || !media || typeof media.getUserMedia !== 'function') return;
     const token = ++pttTokenRef.current;
     pttHoldingRef.current = true;
+    pttAcquiredRef.current = false;
     pttHoldStartRef.current = Date.now();
     updatePttState('holding');
     try {
@@ -208,7 +247,6 @@ export function WorkshopLiveMount() {
       return;
     }
     if (pttTokenRef.current !== token || !pttHoldingRef.current || !mountedRef.current) {
-      releaseBridge(capture);
       return;
     }
     let stream: MediaStream;
@@ -217,56 +255,77 @@ export function WorkshopLiveMount() {
     } catch (error) {
       if (pttTokenRef.current !== token) return;
       pttHoldingRef.current = false;
-      releaseBridge(capture);
+      void releaseBridge(capture);
       updatePttState(isPermissionDenied(error) ? 'permission-denied' : 'device-unavailable');
       return;
     }
     if (pttTokenRef.current !== token || !pttHoldingRef.current || !mountedRef.current) {
       stopStream(stream);
-      releaseBridge(capture);
       return;
     }
     pttStreamRef.current = stream;
+    pttAcquiredRef.current = true;
   }, [updatePttState]);
 
   const holdEnd = useCallback(async () => {
     if (!pttHoldingRef.current) return;
     pttHoldingRef.current = false;
-    pttTokenRef.current += 1;
+    const token = ++pttTokenRef.current;
+    const acquired = pttAcquiredRef.current;
+    pttAcquiredRef.current = false;
     const stream = pttStreamRef.current;
     pttStreamRef.current = null;
     stopStream(stream);
-    const capture = getCaptureBridge();
-    const releasePromise = capture ? capture.release().catch(() => undefined) : Promise.resolve();
+    const released = await releaseBridge(getCaptureBridge());
+    if (pttTokenRef.current !== token || !mountedRef.current) return;
+    if (!acquired || !released) {
+      updatePttState('idle');
+      return;
+    }
     const durationMs = Math.max(0, Date.now() - (pttHoldStartRef.current || Date.now()));
     const durationLabel = formatDuration(durationMs);
+    const reservation = await reserveLocalDraft(ACCOUNT_ID);
+    if (pttTokenRef.current !== token || !mountedRef.current || !reservation.ok) {
+      if (reservation.ok) await cancelOwnedLocalDraft(ACCOUNT_ID, reservation.reservation);
+      if (pttTokenRef.current === token && mountedRef.current) updatePttState('idle');
+      return;
+    }
+    const owner = reservation.reservation;
+    pendingDraftOwnerRef.current = owner;
     let written = false;
     try {
-      await releasePromise;
-      const result = await writeLocalDraft(ACCOUNT_ID, {
-        workspace_id: DRAFT_WORKSPACE_ID,
-        title: `Push-to-talk recording · ${durationLabel}`,
-        body: `Inert push-to-talk draft captured for ${durationLabel}. Local only: not uploaded, not transcribed and not sent.`,
-      });
+      const result = await writeOwnedLocalDraft(
+        ACCOUNT_ID,
+        {
+          workspace_id: DRAFT_WORKSPACE_ID,
+          title: `Push-to-talk recording · ${durationLabel}`,
+          body: `Inert push-to-talk draft captured for ${durationLabel}. Local only: not uploaded, not transcribed and not sent.`,
+        },
+        owner,
+      );
       written = result.ok;
     } catch {
       // Store write failed; keep no draft in the UI.
     }
-    if (!mountedRef.current) return;
-    if (written) {
-      updateDraft({
-        id: `ptt-${Date.now()}`,
-        durationLabel,
-        createdAtLabel: new Date().toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        }),
-      });
-      updatePttState('draft');
-    } else {
-      updatePttState('idle');
+    if (pendingDraftOwnerRef.current === owner) pendingDraftOwnerRef.current = null;
+    const stale = pttTokenRef.current !== token || !mountedRef.current;
+    if (stale || !written) {
+      await cancelOwnedLocalDraft(ACCOUNT_ID, owner);
+      if (pttTokenRef.current === token && mountedRef.current) updatePttState('idle');
+      return;
     }
+    updateDraft({
+      id: owner,
+      durationLabel,
+      createdAtLabel: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }),
+    });
+    updatePttState('draft');
+    // Commit point: write accepted and generation current; finalize this owner only.
+    void completeOwnedLocalDraft(ACCOUNT_ID, owner);
   }, [updateDraft, updatePttState]);
 
   const discardDraft = useCallback(
@@ -275,7 +334,7 @@ export function WorkshopLiveMount() {
       updateDraft(null);
       updatePttState('idle');
       try {
-        await deleteLocalDraft(ACCOUNT_ID);
+        await deleteOwnedLocalDraft(ACCOUNT_ID, id);
       } catch {
         // Store failure leaves no UI draft; the store keeps its last record.
       }
@@ -287,12 +346,22 @@ export function WorkshopLiveMount() {
     if (captureState !== 'live') return;
     const video = videoRef.current;
     const stream = captureStreamRef.current;
-    if (!video || !stream || video.srcObject === stream) return;
-    try {
-      video.srcObject = stream;
-    } catch {
-      // Video element cannot attach in this environment.
+    if (!video || !stream) return;
+    if (video.srcObject !== stream) {
+      try {
+        video.srcObject = stream;
+      } catch {
+        // Video element cannot attach in this environment.
+      }
     }
+    return () => {
+      if (video.srcObject !== stream) return;
+      try {
+        video.srcObject = null;
+      } catch {
+        // Element already detached.
+      }
+    };
   }, [captureState]);
 
   useEffect(() => {
@@ -302,21 +371,16 @@ export function WorkshopLiveMount() {
       captureTokenRef.current += 1;
       pttTokenRef.current += 1;
       pttHoldingRef.current = false;
+      const pendingOwner = pendingDraftOwnerRef.current;
+      pendingDraftOwnerRef.current = null;
+      if (pendingOwner) void cancelOwnedLocalDraft(ACCOUNT_ID, pendingOwner);
       const captureStream = captureStreamRef.current;
       captureStreamRef.current = null;
       stopStream(captureStream);
       const pttStream = pttStreamRef.current;
       pttStreamRef.current = null;
       stopStream(pttStream);
-      const video = videoRef.current;
-      if (video) {
-        try {
-          video.srcObject = null;
-        } catch {
-          // Element already detached.
-        }
-      }
-      releaseBridge(getCaptureBridge());
+      void releaseBridge(getCaptureBridge());
     };
   }, []);
 
@@ -353,6 +417,7 @@ export function WorkshopLiveMount() {
         void goLive();
       }}
       onStop={stopCapture}
+      onEscape={stopForEscape}
       onHoldStart={() => {
         void holdStart();
       }}

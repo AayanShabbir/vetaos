@@ -235,6 +235,13 @@ describe('P6a journey keyboard focus and state visibility', () => {
       </LedgerProvider>,
     );
     const unavailablePanel = screen.getByTestId('engine-ledger-panel');
+    expect(unavailablePanel.querySelector('header span')?.textContent?.trim()).toBe('Unprobed');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ledger-refresh'));
+    });
+    await waitFor(() =>
+      expect(unavailablePanel).toHaveAttribute('data-ledger-state', 'unavailable'),
+    );
     const badge = unavailablePanel.querySelector('header span');
     expect(badge?.textContent?.trim()).toBe('Unavailable');
     unavailableView.unmount();

@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
 
-const UNAVAILABLE = 'Unavailable · Engine ledger not connected';
+const UNAVAILABLE = 'Unavailable · Engine ledger could not be read';
 
 describe('P5a Engine ledger panel honesty', () => {
   afterEach(() => {
@@ -39,14 +39,15 @@ describe('P5a Engine ledger panel honesty', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     const footer = document.getElementById('engine-statusbar');
-    expect(footer).toHaveTextContent(UNAVAILABLE);
+    await waitFor(() => expect(footer).toHaveTextContent(UNAVAILABLE));
     expect(footer).not.toHaveTextContent('5 active runs');
 
     const panel = screen.getByTestId('engine-ledger-panel');
     expect(panel).toBeInTheDocument();
-    expect(panel).toHaveTextContent(UNAVAILABLE);
+    await waitFor(() => expect(panel).toHaveTextContent(UNAVAILABLE));
     expect(screen.getByTestId('ledger-state')).toHaveTextContent(UNAVAILABLE);
     expect(panel.querySelectorAll('[data-testid^="ledger-run-"]')).toHaveLength(0);
 

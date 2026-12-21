@@ -5,8 +5,8 @@ import { FitnessStation } from '../stations/fitness';
 import { KnowledgeStation } from '../stations/knowledge';
 import { LifeStation, lifeStyles } from '../stations/life';
 import { MoneyStation } from '../stations/money';
-import { SchoolStation } from '../stations/school';
 import { SettingsStation } from '../stations/settings';
+import { SchoolStationHost } from './schoolBoard';
 import { StationWindow } from './StationWindow';
 import { useStation } from './useStation';
 import styles from './StationSwitcher.module.css';
@@ -131,7 +131,7 @@ export function StationSwitcher() {
   const renderStationContent = (station: StationId, isExiting: boolean) => {
     if (station === 'engine') return <EngineStation />;
     if (station === 'life') return <LifeStation />;
-    if (station === 'school') return <SchoolStation isExiting={isExiting} />;
+    if (station === 'school') return <SchoolStationHost isExiting={isExiting} />;
     if (station === 'fitness') return <FitnessStation isExiting={isExiting} />;
     if (station === 'money') return <MoneyStation isExiting={isExiting} />;
     if (station === 'knowledge') return <KnowledgeStation isExiting={isExiting} />;

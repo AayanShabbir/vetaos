@@ -1,3 +1,4 @@
+import { LEDGER_UNAVAILABLE_LABEL } from '../../../../ledger/ledgerContract';
 import { useLedger } from '../../../../ledger/ledgerStore';
 import styles from '../EngineOverviewView.module.css';
 
@@ -27,21 +28,30 @@ function formatLedgerAge(iso: string): string {
 
 export function OverviewRunStreamCard() {
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
+  const loading = ledgerReadStatus === 'loading';
   const snapshot =
-    ledgerResult !== null && (ledgerResult.state === 'live' || ledgerResult.state === 'cached')
+    !loading &&
+    ledgerResult !== null &&
+    (ledgerResult.state === 'live' || ledgerResult.state === 'cached')
       ? ledgerResult
       : null;
   const isSnapshot = snapshot !== null;
   const snapshotState = snapshot
     ? snapshot.state
-    : ledgerReadStatus === 'denied'
-      ? 'denied'
-      : 'unavailable';
+    : loading
+      ? 'loading'
+      : ledgerReadStatus === 'denied'
+        ? 'denied'
+        : ledgerReadStatus === 'idle'
+          ? 'idle'
+          : 'unavailable';
   const runs = snapshot ? snapshot.runs : [];
 
   let badgeText = 'Unavailable';
   if (isSnapshot) badgeText = snapshotState === 'cached' ? 'Cached' : 'Live';
   else if (snapshotState === 'denied') badgeText = 'Denied';
+  else if (snapshotState === 'loading') badgeText = 'Checking';
+  else if (snapshotState === 'idle') badgeText = 'Unprobed';
 
   return (
     <section
@@ -102,9 +112,17 @@ export function OverviewRunStreamCard() {
         <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
           Access denied · ledger hidden
         </p>
+      ) : snapshotState === 'loading' ? (
+        <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
+          Checking ledger…
+        </p>
+      ) : snapshotState === 'idle' ? (
+        <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
+          Unprobed · no ledger read has run.
+        </p>
       ) : (
         <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
-          Unavailable · Engine ledger not connected
+          {LEDGER_UNAVAILABLE_LABEL}
         </p>
       )}
     </section>

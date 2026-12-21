@@ -55,6 +55,8 @@ export interface WorkshopCaptureProps {
   onGoLive?: () => void;
   /** Stop, Escape, hide/minimize, visibility hidden, route leave, or close. Native layer stops tracks and releases. */
   onStop?: () => void;
+  /** Escape while active. Defaults to onStop; native layer may also cancel a held microphone. */
+  onEscape?: () => void;
   className?: string;
 }
 

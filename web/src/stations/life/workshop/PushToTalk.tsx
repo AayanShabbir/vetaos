@@ -40,28 +40,50 @@ export function PushToTalk({
       holdActiveRef.current = false;
       onHoldEnd?.();
     };
+    const onPointerEnd = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('[data-ptt-pad="true"]')) return;
+      if (!holding && !holdActiveRef.current) return;
+      holdActiveRef.current = false;
+      onHoldEnd?.();
+    };
+    const onBlur = () => {
+      if (!holding && !holdActiveRef.current) return;
+      holdActiveRef.current = false;
+      onHoldEnd?.();
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+      window.removeEventListener('blur', onBlur);
     };
   }, [unavailable, holding, onHoldStart, onHoldEnd]);
 
   const startHold = () => {
     if (unavailable || holding) return;
+    holdActiveRef.current = true;
     onHoldStart?.();
   };
 
   const endHold = () => {
     if (unavailable) return;
+    holdActiveRef.current = false;
     onHoldEnd?.();
   };
 
   const onPadKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== ' ' && event.key !== 'Enter') return;
     event.preventDefault();
-    if (!event.repeat && !holding) onHoldStart?.();
+    if (!event.repeat && !holding) {
+      holdActiveRef.current = true;
+      onHoldStart?.();
+    }
   };
 
   const onPadKeyUp = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -112,6 +134,11 @@ export function PushToTalk({
             aria-label={holding ? 'Release to stop' : 'Hold to talk'}
             onPointerDown={(event) => {
               event.preventDefault();
+              try {
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+              } catch {
+                // Synthetic or inactive pointer cannot be captured; window release still ends the hold.
+              }
               startHold();
             }}
             onPointerUp={endHold}

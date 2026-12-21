@@ -33,6 +33,9 @@ export type LocalDraftReadResult =
 export type LocalCacheWriteResult = { ok: true; savedAt: string } | { ok: false; reason?: string };
 export type LocalDraftWriteResult = { ok: true; updatedAt: string } | { ok: false; reason?: string };
 export type LocalDraftDeleteResult = { ok: true; deleted: boolean } | { ok: false; reason?: string };
+export type LocalDraftCancelResult = { ok: true; canceled: boolean } | { ok: false; reason?: string };
+export type LocalDraftReserveResult = { ok: true; reservation: string } | { ok: false; reason?: string };
+export type LocalDraftCompleteResult = { ok: true; completed: boolean } | { ok: false; reason?: string };
 
 type DesktopLocalStoreBridge = {
   cache: {
@@ -41,8 +44,13 @@ type DesktopLocalStoreBridge = {
   };
   draft: {
     read: (accountId: string) => Promise<unknown>;
+    reserve?: (accountId: string) => Promise<unknown>;
     write: (accountId: string, draft: LocalDraft) => Promise<unknown>;
     delete: (accountId: string) => Promise<unknown>;
+    writeOwned?: (accountId: string, draft: LocalDraft, owner: string) => Promise<unknown>;
+    complete?: (accountId: string, owner: string) => Promise<unknown>;
+    deleteOwned?: (accountId: string, owner: string) => Promise<unknown>;
+    cancel?: (accountId: string, owner: string) => Promise<unknown>;
   };
 };
 
@@ -243,6 +251,119 @@ export async function deleteLocalDraft(accountId: string): Promise<LocalDraftDel
     const raw = await store.draft.delete(accountId);
     if (isRecord(raw) && raw.ok === true && typeof raw.deleted === 'boolean') {
       return { ok: true, deleted: raw.deleted };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+export async function reserveLocalDraft(accountId: string): Promise<LocalDraftReserveResult> {
+  const store = getLocalStore();
+  const reserve = store?.draft.reserve;
+  if (!store || typeof reserve !== 'function' || !ACCOUNT_ID_RE.test(accountId)) {
+    return { ok: false, reason: 'denied' };
+  }
+  try {
+    const raw = await reserve.call(store.draft, accountId);
+    if (isRecord(raw) && raw.ok === true && typeof raw.reservation === 'string') {
+      return { ok: true, reservation: raw.reservation };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+export async function writeOwnedLocalDraft(
+  accountId: string,
+  draft: LocalDraft,
+  owner: string,
+): Promise<LocalDraftWriteResult> {
+  const store = getLocalStore();
+  const writeOwned = store?.draft.writeOwned;
+  if (!store || typeof writeOwned !== 'function' || !ACCOUNT_ID_RE.test(accountId) || !ACCOUNT_ID_RE.test(owner)) {
+    return { ok: false, reason: 'denied' };
+  }
+  try {
+    const raw = await writeOwned.call(store.draft, accountId, draft, owner);
+    if (isRecord(raw) && raw.ok === true && typeof raw.updatedAt === 'string') {
+      return { ok: true, updatedAt: raw.updatedAt };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+export async function completeOwnedLocalDraft(
+  accountId: string,
+  owner: string,
+): Promise<LocalDraftCompleteResult> {
+  const store = getLocalStore();
+  const complete = store?.draft.complete;
+  if (!store || typeof complete !== 'function' || !ACCOUNT_ID_RE.test(accountId) || !ACCOUNT_ID_RE.test(owner)) {
+    return { ok: false, reason: 'denied' };
+  }
+  try {
+    const raw = await complete.call(store.draft, accountId, owner);
+    if (isRecord(raw) && raw.ok === true && typeof raw.completed === 'boolean') {
+      return { ok: true, completed: raw.completed };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+export async function deleteOwnedLocalDraft(
+  accountId: string,
+  owner: string,
+): Promise<LocalDraftDeleteResult> {
+  const store = getLocalStore();
+  const deleteOwned = store?.draft.deleteOwned;
+  if (
+    !store ||
+    typeof deleteOwned !== 'function' ||
+    !ACCOUNT_ID_RE.test(accountId) ||
+    !ACCOUNT_ID_RE.test(owner)
+  ) {
+    return { ok: false, reason: 'denied' };
+  }
+  try {
+    const raw = await deleteOwned.call(store.draft, accountId, owner);
+    if (isRecord(raw) && raw.ok === true && typeof raw.deleted === 'boolean') {
+      return { ok: true, deleted: raw.deleted };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+export async function cancelOwnedLocalDraft(
+  accountId: string,
+  owner: string,
+): Promise<LocalDraftCancelResult> {
+  const store = getLocalStore();
+  const cancel = store?.draft.cancel;
+  if (!store || typeof cancel !== 'function' || !ACCOUNT_ID_RE.test(accountId) || !ACCOUNT_ID_RE.test(owner)) {
+    return { ok: false, reason: 'denied' };
+  }
+  try {
+    const raw = await cancel.call(store.draft, accountId, owner);
+    if (isRecord(raw) && raw.ok === true && typeof raw.canceled === 'boolean') {
+      return { ok: true, canceled: raw.canceled };
     }
     return isRecord(raw) && typeof raw.reason === 'string'
       ? { ok: false, reason: raw.reason }

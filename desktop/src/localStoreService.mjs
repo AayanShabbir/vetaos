@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -7,14 +8,21 @@ export const CURRENT_SCHEMA_VERSION = 1;
 export const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_SNAPSHOT_BYTES = 4_194_304;
 export const MAX_DRAFT_BYTES = 262_144;
+export const MAX_DRAFT_HISTORY = 8; // shortcut: restores up to 8 overlapping generations; raise if deeper stale chains matter.
 export const ACCOUNT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const OWNER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 const ALLOWED_OPERATIONS = new Set([
   'cache.read',
   'cache.write',
   'draft.read',
+  'draft.reserve',
   'draft.write',
+  'draft.writeOwned',
+  'draft.complete',
   'draft.delete',
+  'draft.deleteOwned',
+  'draft.cancel',
 ]);
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 const UTC_INSTANT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z$/;
@@ -128,6 +136,53 @@ function normalizeDraft(raw) {
   return { workspace_id, title, body };
 }
 
+function normalizeOrdinarySnapshot(raw) {
+  if (!isPlainObject(raw) || !hasExactKeys(raw, ['updatedAt', 'draft'])) return null;
+  const updatedAt = ownValue(raw, 'updatedAt');
+  if (!isValidUtcInstant(updatedAt)) return null;
+  const draft = normalizeDraft(ownValue(raw, 'draft'));
+  if (!draft) return null;
+  return { updatedAt, draft };
+}
+
+function normalizeOwnedSnapshot(raw) {
+  if (!isPlainObject(raw) || !hasExactKeys(raw, ['updatedAt', 'draft', 'owner'])) return null;
+  const updatedAt = ownValue(raw, 'updatedAt');
+  if (!isValidUtcInstant(updatedAt)) return null;
+  const draft = normalizeDraft(ownValue(raw, 'draft'));
+  if (!draft) return null;
+  const owner = ownValue(raw, 'owner');
+  if (typeof owner !== 'string' || !OWNER_ID_RE.test(owner)) return null;
+  return { updatedAt, draft, owner };
+}
+
+function normalizeStoredDraft(raw) {
+  if (!isPlainObject(raw)) return null;
+  if (hasExactKeys(raw, ['updatedAt', 'draft'])) return normalizeOrdinarySnapshot(raw);
+  if (!hasExactKeys(raw, ['updatedAt', 'draft', 'owner', 'prior', 'history'])) return null;
+  const updatedAt = ownValue(raw, 'updatedAt');
+  if (!isValidUtcInstant(updatedAt)) return null;
+  const draft = normalizeDraft(ownValue(raw, 'draft'));
+  if (!draft) return null;
+  const owner = ownValue(raw, 'owner');
+  if (typeof owner !== 'string' || !OWNER_ID_RE.test(owner)) return null;
+  const rawPrior = ownValue(raw, 'prior');
+  let prior = null;
+  if (rawPrior !== null) {
+    prior = normalizeOrdinarySnapshot(rawPrior);
+    if (!prior) return null;
+  }
+  const rawHistory = ownValue(raw, 'history');
+  if (!Array.isArray(rawHistory) || rawHistory.length > MAX_DRAFT_HISTORY) return null;
+  const history = [];
+  for (const item of rawHistory) {
+    const snapshot = normalizeOwnedSnapshot(item);
+    if (!snapshot) return null;
+    history.push(snapshot);
+  }
+  return { updatedAt, draft, owner, prior, history };
+}
+
 function normalizeV1(raw) {
   if (!isPlainObject(raw) || !hasExactKeys(raw, ['schemaVersion', 'cache', 'draft'])) {
     throw new Error('malformed');
@@ -148,14 +203,8 @@ function normalizeV1(raw) {
   }
   let draft = null;
   if (rawDraft !== null) {
-    if (!isPlainObject(rawDraft) || !hasExactKeys(rawDraft, ['updatedAt', 'draft'])) {
-      throw new Error('malformed');
-    }
-    const updatedAt = ownValue(rawDraft, 'updatedAt');
-    if (!isValidUtcInstant(updatedAt)) throw new Error('malformed');
-    const normalizedDraft = normalizeDraft(ownValue(rawDraft, 'draft'));
-    if (!normalizedDraft) throw new Error('malformed');
-    draft = { updatedAt, draft: normalizedDraft };
+    draft = normalizeStoredDraft(rawDraft);
+    if (!draft) throw new Error('malformed');
   }
   return { schemaVersion: CURRENT_SCHEMA_VERSION, cache, draft };
 }
@@ -242,6 +291,17 @@ export function createLocalStoreService({
   const expectedOrigin = parsedOrigin.origin;
   const root = path.join(userDataDir, STORE_DIR_NAME);
   let tmpCounter = 0;
+  const pendingReservations = new Map();
+  const invalidatePending = (accountId) => pendingReservations.delete(accountId);
+  const snapshotOwnedEntry = (entry) => ({
+    updatedAt: entry.updatedAt,
+    draft: entry.draft,
+    owner: entry.owner,
+  });
+  const snapshotOrdinaryEntry = (entry) => ({
+    updatedAt: entry.updatedAt,
+    draft: entry.draft,
+  });
   const stats = {
     denials: 0,
     deniedSenders: 0,
@@ -370,7 +430,14 @@ export function createLocalStoreService({
     };
   };
 
+  const reserveDraft = (accountId) => {
+    const reservation = randomUUID();
+    pendingReservations.set(accountId, reservation);
+    return { ok: true, reservation };
+  };
+
   const writeDraft = (accountId, draft, nowIso) => {
+    invalidatePending(accountId);
     const loaded = loadRecord(accountId, nowIso, { persistMigration: false });
     if (!loaded.ok) return { ok: false, reason: loaded.reason };
     const record = {
@@ -389,6 +456,7 @@ export function createLocalStoreService({
   };
 
   const deleteDraft = (accountId, nowIso) => {
+    invalidatePending(accountId);
     const loaded = loadRecord(accountId, nowIso, { persistMigration: false });
     if (!loaded.ok) return { ok: false, reason: loaded.reason };
     stats.draftDeletes += 1;
@@ -407,6 +475,136 @@ export function createLocalStoreService({
     return { ok: true, deleted: true };
   };
 
+  const writeOwnedDraft = (accountId, draft, owner, nowIso) => {
+    if (pendingReservations.get(accountId) !== owner) return { ok: false, reason: 'canceled' };
+    const loaded = loadRecord(accountId, nowIso, { persistMigration: false });
+    if (!loaded.ok) return { ok: false, reason: loaded.reason };
+    const current = loaded.record.draft;
+    let prior = null;
+    let history = [];
+    if (current && current.owner) {
+      if (current.history.length >= MAX_DRAFT_HISTORY) {
+        invalidatePending(accountId);
+        return { ok: false, reason: 'overloaded' };
+      }
+      prior = current.prior;
+      history = [snapshotOwnedEntry(current), ...current.history.map(snapshotOwnedEntry)];
+    } else if (current) {
+      prior = snapshotOrdinaryEntry(current);
+    }
+    const record = {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      cache: loaded.record.cache,
+      draft: { updatedAt: nowIso, draft, owner, prior, history },
+    };
+    try {
+      writeJsonAtomic(fileFor(accountId), record);
+    } catch {
+      stats.lastFailure = 'io';
+      return { ok: false, reason: 'io' };
+    }
+    invalidatePending(accountId);
+    stats.draftWrites += 1;
+    return { ok: true, updatedAt: nowIso };
+  };
+
+  const completeOwnedDraft = (accountId, owner, nowIso) => {
+    const loaded = loadRecord(accountId, nowIso, { persistMigration: false });
+    if (!loaded.ok) return { ok: false, reason: loaded.reason };
+    const current = loaded.record.draft;
+    if (!current || current.owner !== owner) return { ok: true, completed: false };
+    if (current.history.length === 0) return { ok: true, completed: true };
+    const record = {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      cache: loaded.record.cache,
+      draft: {
+        updatedAt: current.updatedAt,
+        draft: current.draft,
+        owner: current.owner,
+        prior: current.prior,
+        history: [],
+      },
+    };
+    try {
+      writeJsonAtomic(fileFor(accountId), record);
+    } catch {
+      stats.lastFailure = 'io';
+      return { ok: false, reason: 'io' };
+    }
+    return { ok: true, completed: true };
+  };
+
+  const removeOwnedDraft = (accountId, owner, nowIso) => {
+    if (pendingReservations.get(accountId) === owner) invalidatePending(accountId);
+    const loaded = loadRecord(accountId, nowIso, { persistMigration: false });
+    if (!loaded.ok) return { ok: false, reason: loaded.reason };
+    const current = loaded.record.draft;
+    if (!current) return { ok: true, removed: false };
+    if (current.owner === owner) {
+      let nextDraft = null;
+      if (current.history.length > 0) {
+        const restored = current.history[0];
+        nextDraft = {
+          updatedAt: restored.updatedAt,
+          draft: restored.draft,
+          owner: restored.owner,
+          prior: current.prior,
+          history: current.history.slice(1).map(snapshotOwnedEntry),
+        };
+      } else if (current.prior) {
+        nextDraft = snapshotOrdinaryEntry(current.prior);
+      }
+      const record = {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        cache: loaded.record.cache,
+        draft: nextDraft,
+      };
+      try {
+        writeJsonAtomic(fileFor(accountId), record);
+      } catch {
+        stats.lastFailure = 'io';
+        return { ok: false, reason: 'io' };
+      }
+      stats.draftDeletes += 1;
+      return { ok: true, removed: true };
+    }
+    if (current.owner && current.history.some((entry) => entry.owner === owner)) {
+      const record = {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        cache: loaded.record.cache,
+        draft: {
+          updatedAt: current.updatedAt,
+          draft: current.draft,
+          owner: current.owner,
+          prior: current.prior,
+          history: current.history
+            .filter((entry) => entry.owner !== owner)
+            .map(snapshotOwnedEntry),
+        },
+      };
+      try {
+        writeJsonAtomic(fileFor(accountId), record);
+      } catch {
+        stats.lastFailure = 'io';
+        return { ok: false, reason: 'io' };
+      }
+      stats.draftDeletes += 1;
+    }
+    return { ok: true, removed: false };
+  };
+
+  const cancelDraft = (accountId, owner, nowIso) => {
+    const result = removeOwnedDraft(accountId, owner, nowIso);
+    if (!result.ok) return result;
+    return { ok: true, canceled: result.removed };
+  };
+
+  const deleteOwnedDraft = (accountId, owner, nowIso) => {
+    const result = removeOwnedDraft(accountId, owner, nowIso);
+    if (!result.ok) return result;
+    return { ok: true, deleted: result.removed };
+  };
+
   const handleInvoke = async (event, request) => {
     const frame = event && typeof event === 'object' ? event.senderFrame : null;
     const trustedFrame = getTrustedFrame();
@@ -420,19 +618,46 @@ export function createLocalStoreService({
     if (typeof operation !== 'string' || !ALLOWED_OPERATIONS.has(operation)) {
       deny('DENIED:unknown-op', 'op');
     }
-    const payloadKey = operation === 'cache.write' ? 'snapshot' : operation === 'draft.write' ? 'draft' : null;
-    const expectedKeys = payloadKey ? ['operation', 'accountId', payloadKey] : ['operation', 'accountId'];
+    const payloadKey =
+      operation === 'cache.write'
+        ? 'snapshot'
+        : operation === 'draft.write' || operation === 'draft.writeOwned'
+          ? 'draft'
+          : null;
+    const hasOwner =
+      operation === 'draft.writeOwned' ||
+      operation === 'draft.complete' ||
+      operation === 'draft.deleteOwned' ||
+      operation === 'draft.cancel';
+    const expectedKeys = payloadKey
+      ? hasOwner
+        ? ['operation', 'accountId', payloadKey, 'owner']
+        : ['operation', 'accountId', payloadKey]
+      : hasOwner
+        ? ['operation', 'accountId', 'owner']
+        : ['operation', 'accountId'];
     if (!hasExactKeys(request, expectedKeys)) deny('DENIED:malformed-request', 'malformed');
     const accountId = ownValue(request, 'accountId');
     if (typeof accountId !== 'string' || !ACCOUNT_ID_RE.test(accountId)) {
       deny('DENIED:bad-account', 'account');
+    }
+    let owner = null;
+    if (hasOwner) {
+      owner = ownValue(request, 'owner');
+      if (typeof owner !== 'string' || !OWNER_ID_RE.test(owner)) {
+        deny('DENIED:malformed-request', 'malformed');
+      }
     }
 
     const nowMs = now();
     const nowIso = new Date(nowMs).toISOString();
     if (operation === 'cache.read') return readCache(accountId, nowMs, nowIso);
     if (operation === 'draft.read') return readDraft(accountId, nowIso);
+    if (operation === 'draft.reserve') return reserveDraft(accountId);
     if (operation === 'draft.delete') return deleteDraft(accountId, nowIso);
+    if (operation === 'draft.complete') return completeOwnedDraft(accountId, owner, nowIso);
+    if (operation === 'draft.cancel') return cancelDraft(accountId, owner, nowIso);
+    if (operation === 'draft.deleteOwned') return deleteOwnedDraft(accountId, owner, nowIso);
 
     const rawPayload = ownValue(request, payloadKey);
     let serialized;
@@ -447,7 +672,8 @@ export function createLocalStoreService({
     const payload = payloadKey === 'snapshot' ? normalizeSnapshot(rawPayload) : normalizeDraft(rawPayload);
     if (!payload) deny('DENIED:malformed-request', 'malformed');
     if (operation === 'cache.write') return writeSnapshot(accountId, payload, nowIso);
-    return writeDraft(accountId, payload, nowIso);
+    if (operation === 'draft.write') return writeDraft(accountId, payload, nowIso);
+    return writeOwnedDraft(accountId, payload, owner, nowIso);
   };
 
   return {

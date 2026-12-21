@@ -44,10 +44,33 @@ contextBridge.exposeInMainWorld(
       draft: Object.freeze({
         read: (accountId) =>
           ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.read', accountId }),
+        reserve: (accountId) =>
+          ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.reserve', accountId }),
         write: (accountId, draft) =>
           ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.write', accountId, draft }),
+        writeOwned: (accountId, draft, owner) =>
+          ipcRenderer.invoke(LOCAL_STORE_CHANNEL, {
+            operation: 'draft.writeOwned',
+            accountId,
+            draft,
+            owner,
+          }),
+        complete: (accountId, owner) =>
+          ipcRenderer.invoke(LOCAL_STORE_CHANNEL, {
+            operation: 'draft.complete',
+            accountId,
+            owner,
+          }),
         delete: (accountId) =>
           ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.delete', accountId }),
+        deleteOwned: (accountId, owner) =>
+          ipcRenderer.invoke(LOCAL_STORE_CHANNEL, {
+            operation: 'draft.deleteOwned',
+            accountId,
+            owner,
+          }),
+        cancel: (accountId, owner) =>
+          ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.cancel', accountId, owner }),
       }),
     }),
     workshop: Object.freeze({

@@ -43,6 +43,7 @@ export interface EngineMapContextValue {
   fleetView: FleetViewMode;
   fleetSimState: FleetSimState;
   fleetInspectorCollapsed: boolean;
+  fleetControlRequested: boolean;
   commLog: Record<string, CommMessage[]>;
   overrides: Record<string, HarnessOverride>;
   selectHarness: (id: string) => void;
@@ -55,6 +56,8 @@ export interface EngineMapContextValue {
   setFleetView: (view: FleetViewMode) => void;
   setFleetSimState: (state: FleetSimState) => void;
   toggleFleetInspector: () => void;
+  requestFleetControl: () => void;
+  consumeFleetControl: () => void;
   applyHarnessAction: (action: HarnessAction) => void;
   sendComm: (text: string) => void;
 }
@@ -94,6 +97,7 @@ export function EngineMapProvider({ children }: { children: ReactNode }) {
   });
   const [fleetSimState, setFleetSimState] = useState<FleetSimState>('idle');
   const [fleetInspectorCollapsed, setFleetInspectorCollapsed] = useState(false);
+  const [fleetControlRequested, setFleetControlRequested] = useState(false);
   const [commLog, setCommLog] = useState<Record<string, CommMessage[]>>({});
   const [overrides, setOverrides] = useState<Record<string, HarnessOverride>>({});
 
@@ -124,6 +128,9 @@ export function EngineMapProvider({ children }: { children: ReactNode }) {
     () => setFleetInspectorCollapsed((value) => !value),
     [],
   );
+
+  const requestFleetControl = useCallback(() => setFleetControlRequested(true), []);
+  const consumeFleetControl = useCallback(() => setFleetControlRequested(false), []);
 
   const applyHarnessAction = useCallback(
     (action: HarnessAction) => {
@@ -217,6 +224,7 @@ export function EngineMapProvider({ children }: { children: ReactNode }) {
       fleetView,
       fleetSimState,
       fleetInspectorCollapsed,
+      fleetControlRequested,
       commLog,
       overrides,
       selectHarness,
@@ -229,6 +237,8 @@ export function EngineMapProvider({ children }: { children: ReactNode }) {
       setFleetView,
       setFleetSimState,
       toggleFleetInspector,
+      requestFleetControl,
+      consumeFleetControl,
       applyHarnessAction,
       sendComm,
     }),
@@ -242,6 +252,7 @@ export function EngineMapProvider({ children }: { children: ReactNode }) {
       fleetView,
       fleetSimState,
       fleetInspectorCollapsed,
+      fleetControlRequested,
       commLog,
       overrides,
       selectHarness,
@@ -249,6 +260,8 @@ export function EngineMapProvider({ children }: { children: ReactNode }) {
       toggleDock,
       toggleInspector,
       toggleFleetInspector,
+      requestFleetControl,
+      consumeFleetControl,
       applyHarnessAction,
       sendComm,
     ],
