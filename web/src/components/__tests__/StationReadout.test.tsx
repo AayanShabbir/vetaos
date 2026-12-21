@@ -46,7 +46,7 @@ describe('StationPage shared tablist keyboard across all callers', () => {
     ['knowledge', '/knowledge', 4],
     ['fitness', '/fitness', 3],
     ['school', '/school', 3],
-    ['settings', '/settings?settings=general', 5],
+    ['settings', '/settings?settings=general', 9],
   ] as const;
 
   for (const [station, path, count] of cases) {
