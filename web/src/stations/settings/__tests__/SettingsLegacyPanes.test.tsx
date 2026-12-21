@@ -210,14 +210,29 @@ describe('Settings legacy panes (restored)', () => {
     }
   });
 
-  it('About shows verified shipped attribution and a reachable relative notice link only', () => {
+  it('About shows verified shipped attribution and a root-relative notice link that resolves across /, /settings, and /settings/', () => {
     renderAt('/settings?settings=about');
     const link = screen.getByTestId('settings-about-license-link');
     const href = link.getAttribute('href') ?? '';
-    expect(href).toBe('./LICENSES/THIRD_PARTY.md');
-    expect(href.startsWith('./')).toBe(true);
+    const bases = [
+      'http://127.0.0.1:4173/',
+      'http://127.0.0.1:4173/settings',
+      'http://127.0.0.1:4173/settings/',
+    ];
+    for (const base of bases) {
+      const resolved = new URL(href, base);
+      expect(resolved.origin, base).toBe('http://127.0.0.1:4173');
+      expect(resolved.pathname, base).toBe('/LICENSES/THIRD_PARTY.md');
+      expect(
+        existsSync(join(WEB_ROOT, 'public', decodeURIComponent(resolved.pathname))),
+        base,
+      ).toBe(true);
+    }
+    expect(href).toBe('/LICENSES/THIRD_PARTY.md');
+    expect(href).not.toMatch(/^[a-z][a-z0-9+.-]*:|^\/\//i);
     expect(link).toHaveTextContent('View third-party notices');
-    expect(existsSync(join(WEB_ROOT, 'public', href.replace(/^\.\//, '')))).toBe(true);
+    const metadata = readFileSync(join(WEB_ROOT, 'src', 'data', 'settings.ts'), 'utf8');
+    expect(metadata).toContain("href: './LICENSES/THIRD_PARTY.md'");
 
     expect(screen.getByTestId('settings-about-row-open-source-licenses')).toHaveTextContent(
       'Open-source licenses',

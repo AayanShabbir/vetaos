@@ -56,8 +56,8 @@ export const LEGACY_SETTINGS_PAGES: readonly LegacySettingsPageMeta[] = (
   return { id, label: page.label, rows };
 });
 
-/** License notice link destination read from the legacy About link row. */
-export const SETTINGS_LICENSE_HREF = (() => {
+/** Exact notice destination read from the legacy About link row (relative metadata). */
+const SETTINGS_LICENSE_METADATA_HREF = (() => {
   const row = SETTINGS_PAGE_GROUPS.about
     .flatMap((group) => group.rows)
     .find((candidate) => candidate.id === 'open-source-licenses');
@@ -65,6 +65,20 @@ export const SETTINGS_LICENSE_HREF = (() => {
     throw new Error('Settings license link row missing');
   }
   return row.control.href;
+})();
+
+/** Root-relative notice path so the link resolves from the site root at any Settings URL depth. */
+export const SETTINGS_LICENSE_HREF = (() => {
+  const href = SETTINGS_LICENSE_METADATA_HREF;
+  if (
+    !href.startsWith('./') ||
+    href.slice(2).includes('..') ||
+    !href.slice(2).startsWith('LICENSES/') ||
+    /[?#]/.test(href)
+  ) {
+    throw new Error(`Settings license link is not a shipped relative notice path: ${href}`);
+  }
+  return `/${href.slice(2)}`;
 })();
 
 /** Shipped attribution verified in public/LICENSES/THIRD_PARTY.md and public/assets/harness-logos. */
