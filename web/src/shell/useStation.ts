@@ -168,6 +168,11 @@ export interface StationContextValue {
   athenaOpen: boolean;
   commandPaletteOpen: boolean;
   athenaMessages: readonly AthenaMessage[];
+  draft: string;
+  draftSavedAt: string | null;
+  draftCaret: number;
+  draftLength: number;
+  setDraft: (text: string, caret?: number) => void;
   selectStation: (
     id: StationId | 'vault' | EngineTabId,
     opts?: { subTab?: EngineTabId; returnFocusSelector?: string },
@@ -204,6 +209,33 @@ declare global {
   interface Window {
     __vetaTabs?: Record<string, unknown>;
     __vetaShell?: Record<string, unknown>;
+  }
+}
+
+interface SharedDraftState {
+  text: string;
+  savedAt: string | null;
+  caret: number;
+  length: number;
+}
+
+const SHARED_DRAFT_KEY = 'vetaos.sharedDraft';
+
+function readSharedDraft(): SharedDraftState {
+  const empty: SharedDraftState = { text: '', savedAt: null, caret: 0, length: 0 };
+  try {
+    const raw = window.localStorage.getItem(SHARED_DRAFT_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<SharedDraftState>;
+    if (typeof parsed.text !== 'string') return empty;
+    return {
+      text: parsed.text,
+      savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : null,
+      caret: typeof parsed.caret === 'number' ? parsed.caret : parsed.text.length,
+      length: typeof parsed.length === 'number' ? parsed.length : parsed.text.length,
+    };
+  } catch {
+    return empty;
   }
 }
 
@@ -281,6 +313,24 @@ export function StationProvider({ children }: { children: ReactNode }) {
   const [athenaOpen, setAthenaOpen] = useState(() => initialParams.get('ai') === 'open');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [athenaMessages, setAthenaMessages] = useState<AthenaMessage[]>([]);
+  const [sharedDraft, setSharedDraftState] = useState<SharedDraftState>(() => readSharedDraft());
+
+  const setDraft = useCallback((text: string, caret: number = text.length) => {
+    const savedAt = text ? new Date().toISOString() : null;
+    const next: SharedDraftState = {
+      text,
+      savedAt,
+      caret: Math.min(Math.max(caret, 0), text.length),
+      length: text.length,
+    };
+    setSharedDraftState(next);
+    try {
+      if (text) window.localStorage.setItem(SHARED_DRAFT_KEY, JSON.stringify(next));
+      else window.localStorage.removeItem(SHARED_DRAFT_KEY);
+    } catch {
+      // Draft persistence is local and best-effort; the in-memory draft still works.
+    }
+  }, []);
 
   // Back/Forward restore the Life pane from the URL. selectSubTab writes ?life= via replaceState and keeps state in sync itself.
   useEffect(() => {
@@ -632,6 +682,11 @@ export function StationProvider({ children }: { children: ReactNode }) {
       athenaOpen,
       commandPaletteOpen,
       athenaMessages,
+      draft: sharedDraft.text,
+      draftSavedAt: sharedDraft.savedAt,
+      draftCaret: sharedDraft.caret,
+      draftLength: sharedDraft.length,
+      setDraft,
       selectStation,
       selectEngineTab,
       selectSubTab,
@@ -661,6 +716,8 @@ export function StationProvider({ children }: { children: ReactNode }) {
       athenaOpen,
       commandPaletteOpen,
       athenaMessages,
+      sharedDraft,
+      setDraft,
       selectStation,
       selectEngineTab,
       selectSubTab,
