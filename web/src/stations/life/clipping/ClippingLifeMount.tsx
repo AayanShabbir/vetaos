@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  closeLifeOverlay,
+  openLifeOverlay,
+  useActiveLifeOverlay,
+} from '../lifeOverlay';
 import { G11ClippingExample } from './G11ClippingExample';
 import styles from './Clipping.module.css';
 
@@ -6,7 +11,14 @@ export function ClippingLifeMount() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
-  const closeSurface = useCallback(() => setOpen(false), []);
+  const activeOverlay = useActiveLifeOverlay();
+  const blocked = activeOverlay !== null && activeOverlay !== 'clipping';
+  const closeSurface = useCallback(() => {
+    closeLifeOverlay('clipping');
+    setOpen(false);
+  }, []);
+
+  useEffect(() => () => closeLifeOverlay('clipping'), []);
 
   useEffect(() => {
     if (!open) return;
@@ -95,11 +107,18 @@ export function ClippingLifeMount() {
         className={styles.pinnedTrigger}
         data-testid="clipping-pinned-project"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        disabled={blocked}
+        title={blocked ? 'Workshop is open. Close it to open Clipping.' : undefined}
+        onClick={() => {
+          if (!openLifeOverlay('clipping')) return;
+          setOpen(true);
+        }}
       >
         <span className={styles.pinnedEyebrow}>Pinned project</span>
         <span className={styles.pinnedName}>Clipping</span>
-        <span className={styles.pinnedStatus}>Example · Read-only</span>
+        <span className={styles.pinnedStatus}>
+          {blocked ? 'Unavailable · Workshop open' : 'Example · Read-only'}
+        </span>
       </button>
 
       {open ? (

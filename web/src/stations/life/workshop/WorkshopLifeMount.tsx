@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { closeLifeOverlay, openLifeOverlay, useActiveLifeOverlay } from '../lifeOverlay';
 import { G10WorkshopExample } from './G10WorkshopExample';
 import { WorkshopProject } from './WorkshopProject';
 import type { WorkshopCaptureState, WorkshopProjectProps } from './types';
@@ -20,14 +21,19 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const { onClose } = props;
+  const activeOverlay = useActiveLifeOverlay();
+  const blocked = activeOverlay !== null && activeOverlay !== 'workshop';
   const closeSurface = useCallback(() => {
     setView('example');
     setOpen(false);
+    closeLifeOverlay('workshop');
     onClose?.();
   }, [onClose]);
   const captureState = props.captureState ?? 'off';
   const active = captureState === 'live' || captureState === 'arming' || captureState === 'frozen';
   const busy = active || props.pttState === 'holding';
+
+  useEffect(() => () => closeLifeOverlay('workshop'), []);
 
   useEffect(() => {
     if (!open) return;
@@ -53,14 +59,19 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
         className={styles.pinnedTrigger}
         data-testid="workshop-pinned-project"
         aria-expanded={open}
+        disabled={blocked}
+        title={blocked ? 'Clipping is open. Close it to open Workshop.' : undefined}
         onClick={() => {
+          if (!openLifeOverlay('workshop')) return;
           if (!open) setView('example');
           setOpen(true);
         }}
       >
         <span className={styles.pinnedEyebrow}>Pinned project</span>
         <span className={styles.pinnedName}>Workshop</span>
-        <span className={styles.pinnedStatus}>{statusLabel(captureState)}</span>
+        <span className={styles.pinnedStatus}>
+          {blocked ? 'Unavailable · Clipping open' : statusLabel(captureState)}
+        </span>
       </button>
 
       {open ? (
