@@ -78,6 +78,32 @@ function stripOrigin(item: SchoolDueItem): SchoolDueItem {
   return copy;
 }
 
+let schoolIdSeq = 0;
+
+function newSchoolItemId(usedIds: Set<string>, prefix: string): string {
+  let id: string;
+  do {
+    schoolIdSeq += 1;
+    id = `${prefix}-${Date.now()}-${schoolIdSeq}`;
+  } while (usedIds.has(id));
+  return id;
+}
+
+function normalizeImportedSchoolItems(value: unknown, usedIds: Set<string>): SchoolDueItem[] | null {
+  if (!Array.isArray(value)) return null;
+  const items: SchoolDueItem[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = stripOrigin(raw as SchoolDueItem);
+    if (typeof item.id !== 'string' || !item.id || usedIds.has(item.id)) {
+      item.id = newSchoolItemId(usedIds, 'sch-imp');
+    }
+    usedIds.add(item.id);
+    items.push(item);
+  }
+  return items;
+}
+
 declare global {
   interface Window {
     __vetaDomains?: Record<string, unknown>;
@@ -145,21 +171,27 @@ export function DomainsProvider({ children }: { children: ReactNode }) {
   const addSchoolItem = useCallback((text: string, course: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    setState((prev) => ({
-      ...prev,
-      schoolDueItems: [
-        {
-          id: `sch-add-${Date.now()}`,
-          course,
-          text: trimmed,
-          meta: course,
-          done: false,
-          dueOffset: 1,
-          origin: 'local',
-        },
-        ...prev.schoolDueItems,
-      ],
-    }));
+    setState((prev) => {
+      const usedIds = new Set<string>();
+      for (const item of [...prev.schoolDueItems, ...prev.schoolBoardExtras]) {
+        if (typeof item.id === 'string') usedIds.add(item.id);
+      }
+      return {
+        ...prev,
+        schoolDueItems: [
+          {
+            id: newSchoolItemId(usedIds, 'sch-add'),
+            course,
+            text: trimmed,
+            meta: course,
+            done: false,
+            dueOffset: 1,
+            origin: 'local',
+          },
+          ...prev.schoolDueItems,
+        ],
+      };
+    });
   }, []);
 
   const toggleLifeTask = useCallback((id: string) => {
@@ -272,28 +304,43 @@ export function DomainsProvider({ children }: { children: ReactNode }) {
         return JSON.parse(JSON.stringify(snapshot)) as Partial<DomainsState>;
       },
       importSnapshot: (snapshot: Partial<DomainsState>) => {
-        setState((prev) => ({
-          selectedLifeDay: snapshot.selectedLifeDay ?? prev.selectedLifeDay,
-          schoolDueItems: snapshot.schoolDueItems
-            ? snapshot.schoolDueItems.map(stripOrigin)
-            : prev.schoolDueItems,
-          schoolCourse: snapshot.schoolCourse ?? prev.schoolCourse,
-          schoolQuery: prev.schoolQuery,
-          schoolBoardExtras: snapshot.schoolBoardExtras
-            ? snapshot.schoolBoardExtras.map(stripOrigin)
-            : prev.schoolBoardExtras,
-          lifeTasks: snapshot.lifeTasks ?? prev.lifeTasks,
-          routineAnchors: snapshot.routineAnchors ?? prev.routineAnchors,
-          primalChecklist: snapshot.primalChecklist ?? prev.primalChecklist,
-          fitnessWeightRange: prev.fitnessWeightRange,
-          moneySymbol: prev.moneySymbol,
-          moneyRange: prev.moneyRange,
-          moneyQuery: prev.moneyQuery,
-          knowledgeDocId: prev.knowledgeDocId,
-          knowledgeType: prev.knowledgeType,
-          knowledgeTag: prev.knowledgeTag,
-          knowledgeQuery: prev.knowledgeQuery,
-        }));
+        setState((prev) => {
+          if (!snapshot || typeof snapshot !== 'object') return prev;
+          const dueValid = Array.isArray(snapshot.schoolDueItems);
+          const extrasValid = Array.isArray(snapshot.schoolBoardExtras);
+          const usedIds = new Set<string>();
+          if (!dueValid) {
+            for (const item of prev.schoolDueItems) {
+              if (typeof item.id === 'string') usedIds.add(item.id);
+            }
+          }
+          if (!extrasValid) {
+            for (const item of prev.schoolBoardExtras) {
+              if (typeof item.id === 'string') usedIds.add(item.id);
+            }
+          }
+          return {
+            selectedLifeDay: snapshot.selectedLifeDay ?? prev.selectedLifeDay,
+            schoolDueItems:
+              normalizeImportedSchoolItems(snapshot.schoolDueItems, usedIds) ?? prev.schoolDueItems,
+            schoolCourse: snapshot.schoolCourse ?? prev.schoolCourse,
+            schoolQuery: prev.schoolQuery,
+            schoolBoardExtras:
+              normalizeImportedSchoolItems(snapshot.schoolBoardExtras, usedIds) ??
+              prev.schoolBoardExtras,
+            lifeTasks: snapshot.lifeTasks ?? prev.lifeTasks,
+            routineAnchors: snapshot.routineAnchors ?? prev.routineAnchors,
+            primalChecklist: snapshot.primalChecklist ?? prev.primalChecklist,
+            fitnessWeightRange: prev.fitnessWeightRange,
+            moneySymbol: prev.moneySymbol,
+            moneyRange: prev.moneyRange,
+            moneyQuery: prev.moneyQuery,
+            knowledgeDocId: prev.knowledgeDocId,
+            knowledgeType: prev.knowledgeType,
+            knowledgeTag: prev.knowledgeTag,
+            knowledgeQuery: prev.knowledgeQuery,
+          };
+        });
       },
       runPillarMacro: (macro: string) => {
         if (macro === 'triage-all') {

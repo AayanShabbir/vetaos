@@ -753,3 +753,171 @@ describe('G04 School row provenance (user rows vs example fixtures)', () => {
     }
   });
 });
+
+describe('G04 School item identity and import boundary', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const send = (snapshot: unknown) => {
+    act(() => {
+      (
+        window.__vetaDomains as { importSnapshot: (s: unknown) => void }
+      ).importSnapshot(snapshot);
+    });
+  };
+
+  type SchoolRow = { id: string; text: string; done: boolean; origin?: string };
+
+  it('same-tick adds get unique ids and toggling one targets only that item', () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1797821206689);
+    function AddProbe() {
+      const { addSchoolItem, toggleSchoolDueItem } = useDomains();
+      return (
+        <>
+          <button type="button" onClick={() => addSchoolItem('Task A', 'CHEM-107')}>
+            add-a
+          </button>
+          <button type="button" onClick={() => addSchoolItem('Task B', 'CHEM-107')}>
+            add-b
+          </button>
+          <button type="button" data-testid="toggle-added" onClick={() => {
+            const items = (window.__vetaDomains as { getState: () => { schoolDueItems: SchoolRow[] } }).getState().schoolDueItems;
+            toggleSchoolDueItem(items[0]!.id);
+          }}>
+            toggle
+          </button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <AddProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('add-a'));
+    fireEvent.click(screen.getByText('add-b'));
+    nowSpy.mockRestore();
+    const state = (
+      window.__vetaDomains as { getState: () => { schoolDueItems: SchoolRow[] } }
+    ).getState();
+    const added = state.schoolDueItems.filter((item) => item.id.startsWith('sch-add-'));
+    expect(added).toHaveLength(2);
+    expect(new Set(added.map((item) => item.id)).size).toBe(2);
+    fireEvent.click(screen.getByTestId('toggle-added'));
+    const after = (
+      window.__vetaDomains as { getState: () => { schoolDueItems: SchoolRow[] } }
+    ).getState();
+    const addedAfter = after.schoolDueItems.filter((item) => item.id.startsWith('sch-add-'));
+    expect(addedAfter.filter((item) => item.done)).toHaveLength(1);
+  });
+
+  it('duplicate imported ids keep every record with unique ids and independent toggles', () => {
+    function ToggleProbe() {
+      const { toggleSchoolItem } = useDomains();
+      return (
+        <button type="button" onClick={() => toggleSchoolItem('DUP-1')}>
+          toggle-dup
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <ToggleProbe />
+          <StationProvider>
+            <SchoolStationHost readState="local" />
+          </StationProvider>
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    send({
+      schoolDueItems: [
+        { id: 'DUP-1', course: 'CHEM-107', text: 'DUP-A', meta: 'CHEM-107', done: false, dueOffset: 1 },
+        { id: 'DUP-1', course: 'CHEM-107', text: 'DUP-B', meta: 'CHEM-107', done: false, dueOffset: 1 },
+      ],
+    });
+    const state = (
+      window.__vetaDomains as { getState: () => { schoolDueItems: SchoolRow[] } }
+    ).getState();
+    expect(state.schoolDueItems.map((item) => item.text)).toEqual(['DUP-A', 'DUP-B']);
+    expect(new Set(state.schoolDueItems.map((item) => item.id)).size).toBe(2);
+    expect(state.schoolDueItems[0]!.id).toBe('DUP-1');
+    expect(state.schoolDueItems[1]!.id).not.toBe('DUP-1');
+    fireEvent.click(screen.getByText('toggle-dup'));
+    const after = (
+      window.__vetaDomains as { getState: () => { schoolDueItems: SchoolRow[] } }
+    ).getState();
+    expect(after.schoolDueItems.map((item) => item.done)).toEqual([true, false]);
+  });
+
+  it('non-array and null imports keep prior valid school rows intact', () => {
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <div />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    send({
+      schoolDueItems: [
+        { id: 'USER-1', course: 'ZZ-900', text: 'Keep me', meta: 'ZZ-900', done: false },
+      ],
+      schoolBoardExtras: [
+        { id: 'USER-EXTRA', course: 'ZZ-900', text: 'Keep extra', meta: 'ZZ-900', done: true },
+      ],
+    });
+    for (const bad of [
+      null,
+      { schoolDueItems: 'not-an-array' },
+      { schoolDueItems: null },
+      { schoolDueItems: { id: 'x' } },
+      { schoolDueItems: 5 },
+      { schoolBoardExtras: 'not-an-array' },
+      { schoolBoardExtras: null },
+    ]) {
+      expect(() => send(bad)).not.toThrow();
+    }
+    const state = (
+      window.__vetaDomains as {
+        getState: () => { schoolDueItems: SchoolRow[]; schoolBoardExtras: SchoolRow[] };
+      }
+    ).getState();
+    expect(state.schoolDueItems).toHaveLength(1);
+    expect(state.schoolDueItems[0]).toMatchObject({ id: 'USER-1', text: 'Keep me' });
+    expect(state.schoolBoardExtras).toHaveLength(1);
+    expect(state.schoolBoardExtras[0]).toMatchObject({ id: 'USER-EXTRA', text: 'Keep extra' });
+  });
+
+  it('round-trips a user-added item with its id preserved and origin stripped', () => {
+    function AddProbe() {
+      const { addSchoolItem } = useDomains();
+      return (
+        <button type="button" onClick={() => addSchoolItem('Round trip task', 'CHEM-107')}>
+          add-rt
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <AddProbe />
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('add-rt'));
+    const api = window.__vetaDomains as {
+      exportSnapshot: () => Record<string, unknown>;
+      getState: () => { schoolDueItems: SchoolRow[] };
+    };
+    const exported = api.exportSnapshot();
+    const before = api.getState().schoolDueItems.find((item) => item.text === 'Round trip task')!;
+    send(exported);
+    const after = api.getState().schoolDueItems.find((item) => item.text === 'Round trip task')!;
+    expect(after.id).toBe(before.id);
+    expect(after.id.startsWith('sch-add-')).toBe(true);
+    expect(after.origin).toBeUndefined();
+  });
+});
