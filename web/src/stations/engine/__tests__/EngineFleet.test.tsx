@@ -149,7 +149,6 @@ describe('Engine Fleet', () => {
     fireEvent.click(document.getElementById('btn-orbital-to-fleet')!);
 
     expect(document.getElementById('panel-fleet')).toHaveClass('is-active');
-    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Claude');
 
     fireEvent.click(document.getElementById('btn-fleet-reject')!);

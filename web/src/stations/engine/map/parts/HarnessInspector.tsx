@@ -29,7 +29,10 @@ export function HarnessInspector() {
             id="btn-orbital-to-fleet"
             className={styles.fleetLink}
             type="button"
-            onClick={() => selectEngineTab('fleet')}
+            onClick={() => {
+              map.requestFleetControl();
+              selectEngineTab('fleet');
+            }}
           >
             Open in Fleet →
           </button>

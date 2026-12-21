@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { resolveStationReadState, type StationReadState } from '../../../components/StationReadout';
 import { resolveHarness, useEngineMap } from '../../../data/engineMapStore';
 import { HARNESS_TOTAL_COUNT, harnessRecords } from '../../../data/engineProvenance';
 import { useEngine } from '../../../data/engineStore';
@@ -130,11 +131,35 @@ function BaselineFleetView({ onShowReadOnly }: { onShowReadOnly: () => void }) {
   );
 }
 
-export function EngineFleetView() {
-  const [view, setView] = useState<'read-only' | 'baseline'>('read-only');
+export function EngineFleetView({ readState }: { readState?: StationReadState } = {}) {
+  const map = useEngineMap();
+  // readState prop is the source state; URL ?readState is a test scenario seam only, not authorization.
+  const resolved = resolveStationReadState(readState, 'local');
+  const canUseControl = resolved === 'local';
+  // One-shot intent restores the selected-harness control inspector for Overview/Map handoffs.
+  const [view, setView] = useState<'read-only' | 'baseline'>(() =>
+    map.fleetControlRequested ? 'baseline' : 'read-only',
+  );
 
-  if (view === 'baseline') {
-    return <BaselineFleetView onShowReadOnly={() => setView('read-only')} />;
+  useEffect(() => {
+    if (map.fleetControlRequested) map.consumeFleetControl();
+  }, [map]);
+
+  if (view === 'baseline' && canUseControl) {
+    return (
+      <BaselineFleetView
+        onShowReadOnly={() => {
+          setView('read-only');
+        }}
+      />
+    );
   }
-  return <G09FleetRoster onShowBaseline={() => setView('baseline')} />;
+  return (
+    <G09FleetRoster
+      readState={resolved}
+      onShowBaseline={() => {
+        if (canUseControl) setView('baseline');
+      }}
+    />
+  );
 }

@@ -5,7 +5,9 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../App';
+import { EngineProvider } from '../../../data/engineStore';
 import { StationProvider } from '../../../shell/useStation';
+import { EngineFleetView } from '../fleet/EngineFleetView';
 import { G09FleetRoster } from '../fleet/G09FleetRoster';
 
 function renderFleet(path = '/engine/fleet') {
@@ -234,6 +236,57 @@ describe('G09 Engine fleet read-only example slice', () => {
     fireEvent.click(screen.getByTestId('fleet-view-readonly'));
     expect(screen.getByTestId('g09-fleet')).toBeInTheDocument();
     expect(document.getElementById('fleet-table-wrap')).toBeNull();
+  });
+
+  it('denied and unavailable states cannot be bypassed through the Control view', () => {
+    for (const readState of ['denied', 'unavailable'] as const) {
+      window.history.replaceState({}, '', `/engine/fleet?readState=${readState}`);
+      const result = renderFleet();
+      expect(screen.getByTestId('g09-state')).toHaveAttribute('data-state', readState);
+      expect(screen.queryByTestId('fleet-view-baseline')).toBeNull();
+      expect(document.getElementById('fleet-table-wrap')).toBeNull();
+      expect(document.getElementById('fleet-inspector')).toBeNull();
+      for (const id of ['btn-fleet-approve', 'btn-fleet-reject', 'btn-fleet-pause', 'btn-fleet-dispatch']) {
+        expect(document.getElementById(id)).toBeNull();
+      }
+      expect(screen.queryByRole('button', { name: 'Control view' })).toBeNull();
+      result.unmount();
+    }
+  });
+
+  it('hides control rows and actions when an allowed Fleet view transitions to denied or unavailable', () => {
+    const view = (readState: 'local' | 'denied' | 'unavailable') => (
+      <MemoryRouter initialEntries={['/engine/fleet']}>
+        <EngineProvider>
+          <StationProvider>
+            <EngineFleetView readState={readState} />
+          </StationProvider>
+        </EngineProvider>
+      </MemoryRouter>
+    );
+    const result = render(view('local'));
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
+    expect(document.getElementById('fleet-table-wrap')).not.toHaveAttribute('hidden');
+    expect(document.getElementById('btn-fleet-approve')).toBeInTheDocument();
+    result.rerender(view('denied'));
+    expect(screen.getByTestId('g09-state')).toHaveAttribute('data-state', 'denied');
+    expect(document.getElementById('fleet-table-wrap')).toBeNull();
+    expect(document.getElementById('btn-fleet-approve')).toBeNull();
+    result.rerender(view('unavailable'));
+    expect(screen.getByTestId('g09-state')).toHaveAttribute('data-state', 'unavailable');
+    expect(document.getElementById('fleet-table-wrap')).toBeNull();
+    expect(document.getElementById('btn-fleet-approve')).toBeNull();
+  });
+
+  it('drops the unimplemented Back focus claim and exposes an accessible Gate label', () => {
+    renderFleet();
+    fireEvent.click(screen.getByTestId('g09-row-01'));
+    const inspector = screen.getByTestId('g09-inspector');
+    expect(inspector).not.toHaveTextContent(/Selection kept|Back returns focus/);
+    expect(screen.getByTestId('g09-row-01')).toHaveAccessibleName(/Gate:\s*Clear/);
+    expect(screen.getByRole('button', { name: /Gate:\s*Needs approval/ })).toBe(
+      screen.getByTestId('g09-row-03'),
+    );
   });
 
   it('hygiene: no override flags, raw colours, unsafe DOM sinks or external URLs in G09 files', () => {

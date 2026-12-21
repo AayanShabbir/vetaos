@@ -303,14 +303,16 @@ export function G09FleetRoster({ readState, onShowBaseline }: G09FleetRosterProp
             {provenance}
           </span>
           <span className={styles.chip}>Read-only</span>
-          <button
-            type="button"
-            className={styles.switchBtn}
-            data-testid="fleet-view-baseline"
-            onClick={onShowBaseline}
-          >
-            Control view
-          </button>
+          {isLocal ? (
+            <button
+              type="button"
+              className={styles.switchBtn}
+              data-testid="fleet-view-baseline"
+              onClick={onShowBaseline}
+            >
+              Control view
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -378,6 +380,7 @@ export function G09FleetRoster({ readState, onShowBaseline }: G09FleetRosterProp
                           <span className={styles.rowMeta}>{item.version}</span>
                         </span>
                         <span className={styles.cellGate}>
+                          <span className="sr-only">Gate: </span>
                           <span className={`${styles.stateWord} ${toneClass(item.gateTone)}`}>
                             <span aria-hidden="true">{item.gateGlyph}</span> {item.gateWord}
                           </span>
@@ -489,8 +492,8 @@ export function G09FleetRoster({ readState, onShowBaseline }: G09FleetRosterProp
                   </div>
                 </dl>
                 <p className={styles.note}>
-                  Selection kept. Back returns focus to {inspected.name}. Update state is status only. No
-                  install, update or rollback control exists on this screen.
+                  Update state is status only. No install, update or rollback control exists on this
+                  screen.
                 </p>
                 <p className={styles.note}>
                   No approval control exists on this screen. Approval belongs to its own gate.

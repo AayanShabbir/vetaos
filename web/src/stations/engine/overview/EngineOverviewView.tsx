@@ -15,7 +15,7 @@ import { OverviewWorkstreamsCard } from './parts/OverviewWorkstreamsCard';
 
 function DashboardOverview({ onShowTaskFirst }: { onShowTaskFirst: () => void }) {
   const { workspaces, jumpToPipelineWorkspace, liveHarnessNames } = useEngine();
-  const { overrides, selectHarness } = useEngineMap();
+  const { overrides, selectHarness, requestFleetControl } = useEngineMap();
   const { selectEngineTab } = useStation();
 
   const allHarnesses = useMemo(
@@ -40,6 +40,7 @@ function DashboardOverview({ onShowTaskFirst }: { onShowTaskFirst: () => void })
 
   const handleSelectHarnessInFleet = (harnessId: string) => {
     selectHarness(harnessId);
+    requestFleetControl();
     selectEngineTab('fleet');
   };
 
