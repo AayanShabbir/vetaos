@@ -490,6 +490,12 @@ if (scenario) {
     await sleep(120);
   }
 
+  // Money renders simulated empty/denied states with its own incoming source label contract.
+  const MONEY_SOURCE_LABELS = {
+    empty: 'Example fixture · no source connected · Simulated empty · no read transport · as of —',
+    denied: 'Example fixture · no source connected · Simulated denied · no read transport · as of —',
+  };
+
   async function verifyVisibleState(win, station, expectedState, expectedSourceLabel) {
     const snap = await evalIn(win, stationSnapshotFn, station.id);
     assert(snap, `${station.id}: station snapshot missing in ${expectedState}`);
@@ -499,8 +505,18 @@ if (scenario) {
       state.dataState === expectedState,
       `${station.id}: state card data-state ${state.dataState} !== ${expectedState}`,
     );
-    const source = snap.sources.find((item) => item.text.includes(expectedSourceLabel));
-    assert(source, `${station.id}: source label missing "${expectedSourceLabel}"; got ${JSON.stringify(snap.sources)}`);
+    const moneySourceLabel = station.id === 'money' ? MONEY_SOURCE_LABELS[expectedState] : null;
+    const source = snap.sources.find((item) =>
+      moneySourceLabel
+        ? item.text === moneySourceLabel &&
+          item.source === 'Example fixture · no source connected' &&
+          item.region === station.region
+        : item.text.includes(expectedSourceLabel),
+    );
+    assert(
+      source,
+      `${station.id}: source label missing "${moneySourceLabel ?? expectedSourceLabel}"; got ${JSON.stringify(snap.sources)}`,
+    );
     if (station.fixture) {
       assert(!station.fixture.test(snap.text), `${station.id}: fixture text rendered in ${expectedState}: ${station.fixture}`);
     }
