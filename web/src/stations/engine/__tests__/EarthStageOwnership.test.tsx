@@ -11,12 +11,38 @@ const shared = vi.hoisted(() => {
   const gate = new Promise<void>((resolve) => {
     resolveGate = resolve;
   });
-  return { gate, resolveGate, known: vi.fn(), unrelated: vi.fn() };
+  const events = [
+    'veta:harness-select',
+    'veta:viewpoint-change',
+    'veta:globe-zoom',
+    'veta:motion-change',
+    'veta:globe-spin-change',
+    'veta:globe-arcs-change',
+    'veta:globe-labels-change',
+    'veta:tab-change',
+  ];
+  const group: Record<string, ReturnType<typeof vi.fn>> = {};
+  for (const event of events) group[event] = vi.fn();
+  return {
+    gate,
+    resolveGate,
+    events,
+    group,
+    before: vi.fn(),
+    after: vi.fn(),
+    unrelated: vi.fn(),
+    factoryCalls: 0,
+  };
 });
 
 vi.mock('/js/earth.js', async () => {
+  shared.factoryCalls += 1;
   await shared.gate;
-  window.addEventListener('veta:globe-zoom', shared.known);
+  window.addEventListener('veta:tab-change', shared.before);
+  for (const event of shared.events) {
+    window.addEventListener(event, shared.group[event] as EventListener);
+  }
+  window.addEventListener('veta:tab-change', shared.after);
   window.addEventListener('veta:unrelated', shared.unrelated);
   return { default: {} };
 });
@@ -143,6 +169,33 @@ describe('EarthStage listener ownership', () => {
     window.removeEventListener('veta:async-load', asyncListener);
   });
 
+  it('detaches a rejected injected loader synchronous listener before unmount', async () => {
+    const rejected = vi.fn();
+    const { unmount } = mount(() => {
+      window.addEventListener('veta:rejected-now', rejected);
+      return Promise.reject(new Error('rejected-now'));
+    });
+    await flush();
+    fire('veta:rejected-now');
+    expect(rejected).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('detaches a rejected injected loader listener after unmount', async () => {
+    const rejected = vi.fn();
+    const d = deferred();
+    const { unmount } = mount(() => {
+      window.addEventListener('veta:rejected-later', rejected);
+      return d.p;
+    });
+    await flush();
+    unmount();
+    d.reject(new Error('rejected-later'));
+    await flush();
+    fire('veta:rejected-later');
+    expect(rejected).not.toHaveBeenCalled();
+  });
+
   it('preserves a foreign window.addEventListener wrapper installed while pending', async () => {
     const a = deferred();
     const { unmount } = mount(() => {
@@ -169,24 +222,54 @@ describe('EarthStage listener ownership', () => {
     }
   });
 
-  it('keeps shared module listeners for a live waiter when a pending owner unmounts', async () => {
+  it('owns only the complete Earth bootstrap group across overlap, collisions, unmount and remount', async () => {
+    const rejected = vi.fn();
     const first = mount();
     await flush();
+    const rejectedRender = mount(() => {
+      window.addEventListener('veta:rejected-custom', rejected);
+      return Promise.reject(new Error('rejected-custom'));
+    });
+    await flush();
+    fire('veta:rejected-custom');
+    rejectedRender.unmount();
+    expect(shared.factoryCalls).toBe(1);
     first.unmount();
     const second = mount();
     await flush();
     shared.resolveGate();
     await flush();
     fire('veta:globe-zoom');
+    fire('veta:tab-change');
     fire('veta:unrelated');
-    expect(shared.known).toHaveBeenCalledTimes(1);
+    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(1);
+    expect(shared.group['veta:tab-change']).toHaveBeenCalledTimes(1);
+    expect(shared.before).toHaveBeenCalledTimes(1);
+    expect(shared.after).toHaveBeenCalledTimes(1);
     expect(shared.unrelated).toHaveBeenCalledTimes(1);
     second.unmount();
     fire('veta:globe-zoom');
+    fire('veta:tab-change');
     fire('veta:unrelated');
-    expect(shared.known).toHaveBeenCalledTimes(1);
+    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(1);
+    expect(shared.group['veta:tab-change']).toHaveBeenCalledTimes(1);
+    expect(shared.before).toHaveBeenCalledTimes(2);
+    expect(shared.after).toHaveBeenCalledTimes(2);
     expect(shared.unrelated).toHaveBeenCalledTimes(2);
-    window.removeEventListener('veta:globe-zoom', shared.known);
+    const third = mount();
+    await flush();
+    fire('veta:globe-zoom');
+    fire('veta:tab-change');
+    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(2);
+    expect(shared.group['veta:tab-change']).toHaveBeenCalledTimes(2);
+    expect(shared.before).toHaveBeenCalledTimes(3);
+    expect(shared.after).toHaveBeenCalledTimes(3);
+    third.unmount();
+    fire('veta:globe-zoom');
+    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(2);
+    expect(rejected).not.toHaveBeenCalled();
+    window.removeEventListener('veta:tab-change', shared.before);
+    window.removeEventListener('veta:tab-change', shared.after);
     window.removeEventListener('veta:unrelated', shared.unrelated);
   });
 });

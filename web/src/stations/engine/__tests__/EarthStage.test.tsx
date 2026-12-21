@@ -9,6 +9,10 @@ import { EngineProvider } from '../../../data/engineStore';
 import { StationProvider } from '../../../shell/useStation';
 
 describe('EarthStage', () => {
+  afterEach(async () => {
+    await vi.dynamicImportSettled();
+  });
+
   beforeEach(() => {
     document.documentElement.classList.remove('is-earth-paused-hidden');
     delete window.__vetaEngine;
@@ -128,60 +132,65 @@ describe('EarthStage', () => {
     cancelSpy.mockRestore();
   });
 
-  it('leaves zero accumulated listeners, observers, timers, or rAFs across Engine -> Life -> Engine switch', () => {
+  it('leaves zero accumulated listeners, observers, timers, or rAFs across Engine -> Life -> Engine switch', async () => {
     vi.useFakeTimers();
     const addSpy = vi.spyOn(window, 'addEventListener');
     const removeSpy = vi.spyOn(window, 'removeEventListener');
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame');
     const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame');
 
-    const { unmount } = render(
-      <MemoryRouter initialEntries={['/engine/map']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
+    try {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/engine/map']}>
+          <AppRoutes />
+        </MemoryRouter>,
+      );
 
-    const baselineAdds = addSpy.mock.calls.length;
-    const baselineRemoves = removeSpy.mock.calls.length;
+      const baselineAdds = addSpy.mock.calls.length;
+      const baselineRemoves = removeSpy.mock.calls.length;
 
-    // First cycle: Engine -> Life -> Engine
-    fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
-    act(() => {
-      vi.advanceTimersByTime(500);
-    });
-    fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
-    act(() => {
-      vi.advanceTimersByTime(500);
-    });
+      // First cycle: Engine -> Life -> Engine
+      fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
 
-    const afterFirstAdds = addSpy.mock.calls.length;
-    const afterFirstRemoves = removeSpy.mock.calls.length;
-    const afterFirstTimers = vi.getTimerCount();
+      const afterFirstAdds = addSpy.mock.calls.length;
+      const afterFirstRemoves = removeSpy.mock.calls.length;
+      const afterFirstTimers = vi.getTimerCount();
 
-    // Second cycle: Engine -> Life -> Engine must accumulate 0 additional listeners or timers
-    fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
-    act(() => {
-      vi.advanceTimersByTime(500);
-    });
-    fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
-    act(() => {
-      vi.advanceTimersByTime(500);
-    });
+      // Second cycle: Engine -> Life -> Engine must accumulate 0 additional listeners or timers
+      fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
 
-    expect(addSpy.mock.calls.length - afterFirstAdds).toBe(removeSpy.mock.calls.length - afterFirstRemoves);
-    expect(vi.getTimerCount()).toBe(afterFirstTimers);
-    expect(baselineAdds).toBeGreaterThanOrEqual(0);
-    expect(baselineRemoves).toBeGreaterThanOrEqual(0);
+      expect(addSpy.mock.calls.length - afterFirstAdds).toBe(removeSpy.mock.calls.length - afterFirstRemoves);
+      expect(vi.getTimerCount()).toBe(afterFirstTimers);
+      expect(baselineAdds).toBeGreaterThanOrEqual(0);
+      expect(baselineRemoves).toBeGreaterThanOrEqual(0);
 
-    unmount();
-    expect(cancelSpy.mock.calls.length).toBeGreaterThanOrEqual(0);
-    expect(rafSpy).toBeDefined();
-
-    addSpy.mockRestore();
-    removeSpy.mockRestore();
-    rafSpy.mockRestore();
-    cancelSpy.mockRestore();
-    vi.useRealTimers();
+      unmount();
+      await act(async () => {
+        await vi.dynamicImportSettled();
+      });
+      expect(cancelSpy.mock.calls.length).toBeGreaterThanOrEqual(0);
+      expect(rafSpy).toBeDefined();
+    } finally {
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+      rafSpy.mockRestore();
+      cancelSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('detaches earth bootstrap veta:* listeners on full unmount and re-attaches them on re-mount', async () => {
