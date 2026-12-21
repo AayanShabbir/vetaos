@@ -115,6 +115,8 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
   const [selectedCaptionId, setSelectedCaptionId] = useState(EXAMPLE_CAPTIONS[0]!.id);
   const [selectionKept, setSelectionKept] = useState(false);
   const [selectionResolved, setSelectionResolved] = useState(resolved);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<Array<{ el: HTMLElement; top: number }>>([]);
   const pointRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const captionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -134,13 +136,25 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
 
   useEffect(() => {
     if (view === 'project' && selectionKept) {
-      pointRefs.current[selectedPointId]?.focus();
+      for (const { el, top } of scrollRef.current) el.scrollTop = top;
+      scrollRef.current = [];
+      pointRefs.current[selectedPointId]?.focus({ preventScroll: true });
     }
   }, [view, selectionKept, selectedPointId]);
 
   const backToProject = () => {
     setView('project');
     setSelectionKept(true);
+  };
+
+  const openExampleDraft = () => {
+    const entries: Array<{ el: HTMLElement; top: number }> = [];
+    for (let el: HTMLElement | null = rootRef.current; el; el = el.parentElement) {
+      entries.push({ el, top: el.scrollTop });
+    }
+    scrollRef.current = entries;
+    setSelectionKept(false);
+    setView('draft');
   };
 
   useEffect(() => {
@@ -219,7 +233,7 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
   ) : null;
 
   return (
-    <div className={styles.root} data-testid="g11-clipping">
+    <div ref={rootRef} className={styles.root} data-testid="g11-clipping">
       <header className={styles.header}>
         <div className={styles.headingBlock}>
           {dataState === null && view === 'draft' ? (
@@ -401,15 +415,13 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
                 type="button"
                 className={styles.primaryBtn}
                 data-testid="g11-open-draft"
-                onClick={() => {
-                  setSelectionKept(false);
-                  setView('draft');
-                }}
+                onClick={openExampleDraft}
               >
-                Open Engine draft
+                Open example draft
               </button>
               <p className={styles.note}>
-                Opens a private draft in Engine. Nothing renders or publishes.
+                Shows an example draft in this dialog, not an Engine draft. Nothing renders or
+                publishes.
               </p>
             </div>
             <p className={styles.footerNote}>{copy.footer}</p>

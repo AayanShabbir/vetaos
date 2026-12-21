@@ -114,10 +114,11 @@ describe('G11 Clipping read-only example slice', () => {
     expect(outPoint).toHaveTextContent('Example data');
 
     const openDraft = screen.getByTestId('g11-open-draft');
-    expect(openDraft).toHaveTextContent('Open Engine draft');
+    expect(openDraft).toHaveTextContent('Open example draft');
     expect(root).toHaveTextContent(
-      'Opens a private draft in Engine. Nothing renders or publishes.',
+      'Shows an example draft in this dialog, not an Engine draft. Nothing renders or publishes.',
     );
+    expect(root).not.toHaveTextContent(/Open Engine draft|draft in Engine/);
     expect(root.querySelectorAll('video, img, canvas, audio')).toHaveLength(0);
 
     expect(getUserMedia).not.toHaveBeenCalled();
@@ -189,6 +190,76 @@ describe('G11 Clipping read-only example slice', () => {
     fireEvent.click(screen.getByTestId('g11-back-draft'));
     expect(screen.getByTestId('g11-rights')).toBeInTheDocument();
     expect(screen.getByTestId('g11-point-in')).toHaveFocus();
+  });
+
+  it('preserves nested scroll offsets on Back and restores focus without scrolling', () => {
+    renderLife();
+    fireEvent.click(screen.getByTestId('clipping-pinned-project'));
+    const surface = screen.getByTestId('clipping-surface');
+    const root = screen.getByTestId('g11-clipping');
+    surface.scrollTop = 84;
+    root.scrollTop = 32;
+
+    fireEvent.click(screen.getByTestId('g11-point-out'));
+    const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus');
+    fireEvent.click(screen.getByTestId('g11-open-draft'));
+    // Draft content can clamp or reset scroll offsets.
+    surface.scrollTop = 0;
+    root.scrollTop = 0;
+
+    fireEvent.click(screen.getByTestId('g11-back-draft'));
+    expect(surface.scrollTop).toBe(84);
+    expect(root.scrollTop).toBe(32);
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+    expect(screen.getByTestId('g11-point-out')).toHaveFocus();
+
+    // Escape layer uses the same Back restoration.
+    surface.scrollTop = 60;
+    fireEvent.click(screen.getByTestId('g11-open-draft'));
+    surface.scrollTop = 0;
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(surface.scrollTop).toBe(60);
+    expect(screen.getByTestId('g11-point-out')).toHaveFocus();
+  });
+
+  it('contains Tab and Shift+Tab inside the modal dialog, skips disabled controls, and layering Escape', () => {
+    renderLife();
+    fireEvent.click(screen.getByTestId('clipping-pinned-project'));
+    const surface = screen.getByTestId('clipping-surface');
+    const close = within(surface).getByRole('button', { name: 'Close Clipping' });
+    const openDraft = within(surface).getByTestId('g11-open-draft');
+    expect(surface).toHaveFocus();
+
+    fireEvent.keyDown(surface, { key: 'Tab' });
+    expect(close).toHaveFocus();
+    openDraft.focus();
+    fireEvent.keyDown(openDraft, { key: 'Tab' });
+    expect(close).toHaveFocus();
+    close.focus();
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(openDraft).toHaveFocus();
+
+    fireEvent.click(openDraft);
+    const back = within(surface).getByTestId('g11-back-draft');
+    const caption = within(surface).getByTestId('g11-caption-1');
+    caption.focus();
+    fireEvent.keyDown(caption, { key: 'Tab' });
+    expect(back).toHaveFocus();
+    back.focus();
+    fireEvent.keyDown(back, { key: 'Tab', shiftKey: true });
+    expect(caption).toHaveFocus();
+    for (const id of ['g11-render-draft', 'g11-resume', 'g11-save-copy', 'g11-export-approval']) {
+      expect(within(surface).getByTestId(id)).toBeDisabled();
+    }
+
+    // Escape closes the draft layer first, then closes the dialog and returns focus.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByTestId('clipping-surface')).toBeInTheDocument();
+    expect(screen.getByTestId('g11-rights')).toBeInTheDocument();
+    expect(screen.getByTestId('g11-point-in')).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('clipping-surface')).toBeNull();
+    expect(screen.getByTestId('clipping-pinned-project')).toHaveFocus();
   });
 
   it('disables render, resume, copy and export because no transport exists and never publishes', () => {
