@@ -9,6 +9,7 @@ const sch1: QuickLookItem = {
   course: 'CHEM-107',
   text: 'CQ9 Reactions & Stoichiometry check',
   meta: 'quiz',
+  origin: 'fixture',
 };
 
 const sch2: QuickLookItem = {

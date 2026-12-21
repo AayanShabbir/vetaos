@@ -16,6 +16,7 @@ import {
 import {
   INITIAL_LIFE_TASKS,
   INITIAL_ROUTINE_ANCHORS,
+  LIFE_WEEK_DAYS,
   type LifeChecklistItem,
   type LifeWeekDay,
 } from './life';
@@ -23,6 +24,7 @@ import { type MoneyRange } from './money';
 import { type KnowledgeFolderFilter } from './knowledge';
 import {
   INITIAL_SCHOOL_DUE_ITEMS,
+  KNOWN_COURSES,
   SCHOOL_BOARD_EXTRAS,
   type SchoolCourseId,
   type SchoolDueItem,
@@ -71,13 +73,6 @@ export interface DomainsContextValue extends DomainsState {
 
 const DomainsContext = createContext<DomainsContextValue | null>(null);
 
-// Snapshot data is untrusted: strip any claimed origin so it cannot pose as a fixture.
-function stripOrigin(item: SchoolDueItem): SchoolDueItem {
-  const copy = { ...item };
-  delete copy.origin;
-  return copy;
-}
-
 let schoolIdSeq = 0;
 
 function newSchoolItemId(usedIds: Set<string>, prefix: string): string {
@@ -89,19 +84,143 @@ function newSchoolItemId(usedIds: Set<string>, prefix: string): string {
   return id;
 }
 
-function normalizeImportedSchoolItems(value: unknown, usedIds: Set<string>): SchoolDueItem[] | null {
-  if (!Array.isArray(value)) return null;
-  const items: SchoolDueItem[] = [];
-  for (const raw of value) {
-    if (!raw || typeof raw !== 'object') continue;
-    const item = stripOrigin(raw as SchoolDueItem);
-    if (typeof item.id !== 'string' || !item.id || usedIds.has(item.id)) {
-      item.id = newSchoolItemId(usedIds, 'sch-imp');
-    }
-    usedIds.add(item.id);
-    items.push(item);
+type ImportResult = { ok: true } | { ok: false; error: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseChecklistItem(raw: unknown, field: string) {
+  if (!isRecord(raw)) throw new Error(`${field} must be an object`);
+  if (
+    typeof raw.id !== 'string' ||
+    !raw.id ||
+    typeof raw.text !== 'string' ||
+    typeof raw.meta !== 'string' ||
+    typeof raw.done !== 'boolean'
+  ) {
+    throw new Error(`${field} has an invalid shape`);
   }
-  return items;
+  return { id: raw.id, text: raw.text, meta: raw.meta, done: raw.done };
+}
+
+function parseLifeItems(value: unknown, field: string): LifeChecklistItem[] {
+  if (!Array.isArray(value)) throw new Error(`${field} must be an array`);
+  const ids = new Set<string>();
+  return value.map((raw, index) => {
+    const where = `${field}[${index}]`;
+    const base = parseChecklistItem(raw, where);
+    const record = raw as Record<string, unknown>;
+    if (record.priority !== undefined && record.priority !== 'normal' && record.priority !== 'high') {
+      throw new Error(`${where} has an invalid shape`);
+    }
+    if (record.promotedFrom !== undefined && typeof record.promotedFrom !== 'string') {
+      throw new Error(`${where} has an invalid shape`);
+    }
+    if (ids.has(base.id)) throw new Error(`${where} duplicates id`);
+    ids.add(base.id);
+    const item: LifeChecklistItem = { ...base };
+    if (record.priority !== undefined) item.priority = record.priority as LifeChecklistItem['priority'];
+    if (record.promotedFrom !== undefined) item.promotedFrom = record.promotedFrom as string;
+    return item;
+  });
+}
+
+function parsePrimalItems(value: unknown, field: string): PrimalChecklistItem[] {
+  if (!Array.isArray(value)) throw new Error(`${field} must be an array`);
+  const ids = new Set<string>();
+  return value.map((raw, index) => {
+    const where = `${field}[${index}]`;
+    const item = parseChecklistItem(raw, where);
+    if (ids.has(item.id)) throw new Error(`${where} duplicates id`);
+    ids.add(item.id);
+    return item;
+  });
+}
+
+function parseSchoolItems(value: unknown, field: string): SchoolDueItem[] {
+  if (!Array.isArray(value)) throw new Error(`${field} must be an array`);
+  return value.map((raw, index) => {
+    const where = `${field}[${index}]`;
+    if (!isRecord(raw)) throw new Error(`${where} must be an object`);
+    if (
+      typeof raw.id !== 'string' ||
+      !raw.id ||
+      typeof raw.course !== 'string' ||
+      typeof raw.text !== 'string' ||
+      typeof raw.meta !== 'string' ||
+      typeof raw.done !== 'boolean'
+    ) {
+      throw new Error(`${where} has an invalid shape`);
+    }
+    if (
+      raw.dueOffset !== undefined &&
+      (typeof raw.dueOffset !== 'number' || !Number.isFinite(raw.dueOffset))
+    ) {
+      throw new Error(`${where} has an invalid shape`);
+    }
+    if (raw.dueDate !== undefined && typeof raw.dueDate !== 'string') {
+      throw new Error(`${where} has an invalid shape`);
+    }
+    // Origin and any other unlisted fields are untrusted input and are dropped.
+    const item: SchoolDueItem = {
+      id: raw.id,
+      course: raw.course,
+      text: raw.text,
+      meta: raw.meta,
+      done: raw.done,
+    };
+    if (raw.dueOffset !== undefined) item.dueOffset = raw.dueOffset;
+    if (raw.dueDate !== undefined) item.dueDate = raw.dueDate;
+    return item;
+  });
+}
+
+function dedupeSchoolItems(items: SchoolDueItem[], usedIds: Set<string>): SchoolDueItem[] {
+  return items.map((item) => {
+    const copy = { ...item };
+    if (usedIds.has(copy.id)) copy.id = newSchoolItemId(usedIds, 'sch-imp');
+    usedIds.add(copy.id);
+    return copy;
+  });
+}
+
+function parseSnapshot(snapshot: unknown): Partial<DomainsState> {
+  if (!isRecord(snapshot)) throw new Error('Snapshot must be an object');
+  const parsed: Partial<DomainsState> = {};
+  if (snapshot.selectedLifeDay !== undefined) {
+    const value = snapshot.selectedLifeDay;
+    if (
+      typeof value !== 'string' ||
+      !LIFE_WEEK_DAYS.some((day) => day.id === value)
+    ) {
+      throw new Error('selectedLifeDay is invalid');
+    }
+    parsed.selectedLifeDay = value as DomainsState['selectedLifeDay'];
+  }
+  if (snapshot.schoolCourse !== undefined) {
+    const value = snapshot.schoolCourse;
+    if (typeof value !== 'string' || !KNOWN_COURSES.includes(value as SchoolCourseId)) {
+      throw new Error('schoolCourse is invalid');
+    }
+    parsed.schoolCourse = value as SchoolCourseId;
+  }
+  if (snapshot.schoolDueItems !== undefined) {
+    parsed.schoolDueItems = parseSchoolItems(snapshot.schoolDueItems, 'schoolDueItems');
+  }
+  if (snapshot.schoolBoardExtras !== undefined) {
+    parsed.schoolBoardExtras = parseSchoolItems(snapshot.schoolBoardExtras, 'schoolBoardExtras');
+  }
+  if (snapshot.lifeTasks !== undefined) {
+    parsed.lifeTasks = parseLifeItems(snapshot.lifeTasks, 'lifeTasks');
+  }
+  if (snapshot.routineAnchors !== undefined) {
+    parsed.routineAnchors = parseLifeItems(snapshot.routineAnchors, 'routineAnchors');
+  }
+  if (snapshot.primalChecklist !== undefined) {
+    parsed.primalChecklist = parsePrimalItems(snapshot.primalChecklist, 'primalChecklist');
+  }
+  return parsed;
 }
 
 declare global {
@@ -303,44 +422,46 @@ export function DomainsProvider({ children }: { children: ReactNode }) {
         delete snapshot.knowledgeQuery;
         return JSON.parse(JSON.stringify(snapshot)) as Partial<DomainsState>;
       },
-      importSnapshot: (snapshot: Partial<DomainsState>) => {
+      importSnapshot: (snapshot: Partial<DomainsState>): ImportResult => {
+        let parsed: Partial<DomainsState>;
+        try {
+          parsed = parseSnapshot(snapshot);
+        } catch (error) {
+          return {
+            ok: false,
+            error: error instanceof Error ? error.message : 'Invalid snapshot',
+          };
+        }
         setState((prev) => {
-          if (!snapshot || typeof snapshot !== 'object') return prev;
-          const dueValid = Array.isArray(snapshot.schoolDueItems);
-          const extrasValid = Array.isArray(snapshot.schoolBoardExtras);
           const usedIds = new Set<string>();
-          if (!dueValid) {
+          if (parsed.schoolDueItems === undefined) {
             for (const item of prev.schoolDueItems) {
               if (typeof item.id === 'string') usedIds.add(item.id);
             }
           }
-          if (!extrasValid) {
+          if (parsed.schoolBoardExtras === undefined) {
             for (const item of prev.schoolBoardExtras) {
               if (typeof item.id === 'string') usedIds.add(item.id);
             }
           }
           return {
-            selectedLifeDay: snapshot.selectedLifeDay ?? prev.selectedLifeDay,
+            ...prev,
+            selectedLifeDay: parsed.selectedLifeDay ?? prev.selectedLifeDay,
             schoolDueItems:
-              normalizeImportedSchoolItems(snapshot.schoolDueItems, usedIds) ?? prev.schoolDueItems,
-            schoolCourse: snapshot.schoolCourse ?? prev.schoolCourse,
-            schoolQuery: prev.schoolQuery,
+              parsed.schoolDueItems !== undefined
+                ? dedupeSchoolItems(parsed.schoolDueItems, usedIds)
+                : prev.schoolDueItems,
+            schoolCourse: parsed.schoolCourse ?? prev.schoolCourse,
             schoolBoardExtras:
-              normalizeImportedSchoolItems(snapshot.schoolBoardExtras, usedIds) ??
-              prev.schoolBoardExtras,
-            lifeTasks: snapshot.lifeTasks ?? prev.lifeTasks,
-            routineAnchors: snapshot.routineAnchors ?? prev.routineAnchors,
-            primalChecklist: snapshot.primalChecklist ?? prev.primalChecklist,
-            fitnessWeightRange: prev.fitnessWeightRange,
-            moneySymbol: prev.moneySymbol,
-            moneyRange: prev.moneyRange,
-            moneyQuery: prev.moneyQuery,
-            knowledgeDocId: prev.knowledgeDocId,
-            knowledgeType: prev.knowledgeType,
-            knowledgeTag: prev.knowledgeTag,
-            knowledgeQuery: prev.knowledgeQuery,
+              parsed.schoolBoardExtras !== undefined
+                ? dedupeSchoolItems(parsed.schoolBoardExtras, usedIds)
+                : prev.schoolBoardExtras,
+            lifeTasks: parsed.lifeTasks ?? prev.lifeTasks,
+            routineAnchors: parsed.routineAnchors ?? prev.routineAnchors,
+            primalChecklist: parsed.primalChecklist ?? prev.primalChecklist,
           };
         });
+        return { ok: true };
       },
       runPillarMacro: (macro: string) => {
         if (macro === 'triage-all') {
