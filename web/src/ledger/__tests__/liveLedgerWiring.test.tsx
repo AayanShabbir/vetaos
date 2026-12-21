@@ -62,6 +62,22 @@ describe('P5b live ledger wiring', () => {
     expect(screen.queryByText('Unavailable · Engine ledger not connected')).toBeNull();
   });
 
+  it('shows live ledger runs on the default task-first view without switching', async () => {
+    const listRuns = vi.fn(async () => ({
+      state: 'live',
+      source: 'engine_ledger',
+      fetched_at: new Date().toISOString(),
+      runs: BRIDGE_RUNS,
+    }));
+    window.vetaosDesktop = { listWorkspaces: vi.fn(), listRuns };
+
+    renderApp();
+
+    expect(await screen.findByTestId('ledger-run-run-bridge-1')).toBeTruthy();
+    expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute('data-ledger-state', 'live');
+    expect(screen.queryByText('Unavailable · Engine ledger not connected')).toBeNull();
+  });
+
   it('browser mode without a bridge keeps the P5a unavailable panel and makes no calls', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);

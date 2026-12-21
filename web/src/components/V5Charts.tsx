@@ -551,7 +551,16 @@ function SwimlaneChart({ data }: { data: EvidenceChartsData }) {
         {runs.map((run) => {
           const laneIndex = Math.max(0, LANES.indexOf(run.lane));
           const centerY = top + laneIndex * laneH + laneH / 2;
-          const start = isNum(run.start_min) ? run.start_min : 0;
+          const start = isNum(run.start_min) ? run.start_min : null;
+          if (start === null) {
+            return (
+              <g key={run.id} data-run-id={run.id} data-start-unknown="true">
+                <text x={left + 4} y={centerY + 4} className={styles.runUnknownText}>
+                  {run.label} · start unknown · GAP · no bar
+                </text>
+              </g>
+            );
+          }
           const hasDuration = isNum(run.duration_min);
           if (!hasDuration) {
             const markerX = x(start);

@@ -159,6 +159,22 @@ describe('V5Charts (R4 rails + charts-v5 data semantics)', () => {
     expect(throughputRow).not.toHaveTextContent('-2');
   });
 
+  it('renders a negative run start as unavailable, never as an invented zero', () => {
+    const invalid = JSON.parse(JSON.stringify(EVIDENCE_CHARTS_EXAMPLE)) as EvidenceChartsData;
+    invalid.runs[0]!.start_min = -5;
+
+    const { container } = render(<V5Charts data={invalid} />);
+    const swimlane = figure(container, 'swimlane');
+    const run = swimlane.querySelector<HTMLElement>('[data-run-id="run-01"]');
+
+    expect(run).not.toBeNull();
+    expect(run?.querySelector('[data-run-bar]')).toBeNull();
+    expect(run?.querySelector('[data-run-marker]')).toBeNull();
+    expect(run).toHaveTextContent(/start unknown/i);
+    expect(swimlane.querySelectorAll('tbody tr')[0]).toHaveTextContent('Missing');
+    expect(swimlane).not.toHaveTextContent('-5');
+  });
+
   it('does not render cells with unexpected state strings as measured', () => {
     const invalid = JSON.parse(JSON.stringify(EVIDENCE_CHARTS_EXAMPLE)) as EvidenceChartsData;
     (invalid.calendar_7x4[0] as unknown as { state: string }).state = 'bogus';

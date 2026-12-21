@@ -301,6 +301,16 @@
   font-weight: 500;
 }
 
+.exampleTag {
+  margin-left: auto;
+  color: var(--p2r3-ink-tertiary);
+  font-family: var(--p2r3-font-mono);
+  font-size: var(--p2r3-text-micro);
+  line-height: var(--p2r3-lh-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .stateWord {
   font-size: var(--p2r3-text-label);
   line-height: var(--p2r3-lh-label);

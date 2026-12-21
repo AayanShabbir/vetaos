@@ -81,6 +81,22 @@ describe('G02 task-first Engine overview', () => {
     expect(document.getElementById('panel-orbital')).toHaveClass('is-active');
   });
 
+  it('keeps bridge and ledger status visible on the default task-first view', () => {
+    renderOverview();
+
+    const pill = document.getElementById('overview-bridge-pill');
+    expect(pill).not.toBeNull();
+    expect(pill).toHaveAttribute('role', 'status');
+    expect(pill).toHaveAttribute('aria-live', 'polite');
+    expect(pill).toHaveTextContent('Control Plane · Active');
+
+    const ledger = screen.getByTestId('engine-ledger-panel');
+    expect(ledger).toHaveAttribute('data-ledger-state', 'unavailable');
+    expect(screen.getByTestId('ledger-state')).toHaveTextContent(
+      'Unavailable · Engine ledger not connected',
+    );
+  });
+
   it('keeps the existing dashboard reachable without degrading it', () => {
     renderOverview();
     fireEvent.click(screen.getByTestId('overview-view-dashboard'));

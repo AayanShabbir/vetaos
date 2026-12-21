@@ -6,6 +6,7 @@ import type { EngineTabId } from '../../../data/shell';
 import { useStation } from '../../../shell/useStation';
 import '../../../tokens/v4r4-dark.css';
 import styles from './TaskFirstOverview.module.css';
+import { OverviewRunStreamCard } from './parts/OverviewRunStreamCard';
 
 const TAB_LABELS: Record<EngineTabId, string> = {
   orbital: 'Map',
@@ -229,9 +230,17 @@ export function TaskFirstOverview({ onShowDashboard }: { onShowDashboard: () => 
         </div>
         <div className={styles.headerMeta}>
           <span className={styles.chip} data-testid="g02-provenance">
-            Example data
+            {sourceLabel}
           </span>
           <span className={styles.chip}>Read-only</span>
+          <div
+            id="overview-bridge-pill"
+            className={`v4-badge is-blue ${styles.chip}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span id="overview-bridge-text">Control Plane · Active</span>
+          </div>
           <button
             type="button"
             className={styles.switchBtn}
@@ -356,12 +365,14 @@ export function TaskFirstOverview({ onShowDashboard }: { onShowDashboard: () => 
               </div>
             </dl>
           </section>
+
+          <OverviewRunStreamCard />
         </div>
 
         <section className={styles.alerts} aria-label="Alerts">
           <header className={styles.panelHead}>
             <h2 className={styles.panelTitle}>Alerts</h2>
-            <p className={styles.metaLine}>6 open · 1 selected</p>
+            <p className={styles.metaLine}>Example alerts · 6 rows · 1 selected</p>
           </header>
           <ul className={styles.alertList}>
             {ALERTS.map((alert, index) => {
@@ -388,6 +399,7 @@ export function TaskFirstOverview({ onShowDashboard }: { onShowDashboard: () => 
                     <span className={styles.alertTop}>
                       <span className={styles.alertNumber}>{alert.number}</span>
                       <span className={styles.alertTitle}>{alert.title}</span>
+                      <span className={styles.exampleTag}>Example data</span>
                     </span>
                     <span className={`${styles.stateWord} ${styles[alert.tone]}`}>
                       <span aria-hidden="true">{alert.glyph}</span> {alert.state}
