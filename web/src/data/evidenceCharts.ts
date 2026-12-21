@@ -10,7 +10,8 @@ import example from './evidenceCharts.example.json';
 
 export type LatencyStatus = 'measured' | 'zero' | 'missing' | 'breach';
 export type RunLane = 'completed' | 'running' | 'queued' | 'unknown';
-export type CellState = 'measured' | 'zero' | 'missing' | string;
+/** Closed state vocabulary for measured cells; the renderer rejects any other string at runtime. */
+export type CellState = 'measured' | 'zero' | 'missing';
 
 export interface LatencyPoint {
   ts: string;

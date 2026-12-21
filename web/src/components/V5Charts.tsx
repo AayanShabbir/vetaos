@@ -5,7 +5,6 @@ import {
   type CellState,
   type EvidenceChartsData,
   type LatencyStatus,
-  type QuotaCell,
   type RosterRow,
   type RunLane,
 } from '../data/evidenceCharts';
@@ -17,8 +16,25 @@ const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const LANES: readonly RunLane[] = ['completed', 'running', 'queued', 'unknown'];
 const LATENCY_TICKS = [0, 0.25, 0.5, 0.75, 1];
 
+// Measurement magnitudes are never negative; negative input is invalid data, treated like missing.
 function isNum(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+const CELL_STATES: readonly string[] = ['measured', 'zero', 'missing'];
+
+function isCellState(state: unknown): state is CellState {
+  return typeof state === 'string' && CELL_STATES.includes(state);
+}
+
+function readCell(value: unknown, state: unknown): { missing: boolean; zero: boolean; value: number | null } {
+  const missing =
+    !isCellState(state) ||
+    state === 'missing' ||
+    !isNum(value) ||
+    (state === 'zero' && value !== 0);
+  const numeric = missing ? null : (value as number);
+  return { missing, zero: !missing && numeric === 0, value: numeric };
 }
 
 function fmtNum(value: number): string {
@@ -42,8 +58,10 @@ function statusLabel(status: LatencyStatus): string {
   return STATUS_LABEL[status] ?? 'Missing gap';
 }
 
-function stateText(state: CellState, value: unknown, zeroLabel: string): string {
-  if (!isNum(value) || state === 'missing') return 'GAP (missing)';
+function stateText(state: unknown, value: unknown, zeroLabel: string): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'GAP (missing)';
+  if (state === 'missing') return 'GAP (missing)';
+  if (!isCellState(state) || !isNum(value) || (state === 'zero' && value !== 0)) return 'GAP (unavailable)';
   if (value === 0 || state === 'zero') return zeroLabel;
   return 'Measured';
 }
@@ -601,17 +619,18 @@ const HEAT_LEVEL_CLASS = {
 function QuotaChart({ data }: { data: EvidenceChartsData }) {
   const cells = data.hourly_quota;
   const unit = cells[0]?.unit ?? 'calls';
-  let peak: QuotaCell | undefined;
+  let peak: { value: number; cap: number; hour: string } | undefined;
   for (const cell of cells) {
-    if (isNum(cell.used) && (!peak || !isNum(peak.used) || cell.used > peak.used)) peak = cell;
+    const value = readCell(cell.used, cell.state).value;
+    if (value !== null && (!peak || value > peak.value)) peak = { value, cap: cell.cap, hour: cell.hour };
   }
   const answer = peak
-    ? `Peak ${peak.used} of ${peak.cap} ${unit} at ${peak.hour}; missing hours show GAP and measured zero stays zero.`
+    ? `Peak ${peak.value} of ${peak.cap} ${unit} at ${peak.hour}; missing hours show GAP and measured zero stays zero.`
     : 'No measured quota hours. Missing hours show GAP.';
 
   const rows = cells.map((cell) => [
     cell.hour,
-    cellValue(cell.used),
+    cellValue(readCell(cell.used, cell.state).value),
     String(cell.cap),
     cell.unit,
     stateText(cell.state, cell.used, '0 measured'),
@@ -638,15 +657,14 @@ function QuotaChart({ data }: { data: EvidenceChartsData }) {
       </p>
       <div className={styles.heatGrid} role="img" aria-label={`Hourly quota heatmap in ${unit} of cap; missing hours are GAP, measured zero is labeled 0 measured.`}>
         {cells.map((cell) => {
-          const missing = !isNum(cell.used) || cell.state === 'missing';
-          const zero = !missing && cell.used === 0;
-          const level = !missing && !zero && isNum(cell.used) ? quotaLevel(cell.used, cell.cap) : 0;
+          const { missing, zero, value } = readCell(cell.used, cell.state);
+          const level = missing || zero || value === null ? 0 : quotaLevel(value, cell.cap);
           const cellClass = missing
             ? styles.heatGap
             : zero
               ? HEAT_LEVEL_CLASS[0]
               : HEAT_LEVEL_CLASS[level as 1 | 2 | 3 | 4];
-          const valueText = missing ? 'GAP' : zero ? '0 measured' : `${fmtNum(cell.used as number)}/${cell.cap}`;
+          const valueText = missing ? 'GAP' : zero ? '0 measured' : `${fmtNum(value as number)}/${cell.cap}`;
           return (
             <div
               key={cell.hour}
@@ -773,15 +791,15 @@ function CalendarChart({ data }: { data: EvidenceChartsData }) {
     const monday = (byWeek.get(week) ?? []).find((cell) => cell.dow === 0) ?? byWeek.get(week)?.[0];
     return monday ? shortDate(monday.date) : `W${week + 1}`;
   });
-  const missingCount = cells.filter((cell) => !isNum(cell.count) || cell.state === 'missing').length;
-  const zeroCount = cells.filter((cell) => isNum(cell.count) && cell.count === 0).length;
+  const missingCount = cells.filter((cell) => readCell(cell.count, cell.state).missing).length;
+  const zeroCount = cells.filter((cell) => readCell(cell.count, cell.state).zero).length;
   const answer = `${weeks.length} weeks · ${cells.length} days · ${missingCount} missing GAP days · ${zeroCount} measured zero days · unit: events per day.`;
 
   const rows = cells.map((cell) => [
     cell.date,
     `W${cell.week + 1}`,
     DOWS[cell.dow] ?? cell.label,
-    cellValue(cell.count, '0 recorded'),
+    cellValue(readCell(cell.count, cell.state).value, '0 recorded'),
     stateText(cell.state, cell.count, '0 recorded'),
   ]);
 
@@ -826,9 +844,8 @@ function CalendarChart({ data }: { data: EvidenceChartsData }) {
           const col = weeks.indexOf(cell.week);
           const x = left + col * cellW;
           const y = top + cell.dow * cellH;
-          const missing = !isNum(cell.count) || cell.state === 'missing';
-          const zero = !missing && cell.count === 0;
-          const count = isNum(cell.count) ? cell.count : 0;
+          const { missing, zero, value } = readCell(cell.count, cell.state);
+          const count = value ?? 0;
           const level = zero ? 0 : count <= 2 ? 1 : count <= 4 ? 2 : 3;
           const levelClass = missing
             ? styles.calGap

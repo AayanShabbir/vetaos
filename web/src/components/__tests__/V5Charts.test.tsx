@@ -135,6 +135,51 @@ describe('V5Charts (R4 rails + charts-v5 data semantics)', () => {
     expect(container.textContent).not.toMatch(/NaN|oops/);
   });
 
+  it('renders negative measured values as unavailable, never as measured or zero', () => {
+    const invalid = JSON.parse(JSON.stringify(EVIDENCE_CHARTS_EXAMPLE)) as EvidenceChartsData;
+    invalid.hourly_quota[1]!.used = -3;
+    invalid.roster[1]!.budget_used = -5;
+    invalid.latency_throughput[0]!.req_s = -2;
+
+    const { container } = render(<V5Charts data={invalid} />);
+    const quota01 = figure(container, 'quota').querySelector('[data-quota-hour="01h"]');
+    expect(quota01).toHaveTextContent('GAP');
+    expect(quota01).not.toHaveTextContent('-3');
+    expect(quota01).not.toHaveTextContent('0 measured');
+    expect(quota01?.getAttribute('data-state')).toBe('missing');
+    expect(figure(container, 'quota').querySelectorAll('tbody tr')[1]).toHaveTextContent(
+      'GAP (unavailable)',
+    );
+    expect(figure(container, 'quota')).not.toHaveTextContent('-3');
+    const budgetRow = figure(container, 'budgets').querySelector('[data-budget-row="Codex"]');
+    expect(budgetRow).toHaveTextContent('GAP');
+    expect(budgetRow).not.toHaveTextContent('-5');
+    const throughputRow = figure(container, 'throughput').querySelector('tbody tr');
+    expect(throughputRow).toHaveTextContent('Missing gap');
+    expect(throughputRow).not.toHaveTextContent('-2');
+  });
+
+  it('does not render cells with unexpected state strings as measured', () => {
+    const invalid = JSON.parse(JSON.stringify(EVIDENCE_CHARTS_EXAMPLE)) as EvidenceChartsData;
+    (invalid.calendar_7x4[0] as unknown as { state: string }).state = 'bogus';
+    (invalid.hourly_quota[0] as unknown as { state: string }).state = 'bogus';
+
+    const { container } = render(<V5Charts data={invalid} />);
+    const calendar = figure(container, 'calendar');
+    const calCell = calendar.querySelector('[data-calendar-date]');
+    expect(calCell).toHaveAttribute('data-state', 'missing');
+    expect(calCell).toHaveTextContent('GAP');
+    expect(calendar.querySelector('tbody tr')).toHaveTextContent('GAP (unavailable)');
+    expect(calendar).not.toHaveTextContent('Nov 23 · 4');
+
+    const quota00 = figure(container, 'quota').querySelector('[data-quota-hour="00h"]');
+    expect(quota00).toHaveAttribute('data-state', 'missing');
+    expect(quota00).toHaveTextContent('GAP');
+    expect(figure(container, 'quota').querySelectorAll('tbody tr')[0]).toHaveTextContent(
+      'GAP (unavailable)',
+    );
+  });
+
   it('ships R4 dark-only tokens and mounts in the Gallery with zero network calls', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const tokensCss = readFileSync(join(here, '../../tokens/v4r4-dark.css'), 'utf8');
