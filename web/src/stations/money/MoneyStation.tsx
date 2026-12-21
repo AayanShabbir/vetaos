@@ -28,7 +28,7 @@ export interface MoneyStationProps {
 type MoneyPaneId = 'stocks' | 'budget' | 'paper';
 
 const SOURCE = 'Alpaca paper (unverified)';
-const FIXTURE_TIME = '14:02';
+const EXAMPLE_STATUS = 'Example data · Not live / Not probed';
 const NO_TRANSPORT_NOTE = 'No read transport exists in this build. State is unchanged.';
 
 const TABS: readonly { id: MoneyPaneId; label: string }[] = [
@@ -92,14 +92,15 @@ export function MoneyStation({ readState }: MoneyStationProps) {
   const stateLabel = stationStateLabel(state);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [selectionResolved, setSelectionResolved] = useState(resolved);
+  const selectionKey = `${resolved}:${pane}`;
+  const [selectionResolved, setSelectionResolved] = useState(selectionKey);
   const [recheckNote, setRecheckNote] = useState<string | null>(null);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const selected = isLocal ? (WATCHLIST.find((item) => item.id === selectedId) ?? null) : null;
 
-  // Reset on read-state change so denial or unavailable leaves no retained selection or inspector.
-  if (selectionResolved !== resolved) {
-    setSelectionResolved(resolved);
+  // Reset on read-state or tab change so a hidden inspector never retains selection or captures Escape.
+  if (selectionResolved !== selectionKey) {
+    setSelectionResolved(selectionKey);
     setSelectedId(null);
     setPanelOpen(false);
     setRecheckNote(null);
@@ -116,7 +117,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
   };
 
   useEffect(() => {
-    if (!panelOpen || !selectedId) return;
+    if (!isLocal || !panelOpen || !selectedId) return;
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -126,7 +127,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
     };
     window.addEventListener('keydown', onEscape, true);
     return () => window.removeEventListener('keydown', onEscape, true);
-  }, [panelOpen, selectedId]);
+  }, [isLocal, panelOpen, selectedId]);
 
   const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const { key } = event;
@@ -239,15 +240,15 @@ export function MoneyStation({ readState }: MoneyStationProps) {
               </div>
               <p className={styles.stateLine}>
                 <span className={styles.statusDot} aria-hidden="true" />
-                Live · as of {FIXTURE_TIME}
+                {EXAMPLE_STATUS}
               </p>
               <p className={styles.accountLine} data-testid="money-account-line">
                 <span>Paper account · Read only</span>
-                <span>Price time {FIXTURE_TIME}</span>
+                <span>{EXAMPLE_STATUS}</span>
               </p>
               <p className={styles.bodyCopy}>
-                These watchlist rows, times, and the account line are Example data. No live read
-                exists in this build, and no balance or equity is shown.
+                These watchlist rows and the account line are Example data. No live read exists in
+                this build, and no balance or equity is shown.
               </p>
               <dl className={styles.kv}>
                 <div className={styles.kvRow}>
@@ -265,7 +266,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
               </dl>
               <SourceLabel
                 source={SOURCE}
-                stateLabel={`Example data · Live · as of ${FIXTURE_TIME}`}
+                stateLabel={EXAMPLE_STATUS}
                 region={pane}
                 testId={`money-${pane}-source`}
                 age={null}
@@ -302,7 +303,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
                       <span className={styles.rowIndex}>{item.index}</span>
                       <span className={styles.rowChip}>Example</span>
                       <span className={styles.rowTitle}>{item.title}</span>
-                      <span className={styles.rowMeta}>{FIXTURE_TIME}</span>
+                      <span className={styles.rowMeta}>Not probed</span>
                       <span className={styles.rowGo} aria-hidden="true">
                         ›
                       </span>
@@ -329,7 +330,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
                   </div>
                   <div className={styles.kvRow}>
                     <dt>Price time</dt>
-                    <dd>{FIXTURE_TIME}</dd>
+                    <dd>Not probed</dd>
                   </div>
                   <div className={styles.kvRow}>
                     <dt>Price origin</dt>
@@ -374,7 +375,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
             />
             {state === 'denied' ? (
               <p className={styles.bodyCopy} data-testid="money-denied-cleared">
-                Access denied. Cached data is cleared. No cached row, count, or replay is shown.
+                Access denied. No rows shown. No cached fallback.
               </p>
             ) : null}
             {routeRow}

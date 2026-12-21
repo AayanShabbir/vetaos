@@ -405,8 +405,21 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
     const panel = screen.getByTestId('money-source-panel');
     expect(panel).toHaveTextContent('Alpaca paper (unverified)');
     expect(panel).toHaveTextContent('Example data');
-    expect(panel).toHaveTextContent('Live · as of 14:02');
-    expect(panel).toHaveTextContent('Paper account · Read only');
+    const statusLine = Array.from(panel.querySelectorAll('p')).find(
+      (p) => p.textContent?.trim() === 'Example data · Not live / Not probed',
+    );
+    expect(statusLine).toBeDefined();
+    expect(panel).not.toHaveTextContent(/Live · as of/);
+    expect(panel).not.toHaveTextContent(/14:02/);
+    expect(screen.getByTestId('money-stocks-source')).toHaveTextContent(
+      'Alpaca paper (unverified) · Example data · Not live / Not probed',
+    );
+    expect(screen.getByTestId('money-account-line')).toHaveTextContent(
+      'Paper account · Read only',
+    );
+    expect(screen.getByTestId('money-account-line')).toHaveTextContent(
+      'Example data · Not live / Not probed',
+    );
     expect(panel).toHaveTextContent('Price origin');
     expect(panel).toHaveTextContent('UNKNOWN');
     expect(panel).toHaveTextContent('Cutoff');
@@ -418,7 +431,7 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
     expect(buttons).toHaveLength(4);
     for (const button of buttons) {
       expect(button).toHaveTextContent('Example');
-      expect(button).toHaveTextContent('14:02');
+      expect(button).not.toHaveTextContent('14:02');
     }
     expect(buttons[0]).toHaveTextContent('Broad market index fund');
     expect(screen.getByTestId('money-watchlist-cue')).toHaveTextContent('Scroll for 1 more');
@@ -453,8 +466,9 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
     renderMoneyState('denied');
     expect(screen.getByTestId('money-stocks-state')).toHaveAttribute('data-state', 'denied');
     expect(screen.getByTestId('money-denied-cleared')).toHaveTextContent(
-      'Cached data is cleared. No cached row, count, or replay is shown.',
+      'Access denied. No rows shown. No cached fallback.',
     );
+    expect(screen.getByTestId('money-denied-cleared')).not.toHaveTextContent(/cleared/i);
     expect(screen.queryByTestId('money-watchlist')).toBeNull();
     expect(document.querySelector('[data-testid^="money-row-"]')).toBeNull();
     expect(screen.queryByTestId('money-inspector')).toBeNull();
@@ -564,6 +578,59 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
     result.rerender(view('unavailable'));
     result.rerender(view('local'));
     expect(screen.queryByTestId('money-inspector')).toBeNull();
+  });
+
+  it('real /money route with local fixture shows Not live / Not probed and no fake timestamp', () => {
+    window.history.replaceState({}, '', '/money?readState=local');
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      render(
+        <MemoryRouter initialEntries={['/money']}>
+          <AppRoutes />
+        </MemoryRouter>,
+      );
+      expect(screen.getByTestId('money-station')).toHaveAttribute('data-station-state', 'local');
+      const panel = screen.getByTestId('money-source-panel');
+      expect(panel).toHaveTextContent('Example data · Not live / Not probed');
+      expect(panel).not.toHaveTextContent(/Live · as of/);
+      expect(screen.getByTestId('money-account-line')).toHaveTextContent(
+        'Example data · Not live / Not probed',
+      );
+      expect(screen.getByTestId('money-station').textContent).not.toMatch(/14:02/);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      window.history.replaceState({}, '', '/');
+    }
+  });
+
+  it('closes the inspector on tab switch and does not swallow Escape while hidden', () => {
+    renderMoneyState('local');
+    const bubble = vi.fn();
+    window.addEventListener('keydown', bubble);
+    try {
+      const row = screen.getByTestId('money-row-technology').querySelector('button')!;
+      fireEvent.keyDown(row, { key: 'Enter' });
+      expect(screen.getByTestId('money-inspector')).toBeInTheDocument();
+      expect(screen.getByTestId('money-inspector')).not.toHaveTextContent('14:02');
+      fireEvent.click(screen.getByTestId('menubar-word-budget'));
+      expect(screen.queryByTestId('money-inspector')).toBeNull();
+      const before = bubble.mock.calls.length;
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(bubble.mock.calls.length).toBe(before + 1);
+      fireEvent.click(screen.getByTestId('menubar-word-paper'));
+      expect(screen.queryByTestId('money-inspector')).toBeNull();
+      fireEvent.click(screen.getByTestId('menubar-word-stocks'));
+      expect(screen.queryByTestId('money-inspector')).toBeNull();
+      const fresh = Array.from(
+        screen.getByTestId('money-watchlist').querySelectorAll<HTMLButtonElement>('button'),
+      );
+      expect(fresh.every((r) => r.getAttribute('aria-current') === null)).toBe(true);
+      expect(fresh.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
+    } finally {
+      window.removeEventListener('keydown', bubble);
+    }
   });
 
   it('scopes the fixture to the Stocks pane so Budget and Paper stay honest', () => {
