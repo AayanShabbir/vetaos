@@ -7,7 +7,7 @@ export const LEDGER_TIMEOUT_MS = 5000;
 
 const LEDGER_PATH = '/api/ledger/runs';
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
-const RUN_STATES = new Set(['queued', 'running', 'succeeded', 'failed', 'cancelled', 'unknown']);
+const RUN_STATES = new Set(['queued', 'running', 'stopping', 'succeeded', 'failed', 'cancelled', 'unknown']);
 const UTC_INSTANT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z$/;
 const UNAVAILABLE = Object.freeze({ state: 'unavailable' });
 const DENIED = Object.freeze({ state: 'denied' });
