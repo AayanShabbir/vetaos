@@ -114,7 +114,9 @@ export async function readLedgerRuns(
     if (!Number.isFinite(fetchedAtMs) || fetchedAtMs > nowMs) {
       return { state: 'unavailable' };
     }
-    const state = nowMs - fetchedAtMs <= maxAgeMs ? 'live' : 'cached';
+    // Server-declared cached is authoritative; never promote it to live.
+    const state =
+      parsed.state === 'cached' || nowMs - fetchedAtMs > maxAgeMs ? 'cached' : 'live';
     return parseLedgerReadResult(
       JSON.stringify({
         state,

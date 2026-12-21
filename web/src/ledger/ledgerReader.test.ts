@@ -136,6 +136,12 @@ describe('readLedgerRuns states and freshness', () => {
     expect(parseLedgerReadResult(JSON.stringify(result))).toEqual(result);
   });
 
+  it('keeps a server-declared cached result cached even when fetched_at is fresh', async () => {
+    await expect(
+      readLedgerRuns(respond(200, resultJson({ state: 'cached' })), policy()),
+    ).resolves.toEqual({ ...LIVE_RESULT, state: 'cached' });
+  });
+
   it('labels a stale snapshot cached at the max-age boundary and keeps the entries', async () => {
     const transport = respond(200, resultJson());
     await expect(

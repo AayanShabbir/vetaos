@@ -6,8 +6,7 @@ import { EngineChrome } from '../../shell/EngineChrome';
 import { EngineOverviewView } from '../../stations/engine/overview/EngineOverviewView';
 
 // P5b item 8: with a live bridge present, the renderer must read the ledger through
-// the typed listRuns op. On the unchanged base it makes zero bridge calls and keeps
-// showing "Unavailable · Engine ledger not connected".
+// the typed listRuns op. Without a bridge the panel stays honestly unavailable.
 const BRIDGE_RUNS = [
   {
     run_id: 'run-bridge-1',
@@ -59,7 +58,7 @@ describe('P5b live ledger wiring', () => {
     });
     expect(listRuns).toHaveBeenCalledWith({ operation: 'listRuns', limit: 200 });
     expect(await screen.findByTestId('ledger-run-run-bridge-1')).toBeTruthy();
-    expect(screen.queryByText('Unavailable · Engine ledger not connected')).toBeNull();
+    expect(screen.queryByText('Unavailable · Engine ledger could not be read')).toBeNull();
   });
 
   it('shows live ledger runs on the default task-first view without switching', async () => {
@@ -75,7 +74,7 @@ describe('P5b live ledger wiring', () => {
 
     expect(await screen.findByTestId('ledger-run-run-bridge-1')).toBeTruthy();
     expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute('data-ledger-state', 'live');
-    expect(screen.queryByText('Unavailable · Engine ledger not connected')).toBeNull();
+    expect(screen.queryByText('Unavailable · Engine ledger could not be read')).toBeNull();
   });
 
   it('browser mode without a bridge keeps the P5a unavailable panel and makes no calls', async () => {
@@ -86,7 +85,7 @@ describe('P5b live ledger wiring', () => {
     fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     expect(
-      (await screen.findAllByText('Unavailable · Engine ledger not connected')).length,
+      (await screen.findAllByText('Unavailable · Engine ledger could not be read')).length,
     ).toBeGreaterThan(0);
     expect(fetchSpy).not.toHaveBeenCalled();
   });

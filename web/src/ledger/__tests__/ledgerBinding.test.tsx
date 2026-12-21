@@ -187,7 +187,7 @@ describe('P5a Engine ledger binding', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('ledger-state')).toHaveTextContent(
-        'Unavailable · Engine ledger not connected',
+        'Unavailable · Engine ledger could not be read',
       );
     });
     expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute(
@@ -195,10 +195,10 @@ describe('P5a Engine ledger binding', () => {
       'unavailable',
     );
     expect((screen.getByTestId('ledger-state').textContent ?? '').trim()).toBe(
-      'Unavailable · Engine ledger not connected',
+      'Unavailable · Engine ledger could not be read',
     );
     expect(screen.getByTestId('status-ledger')).toHaveTextContent(
-      'Unavailable · Engine ledger not connected',
+      'Unavailable · Engine ledger could not be read',
     );
     expect(
       screen.getByTestId('engine-ledger-panel').querySelectorAll('[data-testid^="ledger-run-"]'),

@@ -1,7 +1,12 @@
 import { useEffect } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { EngineApprovalView } from '../approval/EngineApprovalView';
+import { OverviewRunStreamCard } from '../overview/parts/OverviewRunStreamCard';
+import { EngineOverviewView } from '../overview/EngineOverviewView';
+import { AppRouteTree } from '../../../routes';
+import { EngineChrome } from '../../../shell/EngineChrome';
 import { LedgerProvider, useLedger } from '../../../ledger/ledgerStore';
 import type { LedgerReadPolicy, LedgerTransport } from '../../../ledger/ledgerReader';
 
@@ -215,5 +220,230 @@ describe('G03 ledger freshness and error states', () => {
     expect(screen.getByTestId('g03-run-run-cancel')).not.toHaveTextContent('Stop requested');
     expect(screen.getByTestId('g03-detail')).not.toHaveTextContent('Stop requested');
     expect(screen.getByTestId('g03-detail')).not.toHaveTextContent('may still be writing');
+  });
+});
+
+const RUN_BRIDGE = [
+  {
+    run_id: 'run-bridge-1',
+    command_id: 'cmd-bridge-1',
+    state: 'running',
+    started_at: '2026-12-16T00:00:00Z',
+    ended_at: null,
+    receipt_ref: null,
+  },
+];
+
+function renderApp() {
+  return render(
+    <MemoryRouter initialEntries={['/engine/overview']}>
+      <AppRouteTree
+        gallery={() => null}
+        shell={
+          <>
+            <EngineChrome />
+            <EngineOverviewView />
+          </>
+        }
+      />
+    </MemoryRouter>,
+  );
+}
+
+function mountOverview(transport: LedgerTransport, policy: LedgerReadPolicy) {
+  return render(
+    <LedgerProvider transport={transport} policy={policy}>
+      <Trigger />
+      <OverviewRunStreamCard />
+    </LedgerProvider>,
+  );
+}
+
+describe('G03 shared ledger consumers', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    delete (window as unknown as { vetaosDesktop?: unknown }).vetaosDesktop;
+  });
+
+  it('overview shows Checking without live rows while retaining the prior snapshot in the store', async () => {
+    let calls = 0;
+    let release: () => void = () => {};
+    const transport: LedgerTransport = async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { status: 200, body: liveBody(new Date().toISOString(), RUN_BRIDGE) };
+      }
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return { status: 200, body: liveBody(new Date().toISOString(), RUN_BRIDGE) };
+    };
+    mountOverview(transport, { now: () => Date.now(), maxAgeMs: 60_000 });
+    await screen.findByTestId('ledger-run-run-bridge-1');
+    fireEvent.click(screen.getByTestId('ledger-refresh'));
+    await waitFor(() => expect(calls).toBe(2));
+
+    const panel = screen.getByTestId('engine-ledger-panel');
+    expect(panel).toHaveAttribute('data-ledger-state', 'loading');
+    expect(panel).not.toHaveAttribute('data-ledger-state', 'live');
+    expect(panel).toHaveTextContent('Checking');
+    expect(panel).not.toHaveTextContent(/\bLive\b/);
+    expect(screen.queryByTestId('ledger-run-run-bridge-1')).toBeNull();
+    release();
+    expect(await screen.findByTestId('ledger-run-run-bridge-1')).toBeInTheDocument();
+  });
+
+  it('overview keeps a server-declared cached source as Cached even with a fresh timestamp', async () => {
+    const transport: LedgerTransport = async () => ({
+      status: 200,
+      body: JSON.stringify({
+        state: 'cached',
+        source: 'engine_ledger',
+        fetched_at: new Date().toISOString(),
+        runs: RUN_BRIDGE,
+      }),
+    });
+    mountOverview(transport, { now: () => Date.now(), maxAgeMs: 60_000 });
+    await waitFor(() =>
+      expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute(
+        'data-ledger-state',
+        'cached',
+      ),
+    );
+    const panel = screen.getByTestId('engine-ledger-panel');
+    expect(panel).toHaveTextContent('Cached');
+    expect(panel).not.toHaveTextContent(/\bLive\b/);
+  });
+
+  it('overview uses generic unavailable wording for HTTP 500 and clears prior rows', async () => {
+    let calls = 0;
+    const transport: LedgerTransport = async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { status: 200, body: liveBody(new Date().toISOString(), RUN_BRIDGE) };
+      }
+      return { status: 500, body: '' };
+    };
+    mountOverview(transport, { now: () => Date.now(), maxAgeMs: 60_000 });
+    await screen.findByTestId('ledger-run-run-bridge-1');
+    fireEvent.click(screen.getByTestId('ledger-refresh'));
+    await waitFor(() =>
+      expect(screen.getByTestId('ledger-state')).toHaveTextContent(
+        'Unavailable · Engine ledger could not be read',
+      ),
+    );
+    expect(screen.getByTestId('ledger-state')).not.toHaveTextContent('not connected');
+    expect(screen.queryByTestId('ledger-run-run-bridge-1')).toBeNull();
+  });
+
+  it('overview clears prior rows and leaks no secret on denial', async () => {
+    let calls = 0;
+    const secret = { ...RUN_BRIDGE[0]!, run_id: 'secret-run-id', command_id: 'secret-cmd-id' };
+    const transport: LedgerTransport = async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { status: 200, body: liveBody(new Date().toISOString(), [secret]) };
+      }
+      return { status: 403, body: JSON.stringify({ state: 'live', runs: [secret] }) };
+    };
+    mountOverview(transport, { now: () => Date.now(), maxAgeMs: 60_000 });
+    await screen.findByTestId('ledger-run-secret-run-id');
+    fireEvent.click(screen.getByTestId('ledger-refresh'));
+    await waitFor(() =>
+      expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute(
+        'data-ledger-state',
+        'denied',
+      ),
+    );
+    const panel = screen.getByTestId('engine-ledger-panel');
+    expect(panel).toHaveTextContent('Access denied');
+    expect(panel).not.toHaveTextContent('secret-run-id');
+    expect(panel).not.toHaveTextContent('secret-cmd-id');
+  });
+
+  it('chrome footer shows Checking during a pending re-read instead of Unavailable', async () => {
+    let calls = 0;
+    let release: () => void = () => {};
+    const listRuns = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          state: 'live',
+          source: 'engine_ledger',
+          fetched_at: new Date().toISOString(),
+          runs: RUN_BRIDGE,
+        };
+      }
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return {
+        state: 'live',
+        source: 'engine_ledger',
+        fetched_at: new Date().toISOString(),
+        runs: RUN_BRIDGE,
+      };
+    });
+    (window as unknown as { vetaosDesktop: unknown }).vetaosDesktop = {
+      listWorkspaces: vi.fn(),
+      listRuns,
+    };
+    renderApp();
+    await screen.findByTestId('ledger-run-run-bridge-1');
+    await waitFor(() =>
+      expect(screen.getByTestId('status-ledger')).toHaveAttribute('data-ledger-state', 'live'),
+    );
+    fireEvent.click(screen.getByTestId('ledger-refresh'));
+    await waitFor(() => expect(calls).toBe(2));
+    const footer = screen.getByTestId('status-ledger');
+    expect(footer).toHaveTextContent('Checking');
+    expect(footer).not.toHaveTextContent('Unavailable');
+    expect(screen.queryByTestId('ledger-run-run-bridge-1')).toBeNull();
+    release();
+    expect(await screen.findByTestId('ledger-run-run-bridge-1')).toBeInTheDocument();
+  });
+
+  it('chrome footer uses generic unavailable wording for a bridge failure', async () => {
+    const listRuns = vi.fn(async () => {
+      throw new Error('bridge 500');
+    });
+    (window as unknown as { vetaosDesktop: unknown }).vetaosDesktop = {
+      listWorkspaces: vi.fn(),
+      listRuns,
+    };
+    renderApp();
+    await waitFor(() =>
+      expect(screen.getByTestId('status-ledger')).toHaveAttribute(
+        'data-ledger-state',
+        'unavailable',
+      ),
+    );
+    const footer = screen.getByTestId('status-ledger');
+    expect(footer).toHaveTextContent('Unavailable · Engine ledger could not be read');
+    expect(footer).not.toHaveTextContent('not connected');
+  });
+
+  it('chrome footer keeps a server-declared cached source Cached with a fresh timestamp', async () => {
+    const listRuns = vi.fn(async () => ({
+      state: 'cached',
+      source: 'engine_ledger',
+      fetched_at: new Date().toISOString(),
+      runs: RUN_BRIDGE,
+    }));
+    (window as unknown as { vetaosDesktop: unknown }).vetaosDesktop = {
+      listWorkspaces: vi.fn(),
+      listRuns,
+    };
+    renderApp();
+    await waitFor(() =>
+      expect(screen.getByTestId('status-ledger')).toHaveAttribute(
+        'data-ledger-state',
+        'cached',
+      ),
+    );
+    const footer = screen.getByTestId('status-ledger');
+    expect(footer).toHaveTextContent('Cached');
+    expect(footer).not.toHaveTextContent(/\bLive\b/);
   });
 });

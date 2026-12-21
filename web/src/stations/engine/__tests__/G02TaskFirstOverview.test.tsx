@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../../App';
@@ -81,7 +81,7 @@ describe('G02 task-first Engine overview', () => {
     expect(document.getElementById('panel-orbital')).toHaveClass('is-active');
   });
 
-  it('keeps bridge and ledger status visible on the default task-first view', () => {
+  it('keeps bridge and ledger status visible on the default task-first view', async () => {
     renderOverview();
 
     const pill = document.getElementById('overview-bridge-pill');
@@ -91,9 +91,9 @@ describe('G02 task-first Engine overview', () => {
     expect(pill).toHaveTextContent('Control Plane · Status unknown');
 
     const ledger = screen.getByTestId('engine-ledger-panel');
-    expect(ledger).toHaveAttribute('data-ledger-state', 'unavailable');
+    await waitFor(() => expect(ledger).toHaveAttribute('data-ledger-state', 'unavailable'));
     expect(screen.getByTestId('ledger-state')).toHaveTextContent(
-      'Unavailable · Engine ledger not connected',
+      'Unavailable · Engine ledger could not be read',
     );
   });
 

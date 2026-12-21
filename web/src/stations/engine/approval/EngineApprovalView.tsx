@@ -1,5 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
-import type { LedgerRun } from '../../../ledger/ledgerContract';
+import {
+  LEDGER_UNAVAILABLE_LABEL,
+  type LedgerRun,
+} from '../../../ledger/ledgerContract';
 import { useLedger } from '../../../ledger/ledgerStore';
 import '../../../tokens/v4r4-dark.css';
 import styles from './EngineApprovalView.module.css';
@@ -233,7 +236,7 @@ export function EngineApprovalView() {
             </p>
           ) : status === 'unavailable' ? (
             <p className={styles.stateNote} data-testid="g03-state">
-              Unavailable · Engine ledger could not be read
+              {LEDGER_UNAVAILABLE_LABEL}
             </p>
           ) : status === 'checking' ? (
             <p className={styles.stateNote} data-testid="g03-state">

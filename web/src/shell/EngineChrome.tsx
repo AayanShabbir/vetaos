@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ENGINE_STATUSBAR_METRICS } from '../data/engine';
-import type { LedgerReadResult } from '../ledger/ledgerContract';
+import { LEDGER_UNAVAILABLE_LABEL, type LedgerReadResult } from '../ledger/ledgerContract';
 import { useLedger, type LedgerReadStatus } from '../ledger/ledgerStore';
 import {
   ENGINE_TAB_LABELS,
@@ -78,8 +78,9 @@ function formatLedgerFooter(
       result.fetched_at,
     )} · ${formatLedgerAge(now, result.fetched_at)}`;
   }
+  if (status === 'loading') return 'Checking · Engine ledger';
   if (status === 'denied') return 'Access denied';
-  return 'Unavailable · Engine ledger not connected';
+  return LEDGER_UNAVAILABLE_LABEL;
 }
 
 function EngineTabIcon({ tab }: { tab: EngineTabId }) {

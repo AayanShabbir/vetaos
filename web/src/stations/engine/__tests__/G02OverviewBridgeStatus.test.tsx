@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../App';
@@ -47,7 +47,7 @@ describe('Engine overview control-plane pill truthfulness', () => {
   });
 
   for (const status of STATUSES) {
-    it(`shows unknown control-plane status in both modes when source status is ${status}`, () => {
+    it(`shows unknown control-plane status in both modes when source status is ${status}`, async () => {
       mockStatus.workspaceReadStatus = status;
       mockStatus.liveFetchedAt = status === 'live' || status === 'cached' ? '2026-12-13T00:00:00Z' : null;
       renderOverview();
@@ -62,12 +62,14 @@ describe('Engine overview control-plane pill truthfulness', () => {
       expect(taskFirstPill).not.toHaveTextContent(/Active|Live|Connected/);
 
       // Genuine ledger status stays visible alongside the unknown pill.
-      expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute(
-        'data-ledger-state',
-        'unavailable',
+      await waitFor(() =>
+        expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute(
+          'data-ledger-state',
+          'unavailable',
+        ),
       );
       expect(screen.getByTestId('ledger-state')).toHaveTextContent(
-        'Unavailable · Engine ledger not connected',
+        'Unavailable · Engine ledger could not be read',
       );
 
       fireEvent.click(screen.getByTestId('overview-view-dashboard'));
@@ -80,7 +82,7 @@ describe('Engine overview control-plane pill truthfulness', () => {
       );
       expect(dashboardPill).not.toHaveTextContent(/Active|Live|Connected/);
       expect(document.getElementById('overview-run-stream')).toHaveTextContent(
-        'Unavailable · Engine ledger not connected',
+        'Unavailable · Engine ledger could not be read',
       );
     });
   }
