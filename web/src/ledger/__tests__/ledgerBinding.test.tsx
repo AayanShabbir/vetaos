@@ -53,7 +53,7 @@ function liveJson(overrides: Record<string, unknown> = {}): string {
 }
 
 function renderEngine(transport: LedgerTransport, policy: LedgerReadPolicy) {
-  return render(
+  const view = render(
     <MemoryRouter initialEntries={['/engine/overview']}>
       <EngineProvider>
         <LedgerProvider transport={transport} policy={policy}>
@@ -65,6 +65,8 @@ function renderEngine(transport: LedgerTransport, policy: LedgerReadPolicy) {
       </EngineProvider>
     </MemoryRouter>,
   );
+  fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
+  return view;
 }
 
 describe('P5a Engine ledger binding', () => {

@@ -43,6 +43,7 @@ describe('Engine Overview', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     const panel = document.getElementById('panel-overview');
     expect(panel).toBeInTheDocument();
@@ -75,6 +76,7 @@ describe('Engine Overview', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     const headers = document.querySelectorAll('#overview-workstreams thead th');
     expect(headers).toHaveLength(4);
@@ -98,6 +100,7 @@ describe('Engine Overview', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     const firstQueueRow = document.querySelector(
       '#overview-status-queue .bento-queue-list .overview-row',
@@ -107,6 +110,7 @@ describe('Engine Overview', () => {
 
     fireEvent.click(document.querySelector('[data-testid="engine-tab-overview"]')!);
     expect(document.getElementById('panel-overview')).toHaveClass('is-active');
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     const claudeMatrixRow = document.querySelector(
       '#overview-harness-matrix .overview-row[data-harness="claude"]',
@@ -122,6 +126,7 @@ describe('Engine Overview', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     const pillFor = (title: string) =>
       Array.from(document.querySelectorAll('#overview-status-queue .bento-queue-list .overview-row'))

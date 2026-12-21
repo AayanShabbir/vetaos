@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRouteTree } from '../../routes';
@@ -52,6 +52,7 @@ describe('P5b live ledger wiring', () => {
     window.vetaosDesktop = { listWorkspaces: vi.fn(), listRuns };
 
     renderApp();
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     await waitFor(() => {
       expect(listRuns).toHaveBeenCalled();
@@ -66,6 +67,7 @@ describe('P5b live ledger wiring', () => {
     vi.stubGlobal('fetch', fetchSpy);
 
     renderApp();
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     expect(
       (await screen.findAllByText('Unavailable · Engine ledger not connected')).length,

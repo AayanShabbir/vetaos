@@ -39,6 +39,7 @@ describe('P5a Engine ledger panel honesty', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     const footer = document.getElementById('engine-statusbar');
     expect(footer).toHaveTextContent(UNAVAILABLE);
