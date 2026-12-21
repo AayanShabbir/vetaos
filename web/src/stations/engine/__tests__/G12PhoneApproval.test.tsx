@@ -217,7 +217,7 @@ describe('G12 Phone approvals read-only example slice', () => {
   });
 
   it('falls back safely to unavailable for unexpected readState input', () => {
-    for (const bad of ['live', 'cached', 'checking', 'idle', 'garbage']) {
+    for (const bad of ['live', 'cached', 'checking', 'idle', 'garbage', '', 'Denied', 'local ']) {
       const { unmount } = render(<G12PhoneApprovalExample readState={bad as never} />);
       const root = screen.getByTestId('g12-phone-approval');
       expect(root).toHaveAttribute('data-read-state', 'unavailable');
@@ -232,6 +232,58 @@ describe('G12 Phone approvals read-only example slice', () => {
       expect(root.querySelectorAll('[data-testid^="g12-state-"]')).toHaveLength(0);
       unmount();
     }
+  });
+
+  it('treats absent prop and absent URL param as the labelled local example but invalid URL overrides as unavailable', () => {
+    render(<G12PhoneApprovalExample />);
+    expect(screen.getByTestId('g12-phone-approval')).toHaveAttribute('data-read-state', 'local');
+    expect(screen.getByTestId('g12-phone-frame')).toBeInTheDocument();
+    cleanup();
+
+    for (const bad of ['', 'garbage', 'Denied', 'live', 'local ']) {
+      window.history.replaceState({}, '', `/?readState=${encodeURIComponent(bad)}`);
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+      const { unmount } = render(<G12PhoneApprovalExample />);
+      const root = screen.getByTestId('g12-phone-approval');
+      expect(root).toHaveAttribute('data-read-state', 'unavailable');
+      expect(within(root).getByTestId('g12-state')).toHaveAttribute('data-state', 'unavailable');
+      expect(root).not.toHaveTextContent('Example phone');
+      expect(screen.queryByTestId('g12-phone-frame')).toBeNull();
+      for (const button of within(root).getAllByRole('button')) {
+        expect(button).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(button);
+        expect(button).toHaveAttribute('aria-disabled', 'true');
+      }
+      expect(fetchSpy).not.toHaveBeenCalled();
+      unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('honours valid URL overrides and keeps ledger denial precedence', () => {
+    for (const valid of ['local', 'denied', 'empty', 'unavailable'] as const) {
+      window.history.replaceState({}, '', `/?readState=${valid}`);
+      const { unmount } = render(<G12PhoneApprovalExample />);
+      expect(screen.getByTestId('g12-phone-approval')).toHaveAttribute('data-read-state', valid);
+      unmount();
+    }
+
+    window.history.replaceState({}, '', '/?readState=garbage');
+    const { rerender } = render(<G12PhoneApprovalExample ledgerDenied readState="local" />);
+    expect(screen.getByTestId('g12-phone-approval')).toHaveAttribute('data-read-state', 'unavailable');
+    expect(screen.getByTestId('g12-phone-approval')).toHaveTextContent(
+      'Unavailable · Example withheld by ledger state',
+    );
+    expect(screen.queryByTestId('g12-phone-frame')).toBeNull();
+    rerender(<G12PhoneApprovalExample ledgerDenied readState={'' as never} />);
+    expect(screen.getByTestId('g12-phone-approval')).toHaveAttribute('data-read-state', 'unavailable');
+    expect(screen.getByTestId('g12-phone-approval')).toHaveTextContent(
+      'Unavailable · Example withheld by ledger state',
+    );
+    rerender(<G12PhoneApprovalExample ledgerDenied readState="denied" />);
+    expect(screen.getByTestId('g12-phone-approval')).not.toHaveTextContent('Denied · Example withheld');
+    expect(screen.getByTestId('g12-phone-approval')).toHaveTextContent('Example withheld by ledger state');
   });
 
   it('makes every security-sensitive control keyboard-focusable with an accessible reason', async () => {

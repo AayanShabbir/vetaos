@@ -1,7 +1,6 @@
-import {
-  resolveStationReadState,
-  type StationDataState,
-  type StationReadState,
+import type {
+  StationDataState,
+  StationReadState,
 } from '../../../components/StationReadout';
 import '../../../tokens/v4r4-dark.css';
 import styles from './G12PhoneApprovalExample.module.css';
@@ -95,20 +94,31 @@ const LEDGER_DENIED_COPY: StateCopy = {
   readback: false,
 };
 
-function isDataState(value: string): value is StationDataState {
+function isDataState(value: unknown): value is StationDataState {
   return value === 'unavailable' || value === 'denied' || value === 'empty';
+}
+
+// Local validation keeps empty or invalid overrides fail-closed without changing the shared resolver.
+function resolveExampleReadState(readState?: StationReadState): StationReadState {
+  if (readState !== undefined) {
+    return readState === 'local' || isDataState(readState) ? readState : 'unavailable';
+  }
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('readState')) {
+      const raw = params.get('readState');
+      return raw === 'local' || isDataState(raw) ? raw : 'unavailable';
+    }
+  }
+  return 'local';
 }
 
 export function G12PhoneApprovalExample({
   readState,
   ledgerDenied = false,
 }: G12PhoneApprovalExampleProps) {
-  const raw = resolveStationReadState(readState, 'local');
-  const resolved: StationReadState = ledgerDenied
-    ? 'unavailable'
-    : raw === 'local' || isDataState(raw)
-      ? raw
-      : 'unavailable';
+  const raw = resolveExampleReadState(readState);
+  const resolved: StationReadState = ledgerDenied ? 'unavailable' : raw;
   const dataState: StationDataState | null = resolved === 'local' ? null : resolved;
   const copy = ledgerDenied ? LEDGER_DENIED_COPY : dataState ? STATE_COPY[dataState] : null;
 
