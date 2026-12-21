@@ -409,7 +409,7 @@ export function EngineApprovalView() {
         )}
       </div>
 
-      <G12PhoneApprovalExample readState={status === 'denied' ? 'denied' : undefined} />
+      <G12PhoneApprovalExample ledgerDenied={status === 'denied'} />
     </div>
   );
 }

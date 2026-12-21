@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../App';
@@ -102,6 +103,9 @@ describe('G12 Phone approvals read-only example slice', () => {
     // Existing real approval slice is preserved beside the example.
     expect(screen.getByTestId('g03-run-run-a')).toBeInTheDocument();
     expect(screen.getByTestId('g03-detail')).toHaveTextContent('Content binding unavailable');
+    const g03Approve = screen.getByTestId('g03-approve');
+    expect(g03Approve).toHaveAttribute('disabled');
+    expect(g03Approve).not.toHaveAttribute('aria-disabled');
   });
 
   it('keeps every security-sensitive control disabled with a reason and triggers no network, bridge, storage or window action', () => {
@@ -124,14 +128,15 @@ describe('G12 Phone approvals read-only example slice', () => {
     const buttons = within(root).getAllByRole('button');
     expect(buttons.length).toBeGreaterThanOrEqual(6);
     for (const button of buttons) {
-      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toHaveAttribute('disabled');
       const reasonId = button.getAttribute('aria-describedby');
       expect(reasonId).toBeTruthy();
       expect(root.querySelector(`#${reasonId}`)?.textContent ?? '').toMatch(
         /Disabled|Requires owner approval/,
       );
       fireEvent.click(button);
-      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
     }
 
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -157,28 +162,34 @@ describe('G12 Phone approvals read-only example slice', () => {
     expect(root).not.toHaveTextContent('Example state ·');
     expect(root).not.toHaveTextContent('Example digest');
     expect(root.querySelectorAll('[data-testid^="g12-state-"]')).toHaveLength(0);
-    expect(within(root).getByTestId('g12-check-ledger')).toBeDisabled();
+    const ledger = within(root).getByTestId('g12-check-ledger');
+    expect(ledger).toHaveAttribute('aria-disabled', 'true');
+    expect(ledger).not.toHaveAttribute('disabled');
+    ledger.focus();
+    expect(ledger).toHaveFocus();
     expect(within(root).getByTestId('g12-check-ledger-reason')).toHaveTextContent(
       'Disabled · no phone approval ledger read path in this build.',
     );
   });
 
-  it('clears example fixtures on denial, retains no cache, and also hides them when the real ledger read is denied', async () => {
+  it('withholds example fixtures on simulated denial without claiming a cache was cleared', () => {
     const { rerender } = render(<G12PhoneApprovalExample />);
     expect(screen.getByTestId('g12-phone-frame')).toBeInTheDocument();
 
     rerender(<G12PhoneApprovalExample readState="denied" />);
     const deniedRoot = screen.getByTestId('g12-phone-approval');
-    expect(deniedRoot).toHaveTextContent('Denied · Cache cleared');
-    expect(deniedRoot).toHaveTextContent('No cached example requests are retained.');
+    expect(deniedRoot).toHaveTextContent('Denied · Example withheld');
+    expect(deniedRoot).toHaveTextContent('example fixtures are withheld');
+    expect(deniedRoot).not.toHaveTextContent(/cache cleared/i);
     expect(deniedRoot).not.toHaveTextContent('Example phone');
     expect(deniedRoot).not.toHaveTextContent('Example account');
     expect(deniedRoot).not.toHaveTextContent('Example digest');
     expect(deniedRoot.querySelectorAll('[data-testid^="g12-state-"]')).toHaveLength(0);
     expect(screen.queryByTestId('g12-phone-frame')).toBeNull();
     expect(localStorage.length).toBe(0);
-    cleanup();
+  });
 
+  it('shows example unavailable/withheld when the real ledger read is denied without claiming phone denial or cache clear', async () => {
     const listRuns = vi.fn(async () => ({ state: 'denied' }));
     setBridge(listRuns);
     render(
@@ -191,12 +202,96 @@ describe('G12 Phone approvals read-only example slice', () => {
     });
     expect(screen.getByTestId('g03-state')).toHaveTextContent('cache cleared');
     const root = screen.getByTestId('g12-phone-approval');
-    expect(root).toHaveTextContent('Denied · Cache cleared');
+    expect(root).toHaveAttribute('data-read-state', 'unavailable');
+    expect(within(root).getByTestId('g12-state')).toHaveAttribute('data-state', 'unavailable');
+    expect(root).toHaveTextContent('Unavailable · Example withheld by ledger state');
+    expect(root).toHaveTextContent('Engine ledger access is denied');
+    expect(root).not.toHaveTextContent(/cache cleared/i);
+    expect(root).not.toHaveTextContent('No cached example');
+    expect(root).not.toHaveTextContent('Denied ·');
     expect(root).not.toHaveTextContent('Example phone');
     expect(root).not.toHaveTextContent('Example account');
+    expect(root).not.toHaveTextContent('Example digest');
+    expect(screen.queryByTestId('g12-phone-frame')).toBeNull();
+    expect(root.querySelectorAll('[data-testid^="g12-state-"]')).toHaveLength(0);
   });
 
-  it('adds no tab stops and preserves existing Engine tab keyboard navigation', async () => {
+  it('falls back safely to unavailable for unexpected readState input', () => {
+    for (const bad of ['live', 'cached', 'checking', 'idle', 'garbage']) {
+      const { unmount } = render(<G12PhoneApprovalExample readState={bad as never} />);
+      const root = screen.getByTestId('g12-phone-approval');
+      expect(root).toHaveAttribute('data-read-state', 'unavailable');
+      expect(within(root).getByTestId('g12-state')).toHaveAttribute('data-state', 'unavailable');
+      expect(root).toHaveTextContent('Unavailable · No phone approval read path');
+      expect(within(root).getByTestId('g12-provenance')).toHaveTextContent(
+        'Simulated example · unavailable',
+      );
+      expect(root).not.toHaveTextContent('Example phone');
+      expect(root).not.toHaveTextContent('Example account');
+      expect(root).not.toHaveTextContent('Example digest');
+      expect(root.querySelectorAll('[data-testid^="g12-state-"]')).toHaveLength(0);
+      unmount();
+    }
+  });
+
+  it('makes every security-sensitive control keyboard-focusable with an accessible reason', async () => {
+    const user = userEvent.setup();
+    render(<G12PhoneApprovalExample />);
+    const root = screen.getByTestId('g12-phone-approval');
+    const buttons = within(root).getAllByRole('button');
+    expect(buttons.length).toBeGreaterThanOrEqual(6);
+    for (const button of buttons) {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toHaveAttribute('disabled');
+      expect(button).toHaveAttribute('type', 'button');
+      expect(button.getAttribute('onclick')).toBeNull();
+      const reasonId = button.getAttribute('aria-describedby');
+      expect(reasonId).toBeTruthy();
+      const reason = root.querySelector(`#${reasonId}`);
+      expect(reason?.textContent ?? '').toMatch(/Disabled|Requires owner approval/);
+    }
+    for (const button of buttons) {
+      await user.tab();
+      expect(button).toHaveFocus();
+    }
+  });
+
+  it('does nothing on click, Enter, Space or synthesized events', () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const listRuns = vi.fn(async () => ({}));
+    const listWorkspaces = vi.fn(async () => ({}));
+    setBridge(listRuns);
+    const openSpy = vi.spyOn(window, 'open');
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    render(<G12PhoneApprovalExample />);
+    const root = screen.getByTestId('g12-phone-approval');
+    const before = root.textContent;
+    const beforeUrl = window.location.href;
+    for (const button of within(root).getAllByRole('button')) {
+      fireEvent.click(button);
+      fireEvent.keyDown(button, { key: 'Enter' });
+      fireEvent.keyUp(button, { key: 'Enter' });
+      fireEvent.keyDown(button, { key: ' ' });
+      fireEvent.keyUp(button, { key: ' ' });
+      button.click();
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      button.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+    }
+    expect(root.textContent).toBe(before);
+    expect(window.location.href).toBe(beforeUrl);
+    expect(root.querySelector('form')).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(listRuns).not.toHaveBeenCalled();
+    expect(listWorkspaces).not.toHaveBeenCalled();
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(pushSpy).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('keeps example controls focusable without roving tabindex and preserves Engine tab keyboard navigation', async () => {
     const { listRuns } = renderApproval();
     await screen.findByTestId('g03-run-run-a');
 
@@ -206,8 +301,12 @@ describe('G12 Phone approvals read-only example slice', () => {
     expect(tab).toHaveAttribute('tabindex', '0');
 
     const root = screen.getByTestId('g12-phone-approval');
-    for (const button of within(root).getAllByRole('button')) {
-      expect(button).toBeDisabled();
+    const buttons = within(root).getAllByRole('button');
+    expect(buttons.length).toBeGreaterThanOrEqual(6);
+    for (const button of buttons) {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      button.focus();
+      expect(button).toHaveFocus();
     }
     expect(root.querySelector('[tabindex="0"]')).toBeNull();
     expect(root.querySelector('[role="tab"]')).toBeNull();

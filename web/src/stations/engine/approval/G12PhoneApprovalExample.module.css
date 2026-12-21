@@ -288,8 +288,8 @@
   font-weight: 600;
 }
 
-.plainBtn:disabled,
-.primaryBtn:disabled {
+.plainBtn[aria-disabled='true'],
+.primaryBtn[aria-disabled='true'] {
   cursor: not-allowed;
   color: var(--p2r3-ink-muted);
   border-color: var(--p2r3-hairline);

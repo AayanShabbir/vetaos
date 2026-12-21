@@ -9,6 +9,8 @@ import styles from './G12PhoneApprovalExample.module.css';
 export interface G12PhoneApprovalExampleProps {
   /** Read state override for tests. Shipped view default shows the labelled static example. */
   readState?: StationReadState;
+  /** True when the real Engine ledger read is denied. Shows the example withheld, never a phone denial. */
+  ledgerDenied?: boolean;
 }
 
 // Static design example only. No device, account, request, digest, timestamp or state is a live claim.
@@ -46,7 +48,7 @@ function DisabledAction({ id, label, reason, primary = false }: DisabledActionPr
         type="button"
         className={primary ? styles.primaryBtn : styles.plainBtn}
         data-testid={id}
-        disabled
+        aria-disabled="true"
         aria-describedby={`${id}-reason`}
       >
         {label}
@@ -61,6 +63,7 @@ function DisabledAction({ id, label, reason, primary = false }: DisabledActionPr
 interface StateCopy {
   heading: string;
   body: string;
+  note: string;
   readback: boolean;
 }
 
@@ -68,23 +71,46 @@ const STATE_COPY: Record<StationDataState, StateCopy> = {
   unavailable: {
     heading: 'Unavailable · No phone approval read path',
     body: 'No phone approval ledger read exists in this build. No device, request or status is shown.',
+    note: 'Simulated example unavailable state · not a live source or permission result',
     readback: true,
   },
   denied: {
-    heading: 'Denied · Cache cleared',
-    body: 'Access denied · No cached example requests are retained.',
+    heading: 'Denied · Example withheld',
+    body: 'Example access denied · example fixtures are withheld. No cache is read.',
+    note: 'Simulated example denied state · not a live source or permission result',
     readback: false,
   },
   empty: {
     heading: 'Empty · Nothing waits',
     body: 'Simulated example empty state: zero pending requests. Zero is a result, not a failure.',
+    note: 'Simulated example empty state · not a live source or permission result',
     readback: true,
   },
 };
 
-export function G12PhoneApprovalExample({ readState }: G12PhoneApprovalExampleProps) {
-  const resolved = resolveStationReadState(readState, 'local');
+const LEDGER_DENIED_COPY: StateCopy = {
+  heading: 'Unavailable · Example withheld by ledger state',
+  body: 'Engine ledger access is denied. Phone approval example fixtures are withheld. No phone approval read was attempted.',
+  note: 'Example withheld by Engine ledger denied state · not a phone permission result',
+  readback: false,
+};
+
+function isDataState(value: string): value is StationDataState {
+  return value === 'unavailable' || value === 'denied' || value === 'empty';
+}
+
+export function G12PhoneApprovalExample({
+  readState,
+  ledgerDenied = false,
+}: G12PhoneApprovalExampleProps) {
+  const raw = resolveStationReadState(readState, 'local');
+  const resolved: StationReadState = ledgerDenied
+    ? 'unavailable'
+    : raw === 'local' || isDataState(raw)
+      ? raw
+      : 'unavailable';
   const dataState: StationDataState | null = resolved === 'local' ? null : resolved;
+  const copy = ledgerDenied ? LEDGER_DENIED_COPY : dataState ? STATE_COPY[dataState] : null;
 
   return (
     <section
@@ -109,26 +135,26 @@ export function G12PhoneApprovalExample({ readState }: G12PhoneApprovalExamplePr
           <span className={styles.chip} data-testid="g12-provenance">
             {dataState === null
               ? 'Example data · Not live / Not probed'
-              : `Simulated example · ${dataState}`}
+              : ledgerDenied
+                ? 'Simulated example · unavailable · Engine ledger denied'
+                : `Simulated example · ${dataState}`}
           </span>
           <span className={styles.chip}>Design target, not implemented</span>
           <span className={styles.chip}>Read-only</span>
         </div>
       </header>
 
-      {dataState !== null ? (
+      {dataState !== null && copy !== null ? (
         <div
           className={styles.stateCard}
           data-testid="g12-state"
           data-state={dataState}
           role={dataState === 'denied' ? 'alert' : 'status'}
         >
-          <h3 className={styles.panelTitle}>{STATE_COPY[dataState].heading}</h3>
-          <p className={styles.bodyCopy}>{STATE_COPY[dataState].body}</p>
-          <p className={styles.note}>
-            {`Simulated example ${dataState} state · not a live source or permission result`}
-          </p>
-          {STATE_COPY[dataState].readback ? (
+          <h3 className={styles.panelTitle}>{copy.heading}</h3>
+          <p className={styles.bodyCopy}>{copy.body}</p>
+          <p className={styles.note}>{copy.note}</p>
+          {copy.readback ? (
             <DisabledAction
               id="g12-check-ledger"
               label="Check run ledger"
