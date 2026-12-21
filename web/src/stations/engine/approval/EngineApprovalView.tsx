@@ -7,7 +7,7 @@ import { useLedger } from '../../../ledger/ledgerStore';
 import '../../../tokens/v4r4-dark.css';
 import styles from './EngineApprovalView.module.css';
 
-type Status = 'live' | 'cached' | 'denied' | 'unavailable' | 'checking';
+type Status = 'live' | 'cached' | 'denied' | 'unavailable' | 'checking' | 'idle';
 
 function formatUtcMinutes(iso: string): string {
   const ms = Date.parse(iso);
@@ -147,9 +147,10 @@ export function EngineApprovalView() {
     rawSnapshot !== null && liveExpired
       ? { ...rawSnapshot, state: 'cached' as const }
       : rawSnapshot;
-  const status: Status =
-    loading || ledgerReadStatus === 'idle'
-      ? 'checking'
+  const status: Status = loading
+    ? 'checking'
+    : ledgerReadStatus === 'idle'
+      ? 'idle'
       : snapshot
         ? snapshot.state
         : ledgerResult?.state === 'denied' || ledgerReadStatus === 'denied'
@@ -168,7 +169,9 @@ export function EngineApprovalView() {
           ? 'Source: Engine ledger · Denied'
           : status === 'checking'
             ? 'Source: Engine ledger · Checking'
-            : 'Source: Engine ledger · Unavailable';
+            : status === 'idle'
+              ? 'Source: Engine ledger · Unprobed'
+              : 'Source: Engine ledger · Unavailable';
 
   const selectAndFocus = (runId: string) => {
     setSelectedId(runId);
@@ -241,6 +244,10 @@ export function EngineApprovalView() {
           ) : status === 'checking' ? (
             <p className={styles.stateNote} data-testid="g03-state">
               Checking ledger…
+            </p>
+          ) : status === 'idle' ? (
+            <p className={styles.stateNote} data-testid="g03-state">
+              Unprobed · no ledger read has run.
             </p>
           ) : runs.length === 0 ? (
             <p className={styles.stateNote} data-testid="g03-state">
@@ -393,7 +400,9 @@ export function EngineApprovalView() {
                   ? 'Approval unavailable · Engine ledger could not be read.'
                   : status === 'checking'
                     ? 'Checking the ledger before showing any run.'
-                    : 'No run selected. First run has no approval target yet.'}
+                    : status === 'idle'
+                      ? 'Unprobed. Check the run ledger to read runs.'
+                      : 'No run selected. First run has no approval target yet.'}
             </p>
           </aside>
         )}

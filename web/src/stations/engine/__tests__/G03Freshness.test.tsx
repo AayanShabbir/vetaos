@@ -8,6 +8,7 @@ import { EngineOverviewView } from '../overview/EngineOverviewView';
 import { AppRouteTree } from '../../../routes';
 import { EngineChrome } from '../../../shell/EngineChrome';
 import { LedgerProvider, useLedger } from '../../../ledger/ledgerStore';
+import { StationProvider } from '../../../shell/useStation';
 import type { LedgerReadPolicy, LedgerTransport } from '../../../ledger/ledgerReader';
 
 const RUNS = [
@@ -445,5 +446,120 @@ describe('G03 shared ledger consumers', () => {
     const footer = screen.getByTestId('status-ledger');
     expect(footer).toHaveTextContent('Cached');
     expect(footer).not.toHaveTextContent(/\bLive\b/);
+  });
+});
+
+describe('G03 idle label and failed re-probe safety', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('labels initial idle Unprobed everywhere, never Checking, and lets the user run a check', async () => {
+    const transport = vi.fn(async () => ({
+      status: 200,
+      body: liveBody(new Date().toISOString()),
+    }));
+    render(
+      <LedgerProvider transport={transport} policy={{ now: () => Date.now(), maxAgeMs: 60_000 }}>
+        <EngineApprovalView />
+        <OverviewRunStreamCard />
+      </LedgerProvider>,
+    );
+    expect(screen.getByTestId('g03-approval').textContent).not.toMatch(/Checking/);
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Unprobed');
+    expect(screen.getByTestId('g03-state')).toHaveTextContent('Unprobed');
+    expect(screen.getByTestId('g03-check-ledger')).toBeEnabled();
+    const panel = screen.getByTestId('engine-ledger-panel');
+    expect(panel).toHaveAttribute('data-ledger-state', 'idle');
+    expect(panel).toHaveTextContent('Unprobed');
+    expect(panel).not.toHaveTextContent(/Unavailable|Checking|Live/);
+    expect(transport).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('g03-check-ledger'));
+    expect(await screen.findByTestId('g03-run-run-a')).toBeInTheDocument();
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Live');
+  });
+
+  it('chrome footer labels an unprobed ledger Unprobed on a non-Engine station', () => {
+    const transport = vi.fn(async () => ({ status: 503, body: '' }));
+    render(
+      <MemoryRouter initialEntries={['/life']}>
+        <LedgerProvider transport={transport} policy={{ now: () => Date.now(), maxAgeMs: 60_000 }}>
+          <StationProvider>
+            <EngineChrome />
+          </StationProvider>
+        </LedgerProvider>
+      </MemoryRouter>,
+    );
+    const footer = screen.getByTestId('status-ledger');
+    expect(footer).toHaveAttribute('data-ledger-state', 'idle');
+    expect(footer).toHaveTextContent('Unprobed');
+    expect(footer).not.toHaveTextContent(/Unavailable|Checking/);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('clears a prior allowed snapshot on a failed re-probe without inventing Stale retention', async () => {
+    let calls = 0;
+    const secret = { ...RUNS[0]!, run_id: 'prior-run-id', command_id: 'prior-cmd-id' };
+    const transport = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) return { status: 200, body: liveBody(new Date().toISOString(), [secret]) };
+      return { status: 503, body: '' };
+    });
+    mount(transport, { now: () => Date.now(), maxAgeMs: 60_000 });
+    await screen.findByTestId('g03-run-prior-run-id');
+    fireEvent.click(screen.getByTestId('g03-check-ledger'));
+    await waitFor(() =>
+      expect(screen.getByTestId('g03-state')).toHaveTextContent(
+        'Unavailable · Engine ledger could not be read',
+      ),
+    );
+    const approval = screen.getByTestId('g03-approval');
+    expect(approval).not.toHaveTextContent(/prior-run-id|prior-cmd-id/);
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Unavailable');
+    expect(screen.getByTestId('g03-provenance')).not.toHaveTextContent(/Stale|Cached|Live/);
+    expect(screen.getByTestId('g03-check-ledger')).toBeEnabled();
+    expect(screen.queryByTestId('g03-approve')).toBeNull();
+  });
+
+  it('ignores a slow live read overtaken by a newer unavailable read', async () => {
+    let calls = 0;
+    let releaseSlow: () => void = () => {};
+    const transport: LedgerTransport = async () => {
+      calls += 1;
+      if (calls === 1) return { status: 200, body: liveBody(new Date().toISOString(), [RUN_BRIDGE[0]!]) };
+      if (calls === 2) {
+        await new Promise<void>((resolve) => {
+          releaseSlow = resolve;
+        });
+        return { status: 200, body: liveBody(new Date().toISOString(), [RUN_BRIDGE[0]!]) };
+      }
+      return { status: 503, body: '' };
+    };
+    render(
+      <LedgerProvider transport={transport} policy={{ now: () => Date.now(), maxAgeMs: 60_000 }}>
+        <Trigger />
+        <EngineApprovalView />
+        <OverviewRunStreamCard />
+      </LedgerProvider>,
+    );
+    await screen.findByTestId('g03-run-run-bridge-1');
+    fireEvent.click(screen.getByTestId('g03-check-ledger'));
+    await waitFor(() => expect(calls).toBe(2));
+    fireEvent.click(screen.getByTestId('ledger-refresh'));
+    await waitFor(() => expect(calls).toBe(3));
+    await waitFor(() =>
+      expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute(
+        'data-ledger-state',
+        'unavailable',
+      ),
+    );
+    releaseSlow();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute('data-ledger-state', 'unavailable');
+    expect(screen.getByTestId('g03-provenance')).not.toHaveTextContent(/Live|Cached/);
+    expect(screen.queryByTestId('g03-run-run-bridge-1')).toBeNull();
+    expect(screen.queryByTestId('ledger-run-run-bridge-1')).toBeNull();
   });
 });

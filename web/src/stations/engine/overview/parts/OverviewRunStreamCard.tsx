@@ -42,13 +42,16 @@ export function OverviewRunStreamCard() {
       ? 'loading'
       : ledgerReadStatus === 'denied'
         ? 'denied'
-        : 'unavailable';
+        : ledgerReadStatus === 'idle'
+          ? 'idle'
+          : 'unavailable';
   const runs = snapshot ? snapshot.runs : [];
 
   let badgeText = 'Unavailable';
   if (isSnapshot) badgeText = snapshotState === 'cached' ? 'Cached' : 'Live';
   else if (snapshotState === 'denied') badgeText = 'Denied';
   else if (snapshotState === 'loading') badgeText = 'Checking';
+  else if (snapshotState === 'idle') badgeText = 'Unprobed';
 
   return (
     <section
@@ -112,6 +115,10 @@ export function OverviewRunStreamCard() {
       ) : snapshotState === 'loading' ? (
         <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
           Checking ledger…
+        </p>
+      ) : snapshotState === 'idle' ? (
+        <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
+          Unprobed · no ledger read has run.
         </p>
       ) : (
         <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">

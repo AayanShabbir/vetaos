@@ -79,6 +79,7 @@ function formatLedgerFooter(
     )} · ${formatLedgerAge(now, result.fetched_at)}`;
   }
   if (status === 'loading') return 'Checking · Engine ledger';
+  if (status === 'idle') return 'Unprobed · Engine ledger';
   if (status === 'denied') return 'Access denied';
   return LEDGER_UNAVAILABLE_LABEL;
 }
