@@ -150,6 +150,11 @@ describe('readLedgerRuns states and freshness', () => {
     await expect(
       readLedgerRuns(respond(200, resultJson()), policy({ now: () => FETCHED_AT_MS - 1 })),
     ).resolves.toEqual({ state: 'unavailable' });
+    for (const fetched_at of ['2026-12-13T00:00:00+02:00', '2026-02-30T00:00:00Z']) {
+      await expect(
+        readLedgerRuns(respond(200, resultJson({ fetched_at })), policy()),
+      ).resolves.toEqual({ state: 'unavailable' });
+    }
 
     const invalidPolicies: LedgerReadPolicy[] = [
       { now: () => FETCHED_AT_MS, maxAgeMs: Number.NaN },

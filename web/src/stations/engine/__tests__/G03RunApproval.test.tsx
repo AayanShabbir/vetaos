@@ -118,7 +118,8 @@ describe('G03 Run and approval slice', () => {
     expect(getRow('run-d')).toHaveTextContent('Unconfirmed');
     expect(getRow('run-d')).toHaveTextContent('No ledger receipt');
     expect(getRow('run-e')).toHaveTextContent('Stopped');
-    expect(getRow('run-f')).toHaveTextContent('Stop requested');
+    expect(getRow('run-f')).toHaveTextContent('Cancelled');
+    expect(getRow('run-f')).not.toHaveTextContent('Stop requested');
   });
 
   it('keeps approval and stop visibly disabled with reasons and a safe readback', async () => {
@@ -203,9 +204,8 @@ describe('G03 Run and approval slice', () => {
     );
 
     fireEvent.click(getRow('run-f'));
-    expect(screen.getByTestId('g03-detail')).toHaveTextContent(
-      'Stop requested. Not confirmed yet. The run may still be writing.',
-    );
+    expect(screen.getByTestId('g03-detail')).toHaveTextContent('Cancelled.');
+    expect(screen.getByTestId('g03-detail')).not.toHaveTextContent('Stop requested');
   });
 
   it('shows verified zero as first run, distinct from unavailable', async () => {
@@ -262,7 +262,7 @@ describe('G03 Run and approval slice', () => {
     renderApproval();
     await waitFor(() => {
       expect(screen.getByTestId('g03-state')).toHaveTextContent(
-        'Unavailable · Engine ledger not connected',
+        'Unavailable · Engine ledger could not be read',
       );
     });
     expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Unavailable');
@@ -270,7 +270,7 @@ describe('G03 Run and approval slice', () => {
     fireEvent.click(screen.getByTestId('g03-check-ledger'));
     await waitFor(() => {
       expect(screen.getByTestId('g03-state')).toHaveTextContent(
-        'Unavailable · Engine ledger not connected',
+        'Unavailable · Engine ledger could not be read',
       );
     });
     expect(fetchSpy).not.toHaveBeenCalled();

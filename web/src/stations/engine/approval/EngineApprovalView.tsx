@@ -20,17 +20,17 @@ function formatUtcMinutes(iso: string): string {
 
 function formatClockMinutes(iso: string): string {
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return '00:00';
+  if (!Number.isFinite(ms)) return 'unknown time';
   const d = new Date(ms);
   const hh = String(d.getUTCHours()).padStart(2, '0');
   const min = String(d.getUTCMinutes()).padStart(2, '0');
   return `${hh}:${min}`;
 }
 
-function formatAge(iso: string): string {
+function formatAge(iso: string, nowMs: number): string {
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return 'unknown age';
-  const minutes = Math.max(1, Math.floor((Date.now() - ms) / 60_000));
+  if (!Number.isFinite(ms) || !Number.isFinite(nowMs)) return 'unknown age';
+  const minutes = Math.max(1, Math.floor((nowMs - ms) / 60_000));
   if (minutes < 60) return `${minutes} min old`;
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours} h old`;
@@ -78,10 +78,10 @@ function runStateView(run: LedgerRun): RunStateView {
           tone: 'neutral',
         }
       : {
-          word: 'Stop requested',
-          glyph: '◐',
-          note: 'Not confirmed yet.',
-          tone: 'stale',
+          word: 'Cancelled',
+          glyph: '■',
+          note: 'No end time recorded by the ledger.',
+          tone: 'neutral',
         };
   }
   return {
@@ -99,7 +99,7 @@ function runNotice(run: LedgerRun): string | null {
   if (run.state === 'cancelled') {
     return run.ended_at
       ? `Stopped. Confirmed by Engine ledger at ${formatUtcMinutes(run.ended_at)}. Entry counts are not reported by the ledger.`
-      : 'Stop requested. Not confirmed yet. The run may still be writing.';
+      : 'Cancelled. The ledger records no end time for this run.';
   }
   if (run.state === 'succeeded') {
     return run.receipt_ref
@@ -119,21 +119,39 @@ function runNotice(run: LedgerRun): string | null {
 }
 
 export function EngineApprovalView() {
-  const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
+  const { ledgerReadStatus, ledgerResult, refreshLedger, now, maxAgeMs } = useLedger();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const nowMs = now();
+  const loading = ledgerReadStatus === 'loading';
 
-  const snapshot =
-    ledgerResult !== null && (ledgerResult.state === 'live' || ledgerResult.state === 'cached')
+  const rawSnapshot =
+    !loading &&
+    ledgerResult !== null &&
+    (ledgerResult.state === 'live' || ledgerResult.state === 'cached')
       ? ledgerResult
       : null;
-  const status: Status = snapshot
-    ? snapshot.state
-    : ledgerResult?.state === 'denied' || ledgerReadStatus === 'denied'
-      ? 'denied'
-      : ledgerReadStatus === 'idle' || ledgerReadStatus === 'loading'
-        ? 'checking'
-        : 'unavailable';
+  const fetchedMs = rawSnapshot ? Date.parse(rawSnapshot.fetched_at) : Number.NaN;
+  const liveExpired =
+    rawSnapshot !== null &&
+    rawSnapshot.state === 'live' &&
+    Number.isFinite(fetchedMs) &&
+    Number.isFinite(nowMs) &&
+    Number.isFinite(maxAgeMs) &&
+    maxAgeMs >= 0 &&
+    nowMs - fetchedMs > maxAgeMs;
+  const snapshot =
+    rawSnapshot !== null && liveExpired
+      ? { ...rawSnapshot, state: 'cached' as const }
+      : rawSnapshot;
+  const status: Status =
+    loading || ledgerReadStatus === 'idle'
+      ? 'checking'
+      : snapshot
+        ? snapshot.state
+        : ledgerResult?.state === 'denied' || ledgerReadStatus === 'denied'
+          ? 'denied'
+          : 'unavailable';
 
   const runs = snapshot ? snapshot.runs : [];
   const selectedRun = runs.find((run) => run.run_id === selectedId) ?? runs[0] ?? null;
@@ -142,7 +160,7 @@ export function EngineApprovalView() {
     status === 'live' && snapshot
       ? `Source: Engine ledger · Live · as of ${formatClockMinutes(snapshot.fetched_at)}`
       : status === 'cached' && snapshot
-        ? `Source: Engine ledger · Cached · ${formatAge(snapshot.fetched_at)} · as of ${formatUtcMinutes(snapshot.fetched_at)}`
+        ? `Source: Engine ledger · Cached · ${formatAge(snapshot.fetched_at, nowMs)} · as of ${formatUtcMinutes(snapshot.fetched_at)}`
         : status === 'denied'
           ? 'Source: Engine ledger · Denied'
           : status === 'checking'
@@ -215,7 +233,7 @@ export function EngineApprovalView() {
             </p>
           ) : status === 'unavailable' ? (
             <p className={styles.stateNote} data-testid="g03-state">
-              Unavailable · Engine ledger not connected
+              Unavailable · Engine ledger could not be read
             </p>
           ) : status === 'checking' ? (
             <p className={styles.stateNote} data-testid="g03-state">
@@ -298,7 +316,7 @@ export function EngineApprovalView() {
 
             {snapshot.state === 'cached' ? (
               <p className={styles.note}>
-                {`Cached · ${formatAge(snapshot.fetched_at)}. Last confirmed ${formatUtcMinutes(
+                {`Cached · ${formatAge(snapshot.fetched_at, nowMs)}. Last confirmed ${formatUtcMinutes(
                   snapshot.fetched_at,
                 )}. Recheck before approving.`}
               </p>
@@ -369,7 +387,7 @@ export function EngineApprovalView() {
               {status === 'denied'
                 ? 'Denied. No cached run or approval target is shown.'
                 : status === 'unavailable'
-                  ? 'Approval unavailable · Engine ledger not connected.'
+                  ? 'Approval unavailable · Engine ledger could not be read.'
                   : status === 'checking'
                     ? 'Checking the ledger before showing any run.'
                     : 'No run selected. First run has no approval target yet.'}
