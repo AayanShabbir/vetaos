@@ -30,6 +30,12 @@
   );
 }
 
+/* Production CSS-module export drops the p6bHost wrapper class; pin Settings to the panel bounds. */
+.station[data-p6b-station='settings'] {
+  position: absolute;
+  inset: 0;
+}
+
 .header {
   display: flex;
   flex-wrap: wrap;
