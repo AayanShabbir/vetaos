@@ -5,6 +5,7 @@ import {
 } from '../../../ledger/ledgerContract';
 import { useLedger } from '../../../ledger/ledgerStore';
 import '../../../tokens/v4r4-dark.css';
+import { G12PhoneApprovalExample } from './G12PhoneApprovalExample';
 import styles from './EngineApprovalView.module.css';
 
 type Status = 'live' | 'cached' | 'denied' | 'unavailable' | 'checking' | 'idle';
@@ -407,6 +408,8 @@ export function EngineApprovalView() {
           </aside>
         )}
       </div>
+
+      <G12PhoneApprovalExample readState={status === 'denied' ? 'denied' : undefined} />
     </div>
   );
 }
