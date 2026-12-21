@@ -11,6 +11,7 @@ import {
 } from '../components';
 import chamferStyles from '../components/chamfer.module.css';
 import { SourceLabel, StationStateView } from '../components/StationReadout';
+import { V5Charts } from '../components/V5Charts';
 import { HARNESS_TOTAL_COUNT } from '../data/engineProvenance';
 import { HARNESS_SPECS } from '../data/harnesses';
 import styles from './Gallery.module.css';
@@ -710,6 +711,7 @@ export function GalleryPage() {
               }}
             />
           </div>
+          <V5Charts />
         </section>
 
         <section id="harness-orbs" className={styles.section}>
