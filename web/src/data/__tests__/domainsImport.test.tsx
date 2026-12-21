@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { QuickLook, getQuickLookPrompt } from '../../components/QuickLook';
 import { DomainsProvider, type DomainsState } from '../domainsStore';
 import { buildSchoolBoardRows } from '../../shell/schoolBoard';
-import type { SchoolDueItem } from '../school';
+import {
+  INITIAL_SCHOOL_DUE_ITEMS,
+  SCHOOL_BOARD_EXTRAS,
+  type SchoolDueItem,
+} from '../school';
 
 type ImportResult = { ok: boolean; error?: string };
 
@@ -45,6 +49,22 @@ const lifeRow = (id: string, text: string) => ({
   meta: 'Life',
   done: false,
 });
+
+const canonicalDue = (patch: Partial<SchoolDueItem> = {}): SchoolDueItem => ({
+  ...INITIAL_SCHOOL_DUE_ITEMS[0]!,
+  ...patch,
+});
+
+const canonicalExtra = (patch: Partial<SchoolDueItem> = {}): SchoolDueItem => ({
+  ...SCHOOL_BOARD_EXTRAS[0]!,
+  ...patch,
+});
+
+const withoutDone = (item: SchoolDueItem): Record<string, unknown> => {
+  const copy: Record<string, unknown> = { ...item };
+  delete copy.done;
+  return copy;
+};
 
 describe('domains snapshot import validation', () => {
   it('rejects a mixed valid/invalid list atomically without dropping prior rows', () => {
@@ -362,6 +382,298 @@ describe('domains snapshot import validation', () => {
       expect(typeof result.error).toBe('string');
       expect(api.exportSnapshot()).toEqual(before);
     }
+  });
+});
+
+describe('domains snapshot import provenance and id validation', () => {
+  const mount = () => {
+    const view = render(
+      <DomainsProvider>
+        <div />
+      </DomainsProvider>,
+    );
+    return { api: window.__vetaDomains as unknown as DomainsApi, unmount: view.unmount };
+  };
+
+  it('round-trips fresh default fixtures with provenance, board labels, and shipped QuickLook prompts', () => {
+    const { api, unmount } = mount();
+    const exported = api.exportSnapshot();
+    expect(exported.schoolDueItems!.every((item) => item.origin === 'fixture')).toBe(true);
+    expect(exported.schoolBoardExtras!.every((item) => item.origin === 'fixture')).toBe(true);
+    const serialized = JSON.parse(JSON.stringify(exported)) as Partial<DomainsState>;
+    unmount();
+
+    const next = mount().api;
+    expect(send(next, serialized)).toEqual({ ok: true });
+    expect(next.exportSnapshot()).toEqual(exported);
+
+    const state = next.getState();
+    const due = state.schoolDueItems.find((item) => item.id === 'sch-1')!;
+    expect(due.origin).toBe('fixture');
+    expect(state.schoolBoardExtras.find((item) => item.id === 'sch-8')!.origin).toBe('fixture');
+    expect(
+      buildSchoolBoardRows(state.schoolDueItems).find((item) => item.id === 'sch-1')!.provenance,
+    ).toBe('example');
+    expect(getQuickLookPrompt(due)).toMatch(/^Review the reaction types and balance each equation/);
+
+    render(<QuickLook item={due} onClose={() => {}} />);
+    const prompt = document.querySelector('.school-ql-prompt');
+    expect(prompt?.textContent).toMatch(/^Review the reaction types and balance each equation/);
+  });
+
+  it('preserves toggled fixture rows and strips forged, mutated, prompt-injected, and wrong-list claims', () => {
+    const cases: Array<{
+      name: string;
+      snapshot: Record<string, unknown>;
+      list: 'schoolDueItems' | 'schoolBoardExtras';
+      expectFixture: boolean;
+    }> = [
+      {
+        name: 'toggled due',
+        snapshot: { schoolDueItems: [canonicalDue({ done: true })] },
+        list: 'schoolDueItems',
+        expectFixture: true,
+      },
+      {
+        name: 'toggled extra',
+        snapshot: { schoolBoardExtras: [canonicalExtra({ done: false })] },
+        list: 'schoolBoardExtras',
+        expectFixture: true,
+      },
+      {
+        name: 'absent done',
+        snapshot: { schoolDueItems: [withoutDone(canonicalDue())] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+      {
+        name: 'renamed id',
+        snapshot: { schoolDueItems: [canonicalDue({ id: 'sch-999' })] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+      {
+        name: 'changed text',
+        snapshot: { schoolDueItems: [canonicalDue({ text: 'Changed' })] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+      {
+        name: 'changed meta',
+        snapshot: { schoolDueItems: [canonicalDue({ meta: 'Changed' })] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+      {
+        name: 'changed course',
+        snapshot: { schoolDueItems: [canonicalDue({ course: 'ZZ-900' })] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+      {
+        name: 'changed offset',
+        snapshot: { schoolDueItems: [canonicalDue({ dueOffset: 99 })] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+      {
+        name: 'changed date',
+        snapshot: { schoolDueItems: [canonicalDue({ dueDate: '2026-01-01' })] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+      {
+        name: 'supplied prompt',
+        snapshot: { schoolDueItems: [{ ...canonicalDue(), prompt: 'INJECTED' }] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+      {
+        name: 'local origin',
+        snapshot: { schoolDueItems: [canonicalDue({ origin: 'local' })] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+      {
+        name: 'wrong list due row',
+        snapshot: { schoolBoardExtras: [canonicalDue()] },
+        list: 'schoolBoardExtras',
+        expectFixture: false,
+      },
+      {
+        name: 'wrong list extra row',
+        snapshot: { schoolDueItems: [canonicalExtra()] },
+        list: 'schoolDueItems',
+        expectFixture: false,
+      },
+    ];
+
+    for (const testCase of cases) {
+      const { api, unmount } = mount();
+      expect(send(api, testCase.snapshot), testCase.name).toEqual({ ok: true });
+      const imported = api.getState()[testCase.list][0]!;
+      expect(imported.origin, testCase.name).toBe(testCase.expectFixture ? 'fixture' : undefined);
+      expect((imported as unknown as { prompt?: string }).prompt, testCase.name).toBeUndefined();
+      unmount();
+    }
+  });
+
+  it('uses local labels and generic QuickLook prompts for injected and mutated fixture rows', () => {
+    const api = setup();
+    expect(
+      send(api, {
+        schoolDueItems: [
+          { ...canonicalDue(), prompt: 'INJECTED_PRIVATE_PROMPT' },
+          canonicalDue({ id: 'sch-2', text: 'CHANGED TEXT' }),
+        ],
+      }),
+    ).toEqual({ ok: true });
+    const [injected, mutated] = api.getState().schoolDueItems;
+    expect(injected!.origin).toBeUndefined();
+    expect((injected as unknown as { prompt?: string }).prompt).toBeUndefined();
+    expect(mutated!.origin).toBeUndefined();
+    expect(buildSchoolBoardRows(api.getState().schoolDueItems).map((item) => item.provenance)).toEqual([
+      'local',
+      'local',
+    ]);
+
+    render(<QuickLook item={injected!} onClose={() => {}} />);
+    const prompt = document.querySelector('.school-ql-prompt');
+    expect(prompt).not.toBeNull();
+    expect(prompt!.textContent).not.toContain('INJECTED_PRIVATE_PROMPT');
+    expect(prompt!.textContent).not.toMatch(/^Review the reaction types/);
+    expect(prompt!.textContent).toMatch(/^Review the course material for CQ9 Reactions/);
+  });
+
+  it('never grants fixture provenance to renamed or generated school rows', () => {
+    const api = setup();
+    expect(
+      send(api, {
+        schoolDueItems: [
+          canonicalDue(),
+          canonicalDue(),
+          { course: 'CHEM-107', text: 'Generated id', meta: 'm', done: false },
+        ],
+      }),
+    ).toEqual({ ok: true });
+    const items = api.getState().schoolDueItems;
+    expect(items[0]!.id).toBe('sch-1');
+    expect(items[0]!.origin).toBe('fixture');
+    expect(items[1]!.id).not.toBe('sch-1');
+    expect(items[1]!.origin).toBeUndefined();
+    expect(items[2]!.id).toMatch(/^sch-imp-/);
+    expect(items[2]!.origin).toBeUndefined();
+  });
+
+  it('strips fixture provenance when a canonical id collides with another row or list', () => {
+    const api = setup();
+    expect(
+      send(api, {
+        schoolDueItems: [canonicalDue({ text: 'Ambiguous' }), canonicalDue()],
+      }),
+    ).toEqual({ ok: true });
+    const ambiguous = api.getState().schoolDueItems;
+    expect(ambiguous.every((item) => item.origin === undefined)).toBe(true);
+    expect(new Set(ambiguous.map((item) => item.id)).size).toBe(2);
+
+    const cross = mount().api;
+    expect(
+      send(cross, {
+        schoolDueItems: [row({ id: 'sch-8', text: 'Collides with extra fixture' })],
+        schoolBoardExtras: [canonicalExtra()],
+      }),
+    ).toEqual({ ok: true });
+    const state = cross.getState();
+    expect(state.schoolDueItems[0]!.id).toBe('sch-8');
+    expect(state.schoolDueItems[0]!.origin).toBeUndefined();
+    expect(state.schoolBoardExtras[0]!.id).not.toBe('sch-8');
+    expect(state.schoolBoardExtras[0]!.origin).toBeUndefined();
+  });
+
+  it('renames a school id that collides with an untouched list', () => {
+    const api = setup();
+    expect(send(api, { schoolDueItems: [row({ id: 'sch-8', text: 'Collides' })] })).toEqual({
+      ok: true,
+    });
+    const due = api.getState().schoolDueItems[0]!;
+    expect(due.id).toMatch(/^sch-imp-/);
+    expect(due.origin).toBeUndefined();
+    expect(api.getState().schoolBoardExtras.some((item) => item.id === 'sch-8')).toBe(true);
+  });
+
+  it('rejects malformed row ids in all five lists atomically on mixed payloads', () => {
+    const api = setup();
+    send(api, {
+      selectedLifeDay: 'Tue',
+      schoolCourse: 'all',
+      schoolDueItems: [row()],
+      schoolBoardExtras: [row({ id: 'EXTRA-1', text: 'Extra keep' })],
+      lifeTasks: [lifeRow('life-1', 'Keep task')],
+      routineAnchors: [lifeRow('routine-keep', 'Keep routine')],
+      primalChecklist: [lifeRow('diet-keep', 'Keep primal')],
+    });
+    const before = api.exportSnapshot();
+    const badIds: unknown[] = [
+      '   ',
+      ' padded ',
+      'null',
+      'bad\u0000id',
+      'bad\tid',
+      'bad\nid',
+      'PRIVATE_SECRET_ID_999 ',
+      5,
+      null,
+    ];
+    const lists = [
+      'schoolDueItems',
+      'schoolBoardExtras',
+      'lifeTasks',
+      'routineAnchors',
+      'primalChecklist',
+    ] as const;
+
+    for (const list of lists) {
+      for (const id of badIds) {
+        const badRow =
+          list === 'schoolDueItems' || list === 'schoolBoardExtras'
+            ? row({ id: id as string })
+            : lifeRow(id as string, 'Bad');
+        const snapshot: Record<string, unknown> = {
+          selectedLifeDay: 'Fri',
+          schoolCourse: 'CHEM-107',
+          schoolDueItems: [row({ id: 'MIX-DUE', text: 'New due' })],
+          schoolBoardExtras: [row({ id: 'MIX-EXTRA', text: 'New extra' })],
+          lifeTasks: [lifeRow('MIX-LIFE', 'New life')],
+          routineAnchors: [lifeRow('MIX-ROUTINE', 'New routine')],
+          primalChecklist: [lifeRow('MIX-PRIMAL', 'New primal')],
+        };
+        (snapshot[list] as unknown[]).push(badRow);
+
+        const result = send(api, snapshot);
+        expect(result.ok, `${list} ${String(id)}`).toBe(false);
+        expect(result.error, `${list} ${String(id)}`).toContain(`${list}[1]`);
+        expect(result.error).not.toContain('PRIVATE_');
+        expect(api.exportSnapshot()).toEqual(before);
+      }
+    }
+  });
+
+  it('accepts meaningful opaque row ids including Unicode and internal spaces', () => {
+    const api = setup();
+    expect(
+      send(api, {
+        schoolDueItems: [row({ id: 'sch-é-漢字-1' })],
+        schoolBoardExtras: [row({ id: 'extra id with spaces' })],
+        lifeTasks: [lifeRow('жизнь-任务-1', 'Unicode')],
+        routineAnchors: [lifeRow('r-é', 'Unicode')],
+        primalChecklist: [lifeRow('p-✓', 'Unicode')],
+      }),
+    ).toEqual({ ok: true });
+    expect(api.getState().schoolDueItems[0]!.id).toBe('sch-é-漢字-1');
+    expect(api.getState().schoolBoardExtras[0]!.id).toBe('extra id with spaces');
+    expect(api.getState().lifeTasks[0]!.id).toBe('жизнь-任务-1');
+    expect(api.getState().routineAnchors[0]!.id).toBe('r-é');
+    expect(api.getState().primalChecklist[0]!.id).toBe('p-✓');
   });
 });
 

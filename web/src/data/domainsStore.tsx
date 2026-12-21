@@ -28,6 +28,7 @@ import {
   SCHOOL_BOARD_EXTRAS,
   type SchoolCourseId,
   type SchoolDueItem,
+  type SchoolItemOrigin,
 } from './school';
 
 export interface DomainsState {
@@ -90,6 +91,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isValidRowId(id: string): boolean {
+  return id.length > 0 && id !== 'null' && id.trim() === id && !/\p{Cc}/u.test(id);
+}
+
 function parseArray(value: unknown, field: string): unknown[] {
   if (!Array.isArray(value)) throw new Error(`${field} must be an array`);
   for (let index = 0; index < value.length; index += 1) {
@@ -119,7 +124,7 @@ function parseChecklistItem(raw: unknown, field: string, allowed: ReadonlySet<st
   rejectUnsupportedKeys(raw, allowed, field);
   if (
     typeof raw.id !== 'string' ||
-    !raw.id ||
+    !isValidRowId(raw.id) ||
     typeof raw.text !== 'string' ||
     typeof raw.meta !== 'string'
   ) {
@@ -130,7 +135,7 @@ function parseChecklistItem(raw: unknown, field: string, allowed: ReadonlySet<st
 
 const LIFE_ITEM_KEYS = new Set(['id', 'text', 'meta', 'done', 'priority', 'promotedFrom']);
 const PRIMAL_ITEM_KEYS = new Set(['id', 'text', 'meta', 'done']);
-// Origin and prompt are untrusted provenance/control fields and are stripped, not preserved.
+// Origin and prompt are untrusted. Origin is re-derived only for exact shipped fixture rows; prompt is stripped.
 const SCHOOL_ITEM_KEYS = new Set([
   'id',
   'course',
@@ -175,13 +180,39 @@ function parsePrimalItems(value: unknown, field: string): PrimalChecklistItem[] 
   });
 }
 
-function parseSchoolItems(value: unknown, field: string): SchoolDueItem[] {
+function matchFixtureOrigin(
+  raw: Record<string, unknown>,
+  canonical: readonly SchoolDueItem[],
+): SchoolItemOrigin | undefined {
+  if (raw.origin !== 'fixture' || raw.prompt !== undefined || typeof raw.done !== 'boolean') {
+    return undefined;
+  }
+  const base = canonical.find((item) => item.id === raw.id);
+  if (
+    !base ||
+    base.course !== raw.course ||
+    base.text !== raw.text ||
+    base.meta !== raw.meta ||
+    base.dueOffset !== raw.dueOffset ||
+    base.dueDate !== raw.dueDate
+  ) {
+    return undefined;
+  }
+  return 'fixture';
+}
+
+function parseSchoolItems(
+  value: unknown,
+  field: string,
+  canonical: readonly SchoolDueItem[],
+): SchoolDueItem[] {
   return parseArray(value, field).map((raw, index) => {
     const where = `${field}[${index}]`;
     if (!isRecord(raw)) throw new Error(`${where} must be an object`);
     rejectUnsupportedKeys(raw, SCHOOL_ITEM_KEYS, where);
     if (
       (raw.id !== undefined && typeof raw.id !== 'string') ||
+      (typeof raw.id === 'string' && raw.id !== '' && !isValidRowId(raw.id)) ||
       typeof raw.course !== 'string' ||
       typeof raw.text !== 'string' ||
       typeof raw.meta !== 'string'
@@ -206,6 +237,8 @@ function parseSchoolItems(value: unknown, field: string): SchoolDueItem[] {
     };
     if (raw.dueOffset !== undefined) item.dueOffset = raw.dueOffset;
     if (raw.dueDate !== undefined) item.dueDate = raw.dueDate;
+    const origin = matchFixtureOrigin(raw, canonical);
+    if (origin) item.origin = origin;
     return item;
   });
 }
@@ -213,7 +246,10 @@ function parseSchoolItems(value: unknown, field: string): SchoolDueItem[] {
 function dedupeSchoolItems(items: SchoolDueItem[], usedIds: Set<string>): SchoolDueItem[] {
   return items.map((item) => {
     const copy = { ...item };
-    if (!copy.id || usedIds.has(copy.id)) copy.id = newSchoolItemId(usedIds, 'sch-imp');
+    if (!copy.id || usedIds.has(copy.id)) {
+      copy.id = newSchoolItemId(usedIds, 'sch-imp');
+      delete copy.origin;
+    }
     usedIds.add(copy.id);
     return copy;
   });
@@ -248,10 +284,18 @@ function parseSnapshot(snapshot: unknown): Partial<DomainsState> {
     parsed.schoolCourse = value as SchoolCourseId;
   }
   if (snapshot.schoolDueItems !== undefined && snapshot.schoolDueItems !== null) {
-    parsed.schoolDueItems = parseSchoolItems(snapshot.schoolDueItems, 'schoolDueItems');
+    parsed.schoolDueItems = parseSchoolItems(
+      snapshot.schoolDueItems,
+      'schoolDueItems',
+      INITIAL_SCHOOL_DUE_ITEMS,
+    );
   }
   if (snapshot.schoolBoardExtras !== undefined && snapshot.schoolBoardExtras !== null) {
-    parsed.schoolBoardExtras = parseSchoolItems(snapshot.schoolBoardExtras, 'schoolBoardExtras');
+    parsed.schoolBoardExtras = parseSchoolItems(
+      snapshot.schoolBoardExtras,
+      'schoolBoardExtras',
+      SCHOOL_BOARD_EXTRAS,
+    );
   }
   if (snapshot.lifeTasks !== undefined && snapshot.lifeTasks !== null) {
     parsed.lifeTasks = parseLifeItems(snapshot.lifeTasks, 'lifeTasks');
