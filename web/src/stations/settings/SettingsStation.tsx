@@ -19,6 +19,12 @@ import {
 import { HARNESS_SPECS } from '../../data/harnesses';
 import { useOptics, type GlassMode, type ThemeMode } from '../../hooks/useOptics';
 import { useStation } from '../../shell';
+import {
+  LEGACY_SETTINGS_PAGES,
+  SETTINGS_LICENSE_HREF,
+  SETTINGS_SHIPPED_ATTRIBUTION,
+  type LegacySettingsPageId,
+} from '../../settingsMetadata';
 import styles from './SettingsEngine.module.css';
 import {
   clearSettingsAnchor,
@@ -34,17 +40,16 @@ export interface SettingsStationProps {
   readState?: StationReadState;
 }
 
-type SettingsPaneId = 'general' | 'appearance' | 'harnesses' | 'stations' | 'connections';
+type SettingsPaneId = 'general' | 'appearance' | 'harnesses' | 'stations' | 'connections' | LegacySettingsPageId;
 
-const PAGE_META: Record<
-  SettingsPaneId,
-  { title: string; description: string; source: string; noun: string }
-> = {
+type SettingsPaneMeta = { title: string; description: string; source: string; noun: string };
+
+const PAGE_META: Record<Exclude<SettingsPaneId, LegacySettingsPageId>, SettingsPaneMeta> = {
   general: {
     title: 'General',
-    description: 'Workspace preferences for opening VetaOS.',
-    source: 'VetaOS local preferences',
-    noun: 'preference rows',
+    description: 'Static workspace defaults shown as labels, not live preferences.',
+    source: 'VetaOS static defaults',
+    noun: 'default rows',
   },
   appearance: {
     title: 'Appearance',
@@ -72,11 +77,90 @@ const PAGE_META: Record<
   },
 };
 
+const LEGACY_COPY: Record<
+  LegacySettingsPageId,
+  { description: string; source: string; stateLabel: string; note: string; rowValue: string }
+> = {
+  wallpaper: {
+    description: 'Static description of the solar-system backdrop.',
+    source: 'VetaOS static backdrop',
+    stateLabel: 'Static description · not a preference',
+    note: 'The solar-system backdrop is static. No wallpaper preference is read or changed.',
+    rowValue: 'Static solar-system backdrop',
+  },
+  notifications: {
+    description: 'Notification preferences are unavailable in this build.',
+    source: 'VetaOS built-in metadata',
+    stateLabel: 'Unavailable · not a preference',
+    note: 'Notification preferences are unavailable in this build. Nothing is enabled, read, or changed here.',
+    rowValue: 'Unavailable',
+  },
+  privacy: {
+    description: 'Privacy and security preferences are read-only in this build.',
+    source: 'VetaOS built-in metadata',
+    stateLabel: 'Read-only · not a preference',
+    note: 'Privacy and security preferences are read-only in this build. No permission or telemetry setting is read or changed here.',
+    rowValue: 'Read-only',
+  },
+  about: {
+    description: 'Static attribution and notice link only.',
+    source: 'VetaOS built-in notices',
+    stateLabel: 'Static attribution · not live status',
+    note: 'Static attribution and license notice link only. No version or preference is read here.',
+    rowValue: '',
+  },
+};
+
+function pageMeta(page: SettingsPaneId): SettingsPaneMeta {
+  const legacy = LEGACY_SETTINGS_PAGES.find((candidate) => candidate.id === page);
+  if (legacy) {
+    const copy = LEGACY_COPY[legacy.id];
+    return {
+      title: legacy.label,
+      description: copy.description,
+      source: copy.source,
+      noun: 'metadata rows',
+    };
+  }
+  return PAGE_META[page as Exclude<SettingsPaneId, LegacySettingsPageId>];
+}
+
+function stateBody(
+  page: SettingsPaneId,
+  dataState: StationDataState,
+  source: string,
+  noun: string,
+  isLegacy: boolean,
+): string {
+  if (dataState === 'denied') {
+    if (page === 'harnesses') {
+      return 'Access was denied for this read. No harnesses are shown and no cached fallback is used.';
+    }
+    if (isLegacy) {
+      return 'Access was denied for this read. No static metadata is shown and no cached fallback is used.';
+    }
+    if (page === 'general') {
+      return 'VetaOS static defaults denied this read. No defaults are shown, and no cached fallback is used.';
+    }
+    return 'VetaOS local settings denied this read. No settings are shown, and no cached fallback is used.';
+  }
+  if (dataState === 'empty') {
+    if (isLegacy) return 'No static metadata is available.';
+    if (page === 'general') return 'No static defaults are available.';
+    return `${source} returned no ${noun}.`;
+  }
+  if (page === 'harnesses') return 'The built-in roster could not be read. No harnesses are shown.';
+  if (isLegacy) return 'The static metadata could not be read. No rows are shown.';
+  if (page === 'general') return 'Static defaults could not be read. No defaults are shown.';
+  return unavailableBody();
+}
+
 const TABS: readonly { id: SettingsPaneId; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'harnesses', label: 'Harnesses' },
   { id: 'stations', label: 'Stations' },
+  ...LEGACY_SETTINGS_PAGES.map((page) => ({ id: page.id, label: page.label })),
   { id: 'connections', label: 'Connections' },
 ];
 
@@ -129,7 +213,8 @@ function normalizePage(raw: string | undefined): SettingsPaneId {
   ) {
     return value;
   }
-  return 'general';
+  const legacy = LEGACY_SETTINGS_PAGES.find((page) => page.id === value);
+  return legacy ? legacy.id : 'general';
 }
 
 function unavailableBody(): string {
@@ -185,7 +270,9 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
   const { activeSubTabs, selectSubTab } = useStation();
   const { optics, setTheme, setGlass, setReducedMotion, setReduceTransparency } = useOptics();
   const page = normalizePage(activeSubTabs.settings);
-  const meta = PAGE_META[page];
+  const meta = pageMeta(page);
+  const legacyPage = LEGACY_SETTINGS_PAGES.find((candidate) => candidate.id === page) ?? null;
+  const legacyCopy = legacyPage ? LEGACY_COPY[legacyPage.id] : null;
   const resolved = resolveStationReadState(readState, 'local');
   const dataState: StationDataState | null = resolved === 'local' ? null : resolved;
   const tabs = useMemo(() => TABS, []);
@@ -252,15 +339,29 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
         dataState,
         page === 'harnesses'
           ? 'Unavailable · built-in roster unavailable'
-          : 'Unavailable · local preferences unavailable',
+          : legacyPage
+            ? 'Unavailable · built-in metadata unavailable'
+            : page === 'general'
+              ? 'Unavailable · static defaults unavailable'
+              : page === 'stations'
+                ? 'Unavailable · station registry unavailable'
+                : 'Unavailable · local preferences unavailable',
       )
     : 'Local';
+
+  const sourceStateLabel = legacyCopy
+    ? legacyCopy.stateLabel
+    : page === 'harnesses' || page === 'stations'
+      ? 'Static list · not live status'
+      : page === 'general'
+        ? 'Static defaults · not live preferences'
+        : stateLabel;
 
   return (
     <StationPage
       station="settings"
       title="Settings"
-      lede="General, Appearance, Harnesses, Stations, and read-only Connections."
+      lede="General, Appearance, Harnesses, Stations, Connections, and static Wallpaper, Notifications, Privacy & Security, and About panes."
       tabs={tabs}
       activeTab={page}
       onSelectTab={(id) => selectSubTab('settings', id)}
@@ -275,17 +376,7 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
               stateLabel={stateLabel}
               region={page}
               testId={`settings-${page}-state`}
-              body={
-                dataState === 'denied'
-                  ? page === 'harnesses'
-                    ? 'Access was denied for this read. No harnesses are shown and no cached fallback is used.'
-                    : 'VetaOS local settings denied this read. No settings are shown, and no cached fallback is used.'
-                  : dataState === 'empty'
-                    ? `${meta.source} returned no ${meta.noun}.`
-                    : page === 'harnesses'
-                      ? 'The built-in roster could not be read. No harnesses are shown.'
-                      : unavailableBody()
-              }
+              body={stateBody(page, dataState, meta.source, meta.noun, Boolean(legacyPage))}
             />
             {page === 'harnesses' && (dataState === 'denied' || dataState === 'unavailable') ? (
               <div className={styles.stateActions}>
@@ -306,10 +397,10 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
           <>
             <SourceLabel
               source={meta.source}
-              stateLabel={page === 'harnesses' ? 'Static list · not live status' : stateLabel}
+              stateLabel={sourceStateLabel}
               region={page}
               testId={`settings-${page}-source`}
-              age={page === 'harnesses' ? null : 'current session'}
+              age={page === 'appearance' ? 'current session' : null}
             />
 
             {page === 'general' ? (
@@ -624,6 +715,40 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
                     </li>
                   ))}
                 </ul>
+              </div>
+            ) : null}
+
+            {legacyPage && legacyCopy ? (
+              <div className={styles.connectionsWrap}>
+                <p className={styles.note} data-testid={`settings-${legacyPage.id}-note`}>
+                  {legacyCopy.note}
+                </p>
+                <dl className={styles.rows} data-testid={`settings-${legacyPage.id}-rows`}>
+                  {legacyPage.rows.map((row) => (
+                    <div
+                      key={row.id}
+                      className={styles.row}
+                      data-testid={`settings-${legacyPage.id}-row-${row.id}`}
+                    >
+                      <dt>{row.label}</dt>
+                      <dd>
+                        {legacyPage.id === 'about' && row.id === 'open-source-licenses' ? (
+                          <a
+                            className={styles.routeBtn}
+                            data-testid="settings-about-license-link"
+                            href={SETTINGS_LICENSE_HREF}
+                          >
+                            View third-party notices
+                          </a>
+                        ) : legacyPage.id === 'about' && row.id === 'grok-antigravity' ? (
+                          SETTINGS_SHIPPED_ATTRIBUTION
+                        ) : (
+                          legacyCopy.rowValue
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
             ) : null}
           </>
