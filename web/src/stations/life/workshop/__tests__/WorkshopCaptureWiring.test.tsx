@@ -40,12 +40,14 @@ function installBridge() {
   const draftRead = vi.fn(async () => ({ state: 'absent' }));
   const draftDelete = vi.fn(async () => ({ ok: true, deleted: true }));
   const draftCancel = vi.fn(async () => ({ ok: true, canceled: false }));
+  const draftReserve = vi.fn(async () => ({ ok: true, reservation: 'test-owner-1' }));
   setDesktop({
     listWorkspaces: vi.fn(async () => ({ state: 'unavailable' })),
     store: {
       cache: { read: vi.fn(), write: vi.fn() },
       draft: {
         read: draftRead,
+        reserve: draftReserve,
         write: draftWrite,
         writeOwned: draftWrite,
         delete: draftDelete,
@@ -55,7 +57,7 @@ function installBridge() {
     },
     workshop: { capture: { arm, release } },
   });
-  return { arm, release, draftWrite, draftRead, draftDelete, draftCancel };
+  return { arm, release, draftWrite, draftRead, draftDelete, draftCancel, draftReserve };
 }
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');

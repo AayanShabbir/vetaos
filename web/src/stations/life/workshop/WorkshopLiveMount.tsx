@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   cancelOwnedLocalDraft,
   deleteOwnedLocalDraft,
+  reserveLocalDraft,
   writeOwnedLocalDraft,
 } from '../../../desktop/bridge';
 import { WorkshopLifeMount } from './WorkshopLifeMount';
@@ -73,13 +74,6 @@ function formatDuration(durationMs: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-}
-
-function newDraftOwner(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
 }
 
 /** Native Workshop controller: explicit gesture arms, lifecycle/dispose always stops and releases. */
@@ -289,7 +283,13 @@ export function WorkshopLiveMount() {
     }
     const durationMs = Math.max(0, Date.now() - (pttHoldStartRef.current || Date.now()));
     const durationLabel = formatDuration(durationMs);
-    const owner = newDraftOwner();
+    const reservation = await reserveLocalDraft(ACCOUNT_ID);
+    if (pttTokenRef.current !== token || !mountedRef.current || !reservation.ok) {
+      if (reservation.ok) await cancelOwnedLocalDraft(ACCOUNT_ID, reservation.reservation);
+      if (pttTokenRef.current === token && mountedRef.current) updatePttState('idle');
+      return;
+    }
+    const owner = reservation.reservation;
     pendingDraftOwnerRef.current = owner;
     let written = false;
     try {

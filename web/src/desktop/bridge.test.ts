@@ -8,6 +8,7 @@ import {
   readDesktopWorkspaces,
   readLocalCache,
   readLocalDraft,
+  reserveLocalDraft,
   writeLocalCache,
   writeLocalDraft,
   writeOwnedLocalDraft,
@@ -199,6 +200,10 @@ describe('desktop local store bridge', () => {
 
   it('fails closed on an old preload without the owned draft methods', async () => {
     const store = installStore();
+    await expect(reserveLocalDraft('acct-a')).resolves.toEqual({
+      ok: false,
+      reason: 'denied',
+    });
     await expect(writeOwnedLocalDraft('acct-a', DRAFT, 'op-1')).resolves.toEqual({
       ok: false,
       reason: 'denied',
@@ -216,6 +221,7 @@ describe('desktop local store bridge', () => {
   });
 
   it('forwards owned draft operations with owner ids and validates responses', async () => {
+    const reserve = vi.fn(async () => ({ ok: true, reservation: 'res-1' }));
     const writeOwned = vi.fn(async () => ({ ok: true, updatedAt: SAVED_AT }));
     const deleteOwned = vi.fn(async () => ({ ok: true, deleted: true }));
     const cancel = vi.fn(async () => ({ ok: true, canceled: true }));
@@ -225,6 +231,7 @@ describe('desktop local store bridge', () => {
         cache: { read: vi.fn(), write: vi.fn() },
         draft: {
           read: vi.fn(),
+          reserve,
           write: vi.fn(),
           delete: vi.fn(),
           writeOwned,
@@ -233,12 +240,14 @@ describe('desktop local store bridge', () => {
         },
       },
     };
+    await expect(reserveLocalDraft('acct-a')).resolves.toEqual({ ok: true, reservation: 'res-1' });
     await expect(writeOwnedLocalDraft('acct-a', DRAFT, 'op-1')).resolves.toEqual({
       ok: true,
       updatedAt: SAVED_AT,
     });
     await expect(deleteOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: true, deleted: true });
     await expect(cancelOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: true, canceled: true });
+    expect(reserve).toHaveBeenCalledWith('acct-a');
     expect(writeOwned).toHaveBeenCalledWith('acct-a', DRAFT, 'op-1');
     expect(deleteOwned).toHaveBeenCalledWith('acct-a', 'op-1');
     expect(cancel).toHaveBeenCalledWith('acct-a', 'op-1');
@@ -257,6 +266,8 @@ describe('desktop local store bridge', () => {
         reason: 'denied',
       });
     }
+    await expect(reserveLocalDraft('../escape')).resolves.toEqual({ ok: false, reason: 'denied' });
+    expect(reserve).toHaveBeenCalledTimes(1);
     expect(writeOwned).toHaveBeenCalledTimes(1);
   });
 
@@ -267,6 +278,7 @@ describe('desktop local store bridge', () => {
         cache: { read: vi.fn(), write: vi.fn() },
         draft: {
           read: vi.fn(),
+          reserve: vi.fn(async () => ({ ok: true, reservation: 42 })),
           write: vi.fn(),
           delete: vi.fn(),
           writeOwned: vi.fn(async () => ({ ok: false, reason: 'canceled' })),
@@ -277,6 +289,7 @@ describe('desktop local store bridge', () => {
         },
       },
     };
+    await expect(reserveLocalDraft('acct-a')).resolves.toEqual({ ok: false });
     await expect(writeOwnedLocalDraft('acct-a', DRAFT, 'op-1')).resolves.toEqual({
       ok: false,
       reason: 'canceled',

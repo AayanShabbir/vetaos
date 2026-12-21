@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld(
       draft: Object.freeze({
         read: (accountId) =>
           ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.read', accountId }),
+        reserve: (accountId) =>
+          ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.reserve', accountId }),
         write: (accountId, draft) =>
           ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.write', accountId, draft }),
         writeOwned: (accountId, draft, owner) =>

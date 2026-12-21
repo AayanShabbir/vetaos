@@ -34,6 +34,7 @@ export type LocalCacheWriteResult = { ok: true; savedAt: string } | { ok: false;
 export type LocalDraftWriteResult = { ok: true; updatedAt: string } | { ok: false; reason?: string };
 export type LocalDraftDeleteResult = { ok: true; deleted: boolean } | { ok: false; reason?: string };
 export type LocalDraftCancelResult = { ok: true; canceled: boolean } | { ok: false; reason?: string };
+export type LocalDraftReserveResult = { ok: true; reservation: string } | { ok: false; reason?: string };
 
 type DesktopLocalStoreBridge = {
   cache: {
@@ -42,6 +43,7 @@ type DesktopLocalStoreBridge = {
   };
   draft: {
     read: (accountId: string) => Promise<unknown>;
+    reserve?: (accountId: string) => Promise<unknown>;
     write: (accountId: string, draft: LocalDraft) => Promise<unknown>;
     delete: (accountId: string) => Promise<unknown>;
     writeOwned?: (accountId: string, draft: LocalDraft, owner: string) => Promise<unknown>;
@@ -247,6 +249,25 @@ export async function deleteLocalDraft(accountId: string): Promise<LocalDraftDel
     const raw = await store.draft.delete(accountId);
     if (isRecord(raw) && raw.ok === true && typeof raw.deleted === 'boolean') {
       return { ok: true, deleted: raw.deleted };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+export async function reserveLocalDraft(accountId: string): Promise<LocalDraftReserveResult> {
+  const store = getLocalStore();
+  const reserve = store?.draft.reserve;
+  if (!store || typeof reserve !== 'function' || !ACCOUNT_ID_RE.test(accountId)) {
+    return { ok: false, reason: 'denied' };
+  }
+  try {
+    const raw = await reserve.call(store.draft, accountId);
+    if (isRecord(raw) && raw.ok === true && typeof raw.reservation === 'string') {
+      return { ok: true, reservation: raw.reservation };
     }
     return isRecord(raw) && typeof raw.reason === 'string'
       ? { ok: false, reason: raw.reason }

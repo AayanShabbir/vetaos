@@ -90,7 +90,7 @@ function assertBridgeShape(renderer) {
   assert.deepEqual(renderer.bridgeKeys, ['listWorkspaces', 'store', 'workshop', 'listRuns']);
   assert.deepEqual(renderer.storeKeys, ['cache', 'draft']);
   assert.deepEqual(renderer.cacheKeys, ['read', 'write']);
-  assert.deepEqual(renderer.draftKeys, ['read', 'write', 'delete']);
+  assert.deepEqual(renderer.draftKeys, ['read', 'reserve', 'write', 'writeOwned', 'delete', 'deleteOwned', 'cancel']);
   assert.equal(renderer.hasRequire, false);
   assert.equal(renderer.hasIpcRenderer, false);
   assert.equal(renderer.hasProcess, false);

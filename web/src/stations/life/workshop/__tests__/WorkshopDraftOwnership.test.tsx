@@ -5,15 +5,14 @@ import { AppRoutes } from '../../../../App';
 import type { LocalDraft } from '../../../../desktop/bridge';
 import { resetLifeSelection } from '../../lifeSelection';
 
-// Frozen regression tests for Workshop pending-draft ownership and stale discard.
-// The stateful mock supports both the legacy preload API (write/delete by account)
-// and the guarded owned API, mirroring desktop/src/localStoreService.mjs.
+// Stateful mock for Workshop pending-draft reservations and scoped discard.
 type Entry = { draft: LocalDraft; updatedAt: string; owner?: string };
-type Rec = Entry & { history: Entry[] };
+type Rec = Entry & { prior: Entry | null; history: Entry[] };
 
 const D2: LocalDraft = { workspace_id: 'notes', title: 'Existing draft', body: 'keep me' };
 const W2: LocalDraft = { workspace_id: 'workshop', title: 'User edit', body: 'newer completed draft' };
 const T0 = '2025-12-15T00:00:00.000Z';
+const MAX_HISTORY = 8;
 
 function makeTrack(kind: 'video' | 'audio') {
   const track = {
@@ -43,6 +42,7 @@ function deferred<T>() {
 }
 
 type WritePlan = { phase: 'before' | 'after'; gate?: ReturnType<typeof deferred<void>>; rejectAfter?: boolean };
+type ReservePlan = { phase: 'before' | 'after'; gate: ReturnType<typeof deferred<void>> };
 
 function snapshotEntry(entry: Entry): Entry {
   return {
@@ -55,33 +55,70 @@ function snapshotEntry(entry: Entry): Entry {
 function installStore(opts: { fixedStamp?: string } = {}) {
   let stored: Rec | null = null;
   let clock = 0;
+  let reserveCounter = 0;
+  let pendingReservation: string | null = null;
   let nextWrite: WritePlan | null = null;
-  const canceled = new Set<string>();
+  let nextReserve: ReservePlan | null = null;
   const stamp = () => opts.fixedStamp ?? `2026-12-16T00:00:${String(++clock).padStart(2, '0')}.000Z`;
 
-  const commit = (draft: LocalDraft, owner?: string) => {
+  const applyOrdinaryCommit = (draft: LocalDraft) => {
     const updatedAt = stamp();
-    const history = stored ? [snapshotEntry(stored), ...stored.history] : [];
-    stored = {
-      draft: { ...draft },
-      updatedAt,
-      ...(owner ? { owner } : {}),
-      history,
-    };
+    stored = { draft: { ...draft }, updatedAt, prior: null, history: [] };
+    pendingReservation = null;
     return updatedAt;
   };
 
-  const runWrite = async (draft: LocalDraft, owner?: string) => {
-    const plan = nextWrite;
-    nextWrite = null;
-    if (plan?.phase === 'before') await plan.gate!.promise;
-    if (owner && canceled.has(owner)) return { canceled: true as const };
-    const updatedAt = commit(draft, owner);
-    if (plan?.phase === 'after') {
-      if (plan.gate) await plan.gate.promise;
-      if (plan.rejectAfter) throw new Error('reply lost after commit');
+  const applyOwnedCommit = (draft: LocalDraft, owner: string) => {
+    if (stored && stored.owner && stored.history.length >= MAX_HISTORY) return null;
+    const updatedAt = stamp();
+    let prior: Entry | null = null;
+    let history: Entry[] = [];
+    if (stored && stored.owner) {
+      prior = stored.prior;
+      history = [snapshotEntry(stored), ...stored.history.map(snapshotEntry)];
+    } else if (stored) {
+      prior = { draft: { ...stored.draft }, updatedAt: stored.updatedAt };
     }
-    return { canceled: false as const, updatedAt };
+    stored = { draft: { ...draft }, updatedAt, owner, prior, history };
+    return updatedAt;
+  };
+
+  const removeOwned = (owner: string) => {
+    if (pendingReservation === owner) pendingReservation = null;
+    if (!stored) return false;
+    if (stored.owner === owner) {
+      if (stored.history.length > 0) {
+        const restored = stored.history[0];
+        if (!restored) return false;
+        stored = {
+          draft: { ...restored.draft },
+          updatedAt: restored.updatedAt,
+          owner: restored.owner,
+          prior: stored.prior,
+          history: stored.history.slice(1).map(snapshotEntry),
+        };
+      } else if (stored.prior) {
+        stored = {
+          draft: { ...stored.prior.draft },
+          updatedAt: stored.prior.updatedAt,
+          prior: null,
+          history: [],
+        };
+      } else {
+        stored = null;
+      }
+      return true;
+    }
+    if (stored.owner && stored.history.some((entry) => entry.owner === owner)) {
+      stored = {
+        draft: { ...stored.draft },
+        updatedAt: stored.updatedAt,
+        owner: stored.owner,
+        prior: stored.prior,
+        history: stored.history.filter((entry) => entry.owner !== owner).map(snapshotEntry),
+      };
+    }
+    return false;
   };
 
   const draftRead = vi.fn(async () =>
@@ -89,70 +126,78 @@ function installStore(opts: { fixedStamp?: string } = {}) {
       ? { state: 'present', updatedAt: stored.updatedAt, draft: { ...stored.draft } }
       : { state: 'absent' },
   );
+  const draftReserve = vi.fn(async () => {
+    const token = `res-${++reserveCounter}`;
+    const plan = nextReserve;
+    nextReserve = null;
+    if (plan?.phase === 'before') await plan.gate.promise;
+    pendingReservation = token;
+    if (plan?.phase === 'after') await plan.gate.promise;
+    return { ok: true, reservation: token };
+  });
   const draftWrite = vi.fn(async (_acct: string, draft: LocalDraft) => {
-    const result = await runWrite(draft);
-    return { ok: true, updatedAt: result.updatedAt };
+    const plan = nextWrite;
+    nextWrite = null;
+    if (plan?.phase === 'before') await plan.gate!.promise;
+    const updatedAt = applyOrdinaryCommit(draft);
+    if (plan?.phase === 'after') {
+      if (plan.gate) await plan.gate.promise;
+      if (plan.rejectAfter) throw new Error('reply lost after commit');
+    }
+    return { ok: true, updatedAt };
   });
   const draftWriteOwned = vi.fn(async (_acct: string, draft: LocalDraft, owner: string) => {
-    const result = await runWrite(draft, owner);
-    if (result.canceled) return { ok: false, reason: 'canceled' };
-    return { ok: true, updatedAt: result.updatedAt };
-  });
-  const draftCancel = vi.fn(async (_acct: string, owner: string) => {
-    canceled.add(owner);
-    if (stored && stored.owner === owner) {
-      const history = stored.history;
-      let index = 0;
-      while (index < history.length) {
-        const candidate = history[index];
-        if (!candidate) break;
-        if (candidate.owner && canceled.has(candidate.owner)) {
-          index += 1;
-          continue;
-        }
-        break;
-      }
-      const restored = history[index];
-      stored = restored
-        ? {
-            ...snapshotEntry(restored),
-            history: history.slice(index + 1).filter((entry) => !(entry.owner && canceled.has(entry.owner))),
-          }
-        : null;
-      return { ok: true, canceled: true };
+    const plan = nextWrite;
+    nextWrite = null;
+    if (plan?.phase === 'before') await plan.gate!.promise;
+    if (pendingReservation !== owner) return { ok: false, reason: 'canceled' };
+    const updatedAt = applyOwnedCommit(draft, owner);
+    if (!updatedAt) {
+      pendingReservation = null;
+      return { ok: false, reason: 'overloaded' };
     }
-    if (stored) {
-      stored.history = stored.history.filter((entry) => entry.owner !== owner);
+    pendingReservation = null;
+    if (plan?.phase === 'after') {
+      if (plan.gate) await plan.gate.promise;
+      if (plan.rejectAfter) throw new Error('reply lost after commit');
     }
-    return { ok: true, canceled: false };
+    return { ok: true, updatedAt };
   });
+  const draftCancel = vi.fn(async (_acct: string, owner: string) => ({
+    ok: true,
+    canceled: removeOwned(owner),
+  }));
   const draftDelete = vi.fn(async () => {
     const deleted = stored !== null;
     stored = null;
+    pendingReservation = null;
     return { ok: true, deleted };
   });
-  const draftDeleteOwned = vi.fn(async (_acct: string, owner: string) => {
-    canceled.add(owner);
-    if (stored && stored.owner === owner) {
-      stored = null;
-      return { ok: true, deleted: true };
-    }
-    return { ok: true, deleted: false };
-  });
+  const draftDeleteOwned = vi.fn(async (_acct: string, owner: string) => ({
+    ok: true,
+    deleted: removeOwned(owner),
+  }));
 
   return {
     draftRead,
+    draftReserve,
     draftWrite,
     draftWriteOwned,
     draftCancel,
     draftDelete,
     draftDeleteOwned,
     seedRegular(draft: LocalDraft, updatedAt?: string) {
-      stored = { draft: { ...draft }, updatedAt: updatedAt ?? stamp(), history: [] };
+      stored = { draft: { ...draft }, updatedAt: updatedAt ?? stamp(), prior: null, history: [] };
+      pendingReservation = null;
     },
     holdNextWrite(phase: 'before' | 'after') {
       const gate = deferred<void>();
       nextWrite = { phase, gate };
+      return gate;
+    },
+    holdNextReserve(phase: 'before' | 'after') {
+      const gate = deferred<void>();
+      nextReserve = { phase, gate };
       return gate;
     },
     failNextWriteAfterCommit() {
@@ -178,6 +223,7 @@ function mount(store: ReturnType<typeof installStore>) {
       cache: { read: vi.fn(), write: vi.fn() },
       draft: {
         read: store.draftRead,
+        reserve: store.draftReserve,
         write: store.draftWrite,
         delete: store.draftDelete,
         writeOwned: store.draftWriteOwned,
@@ -235,7 +281,7 @@ describe('Workshop draft ownership regressions', () => {
     const m = mount(s);
     const gate = s.holdNextWrite('after');
     await holdAndRelease(m);
-    await waitFor(() => expect(s.draftWriteOwned.mock.calls.length + s.draftWrite.mock.calls.length).toBe(1));
+    await waitFor(() => expect(s.draftWriteOwned).toHaveBeenCalledTimes(1));
 
     closeWorkshop();
     await act(async () => {
@@ -254,7 +300,7 @@ describe('Workshop draft ownership regressions', () => {
     const m = mount(s);
     const gate = s.holdNextWrite('after');
     await holdAndRelease(m);
-    await waitFor(() => expect(s.draftWriteOwned.mock.calls.length + s.draftWrite.mock.calls.length).toBe(1));
+    await waitFor(() => expect(s.draftWriteOwned).toHaveBeenCalledTimes(1));
 
     m.view.unmount();
     await act(async () => {
@@ -270,7 +316,7 @@ describe('Workshop draft ownership regressions', () => {
     const m = mount(s);
     const gate = s.holdNextWrite('after');
     await holdAndRelease(m);
-    await waitFor(() => expect(s.draftWriteOwned.mock.calls.length + s.draftWrite.mock.calls.length).toBe(1));
+    await waitFor(() => expect(s.draftWriteOwned).toHaveBeenCalledTimes(1));
 
     closeWorkshop();
     await act(async () => {
@@ -285,7 +331,7 @@ describe('Workshop draft ownership regressions', () => {
     const m = mount(s);
     const gate = s.holdNextWrite('before');
     await holdAndRelease(m);
-    await waitFor(() => expect(s.draftWriteOwned.mock.calls.length + s.draftWrite.mock.calls.length).toBe(1));
+    await waitFor(() => expect(s.draftWriteOwned).toHaveBeenCalledTimes(1));
 
     closeWorkshop();
     s.seedRegular(W2);
@@ -301,7 +347,7 @@ describe('Workshop draft ownership regressions', () => {
     const m = mount(s);
     const gate = s.holdNextWrite('after');
     await holdAndRelease(m);
-    await waitFor(() => expect(s.draftWriteOwned.mock.calls.length + s.draftWrite.mock.calls.length).toBe(1));
+    await waitFor(() => expect(s.draftWriteOwned).toHaveBeenCalledTimes(1));
 
     s.seedRegular(W2);
     closeWorkshop();
@@ -318,7 +364,7 @@ describe('Workshop draft ownership regressions', () => {
     const m = mount(s);
     s.failNextWriteAfterCommit();
     await holdAndRelease(m);
-    await waitFor(() => expect(s.draftWriteOwned.mock.calls.length + s.draftWrite.mock.calls.length).toBe(1));
+    await waitFor(() => expect(s.draftWriteOwned).toHaveBeenCalledTimes(1));
     await tick();
     expect(s.peek()?.draft).toEqual(D2);
     expect(s.peek()?.updatedAt).toBe(T0);
@@ -338,16 +384,18 @@ describe('Workshop draft ownership regressions', () => {
     expect(s.peek()?.draft).toEqual(saved!.draft);
   });
 
-  it('close after a completed draft keeps it, and matching discard removes it', async () => {
+  it('close after a completed draft keeps it, and discarding the newer draft restores the prior draft', async () => {
     const s = installStore();
     const m = mount(s);
     await holdAndRelease(m);
-    const draftElement = await screen.findByTestId('ptt-draft');
-    const saved = s.peek();
+    await screen.findByTestId('ptt-draft');
+    const first = s.peek();
+    expect(first?.owner).toBeTruthy();
 
     closeWorkshop();
     await tick();
-    expect(s.peek()?.draft).toEqual(saved!.draft);
+    expect(s.peek()?.draft).toEqual(first!.draft);
+    expect(s.peek()?.updatedAt).toBe(first!.updatedAt);
 
     openLive();
     const pad = screen.getByRole('button', { name: /hold to talk/i });
@@ -357,9 +405,38 @@ describe('Workshop draft ownership regressions', () => {
     fireEvent.pointerUp(pad);
     const nextDraft = await screen.findByTestId('ptt-draft');
     expect(nextDraft).toBeInTheDocument();
-    expect(draftElement).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
-    await waitFor(() => expect(s.peek()).toBeNull());
+    await tick();
+    expect(screen.queryByTestId('ptt-draft')).not.toBeInTheDocument();
+    expect(s.peek()?.draft).toEqual(first!.draft);
+    expect(s.peek()?.updatedAt).toBe(first!.updatedAt);
+  });
+
+  it('closing while reservation is pending cancels the reservation with no write or stale UI', async () => {
+    const s = installStore();
+    s.seedRegular(D2, T0);
+    const m = mount(s);
+    openLive();
+    const pad = screen.getByRole('button', { name: /hold to talk/i });
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(m.getUserMedia).toHaveBeenCalledTimes(1));
+    await tick(20);
+    const gate = s.holdNextReserve('after');
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(s.draftReserve).toHaveBeenCalledTimes(1));
+
+    closeWorkshop();
+    await act(async () => {
+      gate.resolve();
+    });
+    await tick();
+    expect(s.draftWriteOwned).not.toHaveBeenCalled();
+    expect(s.draftCancel).toHaveBeenCalledTimes(1);
+    expect(s.peek()?.draft).toEqual(D2);
+    expect(s.peek()?.updatedAt).toBe(T0);
+    openLive();
+    expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'idle');
+    expect(screen.queryByTestId('ptt-draft')).not.toBeInTheDocument();
   });
 });

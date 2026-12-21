@@ -45,12 +45,14 @@ function installBridge() {
   const draftWrite = vi.fn(async () => ({ ok: true, updatedAt: '2026-12-16T00:00:00.000Z' }));
   const draftDelete = vi.fn(async () => ({ ok: true, deleted: true }));
   const draftCancel = vi.fn(async () => ({ ok: true, canceled: false }));
+  const draftReserve = vi.fn(async () => ({ ok: true, reservation: 'test-owner-1' }));
   (window as unknown as { vetaosDesktop?: unknown }).vetaosDesktop = {
     listWorkspaces: vi.fn(async () => ({ state: 'unavailable' })),
     store: {
       cache: { read: vi.fn(), write: vi.fn() },
       draft: {
         read: vi.fn(async () => ({ state: 'absent' })),
+        reserve: draftReserve,
         write: draftWrite,
         writeOwned: draftWrite,
         delete: draftDelete,
@@ -60,7 +62,7 @@ function installBridge() {
     },
     workshop: { capture: { arm, release } },
   };
-  return { arm, release, draftWrite, draftDelete, draftCancel };
+  return { arm, release, draftWrite, draftDelete, draftCancel, draftReserve };
 }
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
