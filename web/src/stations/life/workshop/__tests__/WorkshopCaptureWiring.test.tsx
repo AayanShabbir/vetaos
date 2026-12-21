@@ -85,6 +85,11 @@ function renderLife() {
   );
 }
 
+function openLiveWorkshop() {
+  fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+  fireEvent.click(screen.getByTestId('workshop-view-live'));
+}
+
 describe('Workshop native capture wiring (P8)', () => {
   it('arms camera only from Go live, attaches the live stream, and Stop ends tracks with the indicator', async () => {
     const bridge = installBridge();
@@ -94,7 +99,7 @@ describe('Workshop native capture wiring (P8)', () => {
     renderLife();
 
     expect(bridge.arm).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+    openLiveWorkshop();
     expect(bridge.arm).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
@@ -127,7 +132,7 @@ describe('Workshop native capture wiring (P8)', () => {
     installMediaDevices(getUserMedia);
     const view = renderLife();
 
-    fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+    openLiveWorkshop();
     fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
     await screen.findByTestId('workshop-live-indicator');
     expect(videos[0]!.readyState).toBe('live');
@@ -138,7 +143,7 @@ describe('Workshop native capture wiring (P8)', () => {
     expect(bridge.release).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('workshop-live-indicator')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+    openLiveWorkshop();
     fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
     await screen.findByTestId('workshop-live-indicator');
     expect(videos[1]!.readyState).toBe('live');
@@ -154,7 +159,7 @@ describe('Workshop native capture wiring (P8)', () => {
     const getUserMedia = vi.fn(async () => makeStream(video));
     installMediaDevices(getUserMedia);
     renderLife();
-    fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+    openLiveWorkshop();
     fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
     await screen.findByTestId('workshop-live-indicator');
     expect(getUserMedia).toHaveBeenCalledTimes(1);
@@ -189,7 +194,7 @@ describe('Workshop native capture wiring (P8)', () => {
     const getUserMedia = vi.fn(async () => makeStream(video));
     installMediaDevices(getUserMedia);
     renderLife();
-    fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+    openLiveWorkshop();
     fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
     await screen.findByTestId('workshop-live-indicator');
 
@@ -208,7 +213,7 @@ describe('Workshop native capture wiring (P8)', () => {
     const fetchSpy = vi.fn(async () => new Response('no', { status: 500 }));
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
     renderLife();
-    fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+    openLiveWorkshop();
 
     const pad = screen.getByRole('button', { name: /hold to talk/i });
     fireEvent.pointerDown(pad);
@@ -249,7 +254,7 @@ describe('Workshop native capture wiring (P8)', () => {
     const getUserMedia = vi.fn().mockRejectedValueOnce(denied);
     installMediaDevices(getUserMedia);
     renderLife();
-    fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+    openLiveWorkshop();
 
     fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
     expect(
@@ -270,7 +275,7 @@ describe('Workshop native capture wiring (P8)', () => {
     });
     installMediaDevices(getUserMedia);
     renderLife();
-    fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+    openLiveWorkshop();
     fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
     expect(
       await screen.findByText('No camera is available. Connect a camera, then reopen Workshop.'),

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { G10WorkshopExample } from './G10WorkshopExample';
 import { WorkshopProject } from './WorkshopProject';
 import type { WorkshopCaptureState, WorkshopProjectProps } from './types';
 import styles from './Workshop.module.css';
@@ -15,13 +16,23 @@ function statusLabel(state: WorkshopCaptureState): string {
 
 export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState<'example' | 'live'>('example');
   const captureState = props.captureState ?? 'off';
   const active = captureState === 'live' || captureState === 'arming' || captureState === 'frozen';
+  const busy = active || props.pttState === 'holding';
+  const closeSurface = () => {
+    setView('example');
+    setOpen(false);
+    props.onClose?.();
+  };
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !active) setOpen(false);
+      if (event.key === 'Escape' && !active) {
+        setView('example');
+        setOpen(false);
+      }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -34,7 +45,10 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
         className={styles.pinnedTrigger}
         data-testid="workshop-pinned-project"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (!open) setView('example');
+          setOpen(true);
+        }}
       >
         <span className={styles.pinnedEyebrow}>Pinned project</span>
         <span className={styles.pinnedName}>Workshop</span>
@@ -49,7 +63,28 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
           aria-modal="true"
           aria-label="Workshop"
         >
-          <WorkshopProject {...props} onClose={() => { setOpen(false); props.onClose?.(); }} />
+          {view === 'example' ? (
+            <G10WorkshopExample
+              onOpenLive={() => setView('live')}
+              onClose={closeSurface}
+            />
+          ) : (
+            <>
+              {!busy ? (
+                <div className={styles.modeBar}>
+                  <button
+                    type="button"
+                    className={styles.closeButton}
+                    data-testid="workshop-view-example"
+                    onClick={() => setView('example')}
+                  >
+                    Example view
+                  </button>
+                </div>
+              ) : null}
+              <WorkshopProject {...props} onClose={closeSurface} />
+            </>
+          )}
         </div>
       ) : null}
     </>
