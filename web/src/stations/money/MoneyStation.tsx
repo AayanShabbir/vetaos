@@ -76,7 +76,7 @@ function stateBody(state: StationDataState, noun: string): string {
     return 'Simulated example denied state. No read transport exists in this build, so no broker denied this read. No watchlist, budget, or paper portfolio is shown, and no cached fallback is shown.';
   }
   if (state === 'empty') {
-    return `Alpaca paper (unverified) returned no ${noun}.`;
+    return `Simulated example empty state. No read transport exists in this build, so no broker returned data. No ${noun} are shown.`;
   }
   return 'Alpaca paper (unverified) is not connected in this build. This station is read only and makes no trades.';
 }
@@ -91,7 +91,11 @@ export function MoneyStation({ readState }: MoneyStationProps) {
   const tabs = useMemo(() => TABS, []);
   const meta = PANES[pane];
   const stateLabel =
-    state === 'denied' ? 'Simulated denied · no read transport' : stationStateLabel(state);
+    state === 'denied'
+      ? 'Simulated denied · no read transport'
+      : state === 'empty'
+        ? 'Simulated empty · no read transport'
+        : stationStateLabel(state);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const selectionKey = `${resolved}:${pane}`;
@@ -181,7 +185,9 @@ export function MoneyStation({ readState }: MoneyStationProps) {
     ? 'Example fixture · no source connected. No order can be placed here.'
     : state === 'denied'
       ? 'No order can be placed here. Opening Connections shows the access route. It does not restore access.'
-      : 'Reads the paper account only. No order can be placed here.';
+      : state === 'empty'
+        ? 'Simulated example empty state. No read transport exists in this build. No order can be placed here.'
+        : 'Alpaca paper (unverified) is not connected in this build. No order can be placed here.';
 
   const decision = (
     <div className={styles.decisionRow}>
@@ -227,7 +233,13 @@ export function MoneyStation({ readState }: MoneyStationProps) {
     >
       <StationRegion
         title={meta.title}
-        description={isLocal ? 'Example fixture watchlist · no source connected.' : meta.description}
+        description={
+          isLocal
+            ? 'Example fixture watchlist · no source connected.'
+            : state === 'empty'
+              ? 'Simulated empty state · no read transport.'
+              : meta.description
+        }
       >
         {isLocal ? (
           <>
@@ -372,7 +384,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
           <>
             <StationStateView
               state={state}
-              source={state === 'denied' ? EXAMPLE_SOURCE : SOURCE}
+              source={state === 'denied' || state === 'empty' ? EXAMPLE_SOURCE : SOURCE}
               stateLabel={stateLabel}
               region={pane}
               testId={`money-${pane}-state`}

@@ -62,12 +62,18 @@ describe('P6b MoneyStation read-only shell', () => {
     expect(document.body.textContent).not.toMatch(/NVDA|AAPL|Long Bias|Paper trade/);
   });
 
-  it('empty source renders the empty state and source label', () => {
+  it('empty source renders a simulated empty state with no broker claim', () => {
     renderMoney('empty');
     expect(screen.getByTestId('money-stocks-state')).toHaveAttribute('data-state', 'empty');
     expect(screen.getByTestId('money-stocks-state')).toHaveTextContent('Empty');
+    expect(screen.getByTestId('money-stocks-state')).toHaveTextContent(
+      'Simulated example empty state. No read transport exists in this build, so no broker returned data.',
+    );
     expect(screen.getByTestId('money-stocks-source')).toHaveTextContent(
-      'Alpaca paper (unverified) · Empty · as of —',
+      'Example fixture · no source connected · Simulated empty · no read transport · as of —',
+    );
+    expect(screen.getByTestId('money-scope-caption')).not.toHaveTextContent(
+      /Reads the paper account only/,
     );
   });
 

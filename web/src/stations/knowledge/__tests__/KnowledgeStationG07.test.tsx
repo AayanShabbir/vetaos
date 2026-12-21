@@ -40,11 +40,24 @@ describe('G07 Knowledge read-only example slice', () => {
     window.history.replaceState({}, '', '/knowledge');
   });
 
-  it('reads the workspace scope filter from the URL only when no prop is given', () => {
+  it('ignores URL readState and workspace parameters so the shipped route cannot unlock examples', () => {
+    const route = '/knowledge?readState=local&workspace=Veta%20OS';
+    window.history.replaceState({}, '', route);
+    render(
+      <MemoryRouter initialEntries={[route]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('knowledge-station')).toHaveAttribute('data-station-state', 'unavailable');
+    expect(document.body.textContent).not.toMatch(EXAMPLE_TITLES);
+    expect(screen.queryByTestId('knowledge-graph-nodes')).toBeNull();
+  });
+
+  it('ignores a URL workspace string even when the explicit test read state is local', () => {
     window.history.replaceState({}, '', '/knowledge?workspace=Veta%20OS');
     renderKnowledge({ readState: 'local' });
-    expect(screen.getByTestId('knowledge-graph-nodes')).toHaveTextContent('22 of 30 nodes');
-    expect(screen.getByTestId('knowledge-source-panel')).toHaveTextContent('Example data');
+    expect(screen.getByTestId('knowledge-scope-withheld')).toHaveTextContent('Workspace unknown');
+    expect(document.body.textContent).not.toMatch(EXAMPLE_TITLES);
   });
 
   it('keeps the shipped default unavailable and offers the read route only', () => {
@@ -151,6 +164,12 @@ describe('G07 Knowledge read-only example slice', () => {
     expect(screen.getByTestId('knowledge-source-panel')).toHaveTextContent(/Last sync\s*UNKNOWN/);
     expect(document.body.textContent).not.toMatch(EXAMPLE_TITLES);
     expect(document.body.textContent).not.toMatch(/22 of 30|Example results/);
+    expect(screen.getByTestId('knowledge-change-scope-caption')).toHaveTextContent(
+      'read-only source list with no workspace scope control',
+    );
+    expect(screen.getByTestId('knowledge-change-scope-caption')).not.toHaveTextContent(
+      'Workspace scope in Settings',
+    );
     fireEvent.click(screen.getByTestId('knowledge-change-scope'));
     expect(screen.getByTestId('knowledge-settings-probe')).toHaveTextContent('connections');
   });

@@ -52,4 +52,15 @@ describe('GalleryPage', () => {
     const orbs = container.querySelectorAll('#orb-gallery [data-harness]');
     expect(orbs).toHaveLength(36);
   });
+
+  it('P6b state fixtures do not claim a real source returned or denied data', () => {
+    const { container } = render(<GalleryPage />);
+    const section = container.querySelector('#p6b-stations')!;
+    expect(section).toHaveTextContent('Simulated example empty state');
+    expect(section).toHaveTextContent('no broker returned data');
+    expect(section).toHaveTextContent('Simulated example denied state');
+    expect(section.textContent).not.toMatch(
+      /Alpaca paper \(unverified\) returned|Savant Olympus denied this read|returned no holdings/,
+    );
+  });
 });

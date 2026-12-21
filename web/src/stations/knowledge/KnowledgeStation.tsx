@@ -143,14 +143,11 @@ const OUTLINE_ITEMS: readonly KnowledgeItem[] = OUTLINE_SECTIONS.map((label) => 
   meta: 'Example note',
 }));
 
-// Fixture override for tests and the gallery. It is a scope filter, not authorization: no live data exists in this build.
-function resolveWorkspaceProp(prop: string | null | undefined): string | null {
-  if (prop !== undefined) return prop;
-  if (typeof window !== 'undefined') {
-    const raw = new URLSearchParams(window.location.search).get('workspace');
-    if (raw && raw.trim()) return raw;
-  }
-  return null;
+// URL readState is a test scenario seam only; it cannot enable the local example slice.
+function resolveKnowledgeReadState(prop?: StationReadState): StationReadState {
+  if (prop) return prop;
+  const fromUrl = resolveStationReadState();
+  return fromUrl === 'local' ? 'unavailable' : fromUrl;
 }
 
 function normalizeKnowledgePane(raw: string | undefined): KnowledgePaneId {
@@ -178,7 +175,7 @@ export function KnowledgeStation({
 }: KnowledgeStationProps) {
   const { activeSubTabs, selectSubTab, selectStation } = useStation();
   const { selectedId: anchorSelectionId } = useKnowledgeSelection();
-  const resolved = resolveStationReadState(readState);
+  const resolved = resolveKnowledgeReadState(readState);
   const state: StationDataState = resolved === 'local' ? 'unavailable' : resolved;
   const pane = normalizeKnowledgePane(activeSubTabs.knowledge);
   const tabs = useMemo(() => TABS, []);
@@ -188,7 +185,7 @@ export function KnowledgeStation({
     UNAVAILABLE,
   );
   const isLocal = resolved === 'local';
-  const workspace = resolveWorkspaceProp(selectedWorkspace);
+  const workspace = selectedWorkspace ?? null;
   const scope = resolveKnowledgeScope(workspace, sourceWorkspace);
   const showExamples = isLocal && scope === 'match';
 
@@ -564,8 +561,9 @@ export function KnowledgeStation({
               >
                 Change scope
               </button>
-              <p className={styles.actionScope}>
-                Opens Workspace scope in Settings, Connections. It does not change access.
+              <p className={styles.actionScope} data-testid="knowledge-change-scope-caption">
+                Opens Settings, Connections: a read-only source list with no workspace scope control.
+                It does not change access.
               </p>
             </div>
           </div>

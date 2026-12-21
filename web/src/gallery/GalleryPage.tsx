@@ -766,19 +766,19 @@ export function GalleryPage() {
               />
               <StationStateView
                 state="empty"
-                source="Alpaca paper (unverified)"
-                stateLabel="Empty"
+                source="Example fixture · no source connected"
+                stateLabel="Simulated empty · no read transport"
                 region="gallery-empty"
                 testId="gallery-p6b-state-empty"
-                body="Alpaca paper (unverified) returned no holdings."
+                body="Simulated example empty state. No read transport exists in this build, so no broker returned data."
               />
               <StationStateView
                 state="denied"
-                source="Savant Olympus"
-                stateLabel="Access denied"
+                source="Example fixture · no source connected"
+                stateLabel="Simulated denied · no read transport"
                 region="gallery-denied"
                 testId="gallery-p6b-state-denied"
-                body="Savant Olympus denied this read. No graph, outline, or properties are shown, and no cached knowledge is used."
+                body="Simulated example denied state. No read transport exists in this build, so no source denied this read. No cached fallback is shown."
               />
             </div>
           </div>
