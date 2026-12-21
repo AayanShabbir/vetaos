@@ -67,7 +67,7 @@ function normalizeFitnessPane(raw: string | undefined): FitnessPaneId {
 
 function stateBody(state: StationDataState, noun: string): string {
   if (state === 'denied') {
-    return 'Hevy / MyFitnessPal / Fitdays denied this read. No training, nutrition, or body metrics are shown, and no cached fallback is used.';
+    return 'Hevy / MyFitnessPal / Fitdays denied this read. No training, nutrition, or body metrics are shown, and no cached fallback is shown.';
   }
   if (state === 'empty') {
     return `Hevy / MyFitnessPal / Fitdays returned no ${noun}.`;
@@ -87,8 +87,16 @@ export function FitnessStation({ readState }: FitnessStationProps) {
   const stateLabel = stationStateLabel(state);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [selectionResolved, setSelectionResolved] = useState(resolved);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const selected = isLocal ? (PROVIDERS.find((item) => item.id === selectedId) ?? null) : null;
+
+  // Reset on read-state change so denial or unavailable leaves no retained selection or inspector.
+  if (selectionResolved !== resolved) {
+    setSelectionResolved(resolved);
+    setSelectedId(null);
+    setPanelOpen(false);
+  }
 
   const openConnections = () => {
     selectSubTab('settings', 'connections');
@@ -230,7 +238,7 @@ export function FitnessStation({ readState }: FitnessStationProps) {
                       <span className={styles.rowState}>
                         <span aria-hidden="true">◇</span> Unverified
                       </span>
-                      <span className={styles.rowMeta}>Last sync Never</span>
+                      <span className={styles.rowMeta}>Last sync not probed</span>
                     </button>
                   </li>
                 );
@@ -256,7 +264,7 @@ export function FitnessStation({ readState }: FitnessStationProps) {
                   </div>
                   <div className={styles.kvRow}>
                     <dt>Last sync</dt>
-                    <dd>Never</dd>
+                    <dd>Not probed</dd>
                   </div>
                   <div className={styles.kvRow}>
                     <dt>Reason</dt>
@@ -307,7 +315,7 @@ export function FitnessStation({ readState }: FitnessStationProps) {
             />
             {state === 'denied' ? (
               <p className={styles.bodyCopy} data-testid="fitness-denied-cleared">
-                Cached data is cleared. No cached fallback.
+                Access denied. No rows shown. No cached fallback.
               </p>
             ) : null}
             {routeRow}

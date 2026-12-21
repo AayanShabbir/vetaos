@@ -480,7 +480,7 @@ describe('G05 Fitness station slice (unverified source rows, denial, keyboard, r
     for (const button of buttons) {
       expect(button).toHaveTextContent('Unverified');
       expect(button).toHaveTextContent('◇');
-      expect(button).toHaveTextContent('Last sync Never');
+      expect(button).toHaveTextContent('Last sync not probed');
       expect(button).toHaveTextContent('Example');
     }
     expect(screen.getByTestId('fitness-open-connections')).toHaveTextContent('Open Connections');
@@ -498,8 +498,9 @@ describe('G05 Fitness station slice (unverified source rows, denial, keyboard, r
     );
     expect(screen.getByTestId('fitness-summary-state')).toHaveAttribute('data-state', 'denied');
     expect(screen.getByTestId('fitness-denied-cleared')).toHaveTextContent(
-      'Cached data is cleared. No cached fallback.',
+      'Access denied. No rows shown. No cached fallback.',
     );
+    expect(document.body.textContent).not.toMatch(/Cached data is cleared/i);
     expect(screen.queryByTestId('fitness-source-rows')).toBeNull();
     expect(document.querySelector('[data-testid^="fitness-row-"]')).toBeNull();
     expect(screen.queryByTestId('fitness-inspector')).toBeNull();
@@ -551,12 +552,43 @@ describe('G05 Fitness station slice (unverified source rows, denial, keyboard, r
     expect(inspector).toHaveTextContent('What stays empty');
     expect(within(inspector).getByText('Freshness cutoff')).toBeInTheDocument();
     expect(within(inspector).getByText('UNKNOWN')).toBeInTheDocument();
+    expect(within(inspector).queryByText('Never')).toBeNull();
     expect(inspector.querySelectorAll('input, [role="checkbox"], [role="switch"]')).toHaveLength(0);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('fitness-inspector')).toBeNull();
     expect(second).toHaveFocus();
     fireEvent.keyDown(second, { key: ' ' });
     expect(screen.getByTestId('fitness-inspector')).toBeInTheDocument();
+  });
+
+  it('resets selection and inspector when local moves to denied or unavailable so local starts clean', () => {
+    const view = (readState: 'local' | 'denied' | 'unavailable') => (
+      <MemoryRouter initialEntries={['/fitness']}>
+        <StationProvider>
+          <FitnessStation readState={readState} />
+        </StationProvider>
+      </MemoryRouter>
+    );
+    const result = render(view('local'));
+    const rows = within(screen.getByTestId('fitness-source-rows')).getAllByRole('button');
+    fireEvent.keyDown(rows[1]!, { key: 'Enter' });
+    expect(screen.getByTestId('fitness-inspector')).toHaveTextContent('MyFitnessPal · Nutrition');
+    expect(rows[1]).toHaveAttribute('aria-current', 'true');
+
+    result.rerender(view('denied'));
+    expect(screen.queryByTestId('fitness-source-rows')).toBeNull();
+    expect(screen.queryByTestId('fitness-inspector')).toBeNull();
+    result.rerender(view('local'));
+    expect(screen.queryByTestId('fitness-inspector')).toBeNull();
+    const cleanRows = within(screen.getByTestId('fitness-source-rows')).getAllByRole('button');
+    expect(cleanRows.every((row) => row.getAttribute('aria-current') === null)).toBe(true);
+    expect(cleanRows.map((row) => row.tabIndex)).toEqual([0, -1, -1]);
+    fireEvent.keyDown(cleanRows[1]!, { key: ' ' });
+    expect(screen.getByTestId('fitness-inspector')).toHaveTextContent('MyFitnessPal · Nutrition');
+
+    result.rerender(view('unavailable'));
+    result.rerender(view('local'));
+    expect(screen.queryByTestId('fitness-inspector')).toBeNull();
   });
 
   it('Open Connections and the route row reach Settings, Connections without changing access', () => {
