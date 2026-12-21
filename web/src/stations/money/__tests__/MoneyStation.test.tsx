@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import fs, { readFileSync } from 'node:fs';
 import path, { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { DomainsProvider, useDomains } from '../../../data/domainsStore';
-import { StationProvider } from '../../../shell/useStation';
+import { StationProvider, useStation } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { MoneyStation, type MoneyStationProps } from '../MoneyStation';
 import { moneyStyles } from '../index';
@@ -74,7 +74,7 @@ describe('P6b MoneyStation read-only shell', () => {
     const panel = document.getElementById('panel-money');
     expect(panel).toBeInTheDocument();
     expect(screen.getByTestId('money-tabs')).toBeInTheDocument();
-    expect(panel!.querySelectorAll('[data-testid]')).toHaveLength(13);
+    expect(panel!.querySelectorAll('[data-testid]')).toHaveLength(16);
     expect(Array.from(panel!.querySelectorAll('[id]')).map((el) => el.id)).toEqual([]);
     expect(screen.getByTestId('money-tab-stocks')).toHaveAttribute('aria-selected', 'true');
     expect(panel?.querySelector('[data-testid="money-tab-stocks"]')).toHaveAttribute(
@@ -381,5 +381,204 @@ describe('P6b Money station ResizeObserver disconnect contract (restored)', () =
       vi.advanceTimersByTime(300);
     });
     expect(disconnectedCount).toBeGreaterThan(0);
+  });
+});
+
+describe('G06 Money station slice (example fixture, denial, keyboard, route)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  function renderMoneyState(readState: 'denied' | 'empty' | 'unavailable' | 'local') {
+    return render(
+      <MemoryRouter initialEntries={['/money']}>
+        <StationProvider>
+          <MoneyStation readState={readState} />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  it('local fixture is labelled Example data and shows no prices, balances, or order controls', () => {
+    renderMoneyState('local');
+    expect(screen.getByTestId('money-station')).toHaveAttribute('data-station-state', 'local');
+    const panel = screen.getByTestId('money-source-panel');
+    expect(panel).toHaveTextContent('Alpaca paper (unverified)');
+    expect(panel).toHaveTextContent('Example data');
+    expect(panel).toHaveTextContent('Live · as of 14:02');
+    expect(panel).toHaveTextContent('Paper account · Read only');
+    expect(panel).toHaveTextContent('Price origin');
+    expect(panel).toHaveTextContent('UNKNOWN');
+    expect(panel).toHaveTextContent('Cutoff');
+    expect(screen.getByTestId('money-scope-caption')).toHaveTextContent(
+      'No order can be placed here',
+    );
+    const rows = screen.getByTestId('money-watchlist');
+    const buttons = within(rows).getAllByRole('button');
+    expect(buttons).toHaveLength(4);
+    for (const button of buttons) {
+      expect(button).toHaveTextContent('Example');
+      expect(button).toHaveTextContent('14:02');
+    }
+    expect(buttons[0]).toHaveTextContent('Broad market index fund');
+    expect(screen.getByTestId('money-watchlist-cue')).toHaveTextContent('Scroll for 1 more');
+    const text = screen.getByTestId('money-station').textContent ?? '';
+    expect(text).not.toMatch(/\$\s?\d|€\s?\d|£\s?\d|\b(profit|loss)\b/i);
+    for (const button of within(screen.getByTestId('money-station')).getAllByRole('button')) {
+      expect(button.textContent).not.toMatch(/\b(buy|sell|order|transfer|trade)\b/i);
+    }
+    expect(
+      screen
+        .getByTestId('money-station')
+        .querySelectorAll('input, select, [role="checkbox"], [role="switch"], form'),
+    ).toHaveLength(0);
+  });
+
+  it('unavailable, empty, and denied stay distinct and leak no rows or account details', () => {
+    const unavailable = renderMoneyState('unavailable');
+    expect(screen.getByTestId('money-stocks-state')).toHaveTextContent('not connected');
+    expect(screen.queryByTestId('money-watchlist')).toBeNull();
+    expect(screen.queryByTestId('money-account-line')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Broad market index fund|Paper account|Example data/);
+    expect(screen.getByTestId('money-open-connections')).toHaveTextContent('Open Connections');
+    unavailable.unmount();
+
+    const empty = renderMoneyState('empty');
+    expect(screen.getByTestId('money-stocks-state')).toHaveTextContent('Empty');
+    expect(screen.getByTestId('money-stocks-state')).not.toHaveTextContent(/not connected/i);
+    expect(screen.queryByTestId('money-watchlist')).toBeNull();
+    expect(screen.getByTestId('money-recheck-paper')).toHaveTextContent('Recheck Alpaca paper');
+    empty.unmount();
+
+    renderMoneyState('denied');
+    expect(screen.getByTestId('money-stocks-state')).toHaveAttribute('data-state', 'denied');
+    expect(screen.getByTestId('money-denied-cleared')).toHaveTextContent(
+      'Cached data is cleared. No cached row, count, or replay is shown.',
+    );
+    expect(screen.queryByTestId('money-watchlist')).toBeNull();
+    expect(document.querySelector('[data-testid^="money-row-"]')).toBeNull();
+    expect(screen.queryByTestId('money-inspector')).toBeNull();
+    expect(screen.queryByTestId('money-account-line')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Broad market index fund|Paper account|Example data/);
+  });
+
+  it('Recheck is an honest no-op with no transport and never requests data', () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      renderMoneyState('empty');
+      fireEvent.click(screen.getByTestId('money-recheck-paper'));
+      expect(screen.getByTestId('money-recheck-note')).toHaveTextContent(
+        'No read transport exists in this build. State is unchanged.',
+      );
+      expect(screen.getByTestId('money-stocks-state')).toHaveAttribute('data-state', 'empty');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('rows support arrow roving, Enter/Space details, Escape focus return and no order path', () => {
+    renderMoneyState('local');
+    const buttons = Array.from(
+      screen.getByTestId('money-watchlist').querySelectorAll<HTMLButtonElement>('button'),
+    );
+    expect(buttons[0]).toHaveAttribute('tabindex', '0');
+    expect(buttons[1]).toHaveAttribute('tabindex', '-1');
+    buttons[0]!.focus();
+    fireEvent.keyDown(buttons[0]!, { key: 'ArrowDown' });
+    expect(buttons[1]).toHaveFocus();
+    expect(buttons[1]).toHaveAttribute('aria-current', 'true');
+    fireEvent.keyDown(buttons[1]!, { key: 'Enter' });
+    const inspector = screen.getByTestId('money-inspector');
+    expect(inspector).toHaveTextContent('Technology sector fund');
+    expect(inspector).toHaveTextContent('Order path: None. This station cannot place orders.');
+    expect(inspector).toHaveTextContent('No order can be placed here');
+    expect(inspector).toHaveTextContent('Example data');
+    expect(inspector.querySelectorAll('input, select, [role="checkbox"], [role="switch"]')).toHaveLength(0);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('money-inspector')).toBeNull();
+    expect(buttons[1]).toHaveFocus();
+    fireEvent.keyDown(buttons[1]!, { key: ' ' });
+    expect(screen.getByTestId('money-inspector')).toBeInTheDocument();
+  });
+
+  it('DOM order keeps source, decision, watchlist then inspector, and route reaches Settings, Connections', () => {
+    function TabProbe() {
+      const { activeSubTabs } = useStation();
+      return <output data-testid="money-settings-probe">{activeSubTabs.settings}</output>;
+    }
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/money']}>
+        <StationProvider>
+          <MoneyStation readState="local" />
+          <TabProbe />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    const source = screen.getByTestId('money-source-panel');
+    const route = screen.getByTestId('money-route-connections');
+    const decision = screen.getByTestId('money-recheck-paper');
+    const rows = screen.getByTestId('money-watchlist');
+    expect(source.contains(route)).toBe(true);
+    expect(source.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(decision.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(route);
+    expect(screen.getByTestId('money-settings-probe')).toHaveTextContent('connections');
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('money-open-connections'));
+    expect(screen.getByTestId('settings-connection-alpaca')).toHaveTextContent('Alpaca paper');
+    expect(screen.getByTestId('settings-tab-connections')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('resets selection and inspector when local moves to denied or unavailable', () => {
+    const view = (readState: 'local' | 'denied' | 'unavailable') => (
+      <MemoryRouter initialEntries={['/money']}>
+        <StationProvider>
+          <MoneyStation readState={readState} />
+        </StationProvider>
+      </MemoryRouter>
+    );
+    const result = render(view('local'));
+    const buttons = Array.from(
+      screen.getByTestId('money-watchlist').querySelectorAll<HTMLButtonElement>('button'),
+    );
+    fireEvent.keyDown(buttons[0]!, { key: 'Enter' });
+    expect(screen.getByTestId('money-inspector')).toBeInTheDocument();
+    result.rerender(view('denied'));
+    expect(screen.queryByTestId('money-inspector')).toBeNull();
+    expect(screen.queryByTestId('money-watchlist')).toBeNull();
+    result.rerender(view('local'));
+    expect(screen.queryByTestId('money-inspector')).toBeNull();
+    const fresh = Array.from(
+      screen.getByTestId('money-watchlist').querySelectorAll<HTMLButtonElement>('button'),
+    );
+    expect(fresh.every((row) => row.getAttribute('aria-current') === null)).toBe(true);
+    expect(fresh.map((row) => row.tabIndex)).toEqual([0, -1, -1, -1]);
+    result.rerender(view('unavailable'));
+    result.rerender(view('local'));
+    expect(screen.queryByTestId('money-inspector')).toBeNull();
+  });
+
+  it('scopes the fixture to the Stocks pane so Budget and Paper stay honest', () => {
+    render(
+      <MemoryRouter initialEntries={['/money']}>
+        <StationProvider>
+          <MoneyStation readState="local" />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('menubar-word-budget'));
+    expect(screen.getByTestId('money-budget-source')).toBeInTheDocument();
+    expect(screen.queryByTestId('money-watchlist')).toBeNull();
+    fireEvent.click(screen.getByTestId('menubar-word-paper'));
+    expect(screen.getByTestId('money-paper-source')).toBeInTheDocument();
+    expect(screen.queryByTestId('money-watchlist')).toBeNull();
   });
 });

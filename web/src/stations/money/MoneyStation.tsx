@@ -1,5 +1,12 @@
-import { useMemo } from 'react';
 import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
+import {
+  SourceLabel,
   StationPage,
   StationRegion,
   StationStateView,
@@ -9,6 +16,7 @@ import {
   type StationReadState,
 } from '../../components/StationReadout';
 import { useStation } from '../../shell';
+import styles from './MoneyStation.module.css';
 
 export interface MoneyStationProps {
   /** True only for the 160 ms outgoing copy rendered by StationSwitcher. */
@@ -20,6 +28,8 @@ export interface MoneyStationProps {
 type MoneyPaneId = 'stocks' | 'budget' | 'paper';
 
 const SOURCE = 'Alpaca paper (unverified)';
+const FIXTURE_TIME = '14:02';
+const NO_TRANSPORT_NOTE = 'No read transport exists in this build. State is unchanged.';
 
 const TABS: readonly { id: MoneyPaneId; label: string }[] = [
   { id: 'stocks', label: 'Stocks' },
@@ -45,6 +55,14 @@ const PANES: Record<MoneyPaneId, { title: string; description: string; noun: str
   },
 };
 
+/** Anonymized watchlist fixtures. No tickers, prices, balances, or live reads. */
+const WATCHLIST: readonly { id: string; index: string; title: string }[] = [
+  { id: 'broad-index', index: '01', title: 'Broad market index fund' },
+  { id: 'technology', index: '02', title: 'Technology sector fund' },
+  { id: 'treasury', index: '03', title: 'Short-term Treasury fund' },
+  { id: 'dividend', index: '04', title: 'Dividend income fund' },
+];
+
 function normalizeMoneyPane(raw: string | undefined): MoneyPaneId {
   const value = (raw ?? '').toLowerCase();
   if (value === 'budget') return 'budget';
@@ -54,7 +72,7 @@ function normalizeMoneyPane(raw: string | undefined): MoneyPaneId {
 
 function stateBody(state: StationDataState, noun: string): string {
   if (state === 'denied') {
-    return 'Alpaca paper (unverified) denied this read. No watchlist, budget, or paper portfolio is shown, and no cached fallback is used.';
+    return 'Alpaca paper (unverified) denied this read. No watchlist, budget, or paper portfolio is shown, and no cached fallback is shown.';
   }
   if (state === 'empty') {
     return `Alpaca paper (unverified) returned no ${noun}.`;
@@ -64,13 +82,135 @@ function stateBody(state: StationDataState, noun: string): string {
 
 /** Money on Jupiter: read-only station shell with honest unavailable, empty, and denied states. */
 export function MoneyStation({ readState }: MoneyStationProps) {
-  const { activeSubTabs, selectSubTab } = useStation();
+  const { activeSubTabs, selectSubTab, selectStation } = useStation();
   const resolved = resolveStationReadState(readState);
   const state: StationDataState = resolved === 'local' ? 'unavailable' : resolved;
   const pane = normalizeMoneyPane(activeSubTabs.money);
+  const isLocal = resolved === 'local' && pane === 'stocks';
   const tabs = useMemo(() => TABS, []);
   const meta = PANES[pane];
-  const stateLabel = stationStateLabel(state === 'unavailable' ? 'unavailable' : state);
+  const stateLabel = stationStateLabel(state);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [selectionResolved, setSelectionResolved] = useState(resolved);
+  const [recheckNote, setRecheckNote] = useState<string | null>(null);
+  const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const selected = isLocal ? (WATCHLIST.find((item) => item.id === selectedId) ?? null) : null;
+
+  // Reset on read-state change so denial or unavailable leaves no retained selection or inspector.
+  if (selectionResolved !== resolved) {
+    setSelectionResolved(resolved);
+    setSelectedId(null);
+    setPanelOpen(false);
+    setRecheckNote(null);
+  }
+
+  const openConnections = () => {
+    selectSubTab('settings', 'connections');
+    selectStation('settings');
+  };
+
+  const closeDetails = () => {
+    setPanelOpen(false);
+    if (selectedId) rowRefs.current[selectedId]?.focus();
+  };
+
+  useEffect(() => {
+    if (!panelOpen || !selectedId) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPanelOpen(false);
+      rowRefs.current[selectedId]?.focus();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, [panelOpen, selectedId]);
+
+  const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const { key } = event;
+    if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
+      event.preventDefault();
+      const last = WATCHLIST.length - 1;
+      const nextIndex =
+        key === 'Home'
+          ? 0
+          : key === 'End'
+            ? last
+            : key === 'ArrowDown'
+              ? Math.min(index + 1, last)
+              : Math.max(index - 1, 0);
+      const next = WATCHLIST[nextIndex];
+      if (!next) return;
+      setSelectedId(next.id);
+      rowRefs.current[next.id]?.focus();
+      return;
+    }
+    if (key === 'Enter' || key === ' ') {
+      event.preventDefault();
+      const item = WATCHLIST[index];
+      if (!item) return;
+      setSelectedId(item.id);
+      setPanelOpen(true);
+    }
+  };
+
+  const routeButton = (
+    <button
+      type="button"
+      className={styles.routeBtn}
+      data-testid="money-route-connections"
+      onClick={openConnections}
+    >
+      Settings, Connections
+    </button>
+  );
+
+  const routeRow = (
+    <p className={styles.routeLine}>
+      <span className={styles.routeLabel}>Route</span> {routeButton}
+    </p>
+  );
+
+  const isRecheck = isLocal || state === 'empty';
+  const caption = isRecheck
+    ? 'Reads the paper account only. No order can be placed here.'
+    : state === 'denied'
+      ? 'No order can be placed here. Opening Connections shows the access route. It does not restore access.'
+      : 'Reads the paper account only. No order can be placed here.';
+
+  const decision = (
+    <div className={styles.decisionRow}>
+      {isRecheck ? (
+        <button
+          type="button"
+          className={styles.secondaryBtn}
+          data-testid="money-recheck-paper"
+          onClick={() => setRecheckNote(NO_TRANSPORT_NOTE)}
+        >
+          Recheck Alpaca paper
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={styles.primaryBtn}
+          data-testid="money-open-connections"
+          onClick={openConnections}
+        >
+          Open Connections
+        </button>
+      )}
+      <p className={styles.actionScope} data-testid="money-scope-caption">
+        {caption}
+      </p>
+      {recheckNote ? (
+        <p className={styles.actionScope} role="status" data-testid="money-recheck-note">
+          {recheckNote}
+        </p>
+      ) : null}
+    </div>
+  );
 
   return (
     <StationPage
@@ -83,14 +223,164 @@ export function MoneyStation({ readState }: MoneyStationProps) {
       readState={resolved}
     >
       <StationRegion title={meta.title} description={meta.description}>
-        <StationStateView
-          state={state}
-          source={SOURCE}
-          stateLabel={stateLabel}
-          region={pane}
-          testId={`money-${pane}-state`}
-          body={stateBody(state, meta.noun)}
-        />
+        {isLocal ? (
+          <>
+            <section
+              className={styles.sourcePanel}
+              data-testid="money-source-panel"
+              aria-label="Source"
+            >
+              <div className={styles.sourceTop}>
+                <div>
+                  <p className={styles.eyebrow}>Source</p>
+                  <h3 className={styles.panelTitle}>{SOURCE}</h3>
+                </div>
+                <span className={styles.rowChip}>Example data</span>
+              </div>
+              <p className={styles.stateLine}>
+                <span className={styles.statusDot} aria-hidden="true" />
+                Live · as of {FIXTURE_TIME}
+              </p>
+              <p className={styles.accountLine} data-testid="money-account-line">
+                <span>Paper account · Read only</span>
+                <span>Price time {FIXTURE_TIME}</span>
+              </p>
+              <p className={styles.bodyCopy}>
+                These watchlist rows, times, and the account line are Example data. No live read
+                exists in this build, and no balance or equity is shown.
+              </p>
+              <dl className={styles.kv}>
+                <div className={styles.kvRow}>
+                  <dt>Price origin</dt>
+                  <dd>UNKNOWN</dd>
+                </div>
+                <div className={styles.kvRow}>
+                  <dt>Cutoff</dt>
+                  <dd>UNKNOWN</dd>
+                </div>
+                <div className={styles.kvRow}>
+                  <dt>Route</dt>
+                  <dd>{routeButton}</dd>
+                </div>
+              </dl>
+              <SourceLabel
+                source={SOURCE}
+                stateLabel={`Example data · Live · as of ${FIXTURE_TIME}`}
+                region={pane}
+                testId={`money-${pane}-source`}
+                age={null}
+              />
+            </section>
+            {decision}
+            <p className={styles.rowsProvenance}>Sources: Example data</p>
+            <div className={styles.listHead}>
+              <span className={styles.listTitle}>Watchlist</span>
+              <span className={styles.listCue} data-testid="money-watchlist-cue">
+                Scroll for 1 more
+              </span>
+            </div>
+            <ul className={styles.rows} data-testid="money-watchlist" aria-label="Example watchlist">
+              {WATCHLIST.map((item, index) => {
+                const isSelected = selectedId === item.id;
+                const tabStop = isSelected || (!selectedId && index === 0);
+                return (
+                  <li key={item.id} className={styles.row} data-testid={`money-row-${item.id}`}>
+                    <button
+                      type="button"
+                      ref={(element) => {
+                        rowRefs.current[item.id] = element;
+                      }}
+                      className={styles.rowBtn}
+                      tabIndex={tabStop ? 0 : -1}
+                      aria-current={isSelected ? 'true' : undefined}
+                      onClick={() => {
+                        setSelectedId(item.id);
+                        setPanelOpen(true);
+                      }}
+                      onKeyDown={(event) => handleRowKeyDown(event, index)}
+                    >
+                      <span className={styles.rowIndex}>{item.index}</span>
+                      <span className={styles.rowChip}>Example</span>
+                      <span className={styles.rowTitle}>{item.title}</span>
+                      <span className={styles.rowMeta}>{FIXTURE_TIME}</span>
+                      <span className={styles.rowGo} aria-hidden="true">
+                        ›
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {selected && panelOpen ? (
+              <aside
+                className={styles.inspector}
+                aria-labelledby="money-inspector-title"
+                data-testid="money-inspector"
+              >
+                <p className={styles.eyebrow}>Selected row</p>
+                <h3 id="money-inspector-title" className={styles.inspectorTitle}>
+                  {selected.title}
+                </h3>
+                <p className={styles.bodyCopy}>Read only · No order can be placed here.</p>
+                <dl className={styles.kv}>
+                  <div className={styles.kvRow}>
+                    <dt>Provenance</dt>
+                    <dd>Example data</dd>
+                  </div>
+                  <div className={styles.kvRow}>
+                    <dt>Price time</dt>
+                    <dd>{FIXTURE_TIME}</dd>
+                  </div>
+                  <div className={styles.kvRow}>
+                    <dt>Price origin</dt>
+                    <dd>UNKNOWN</dd>
+                  </div>
+                  <div className={styles.kvRow}>
+                    <dt>Cutoff</dt>
+                    <dd>UNKNOWN</dd>
+                  </div>
+                </dl>
+                <p className={styles.bodyCopy}>
+                  Order path: None. This station cannot place orders.
+                </p>
+                <p className={styles.bodyCopy}>
+                  Selection updates this inspector only.
+                </p>
+                <div className={styles.decisionRow}>
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    data-testid="money-inspector-close"
+                    onClick={closeDetails}
+                  >
+                    Close details
+                  </button>
+                  <p className={styles.actionScope}>
+                    Esc closes details. Focus returns to the selected row.
+                  </p>
+                </div>
+              </aside>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <StationStateView
+              state={state}
+              source={SOURCE}
+              stateLabel={stateLabel}
+              region={pane}
+              testId={`money-${pane}-state`}
+              body={stateBody(state, meta.noun)}
+            />
+            {state === 'denied' ? (
+              <p className={styles.bodyCopy} data-testid="money-denied-cleared">
+                Access denied. Cached data is cleared. No cached row, count, or replay is shown.
+              </p>
+            ) : null}
+            {routeRow}
+            {decision}
+          </>
+        )}
       </StationRegion>
     </StationPage>
   );
