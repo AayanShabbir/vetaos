@@ -419,7 +419,7 @@ if (scenario) {
     }
     if (station.id === 'settings') {
       assert(snap.settingsHarnessRows, 'settings: harness rows must render in local default');
-      assert(snap.tabs.length === 5, `settings: expected 5 tabs, got ${snap.tabs.length}`);
+      assert(snap.tabs.length === 9, `settings: expected 9 tabs, got ${snap.tabs.length}`);
     }
     assert(snap.theme === THEME, `${station.id}: data-theme ${snap.theme} !== ${THEME}`);
     record.themeActual = snap.theme;

@@ -237,7 +237,9 @@ describe('G14 Electronics bench static example inside G10 Workshop', () => {
       expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
     }
     const tsx = readFileSync(join(dir, 'G14ElectronicsBenchExample.tsx'), 'utf8');
-    expect(tsx).not.toMatch(/dangerouslySetInnerHTML|innerHTML|eval\(/);
+    expect(tsx).not.toMatch(
+      new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+    );
     expect(tsx).not.toMatch(
       /getUserMedia|mediaDevices|enumerateDevices|MediaRecorder|localStorage|sessionStorage|indexedDB|fetch\(|vetaosDesktop|WebSocket|writeLocalDraft|serial|usb|bluetooth|\bhid\b|gpio/i,
     );

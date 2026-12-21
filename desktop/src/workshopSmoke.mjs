@@ -88,6 +88,22 @@ export const WORKSHOP_PROBE_INSTALL = `(() => {
     0,
   );
   smoke.domReady = () => Boolean(document.querySelector('[data-testid="workshop-pinned-project"]'));
+  smoke.openLiveResting = async () => {
+    const trigger = document.querySelector('[data-testid="workshop-pinned-project"]');
+    if (!trigger) throw new Error('missing workshop pinned project');
+    trigger.click();
+    await smoke.waitFor(() => smoke.current().surface, 'workshop surface opens');
+    // Opening and reopening rest on the shipped Example view; enter Live view explicitly.
+    await smoke.waitFor(
+      () => document.querySelector('[data-testid="workshop-view-live"]'),
+      'workshop example view with live switch',
+    );
+    if (document.querySelector('[data-testid="workshop-capture"]')) {
+      throw new Error('workshop live capture visible before Example resting state');
+    }
+    document.querySelector('[data-testid="workshop-view-live"]').click();
+    await smoke.waitFor(() => smoke.current().captureState === 'off', 'workshop starts off');
+  };
   return true;
 })()`;
 
@@ -118,9 +134,7 @@ export const WORKSHOP_PHASE_BOOT = `(async () => {
   }
   out.nonMediaAfterArm = nonMedia;
   out.directRelease = await window.vetaosDesktop.workshop.capture.release();
-  document.querySelector('[data-testid="workshop-pinned-project"]').click();
-  await smoke.waitFor(() => smoke.current().surface, 'workshop surface opens');
-  await smoke.waitFor(() => smoke.current().captureState === 'off', 'workshop starts off');
+  await smoke.openLiveResting();
   out.initial = smoke.current();
   out.gumCalls = smoke.gumCalls;
   out.gumErrors = smoke.gumErrors.slice();
@@ -204,9 +218,7 @@ export const WORKSHOP_PHASE_CLOSE_AND_PAGEHIDE = `(async () => {
     latestTracks: smoke.trackStates(),
     state: smoke.current(),
   };
-  document.querySelector('[data-testid="workshop-pinned-project"]').click();
-  await smoke.waitFor(() => smoke.current().surface, 'surface reopens');
-  await smoke.waitFor(() => smoke.current().captureState === 'off', 'resting after close');
+  await smoke.openLiveResting();
   goLive = smoke.findButton('Go live');
   if (!goLive) throw new Error('missing Go live before window close check');
   goLive.click();

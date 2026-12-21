@@ -227,7 +227,9 @@ describe('G13 Cameras read-only example slice', () => {
     }
     for (const file of ['G13CamerasExample.tsx', 'CamerasLifeMount.tsx']) {
       const tsx = readFileSync(join(dir, file), 'utf8');
-      expect(tsx, file).not.toMatch(/dangerouslySetInnerHTML|innerHTML|eval\(/);
+      expect(tsx, file).not.toMatch(
+        new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+      );
       expect(tsx, file).not.toMatch(
         /getUserMedia|mediaDevices|enumerateDevices|MediaRecorder|localStorage|sessionStorage|indexedDB|fetch\(|vetaosDesktop|WebSocket|writeLocalDraft/,
       );

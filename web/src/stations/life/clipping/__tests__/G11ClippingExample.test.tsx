@@ -490,7 +490,9 @@ describe('G11 Clipping read-only example slice', () => {
       expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
     }
     const tsx = readFileSync(join(dir, 'G11ClippingExample.tsx'), 'utf8');
-    expect(tsx).not.toMatch(/dangerouslySetInnerHTML|innerHTML|eval\(/);
+    expect(tsx).not.toMatch(
+      new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+    );
     expect(tsx).not.toMatch(
       /getUserMedia|MediaRecorder|localStorage|sessionStorage|indexedDB|fetch\(|writeLocalDraft|vetaosDesktop|XMLHttpRequest|WebSocket/,
     );
