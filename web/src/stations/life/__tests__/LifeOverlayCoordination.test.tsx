@@ -28,6 +28,8 @@ function installBridge() {
   const arm = vi.fn(async () => ({ armed: true }));
   const release = vi.fn(async () => ({ released: true }));
   const draftWrite = vi.fn(async () => ({ ok: true, updatedAt: '2026-12-16T00:00:00.000Z' }));
+  const draftDelete = vi.fn(async () => ({ ok: true, deleted: true }));
+  const draftCancel = vi.fn(async () => ({ ok: true, canceled: false }));
   (window as unknown as { vetaosDesktop?: unknown }).vetaosDesktop = {
     listWorkspaces: vi.fn(async () => ({ state: 'unavailable' })),
     store: {
@@ -35,7 +37,10 @@ function installBridge() {
       draft: {
         read: vi.fn(async () => ({ state: 'absent' })),
         write: draftWrite,
-        delete: vi.fn(async () => ({ ok: true })),
+        writeOwned: draftWrite,
+        delete: draftDelete,
+        deleteOwned: draftDelete,
+        cancel: draftCancel,
       },
     },
     workshop: { capture: { arm, release } },

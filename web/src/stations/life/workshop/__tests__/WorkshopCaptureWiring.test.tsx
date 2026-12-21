@@ -39,15 +39,23 @@ function installBridge() {
   const draftWrite = vi.fn(async () => ({ ok: true, updatedAt: '2026-12-16T00:00:00.000Z' }));
   const draftRead = vi.fn(async () => ({ state: 'absent' }));
   const draftDelete = vi.fn(async () => ({ ok: true, deleted: true }));
+  const draftCancel = vi.fn(async () => ({ ok: true, canceled: false }));
   setDesktop({
     listWorkspaces: vi.fn(async () => ({ state: 'unavailable' })),
     store: {
       cache: { read: vi.fn(), write: vi.fn() },
-      draft: { read: draftRead, write: draftWrite, delete: draftDelete },
+      draft: {
+        read: draftRead,
+        write: draftWrite,
+        writeOwned: draftWrite,
+        delete: draftDelete,
+        deleteOwned: draftDelete,
+        cancel: draftCancel,
+      },
     },
     workshop: { capture: { arm, release } },
   });
-  return { arm, release, draftWrite, draftRead, draftDelete };
+  return { arm, release, draftWrite, draftRead, draftDelete, draftCancel };
 }
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
@@ -244,7 +252,7 @@ describe('Workshop native capture wiring (P8)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
 
     fireEvent.click(within(draft).getByRole('button', { name: 'Discard draft' }));
-    await waitFor(() => expect(bridge.draftDelete).toHaveBeenCalledWith('owner'));
+    await waitFor(() => expect(bridge.draftDelete).toHaveBeenCalledWith('owner', expect.any(String)));
     expect(screen.queryByTestId('ptt-draft')).not.toBeInTheDocument();
   });
 

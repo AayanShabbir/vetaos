@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { deleteLocalDraft, writeLocalDraft } from '../../../desktop/bridge';
+import {
+  cancelOwnedLocalDraft,
+  deleteOwnedLocalDraft,
+  writeOwnedLocalDraft,
+} from '../../../desktop/bridge';
 import { WorkshopLifeMount } from './WorkshopLifeMount';
 import type {
   PushToTalkDraft,
@@ -71,6 +75,13 @@ function formatDuration(durationMs: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+function newDraftOwner(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+}
+
 /** Native Workshop controller: explicit gesture arms, lifecycle/dispose always stops and releases. */
 export function WorkshopLiveMount() {
   const [captureState, setCaptureState] = useState<WorkshopCaptureState>('off');
@@ -89,6 +100,7 @@ export function WorkshopLiveMount() {
   const pttHoldingRef = useRef(false);
   const pttAcquiredRef = useRef(false);
   const pttHoldStartRef = useRef(0);
+  const pendingDraftOwnerRef = useRef<string | null>(null);
 
   const updateCaptureState = useCallback((next: WorkshopCaptureState) => {
     captureStateRef.current = next;
@@ -103,6 +115,13 @@ export function WorkshopLiveMount() {
   const updateDraft = useCallback((next: PushToTalkDraft | null) => {
     draftRef.current = next;
     setDraft(next);
+  }, []);
+
+  const cancelPendingDraft = useCallback(() => {
+    const owner = pendingDraftOwnerRef.current;
+    if (!owner) return;
+    pendingDraftOwnerRef.current = null;
+    void cancelOwnedLocalDraft(ACCOUNT_ID, owner);
   }, []);
 
   const stopCaptureTracks = useCallback(() => {
@@ -141,10 +160,11 @@ export function WorkshopLiveMount() {
       pttStateRef.current === 'holding';
     stopCaptureTracks();
     stopPttTracks();
+    cancelPendingDraft();
     if (hadCapture || hadPtt) void releaseBridge(getCaptureBridge());
     if (hadCapture) updateCaptureState('off');
     if (hadPtt) updatePttState('idle');
-  }, [stopCaptureTracks, stopPttTracks, updateCaptureState, updatePttState]);
+  }, [stopCaptureTracks, stopPttTracks, cancelPendingDraft, updateCaptureState, updatePttState]);
 
   const goLive = useCallback(async () => {
     const capture = getCaptureBridge();
@@ -204,10 +224,11 @@ export function WorkshopLiveMount() {
       pttStateRef.current === 'holding';
     stopCaptureTracks();
     stopPttTracks();
+    cancelPendingDraft();
     if (hadCapture || hadPtt) void releaseBridge(getCaptureBridge());
     if (hadCapture) updateCaptureState('released');
     if (hadPtt) updatePttState('idle');
-  }, [stopCaptureTracks, stopPttTracks, updateCaptureState, updatePttState]);
+  }, [stopCaptureTracks, stopPttTracks, cancelPendingDraft, updateCaptureState, updatePttState]);
 
   const holdStart = useCallback(async () => {
     if (pttHoldingRef.current || pttStateRef.current === 'holding') return;
@@ -268,32 +289,40 @@ export function WorkshopLiveMount() {
     }
     const durationMs = Math.max(0, Date.now() - (pttHoldStartRef.current || Date.now()));
     const durationLabel = formatDuration(durationMs);
+    const owner = newDraftOwner();
+    pendingDraftOwnerRef.current = owner;
     let written = false;
     try {
-      const result = await writeLocalDraft(ACCOUNT_ID, {
-        workspace_id: DRAFT_WORKSPACE_ID,
-        title: `Push-to-talk recording · ${durationLabel}`,
-        body: `Inert push-to-talk draft captured for ${durationLabel}. Local only: not uploaded, not transcribed and not sent.`,
-      });
+      const result = await writeOwnedLocalDraft(
+        ACCOUNT_ID,
+        {
+          workspace_id: DRAFT_WORKSPACE_ID,
+          title: `Push-to-talk recording · ${durationLabel}`,
+          body: `Inert push-to-talk draft captured for ${durationLabel}. Local only: not uploaded, not transcribed and not sent.`,
+        },
+        owner,
+      );
       written = result.ok;
     } catch {
       // Store write failed; keep no draft in the UI.
     }
-    if (pttTokenRef.current !== token || !mountedRef.current) return;
-    if (written) {
-      updateDraft({
-        id: `ptt-${Date.now()}`,
-        durationLabel,
-        createdAtLabel: new Date().toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        }),
-      });
-      updatePttState('draft');
-    } else {
-      updatePttState('idle');
+    if (pendingDraftOwnerRef.current === owner) pendingDraftOwnerRef.current = null;
+    const stale = pttTokenRef.current !== token || !mountedRef.current;
+    if (stale || !written) {
+      await cancelOwnedLocalDraft(ACCOUNT_ID, owner);
+      if (pttTokenRef.current === token && mountedRef.current) updatePttState('idle');
+      return;
     }
+    updateDraft({
+      id: owner,
+      durationLabel,
+      createdAtLabel: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }),
+    });
+    updatePttState('draft');
   }, [updateDraft, updatePttState]);
 
   const discardDraft = useCallback(
@@ -302,7 +331,7 @@ export function WorkshopLiveMount() {
       updateDraft(null);
       updatePttState('idle');
       try {
-        await deleteLocalDraft(ACCOUNT_ID);
+        await deleteOwnedLocalDraft(ACCOUNT_ID, id);
       } catch {
         // Store failure leaves no UI draft; the store keeps its last record.
       }
@@ -329,6 +358,9 @@ export function WorkshopLiveMount() {
       captureTokenRef.current += 1;
       pttTokenRef.current += 1;
       pttHoldingRef.current = false;
+      const pendingOwner = pendingDraftOwnerRef.current;
+      pendingDraftOwnerRef.current = null;
+      if (pendingOwner) void cancelOwnedLocalDraft(ACCOUNT_ID, pendingOwner);
       const captureStream = captureStreamRef.current;
       captureStreamRef.current = null;
       stopStream(captureStream);

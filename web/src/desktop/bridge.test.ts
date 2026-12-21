@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import {
+  cancelOwnedLocalDraft,
   deleteLocalDraft,
+  deleteOwnedLocalDraft,
   hasDesktopLocalStoreBridge,
   hasDesktopWorkspaceBridge,
   readDesktopWorkspaces,
@@ -8,6 +10,7 @@ import {
   readLocalDraft,
   writeLocalCache,
   writeLocalDraft,
+  writeOwnedLocalDraft,
   type LocalDraft,
   type LocalSnapshot,
 } from './bridge';
@@ -192,5 +195,96 @@ describe('desktop local store bridge', () => {
     });
     await expect(deleteLocalDraft('acct-a')).resolves.toEqual({ ok: false, reason: 'denied' });
     expect(releaseReason.cache.read).toHaveBeenCalledOnce();
+  });
+
+  it('fails closed on an old preload without the owned draft methods', async () => {
+    const store = installStore();
+    await expect(writeOwnedLocalDraft('acct-a', DRAFT, 'op-1')).resolves.toEqual({
+      ok: false,
+      reason: 'denied',
+    });
+    await expect(deleteOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({
+      ok: false,
+      reason: 'denied',
+    });
+    await expect(cancelOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({
+      ok: false,
+      reason: 'denied',
+    });
+    expect(store.draft.write).not.toHaveBeenCalled();
+    expect(store.draft.delete).not.toHaveBeenCalled();
+  });
+
+  it('forwards owned draft operations with owner ids and validates responses', async () => {
+    const writeOwned = vi.fn(async () => ({ ok: true, updatedAt: SAVED_AT }));
+    const deleteOwned = vi.fn(async () => ({ ok: true, deleted: true }));
+    const cancel = vi.fn(async () => ({ ok: true, canceled: true }));
+    window.vetaosDesktop = {
+      listWorkspaces: vi.fn(),
+      store: {
+        cache: { read: vi.fn(), write: vi.fn() },
+        draft: {
+          read: vi.fn(),
+          write: vi.fn(),
+          delete: vi.fn(),
+          writeOwned,
+          deleteOwned,
+          cancel,
+        },
+      },
+    };
+    await expect(writeOwnedLocalDraft('acct-a', DRAFT, 'op-1')).resolves.toEqual({
+      ok: true,
+      updatedAt: SAVED_AT,
+    });
+    await expect(deleteOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: true, deleted: true });
+    await expect(cancelOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: true, canceled: true });
+    expect(writeOwned).toHaveBeenCalledWith('acct-a', DRAFT, 'op-1');
+    expect(deleteOwned).toHaveBeenCalledWith('acct-a', 'op-1');
+    expect(cancel).toHaveBeenCalledWith('acct-a', 'op-1');
+
+    for (const bad of ['../escape', 'bad owner', '', 'x'.repeat(65)]) {
+      await expect(writeOwnedLocalDraft('acct-a', DRAFT, bad)).resolves.toEqual({
+        ok: false,
+        reason: 'denied',
+      });
+      await expect(deleteOwnedLocalDraft('acct-a', bad)).resolves.toEqual({
+        ok: false,
+        reason: 'denied',
+      });
+      await expect(cancelOwnedLocalDraft('acct-a', bad)).resolves.toEqual({
+        ok: false,
+        reason: 'denied',
+      });
+    }
+    expect(writeOwned).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps malformed owned responses and bridge errors to failed results', async () => {
+    window.vetaosDesktop = {
+      listWorkspaces: vi.fn(),
+      store: {
+        cache: { read: vi.fn(), write: vi.fn() },
+        draft: {
+          read: vi.fn(),
+          write: vi.fn(),
+          delete: vi.fn(),
+          writeOwned: vi.fn(async () => ({ ok: false, reason: 'canceled' })),
+          deleteOwned: vi.fn(async () => ({ ok: true })),
+          cancel: vi.fn(async () => {
+            throw new Error('reply lost');
+          }),
+        },
+      },
+    };
+    await expect(writeOwnedLocalDraft('acct-a', DRAFT, 'op-1')).resolves.toEqual({
+      ok: false,
+      reason: 'canceled',
+    });
+    await expect(deleteOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: false });
+    await expect(cancelOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({
+      ok: false,
+      reason: 'denied',
+    });
   });
 });
