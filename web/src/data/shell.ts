@@ -11,7 +11,7 @@ export type StationId =
 
 export type AppleStationId = Exclude<StationId, 'engine'>;
 
-export type EngineTabId = 'orbital' | 'pipelines' | 'plan' | 'fleet' | 'overview' | 'system';
+export type EngineTabId = 'orbital' | 'pipelines' | 'plan' | 'fleet' | 'overview' | 'system' | 'approval';
 
 export type SubTabStation = 'life' | 'school' | 'fitness' | 'money' | 'knowledge' | 'settings';
 
@@ -32,6 +32,7 @@ export const ENGINE_TAB_ORDER: readonly EngineTabId[] = [
   'fleet',
   'overview',
   'system',
+  'approval',
 ];
 
 export const PILLAR_DOMAINS: readonly StationId[] = ['life', 'school', 'fitness', 'money'];
@@ -157,6 +158,7 @@ export const ENGINE_ROUTE_MAP: Record<EngineTabId, string> = {
   fleet: '/engine/fleet',
   overview: '/engine/overview',
   system: '/engine/system',
+  approval: '/engine/approval',
 };
 
 export const ENGINE_TAB_LABELS: Record<EngineTabId, string> = {
@@ -166,6 +168,7 @@ export const ENGINE_TAB_LABELS: Record<EngineTabId, string> = {
   fleet: 'Fleet',
   overview: 'Overview',
   system: 'System',
+  approval: 'Run and approval',
 };
 
 export const STATION_ROUTE_MAP: Record<AppleStationId, string> = {

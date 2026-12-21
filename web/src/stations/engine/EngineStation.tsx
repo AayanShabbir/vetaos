@@ -1,5 +1,6 @@
 import { useStation } from '../../shell/useStation';
 import { EngineFleetView } from './fleet/EngineFleetView';
+import { EngineApprovalView } from './approval/EngineApprovalView';
 import { EngineMapView } from './map/EngineMapView';
 import { EngineOverviewView } from './overview/EngineOverviewView';
 import { EnginePipelinesView } from './pipelines/EnginePipelinesView';
@@ -23,6 +24,9 @@ export function EngineStation() {
   }
   if (activeEngineTab === 'overview') {
     return <EngineOverviewView />;
+  }
+  if (activeEngineTab === 'approval') {
+    return <EngineApprovalView />;
   }
   return <EngineSystemView />;
 }

@@ -50,6 +50,7 @@ const ENGINE_TABS: ReadonlySet<string> = new Set([
   'fleet',
   'overview',
   'system',
+  'approval',
 ]);
 
 function mapLegacyToken(
@@ -138,6 +139,9 @@ export function resolveStationFromLocation(
   }
   if (normalized === '/engine/system') {
     return { domain: 'engine', activeTab: 'system', engineTab: 'system' };
+  }
+  if (normalized === '/engine/approval') {
+    return { domain: 'engine', activeTab: 'approval', engineTab: 'approval' };
   }
 
   return { domain: 'life', activeTab: 'life', engineTab: lastEngineTab };

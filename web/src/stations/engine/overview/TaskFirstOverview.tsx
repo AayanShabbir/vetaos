@@ -15,6 +15,7 @@ const TAB_LABELS: Record<EngineTabId, string> = {
   fleet: 'Fleet',
   overview: 'Overview',
   system: 'System',
+  approval: 'Run and approval',
 };
 
 interface OverviewAlert {
