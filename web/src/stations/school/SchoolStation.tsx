@@ -85,6 +85,23 @@ export function SchoolStation({ readState, rows = [] }: SchoolStationProps) {
   const [panelOpen, setPanelOpen] = useState(false);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const openItems = rows;
+  const exampleCount = openItems.filter((item) => item.provenance === 'example').length;
+  const localCount = openItems.length - exampleCount;
+  const allExamples = openItems.length > 0 && localCount === 0;
+  const rowsProvenance =
+    localCount === 0
+      ? 'Rows: Example data'
+      : exampleCount === 0
+        ? 'Rows: Local item · source unverified'
+        : `Rows: ${exampleCount} Example data, ${localCount} Local item · source unverified`;
+  const rowsCopy =
+    openItems.length === 0
+      ? 'No rows are shown.'
+      : allExamples
+        ? 'Rows are local example data, not Brightspace data.'
+        : exampleCount === 0
+          ? 'Rows are local items with unverified source, not Brightspace data.'
+          : 'Rows include example data and local items with unverified source; none are Brightspace data.';
   const selected = isLocal && pane === 'board'
     ? (openItems.find((item) => item.id === selectedId) ?? null)
     : null;
@@ -188,6 +205,7 @@ export function SchoolStation({ readState, rows = [] }: SchoolStationProps) {
               stateLabel="Unverified · not probed"
               region={pane}
               testId={`school-${pane}-source`}
+              age={null}
             />
             <section className={styles.sourcePanel} data-testid="school-source-panel" aria-label="Source">
               <p className={styles.eyebrow}>Source</p>
@@ -203,8 +221,7 @@ export function SchoolStation({ readState, rows = [] }: SchoolStationProps) {
                 Unverified
               </p>
               <p className={styles.sourceCopy}>
-                Source availability is unverified until probed. Rows are local example data, not
-                Brightspace data.
+                Source availability is unverified until probed. {rowsCopy}
               </p>
               <dl className={styles.kv}>
                 <div className={styles.kvRow}>
@@ -236,12 +253,12 @@ export function SchoolStation({ readState, rows = [] }: SchoolStationProps) {
                 <div className={styles.boardLayout}>
                   <div className={styles.listCol}>
                     <p className={styles.rowsProvenance} data-testid="school-rows-provenance">
-                      Rows: Example data
+                      {rowsProvenance}
                     </p>
                     <ul
                       className={styles.rows}
                       data-testid="school-rows"
-                      aria-label="Example assignments"
+                      aria-label={allExamples ? 'Example assignments' : 'Assignment rows'}
                     >
                       {openItems.map((item, index) => {
                         const isSelected = selectedId === item.id;
@@ -269,7 +286,9 @@ export function SchoolStation({ readState, rows = [] }: SchoolStationProps) {
                               <span className={styles.rowIndex} aria-hidden="true">
                                 {String(index + 1).padStart(2, '0')}
                               </span>
-                              <span className={styles.rowChip}>Example</span>
+                              <span className={styles.rowChip}>
+                                {item.provenance === 'example' ? 'Example' : 'Local item'}
+                              </span>
                               <span className={styles.rowTitle}>{item.title}</span>
                               <span className={styles.rowDue}>{item.dueLabel}</span>
                               <span className={styles.rowChevron} aria-hidden="true">
@@ -299,7 +318,11 @@ export function SchoolStation({ readState, rows = [] }: SchoolStationProps) {
                         </div>
                         <div className={styles.kvRow}>
                           <dt>Source</dt>
-                          <dd>Example data · local fixture, not from Brightspace</dd>
+                          <dd>
+                            {selected.provenance === 'example'
+                              ? 'Example data · local fixture, not from Brightspace'
+                              : 'Local item · source unverified, not from Brightspace'}
+                          </dd>
                         </div>
                       </dl>
                       <p className={styles.sourceCopy}>
@@ -322,7 +345,7 @@ export function SchoolStation({ readState, rows = [] }: SchoolStationProps) {
                 </div>
               ) : (
                 <p className={styles.rowsEmpty} data-testid="school-rows-empty">
-                  No open local example rows. Source status is still unverified.
+                  No open local rows. Source status is still unverified.
                 </p>
               )
             ) : (

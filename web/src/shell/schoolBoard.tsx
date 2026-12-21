@@ -8,12 +8,15 @@ import {
 import { useOptionalDomains } from '../data/domainsStore';
 import { SchoolStation, type SchoolStationProps } from '../stations/school';
 
+export type SchoolRowProvenance = 'example' | 'local';
+
 export interface SchoolBoardRow {
   id: string;
   course: string;
   meta: string;
   title: string;
   dueLabel: string;
+  provenance: SchoolRowProvenance;
 }
 
 /** Local example rows stay fixture-labelled; School never reads Brightspace in this build. */
@@ -33,6 +36,7 @@ export function buildSchoolBoardRows(
         meta: item.meta,
         title: item.text,
         dueLabel: due ? `Due ${schoolFormatDue(due)}` : 'No due date',
+        provenance: item.origin === 'fixture' ? 'example' : 'local',
       };
     });
 }

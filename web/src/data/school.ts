@@ -10,6 +10,8 @@ export interface SchoolDaySchedule {
   blocks: readonly SchoolBlock[];
 }
 
+export type SchoolItemOrigin = 'fixture' | 'local';
+
 export interface SchoolDueItem {
   id: string;
   course: string;
@@ -18,6 +20,8 @@ export interface SchoolDueItem {
   done: boolean;
   dueOffset?: number;
   dueDate?: string;
+  /** Trusted provenance from the data path; imported snapshots have this stripped. */
+  origin?: SchoolItemOrigin;
 }
 
 export const DAY_NAMES: Record<string, string> = {
@@ -73,13 +77,13 @@ export const SCHOOL_TIMETABLE: readonly SchoolDaySchedule[] = [
 ];
 
 export const INITIAL_SCHOOL_DUE_ITEMS: readonly SchoolDueItem[] = [
-  { id: 'sch-1', course: 'CHEM-107', text: 'CQ9 Reactions & Stoichiometry check', meta: 'CHEM-107 · Stoichiometry', done: false, dueOffset: -3 },
-  { id: 'sch-2', course: 'CHEM-107', text: 'Partial Lab Report 1 & 2 — Methods / Intro', meta: 'CHEM-107 · Lab Writeup', done: false, dueOffset: -1 },
-  { id: 'sch-3', course: 'CHEM-107', text: 'Lab-03 Quiz & Periodic Table Video Quiz', meta: 'CHEM-107 · Brightspace D2L', done: false, dueOffset: 1 },
-  { id: 'sch-4', course: 'PHYS-131', text: 'Exam 1 Study Sheet · Kinematics & Vectors', meta: 'PHYS-131 · Exam Prep', done: false, dueOffset: 0 },
-  { id: 'sch-5', course: 'PHYS-131', text: 'HW07–08 Energy (WebAssign)', meta: 'PHYS-131 · WebAssign', done: false, dueOffset: 2 },
-  { id: 'sch-6', course: 'MATH-224/225', text: 'Integral calculus prep', meta: 'MATH-224/225 · Sequence', done: false, dueOffset: 14 },
-  { id: 'sch-7', course: 'PHIL-150', text: 'Technology, Ethics & Policy reading brief', meta: 'PHIL-150 · Seminar', done: false },
+  { id: 'sch-1', course: 'CHEM-107', text: 'CQ9 Reactions & Stoichiometry check', meta: 'CHEM-107 · Stoichiometry', done: false, dueOffset: -3, origin: 'fixture' },
+  { id: 'sch-2', course: 'CHEM-107', text: 'Partial Lab Report 1 & 2 — Methods / Intro', meta: 'CHEM-107 · Lab Writeup', done: false, dueOffset: -1, origin: 'fixture' },
+  { id: 'sch-3', course: 'CHEM-107', text: 'Lab-03 Quiz & Periodic Table Video Quiz', meta: 'CHEM-107 · Brightspace D2L', done: false, dueOffset: 1, origin: 'fixture' },
+  { id: 'sch-4', course: 'PHYS-131', text: 'Exam 1 Study Sheet · Kinematics & Vectors', meta: 'PHYS-131 · Exam Prep', done: false, dueOffset: 0, origin: 'fixture' },
+  { id: 'sch-5', course: 'PHYS-131', text: 'HW07–08 Energy (WebAssign)', meta: 'PHYS-131 · WebAssign', done: false, dueOffset: 2, origin: 'fixture' },
+  { id: 'sch-6', course: 'MATH-224/225', text: 'Integral calculus prep', meta: 'MATH-224/225 · Sequence', done: false, dueOffset: 14, origin: 'fixture' },
+  { id: 'sch-7', course: 'PHIL-150', text: 'Technology, Ethics & Policy reading brief', meta: 'PHIL-150 · Seminar', done: false, origin: 'fixture' },
 ];
 
 export type SchoolCourseId = 'all' | 'CHEM-107' | 'PHYS-131' | 'MATH-224/225' | 'PHIL-150';
@@ -145,6 +149,7 @@ export function makeSchoolExtras(): SchoolDueItem[] {
         meta: course,
         done: index < 4,
         dueOffset,
+        origin: 'fixture',
       });
     });
   });

@@ -71,6 +71,13 @@ export interface DomainsContextValue extends DomainsState {
 
 const DomainsContext = createContext<DomainsContextValue | null>(null);
 
+// Snapshot data is untrusted: strip any claimed origin so it cannot pose as a fixture.
+function stripOrigin(item: SchoolDueItem): SchoolDueItem {
+  const copy = { ...item };
+  delete copy.origin;
+  return copy;
+}
+
 declare global {
   interface Window {
     __vetaDomains?: Record<string, unknown>;
@@ -148,6 +155,7 @@ export function DomainsProvider({ children }: { children: ReactNode }) {
           meta: course,
           done: false,
           dueOffset: 1,
+          origin: 'local',
         },
         ...prev.schoolDueItems,
       ],
@@ -266,10 +274,14 @@ export function DomainsProvider({ children }: { children: ReactNode }) {
       importSnapshot: (snapshot: Partial<DomainsState>) => {
         setState((prev) => ({
           selectedLifeDay: snapshot.selectedLifeDay ?? prev.selectedLifeDay,
-          schoolDueItems: snapshot.schoolDueItems ?? prev.schoolDueItems,
+          schoolDueItems: snapshot.schoolDueItems
+            ? snapshot.schoolDueItems.map(stripOrigin)
+            : prev.schoolDueItems,
           schoolCourse: snapshot.schoolCourse ?? prev.schoolCourse,
           schoolQuery: prev.schoolQuery,
-          schoolBoardExtras: snapshot.schoolBoardExtras ?? prev.schoolBoardExtras,
+          schoolBoardExtras: snapshot.schoolBoardExtras
+            ? snapshot.schoolBoardExtras.map(stripOrigin)
+            : prev.schoolBoardExtras,
           lifeTasks: snapshot.lifeTasks ?? prev.lifeTasks,
           routineAnchors: snapshot.routineAnchors ?? prev.routineAnchors,
           primalChecklist: snapshot.primalChecklist ?? prev.primalChecklist,

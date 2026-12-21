@@ -474,7 +474,7 @@ describe('G04 School station slice (unverified local fixtures, denial, keyboard,
     expect(panel).toHaveTextContent('Never');
     expect(panel).toHaveTextContent('Not probed');
     expect(screen.getByTestId('school-board-source')).toHaveTextContent(
-      'Brightspace via MCPHub · Unverified · not probed · as of —',
+      'Brightspace via MCPHub · Unverified · not probed',
     );
     const rows = screen.getByTestId('school-rows');
     expect(screen.getByTestId('school-rows-provenance')).toHaveTextContent('Rows: Example data');
@@ -546,7 +546,7 @@ describe('G04 School station slice (unverified local fixtures, denial, keyboard,
 
     importState({ schoolDueItems: [] });
     expect(screen.queryByTestId('school-rows')).toBeNull();
-    expect(screen.getByTestId('school-rows-empty')).toHaveTextContent('No open local example rows.');
+    expect(screen.getByTestId('school-rows-empty')).toHaveTextContent('No open local rows.');
     expect(screen.getByTestId('school-rows-empty').textContent).not.toMatch(/\b0\b/);
   });
 
@@ -607,5 +607,149 @@ describe('G04 School station slice (unverified local fixtures, denial, keyboard,
       'Brightspace via MCPHub',
     );
     expect(screen.getByTestId('settings-tab-connections')).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('G04 School row provenance (user rows vs example fixtures)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const importState = (snapshot: Record<string, unknown>) => {
+    act(() => {
+      (window.__vetaDomains as { importSnapshot: (s: Record<string, unknown>) => void }).importSnapshot(
+        snapshot,
+      );
+    });
+  };
+
+  const USER_ROW = {
+    id: 'sch-add-1',
+    course: 'ZZ-900',
+    text: 'Local revision plan',
+    meta: 'ZZ-900',
+    done: false,
+    dueOffset: 0,
+  };
+
+  it('mixed board keeps fixture rows Example and user rows local with separate copy', () => {
+    function AddProbe() {
+      const { addSchoolItem } = useDomains();
+      return (
+        <button type="button" onClick={() => addSchoolItem('Local revision plan', 'ZZ-900')}>
+          add-mixed
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <StationProvider>
+            <AddProbe />
+            <SchoolStationHost readState="local" />
+          </StationProvider>
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('add-mixed'));
+    const provenance = screen.getByTestId('school-rows-provenance').textContent ?? '';
+    expect(provenance).toMatch(/7 Example data/);
+    expect(provenance).toMatch(/1 Local item · source unverified/);
+    const userRow = screen.getByText('Local revision plan').closest('li')!;
+    expect(userRow).not.toHaveTextContent(/\bExample\b/);
+    expect(userRow).toHaveTextContent('Local item');
+    expect(screen.getByTestId('school-row-sch-1')).toHaveTextContent('Example');
+    expect(screen.getByTestId('school-rows')).not.toHaveAttribute('aria-label', 'Example assignments');
+    fireEvent.click(userRow.querySelector('button')!);
+    const inspector = screen.getByTestId('school-inspector');
+    expect(inspector).toHaveTextContent('Local revision plan');
+    expect(inspector).toHaveTextContent('Local item · source unverified');
+    expect(inspector).not.toHaveTextContent('Example data');
+    expect(screen.getByTestId('school-source-panel')).toHaveTextContent(/example data and local items/);
+  });
+
+  it('imported user row is local, never Example, and loses untrusted fixture claims', () => {
+    renderLocal();
+    importState({ schoolDueItems: [USER_ROW] });
+    expect(screen.getByTestId('school-rows-provenance')).toHaveTextContent('Rows: Local item · source unverified');
+    const userRow = screen.getByTestId('school-row-sch-add-1');
+    expect(userRow).toHaveTextContent('Local revision plan');
+    expect(userRow).not.toHaveTextContent(/\bExample\b/);
+    expect(screen.getByTestId('school-rows')).not.toHaveAttribute('aria-label', 'Example assignments');
+    expect(screen.getByTestId('school-source-panel')).not.toHaveTextContent(/example data/);
+  });
+
+  it('an untrusted import cannot claim fixture provenance and is labelled source unverified', () => {
+    renderLocal();
+    importState({ schoolDueItems: [{ ...USER_ROW, origin: 'fixture' }] });
+    expect(screen.getByTestId('school-rows-provenance')).toHaveTextContent('Rows: Local item · source unverified');
+    expect(screen.getByTestId('school-row-sch-add-1')).not.toHaveTextContent(/\bExample\b/);
+    expect(screen.getByTestId('school-rows')).not.toHaveTextContent('Example data');
+  });
+
+  it('a user-added row via the store is local, not Example, and survives next to fixtures', () => {
+    function AddProbe() {
+      const { addSchoolItem } = useDomains();
+      return (
+        <button type="button" onClick={() => addSchoolItem('My added task', 'CHEM-107')}>
+          add
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <StationProvider>
+            <AddProbe />
+            <SchoolStationHost readState="local" />
+          </StationProvider>
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('add'));
+    const added = screen.getByText('My added task').closest('li')!;
+    expect(added).toHaveTextContent('My added task');
+    expect(added).not.toHaveTextContent(/\bExample\b/);
+    expect(added).toHaveTextContent('Local item');
+    expect(screen.getByTestId('school-rows-provenance').textContent).toMatch(/1 Local item · source unverified/);
+  });
+
+  it('local unverified source shows no as-of freshness', () => {
+    renderLocal();
+    expect(screen.getByTestId('school-board-source')).toHaveTextContent(
+      'Brightspace via MCPHub · Unverified · not probed',
+    );
+    expect(screen.getByTestId('school-board-source')).not.toHaveTextContent('as of');
+  });
+
+  it('denied and unavailable still show zero rows and leak no imported user text', () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <StationProvider>
+            <SchoolStationHost readState="local" />
+          </StationProvider>
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    importState({ schoolDueItems: [USER_ROW] });
+    expect(screen.getByTestId('school-rows')).toHaveTextContent('Local revision plan');
+    unmount();
+    for (const state of ['denied', 'unavailable'] as const) {
+      const view = render(
+        <MemoryRouter initialEntries={['/school']}>
+          <DomainsProvider>
+            <StationProvider>
+              <SchoolStationHost readState={state} />
+            </StationProvider>
+          </DomainsProvider>
+        </MemoryRouter>,
+      );
+      importState({ schoolDueItems: [USER_ROW] });
+      expect(document.querySelector('[data-testid=school-rows]')).toBeNull();
+      expect(view.container.textContent).not.toContain('Local revision plan');
+      expect(view.container.textContent).not.toContain('ZZ-900');
+      view.unmount();
+    }
   });
 });
