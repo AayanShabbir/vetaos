@@ -165,13 +165,21 @@ async function recordVetaWindowListeners(
       options?: boolean | AddEventListenerOptions,
     ) {
       if (typeof type === 'string' && listener) {
-        for (const recording of activeEarthRecordings) {
-          if (!recording.recording) continue;
-          if (recording.syncOnly) {
-            if (type.startsWith('veta:')) {
-              recording.listeners.push({ type, listener, options });
-            }
-          } else {
+        let syncOwner: ActiveEarthRecording | undefined;
+        for (let index = activeEarthRecordings.length - 1; index >= 0; index--) {
+          const recording = activeEarthRecordings[index];
+          if (recording?.syncOnly && recording.recording) {
+            syncOwner = recording;
+            break;
+          }
+        }
+        if (syncOwner) {
+          if (type.startsWith('veta:')) {
+            syncOwner.listeners.push({ type, listener, options });
+          }
+        } else {
+          for (const recording of activeEarthRecordings) {
+            if (!recording.recording || recording.syncOnly) continue;
             recording.calls?.push({ type, listener, options, block: nextEarthCallBlock() });
           }
         }

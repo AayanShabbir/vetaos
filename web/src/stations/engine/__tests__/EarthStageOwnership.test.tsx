@@ -237,6 +237,22 @@ describe('EarthStage listener ownership', () => {
     first.unmount();
     const second = mount();
     await flush();
+    const customA: Record<string, ReturnType<typeof vi.fn>> = {};
+    const customB: Record<string, ReturnType<typeof vi.fn>> = {};
+    for (const event of shared.events) {
+      customA[event] = vi.fn();
+      customB[event] = vi.fn();
+    }
+    const renderCustom = (fns: Record<string, ReturnType<typeof vi.fn>>) =>
+      mount(() => {
+        for (const event of shared.events) {
+          window.addEventListener(event, fns[event] as EventListener);
+        }
+        return Promise.resolve();
+      });
+    const a = renderCustom(customA);
+    const b = renderCustom(customB);
+    await flush();
     shared.resolveGate();
     await flush();
     fire('veta:globe-zoom');
@@ -247,26 +263,42 @@ describe('EarthStage listener ownership', () => {
     expect(shared.before).toHaveBeenCalledTimes(1);
     expect(shared.after).toHaveBeenCalledTimes(1);
     expect(shared.unrelated).toHaveBeenCalledTimes(1);
+    expect(customA['veta:globe-zoom']).toHaveBeenCalledTimes(1);
+    expect(customA['veta:tab-change']).toHaveBeenCalledTimes(1);
+    expect(customB['veta:globe-zoom']).toHaveBeenCalledTimes(1);
+    expect(customB['veta:tab-change']).toHaveBeenCalledTimes(1);
+    a.unmount();
+    fire('veta:globe-zoom');
+    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(2);
+    expect(customA['veta:globe-zoom']).toHaveBeenCalledTimes(1);
+    expect(customB['veta:globe-zoom']).toHaveBeenCalledTimes(2);
     second.unmount();
     fire('veta:globe-zoom');
     fire('veta:tab-change');
     fire('veta:unrelated');
-    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(1);
+    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(2);
     expect(shared.group['veta:tab-change']).toHaveBeenCalledTimes(1);
     expect(shared.before).toHaveBeenCalledTimes(2);
     expect(shared.after).toHaveBeenCalledTimes(2);
     expect(shared.unrelated).toHaveBeenCalledTimes(2);
+    expect(customB['veta:globe-zoom']).toHaveBeenCalledTimes(3);
+    expect(customB['veta:tab-change']).toHaveBeenCalledTimes(2);
+    b.unmount();
+    fire('veta:globe-zoom');
+    fire('veta:tab-change');
+    expect(customB['veta:globe-zoom']).toHaveBeenCalledTimes(3);
+    expect(customB['veta:tab-change']).toHaveBeenCalledTimes(2);
     const third = mount();
     await flush();
     fire('veta:globe-zoom');
     fire('veta:tab-change');
-    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(2);
+    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(3);
     expect(shared.group['veta:tab-change']).toHaveBeenCalledTimes(2);
-    expect(shared.before).toHaveBeenCalledTimes(3);
-    expect(shared.after).toHaveBeenCalledTimes(3);
+    expect(shared.before).toHaveBeenCalledTimes(4);
+    expect(shared.after).toHaveBeenCalledTimes(4);
     third.unmount();
     fire('veta:globe-zoom');
-    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(2);
+    expect(shared.group['veta:globe-zoom']).toHaveBeenCalledTimes(3);
     expect(rejected).not.toHaveBeenCalled();
     window.removeEventListener('veta:tab-change', shared.before);
     window.removeEventListener('veta:tab-change', shared.after);
