@@ -1,23 +1,42 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { DomainsProvider, useDomains } from '../../../data/domainsStore';
-import { INITIAL_SCHOOL_DUE_ITEMS, SCHOOL_BOARD_EXTRAS } from '../../../data/school';
+import {
+  INITIAL_SCHOOL_DUE_ITEMS,
+  SCHOOL_BOARD_EXTRAS,
+  schoolCompareDue,
+} from '../../../data/school';
 import { createPlanetSelection } from '../../../shell/planetSelection';
 import { anchorForId } from '../../../shell/planetAnchor';
-import { StationProvider } from '../../../shell/useStation';
+import { StationProvider, useStation } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
+import { SchoolStationHost } from '../../../shell/schoolBoard';
 import { SchoolStation } from '../SchoolStation';
 
 function renderSchool(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
     <MemoryRouter initialEntries={['/school']}>
-      <StationProvider>
-        <SchoolStation readState={readState} />
-      </StationProvider>
+      <DomainsProvider>
+        <StationProvider>
+          <SchoolStationHost readState={readState} />
+        </StationProvider>
+      </DomainsProvider>
+    </MemoryRouter>,
+  );
+}
+
+function renderLocal() {
+  return render(
+    <MemoryRouter initialEntries={['/school']}>
+      <DomainsProvider>
+        <StationProvider>
+          <SchoolStationHost readState="local" />
+        </StationProvider>
+      </DomainsProvider>
     </MemoryRouter>,
   );
 }
@@ -84,8 +103,10 @@ describe('P6b SchoolStation read-only shell', () => {
       </MemoryRouter>,
     );
     const panel = document.getElementById('panel-school')!;
-    expect(panel.querySelectorAll('[data-testid]')).toHaveLength(13);
-    expect(screen.getByTestId('school-tab-board')).toHaveAttribute('aria-selected', 'true');
+    expect(panel.querySelectorAll('[data-testid^="school-ql-thumb-"]')).toHaveLength(0);
+    expect(screen.getByTestId('school-tab-board')).toBeInTheDocument();
+    expect(screen.getByTestId('school-board-state')).toBeInTheDocument();
+    expect(screen.getByTestId('school-board-source')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('menubar-word-calendar'));
     expect(screen.getByTestId('school-tab-calendar')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('school-calendar-source')).toHaveTextContent(
@@ -427,5 +448,164 @@ describe('P6b School to Life open-count glance contract (restored)', () => {
       schoolBoardExtras: SCHOOL_BOARD_EXTRAS.map((item) => (item.id === 'sch-8' ? { ...item, done: false } : item)),
     });
     expect(lifeOpenCount()).toBe('7');
+  });
+});
+
+describe('G04 School station slice (unverified local fixtures, denial, keyboard, route)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const importState = (snapshot: Record<string, unknown>) => {
+    act(() => {
+      (window.__vetaDomains as { importSnapshot: (s: Record<string, unknown>) => void }).importSnapshot(
+        snapshot,
+      );
+    });
+  };
+
+  it('local state shows an unverified source panel, never-submits decision and fixture-labelled rows', () => {
+    renderLocal();
+    expect(screen.getByTestId('school-station')).toHaveAttribute('data-station-state', 'local');
+    const panel = screen.getByTestId('school-source-panel');
+    expect(panel).toHaveTextContent('Source');
+    expect(panel).toHaveTextContent('Brightspace via MCPHub');
+    expect(panel).toHaveTextContent('Unverified');
+    expect(panel).toHaveTextContent('Never');
+    expect(panel).toHaveTextContent('Not probed');
+    expect(screen.getByTestId('school-board-source')).toHaveTextContent(
+      'Brightspace via MCPHub · Unverified · not probed · as of —',
+    );
+    const rows = screen.getByTestId('school-rows');
+    expect(screen.getByTestId('school-rows-provenance')).toHaveTextContent('Rows: Example data');
+    expect(rows.querySelectorAll('li')).toHaveLength(INITIAL_SCHOOL_DUE_ITEMS.length);
+    expect(within(rows).getAllByText('Example')).toHaveLength(INITIAL_SCHOOL_DUE_ITEMS.length);
+    expect(screen.getByTestId('school-open-connections')).toHaveTextContent('Open Connections');
+    expect(screen.getByTestId('school-scope-caption')).toHaveTextContent('It never submits work.');
+    expect(document.body.textContent).not.toMatch(/Live · as of|probed read|Connected to Brightspace/i);
+  });
+
+  it('lists only open local rows in due order and keeps done rows out', () => {
+    const { unmount } = renderLocal();
+    const expected = INITIAL_SCHOOL_DUE_ITEMS.filter((item) => !item.done)
+      .slice()
+      .sort((a, b) => schoolCompareDue(a, b, new Date()));
+    const rowButtons = screen.getByTestId('school-rows').querySelectorAll('button');
+    expect(rowButtons).toHaveLength(expected.length);
+    expect(rowButtons[0]!.textContent).toContain(expected[0]!.text);
+    unmount();
+
+    renderLocal();
+    importState({
+      schoolDueItems: [
+        { id: 'sch-x', course: 'CHEM-107', text: 'Done fixture row', meta: 'CHEM-107', done: true, dueOffset: -1 },
+        { id: 'sch-y', course: 'CHEM-107', text: 'Open fixture row', meta: 'CHEM-107', done: false, dueOffset: -1 },
+      ],
+    });
+    expect(screen.getByTestId('school-rows')).toHaveTextContent('Open fixture row');
+    expect(screen.getByTestId('school-rows')).not.toHaveTextContent('Done fixture row');
+  });
+
+  it('denied hides local fixture rows and clears cached data', () => {
+    renderSchool('denied');
+    expect(screen.queryByTestId('school-rows')).toBeNull();
+    expect(document.querySelector('[data-testid^="school-row-"]')).toBeNull();
+    expect(screen.queryByTestId('school-inspector')).toBeNull();
+    expect(document.body.textContent).not.toMatch(
+      /CQ9 Reactions|CHEM-107|PHYS-131|Example data|Coastal erosion/,
+    );
+    expect(screen.getByTestId('school-board-state')).toHaveTextContent(
+      'no cached fallback is used',
+    );
+  });
+
+  it('unavailable differs from empty and neither shows fixture rows', () => {
+    const { unmount } = renderSchool('unavailable');
+    expect(screen.getByTestId('school-board-state')).toHaveTextContent('is not connected');
+    expect(screen.getByTestId('school-board-state')).not.toHaveTextContent(
+      /returned no|0 assignments/i,
+    );
+    expect(screen.queryByTestId('school-rows')).toBeNull();
+    unmount();
+
+    renderSchool('empty');
+    expect(screen.getByTestId('school-board-state')).toHaveTextContent('returned no assignments');
+    expect(screen.queryByTestId('school-rows')).toBeNull();
+  });
+
+  it('shows an unknown due date as No due date and never as zero', () => {
+    renderLocal();
+    importState({
+      schoolDueItems: [
+        { id: 'sch-u', course: 'CHEM-107', text: 'Undated fixture row', meta: 'CHEM-107', done: false },
+      ],
+    });
+    const row = screen.getByTestId('school-row-sch-u');
+    expect(row).toHaveTextContent('No due date');
+    expect(row.textContent).not.toMatch(/\b0\b|NaN|Invalid Date/);
+
+    importState({ schoolDueItems: [] });
+    expect(screen.queryByTestId('school-rows')).toBeNull();
+    expect(screen.getByTestId('school-rows-empty')).toHaveTextContent('No open local example rows.');
+    expect(screen.getByTestId('school-rows-empty').textContent).not.toMatch(/\b0\b/);
+  });
+
+  it('supports arrow roving, Enter/Space details, Escape focus return and never submits', () => {
+    renderLocal();
+    const rowButtons = Array.from(screen.getByTestId('school-rows').querySelectorAll('button'));
+    const first = rowButtons[0]!;
+    const second = rowButtons[1]!;
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(second).toHaveAttribute('tabindex', '-1');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(second).toHaveFocus();
+    expect(second).toHaveAttribute('aria-current', 'true');
+    expect(first).toHaveAttribute('tabindex', '-1');
+    fireEvent.keyDown(second, { key: 'Enter' });
+    const inspector = screen.getByTestId('school-inspector');
+    expect(inspector).toHaveTextContent('Selected assignment');
+    expect(inspector).toHaveTextContent('Read only');
+    expect(inspector.querySelectorAll('input, [role="checkbox"], [role="switch"]')).toHaveLength(0);
+    expect(within(inspector).queryByRole('button', { name: /submit|complete|done/i })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('school-inspector')).toBeNull();
+    expect(second).toHaveFocus();
+    expect(second).toHaveAttribute('aria-current', 'true');
+    fireEvent.keyDown(second, { key: ' ' });
+    expect(screen.getByTestId('school-inspector')).toBeInTheDocument();
+  });
+
+  it('Open Connections and the route row reach Settings, Connections without changing access', () => {
+    function TabProbe() {
+      const { activeSubTabs } = useStation();
+      return <output data-testid="school-settings-probe">{activeSubTabs.settings}</output>;
+    }
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/school']}>
+        <DomainsProvider>
+          <StationProvider>
+            <SchoolStationHost readState="denied" />
+            <TabProbe />
+          </StationProvider>
+        </DomainsProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('school-board-state')).toHaveTextContent('Access denied');
+    fireEvent.click(screen.getByTestId('school-route-connections'));
+    expect(screen.getByTestId('school-settings-probe')).toHaveTextContent('connections');
+    expect(screen.queryByTestId('school-rows')).toBeNull();
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/school']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('school-open-connections'));
+    expect(screen.getByTestId('settings-connection-brightspace')).toHaveTextContent(
+      'Brightspace via MCPHub',
+    );
+    expect(screen.getByTestId('settings-tab-connections')).toHaveAttribute('aria-selected', 'true');
   });
 });

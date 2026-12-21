@@ -361,3 +361,8 @@ export function useDomains(): DomainsContextValue {
   }
   return ctx;
 }
+
+/** Null instead of throwing, for shell surfaces rendered without a DomainsProvider in tests. */
+export function useOptionalDomains(): DomainsContextValue | null {
+  return useContext(DomainsContext);
+}
