@@ -239,7 +239,7 @@ export function TaskFirstOverview({ onShowDashboard }: { onShowDashboard: () => 
             role="status"
             aria-live="polite"
           >
-            <span id="overview-bridge-text">Control Plane · Active</span>
+            <span id="overview-bridge-text">Control Plane · Status unknown</span>
           </div>
           <button
             type="button"

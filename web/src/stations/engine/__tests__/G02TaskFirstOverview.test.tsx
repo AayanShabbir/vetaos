@@ -88,7 +88,7 @@ describe('G02 task-first Engine overview', () => {
     expect(pill).not.toBeNull();
     expect(pill).toHaveAttribute('role', 'status');
     expect(pill).toHaveAttribute('aria-live', 'polite');
-    expect(pill).toHaveTextContent('Control Plane · Active');
+    expect(pill).toHaveTextContent('Control Plane · Status unknown');
 
     const ledger = screen.getByTestId('engine-ledger-panel');
     expect(ledger).toHaveAttribute('data-ledger-state', 'unavailable');

@@ -66,7 +66,7 @@ function DashboardOverview({ onShowTaskFirst }: { onShowTaskFirst: () => void })
             aria-live="polite"
           >
             <span className={styles.provenanceDot} aria-hidden="true" />
-            <span id="overview-bridge-text">Control Plane · Active</span>
+            <span id="overview-bridge-text">Control Plane · Status unknown</span>
           </div>
         </div>
       </header>
