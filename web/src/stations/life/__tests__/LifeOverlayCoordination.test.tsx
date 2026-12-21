@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,19 +26,35 @@ function makeTrack(kind: FakeTrack['kind']): FakeTrack {
 function installBridge() {
   const arm = vi.fn(async () => ({ armed: true }));
   const release = vi.fn(async () => ({ released: true }));
+  const draftWrite = vi.fn(async () => ({ ok: true, updatedAt: '2026-12-16T00:00:00.000Z' }));
   (window as unknown as { vetaosDesktop?: unknown }).vetaosDesktop = {
     listWorkspaces: vi.fn(async () => ({ state: 'unavailable' })),
     store: {
       cache: { read: vi.fn(), write: vi.fn() },
       draft: {
         read: vi.fn(async () => ({ state: 'absent' })),
-        write: vi.fn(async () => ({ ok: true, updatedAt: '2026-12-16T00:00:00.000Z' })),
+        write: draftWrite,
         delete: vi.fn(async () => ({ ok: true })),
       },
     },
     workshop: { capture: { arm, release } },
   };
-  return { arm, release };
+  return { arm, release, draftWrite };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function openLiveWorkshop() {
+  fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+  fireEvent.click(screen.getByTestId('workshop-view-live'));
 }
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
@@ -152,6 +168,123 @@ describe('Life pinned overlay coordination', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
     expect(screen.queryByTestId('workshop-surface')).toBeNull();
     await waitFor(() => expect(clippingTrigger).toBeEnabled());
+  });
+
+  it('closes an active Workshop with live camera and held microphone, stops both, then lets Clipping open', async () => {
+    const bridge = installBridge();
+    const video = makeTrack('video');
+    const audio = makeTrack('audio');
+    const getUserMedia = vi
+      .fn()
+      .mockResolvedValueOnce({ getTracks: () => [video] } as unknown as MediaStream)
+      .mockResolvedValueOnce({ getTracks: () => [audio] } as unknown as MediaStream);
+    installMediaDevices(getUserMedia);
+    renderLife();
+
+    openLiveWorkshop();
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
+    await screen.findByTestId('workshop-live-indicator');
+    fireEvent.pointerDown(screen.getByRole('button', { name: /hold to talk/i }));
+    await waitFor(() => expect(audio.readyState).toBe('live'));
+    expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'holding');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+    expect(screen.queryByTestId('workshop-surface')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(video.stop).toHaveBeenCalledTimes(1);
+    expect(audio.stop).toHaveBeenCalledTimes(1);
+    expect(video.readyState).toBe('ended');
+    expect(audio.readyState).toBe('ended');
+    expect(bridge.release).toHaveBeenCalledTimes(1);
+
+    const clippingTrigger = screen.getByTestId('clipping-pinned-project');
+    await waitFor(() => expect(clippingTrigger).toBeEnabled());
+    fireEvent.click(clippingTrigger);
+    expect(screen.getByTestId('clipping-surface')).toBeInTheDocument();
+    expect(video.readyState).toBe('ended');
+    expect(audio.readyState).toBe('ended');
+    expect(bridge.arm).toHaveBeenCalledTimes(2);
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    expect(bridge.release).toHaveBeenCalledTimes(1);
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+  });
+
+  it('closing while a release is pending still ends devices before Clipping opens and writes no draft', async () => {
+    const bridge = installBridge();
+    const video = makeTrack('video');
+    const audio = makeTrack('audio');
+    const getUserMedia = vi
+      .fn()
+      .mockResolvedValueOnce({ getTracks: () => [video] } as unknown as MediaStream)
+      .mockResolvedValueOnce({ getTracks: () => [audio] } as unknown as MediaStream);
+    installMediaDevices(getUserMedia);
+    renderLife();
+    const pending = deferred<{ released: boolean }>();
+    bridge.release.mockImplementationOnce(() => pending.promise);
+
+    openLiveWorkshop();
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
+    await screen.findByTestId('workshop-live-indicator');
+    fireEvent.pointerDown(screen.getByRole('button', { name: /hold to talk/i }));
+    await waitFor(() => expect(audio.readyState).toBe('live'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+
+    expect(video.readyState).toBe('ended');
+    expect(audio.readyState).toBe('ended');
+    expect(bridge.release).toHaveBeenCalledTimes(1);
+
+    const clippingTrigger = screen.getByTestId('clipping-pinned-project');
+    await waitFor(() => expect(clippingTrigger).toBeEnabled());
+    fireEvent.click(clippingTrigger);
+    expect(screen.getByTestId('clipping-surface')).toBeInTheDocument();
+    expect(video.readyState).toBe('ended');
+    expect(audio.readyState).toBe('ended');
+
+    await act(async () => {
+      pending.resolve({ released: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+    expect(screen.getByTestId('clipping-surface')).toBeInTheDocument();
+    expect(bridge.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('closing a pending camera request then opening Clipping stops the late stream with no extra request', async () => {
+    const bridge = installBridge();
+    const video = makeTrack('video');
+    let resolveStream: (stream: MediaStream) => void = () => undefined;
+    const getUserMedia = vi.fn(
+      () =>
+        new Promise<MediaStream>((resolve) => {
+          resolveStream = resolve;
+        }),
+    );
+    installMediaDevices(getUserMedia);
+    renderLife();
+
+    openLiveWorkshop();
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+    expect(screen.queryByTestId('workshop-surface')).toBeNull();
+    expect(bridge.release).toHaveBeenCalledTimes(1);
+
+    const clippingTrigger = screen.getByTestId('clipping-pinned-project');
+    await waitFor(() => expect(clippingTrigger).toBeEnabled());
+    fireEvent.click(clippingTrigger);
+    expect(screen.getByTestId('clipping-surface')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveStream({ getTracks: () => [video] } as unknown as MediaStream);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(video.stop).toHaveBeenCalledTimes(1);
+    expect(video.readyState).toBe('ended');
+    expect(bridge.arm).toHaveBeenCalledTimes(1);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
   });
 
   it('blocks a keyboard-opened Workshop from stacking Clipping and keeps each dialog isolated alone', async () => {
