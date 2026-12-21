@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { deleteLocalDraft, writeLocalDraft } from '../../../desktop/bridge';
+import {
+  deleteLocalDraft,
+  readLocalDraft,
+  writeLocalDraft,
+  type LocalDraft,
+  type LocalDraftReadResult,
+} from '../../../desktop/bridge';
 import { WorkshopLifeMount } from './WorkshopLifeMount';
 import type {
   PushToTalkDraft,
@@ -71,6 +77,30 @@ function formatDuration(durationMs: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+function sameLocalDraft(a: LocalDraft, b: LocalDraft): boolean {
+  return a.workspace_id === b.workspace_id && a.title === b.title && a.body === b.body;
+}
+
+/** Undo a write that landed after its interaction ended; leave any newer stored draft alone. */
+async function cancelStaleWrite(
+  draft: LocalDraft,
+  updatedAt: string,
+  prior: LocalDraftReadResult,
+): Promise<void> {
+  const current = await readLocalDraft(ACCOUNT_ID);
+  if (current.state === 'present') {
+    if (current.updatedAt !== updatedAt || !sameLocalDraft(current.draft, draft)) return;
+    if (prior.state === 'present') {
+      // Put back the user draft this stale write overwrote.
+      await writeLocalDraft(ACCOUNT_ID, prior.draft);
+      return;
+    }
+  } else if (prior.state === 'present') {
+    return;
+  }
+  await deleteLocalDraft(ACCOUNT_ID);
+}
+
 /** Native Workshop controller: explicit gesture arms, lifecycle/dispose always stops and releases. */
 export function WorkshopLiveMount() {
   const [captureState, setCaptureState] = useState<WorkshopCaptureState>('off');
@@ -89,6 +119,7 @@ export function WorkshopLiveMount() {
   const pttHoldingRef = useRef(false);
   const pttAcquiredRef = useRef(false);
   const pttHoldStartRef = useRef(0);
+  const pttCaptureRef = useRef<Required<CaptureBridge> | null>(null);
 
   const updateCaptureState = useCallback((next: WorkshopCaptureState) => {
     captureStateRef.current = next;
@@ -124,6 +155,7 @@ export function WorkshopLiveMount() {
     pttTokenRef.current += 1;
     pttHoldingRef.current = false;
     pttAcquiredRef.current = false;
+    pttCaptureRef.current = null;
     const stream = pttStreamRef.current;
     pttStreamRef.current = null;
     stopStream(stream);
@@ -220,6 +252,7 @@ export function WorkshopLiveMount() {
     const token = ++pttTokenRef.current;
     pttHoldingRef.current = true;
     pttAcquiredRef.current = false;
+    pttCaptureRef.current = capture;
     pttHoldStartRef.current = Date.now();
     updatePttState('holding');
     try {
@@ -260,7 +293,10 @@ export function WorkshopLiveMount() {
     const stream = pttStreamRef.current;
     pttStreamRef.current = null;
     stopStream(stream);
-    const released = await releaseBridge(getCaptureBridge());
+    // Release on the bridge that armed this hold even if window.vetaosDesktop changed mid-hold.
+    const capture = pttCaptureRef.current;
+    pttCaptureRef.current = null;
+    const released = await releaseBridge(capture);
     if (pttTokenRef.current !== token || !mountedRef.current) return;
     if (!acquired || !released) {
       updatePttState('idle');
@@ -268,19 +304,24 @@ export function WorkshopLiveMount() {
     }
     const durationMs = Math.max(0, Date.now() - (pttHoldStartRef.current || Date.now()));
     const durationLabel = formatDuration(durationMs);
-    let written = false;
+    const draftPayload: LocalDraft = {
+      workspace_id: DRAFT_WORKSPACE_ID,
+      title: `Push-to-talk recording · ${durationLabel}`,
+      body: `Inert push-to-talk draft captured for ${durationLabel}. Local only: not uploaded, not transcribed and not sent.`,
+    };
+    const prior = await readLocalDraft(ACCOUNT_ID);
+    if (pttTokenRef.current !== token || !mountedRef.current) return;
+    let result: Awaited<ReturnType<typeof writeLocalDraft>> | null = null;
     try {
-      const result = await writeLocalDraft(ACCOUNT_ID, {
-        workspace_id: DRAFT_WORKSPACE_ID,
-        title: `Push-to-talk recording · ${durationLabel}`,
-        body: `Inert push-to-talk draft captured for ${durationLabel}. Local only: not uploaded, not transcribed and not sent.`,
-      });
-      written = result.ok;
+      result = await writeLocalDraft(ACCOUNT_ID, draftPayload);
     } catch {
       // Store write failed; keep no draft in the UI.
     }
-    if (pttTokenRef.current !== token || !mountedRef.current) return;
-    if (written) {
+    if (pttTokenRef.current !== token || !mountedRef.current) {
+      if (result && result.ok) await cancelStaleWrite(draftPayload, result.updatedAt, prior);
+      return;
+    }
+    if (result && result.ok) {
       updateDraft({
         id: `ptt-${Date.now()}`,
         durationLabel,
@@ -329,6 +370,7 @@ export function WorkshopLiveMount() {
       captureTokenRef.current += 1;
       pttTokenRef.current += 1;
       pttHoldingRef.current = false;
+      pttCaptureRef.current = null;
       const captureStream = captureStreamRef.current;
       captureStreamRef.current = null;
       stopStream(captureStream);

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../../App';
+import type { LocalDraft } from '../../../../desktop/bridge';
 import { resetLifeSelection } from '../../lifeSelection';
 
 type FakeTrack = {
@@ -610,5 +611,225 @@ describe('Workshop lifecycle close paths', () => {
       await Promise.resolve();
     });
     expect(newTrack.readyState).toBe('live');
+  });
+});
+
+type MemoryDraft = { draft: LocalDraft; updatedAt: string };
+
+function installDraftStoreBridge() {
+  const arm = vi.fn(async () => ({ armed: true }));
+  const release = vi.fn(async () => ({ released: true }));
+  let stored: MemoryDraft | null = null;
+  let clock = 0;
+  let hold: ReturnType<typeof deferred<boolean>> | null = null;
+  const stamp = () => `2026-12-16T00:00:${String(++clock).padStart(2, '0')}.000Z`;
+  const commit = (draft: LocalDraft) => {
+    const updatedAt = stamp();
+    stored = { draft, updatedAt };
+    return updatedAt;
+  };
+  const draftRead = vi.fn(async () =>
+    stored
+      ? { state: 'present', updatedAt: stored.updatedAt, draft: stored.draft }
+      : { state: 'absent' },
+  );
+  const draftWrite = vi.fn(async (_accountId: string, draft: LocalDraft) => {
+    const updatedAt = commit(draft);
+    const gate = hold;
+    hold = null;
+    if (gate) await gate.promise;
+    return { ok: true, updatedAt };
+  });
+  const draftDelete = vi.fn(async () => {
+    const deleted = stored !== null;
+    stored = null;
+    return { ok: true, deleted };
+  });
+  (window as unknown as { vetaosDesktop?: unknown }).vetaosDesktop = {
+    listWorkspaces: vi.fn(async () => ({ state: 'unavailable' })),
+    store: {
+      cache: { read: vi.fn(), write: vi.fn() },
+      draft: { read: draftRead, write: draftWrite, delete: draftDelete },
+    },
+    workshop: { capture: { arm, release } },
+  };
+  return {
+    arm,
+    release,
+    draftRead,
+    draftWrite,
+    draftDelete,
+    seed(draft: LocalDraft) {
+      commit(draft);
+    },
+    holdNextWrite() {
+      const gate = deferred<boolean>();
+      hold = gate;
+      return gate;
+    },
+    peek: () => stored,
+  };
+}
+
+function installAudio() {
+  const audio = makeTrack('audio');
+  const getUserMedia = vi.fn(async () => makeStream(audio));
+  installMediaDevices(getUserMedia);
+  return { audio, getUserMedia };
+}
+
+async function startHolding() {
+  const pad = screen.getByRole('button', { name: /hold to talk/i });
+  fireEvent.pointerDown(pad);
+  await waitFor(() => expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'holding'));
+  await tick();
+  return pad;
+}
+
+const tick = (ms = 20) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+describe('Workshop stale draft cancellation', () => {
+  it('closing with a pending draft write cancels the stale stored draft', async () => {
+    const bridge = installDraftStoreBridge();
+    const { audio } = installAudio();
+    renderLife();
+    openLiveWorkshop();
+    const pad = await startHolding();
+    await waitFor(() => expect(audio.readyState).toBe('live'));
+    const gate = bridge.holdNextWrite();
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(bridge.draftWrite).toHaveBeenCalledTimes(1));
+    expect(bridge.peek()).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+    await act(async () => {
+      gate.resolve(true);
+      await gate.promise;
+    });
+    await waitFor(() => expect(bridge.draftDelete).toHaveBeenCalledTimes(1));
+    expect(bridge.peek()).toBeNull();
+    openLiveWorkshop();
+    expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'idle');
+    expect(screen.queryByTestId('ptt-draft')).not.toBeInTheDocument();
+  });
+
+  it('a stale pending write does not delete a newer stored draft', async () => {
+    const bridge = installDraftStoreBridge();
+    const { audio } = installAudio();
+    renderLife();
+    openLiveWorkshop();
+    const pad = await startHolding();
+    await waitFor(() => expect(audio.readyState).toBe('live'));
+    const gate = bridge.holdNextWrite();
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(bridge.draftWrite).toHaveBeenCalledTimes(1));
+    const newerDraft: LocalDraft = {
+      workspace_id: 'workshop',
+      title: 'User edit',
+      body: 'newer completed draft',
+    };
+    bridge.seed(newerDraft);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+    await act(async () => {
+      gate.resolve(true);
+      await gate.promise;
+    });
+    await waitFor(() => expect(bridge.draftRead).toHaveBeenCalledTimes(2));
+    expect(bridge.draftDelete).not.toHaveBeenCalled();
+    expect(bridge.peek()?.draft).toEqual(newerDraft);
+  });
+
+  it('a stale pending write restores the pre-existing draft it overwrote', async () => {
+    const bridge = installDraftStoreBridge();
+    const userDraft: LocalDraft = {
+      workspace_id: 'notes',
+      title: 'Existing draft',
+      body: 'keep me',
+    };
+    bridge.seed(userDraft);
+    const { audio } = installAudio();
+    renderLife();
+    openLiveWorkshop();
+    const pad = await startHolding();
+    await waitFor(() => expect(audio.readyState).toBe('live'));
+    const gate = bridge.holdNextWrite();
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(bridge.draftWrite).toHaveBeenCalledTimes(1));
+    expect(bridge.peek()?.draft).not.toEqual(userDraft);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+    await act(async () => {
+      gate.resolve(true);
+      await gate.promise;
+    });
+    await waitFor(() => expect(bridge.peek()?.draft).toEqual(userDraft));
+    expect(bridge.draftDelete).not.toHaveBeenCalled();
+    expect(bridge.draftWrite).toHaveBeenCalledTimes(2);
+  });
+
+  it('close and reopen with a newer completed hold keeps the newer draft', async () => {
+    const bridge = installDraftStoreBridge();
+    installMediaDevices(vi.fn(async () => makeStream(makeTrack('audio'))));
+    renderLife();
+    openLiveWorkshop();
+    const pad = await startHolding();
+    const gate = bridge.holdNextWrite();
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(bridge.draftWrite).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+    openLiveWorkshop();
+    const freshPad = await startHolding();
+    fireEvent.pointerUp(freshPad);
+    await waitFor(() => expect(screen.getByTestId('ptt-draft')).toBeInTheDocument());
+    const newer = bridge.peek();
+
+    await act(async () => {
+      gate.resolve(true);
+      await gate.promise;
+    });
+    await waitFor(() => expect(bridge.draftRead).toHaveBeenCalledTimes(3));
+    expect(bridge.draftDelete).not.toHaveBeenCalled();
+    expect(bridge.peek()).toEqual(newer);
+    expect(screen.getByTestId('ptt-draft')).toBeInTheDocument();
+  });
+
+  it('closing after a completed draft keeps the stored draft', async () => {
+    const bridge = installDraftStoreBridge();
+    installAudio();
+    renderLife();
+    openLiveWorkshop();
+    const pad = await startHolding();
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(screen.getByTestId('ptt-draft')).toBeInTheDocument());
+    const saved = bridge.peek();
+    expect(saved?.draft.workspace_id).toBe('workshop');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+    await tick();
+    expect(bridge.draftDelete).not.toHaveBeenCalled();
+    expect(bridge.peek()).toEqual(saved);
+  });
+
+  it('a rejected release writes nothing and leaves a pre-existing draft intact', async () => {
+    const bridge = installDraftStoreBridge();
+    const userDraft: LocalDraft = {
+      workspace_id: 'notes',
+      title: 'Existing draft',
+      body: 'keep me',
+    };
+    bridge.seed(userDraft);
+    const { audio } = installAudio();
+    renderLife();
+    openLiveWorkshop();
+    const pad = await startHolding();
+    await waitFor(() => expect(audio.readyState).toBe('live'));
+    bridge.release.mockImplementationOnce(() => Promise.reject(new Error('release failed')));
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'idle'));
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+    expect(bridge.draftDelete).not.toHaveBeenCalled();
+    expect(bridge.peek()?.draft).toEqual(userDraft);
   });
 });
