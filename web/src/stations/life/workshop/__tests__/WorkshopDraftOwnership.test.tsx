@@ -163,6 +163,13 @@ function installStore(opts: { fixedStamp?: string } = {}) {
     }
     return { ok: true, updatedAt };
   });
+  const draftComplete = vi.fn(async (_acct: string, owner: string) => {
+    if (!stored || stored.owner !== owner) return { ok: true, completed: false };
+    if (stored.history.length > 0) {
+      stored = { ...stored, draft: { ...stored.draft }, history: [] };
+    }
+    return { ok: true, completed: true };
+  });
   const draftCancel = vi.fn(async (_acct: string, owner: string) => ({
     ok: true,
     canceled: removeOwned(owner),
@@ -183,6 +190,7 @@ function installStore(opts: { fixedStamp?: string } = {}) {
     draftReserve,
     draftWrite,
     draftWriteOwned,
+    draftComplete,
     draftCancel,
     draftDelete,
     draftDeleteOwned,
@@ -227,6 +235,7 @@ function mount(store: ReturnType<typeof installStore>) {
         write: store.draftWrite,
         delete: store.draftDelete,
         writeOwned: store.draftWriteOwned,
+        complete: store.draftComplete,
         deleteOwned: store.draftDeleteOwned,
         cancel: store.draftCancel,
       },
@@ -289,6 +298,7 @@ describe('Workshop draft ownership regressions', () => {
     });
     await tick();
     expect(s.peek()).toBeNull();
+    expect(s.draftComplete).not.toHaveBeenCalled();
     openLive();
     expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'idle');
     expect(screen.queryByTestId('ptt-draft')).not.toBeInTheDocument();
@@ -308,6 +318,7 @@ describe('Workshop draft ownership regressions', () => {
     });
     await tick();
     expect(s.peek()?.draft).toEqual(D2);
+    expect(s.draftComplete).not.toHaveBeenCalled();
   });
 
   it('closing with a pending write restores the pre-existing draft', async () => {
@@ -340,6 +351,7 @@ describe('Workshop draft ownership regressions', () => {
     });
     await tick();
     expect(s.peek()?.draft).toEqual(W2);
+    expect(s.draftComplete).not.toHaveBeenCalled();
   });
 
   it('a newer draft written before late cancellation cleanup survives', async () => {
@@ -368,6 +380,7 @@ describe('Workshop draft ownership regressions', () => {
     await tick();
     expect(s.peek()?.draft).toEqual(D2);
     expect(s.peek()?.updatedAt).toBe(T0);
+    expect(s.draftComplete).not.toHaveBeenCalled();
   });
 
   it('stale discard does not delete a newer regular write with identical time and content', async () => {
@@ -384,11 +397,12 @@ describe('Workshop draft ownership regressions', () => {
     expect(s.peek()?.draft).toEqual(saved!.draft);
   });
 
-  it('close after a completed draft keeps it, and discarding the newer draft restores the prior draft', async () => {
+  it('close after a completed draft keeps it, and discarding the newer draft does not resurface earlier PTT', async () => {
     const s = installStore();
     const m = mount(s);
     await holdAndRelease(m);
     await screen.findByTestId('ptt-draft');
+    await waitFor(() => expect(s.draftComplete).toHaveBeenCalledTimes(1));
     const first = s.peek();
     expect(first?.owner).toBeTruthy();
 
@@ -405,12 +419,13 @@ describe('Workshop draft ownership regressions', () => {
     fireEvent.pointerUp(pad);
     const nextDraft = await screen.findByTestId('ptt-draft');
     expect(nextDraft).toBeInTheDocument();
+    await waitFor(() => expect(s.draftComplete).toHaveBeenCalledTimes(2));
+    expect(s.peek()?.owner).not.toEqual(first!.owner);
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
     await tick();
     expect(screen.queryByTestId('ptt-draft')).not.toBeInTheDocument();
-    expect(s.peek()?.draft).toEqual(first!.draft);
-    expect(s.peek()?.updatedAt).toBe(first!.updatedAt);
+    expect(s.peek()).toBeNull();
   });
 
   it('closing while reservation is pending cancels the reservation with no write or stale UI', async () => {
@@ -433,6 +448,7 @@ describe('Workshop draft ownership regressions', () => {
     await tick();
     expect(s.draftWriteOwned).not.toHaveBeenCalled();
     expect(s.draftCancel).toHaveBeenCalledTimes(1);
+    expect(s.draftComplete).not.toHaveBeenCalled();
     expect(s.peek()?.draft).toEqual(D2);
     expect(s.peek()?.updatedAt).toBe(T0);
     openLive();

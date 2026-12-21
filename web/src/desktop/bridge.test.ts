@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import {
   cancelOwnedLocalDraft,
+  completeOwnedLocalDraft,
   deleteLocalDraft,
   deleteOwnedLocalDraft,
   hasDesktopLocalStoreBridge,
@@ -208,6 +209,10 @@ describe('desktop local store bridge', () => {
       ok: false,
       reason: 'denied',
     });
+    await expect(completeOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({
+      ok: false,
+      reason: 'denied',
+    });
     await expect(deleteOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({
       ok: false,
       reason: 'denied',
@@ -223,6 +228,7 @@ describe('desktop local store bridge', () => {
   it('forwards owned draft operations with owner ids and validates responses', async () => {
     const reserve = vi.fn(async () => ({ ok: true, reservation: 'res-1' }));
     const writeOwned = vi.fn(async () => ({ ok: true, updatedAt: SAVED_AT }));
+    const complete = vi.fn(async () => ({ ok: true, completed: true }));
     const deleteOwned = vi.fn(async () => ({ ok: true, deleted: true }));
     const cancel = vi.fn(async () => ({ ok: true, canceled: true }));
     window.vetaosDesktop = {
@@ -235,6 +241,7 @@ describe('desktop local store bridge', () => {
           write: vi.fn(),
           delete: vi.fn(),
           writeOwned,
+          complete,
           deleteOwned,
           cancel,
         },
@@ -245,15 +252,21 @@ describe('desktop local store bridge', () => {
       ok: true,
       updatedAt: SAVED_AT,
     });
+    await expect(completeOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: true, completed: true });
     await expect(deleteOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: true, deleted: true });
     await expect(cancelOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: true, canceled: true });
     expect(reserve).toHaveBeenCalledWith('acct-a');
     expect(writeOwned).toHaveBeenCalledWith('acct-a', DRAFT, 'op-1');
+    expect(complete).toHaveBeenCalledWith('acct-a', 'op-1');
     expect(deleteOwned).toHaveBeenCalledWith('acct-a', 'op-1');
     expect(cancel).toHaveBeenCalledWith('acct-a', 'op-1');
 
     for (const bad of ['../escape', 'bad owner', '', 'x'.repeat(65)]) {
       await expect(writeOwnedLocalDraft('acct-a', DRAFT, bad)).resolves.toEqual({
+        ok: false,
+        reason: 'denied',
+      });
+      await expect(completeOwnedLocalDraft('acct-a', bad)).resolves.toEqual({
         ok: false,
         reason: 'denied',
       });
@@ -269,6 +282,7 @@ describe('desktop local store bridge', () => {
     await expect(reserveLocalDraft('../escape')).resolves.toEqual({ ok: false, reason: 'denied' });
     expect(reserve).toHaveBeenCalledTimes(1);
     expect(writeOwned).toHaveBeenCalledTimes(1);
+    expect(complete).toHaveBeenCalledTimes(1);
   });
 
   it('maps malformed owned responses and bridge errors to failed results', async () => {
@@ -282,6 +296,7 @@ describe('desktop local store bridge', () => {
           write: vi.fn(),
           delete: vi.fn(),
           writeOwned: vi.fn(async () => ({ ok: false, reason: 'canceled' })),
+          complete: vi.fn(async () => ({ ok: true })),
           deleteOwned: vi.fn(async () => ({ ok: true })),
           cancel: vi.fn(async () => {
             throw new Error('reply lost');
@@ -294,6 +309,7 @@ describe('desktop local store bridge', () => {
       ok: false,
       reason: 'canceled',
     });
+    await expect(completeOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: false });
     await expect(deleteOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({ ok: false });
     await expect(cancelOwnedLocalDraft('acct-a', 'op-1')).resolves.toEqual({
       ok: false,

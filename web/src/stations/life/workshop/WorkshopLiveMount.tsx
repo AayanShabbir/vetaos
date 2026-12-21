@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   cancelOwnedLocalDraft,
+  completeOwnedLocalDraft,
   deleteOwnedLocalDraft,
   reserveLocalDraft,
   writeOwnedLocalDraft,
@@ -323,6 +324,8 @@ export function WorkshopLiveMount() {
       }),
     });
     updatePttState('draft');
+    // Commit point: write accepted and generation current; finalize this owner only.
+    void completeOwnedLocalDraft(ACCOUNT_ID, owner);
   }, [updateDraft, updatePttState]);
 
   const discardDraft = useCallback(

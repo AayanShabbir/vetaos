@@ -55,6 +55,12 @@ contextBridge.exposeInMainWorld(
             draft,
             owner,
           }),
+        complete: (accountId, owner) =>
+          ipcRenderer.invoke(LOCAL_STORE_CHANNEL, {
+            operation: 'draft.complete',
+            accountId,
+            owner,
+          }),
         delete: (accountId) =>
           ipcRenderer.invoke(LOCAL_STORE_CHANNEL, { operation: 'draft.delete', accountId }),
         deleteOwned: (accountId, owner) =>

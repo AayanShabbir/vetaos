@@ -35,6 +35,7 @@ export type LocalDraftWriteResult = { ok: true; updatedAt: string } | { ok: fals
 export type LocalDraftDeleteResult = { ok: true; deleted: boolean } | { ok: false; reason?: string };
 export type LocalDraftCancelResult = { ok: true; canceled: boolean } | { ok: false; reason?: string };
 export type LocalDraftReserveResult = { ok: true; reservation: string } | { ok: false; reason?: string };
+export type LocalDraftCompleteResult = { ok: true; completed: boolean } | { ok: false; reason?: string };
 
 type DesktopLocalStoreBridge = {
   cache: {
@@ -47,6 +48,7 @@ type DesktopLocalStoreBridge = {
     write: (accountId: string, draft: LocalDraft) => Promise<unknown>;
     delete: (accountId: string) => Promise<unknown>;
     writeOwned?: (accountId: string, draft: LocalDraft, owner: string) => Promise<unknown>;
+    complete?: (accountId: string, owner: string) => Promise<unknown>;
     deleteOwned?: (accountId: string, owner: string) => Promise<unknown>;
     cancel?: (accountId: string, owner: string) => Promise<unknown>;
   };
@@ -291,6 +293,28 @@ export async function writeOwnedLocalDraft(
     const raw = await writeOwned.call(store.draft, accountId, draft, owner);
     if (isRecord(raw) && raw.ok === true && typeof raw.updatedAt === 'string') {
       return { ok: true, updatedAt: raw.updatedAt };
+    }
+    return isRecord(raw) && typeof raw.reason === 'string'
+      ? { ok: false, reason: raw.reason }
+      : { ok: false };
+  } catch {
+    return { ok: false, reason: 'denied' };
+  }
+}
+
+export async function completeOwnedLocalDraft(
+  accountId: string,
+  owner: string,
+): Promise<LocalDraftCompleteResult> {
+  const store = getLocalStore();
+  const complete = store?.draft.complete;
+  if (!store || typeof complete !== 'function' || !ACCOUNT_ID_RE.test(accountId) || !ACCOUNT_ID_RE.test(owner)) {
+    return { ok: false, reason: 'denied' };
+  }
+  try {
+    const raw = await complete.call(store.draft, accountId, owner);
+    if (isRecord(raw) && raw.ok === true && typeof raw.completed === 'boolean') {
+      return { ok: true, completed: raw.completed };
     }
     return isRecord(raw) && typeof raw.reason === 'string'
       ? { ok: false, reason: raw.reason }

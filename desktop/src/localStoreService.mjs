@@ -19,6 +19,7 @@ const ALLOWED_OPERATIONS = new Set([
   'draft.reserve',
   'draft.write',
   'draft.writeOwned',
+  'draft.complete',
   'draft.delete',
   'draft.deleteOwned',
   'draft.cancel',
@@ -507,6 +508,32 @@ export function createLocalStoreService({
     return { ok: true, updatedAt: nowIso };
   };
 
+  const completeOwnedDraft = (accountId, owner, nowIso) => {
+    const loaded = loadRecord(accountId, nowIso, { persistMigration: false });
+    if (!loaded.ok) return { ok: false, reason: loaded.reason };
+    const current = loaded.record.draft;
+    if (!current || current.owner !== owner) return { ok: true, completed: false };
+    if (current.history.length === 0) return { ok: true, completed: true };
+    const record = {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      cache: loaded.record.cache,
+      draft: {
+        updatedAt: current.updatedAt,
+        draft: current.draft,
+        owner: current.owner,
+        prior: current.prior,
+        history: [],
+      },
+    };
+    try {
+      writeJsonAtomic(fileFor(accountId), record);
+    } catch {
+      stats.lastFailure = 'io';
+      return { ok: false, reason: 'io' };
+    }
+    return { ok: true, completed: true };
+  };
+
   const removeOwnedDraft = (accountId, owner, nowIso) => {
     if (pendingReservations.get(accountId) === owner) invalidatePending(accountId);
     const loaded = loadRecord(accountId, nowIso, { persistMigration: false });
@@ -599,6 +626,7 @@ export function createLocalStoreService({
           : null;
     const hasOwner =
       operation === 'draft.writeOwned' ||
+      operation === 'draft.complete' ||
       operation === 'draft.deleteOwned' ||
       operation === 'draft.cancel';
     const expectedKeys = payloadKey
@@ -627,6 +655,7 @@ export function createLocalStoreService({
     if (operation === 'draft.read') return readDraft(accountId, nowIso);
     if (operation === 'draft.reserve') return reserveDraft(accountId);
     if (operation === 'draft.delete') return deleteDraft(accountId, nowIso);
+    if (operation === 'draft.complete') return completeOwnedDraft(accountId, owner, nowIso);
     if (operation === 'draft.cancel') return cancelDraft(accountId, owner, nowIso);
     if (operation === 'draft.deleteOwned') return deleteOwnedDraft(accountId, owner, nowIso);
 
