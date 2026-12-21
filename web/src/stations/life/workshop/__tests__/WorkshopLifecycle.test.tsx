@@ -29,6 +29,16 @@ function makeStream(...tracks: FakeTrack[]) {
   } as unknown as MediaStream;
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 function installBridge() {
   const arm = vi.fn(async () => ({ armed: true }));
   const release = vi.fn(async () => ({ released: true }));
@@ -278,5 +288,196 @@ describe('Workshop lifecycle close paths', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('workshop-surface')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+
+  it('stops the microphone when a held pointer releases off the pad, cancels, or the window blurs', async () => {
+    const bridge = installBridge();
+    const tracks = [makeTrack('audio'), makeTrack('audio'), makeTrack('audio')];
+    let nextTrack = 0;
+    const getUserMedia = vi.fn(async () => makeStream(tracks[nextTrack++] ?? makeTrack('audio')));
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: /hold to talk/i }));
+    await waitFor(() => expect(tracks[0]!.readyState).toBe('live'));
+    fireEvent.pointerUp(document.body);
+    await waitFor(() => expect(tracks[0]!.readyState).toBe('ended'));
+    expect(bridge.release).toHaveBeenCalledTimes(1);
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: /hold to talk/i }));
+    await waitFor(() => expect(tracks[1]!.readyState).toBe('live'));
+    fireEvent.pointerCancel(document.body);
+    await waitFor(() => expect(tracks[1]!.readyState).toBe('ended'));
+    expect(bridge.release).toHaveBeenCalledTimes(2);
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: /hold to talk/i }));
+    await waitFor(() => expect(tracks[2]!.readyState).toBe('live'));
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    await waitFor(() => expect(tracks[2]!.readyState).toBe('ended'));
+    expect(bridge.release).toHaveBeenCalledTimes(3);
+  });
+
+  it('writes no captured draft when the microphone stream was not acquired before release', async () => {
+    const bridge = installBridge();
+    let resolveStream: (stream: MediaStream) => void = () => undefined;
+    const getUserMedia = vi.fn(
+      () =>
+        new Promise<MediaStream>((resolve) => {
+          resolveStream = resolve;
+        }),
+    );
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+    const pad = screen.getByRole('button', { name: /hold to talk/i });
+
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    fireEvent.pointerUp(pad);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+    const late = makeTrack('audio');
+    await act(async () => {
+      resolveStream(makeStream(late));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(late.stop).toHaveBeenCalledTimes(1);
+    expect(late.readyState).toBe('ended');
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(bridge.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape with a live camera and held microphone stops both tracks and keeps the surface', async () => {
+    const bridge = installBridge();
+    const video = makeTrack('video');
+    const audio = makeTrack('audio');
+    const getUserMedia = vi
+      .fn()
+      .mockResolvedValueOnce(makeStream(video))
+      .mockResolvedValueOnce(makeStream(audio));
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
+    await screen.findByTestId('workshop-live-indicator');
+    fireEvent.pointerDown(screen.getByRole('button', { name: /hold to talk/i }));
+    await waitFor(() => expect(audio.readyState).toBe('live'));
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(audio.readyState).toBe('ended'));
+    expect(video.readyState).toBe('ended');
+    expect(screen.getByTestId('workshop-surface')).toBeInTheDocument();
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+  });
+
+  it('stale camera arm resolution after Stop and new Go live does not release the newer arm', async () => {
+    const bridge = installBridge();
+    const first = deferred<{ armed: boolean }>();
+    const second = deferred<{ armed: boolean }>();
+    bridge.arm.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+    const video = makeTrack('video');
+    const getUserMedia = vi.fn(async () => makeStream(video));
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
+    await waitFor(() => expect(bridge.arm).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
+    await waitFor(() => expect(bridge.arm).toHaveBeenCalledTimes(2));
+    const releasesBeforeStale = bridge.release.mock.calls.length;
+    await act(async () => {
+      first.resolve({ armed: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(bridge.release.mock.calls.length).toBe(releasesBeforeStale);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    await act(async () => {
+      second.resolve({ armed: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+  });
+
+  it('stale microphone arm resolution after release and re-hold does not release the newer arm', async () => {
+    const bridge = installBridge();
+    const first = deferred<{ armed: boolean }>();
+    const second = deferred<{ armed: boolean }>();
+    bridge.arm.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+    const audio = makeTrack('audio');
+    const getUserMedia = vi.fn(async () => makeStream(audio));
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+    const pad = screen.getByRole('button', { name: /hold to talk/i });
+
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(bridge.arm).toHaveBeenCalledTimes(1));
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(pad).toHaveAttribute('aria-pressed', 'false'));
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(bridge.arm).toHaveBeenCalledTimes(2));
+    const releasesBeforeStale = bridge.release.mock.calls.length;
+    await act(async () => {
+      first.resolve({ armed: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(bridge.release.mock.calls.length).toBe(releasesBeforeStale);
+    await act(async () => {
+      second.resolve({ armed: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(audio.readyState).toBe('live'));
+  });
+
+  it('a stale late microphone stream after re-hold is stopped without releasing the newer arm', async () => {
+    const bridge = installBridge();
+    const first = deferred<MediaStream>();
+    const second = deferred<MediaStream>();
+    const getUserMedia = vi
+      .fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise);
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+    const pad = screen.getByRole('button', { name: /hold to talk/i });
+
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(pad).toHaveAttribute('aria-pressed', 'false'));
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+    const releasesBeforeStale = bridge.release.mock.calls.length;
+    const oldTrack = makeTrack('audio');
+    await act(async () => {
+      first.resolve(makeStream(oldTrack));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(oldTrack.readyState).toBe('ended');
+    expect(bridge.release.mock.calls.length).toBe(releasesBeforeStale);
+    const newTrack = makeTrack('audio');
+    await act(async () => {
+      second.resolve(makeStream(newTrack));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(newTrack.readyState).toBe('live');
   });
 });

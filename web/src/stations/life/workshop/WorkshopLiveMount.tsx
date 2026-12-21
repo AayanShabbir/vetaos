@@ -85,6 +85,7 @@ export function WorkshopLiveMount() {
   const captureTokenRef = useRef(0);
   const pttTokenRef = useRef(0);
   const pttHoldingRef = useRef(false);
+  const pttAcquiredRef = useRef(false);
   const pttHoldStartRef = useRef(0);
 
   const updateCaptureState = useCallback((next: WorkshopCaptureState) => {
@@ -120,6 +121,7 @@ export function WorkshopLiveMount() {
   const stopPttTracks = useCallback(() => {
     pttTokenRef.current += 1;
     pttHoldingRef.current = false;
+    pttAcquiredRef.current = false;
     const stream = pttStreamRef.current;
     pttStreamRef.current = null;
     stopStream(stream);
@@ -153,7 +155,6 @@ export function WorkshopLiveMount() {
       return;
     }
     if (captureTokenRef.current !== token || !mountedRef.current) {
-      releaseBridge(capture);
       return;
     }
     let stream: MediaStream;
@@ -167,7 +168,6 @@ export function WorkshopLiveMount() {
     }
     if (captureTokenRef.current !== token || !mountedRef.current) {
       stopStream(stream);
-      releaseBridge(capture);
       return;
     }
     captureStreamRef.current = stream;
@@ -187,6 +187,20 @@ export function WorkshopLiveMount() {
     }
   }, [stopCaptureTracks, updateCaptureState]);
 
+  const stopForEscape = useCallback(() => {
+    const hadCapture =
+      captureStreamRef.current !== null ||
+      captureStateRef.current === 'live' ||
+      captureStateRef.current === 'arming' ||
+      captureStateRef.current === 'frozen';
+    const hadPtt = pttStreamRef.current !== null || pttHoldingRef.current;
+    stopCaptureTracks();
+    stopPttTracks();
+    if (hadCapture || hadPtt) releaseBridge(getCaptureBridge());
+    if (hadCapture) updateCaptureState('released');
+    if (hadPtt) updatePttState('idle');
+  }, [stopCaptureTracks, stopPttTracks, updateCaptureState, updatePttState]);
+
   const holdStart = useCallback(async () => {
     if (pttHoldingRef.current || pttStateRef.current === 'holding') return;
     if (pttStateRef.current === 'permission-denied' || pttStateRef.current === 'device-unavailable') {
@@ -197,6 +211,7 @@ export function WorkshopLiveMount() {
     if (!capture || !media || typeof media.getUserMedia !== 'function') return;
     const token = ++pttTokenRef.current;
     pttHoldingRef.current = true;
+    pttAcquiredRef.current = false;
     pttHoldStartRef.current = Date.now();
     updatePttState('holding');
     try {
@@ -208,7 +223,6 @@ export function WorkshopLiveMount() {
       return;
     }
     if (pttTokenRef.current !== token || !pttHoldingRef.current || !mountedRef.current) {
-      releaseBridge(capture);
       return;
     }
     let stream: MediaStream;
@@ -223,21 +237,28 @@ export function WorkshopLiveMount() {
     }
     if (pttTokenRef.current !== token || !pttHoldingRef.current || !mountedRef.current) {
       stopStream(stream);
-      releaseBridge(capture);
       return;
     }
     pttStreamRef.current = stream;
+    pttAcquiredRef.current = true;
   }, [updatePttState]);
 
   const holdEnd = useCallback(async () => {
     if (!pttHoldingRef.current) return;
     pttHoldingRef.current = false;
     pttTokenRef.current += 1;
+    const acquired = pttAcquiredRef.current;
+    pttAcquiredRef.current = false;
     const stream = pttStreamRef.current;
     pttStreamRef.current = null;
     stopStream(stream);
     const capture = getCaptureBridge();
     const releasePromise = capture ? capture.release().catch(() => undefined) : Promise.resolve();
+    if (!acquired) {
+      await releasePromise;
+      if (mountedRef.current) updatePttState('idle');
+      return;
+    }
     const durationMs = Math.max(0, Date.now() - (pttHoldStartRef.current || Date.now()));
     const durationLabel = formatDuration(durationMs);
     let written = false;
@@ -353,6 +374,7 @@ export function WorkshopLiveMount() {
         void goLive();
       }}
       onStop={stopCapture}
+      onEscape={stopForEscape}
       onHoldStart={() => {
         void holdStart();
       }}

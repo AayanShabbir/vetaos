@@ -18,6 +18,7 @@ export function WorkshopCapture({
   videoRef,
   onGoLive,
   onStop,
+  onEscape,
   className,
 }: WorkshopCaptureProps) {
   const active = state === 'arming' || state === 'live' || state === 'frozen';
@@ -29,11 +30,11 @@ export function WorkshopCapture({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      onStop?.();
+      (onEscape ?? onStop)?.();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [active, onStop]);
+  }, [active, onEscape, onStop]);
 
   return (
     <section
