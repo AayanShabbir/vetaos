@@ -12,6 +12,7 @@ import {
 } from '../../../components/StationReadout';
 import { StationContext } from '../../../shell/useStation';
 import '../../../tokens/v4r4-dark.css';
+import { G14ElectronicsBenchExample } from './G14ElectronicsBenchExample';
 import styles from './G10WorkshopExample.module.css';
 
 export interface G10WorkshopExampleProps {
@@ -410,6 +411,7 @@ export function G10WorkshopExample({
           <p className={styles.footerNote}>{copy.footer}</p>
         </section>
       </div>
+      {dataState === null ? <G14ElectronicsBenchExample /> : null}
     </div>
   );
 }
