@@ -65,6 +65,7 @@ describe('Engine Fleet', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
 
     const panel = document.getElementById('panel-fleet');
     expect(panel).toBeInTheDocument();
@@ -91,6 +92,7 @@ describe('Engine Fleet', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     fireEvent.click(screen.getByTestId('fleet-view-cards'));
     expect(document.getElementById('fleet-grid')).not.toHaveAttribute('hidden');
     expect(document.getElementById('fleet-table-wrap')).toHaveAttribute('hidden');
@@ -113,6 +115,7 @@ describe('Engine Fleet', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     const nameSortBtn = document.querySelector('[data-fleet-sort="name"]')!;
     fireEvent.click(nameSortBtn);
     expect(nameSortBtn.parentElement).toHaveAttribute('aria-sort', 'ascending');
@@ -146,6 +149,7 @@ describe('Engine Fleet', () => {
     fireEvent.click(document.getElementById('btn-orbital-to-fleet')!);
 
     expect(document.getElementById('panel-fleet')).toHaveClass('is-active');
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Claude');
 
     fireEvent.click(document.getElementById('btn-fleet-reject')!);
@@ -237,6 +241,7 @@ describe('Engine Fleet', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
 
     expect(observeSpy).toHaveBeenCalled();
     expect(uPlotCtorSpy).toHaveBeenCalledTimes(1);

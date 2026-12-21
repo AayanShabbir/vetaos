@@ -29,6 +29,7 @@ function renderAt(path: string) {
 describe('Unavailable harness on each surface family, from the recorded payload (G5)', () => {
   it('Fleet: roster row labelled Unavailable harness, no sprite, counts stay at the fixture', () => {
     const { container } = renderAt('/engine/fleet');
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     expect(screen.getAllByText(UNAVAILABLE_HARNESS_LABEL).length).toBeGreaterThan(0);
     const row = container.querySelector(`[data-harness="${RECORD_ID}"]`);
     expect(row).not.toBeNull();

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { HARNESS_TOTAL_COUNT } from '../../../data/engineProvenance';
@@ -119,6 +119,7 @@ describe('Engine Overview', () => {
     )!;
     fireEvent.click(claudeMatrixRow);
     expect(document.getElementById('panel-fleet')).toHaveClass('is-active');
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Claude');
   });
 
