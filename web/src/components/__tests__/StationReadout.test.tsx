@@ -43,7 +43,7 @@ describe('StationReadout shipped station frame CSS guards', () => {
 describe('StationPage shared tablist keyboard across all callers', () => {
   const cases = [
     ['money', '/money', 3],
-    ['knowledge', '/knowledge', 3],
+    ['knowledge', '/knowledge', 4],
     ['fitness', '/fitness', 3],
     ['school', '/school', 3],
     ['settings', '/settings?settings=general', 5],
