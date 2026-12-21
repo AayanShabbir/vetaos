@@ -31,7 +31,7 @@ describe('settingsAnchor helpers', () => {
     expect(settingsPinDetail('harnesses', optics)).toMatchObject({
       badge: 'MERCURY',
       value: '9 LISTED',
-      delta: '0 APPROVED',
+      delta: 'APPROVAL UNKNOWN',
       tone: 'neutral',
     });
     expect(settingsPinDetail('appearance', { ...optics, glass: 'crystal', reducedMotion: false })).toMatchObject({

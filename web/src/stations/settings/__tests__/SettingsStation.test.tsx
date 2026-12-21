@@ -111,6 +111,11 @@ describe('P6b SettingsStation read-only shell', () => {
       'VetaOS built-in roster · Access denied · as of —',
     );
     expect(document.body.textContent).not.toMatch(/Claude Opus|GPT-6\.1|Hermes Agent/);
+    for (const harness of HARNESS_SPECS) {
+      expect(document.body.textContent).not.toContain(harness.name);
+      expect(document.body.textContent).not.toContain(harness.model);
+    }
+    expect(document.querySelector('[data-harness-sprite]')).toBeNull();
     expect(screen.queryByTestId('settings-harness-rows')).toBeNull();
   });
 
@@ -510,7 +515,12 @@ describe('G08 Harnesses read-only slice', () => {
 
   it('renders K5 roster rows, honest counts, and model labels marked Label only', () => {
     renderSettings();
-    expect(screen.getByTestId('settings-harness-count')).toHaveTextContent('9 listed · 0 approved');
+    expect(screen.getByTestId('settings-harness-count')).toHaveTextContent('9 listed · approval status unknown');
+    expect(screen.getByTestId('settings-harness-count')).not.toHaveTextContent(/0 approved/);
+    expect(screen.getByTestId('settings-harnesses-source')).toHaveTextContent(
+      'VetaOS built-in roster · Static list · not live status',
+    );
+    expect(document.body.textContent).not.toMatch(/Example data/i);
     const row = screen.getByTestId('settings-harness-claude');
     const button = row.querySelector('button')!;
     expect(button).toHaveAccessibleName(/Claude.*Claude Opus.*Label only.*Unverified.*Not yet probed/);
@@ -536,8 +546,14 @@ describe('G08 Harnesses read-only slice', () => {
     expect(panel).toHaveTextContent('Requires owner approval');
     expect(panel).toHaveTextContent('LAST PROBE');
     expect(panel).toHaveTextContent('Not yet probed');
+    expect(panel).toHaveTextContent('HOST');
+    expect(panel.textContent).not.toMatch(/Unavailable|Not reported/);
+    expect(panel.textContent).toMatch(/approval status is unknown/i);
+    expect(panel.textContent).not.toMatch(/nothing is approved/i);
     expect(panel.textContent).not.toMatch(/Masked|••••|4121|4821|5126|3097/);
-    expect(screen.getByTestId('settings-harness-deepseek')).toHaveAttribute('aria-current', 'true');
+    const deepseekRow = screen.getByTestId('settings-harness-deepseek');
+    expect(deepseekRow).not.toHaveAttribute('aria-current');
+    expect(deepseekRow.querySelector('button')).toHaveAttribute('aria-current', 'true');
     expect(
       screen.getByTestId('settings-harness-rows').querySelectorAll('input, [role="switch"]'),
     ).toHaveLength(0);
@@ -552,10 +568,16 @@ describe('G08 Harnesses read-only slice', () => {
     buttons[0]!.focus();
     fireEvent.keyDown(buttons[0]!, { key: 'ArrowDown' });
     expect(buttons[1]).toHaveFocus();
-    expect(screen.getByTestId('settings-harness-codex')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('settings-harness-codex').querySelector('button')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
     fireEvent.keyDown(buttons[1]!, { key: 'End' });
     expect(buttons[8]).toHaveFocus();
-    expect(screen.getByTestId('settings-harness-hermes')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('settings-harness-hermes').querySelector('button')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
     expect(buttons[8]).toHaveAttribute('tabindex', '0');
     expect(buttons[0]).toHaveAttribute('tabindex', '-1');
     fireEvent.keyDown(buttons[8]!, { key: 'Home' });
@@ -568,7 +590,10 @@ describe('G08 Harnesses read-only slice', () => {
     fireEvent.keyDown(buttons[0]!, { key: 'Escape' });
     expect(screen.queryByRole('complementary', { name: 'Claude' })).toBeNull();
     expect(buttons[0]).toHaveFocus();
-    expect(screen.getByTestId('settings-harness-claude')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('settings-harness-claude').querySelector('button')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
   });
 
   it('routes from the denied state to Connections without showing harness data', () => {
@@ -591,6 +616,23 @@ describe('G08 Harnesses read-only slice', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Open Connections' }));
     expect(screen.getByTestId('settings-subtab-probe')).toHaveTextContent('connections');
+  });
+
+  it('summary panel reports approval state as unknown instead of zero approved', () => {
+    renderSettings();
+    const summary = screen.getByRole('complementary', { name: 'Built-in harness roster' });
+    expect(summary.textContent).not.toMatch(/0 harnesses|0 approved/i);
+    expect(summary.textContent).toMatch(/APPROVED\s*Unknown/);
+    expect(summary.textContent).toMatch(/approval status is unknown/i);
+  });
+
+  it('labels the harness unavailable state without local-preferences copy', () => {
+    renderSettings('unavailable');
+    const source = screen.getByTestId('settings-harnesses-source');
+    expect(source).toHaveTextContent(
+      'VetaOS built-in roster · Unavailable · built-in roster unavailable',
+    );
+    expect(source).not.toHaveTextContent(/local preferences/i);
   });
 
   it('tabs use roving tabindex with arrow keys and manual activation', () => {

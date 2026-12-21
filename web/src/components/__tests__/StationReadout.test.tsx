@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fireEvent, render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { AppRoutes } from '../../App';
 
 const css = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '..', 'StationReadout.module.css'),
@@ -35,4 +38,48 @@ describe('StationReadout shipped station frame CSS guards', () => {
     expect(compact).not.toMatch(/\.tabs\s*\{[^}]*display:\s*none/s);
     expect(compact).not.toMatch(/\.body\s*\{[^}]*display:\s*none/s);
   });
+});
+
+describe('StationPage shared tablist keyboard across all callers', () => {
+  const cases = [
+    ['money', '/money', 3],
+    ['knowledge', '/knowledge', 3],
+    ['fitness', '/fitness', 3],
+    ['school', '/school', 3],
+    ['settings', '/settings?settings=general', 5],
+  ] as const;
+
+  for (const [station, path, count] of cases) {
+    it(`${station} tabs keep roving tabindex, arrows, Home/End, and manual activation`, () => {
+      localStorage.clear();
+      const { container, unmount } = render(
+        <MemoryRouter initialEntries={[path]}>
+          <AppRoutes />
+        </MemoryRouter>,
+      );
+      const list = container.querySelector<HTMLElement>(`[data-testid="${station}-tabs"]`)!;
+      const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+      expect(tabs).toHaveLength(count);
+      const selected = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+      expect(selected).toBeGreaterThanOrEqual(0);
+      expect(tabs[selected]).toHaveAttribute('tabindex', '0');
+      tabs[selected]!.focus();
+      fireEvent.keyDown(tabs[selected]!, { key: 'ArrowRight' });
+      expect(tabs[(selected + 1) % tabs.length]).toHaveFocus();
+      fireEvent.keyDown(document.activeElement!, { key: 'End' });
+      expect(tabs[tabs.length - 1]).toHaveFocus();
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+      expect(tabs[0]).toHaveFocus();
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+      expect(tabs[tabs.length - 1]).toHaveFocus();
+      fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+      expect(tabs[0]).toHaveFocus();
+      const target = tabs.length - 1;
+      tabs[target]!.focus();
+      fireEvent.keyDown(tabs[target]!, { key: 'Enter' });
+      expect(tabs[target]).toHaveAttribute('aria-selected', 'true');
+      expect(tabs[target]).toHaveAttribute('tabindex', '0');
+      unmount();
+    });
+  }
 });

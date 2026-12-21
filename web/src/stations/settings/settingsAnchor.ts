@@ -89,7 +89,7 @@ export function settingsPinDetail(pageId: SettingsPageId, optics: OpticsState): 
     return {
       badge: 'MERCURY',
       value: `${HARNESS_SPECS.length} LISTED`,
-      delta: '0 APPROVED',
+      delta: 'APPROVAL UNKNOWN',
       tone: 'neutral',
     };
   }

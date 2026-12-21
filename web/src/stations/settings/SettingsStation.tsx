@@ -248,7 +248,12 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
   useEffect(() => () => clearSettingsAnchor(), []);
 
   const stateLabel = dataState
-    ? stationStateLabel(dataState, 'Unavailable · local preferences unavailable')
+    ? stationStateLabel(
+        dataState,
+        page === 'harnesses'
+          ? 'Unavailable · built-in roster unavailable'
+          : 'Unavailable · local preferences unavailable',
+      )
     : 'Local';
 
   return (
@@ -382,7 +387,7 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
             {page === 'harnesses' ? (
               <div className={styles.harnessesWrap}>
                 <p className={styles.countLine} data-testid="settings-harness-count">
-                  {HARNESS_SPECS.length} listed · 0 approved
+                  {HARNESS_SPECS.length} listed · approval status unknown
                 </p>
                 <div className={styles.harnessLayout}>
                   <ul className={styles.harnessRows} data-testid="settings-harness-rows">
@@ -395,7 +400,6 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
                           className={styles.harnessRow}
                           data-testid={`settings-harness-${harness.id}`}
                           data-harness-sprite={harness.id}
-                          aria-current={selected ? 'true' : undefined}
                         >
                           <button
                             type="button"
@@ -450,13 +454,13 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
                       </p>
                       <p className={styles.panelCopy}>
                         Built-in roster only. No probe has run, so no host evidence is available
-                        and nothing is approved.
+                        and approval status is unknown.
                       </p>
                       <dl className={styles.evidenceRows}>
                         <EvidenceRow
                           label="HOST"
-                          value="Not reported"
-                          chip={<HarnessChip glyph="○" label="Unavailable" />}
+                          value="Not yet probed"
+                          chip={<HarnessChip glyph="◇" label="Unverified" tone="unverified" />}
                         />
                         <EvidenceRow
                           label="MODEL LABEL"
@@ -555,7 +559,7 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
                         <EvidenceRow label="LISTED" value={`${HARNESS_SPECS.length} harnesses`} />
                         <EvidenceRow
                           label="APPROVED"
-                          value="0 harnesses"
+                          value="Unknown"
                           chip={
                             <HarnessChip
                               glyph="◇"
@@ -583,7 +587,7 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
                         />
                       </dl>
                       <p className={styles.panelNote}>
-                        Select a row to inspect. No approvals are recorded.
+                        Select a row to inspect. Approval status is unknown.
                       </p>
                     </aside>
                   )}
