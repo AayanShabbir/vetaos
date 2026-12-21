@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   closeLifeOverlay,
+  LIFE_OVERLAY_NAMES,
   openLifeOverlay,
   useActiveLifeOverlay,
 } from '../lifeOverlay';
@@ -12,7 +13,11 @@ export function ClippingLifeMount() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const activeOverlay = useActiveLifeOverlay();
-  const blocked = activeOverlay !== null && activeOverlay !== 'clipping';
+  const blockedBy =
+    activeOverlay !== null && activeOverlay !== 'clipping'
+      ? LIFE_OVERLAY_NAMES[activeOverlay]
+      : null;
+  const blocked = blockedBy !== null;
   const closeSurface = useCallback(() => {
     closeLifeOverlay('clipping');
     setOpen(false);
@@ -108,7 +113,7 @@ export function ClippingLifeMount() {
         data-testid="clipping-pinned-project"
         aria-expanded={open}
         disabled={blocked}
-        title={blocked ? 'Workshop is open. Close it to open Clipping.' : undefined}
+        title={blockedBy ? `${blockedBy} is open. Close it to open Clipping.` : undefined}
         onClick={() => {
           if (!openLifeOverlay('clipping')) return;
           setOpen(true);
@@ -117,7 +122,7 @@ export function ClippingLifeMount() {
         <span className={styles.pinnedEyebrow}>Pinned project</span>
         <span className={styles.pinnedName}>Clipping</span>
         <span className={styles.pinnedStatus}>
-          {blocked ? 'Unavailable · Workshop open' : 'Example · Read-only'}
+          {blockedBy ? `Unavailable · ${blockedBy} open` : 'Example · Read-only'}
         </span>
       </button>
 

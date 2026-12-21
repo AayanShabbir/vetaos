@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from 'react';
 
-export type LifePinnedOverlay = 'clipping' | 'workshop';
+export type LifePinnedOverlay = 'clipping' | 'workshop' | 'cameras';
+
+export const LIFE_OVERLAY_NAMES: Record<LifePinnedOverlay, string> = {
+  clipping: 'Clipping',
+  workshop: 'Workshop',
+  cameras: 'Cameras',
+};
 
 let active: LifePinnedOverlay | null = null;
 const listeners = new Set<() => void>();

@@ -1,9 +1,10 @@
+import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../App';
-import { resetLifeOverlay } from '../lifeOverlay';
+import { getActiveLifeOverlay, resetLifeOverlay } from '../lifeOverlay';
 import { resetLifeSelection } from '../lifeSelection';
 
 type FakeTrack = {
@@ -64,6 +65,38 @@ function installMediaDevices(getUserMedia: ReturnType<typeof vi.fn>) {
     configurable: true,
     value: { getUserMedia },
   });
+}
+
+const overlayCases = [
+  {
+    id: 'clipping',
+    name: 'Clipping',
+    trigger: 'clipping-pinned-project',
+    surface: 'clipping-surface',
+  },
+  {
+    id: 'workshop',
+    name: 'Workshop',
+    trigger: 'workshop-pinned-project',
+    surface: 'workshop-surface',
+  },
+  {
+    id: 'cameras',
+    name: 'Cameras',
+    trigger: 'cameras-pinned-project',
+    surface: 'cameras-surface',
+  },
+] as const;
+
+function openCase(first: (typeof overlayCases)[number]) {
+  fireEvent.click(screen.getByTestId(first.trigger));
+  expect(screen.getByTestId(first.surface)).toBeInTheDocument();
+}
+
+function closeWithEscape(first: (typeof overlayCases)[number]) {
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByTestId(first.surface)).toBeNull();
+  for (const item of overlayCases) expect(screen.getByTestId(item.trigger)).toBeEnabled();
 }
 
 function renderLife() {
@@ -285,6 +318,147 @@ describe('Life pinned overlay coordination', () => {
     expect(bridge.arm).toHaveBeenCalledTimes(1);
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(bridge.draftWrite).not.toHaveBeenCalled();
+  });
+
+  it('keeps exactly one pinned overlay open across every three-way open order and updates blocked labels', async () => {
+    installBridge();
+    renderLife();
+    const user = userEvent.setup();
+    const orders: Array<[string, string, string]> = [
+      ['clipping', 'workshop', 'cameras'],
+      ['clipping', 'cameras', 'workshop'],
+      ['workshop', 'clipping', 'cameras'],
+      ['workshop', 'cameras', 'clipping'],
+      ['cameras', 'clipping', 'workshop'],
+      ['cameras', 'workshop', 'clipping'],
+    ];
+    for (const [firstId, secondId, thirdId] of orders) {
+      const first = overlayCases.find((item) => item.id === firstId)!;
+      const others = [secondId, thirdId].map((id) => overlayCases.find((item) => item.id === id)!);
+      openCase(first);
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      for (const other of others) {
+        const trigger = screen.getByTestId(other.trigger);
+        expect(trigger).toBeDisabled();
+        expect(trigger).toHaveTextContent(`Unavailable · ${first.name} open`);
+        expect(trigger).toHaveAttribute(
+          'title',
+          `${first.name} is open. Close it to open ${other.name}.`,
+        );
+        fireEvent.click(trigger);
+        expect(screen.queryByTestId(other.surface)).toBeNull();
+        trigger.focus();
+        await user.keyboard('{Enter}');
+        await user.keyboard(' ');
+        expect(screen.queryByTestId(other.surface)).toBeNull();
+        expect(screen.getByTestId(first.surface)).toBeInTheDocument();
+      }
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      closeWithEscape(first);
+      expect(screen.getByTestId(first.trigger)).toHaveFocus();
+      expect(screen.queryAllByRole('dialog')).toHaveLength(0);
+    }
+  });
+
+  it('keeps Stop reachable during live Workshop capture with Cameras and Clipping both blocked', async () => {
+    const bridge = installBridge();
+    const video = makeTrack('video');
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [video] }) as unknown as MediaStream);
+    installMediaDevices(getUserMedia);
+    renderLife();
+
+    openLiveWorkshop();
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('workshop-capture')).toHaveAttribute('data-capture-state', 'live'),
+    );
+
+    const camerasTrigger = screen.getByTestId('cameras-pinned-project');
+    const clippingTrigger = screen.getByTestId('clipping-pinned-project');
+    expect(camerasTrigger).toBeDisabled();
+    expect(camerasTrigger).toHaveTextContent(/Unavailable · Workshop open/);
+    expect(clippingTrigger).toBeDisabled();
+    fireEvent.click(camerasTrigger);
+    expect(screen.queryByTestId('cameras-surface')).toBeNull();
+    const stop = screen.getByRole('button', { name: 'Stop' });
+    expect(stop).toBeEnabled();
+    fireEvent.click(stop);
+    await waitFor(() => expect(bridge.release).toHaveBeenCalled());
+    expect(video.readyState).toBe('ended');
+    expect(screen.getByTestId('workshop-capture')).toHaveAttribute('data-capture-state', 'released');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+    expect(screen.queryByTestId('workshop-surface')).toBeNull();
+    await waitFor(() => expect(camerasTrigger).toBeEnabled());
+    fireEvent.click(camerasTrigger);
+    expect(screen.getByTestId('cameras-surface')).toBeInTheDocument();
+    expect(screen.getByTestId('workshop-pinned-project')).toBeDisabled();
+    expect(screen.getByTestId('workshop-pinned-project')).toHaveTextContent(
+      /Unavailable · Cameras open/,
+    );
+    expect(clippingTrigger).toBeDisabled();
+    expect(clippingTrigger).toHaveTextContent(/Unavailable · Cameras open/);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats Cameras as a modal dialog that traps focus, blocks stacked dialogs and closes to its trigger', async () => {
+    const bridge = installBridge();
+    renderLife();
+    const user = userEvent.setup();
+    const camerasTrigger = screen.getByTestId('cameras-pinned-project');
+    camerasTrigger.focus();
+    await user.keyboard('{Enter}');
+
+    const surface = screen.getByTestId('cameras-surface');
+    expect(surface).toHaveAttribute('role', 'dialog');
+    expect(surface).toHaveAttribute('aria-modal', 'true');
+    expect(surface).toHaveFocus();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByTestId('workshop-pinned-project')).toBeDisabled();
+    expect(screen.getByTestId('clipping-pinned-project')).toBeDisabled();
+    expect(document.getElementById('life-list')).toHaveAttribute('inert');
+    expect(document.getElementById('life-list')).toHaveAttribute('aria-hidden', 'true');
+
+    await user.keyboard('{Tab}');
+    expect(surface.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('cameras-surface')).toBeNull();
+    expect(camerasTrigger).toHaveFocus();
+    expect(screen.queryAllByRole('dialog')).toHaveLength(0);
+    expect(screen.getByTestId('workshop-pinned-project')).toBeEnabled();
+    expect(document.getElementById('life-list')).not.toHaveAttribute('inert');
+    expect(bridge.arm).not.toHaveBeenCalled();
+    expect(bridge.release).not.toHaveBeenCalled();
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+  });
+
+  it('cleans up Cameras ownership on close, unmount and StrictMode remount without leaving an overlay stuck', async () => {
+    installBridge();
+    const view = render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/?tab=life']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    const trigger = screen.getByTestId('cameras-pinned-project');
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('cameras-surface')).toBeInTheDocument();
+    expect(getActiveLifeOverlay()).toBe('cameras');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('cameras-surface')).toBeNull();
+    expect(trigger).toHaveFocus();
+    await waitFor(() => expect(screen.getByTestId('workshop-pinned-project')).toBeEnabled());
+
+    fireEvent.click(trigger);
+    expect(getActiveLifeOverlay()).toBe('cameras');
+    view.unmount();
+    expect(getActiveLifeOverlay()).toBeNull();
+
+    renderLife();
+    fireEvent.click(screen.getByTestId('workshop-pinned-project'));
+    expect(screen.getByTestId('workshop-surface')).toBeInTheDocument();
+    expect(screen.getByTestId('cameras-pinned-project')).toBeDisabled();
   });
 
   it('blocks a keyboard-opened Workshop from stacking Clipping and keeps each dialog isolated alone', async () => {

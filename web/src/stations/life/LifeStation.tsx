@@ -8,6 +8,7 @@ import { LifeInspector } from './LifeInspector';
 import { getLifeSelection, selectLife, useLifeSelection } from './lifeSelection';
 import { LifeTodayList, LifeTodayStrip } from './LifeTodayPane';
 import { LifeWeekList } from './LifeWeekPane';
+import { CamerasLifeMount } from './cameras';
 import { ClippingLifeMount } from './clipping';
 import { WorkshopLiveMount } from './workshop';
 import styles from './LifeStation.module.css';
@@ -85,6 +86,7 @@ export function LifeStation() {
       ) : null}
       <ClippingLifeMount />
       <WorkshopLiveMount />
+      <CamerasLifeMount />
     </>
   );
 }

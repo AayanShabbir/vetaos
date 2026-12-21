@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { closeLifeOverlay, openLifeOverlay, useActiveLifeOverlay } from '../lifeOverlay';
+import { closeLifeOverlay, LIFE_OVERLAY_NAMES, openLifeOverlay, useActiveLifeOverlay } from '../lifeOverlay';
 import { G10WorkshopExample } from './G10WorkshopExample';
 import { WorkshopProject } from './WorkshopProject';
 import type { WorkshopCaptureState, WorkshopProjectProps } from './types';
@@ -22,7 +22,11 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const { onClose } = props;
   const activeOverlay = useActiveLifeOverlay();
-  const blocked = activeOverlay !== null && activeOverlay !== 'workshop';
+  const blockedBy =
+    activeOverlay !== null && activeOverlay !== 'workshop'
+      ? LIFE_OVERLAY_NAMES[activeOverlay]
+      : null;
+  const blocked = blockedBy !== null;
   const closeSurface = useCallback(() => {
     setView('example');
     setOpen(false);
@@ -60,7 +64,7 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
         data-testid="workshop-pinned-project"
         aria-expanded={open}
         disabled={blocked}
-        title={blocked ? 'Clipping is open. Close it to open Workshop.' : undefined}
+        title={blockedBy ? `${blockedBy} is open. Close it to open Workshop.` : undefined}
         onClick={() => {
           if (!openLifeOverlay('workshop')) return;
           if (!open) setView('example');
@@ -70,7 +74,7 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
         <span className={styles.pinnedEyebrow}>Pinned project</span>
         <span className={styles.pinnedName}>Workshop</span>
         <span className={styles.pinnedStatus}>
-          {blocked ? 'Unavailable · Clipping open' : statusLabel(captureState)}
+          {blockedBy ? `Unavailable · ${blockedBy} open` : statusLabel(captureState)}
         </span>
       </button>
 
