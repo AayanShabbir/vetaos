@@ -56,7 +56,7 @@ export function LedgerProvider({
 }) {
   const [ledgerReadStatus, setLedgerReadStatus] = useState<LedgerReadStatus>('idle');
   const [ledgerResult, setLedgerResult] = useState<LedgerReadResult | null>(null);
-  const [, setFreshnessTick] = useState(0);
+  const [freshnessTick, setFreshnessTick] = useState(0);
   const readGenRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -107,9 +107,10 @@ export function LedgerProvider({
     if (!Number.isFinite(fetched)) return;
     const remaining = policy.maxAgeMs - (current - fetched);
     // Overdue before this effect ran: a zero-delay tick still forces the Cached render.
+    // Each tick re-arms from wall time, since timer time can outrun an injected or skewed clock.
     const id = setTimeout(() => setFreshnessTick((tick) => tick + 1), Math.max(0, remaining + 1));
     return () => clearTimeout(id);
-  }, [ledgerResult, policy, stale]);
+  }, [freshnessTick, ledgerResult, policy, stale]);
 
   const refreshLedger = useCallback(async () => {
     const gen = ++readGenRef.current;

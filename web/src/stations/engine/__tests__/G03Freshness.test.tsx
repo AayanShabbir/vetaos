@@ -184,6 +184,39 @@ describe('G03 ledger freshness and error states', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('re-arms the expiry timer when wall time lags the timer, then downgrades at the cutoff without another render', async () => {
+    vi.useFakeTimers();
+    const base = Date.parse('2026-12-20T14:00:00Z');
+    let clock = base + 59_970;
+    const fetched = new Date(base).toISOString();
+    const transport = vi.fn(async () => ({ status: 200, body: liveBody(fetched) }));
+    const view = mount(transport, { now: () => clock, maxAgeMs: 60_000 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Live');
+
+    // The timer fires after 31 ms of timer time while the injected wall clock has not advanced.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31);
+    });
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Live');
+    const rescheduledTimers = vi.getTimerCount();
+
+    // Wall time crosses the cutoff; the re-armed timer must downgrade without an outside render.
+    clock = base + 60_001;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31);
+    });
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Cached');
+    expect(screen.getByTestId('g03-provenance')).not.toHaveTextContent('Live');
+    expect(rescheduledTimers).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('downgrades an overdue snapshot when the expiry effect runs after the cutoff', async () => {
     const base = Date.parse('2026-12-20T14:00:00Z');
     let clock = base;
