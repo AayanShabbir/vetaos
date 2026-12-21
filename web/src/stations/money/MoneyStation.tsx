@@ -28,6 +28,7 @@ export interface MoneyStationProps {
 type MoneyPaneId = 'stocks' | 'budget' | 'paper';
 
 const SOURCE = 'Alpaca paper (unverified)';
+const EXAMPLE_SOURCE = 'Example fixture · no source connected';
 const EXAMPLE_STATUS = 'Example data · Not live / Not probed';
 const NO_TRANSPORT_NOTE = 'No read transport exists in this build. State is unchanged.';
 
@@ -72,7 +73,7 @@ function normalizeMoneyPane(raw: string | undefined): MoneyPaneId {
 
 function stateBody(state: StationDataState, noun: string): string {
   if (state === 'denied') {
-    return 'Alpaca paper (unverified) denied this read. No watchlist, budget, or paper portfolio is shown, and no cached fallback is shown.';
+    return 'Simulated example denied state. No read transport exists in this build, so no broker denied this read. No watchlist, budget, or paper portfolio is shown, and no cached fallback is shown.';
   }
   if (state === 'empty') {
     return `Alpaca paper (unverified) returned no ${noun}.`;
@@ -89,7 +90,8 @@ export function MoneyStation({ readState }: MoneyStationProps) {
   const isLocal = resolved === 'local' && pane === 'stocks';
   const tabs = useMemo(() => TABS, []);
   const meta = PANES[pane];
-  const stateLabel = stationStateLabel(state);
+  const stateLabel =
+    state === 'denied' ? 'Simulated denied · no read transport' : stationStateLabel(state);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const selectionKey = `${resolved}:${pane}`;
@@ -175,8 +177,8 @@ export function MoneyStation({ readState }: MoneyStationProps) {
   );
 
   const isRecheck = isLocal || state === 'empty';
-  const caption = isRecheck
-    ? 'Reads the paper account only. No order can be placed here.'
+  const caption = isLocal
+    ? 'Example fixture · no source connected. No order can be placed here.'
     : state === 'denied'
       ? 'No order can be placed here. Opening Connections shows the access route. It does not restore access.'
       : 'Reads the paper account only. No order can be placed here.';
@@ -223,7 +225,10 @@ export function MoneyStation({ readState }: MoneyStationProps) {
       onSelectTab={(id) => selectSubTab('money', id)}
       readState={resolved}
     >
-      <StationRegion title={meta.title} description={meta.description}>
+      <StationRegion
+        title={meta.title}
+        description={isLocal ? 'Example fixture watchlist · no source connected.' : meta.description}
+      >
         {isLocal ? (
           <>
             <section
@@ -234,7 +239,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
               <div className={styles.sourceTop}>
                 <div>
                   <p className={styles.eyebrow}>Source</p>
-                  <h3 className={styles.panelTitle}>{SOURCE}</h3>
+                  <h3 className={styles.panelTitle}>{EXAMPLE_SOURCE}</h3>
                 </div>
                 <span className={styles.rowChip}>Example data</span>
               </div>
@@ -243,12 +248,12 @@ export function MoneyStation({ readState }: MoneyStationProps) {
                 {EXAMPLE_STATUS}
               </p>
               <p className={styles.accountLine} data-testid="money-account-line">
-                <span>Paper account · Read only</span>
-                <span>{EXAMPLE_STATUS}</span>
+                <span>Example paper account · Read only</span>
+                <span>{EXAMPLE_SOURCE}</span>
               </p>
               <p className={styles.bodyCopy}>
-                These watchlist rows and the account line are Example data. No live read exists in
-                this build, and no balance or equity is shown.
+                These watchlist rows and the account line are an example fixture. No source is
+                connected in this build, and no balance or equity is shown.
               </p>
               <dl className={styles.kv}>
                 <div className={styles.kvRow}>
@@ -265,7 +270,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
                 </div>
               </dl>
               <SourceLabel
-                source={SOURCE}
+                source={EXAMPLE_SOURCE}
                 stateLabel={EXAMPLE_STATUS}
                 region={pane}
                 testId={`money-${pane}-source`}
@@ -367,15 +372,15 @@ export function MoneyStation({ readState }: MoneyStationProps) {
           <>
             <StationStateView
               state={state}
-              source={SOURCE}
+              source={state === 'denied' ? EXAMPLE_SOURCE : SOURCE}
               stateLabel={stateLabel}
               region={pane}
               testId={`money-${pane}-state`}
               body={stateBody(state, meta.noun)}
             />
             {state === 'denied' ? (
-              <p className={styles.bodyCopy} data-testid="money-denied-cleared">
-                Access denied. No rows shown. No cached fallback.
+              <p className={styles.bodyCopy} data-testid="money-denied-note">
+                Simulated example denied state. No rows shown. No cached fallback.
               </p>
             ) : null}
             {routeRow}

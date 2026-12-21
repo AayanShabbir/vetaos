@@ -50,8 +50,14 @@ describe('P6b MoneyStation read-only shell', () => {
     renderMoney('denied');
     expect(screen.getByTestId('money-stocks-state')).toHaveAttribute('data-state', 'denied');
     expect(screen.getByTestId('money-stocks-state')).toHaveTextContent('Access denied');
+    expect(screen.getByTestId('money-stocks-state')).toHaveTextContent(
+      'Simulated example denied state. No read transport exists in this build, so no broker denied this read.',
+    );
+    expect(screen.getByTestId('money-stocks-state')).not.toHaveTextContent(
+      'Alpaca paper (unverified) denied',
+    );
     expect(screen.getByTestId('money-stocks-source')).toHaveTextContent(
-      'Alpaca paper (unverified) · Access denied · as of —',
+      'Example fixture · no source connected · Simulated denied · no read transport · as of —',
     );
     expect(document.body.textContent).not.toMatch(/NVDA|AAPL|Long Bias|Paper trade/);
   });
@@ -403,7 +409,8 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
     renderMoneyState('local');
     expect(screen.getByTestId('money-station')).toHaveAttribute('data-station-state', 'local');
     const panel = screen.getByTestId('money-source-panel');
-    expect(panel).toHaveTextContent('Alpaca paper (unverified)');
+    expect(panel).toHaveTextContent('Example fixture · no source connected');
+    expect(panel).not.toHaveTextContent(/Alpaca/);
     expect(panel).toHaveTextContent('Example data');
     const statusLine = Array.from(panel.querySelectorAll('p')).find(
       (p) => p.textContent?.trim() === 'Example data · Not live / Not probed',
@@ -412,13 +419,19 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
     expect(panel).not.toHaveTextContent(/Live · as of/);
     expect(panel).not.toHaveTextContent(/14:02/);
     expect(screen.getByTestId('money-stocks-source')).toHaveTextContent(
-      'Alpaca paper (unverified) · Example data · Not live / Not probed',
+      'Example fixture · no source connected · Example data · Not live / Not probed',
     );
     expect(screen.getByTestId('money-account-line')).toHaveTextContent(
-      'Paper account · Read only',
+      'Example paper account · Read only',
     );
     expect(screen.getByTestId('money-account-line')).toHaveTextContent(
-      'Example data · Not live / Not probed',
+      'Example fixture · no source connected',
+    );
+    expect(screen.getByTestId('money-scope-caption')).toHaveTextContent(
+      'Example fixture · no source connected',
+    );
+    expect(screen.getByTestId('money-station')).not.toHaveTextContent(
+      /from the paper account/i,
     );
     expect(panel).toHaveTextContent('Price origin');
     expect(panel).toHaveTextContent('UNKNOWN');
@@ -447,6 +460,77 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
     ).toHaveLength(0);
   });
 
+  it.each(['local', 'unavailable', 'empty', 'denied'] as const)(
+    '%s makes no network request and shows no order controls on every pane',
+    (state) => {
+      const fetchSpy = vi.fn();
+      const wsSpy = vi.fn();
+      const esSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+      vi.stubGlobal('WebSocket', wsSpy);
+      vi.stubGlobal('EventSource', esSpy);
+      try {
+        renderMoneyState(state);
+        for (const pane of ['stocks', 'budget', 'paper'] as const) {
+          if (pane !== 'stocks') fireEvent.click(screen.getByTestId(`menubar-word-${pane}`));
+          const panel = screen.getByTestId('money-station');
+          for (const button of Array.from(panel.querySelectorAll('button'))) {
+            expect(button.textContent ?? '', `${state}/${pane}`).not.toMatch(
+              /\b(buy|sell|submit|trade|place|transfer|withdraw)\b/i,
+            );
+          }
+          expect(
+            panel.querySelectorAll('input, select, textarea, form'),
+            `${state}/${pane}`,
+          ).toHaveLength(0);
+        }
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(wsSpy).not.toHaveBeenCalled();
+        expect(esSpy).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it('simulated denied states on every pane name no broker and leak no account data', () => {
+    renderMoneyState('denied');
+    for (const [pane, label] of [
+      ['stocks', 'Stocks'],
+      ['budget', 'Budget'],
+      ['paper', 'Paper'],
+    ] as const) {
+      if (pane !== 'stocks') fireEvent.click(screen.getByTestId(`menubar-word-${pane}`));
+      const state = screen.getByTestId(`money-${pane}-state`);
+      expect(state, label).toHaveAttribute('data-state', 'denied');
+      expect(state, label).toHaveTextContent('Simulated example denied state');
+      expect(state, label).toHaveTextContent('no read transport');
+      expect(state, label).not.toHaveTextContent(/Alpaca paper .* denied/i);
+      expect(screen.getByTestId(`money-${pane}-source`), label).toHaveTextContent(
+        'Example fixture · no source connected',
+      );
+      expect(screen.getByTestId(`money-${pane}-source`), label).not.toHaveTextContent('Alpaca');
+      expect(screen.queryByTestId('money-watchlist'), label).toBeNull();
+      expect(screen.queryByTestId('money-account-line'), label).toBeNull();
+      expect(document.body.textContent, label).not.toMatch(
+        /Broad market index fund|Paper account|Example data/,
+      );
+    }
+  });
+
+  it('local example fixture on Budget and Paper panes stays unavailable and unconnected', () => {
+    renderMoneyState('local');
+    for (const pane of ['budget', 'paper'] as const) {
+      fireEvent.click(screen.getByTestId(`menubar-word-${pane}`));
+      expect(screen.getByTestId(`money-${pane}-state`)).toHaveTextContent('not connected');
+      expect(screen.queryByTestId('money-watchlist')).toBeNull();
+      expect(screen.queryByTestId('money-account-line')).toBeNull();
+      expect(screen.getByTestId(`money-${pane}-source`)).toHaveTextContent(
+        'Alpaca paper (unverified) · Unavailable · not connected · as of —',
+      );
+    }
+  });
+
   it('unavailable, empty, and denied stay distinct and leak no rows or account details', () => {
     const unavailable = renderMoneyState('unavailable');
     expect(screen.getByTestId('money-stocks-state')).toHaveTextContent('not connected');
@@ -465,10 +549,10 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
 
     renderMoneyState('denied');
     expect(screen.getByTestId('money-stocks-state')).toHaveAttribute('data-state', 'denied');
-    expect(screen.getByTestId('money-denied-cleared')).toHaveTextContent(
-      'Access denied. No rows shown. No cached fallback.',
+    expect(screen.getByTestId('money-denied-note')).toHaveTextContent(
+      'Simulated example denied state. No rows shown. No cached fallback.',
     );
-    expect(screen.getByTestId('money-denied-cleared')).not.toHaveTextContent(/cleared/i);
+    expect(screen.getByTestId('money-denied-note')).not.toHaveTextContent(/cleared/i);
     expect(screen.queryByTestId('money-watchlist')).toBeNull();
     expect(document.querySelector('[data-testid^="money-row-"]')).toBeNull();
     expect(screen.queryByTestId('money-inspector')).toBeNull();
@@ -595,7 +679,7 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
       expect(panel).toHaveTextContent('Example data · Not live / Not probed');
       expect(panel).not.toHaveTextContent(/Live · as of/);
       expect(screen.getByTestId('money-account-line')).toHaveTextContent(
-        'Example data · Not live / Not probed',
+        'Example fixture · no source connected',
       );
       expect(screen.getByTestId('money-station').textContent).not.toMatch(/14:02/);
       expect(fetchSpy).not.toHaveBeenCalled();
