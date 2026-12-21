@@ -90,26 +90,64 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function parseChecklistItem(raw: unknown, field: string) {
+function parseArray(value: unknown, field: string): unknown[] {
+  if (!Array.isArray(value)) throw new Error(`${field} must be an array`);
+  for (let index = 0; index < value.length; index += 1) {
+    if (!(index in value)) throw new Error(`${field}[${index}] is sparse`);
+  }
+  return value;
+}
+
+function rejectUnsupportedKeys(
+  raw: Record<string, unknown>,
+  allowed: ReadonlySet<string>,
+  field: string,
+) {
+  for (const key of Object.keys(raw)) {
+    if (!allowed.has(key)) throw new Error(`${field} has an unsupported field`);
+  }
+}
+
+function parseDone(raw: Record<string, unknown>, field: string): boolean {
+  if (raw.done === undefined) return false;
+  if (typeof raw.done !== 'boolean') throw new Error(`${field} has an invalid shape`);
+  return raw.done;
+}
+
+function parseChecklistItem(raw: unknown, field: string, allowed: ReadonlySet<string>) {
   if (!isRecord(raw)) throw new Error(`${field} must be an object`);
+  rejectUnsupportedKeys(raw, allowed, field);
   if (
     typeof raw.id !== 'string' ||
     !raw.id ||
     typeof raw.text !== 'string' ||
-    typeof raw.meta !== 'string' ||
-    typeof raw.done !== 'boolean'
+    typeof raw.meta !== 'string'
   ) {
     throw new Error(`${field} has an invalid shape`);
   }
-  return { id: raw.id, text: raw.text, meta: raw.meta, done: raw.done };
+  return { id: raw.id, text: raw.text, meta: raw.meta, done: parseDone(raw, field) };
 }
 
+const LIFE_ITEM_KEYS = new Set(['id', 'text', 'meta', 'done', 'priority', 'promotedFrom']);
+const PRIMAL_ITEM_KEYS = new Set(['id', 'text', 'meta', 'done']);
+// Origin and prompt are untrusted provenance/control fields and are stripped, not preserved.
+const SCHOOL_ITEM_KEYS = new Set([
+  'id',
+  'course',
+  'text',
+  'meta',
+  'done',
+  'dueOffset',
+  'dueDate',
+  'origin',
+  'prompt',
+]);
+
 function parseLifeItems(value: unknown, field: string): LifeChecklistItem[] {
-  if (!Array.isArray(value)) throw new Error(`${field} must be an array`);
   const ids = new Set<string>();
-  return value.map((raw, index) => {
+  return parseArray(value, field).map((raw, index) => {
     const where = `${field}[${index}]`;
-    const base = parseChecklistItem(raw, where);
+    const base = parseChecklistItem(raw, where, LIFE_ITEM_KEYS);
     const record = raw as Record<string, unknown>;
     if (record.priority !== undefined && record.priority !== 'normal' && record.priority !== 'high') {
       throw new Error(`${where} has an invalid shape`);
@@ -127,11 +165,10 @@ function parseLifeItems(value: unknown, field: string): LifeChecklistItem[] {
 }
 
 function parsePrimalItems(value: unknown, field: string): PrimalChecklistItem[] {
-  if (!Array.isArray(value)) throw new Error(`${field} must be an array`);
   const ids = new Set<string>();
-  return value.map((raw, index) => {
+  return parseArray(value, field).map((raw, index) => {
     const where = `${field}[${index}]`;
-    const item = parseChecklistItem(raw, where);
+    const item = parseChecklistItem(raw, where, PRIMAL_ITEM_KEYS);
     if (ids.has(item.id)) throw new Error(`${where} duplicates id`);
     ids.add(item.id);
     return item;
@@ -139,17 +176,15 @@ function parsePrimalItems(value: unknown, field: string): PrimalChecklistItem[] 
 }
 
 function parseSchoolItems(value: unknown, field: string): SchoolDueItem[] {
-  if (!Array.isArray(value)) throw new Error(`${field} must be an array`);
-  return value.map((raw, index) => {
+  return parseArray(value, field).map((raw, index) => {
     const where = `${field}[${index}]`;
     if (!isRecord(raw)) throw new Error(`${where} must be an object`);
+    rejectUnsupportedKeys(raw, SCHOOL_ITEM_KEYS, where);
     if (
-      typeof raw.id !== 'string' ||
-      !raw.id ||
+      (raw.id !== undefined && typeof raw.id !== 'string') ||
       typeof raw.course !== 'string' ||
       typeof raw.text !== 'string' ||
-      typeof raw.meta !== 'string' ||
-      typeof raw.done !== 'boolean'
+      typeof raw.meta !== 'string'
     ) {
       throw new Error(`${where} has an invalid shape`);
     }
@@ -162,13 +197,12 @@ function parseSchoolItems(value: unknown, field: string): SchoolDueItem[] {
     if (raw.dueDate !== undefined && typeof raw.dueDate !== 'string') {
       throw new Error(`${where} has an invalid shape`);
     }
-    // Origin and any other unlisted fields are untrusted input and are dropped.
     const item: SchoolDueItem = {
-      id: raw.id,
+      id: raw.id ?? '',
       course: raw.course,
       text: raw.text,
       meta: raw.meta,
-      done: raw.done,
+      done: parseDone(raw, where),
     };
     if (raw.dueOffset !== undefined) item.dueOffset = raw.dueOffset;
     if (raw.dueDate !== undefined) item.dueDate = raw.dueDate;
@@ -179,45 +213,53 @@ function parseSchoolItems(value: unknown, field: string): SchoolDueItem[] {
 function dedupeSchoolItems(items: SchoolDueItem[], usedIds: Set<string>): SchoolDueItem[] {
   return items.map((item) => {
     const copy = { ...item };
-    if (usedIds.has(copy.id)) copy.id = newSchoolItemId(usedIds, 'sch-imp');
+    if (!copy.id || usedIds.has(copy.id)) copy.id = newSchoolItemId(usedIds, 'sch-imp');
     usedIds.add(copy.id);
     return copy;
   });
 }
 
+const SNAPSHOT_KEYS = new Set([
+  'selectedLifeDay',
+  'schoolCourse',
+  'schoolDueItems',
+  'schoolBoardExtras',
+  'lifeTasks',
+  'routineAnchors',
+  'primalChecklist',
+]);
+
 function parseSnapshot(snapshot: unknown): Partial<DomainsState> {
   if (!isRecord(snapshot)) throw new Error('Snapshot must be an object');
+  rejectUnsupportedKeys(snapshot, SNAPSHOT_KEYS, 'Snapshot');
   const parsed: Partial<DomainsState> = {};
-  if (snapshot.selectedLifeDay !== undefined) {
+  if (snapshot.selectedLifeDay !== undefined && snapshot.selectedLifeDay !== null) {
     const value = snapshot.selectedLifeDay;
-    if (
-      typeof value !== 'string' ||
-      !LIFE_WEEK_DAYS.some((day) => day.id === value)
-    ) {
+    if (typeof value !== 'string' || !LIFE_WEEK_DAYS.some((day) => day.id === value)) {
       throw new Error('selectedLifeDay is invalid');
     }
     parsed.selectedLifeDay = value as DomainsState['selectedLifeDay'];
   }
-  if (snapshot.schoolCourse !== undefined) {
+  if (snapshot.schoolCourse !== undefined && snapshot.schoolCourse !== null) {
     const value = snapshot.schoolCourse;
     if (typeof value !== 'string' || !KNOWN_COURSES.includes(value as SchoolCourseId)) {
       throw new Error('schoolCourse is invalid');
     }
     parsed.schoolCourse = value as SchoolCourseId;
   }
-  if (snapshot.schoolDueItems !== undefined) {
+  if (snapshot.schoolDueItems !== undefined && snapshot.schoolDueItems !== null) {
     parsed.schoolDueItems = parseSchoolItems(snapshot.schoolDueItems, 'schoolDueItems');
   }
-  if (snapshot.schoolBoardExtras !== undefined) {
+  if (snapshot.schoolBoardExtras !== undefined && snapshot.schoolBoardExtras !== null) {
     parsed.schoolBoardExtras = parseSchoolItems(snapshot.schoolBoardExtras, 'schoolBoardExtras');
   }
-  if (snapshot.lifeTasks !== undefined) {
+  if (snapshot.lifeTasks !== undefined && snapshot.lifeTasks !== null) {
     parsed.lifeTasks = parseLifeItems(snapshot.lifeTasks, 'lifeTasks');
   }
-  if (snapshot.routineAnchors !== undefined) {
+  if (snapshot.routineAnchors !== undefined && snapshot.routineAnchors !== null) {
     parsed.routineAnchors = parseLifeItems(snapshot.routineAnchors, 'routineAnchors');
   }
-  if (snapshot.primalChecklist !== undefined) {
+  if (snapshot.primalChecklist !== undefined && snapshot.primalChecklist !== null) {
     parsed.primalChecklist = parsePrimalItems(snapshot.primalChecklist, 'primalChecklist');
   }
   return parsed;

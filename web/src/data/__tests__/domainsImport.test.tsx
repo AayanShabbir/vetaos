@@ -87,7 +87,7 @@ describe('domains snapshot import validation', () => {
       { schoolDueItems: [row({ id: 'NEW-1' })], schoolCourse: 'bogus-course' },
       { schoolDueItems: [row({ id: 'NEW-1' })], selectedLifeDay: 'Xyz' },
       { schoolDueItems: [row({ id: 'NEW-1' })], primalChecklist: { a: 1 } },
-      { schoolDueItems: [row({ id: 'NEW-1' })], routineAnchors: null },
+      { schoolDueItems: [row({ id: 'NEW-1' })], routineAnchors: 5 },
       { schoolDueItems: [row({ id: 'NEW-1' })], schoolBoardExtras: 'not-an-array' },
     ];
 
@@ -121,7 +121,6 @@ describe('domains snapshot import validation', () => {
       [],
       { id: 'shape-1' },
       { id: 123, course: 'CHEM-107', text: 'Numeric id', meta: 'x', done: false },
-      { id: '', course: 'CHEM-107', text: 'Empty id', meta: 'x', done: false },
       { id: 'bad', course: 'CHEM-107', text: 'Bad done', meta: 'x', done: 'no' },
       { id: 'bad', course: 'CHEM-107', text: 'Bad offset', meta: 'x', done: false, dueOffset: 'soon' },
       { id: 'bad', course: 'CHEM-107', text: 'Bad date', meta: 'x', done: false, dueDate: 5 },
@@ -230,6 +229,137 @@ describe('domains snapshot import validation', () => {
     for (const bad of [null, undefined, 'snapshot', 5, [], true]) {
       const result = send(api, bad);
       expect(result.ok).toBe(false);
+      expect(api.exportSnapshot()).toEqual(before);
+    }
+  });
+
+  it('rejects sparse arrays in every list atomically without holes or throws', () => {
+    const api = setup();
+    send(api, {
+      schoolDueItems: [row()],
+      schoolBoardExtras: [row({ id: 'EXTRA-1' })],
+      lifeTasks: [lifeRow('life-1', 'Keep task')],
+      routineAnchors: [lifeRow('routine-keep', 'Keep routine')],
+      primalChecklist: [lifeRow('diet-keep', 'Keep primal')],
+    });
+    const before = api.exportSnapshot();
+
+    const sparse = (value: unknown) => {
+      const array: unknown[] = [];
+      array[1] = value;
+      return array;
+    };
+    const cases: Record<string, unknown>[] = [
+      { schoolDueItems: sparse(row({ id: 'SP-1' })) },
+      { schoolBoardExtras: sparse(row({ id: 'SP-2' })) },
+      { lifeTasks: sparse(lifeRow('SP-3', 'Sparse')) },
+      { routineAnchors: sparse(lifeRow('SP-4', 'Sparse')) },
+      { primalChecklist: sparse(lifeRow('SP-5', 'Sparse')) },
+    ];
+    for (const snapshot of cases) {
+      const field = Object.keys(snapshot)[0]!;
+      const result = send(api, snapshot);
+      expect(result.ok).toBe(false);
+      expect(result.error).toMatch(new RegExp(`${field}\\[0\\]`));
+      expect(api.exportSnapshot()).toEqual(before);
+      for (const list of [
+        api.getState().schoolDueItems,
+        api.getState().schoolBoardExtras,
+        api.getState().lifeTasks,
+        api.getState().routineAnchors,
+        api.getState().primalChecklist,
+      ]) {
+        expect(Object.keys(list)).toHaveLength(list.length);
+        expect(() => {
+          for (const item of list) void item.id;
+        }).not.toThrow();
+      }
+    }
+  });
+
+  it('treats null top-level fields as unchanged legacy values', () => {
+    const api = setup();
+    send(api, {
+      selectedLifeDay: 'Fri',
+      schoolCourse: 'CHEM-107',
+      schoolDueItems: [row()],
+      schoolBoardExtras: [row({ id: 'EXTRA-1' })],
+      lifeTasks: [lifeRow('life-1', 'Keep task')],
+      routineAnchors: [lifeRow('routine-1', 'Keep routine')],
+      primalChecklist: [lifeRow('diet-1', 'Keep primal')],
+    });
+    const before = api.exportSnapshot();
+
+    expect(
+      send(api, {
+        selectedLifeDay: null,
+        schoolCourse: null,
+        schoolDueItems: null,
+        schoolBoardExtras: null,
+        lifeTasks: null,
+        routineAnchors: null,
+        primalChecklist: null,
+      }),
+    ).toEqual({ ok: true });
+    expect(api.exportSnapshot()).toEqual(before);
+
+    expect(send(api, { lifeTasks: null, schoolDueItems: [row({ id: 'NM-1' })] })).toEqual({ ok: true });
+    expect(api.getState().schoolDueItems.map((item) => item.id)).toEqual(['NM-1']);
+    expect(api.getState().lifeTasks.map((item) => item.id)).toEqual(['life-1']);
+
+    expect(send(api, { selectedLifeDay: null, lifeTasks: [lifeRow('NM2', 'x')] })).toEqual({ ok: true });
+    expect(api.getState().selectedLifeDay).toBe('Fri');
+    expect(api.getState().lifeTasks.map((item) => item.id)).toEqual(['NM2']);
+
+    expect(send(api, { schoolCourse: null, schoolDueItems: [row({ id: 'NC' })] })).toEqual({ ok: true });
+    expect(api.getState().schoolCourse).toBe('CHEM-107');
+    expect(api.getState().schoolDueItems.map((item) => item.id)).toEqual(['NC']);
+  });
+
+  it('assigns legacy school items with a missing or empty id', () => {
+    const api = setup();
+    const result = send(api, {
+      schoolDueItems: [
+        { course: 'CHEM-107', text: 'No id', meta: 'm', done: false },
+        { id: '', course: 'CHEM-107', text: 'Empty id', meta: 'm', done: false },
+      ],
+    });
+    expect(result).toEqual({ ok: true });
+    const items = api.getState().schoolDueItems;
+    expect(items.map((item) => item.text)).toEqual(['No id', 'Empty id']);
+    expect(items.every((item) => item.id.length > 0)).toBe(true);
+    expect(new Set(items.map((item) => item.id)).size).toBe(2);
+  });
+
+  it('defaults an absent done flag to false for legacy rows', () => {
+    const api = setup();
+    expect(
+      send(api, {
+        schoolDueItems: [{ id: 'q', course: 'CHEM-107', text: 'No done', meta: 'm' }],
+        lifeTasks: [{ id: 'life-q', text: 'No done', meta: 'Life' }],
+      }),
+    ).toEqual({ ok: true });
+    expect(api.getState().schoolDueItems[0]!.done).toBe(false);
+    expect(api.getState().lifeTasks[0]!.done).toBe(false);
+  });
+
+  it('rejects unsupported item and top-level fields instead of dropping them', () => {
+    const api = setup();
+    send(api, { schoolDueItems: [row()] });
+    const before = api.exportSnapshot();
+
+    const bodies: Record<string, unknown>[] = [
+      { schoolDueItems: [row({ id: 'EX', url: 'kept-extra' } as unknown as SchoolDueItem)] },
+      { schoolBoardExtras: [row({ id: 'EX2', url: 'kept-extra' } as unknown as SchoolDueItem)] },
+      { lifeTasks: [{ ...lifeRow('EF', 't'), notes: 'keep-me' }] },
+      { routineAnchors: [{ ...lifeRow('RA', 't'), notes: 'keep-me' }] },
+      { primalChecklist: [{ ...lifeRow('PC', 't'), extra: 1 }] },
+      { futureField: { x: 1 }, lifeTasks: [lifeRow('FF', 'x')] },
+    ];
+    for (const snapshot of bodies) {
+      const result = send(api, snapshot);
+      expect(result.ok).toBe(false);
+      expect(typeof result.error).toBe('string');
       expect(api.exportSnapshot()).toEqual(before);
     }
   });
