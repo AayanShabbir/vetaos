@@ -444,6 +444,137 @@ describe('Workshop lifecycle close paths', () => {
     await waitFor(() => expect(audio.readyState).toBe('live'));
   });
 
+  it('a release that throws synchronously resets push-to-talk, writes no draft, and allows re-hold', async () => {
+    const bridge = installBridge();
+    const first = makeTrack('audio');
+    const second = makeTrack('audio');
+    const getUserMedia = vi
+      .fn()
+      .mockResolvedValueOnce(makeStream(first))
+      .mockResolvedValueOnce(makeStream(second));
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+    const pad = screen.getByRole('button', { name: /hold to talk/i });
+
+    bridge.release.mockImplementationOnce(() => {
+      throw new Error('ipc gone');
+    });
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(first.readyState).toBe('live'));
+    fireEvent.pointerUp(pad);
+    await waitFor(() =>
+      expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'idle'),
+    );
+    expect(first.readyState).toBe('ended');
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('ptt-draft')).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(second.readyState).toBe('live'));
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(screen.getByTestId('ptt-draft')).toBeInTheDocument());
+    expect(bridge.draftWrite).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'draft');
+  });
+
+  it('a release rejected asynchronously resets push-to-talk, writes no draft, and allows re-hold', async () => {
+    const bridge = installBridge();
+    const first = makeTrack('audio');
+    const second = makeTrack('audio');
+    const getUserMedia = vi
+      .fn()
+      .mockResolvedValueOnce(makeStream(first))
+      .mockResolvedValueOnce(makeStream(second));
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+    const pad = screen.getByRole('button', { name: /hold to talk/i });
+
+    bridge.release.mockImplementationOnce(() => Promise.reject(new Error('release rejected')));
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(first.readyState).toBe('live'));
+    fireEvent.pointerUp(pad);
+    await waitFor(() =>
+      expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'idle'),
+    );
+    expect(first.readyState).toBe('ended');
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('ptt-draft')).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(second.readyState).toBe('live'));
+    fireEvent.pointerUp(pad);
+    await waitFor(() => expect(screen.getByTestId('ptt-draft')).toBeInTheDocument());
+    expect(bridge.draftWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('closing during a pending release writes no stale draft and reopens clean', async () => {
+    const bridge = installBridge();
+    const audio = makeTrack('audio');
+    const getUserMedia = vi.fn(async () => makeStream(audio));
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+    const pending = deferred<{ released: boolean }>();
+    bridge.release.mockImplementationOnce(() => pending.promise);
+
+    const pad = screen.getByRole('button', { name: /hold to talk/i });
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(audio.readyState).toBe('live'));
+    fireEvent.pointerUp(pad);
+    fireEvent.click(screen.getByRole('button', { name: 'Close Workshop' }));
+    expect(screen.queryByTestId('workshop-surface')).not.toBeInTheDocument();
+
+    await act(async () => {
+      pending.resolve({ released: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+
+    openLiveWorkshop();
+    expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'idle');
+    expect(screen.queryByTestId('ptt-draft')).not.toBeInTheDocument();
+  });
+
+  it('a stale pending release does not overwrite a newer hold after reopen', async () => {
+    const bridge = installBridge();
+    const stale = makeTrack('audio');
+    const fresh = makeTrack('audio');
+    const getUserMedia = vi
+      .fn()
+      .mockResolvedValueOnce(makeStream(stale))
+      .mockResolvedValueOnce(makeStream(fresh));
+    installMediaDevices(getUserMedia);
+    renderLife();
+    openLiveWorkshop();
+    const pending = deferred<{ released: boolean }>();
+    bridge.release.mockImplementationOnce(() => pending.promise);
+
+    let pad = screen.getByRole('button', { name: /hold to talk/i });
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(stale.readyState).toBe('live'));
+    fireEvent.pointerUp(pad);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('workshop-surface')).not.toBeInTheDocument();
+
+    openLiveWorkshop();
+    pad = screen.getByRole('button', { name: /hold to talk/i });
+    fireEvent.pointerDown(pad);
+    await waitFor(() => expect(fresh.readyState).toBe('live'));
+    expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'holding');
+
+    await act(async () => {
+      pending.resolve({ released: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(bridge.draftWrite).not.toHaveBeenCalled();
+    expect(screen.getByTestId('workshop-ptt')).toHaveAttribute('data-ptt-state', 'holding');
+    expect(fresh.readyState).toBe('live');
+  });
+
   it('a stale late microphone stream after re-hold is stopped without releasing the newer arm', async () => {
     const bridge = installBridge();
     const first = deferred<MediaStream>();
