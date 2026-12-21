@@ -92,9 +92,8 @@ describe('G10 Workshop read-only example slice', () => {
     const stop = within(root).getByRole('button', { name: 'Stop' });
     expect(stop).toBeDisabled();
     expect(screen.getByTestId('g10-indicator')).toHaveTextContent('Indicator off');
-    expect(root).toHaveTextContent('Esc');
-    expect(root).toHaveTextContent('Voice “stop”');
-    expect(root).toHaveTextContent('Spacebar');
+    expect(screen.queryByRole('group', { name: 'Stop shortcuts' })).toBeNull();
+    expect(root).not.toHaveTextContent(/Stop also works with|Voice “stop”|Spacebar/);
 
     const rows = screen.getAllByTestId(/^g10-row-/);
     expect(rows).toHaveLength(3);
@@ -185,9 +184,8 @@ describe('G10 Workshop read-only example slice', () => {
     const deniedState = screen.getByTestId('g10-state');
     expect(deniedState).toHaveAttribute('data-state', 'denied');
     expect(deniedState).toHaveTextContent('Denied · Permission denied');
-    expect(deniedState).toHaveTextContent(
-      'No saved frames are shown. Cached data is cleared.',
-    );
+    expect(deniedState).toHaveTextContent('No saved frames are shown.');
+    expect(deniedState).not.toHaveTextContent(/cached data is cleared|no cache or replay/i);
     expect(deniedState).toHaveTextContent('Simulated example denied state');
     expect(screen.queryAllByTestId(/^g10-row-/)).toHaveLength(0);
     expect(screen.queryByTestId('g10-detail')).toBeNull();

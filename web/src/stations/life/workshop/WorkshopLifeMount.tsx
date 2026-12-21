@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { G10WorkshopExample } from './G10WorkshopExample';
 import { WorkshopProject } from './WorkshopProject';
 import type { WorkshopCaptureState, WorkshopProjectProps } from './types';
@@ -17,30 +17,38 @@ function statusLabel(state: WorkshopCaptureState): string {
 export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'example' | 'live'>('example');
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const { onClose } = props;
+  const closeSurface = useCallback(() => {
+    setView('example');
+    setOpen(false);
+    onClose?.();
+  }, [onClose]);
   const captureState = props.captureState ?? 'off';
   const active = captureState === 'live' || captureState === 'arming' || captureState === 'frozen';
   const busy = active || props.pttState === 'holding';
-  const closeSurface = () => {
-    setView('example');
-    setOpen(false);
-    props.onClose?.();
-  };
+
+  useEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    surfaceRef.current?.focus();
+    return () => trigger?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !active) {
-        setView('example');
-        setOpen(false);
-      }
+      if (event.key === 'Escape' && !active) closeSurface();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open, active]);
+  }, [open, active, closeSurface]);
 
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         className={styles.pinnedTrigger}
         data-testid="workshop-pinned-project"
@@ -57,6 +65,8 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
 
       {open ? (
         <div
+          ref={surfaceRef}
+          tabIndex={-1}
           className={styles.surface}
           data-testid="workshop-surface"
           role="dialog"

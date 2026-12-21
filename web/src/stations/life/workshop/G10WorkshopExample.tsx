@@ -73,11 +73,11 @@ const STATE_COPY: Record<StationDataState, StateCopy> = {
     cameraChip: 'Denied',
     placeholderTitle: 'No live frame - Permission denied',
     placeholderCopy:
-      'Permission was denied in this simulated example. No frame is shown, and cached data is cleared.',
-    placeholderNote: 'Not a photo · no cache or replay after denial',
+      'Permission was denied in this simulated example. No frame is shown.',
+    placeholderNote: 'Not a photo · no replay after denial',
     heading: 'Denied · Permission denied',
     meta: 'Nothing stored · No replay',
-    body: 'No saved frames are shown. Cached data is cleared.',
+    body: 'No saved frames are shown.',
     footer: 'Design target, not implemented · Simulated example',
   },
 };
@@ -257,13 +257,6 @@ export function G10WorkshopExample({
                 No capture is active in this example view.
               </p>
             </div>
-          </div>
-
-          <div className={styles.shortcutRow} role="group" aria-label="Stop shortcuts">
-            <span className={styles.caption}>Stop also works with</span>
-            <kbd className={styles.keycap}>Esc</kbd>
-            <kbd className={styles.keycap}>Voice “stop”</kbd>
-            <kbd className={styles.keycap}>Spacebar</kbd>
           </div>
 
           <div className={styles.privacy} data-testid="g10-privacy">

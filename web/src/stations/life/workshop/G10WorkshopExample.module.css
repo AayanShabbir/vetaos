@@ -255,23 +255,6 @@
   background: transparent;
 }
 
-.shortcutRow {
-  display: flex;
-  align-items: center;
-  gap: var(--p2r3-space-2);
-  flex-wrap: wrap;
-}
-
-.keycap {
-  padding: 2px var(--p2r3-space-2);
-  border: 1px solid var(--p2r3-hairline-strong);
-  background: var(--p2r3-glass-row-fill);
-  color: var(--p2r3-ink-secondary);
-  font-family: var(--p2r3-font-mono);
-  font-size: var(--p2r3-text-micro);
-  line-height: var(--p2r3-lh-micro);
-}
-
 .privacy {
   display: flex;
   flex-direction: column;
