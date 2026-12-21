@@ -203,6 +203,30 @@ describe('G14 Electronics bench static example inside G10 Workshop', () => {
     expect(screen.getByTestId('g14-bench')).toBeInTheDocument();
   });
 
+  it('styles the disabled retention primary action as disabled with no hover affordance', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const css = readFileSync(join(dir, 'G10WorkshopExample.module.css'), 'utf8');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
+      selectors: match[1]!.split(',').map((selector) => selector.trim()),
+      body: match[2]!,
+    }));
+    const disabledRules = rules.filter((rule) =>
+      rule.selectors.includes('.primaryBtn:disabled'),
+    );
+    expect(disabledRules.length, 'missing .primaryBtn:disabled rule').toBeGreaterThan(0);
+    const disabledBody = disabledRules.map((rule) => rule.body).join(';');
+    expect(disabledBody).toMatch(/cursor:\s*not-allowed/);
+    expect(disabledBody).toMatch(/color:\s*var\(--p2r3-ink-muted\)/);
+    expect(disabledBody).toMatch(/border-color:\s*var\(--p2r3-hairline\)/);
+    expect(disabledBody).toMatch(/background:\s*var\(--p2r3-glass-row-fill\)/);
+    const enabledHover = rules.filter((rule) =>
+      rule.selectors.some((selector) =>
+        /^\.primaryBtn:hover(?!:not\(:disabled\))/.test(selector),
+      ),
+    );
+    expect(enabledHover, 'disabled primary action must not match a hover rule').toEqual([]);
+  });
+
   it('hygiene: new bench source has no override flags, raw colours, unsafe DOM sinks, external URLs, or device/storage/network calls', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     for (const file of ['G14ElectronicsBenchExample.tsx', 'G10WorkshopExample.module.css']) {

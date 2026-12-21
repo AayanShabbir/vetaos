@@ -99,6 +99,7 @@
   font-weight: 600;
 }
 
+.primaryBtn:disabled,
 .plainBtn:disabled {
   cursor: not-allowed;
   color: var(--p2r3-ink-muted);
@@ -112,7 +113,7 @@
   outline-offset: 2px;
 }
 
-.primaryBtn:hover,
+.primaryBtn:hover:not(:disabled),
 .plainBtn:hover:not(:disabled) {
   border-color: var(--p2r3-accent-border);
   background: var(--p2r3-glass-row-fill-hover);
