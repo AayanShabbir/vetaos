@@ -38,6 +38,20 @@ interface RecordedEarthListener {
 const earthModuleListeners: RecordedEarthListener[] = [];
 let earthModuleBootstrapped = false;
 let earthListenersDetached = false;
+const activeEarthRecordings: RecordedEarthListener[][] = [];
+let savedWindowAddEventListener: typeof window.addEventListener | null = null;
+let savedWindowHadOwnAddEventListener = false;
+
+function restoreWindowAddEventListener() {
+  if (!savedWindowAddEventListener) return;
+  const origAdd = savedWindowAddEventListener;
+  savedWindowAddEventListener = null;
+  if (savedWindowHadOwnAddEventListener) {
+    window.addEventListener = origAdd;
+  } else if (!Reflect.deleteProperty(window, 'addEventListener')) {
+    window.addEventListener = origAdd;
+  }
+}
 
 function attachRecordedEarthListeners() {
   if (!earthListenersDetached) return;
@@ -58,28 +72,35 @@ function detachRecordedEarthListeners() {
 async function recordVetaWindowListeners(
   loader: () => Promise<unknown>,
 ): Promise<RecordedEarthListener[]> {
-  const hadOwnAdd = Object.prototype.hasOwnProperty.call(window, 'addEventListener');
-  const origAdd = window.addEventListener;
   const recorded: RecordedEarthListener[] = [];
-  window.addEventListener = function (
-    this: Window,
-    type: string,
-    listener: EventListenerOrEventListenerObject,
-    options?: boolean | AddEventListenerOptions,
-  ) {
-    if (typeof type === 'string' && type.startsWith('veta:') && listener) {
-      recorded.push({ type, listener, options });
-    }
-    return origAdd.call(window, type, listener, options);
-  } as typeof window.addEventListener;
+  if (!savedWindowAddEventListener) {
+    savedWindowHadOwnAddEventListener = Object.prototype.hasOwnProperty.call(
+      window,
+      'addEventListener',
+    );
+    savedWindowAddEventListener = window.addEventListener;
+    const origAdd = savedWindowAddEventListener;
+    window.addEventListener = function (
+      this: Window,
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (typeof type === 'string' && type.startsWith('veta:') && listener) {
+        for (const recording of activeEarthRecordings) {
+          recording.push({ type, listener, options });
+        }
+      }
+      return origAdd.call(window, type, listener, options);
+    } as typeof window.addEventListener;
+  }
+  activeEarthRecordings.push(recorded);
   try {
     await loader();
   } finally {
-    if (hadOwnAdd) {
-      window.addEventListener = origAdd;
-    } else if (!Reflect.deleteProperty(window, 'addEventListener')) {
-      window.addEventListener = origAdd;
-    }
+    const index = activeEarthRecordings.indexOf(recorded);
+    if (index >= 0) activeEarthRecordings.splice(index, 1);
+    if (activeEarthRecordings.length === 0) restoreWindowAddEventListener();
   }
   return recorded;
 }

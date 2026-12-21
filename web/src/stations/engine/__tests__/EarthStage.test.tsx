@@ -291,6 +291,62 @@ describe('EarthStage', () => {
     expect(window.addEventListener).toBe(before);
   });
 
+  it('keeps window.addEventListener stable when an earlier pending load settles during a later load', async () => {
+    const originalAdd = window.addEventListener;
+    let resolveEarlier!: () => void;
+    const earlier = render(
+      <MemoryRouter initialEntries={['/engine/map']}>
+        <EngineProvider>
+          <StationProvider>
+            <EarthStage
+              loadEarthEngine={() =>
+                new Promise<void>((resolve) => {
+                  resolveEarlier = resolve;
+                })
+              }
+            />
+          </StationProvider>
+        </EngineProvider>
+      </MemoryRouter>,
+    );
+    const wrapped = window.addEventListener;
+    earlier.unmount();
+
+    let resolveLater!: () => void;
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/engine/map']}>
+        <EngineProvider>
+          <StationProvider>
+            <EarthStage
+              loadEarthEngine={() =>
+                new Promise<void>((resolve) => {
+                  resolveLater = resolve;
+                })
+              }
+            />
+          </StationProvider>
+        </EngineProvider>
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      resolveEarlier();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(window.addEventListener).toBe(wrapped);
+
+    await act(async () => {
+      resolveLater();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(window.addEventListener).toBe(originalAdd);
+
+    unmount();
+    expect(window.addEventListener).toBe(originalAdd);
+  });
+
   it('does not remove unrelated listeners registered while loadEarthEngine is pending', async () => {
     let resolveLoad!: () => void;
     const pendingLoader = () =>
