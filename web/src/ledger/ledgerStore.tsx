@@ -93,7 +93,7 @@ export function LedgerProvider({
   }, []);
 
   useEffect(() => {
-    if (ledgerResult === null || ledgerResult.state !== 'live') return;
+    if (stale || ledgerResult === null || ledgerResult.state !== 'live') return;
     const current = policyNow(policy);
     if (
       current === null ||
@@ -106,10 +106,10 @@ export function LedgerProvider({
     const fetched = Date.parse(ledgerResult.fetched_at);
     if (!Number.isFinite(fetched)) return;
     const remaining = policy.maxAgeMs - (current - fetched);
-    if (remaining < 0) return;
-    const id = setTimeout(() => setFreshnessTick((tick) => tick + 1), remaining + 1);
+    // Overdue before this effect ran: a zero-delay tick still forces the Cached render.
+    const id = setTimeout(() => setFreshnessTick((tick) => tick + 1), Math.max(0, remaining + 1));
     return () => clearTimeout(id);
-  }, [ledgerResult, policy]);
+  }, [ledgerResult, policy, stale]);
 
   const refreshLedger = useCallback(async () => {
     const gen = ++readGenRef.current;

@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect, useLayoutEffect } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { EngineApprovalView } from '../approval/EngineApprovalView';
@@ -48,6 +48,7 @@ describe('G03 ledger freshness and error states', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('hides prior live rows and labels the read Checking while a re-read is pending', async () => {
@@ -131,25 +132,119 @@ describe('G03 ledger freshness and error states', () => {
   });
 
   it('transitions live to cached on its own timer without another render trigger, and disposes the timer', async () => {
-    const fetched = new Date().toISOString();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-20T14:00:00Z'));
+    const fetched = new Date(Date.now()).toISOString();
     const transport = vi.fn(async () => ({ status: 200, body: liveBody(fetched) }));
     const view = mount(transport, { now: () => Date.now(), maxAgeMs: 30 });
-    await screen.findByTestId('g03-run-run-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByTestId('g03-run-run-a')).toBeInTheDocument();
     expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Live');
 
-    await waitFor(() => {
-      expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Cached');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30);
     });
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Live');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Cached');
     expect(screen.getByTestId('g03-provenance')).not.toHaveTextContent('Live');
+    expect(screen.getByTestId('g03-run-run-a')).toBeInTheDocument();
+    expect(screen.getByTestId('g03-detail')).toHaveTextContent('Cached · 1 min old');
 
     cleanup();
     const clearSpy = vi.spyOn(globalThis, 'clearTimeout');
     const second = mount(transport, { now: () => Date.now(), maxAgeMs: 60_000 });
-    await screen.findByTestId('g03-run-run-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByTestId('g03-run-run-a')).toBeInTheDocument();
     const before = clearSpy.mock.calls.length;
     second.unmount();
     expect(clearSpy.mock.calls.length).toBeGreaterThan(before);
     view.unmount();
+  });
+
+  it('leaves no expiry timer pending after unmount', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-20T14:00:00Z'));
+    const fetched = new Date(Date.now()).toISOString();
+    const transport = vi.fn(async () => ({ status: 200, body: liveBody(fetched) }));
+    const view = mount(transport, { now: () => Date.now(), maxAgeMs: 30 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Live');
+    expect(vi.getTimerCount()).toBe(1);
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('downgrades an overdue snapshot when the expiry effect runs after the cutoff', async () => {
+    const base = Date.parse('2026-12-20T14:00:00Z');
+    let clock = base;
+    let raced = false;
+    let renders = 0;
+    const fetched = new Date(base).toISOString();
+    const transport = vi.fn(async () => ({ status: 200, body: liveBody(fetched) }));
+    function AdvanceAfterLiveCommit() {
+      const { ledgerReadStatus } = useLedger();
+      useLayoutEffect(() => {
+        renders += 1;
+        if (ledgerReadStatus === 'live' && !raced) {
+          raced = true;
+          clock = base + 60_001;
+        }
+      });
+      return <span data-testid="probe-status">{ledgerReadStatus}</span>;
+    }
+    render(
+      <LedgerProvider transport={transport} policy={{ now: () => clock, maxAgeMs: 60_000 }}>
+        <Trigger />
+        <AdvanceAfterLiveCommit />
+        <EngineApprovalView />
+      </LedgerProvider>,
+    );
+    await screen.findByTestId('g03-run-run-a');
+    expect(raced).toBe(true);
+    await waitFor(() =>
+      expect(screen.getByTestId('probe-status')).toHaveTextContent('cached'),
+    );
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent(
+      'Cached · 1 min old · as of 2026-12-20 14:00 UTC',
+    );
+    expect(screen.getByTestId('g03-provenance')).not.toHaveTextContent('Live');
+    expect(screen.getByTestId('g03-run-run-a')).toBeInTheDocument();
+
+    const settledRenders = renders;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(renders).toBe(settledRenders);
+    expect(screen.getByTestId('probe-status')).toHaveTextContent('cached');
+  });
+
+  it('shows Unavailable, never Live or Cached, for a future or invalid fetched_at', async () => {
+    const base = Date.parse('2026-12-20T14:00:00Z');
+    for (const fetchedAt of [
+      new Date(base + 1).toISOString(),
+      '2026-02-30T00:00:00Z',
+      'not-a-timestamp',
+    ]) {
+      const transport = vi.fn(async () => ({
+        status: 200,
+        body: liveBody(fetchedAt),
+      }));
+      const view = mount(transport, { now: () => base, maxAgeMs: 60_000 });
+      await waitFor(() =>
+        expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Unavailable'),
+      );
+      expect(screen.getByTestId('g03-provenance')).not.toHaveTextContent(/Live|Cached/);
+      expect(screen.queryByTestId('g03-run-run-a')).toBeNull();
+      view.unmount();
+    }
   });
 
   it('clears live rows and shows Denied when a re-read is denied', async () => {
