@@ -251,9 +251,10 @@ def test_d2x_a_clean_patch_passes_all_three_check_runs(d2stack):
     stack.start_runner()
     patch = stack.make_patch({"src/a.txt": "b\n"})
     assert stack.deliver("good-lead", patch)[0] == 200
-    _check_id, state, receipt, _report = stack.wait_check(request_id)
+    _check_id, state, receipt, report = stack.wait_check(request_id)
     assert state == "succeeded", receipt
     assert receipt["patch_sha256"] == ds.sha256_hex(patch)
+    assert report["changed_files"] == ["src/a.txt"] and report["changed_test_files"] == []
     assert stack.request_state(request_id)[0] != "done"  # a review is still needed
 
 
@@ -286,6 +287,8 @@ def test_d22_a_patch_that_deletes_an_old_assertion_needs_the_owner(d2stack):
     _check_id, state, receipt, report = stack.wait_check(request_id)
     assert state == "failed" and receipt["code"] == "tests_changed", receipt
     assert report["stage"] == "old_tests" and "calc::test_add_negative" in report["failed"]
+    assert report["changed_test_files"] == ["tests/run_tests.py"]
+    assert sorted(report["changed_files"]) == ["src/calc.py", "tests/run_tests.py"]
     wait_for(lambda: stack.request_state(request_id)[0] == "needs_owner", "needs_owner", 60)
     assert stack.request_state(request_id) == ("needs_owner", "tests_changed")
 

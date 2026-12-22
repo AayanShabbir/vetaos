@@ -1394,7 +1394,10 @@ def test_d2x_check_then_review_on_the_same_patch_is_done(d2):
     assert check["repo"] == "vetaos" and check["base_sha"] == BASE and check["parent_run_id"] == lead.run_id
     nope = d2.dispatch(check_pass, harness="codex", files=["src/a/"], task="no")
     assert nope.status_code == 403 and detail_code(nope) == "gate_run"
-    assert d2.finish(check["run_id"], "succeeded", patch_sha256=sha).status_code == 200
+    listing = {"stage": "delivered", "failed": [], "failed_total": 0, "fingerprint": "4" * 64,
+               "changed_files": ["src/a.txt", "engine/tests/test_a.py"], "changed_files_total": 2,
+               "changed_test_files": ["engine/tests/test_a.py"], "changed_test_files_total": 1}
+    assert d2.finish(check["run_id"], "succeeded", patch_sha256=sha, report=listing).status_code == 200
     assert d2.request_row(lead.request_id, "state")[0] == "checking"  # the check alone is not done
     review, _ = _gate_run(d2, "review")
     assert review["harness"] == "codex" and review["paths"] == [] and review["parent_run_id"] == lead.run_id
@@ -1571,7 +1574,10 @@ def test_d2x_a_review_for_a_repo_without_a_repo_file_still_gets_queued(d2):
     lead_id = _seeded_lead(d2, "req-unknown-repo")
     assert d2.finish(lead_id, "succeeded", patch=PATCH_WITH_TESTS, runner="seed-runner").status_code == 200
     run, _ = _gate_run(d2, "check")
-    ok = d2.finish(run["run_id"], "succeeded", patch_sha256=_sha(PATCH_WITH_TESTS))
+    listing = {"stage": "delivered", "failed": [], "failed_total": 0, "fingerprint": "4" * 64,
+               "changed_files": ["src/a.txt", "engine/tests/test_a.py"], "changed_files_total": 2,
+               "changed_test_files": ["engine/tests/test_a.py"], "changed_test_files_total": 1}
+    ok = d2.finish(run["run_id"], "succeeded", patch_sha256=_sha(PATCH_WITH_TESTS), report=listing)
     assert ok.status_code == 200, ok.text
     reviews = d2.gate_runs("req-unknown-repo", "review")
     assert len(reviews) == 1 and reviews[0][1] == "queued"
@@ -1579,18 +1585,209 @@ def test_d2x_a_review_for_a_repo_without_a_repo_file_still_gets_queued(d2):
     assert "Changed test files:" in task and "src/a.txt" in task
 
 
-def test_d22_the_review_task_names_the_changed_test_files_of_a_patch_without_git_headers(d2):
-    """Review finding D2 (high): `git apply` takes a diff with no `diff --git` line, so the engine reads paths from
-    the `---` and `+++` lines too. The changed test file must come first in the task, and src/a.txt must be named."""
-    patch = (
-        "--- a/src/a.txt\n+++ b/src/a.txt\n@@ -1 +1 @@\n-a\n+b\n"
-        "--- a/engine/tests/test_a.py\n+++ b/engine/tests/test_a.py\n@@ -1 +1 @@\n-x\n+y\n"
-    )
+# ================================================================ D2 rulings of 2026-12-22 (engine side)
+# "D2, old tests come back without reading the patch" (the review task uses the list the check run sends),
+# "D2, no run outlives its request", "D2, a finish that can never be accepted" (engine side).
+# These rows replace the earlier header-parser row; see evidence/D2-relock-reason.txt.
+
+def _listing(files, tests, stage="delivered"):
+    return {"stage": stage, "failed": [], "failed_total": 0, "fingerprint": "4" * 64,
+            "changed_files": list(files), "changed_files_total": len(files),
+            "changed_test_files": list(tests), "changed_test_files_total": len(tests)}
+
+
+def _review_task_after_check(d2, report, patch=PATCH):
     lead = d2.start()
     _deliver(d2, lead, patch)
     run, _ = _gate_run(d2, "check")
-    assert d2.finish(run["run_id"], "succeeded", patch_sha256=_sha(patch)).status_code == 200
+    ok = d2.finish(run["run_id"], "succeeded", patch_sha256=_sha(patch), report=report)
+    assert ok.status_code == 200, ok.text
     review, _ = _gate_run(d2, "review")
-    task = d2.task_of(review["run_id"])
-    assert "src/a.txt" in task
-    assert task.index("engine/tests/test_a.py") < task.index("src/a.txt")
+    return d2.task_of(review["run_id"])
+
+
+def test_d22_the_review_task_uses_the_list_of_changed_files_from_the_check_report(d2):
+    names = ["engine/tests/test_é.py", "tests/x b/test_a.py"]
+    files = ["src/a.txt", "src/é.py", *names]
+    task = _review_task_after_check(d2, _listing(files, names))
+    for name in files:
+        assert name in task, name
+    assert max(task.index(n) for n in names) < task.index("src/a.txt")  # changed test files come first
+    assert "forge" in task.lower()  # the reviewer is told to look for a result that was faked on purpose
+
+
+def test_d22_without_a_list_the_review_task_says_the_list_is_missing_and_reads_no_patch_text(d2):
+    patch = "--- a/src/a.txt\n+++ b/src/a.txt\n@@ -1 +1 @@\n-a\n+b\n"
+    for report in (None, "not json", {"stage": "delivered"}, {"changed_files": "src/a.txt"}):
+        task = _review_task_after_check(d2, report, patch)
+        assert "list of changed files is missing" in task
+        assert "src/a.txt" not in task and "Changed test files:" not in task
+
+
+def test_d22_the_engine_has_no_parser_of_patch_text():
+    assert not hasattr(dispatch_module, "_changed_paths")
+
+
+def _lead_with_children(d2, **over):
+    lead = d2.start(harnesses=["claude", "codex"], **over)
+    a = d2.dispatch(lead.pass_text, harness="codex", files=["src/a/"], task="a").json()["run_id"]
+    d2.claim_all()
+    b = d2.dispatch(lead.pass_text, harness="codex", files=["src/b/"], task="b").json()["run_id"]
+    assert run_row(d2.dsn, a)[0] == "running" and run_row(d2.dsn, b)[0] == "queued"
+    return lead, a, b
+
+
+def _children_cut_off(d2, lead, a, b):
+    assert run_row(d2.dsn, a)[0] == "stopping" and run_row(d2.dsn, b)[0] == "cancelled"
+    assert d2.claim_all() == {}  # nothing of this request is left to start
+    assert d2.finish(a, "cancelled").status_code == 200
+    assert run_row(d2.dsn, a)[0] == "cancelled"
+
+
+def test_d2x_a_report_that_is_done_leaves_no_child_running_or_queued(d2):
+    lead, a, b = _lead_with_children(d2, kind="report")
+    assert d2.finish(lead.run_id, "succeeded", report={"a": 1}).status_code == 200
+    assert d2.request_row(lead.request_id, "state")[0] == "done"
+    _children_cut_off(d2, lead, a, b)
+
+
+@pytest.mark.parametrize("how", ["failed", "cancelled", "no_patch"])
+def test_d2x_a_lead_that_ends_badly_leaves_no_child_running_or_queued(d2, how):
+    lead, a, b = _lead_with_children(d2)
+    if how == "no_patch":
+        assert d2.finish(lead.run_id, "succeeded").status_code == 200
+    elif how == "failed":
+        assert d2.finish(lead.run_id, "failed", code="exit_1").status_code == 200
+    else:
+        set_run(d2.dsn, lead.run_id, state="stopping")
+        assert d2.finish(lead.run_id, "cancelled").status_code == 200
+    assert d2.request_row(lead.request_id, "state")[0] == "needs_owner"
+    _children_cut_off(d2, lead, a, b)
+
+
+def test_d2x_a_request_that_moves_on_from_checking_cuts_off_what_is_left(d2):
+    lead = d2.start(harnesses=["claude", "codex"])
+    _deliver(d2, lead)
+    run, _ = _gate_run(d2, "check")
+    # the lead is finished; two stray child rows of this request that nothing else would end:
+    seed_run(d2.dsn, "stray-queued", request_id=lead.request_id, state="queued", parent=lead.run_id, harness="codex")
+    seed_run(d2.dsn, "stray-running", request_id=lead.request_id, state="running", parent=lead.run_id,
+             harness="codex", runner_id=RUNNER, heartbeat_age=0)
+    d2.finish(run["run_id"], "failed", code="runner_error")
+    assert d2.request_row(lead.request_id, "state, reason") == ("needs_owner", "check_error")
+    assert run_row(d2.dsn, "stray-queued")[0] == "cancelled" and run_row(d2.dsn, "stray-running")[0] == "stopping"
+
+
+def test_d2x_the_next_request_is_not_blocked_by_the_leftovers_of_a_finished_one(d2):
+    lead = d2.start(kind="report", max_runs=20)
+    for i in range(7):
+        assert d2.dispatch(lead.pass_text, files=[f"src/{i}/"], task=str(i)).status_code == 201
+    assert d2.finish(lead.run_id, "succeeded", report={"a": 1}).status_code == 200
+    other = d2.start()
+    assert d2.dispatch(other.pass_text, files=["docs/a/"]).status_code == 201
+    assert d2.dispatch(other.pass_text, files=["docs/b/"], task="z").status_code == 201
+
+
+def _expire(d2, run_id=None, request_id=None):
+    with connect(d2.dsn) as conn:
+        if run_id:
+            conn.execute("UPDATE engine.engine_runs SET deadline_at = now() - interval '1 hour' WHERE run_id = %s",
+                         (run_id,))
+        if request_id:
+            conn.execute("UPDATE engine.requests SET deadline_at = now() - interval '1 hour' WHERE request_id = %s",
+                         (request_id,))
+
+
+def _sweep(d2):
+    d2.claim_all()
+    heartbeat(d2.client, RUNNER, [])
+
+
+def test_d2x_a_queued_child_past_its_deadline_is_failed_with_the_deadline_code(d2):
+    lead = d2.start()
+    child = d2.dispatch(lead.pass_text, files=["src/a/"]).json()["run_id"]
+    _expire(d2, run_id=child)
+    _sweep(d2)
+    assert run_row(d2.dsn, child, "state, error_text") == ("failed", "deadline_exceeded")
+    assert d2.request_row(lead.request_id, "state")[0] == "active"  # the lead goes on without it
+
+
+def test_d2x_a_queued_lead_past_its_deadline_is_failed_and_the_request_moves_on(d2):
+    created = d2.create().json()
+    approved = d2.client.post(f"/engine/v1/requests/{created['request_id']}/approve",
+                              json={"digest": created["digest"]}, headers=SESSION).json()
+    lead_id, request_id = approved["lead_run_id"], created["request_id"]
+    _expire(d2, run_id=lead_id, request_id=request_id)
+    _sweep(d2)
+    assert run_row(d2.dsn, lead_id, "state, error_text") == ("failed", "deadline_exceeded")
+    assert d2.request_row(request_id, "state, reason") == ("needs_owner", "lead_failed")
+
+
+def test_d2x_a_queued_check_run_past_its_deadline_is_failed_and_the_request_moves_on(d2):
+    lead = d2.start()
+    _deliver(d2, lead)
+    (check_row,) = d2.gate_runs(lead.request_id, "check")
+    _expire(d2, run_id=check_row[0], request_id=lead.request_id)
+    _sweep(d2)
+    assert run_row(d2.dsn, check_row[0], "state, error_text") == ("failed", "deadline_exceeded")
+    assert d2.request_row(lead.request_id, "state, reason") == ("needs_owner", "check_error")
+
+
+def _leftovers(d2, request_id, state, workspace="default"):
+    seed_request(d2.dsn, request_id, state=state, workspace=workspace)
+    seed_run(d2.dsn, f"{request_id}-q", request_id=request_id, state="queued")
+    seed_run(d2.dsn, f"{request_id}-r", request_id=request_id, state="running", runner_id=RUNNER, heartbeat_age=0)
+    return f"{request_id}-q", f"{request_id}-r"
+
+
+@pytest.mark.parametrize("state", ["needs_owner", "stopped", "done"])
+def test_d2x_stop_request_reaches_every_unfinished_run_whatever_the_state_of_the_request(d2, state):
+    queued, running = _leftovers(d2, f"req-left-{state}", state)
+    response = d2.client.post(f"/engine/v1/requests/req-left-{state}/stop", headers=SESSION)
+    assert response.status_code == 200, response.text
+    assert run_row(d2.dsn, queued)[0] == "cancelled" and run_row(d2.dsn, running)[0] == "stopping"
+    assert d2.request_row(f"req-left-{state}", "state")[0] in ("stopped", "done")
+
+
+def test_d2x_stop_all_reaches_every_unfinished_run_of_the_workspace_and_no_other(d2):
+    mine = {s: _leftovers(d2, f"req-all-{s}", s) for s in ("needs_owner", "stopped", "done", "active", "checking")}
+    other = _leftovers(d2, "req-all-other", "needs_owner", workspace="ws-vetaos-2026")
+    response = d2.client.post("/engine/v1/dispatch/stop-all", headers=SESSION)
+    assert response.status_code == 200, response.text
+    for state, (queued, running) in mine.items():
+        assert run_row(d2.dsn, queued)[0] == "cancelled", state
+        assert run_row(d2.dsn, running)[0] == "stopping", state
+    assert run_row(d2.dsn, other[0])[0] == "queued" and run_row(d2.dsn, other[1])[0] == "running"
+
+
+def test_d2x_a_report_over_the_limit_is_refused_with_413_and_the_run_stays_open(d2):
+    lead = d2.start(kind="report")
+    too_big = d2.finish(lead.run_id, "succeeded", report="x" * 262145)
+    assert too_big.status_code == 413
+    assert run_row(d2.dsn, lead.run_id)[0] == "running"
+    assert d2.finish(lead.run_id, "succeeded", report="x" * 262144).status_code == 200
+
+
+@pytest.mark.parametrize("code", ["tests_changed", "check_failed"])
+def test_d2x_a_check_report_at_the_new_limits_is_accepted_and_a_runner_error_retry_ends_the_gate(d2, code):
+    lead = d2.start()
+    _deliver(d2, lead)
+    run, _ = _gate_run(d2, "check")
+    names = [f"c::test_{i}_" + "x" * 270 for i in range(200)]
+    report = {"stage": "old_tests", "failed": names, "failed_total": 900, "fingerprint": "5" * 64,
+              "changed_files": names, "changed_files_total": 900, "changed_test_files": names,
+              "changed_test_files_total": 900}
+    assert len(json.dumps(report)) < 262144
+    assert d2.finish(run["run_id"], "failed", code=code, patch_sha256=PATCH_SHA, report=report).status_code == 200
+    assert d2.request_row(lead.request_id, "state")[0] in ("needs_owner", "active")
+
+
+def test_d2x_the_runner_error_retry_without_patch_and_report_is_accepted_for_a_check_run(d2):
+    lead = d2.start()
+    _deliver(d2, lead)
+    run, _ = _gate_run(d2, "check")
+    body = {"runner_id": RUNNER, "outcome": "failed", "code": "runner_error", "exit_code": None,
+            "patch": None, "patch_sha256": None}
+    answer = d2.client.post(f"/runner/v1/runs/{run['run_id']}/finish", json=body, headers=AUTH)
+    assert answer.status_code == 200, answer.text
+    assert d2.request_row(lead.request_id, "state, reason") == ("needs_owner", "check_error")
