@@ -1,5 +1,6 @@
 """D1 runner routes, D2 dispatch contract routes and D3 agent and stream routes (Postgres only)."""
 import asyncio
+import atexit
 import hashlib
 import hmac
 import json
@@ -1047,11 +1048,14 @@ def _advance(conn, request_id: str):
     return _after_review(conn, req, run)
 
 
-def _sweep_loop(dsn: str) -> None:
-    while True:
-        time.sleep(5)
+_SWEEPERS: list = []  # (thread, stop event)
+
+
+def _sweep_loop(dsn: str, stop: threading.Event) -> None:
+    while not stop.wait(5):
         try:
             with _connect(dsn) as conn:
+                conn.execute("SET LOCAL lock_timeout = '5s'")  # so that stopping never waits for long
                 conn.execute(DISPATCH_LOCK)
                 _sweep_and_advance(conn, utc_now())
         except Exception as exc:
@@ -1063,9 +1067,24 @@ def _sweep_loop(dsn: str) -> None:
 def start_sweeper(dsn: Optional[str]) -> None:
     if not dsn:
         return
-    threading.Thread(
-        target=_sweep_loop, args=(dsn,), daemon=True, name="veta-dispatch-sweep"
-    ).start()
+    stop = threading.Event()
+    thread = threading.Thread(
+        target=_sweep_loop, args=(dsn, stop), daemon=True, name="veta-dispatch-sweep"
+    )
+    thread.start()
+    _SWEEPERS.append((thread, stop))
+
+
+def stop_sweeper() -> None:
+    """End every sweeper. A thread that still logs while the interpreter finalizes aborts the process."""
+    sweepers, _SWEEPERS[:] = list(_SWEEPERS), []
+    for _, stop in sweepers:
+        stop.set()
+    for thread, _ in sweepers:
+        thread.join(timeout=20)  # over the 10 s connect and 5 s lock limits of one sweep
+
+
+atexit.register(stop_sweeper)
 
 
 class ClaimRequest(BaseModel):

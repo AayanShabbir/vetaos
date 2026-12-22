@@ -209,6 +209,7 @@ else:
     uvicorn_logger.info(*rehydrate_args)
 
 app.router.add_event_handler("startup", lambda: dispatch_routes.start_sweeper(dsn))
+app.router.add_event_handler("shutdown", dispatch_routes.stop_sweeper)
 
 executor = MockExecutor() if fixture else None
 engine_protocol = EngineProtocol(
