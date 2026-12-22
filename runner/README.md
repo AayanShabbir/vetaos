@@ -14,6 +14,20 @@ the receipt. Run it from `runner/` with `python -m veta_runner` (Python 3.11+).
 - `VETA_RUNNER_REPO_BASE` parent of the repo sources (required)
 - `VETA_RUNNER_HEARTBEAT_S` seconds between heartbeats (default 2)
 - `VETA_RUNNER_CLAIM_S` seconds between claim calls (default 1)
+- `VETA_RUNNER_PROXY_ENGINE_URL` the engine as the proxy container of a run reaches it (default
+  `VETA_ENGINE_URL`). The proxy sits on Docker's `bridge` network, so set this when `VETA_ENGINE_URL` is a
+  loopback address or a name that only the runner can resolve.
+
+## The way from a run to the engine
+
+A run reaches the engine only through its own proxy (`http://proxy:3128`), and there only `GET`/`POST` on
+`/agent/v1/...` with a plain path: no `%`, dot, backslash, empty segment or query. One request per
+connection. The engine address is never taken from the run, and `CONNECT` to the engine is refused. The
+engine checks the run pass itself. The `veta` command (`cli/veta.mjs`) is the client; harness images take
+it in slice D4.
+
+The pass and the login tokens of a run are replaced by `[secret]` in its events, its evidence log and its
+report.
 
 A missing required variable exits 2 with a one-line message naming it.
 

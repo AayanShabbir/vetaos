@@ -166,6 +166,42 @@ def _chmod_writable_tree(root: Path) -> None:
             os.chmod(path, 0o777 if mode & 0o111 else 0o666)
 
 
+def _login_strings(value) -> list:
+    """Every string in a login file that can be a token. Names and mail addresses are not."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [found for item in value for found in _login_strings(item)]
+    if isinstance(value, str) and len(value) >= 16 and "@" not in value and not any(map(str.isspace, value)):
+        return [value]
+    return []
+
+
+def _run_secrets(run: "Run") -> list:
+    """The pass and the login tokens of a run. Read once, before the harness can change the file."""
+    if getattr(run, "secrets", None) is None:
+        # a real pass has 43 characters; a very short string would tear ordinary words apart
+        pass_text = getattr(run, "pass_text", "")
+        found = [pass_text] if len(pass_text) >= 16 else []
+        path = getattr(run, "home_cred_path", None)
+        if path is not None:
+            root = getattr(run, "home", None) or path.parent
+            try:
+                data = read_regular_file(root, path.relative_to(root), MAX_CREDENTIAL_BYTES)
+                if data is not None:
+                    found += _login_strings(json.loads(data))
+            except (UnsafeFileError, ValueError, RecursionError) as exc:
+                log(f"run {run.run_id}: login file not read for redaction: {type(exc).__name__}")
+        run.secrets = sorted(found, key=len, reverse=True)
+    return run.secrets
+
+
+def _redact(text: str, secrets: list) -> str:
+    for secret in secrets:
+        text = text.replace(secret, "[secret]")
+    return text
+
+
 class Run:
     def __init__(self, meta: dict):
         self.meta = meta
@@ -187,6 +223,7 @@ class Run:
         self.home_cred_path: Optional[Path] = None
         self.stored_cred_path: Optional[Path] = None
         self.cred_before: Optional[str] = None
+        self.secrets: Optional[List[str]] = None
         self.network_name: Optional[str] = None
         self.proxy_id: Optional[str] = None
         self.container_id: Optional[str] = None
@@ -528,6 +565,14 @@ class Runner:
         container_log = ""
         if harness_id:
             container_log = _docker_logs_capped(harness_id, MAX_EVIDENCE_LOG_BYTES)
+        if scratch:
+            try:
+                saved = read_regular_file(Path(scratch), Path("veta") / "pass", 4096)
+            except UnsafeFileError as exc:
+                saved = None
+                log(f"evidence {run_id}: pass file not read: {exc}")
+            if saved and len(saved) >= 16:
+                container_log = _redact(container_log, [saved.decode("utf-8", "replace")])
         try:
             (evidence / "container.log").write_text(container_log, encoding="utf-8")
         except OSError as exc:
@@ -1000,6 +1045,7 @@ class Runner:
                 home_cred.parent.mkdir(parents=True, exist_ok=True)
                 home_cred.write_bytes(cred_bytes)
                 run.cred_before = hashlib.sha256(cred_bytes).hexdigest()
+        _run_secrets(run)
 
         task_path = veta / "task"
         pass_path = veta / "pass"
@@ -1096,6 +1142,8 @@ class Runner:
                 f"PROXY_ALLOWED_HOSTS={','.join(module.hosts)}",
                 "-e",
                 f"PROXY_PORT={PROXY_PORT}",
+                "-e",
+                f"PROXY_ENGINE_URL={self.cfg.proxy_engine_url or self.cfg.engine_url}",
                 "--entrypoint",
                 "python",
                 PROXY_IMAGE,
@@ -1214,6 +1262,7 @@ class Runner:
             stderr=subprocess.PIPE,
         )
         run.logs_proc = proc
+        secrets = _run_secrets(run)
 
         def pump(stream, event_type: str) -> None:
             try:
@@ -1222,7 +1271,8 @@ class Runner:
                         raw = raw[:-1]
                     if raw.endswith(b"\r"):
                         raw = raw[:-1]
-                    text = raw.decode("utf-8", "replace")
+                    # before the split, so that no secret lies across two events
+                    text = _redact(raw.decode("utf-8", "replace"), secrets)
                     for chunk in split_event_data(text):
                         with run.events_lock:
                             if run.queued_event_chunks >= MAX_QUEUED_EVENT_CHUNKS:
@@ -1456,7 +1506,7 @@ class Runner:
             "patch_sha256": patch_sha256,
         }
         if report is not None:
-            payload["report"] = report
+            payload["report"] = _redact(report, _run_secrets(run))
         if len(encode_body(payload)) > MAX_BODY_BYTES:
             without_report = {key: value for key, value in payload.items() if key != "report"}
             too_big = (

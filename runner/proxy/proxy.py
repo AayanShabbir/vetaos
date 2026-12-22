@@ -1,16 +1,32 @@
 #!/usr/bin/env python3
-"""Minimal forward proxy for one run: CONNECT to allowlisted hosts on port 443 only.
+"""Minimal proxy for one run: CONNECT to allowlisted hosts on port 443, and the engine's agent routes.
 
-Every other request gets HTTP 403. A host is resolved first, and the CONNECT is refused
-if any resolved address is private, loopback, link-local, CGNAT, multicast or reserved.
+A host is resolved first, and the CONNECT is refused if any resolved address is private, loopback,
+link-local, CGNAT, multicast or reserved.
+
+`GET` and `POST` on `/agent/v1/...` go to the one engine address in PROXY_ENGINE_URL, which the runner
+sets. The path is not normalized: only a path that is already plain is accepted, so there is nothing
+that the proxy and the engine could read differently. One request per connection. Everything else gets
+HTTP 403. Nothing of a request is logged.
 """
+import http.client
 import ipaddress
 import os
+import re
 import select
 import socket
 import socketserver
+import ssl
+import time
+from urllib.parse import urlsplit
 
 MAX_HEADER_BYTES = 16384
+MAX_BODY_BYTES = 262144  # the engine's own request limit
+MAX_ANSWER_BYTES = 8 * 1024 * 1024
+ENGINE_TIMEOUT = 30
+# no dot, no percent, no backslash, no empty segment, no query
+REQUEST_LINE = re.compile(rb"(GET|POST) (/agent/v1(?:/[A-Za-z0-9_-]+)+) HTTP/1\.[01]")
+HEADER_LINE = re.compile(rb"([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*([\t\x20-\x7e\x80-\xff]*)")
 BLOCKED_NETWORKS = [
     ipaddress.ip_network(cidr)
     for cidr in (
@@ -84,13 +100,89 @@ def resolve_public(host: str):
 
 class Handler(socketserver.BaseRequestHandler):
     def _reply(self, code: int) -> None:
-        reason = {403: "Forbidden", 502: "Bad Gateway"}.get(code, "Forbidden")
+        self._answer(code, b"", None)
+
+    def _answer(self, code: int, body: bytes, content_type) -> None:
+        head = f"HTTP/1.1 {code} {http.client.responses.get(code, 'Unknown')}\r\n"
+        if content_type:
+            head += f"Content-Type: {content_type}\r\n"
+        head += f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
         try:
-            self.request.sendall(
-                f"HTTP/1.1 {code} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode()
-            )
+            self.request.sendall(head.encode("latin-1") + body)
+            # Say "done", then swallow what the client still sends: closing on unread bytes would
+            # reset the connection and lose the answer. Those bytes are never acted on.
+            self.request.shutdown(socket.SHUT_WR)
+            self.request.settimeout(1)
+            end = time.monotonic() + 2
+            while time.monotonic() < end and self.request.recv(65536):
+                pass
         except OSError:
             pass
+
+    def _relay(self, data: bytes) -> None:
+        """Forward one request for /agent/v1/ to the engine, or refuse it."""
+        head, separator, body = data.partition(b"\r\n\r\n")
+        lines = head.split(b"\r\n")
+        line = REQUEST_LINE.fullmatch(lines[0])
+        fields = [HEADER_LINE.fullmatch(item) for item in lines[1:]]
+        if self.server.engine is None or not separator or line is None or not all(fields):
+            self._reply(403)
+            return
+        headers = {}
+        for field in fields:
+            headers.setdefault(field.group(1).lower(), []).append(field.group(2).strip())
+        lengths = headers.get(b"content-length", [b"0"])
+        authorization = headers.get(b"authorization", [])
+        method = line.group(1).decode()
+        if (
+            b"transfer-encoding" in headers
+            or len(lengths) != 1
+            or not re.fullmatch(rb"[0-9]{1,7}", lengths[0])
+            or int(lengths[0]) > MAX_BODY_BYTES
+            or len(authorization) > 1
+            or (method == "GET" and int(lengths[0]))
+        ):
+            self._reply(403)
+            return
+        length = int(lengths[0])
+        while len(body) < length:
+            try:
+                chunk = self.request.recv(min(65536, length - len(body)))
+            except OSError:
+                return
+            if not chunk:
+                return
+            body += chunk
+        body = body[:length]  # anything after it is a second request, and is dropped
+
+        scheme, host, port, base = self.server.engine
+        if scheme == "https":
+            upstream = http.client.HTTPSConnection(
+                host, port, timeout=ENGINE_TIMEOUT, context=ssl.create_default_context()
+            )
+        else:
+            upstream = http.client.HTTPConnection(host, port, timeout=ENGINE_TIMEOUT)
+        try:
+            upstream.putrequest(method, base + line.group(2).decode(), skip_accept_encoding=True)
+            upstream.putheader("Connection", "close")
+            if authorization:
+                upstream.putheader("Authorization", authorization[0])
+            if method == "POST":
+                upstream.putheader("Content-Type", "application/json")
+                upstream.putheader("Content-Length", str(length))
+            upstream.endheaders(body if method == "POST" else None)
+            response = upstream.getresponse()
+            answer = response.read(MAX_ANSWER_BYTES + 1)
+            status, content_type = response.status, response.getheader("Content-Type")
+        except (OSError, http.client.HTTPException, ValueError):
+            self._reply(502)
+            return
+        finally:
+            upstream.close()
+        if len(answer) > MAX_ANSWER_BYTES:
+            self._reply(502)
+            return
+        self._answer(status, answer, content_type)
 
     def handle(self) -> None:
         conn = self.request
@@ -99,7 +191,8 @@ class Handler(socketserver.BaseRequestHandler):
         except OSError:
             return
         data = b""
-        while b"\r\n\r\n" not in data and len(data) < MAX_HEADER_BYTES:
+        # a bare blank line ends the read too: it is refused below instead of waited for
+        while b"\r\n\r\n" not in data and b"\n\n" not in data and len(data) < MAX_HEADER_BYTES:
             try:
                 chunk = conn.recv(4096)
             except OSError:
@@ -112,7 +205,10 @@ class Handler(socketserver.BaseRequestHandler):
         first_line = data.split(b"\r\n", 1)[0].decode("latin-1", "replace")
         parts = first_line.split()
         if len(parts) < 3 or parts[0].upper() != "CONNECT":
-            self._reply(403)
+            if len(data.partition(b"\r\n\r\n")[0]) >= MAX_HEADER_BYTES:
+                self._reply(403)
+            else:
+                self._relay(data)
             return
         authority = parts[1]
         host, sep, port = authority.rpartition(":")
@@ -120,7 +216,8 @@ class Handler(socketserver.BaseRequestHandler):
             self._reply(403)
             return
         host = normalize_host(host)
-        if host not in self.server.allowed_hosts:
+        # the engine is reached only through the path rule above, never through a tunnel
+        if host not in self.server.allowed_hosts or host == self.server.engine_host:
             self._reply(403)
             return
         candidates = resolve_public(host)
@@ -179,15 +276,33 @@ class ProxyServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
-def make_server(allowed_hosts, host: str = "0.0.0.0", port: int = 3128) -> ProxyServer:
+def parse_engine(url):
+    """(scheme, host, port, base path) of the engine, or None when there is no address."""
+    if not url:
+        return None
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("PROXY_ENGINE_URL must be an http or https address")
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    return parts.scheme, parts.hostname, port, parts.path.rstrip("/")
+
+
+def make_server(
+    allowed_hosts, host: str = "0.0.0.0", port: int = 3128, engine_url=None
+) -> ProxyServer:
+    engine = parse_engine(engine_url)
     server = ProxyServer((host, port), Handler)
     server.allowed_hosts = {normalize_host(item) for item in allowed_hosts}
+    server.engine = engine
+    server.engine_host = normalize_host(engine[1]) if engine else None
     return server
 
 
 def main() -> None:
     port = int(os.environ.get("PROXY_PORT", "3128"))
-    server = make_server(allowed_hosts_from_env(), "0.0.0.0", port)
+    server = make_server(
+        allowed_hosts_from_env(), "0.0.0.0", port, os.environ.get("PROXY_ENGINE_URL")
+    )
     try:
         server.serve_forever()
     finally:

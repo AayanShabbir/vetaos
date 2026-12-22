@@ -74,6 +74,9 @@ jobs:
           VETA_VAULT_DESIGN_DOC: ${{ runner.temp }}/vetaos-design-system.md
         run: env -u PYTHONPATH uv run -q --with pytest python -m pytest -q tests/
 
+      - name: Run the veta command tests
+        run: node --test cli/
+
   protected-files:
     name: protected-files
     runs-on: ubuntu-latest

@@ -5,6 +5,7 @@ import sys
 import tomllib
 from dataclasses import dataclass, field
 from typing import List, Optional
+from urllib.parse import urlsplit
 
 MIB = 1024 * 1024
 GIB = 1024 * MIB
@@ -29,6 +30,8 @@ class Config:
     repo_base: str
     heartbeat_s: float = 2.0
     claim_s: float = 1.0
+    # the engine as the proxy container of a run reaches it; None means engine_url
+    proxy_engine_url: Optional[str] = None
 
 
 REQUIRED = (
@@ -51,6 +54,28 @@ def _seconds(env, name: str, default: str) -> float:
     return value
 
 
+def _engine_address(url: str) -> str:
+    """A plain http(s) base address: the proxy of a run forwards to it and to nothing else."""
+    try:
+        parts = urlsplit(url)
+        parts.port  # raises on a port that is not a number
+    except ValueError as exc:
+        raise ConfigError(f"the engine address for the proxy is invalid: {exc}") from exc
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or "@" in parts.netloc
+        or parts.query
+        or parts.fragment
+        or not re.fullmatch(r"[\x21-\x7e]+", url)
+    ):
+        raise ConfigError(
+            "the engine address for the proxy must be http(s)://host[:port][/path] "
+            "(VETA_RUNNER_PROXY_ENGINE_URL, or VETA_ENGINE_URL)"
+        )
+    return url.rstrip("/")
+
+
 def load_config(env) -> Config:
     for name in REQUIRED:
         if not env.get(name):
@@ -63,6 +88,9 @@ def load_config(env) -> Config:
         repo_base=env["VETA_RUNNER_REPO_BASE"],
         heartbeat_s=_seconds(env, "VETA_RUNNER_HEARTBEAT_S", "2"),
         claim_s=_seconds(env, "VETA_RUNNER_CLAIM_S", "1"),
+        proxy_engine_url=_engine_address(
+            env.get("VETA_RUNNER_PROXY_ENGINE_URL") or env["VETA_ENGINE_URL"]
+        ),
     )
 
 
