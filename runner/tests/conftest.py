@@ -263,12 +263,41 @@ class Stack:
             _docker("network", "rm", *nets)
 
 
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    setattr(item, "rep_" + call.when, outcome.get_result())
+
+
+def _tail(path, lines=60):
+    try:
+        return "".join(Path(path).read_text(errors="replace").splitlines(keepends=True)[-lines:])
+    except OSError:
+        return "(no file)"
+
+
+def _dump_diagnostics(stack):
+    """Print what a failed Docker row needs: logs of both processes and of every labelled container."""
+    print("\n===== diagnostics: runner.log =====\n" + _tail(stack.tmp / "runner.log"))
+    print("===== diagnostics: engine.log =====\n" + _tail(stack.tmp / "engine.log", 25))
+    listing = _docker("ps", "-a", "--filter", "label=vetaos.run_id", "--format",
+                      '{{.ID}} {{.Names}} {{.State}} {{.Status}} {{.Label "vetaos.role"}}')
+    print("===== diagnostics: labelled containers =====\n" + listing.stdout)
+    for line in listing.stdout.splitlines():
+        cid = line.split()[0]
+        logs = _docker("logs", "--tail", "30", cid)
+        print(f"----- docker logs {line}\n{logs.stdout}{logs.stderr}")
+
+
 @pytest.fixture
-def stack(tmp_path, pg_dsn, harness_image):
+def stack(request, tmp_path, pg_dsn, harness_image):
     s = Stack(tmp_path, pg_dsn, harness_image)
     s.start_engine()
     try:
         yield s
     finally:
+        report = getattr(request.node, "rep_call", None)
+        if report is not None and report.failed:
+            _dump_diagnostics(s)
         s.stop_all()
         shutil.rmtree(tmp_path, ignore_errors=True)
