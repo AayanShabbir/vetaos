@@ -3,6 +3,7 @@ import os
 import sqlite3
 import threading
 from typing import Dict, List, Optional, Any
+from urllib.request import pathname2url
 from veta_engine.protocol import (
     ProtocolRecord,
     ProtocolTask,
@@ -61,29 +62,40 @@ class SQLiteProtocolStore:
             self._shared_conn = self._create_connection(self.db_path)
         self._init_db()
 
-    def _create_connection(self, path: str) -> sqlite3.Connection:
-        if path != ":memory:" and not path.startswith("file:"):
-            import os
+    def _create_connection(self, path: str, create: bool = False) -> sqlite3.Connection:
+        memory = path == ":memory:" or "mode=memory" in path
+        is_file_uri = path.startswith("file:")
+        if create and not memory and not is_file_uri:
             dirname = os.path.dirname(os.path.abspath(path))
             if dirname:
                 os.makedirs(dirname, exist_ok=True)
-        conn = sqlite3.connect(
-            path,
-            timeout=30.0,
-            check_same_thread=False,
-            isolation_level=None,  # Autocommit mode; explicit BEGIN/COMMIT managed
-        )
+        if create or memory:
+            conn = sqlite3.connect(
+                path,
+                timeout=30.0,
+                check_same_thread=False,
+                isolation_level=None,  # Autocommit mode; explicit BEGIN/COMMIT managed
+            )
+        else:
+            uri = "file:" + pathname2url(os.path.abspath(path)) + "?mode=rw"
+            conn = sqlite3.connect(
+                uri,
+                uri=True,
+                timeout=30.0,
+                check_same_thread=False,
+                isolation_level=None,  # Autocommit mode; explicit BEGIN/COMMIT managed
+            )
         conn.execute("PRAGMA foreign_keys = ON;")
-        if path != ":memory:" and "mode=memory" not in path:
+        if not memory:
             conn.execute("PRAGMA journal_mode = WAL;")
             conn.execute("PRAGMA synchronous = NORMAL;")
         conn.row_factory = sqlite3.Row
         return conn
 
-    def _get_connection(self) -> sqlite3.Connection:
+    def _get_connection(self, create: bool = False) -> sqlite3.Connection:
         if self._shared_conn is not None:
             return self._shared_conn
-        return self._create_connection(self.db_path)
+        return self._create_connection(self.db_path, create=create)
 
     def close(self):
         with self._lock:
@@ -93,7 +105,7 @@ class SQLiteProtocolStore:
 
     def _init_db(self):
         with self._lock:
-            conn = self._get_connection()
+            conn = self._get_connection(create=True)
             try:
                 conn.executescript("""
                     CREATE TABLE IF NOT EXISTS schema_meta (

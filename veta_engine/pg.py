@@ -1,11 +1,14 @@
 """Postgres backend (schema engine) selected by VETA_ENGINE_DSN.
 
 Mirrors SQLiteProtocolStore and SQLiteCommandLedger method contracts. Bootstrap is
-idempotent CREATE ... IF NOT EXISTS with engine.schema_version = 1; no ALTERs.
+idempotent CREATE ... IF NOT EXISTS; ledger schema v1 is migrated to v2 in one
+transaction (ADD COLUMN, CHECK constraint, dispatcher_owner, ledger_meta = '2').
+engine.schema_meta stays at 1.
 """
 import json
 import math
 import os
+import threading
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -34,7 +37,7 @@ from veta_engine.protocol import (
 from veta_engine.storage import validate_record
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 _SCHEMA_STATEMENTS = [
@@ -108,7 +111,7 @@ _SCHEMA_STATEMENTS = [
         workspace_id TEXT NOT NULL,
         protocol_id TEXT,
         task_key TEXT,
-        state TEXT NOT NULL CHECK (state IN ('queued','running','succeeded','failed','cancelled','unknown')),
+        state TEXT NOT NULL CHECK (state IN ('queued','running','stopping','succeeded','failed','cancelled','unknown')),
         started_at TEXT NOT NULL,
         ended_at TEXT,
         receipt_ref TEXT,
@@ -117,7 +120,9 @@ _SCHEMA_STATEMENTS = [
         lease_epoch INTEGER NOT NULL DEFAULT 0,
         lease_owner TEXT,
         lease_expires_at TEXT,
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        content_sha256 TEXT,
+        owner_epoch BIGINT
     )
     """,
     """
@@ -150,6 +155,14 @@ _SCHEMA_STATEMENTS = [
         consumed_at DOUBLE PRECISION
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS engine.dispatcher_owner (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        owner_id TEXT NOT NULL,
+        epoch BIGINT NOT NULL,
+        acquired_at TEXT NOT NULL
+    )
+    """,
     "CREATE INDEX IF NOT EXISTS idx_protocols_project_id ON engine.protocols(project_id)",
     "CREATE INDEX IF NOT EXISTS idx_tasks_protocol_order ON engine.tasks(protocol_id, task_order)",
     "CREATE INDEX IF NOT EXISTS idx_engine_runs_workspace_started ON engine.engine_runs(workspace_id, started_at)",
@@ -159,7 +172,7 @@ _SCHEMA_STATEMENTS = [
     ON CONFLICT (key) DO NOTHING
     """,
     """
-    INSERT INTO engine.ledger_meta (key, value) VALUES ('schema_version', '1')
+    INSERT INTO engine.ledger_meta (key, value) VALUES ('schema_version', '2')
     ON CONFLICT (key) DO NOTHING
     """,
     """
@@ -181,17 +194,56 @@ class _PgBase:
 
     def _init_db(self):
         with self._connect() as conn:
+            exists = conn.execute(
+                "SELECT to_regclass('engine.ledger_meta') AS table_name"
+            ).fetchone()["table_name"]
+            if exists is not None:
+                row = conn.execute(
+                    "SELECT value FROM engine.ledger_meta WHERE key = 'schema_version'"
+                ).fetchone()
+                if row is not None:
+                    try:
+                        found = int(row["value"])
+                    except (TypeError, ValueError):
+                        found = None
+                    if found is not None and found > 2:
+                        raise RuntimeError(
+                            f"ledger schema version {found} is newer than supported version 2"
+                        )
+        with self._connect() as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(hashtext('veta-engine:schema'))")
             for statement in _SCHEMA_STATEMENTS:
                 if "%s" in statement:
                     conn.execute(statement, (utc_now(),))
                 else:
                     conn.execute(statement)
+            conn.execute(
+                "ALTER TABLE engine.engine_runs ADD COLUMN IF NOT EXISTS content_sha256 TEXT"
+            )
+            conn.execute(
+                "ALTER TABLE engine.engine_runs ADD COLUMN IF NOT EXISTS owner_epoch BIGINT"
+            )
+            conn.execute(
+                "ALTER TABLE engine.engine_runs DROP CONSTRAINT IF EXISTS engine_runs_state_check"
+            )
+            conn.execute(
+                "ALTER TABLE engine.engine_runs ADD CONSTRAINT engine_runs_state_check "
+                "CHECK (state IN ('queued','running','stopping','succeeded','failed','cancelled','unknown'))"
+            )
+            conn.execute(
+                "UPDATE engine.ledger_meta SET value = '2' WHERE key = 'schema_version' "
+                "AND value ~ '^[0-9]+$' AND value::int < 2"
+            )
+            conn.execute(
+                "INSERT INTO engine.ledger_meta (key, value) VALUES ('schema_version', '2') "
+                "ON CONFLICT (key) DO NOTHING"
+            )
 
 
 class PgProtocolStore(_PgBase):
     """Protocol store in schema engine of the DSN database."""
 
-    SCHEMA_VERSION = SCHEMA_VERSION
+    SCHEMA_VERSION = 1
 
     def _validate_record(self, record: ProtocolRecord):
         validate_record(record)
@@ -399,7 +451,93 @@ class PgCommandLedger(_PgBase):
         approval_ttl_from_env()  # fail closed at startup on invalid config
         self.write_count = 0
         self.clock = clock or time.time
+        self._owner_conn: Optional[psycopg.Connection] = None
+        self._owner_epoch: Optional[int] = None
+        self._owner_lost = False
+        self._owner_mutex = threading.Lock()
         super().__init__(dsn)
+
+    @property
+    def owner_epoch(self) -> Optional[int]:
+        return self._owner_epoch
+
+    def acquire_owner(self, owner_id: str) -> int:
+        if self._owner_epoch is not None:
+            raise RuntimeError("this ledger already holds the dispatcher owner lock")
+        conn = psycopg.connect(
+            self.dsn,
+            row_factory=dict_row,
+            autocommit=True,
+            connect_timeout=10,
+            application_name="veta-engine-owner",
+            keepalives=1,
+            keepalives_idle=30,
+            keepalives_interval=10,
+            keepalives_count=3,
+        )
+        try:
+            row = conn.execute(
+                "SELECT pg_try_advisory_lock(hashtext('veta-engine:dispatcher')) AS held"
+            ).fetchone()
+            if not row["held"]:
+                raise RuntimeError("dispatcher owner lock is held by another process")
+            epoch_row = conn.execute(
+                """
+                INSERT INTO engine.dispatcher_owner (id, owner_id, epoch, acquired_at)
+                VALUES (1, %s, 1, %s)
+                ON CONFLICT (id) DO UPDATE SET
+                    owner_id = EXCLUDED.owner_id,
+                    epoch = engine.dispatcher_owner.epoch + 1,
+                    acquired_at = EXCLUDED.acquired_at
+                RETURNING epoch
+                """,
+                (owner_id, utc_now()),
+            ).fetchone()
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            raise
+        self._owner_conn = conn
+        self._owner_epoch = int(epoch_row["epoch"])
+        self._owner_lost = False
+        return self._owner_epoch
+
+    def release_owner(self) -> None:
+        with self._owner_mutex:
+            conn = self._owner_conn
+            self._owner_conn = None
+            self._owner_epoch = None
+            self._owner_lost = False
+        if conn is not None:
+            try:
+                conn.execute(
+                    "SELECT pg_advisory_unlock(hashtext('veta-engine:dispatcher'))"
+                ).fetchone()
+            except Exception:
+                pass
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def owner_ok(self) -> bool:
+        with self._owner_mutex:
+            if self._owner_epoch is None or self._owner_lost or self._owner_conn is None:
+                return False
+            try:
+                self._owner_conn.execute("SELECT 1").fetchone()
+                return True
+            except Exception:
+                self._owner_lost = True
+                conn = self._owner_conn
+                self._owner_conn = None
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                return False
 
     @property
     def db_path(self) -> str:
@@ -587,17 +725,42 @@ class PgCommandLedger(_PgBase):
         if not isinstance(content_sha256, str) or not content_sha256.strip():
             raise ValueError("content_sha256 must be a non-blank string")
         with self._connect() as conn:
+            if self._owner_epoch is not None:
+                owner_row = conn.execute(
+                    "SELECT epoch FROM engine.dispatcher_owner WHERE id = 1 FOR UPDATE"
+                ).fetchone()
+                if (
+                    owner_row is None
+                    or owner_row["epoch"] != self._owner_epoch
+                    or not self.owner_ok()
+                ):
+                    conn.rollback()
+                    raise LedgerConflict(
+                        "owner_lost",
+                        "dispatcher owner epoch is no longer held",
+                        status_code=503,
+                    )
             now = utc_now()
             run_id = f"run-{uuid.uuid4().hex[:12]}"
             cur = conn.execute(
                 """
                 INSERT INTO engine.engine_runs (
                     run_id, command_id, workspace_id, protocol_id, task_key,
-                    state, started_at, updated_at
-                ) VALUES (%s, %s, %s, %s, %s, 'running', %s, %s)
+                    state, started_at, updated_at, content_sha256, owner_epoch
+                ) VALUES (%s, %s, %s, %s, %s, 'running', %s, %s, %s, %s)
                 ON CONFLICT (command_id) DO NOTHING
                 """,
-                (run_id, command_id, workspace_id, protocol_id, task_key, now, now),
+                (
+                    run_id,
+                    command_id,
+                    workspace_id,
+                    protocol_id,
+                    task_key,
+                    now,
+                    now,
+                    content_sha256,
+                    self._owner_epoch,
+                ),
             )
             if cur.rowcount == 1:
                 try:
@@ -934,19 +1097,29 @@ class PgCommandLedger(_PgBase):
             fetched_at = meta["value"] if meta else utc_now()
             return runs, fetched_at
 
-    def rehydrate(self) -> Dict[str, int]:
-        """Startup recovery: queued stays claimable, running without outcome becomes
-        unknown (lease epoch bumped, never re-executed), terminal outcomes are kept."""
+    def rehydrate(self, owner_epoch: Optional[int] = None) -> Dict[str, int]:
+        """Startup recovery: unowned or stale-owner runs become unknown."""
         with self._connect() as conn:
             now = utc_now()
-            conn.execute(
-                """
-                UPDATE engine.engine_runs
-                   SET state = 'unknown', lease_epoch = lease_epoch + 1, updated_at = %s
-                 WHERE state = 'running'
-                """,
-                (now,),
-            )
+            if owner_epoch is None:
+                conn.execute(
+                    """
+                    UPDATE engine.engine_runs
+                       SET state = 'unknown', lease_epoch = lease_epoch + 1, updated_at = %s
+                     WHERE state IN ('running','stopping') AND owner_epoch IS NULL
+                    """,
+                    (now,),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE engine.engine_runs
+                       SET state = 'unknown', lease_epoch = lease_epoch + 1, updated_at = %s
+                     WHERE state IN ('running','stopping')
+                       AND (owner_epoch IS NULL OR owner_epoch < %s)
+                    """,
+                    (now, owner_epoch),
+                )
             rows = conn.execute(
                 "SELECT state, COUNT(*) AS n FROM engine.engine_runs GROUP BY state"
             ).fetchall()

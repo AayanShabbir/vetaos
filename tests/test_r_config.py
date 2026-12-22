@@ -336,7 +336,7 @@ def test_fixture_off_refuses_execute_and_commandless_submit_without_consuming_ap
 
 
 # --------------------------------------------------------------------------- 2.5 health
-def test_health_fixture_on_reports_mock_and_store_only(reload_api):
+def test_health_fixture_on_reports_mock_store_schema_and_owner(reload_api):
     api = reload_api(None, fixture=True)
     r = TestClient(api.app).get("/health/ready")
     assert r.status_code == 200, r.text
@@ -346,7 +346,14 @@ def test_health_fixture_on_reports_mock_and_store_only(reload_api):
     assert body["version"] == "1.0.0"
     assert "engine_url" in body and "router_url" in body
     assert body["fixture"] is True
-    assert body["checks"] == {"store": {"ok": True, "backend": "sqlite"}}  # P2-a: no schema/owner yet
+    assert set(body["checks"]) == {"store", "schema", "owner"}
+    epoch = api.command_ledger.owner_epoch
+    assert isinstance(epoch, int) and epoch >= 1
+    assert body["checks"] == {
+        "store": {"ok": True, "backend": "sqlite"},
+        "schema": {"ok": True, "expected": 2, "found": 2},
+        "owner": {"ok": True, "epoch": epoch},
+    }
     assert body["adapters"] == [{"name": "mock", "version": "1", "ready": True}]
 
 
@@ -357,7 +364,14 @@ def test_health_fixture_off_reports_disabled_adapter(backend, reload_api):
     body = r.json()
     assert body["status"] == "ready"
     assert body["fixture"] is False
-    assert body["checks"] == {"store": {"ok": True, "backend": backend.name}}
+    assert set(body["checks"]) == {"store", "schema", "owner"}
+    epoch = api.command_ledger.owner_epoch
+    assert isinstance(epoch, int) and epoch >= 1
+    assert body["checks"] == {
+        "store": {"ok": True, "backend": backend.name},
+        "schema": {"ok": True, "expected": 2, "found": 2},
+        "owner": {"ok": True, "epoch": epoch},
+    }
     assert body["adapters"] == [
         {"name": "none", "version": "0", "ready": False, "reason": "executor_disabled"}
     ]

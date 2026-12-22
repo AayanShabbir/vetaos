@@ -1,3 +1,4 @@
+import fcntl
 import json
 import math
 import os
@@ -5,6 +6,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.request import pathname2url
@@ -12,8 +14,33 @@ from urllib.request import pathname2url
 from veta_engine.protocol import PreExecutionValidationError, ProtocolValidationError
 
 
-RUN_STATES = ("queued", "running", "succeeded", "failed", "cancelled")
+RUN_STATES = ("queued", "running", "stopping", "succeeded", "failed", "cancelled")
 MAX_LIST_LIMIT = 200
+
+
+def _engine_runs_ddl(name: str = "engine_runs", if_not_exists: bool = True) -> str:
+    guard = "IF NOT EXISTS " if if_not_exists else ""
+    return f"""
+    CREATE TABLE {guard}{name} (
+        run_id TEXT PRIMARY KEY,
+        command_id TEXT NOT NULL UNIQUE,
+        workspace_id TEXT NOT NULL,
+        protocol_id TEXT,
+        task_key TEXT,
+        state TEXT NOT NULL CHECK (state IN ('queued','running','stopping','succeeded','failed','cancelled','unknown')),
+        started_at TEXT NOT NULL,
+        ended_at TEXT,
+        receipt_ref TEXT,
+        receipt_json TEXT,
+        error_text TEXT,
+        lease_epoch INTEGER NOT NULL DEFAULT 0,
+        lease_owner TEXT,
+        lease_expires_at TEXT,
+        updated_at TEXT NOT NULL,
+        content_sha256 TEXT,
+        owner_epoch INTEGER
+    );
+    """
 
 
 def utc_now() -> str:
@@ -58,7 +85,7 @@ class SQLiteCommandLedger:
     BEGIN IMMEDIATE transactions, and conditional UPDATE fencing on lease_epoch.
     """
 
-    SCHEMA_VERSION = 1
+    SCHEMA_VERSION = 2
 
     def __init__(self, db_path: str = ":memory:", clock: Optional[Callable[[], float]] = None):
         approval_ttl_from_env()  # fail closed at startup on invalid config
@@ -66,24 +93,42 @@ class SQLiteCommandLedger:
         self.clock = clock or time.time
         self._lock = threading.RLock()
         self._shared_conn: Optional[sqlite3.Connection] = None
+        self._owner_lock_fd: Optional[int] = None
+        self._owner_epoch: Optional[int] = None
+        self._owner_lost = False
         self.write_count = 0
-        if self.db_path == ":memory:" or "mode=memory" in self.db_path:
+        if self._is_memory():
             self._shared_conn = self._connect(self.db_path)
         self._init_db()
 
-    def _connect(self, path: str) -> sqlite3.Connection:
-        conn = sqlite3.connect(path, timeout=30.0, check_same_thread=False, isolation_level=None)
+    def _is_memory(self) -> bool:
+        return self.db_path == ":memory:" or "mode=memory" in self.db_path
+
+    def _locked(self):
+        return self._lock if self._shared_conn is not None else nullcontext()
+
+    def _connect(self, path: str, create: bool = False) -> sqlite3.Connection:
+        memory = path == ":memory:" or "mode=memory" in path
+        if create or memory:
+            conn = sqlite3.connect(
+                path, timeout=30.0, check_same_thread=False, isolation_level=None
+            )
+        else:
+            uri = "file:" + pathname2url(os.path.abspath(path)) + "?mode=rw"
+            conn = sqlite3.connect(
+                uri, uri=True, timeout=30.0, check_same_thread=False, isolation_level=None
+            )
         conn.execute("PRAGMA foreign_keys = ON;")
-        if path != ":memory:" and "mode=memory" not in path:
+        if not memory and not create:
             conn.execute("PRAGMA journal_mode = WAL;")
             conn.execute("PRAGMA synchronous = NORMAL;")
         conn.row_factory = sqlite3.Row
         return conn
 
-    def _get_connection(self) -> sqlite3.Connection:
+    def _get_connection(self, create: bool = False) -> sqlite3.Connection:
         if self._shared_conn is not None:
             return self._shared_conn
-        return self._connect(self.db_path)
+        return self._connect(self.db_path, create=create)
 
     def _read_connection(self) -> sqlite3.Connection:
         if self._shared_conn is not None:
@@ -93,32 +138,93 @@ class SQLiteCommandLedger:
         conn.row_factory = sqlite3.Row
         return conn
 
+    @staticmethod
+    def _stored_schema_version(conn: sqlite3.Connection) -> Optional[int]:
+        has_meta = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ledger_meta';"
+        ).fetchone()
+        if has_meta is None:
+            return None
+        row = conn.execute(
+            "SELECT value FROM ledger_meta WHERE key = 'schema_version';"
+        ).fetchone()
+        if row is None:
+            return None
+        try:
+            return int(row["value"])
+        except (TypeError, ValueError):
+            return None
+
+    def _migrate_v1_to_v2(self, conn: sqlite3.Connection):
+        # foreign_keys must be OFF before BEGIN or DROP TABLE cascades audit_events.
+        conn.execute("PRAGMA foreign_keys = OFF;")
+        try:
+            conn.execute("BEGIN IMMEDIATE;")
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(engine_runs);").fetchall()}
+            if "owner_epoch" not in cols:
+                conn.execute(_engine_runs_ddl("engine_runs_v2", if_not_exists=False))
+                columns = (
+                    "run_id, command_id, workspace_id, protocol_id, task_key, state, "
+                    "started_at, ended_at, receipt_ref, receipt_json, error_text, "
+                    "lease_epoch, lease_owner, lease_expires_at, updated_at"
+                )
+                conn.execute(
+                    f"INSERT INTO engine_runs_v2 ({columns}) SELECT {columns} FROM engine_runs;"
+                )
+                conn.execute("DROP TABLE engine_runs;")
+                conn.execute("ALTER TABLE engine_runs_v2 RENAME TO engine_runs;")
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_engine_runs_workspace_started "
+                    "ON engine_runs(workspace_id, started_at);"
+                )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS ledger_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+                )
+                conn.execute(
+                    "INSERT INTO ledger_meta (key, value) VALUES ('schema_version', '2') "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value "
+                    "WHERE CAST(ledger_meta.value AS INTEGER) < 2;"
+                )
+                if conn.execute("PRAGMA foreign_key_check;").fetchall():
+                    conn.execute("ROLLBACK;")
+                    raise RuntimeError("foreign key check failed after ledger schema migration")
+            conn.execute("COMMIT;")
+        except Exception:
+            try:
+                conn.execute("ROLLBACK;")
+            except Exception:
+                pass
+            raise
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON;")
+
     def _init_db(self):
         lock = self._shared_conn is not None
         if lock:
             self._lock.acquire()
-        conn = self._get_connection()
+        conn = self._get_connection(create=True)
         try:
+            found = self._stored_schema_version(conn)
+            if found is not None and found > self.SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"ledger schema version {found} is newer than supported version "
+                    f"{self.SCHEMA_VERSION}"
+                )
+            if not self._is_memory():
+                conn.execute("PRAGMA journal_mode = WAL;")
+                conn.execute("PRAGMA synchronous = NORMAL;")
+            has_runs = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='engine_runs';"
+            ).fetchone()
+            if has_runs is not None:
+                cols = {
+                    r[1] for r in conn.execute("PRAGMA table_info(engine_runs);").fetchall()
+                }
+                if "owner_epoch" not in cols:
+                    self._migrate_v1_to_v2(conn)
             conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS engine_runs (
-                    run_id TEXT PRIMARY KEY,
-                    command_id TEXT NOT NULL UNIQUE,
-                    workspace_id TEXT NOT NULL,
-                    protocol_id TEXT,
-                    task_key TEXT,
-                    state TEXT NOT NULL CHECK (state IN ('queued','running','succeeded','failed','cancelled','unknown')),
-                    started_at TEXT NOT NULL,
-                    ended_at TEXT,
-                    receipt_ref TEXT,
-                    receipt_json TEXT,
-                    error_text TEXT,
-                    lease_epoch INTEGER NOT NULL DEFAULT 0,
-                    lease_owner TEXT,
-                    lease_expires_at TEXT,
-                    updated_at TEXT NOT NULL
-                );
-
+                _engine_runs_ddl()
+                + """
                 CREATE TABLE IF NOT EXISTS audit_events (
                     run_id TEXT NOT NULL,
                     sequence_no INTEGER NOT NULL,
@@ -146,6 +252,13 @@ class SQLiteCommandLedger:
                     consumed_at REAL
                 );
 
+                CREATE TABLE IF NOT EXISTS dispatcher_owner (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    owner_id TEXT NOT NULL,
+                    epoch BIGINT NOT NULL,
+                    acquired_at TEXT NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_engine_runs_workspace_started
                     ON engine_runs(workspace_id, started_at);
                 CREATE INDEX IF NOT EXISTS idx_audit_events_run_seq
@@ -155,8 +268,10 @@ class SQLiteCommandLedger:
             now = utc_now()
             conn.execute("BEGIN IMMEDIATE;")
             conn.execute(
-                "INSERT OR IGNORE INTO ledger_meta (key, value) VALUES ('schema_version', ?);",
-                (str(self.SCHEMA_VERSION),),
+                "INSERT INTO ledger_meta (key, value) VALUES ('schema_version', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value "
+                "WHERE CAST(ledger_meta.value AS INTEGER) < ?;",
+                (str(self.SCHEMA_VERSION), self.SCHEMA_VERSION),
             )
             conn.execute(
                 "INSERT OR IGNORE INTO ledger_meta (key, value) VALUES ('updated_at', ?);",
@@ -174,6 +289,83 @@ class SQLiteCommandLedger:
                 conn.close()
             if lock:
                 self._lock.release()
+
+    @property
+    def owner_epoch(self) -> Optional[int]:
+        return self._owner_epoch
+
+    def acquire_owner(self, owner_id: str) -> int:
+        if self._owner_epoch is not None:
+            raise RuntimeError("this ledger already holds the dispatcher owner lock")
+        fd = None
+        if not self._is_memory():
+            # shortcut: hardlinked aliases and NFS are unsupported, upgrade if multi-host
+            lock_path = os.path.realpath(self.db_path) + ".owner.lock"
+            fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                os.close(fd)
+                raise RuntimeError(
+                    "dispatcher owner lock is held by another process"
+                ) from exc
+        try:
+            with self._locked():
+                conn = self._get_connection()
+                try:
+                    conn.execute("BEGIN IMMEDIATE;")
+                    now = utc_now()
+                    conn.execute(
+                        "INSERT INTO dispatcher_owner (id, owner_id, epoch, acquired_at) "
+                        "VALUES (1, ?, 1, ?) "
+                        "ON CONFLICT(id) DO UPDATE SET owner_id = excluded.owner_id, "
+                        "epoch = dispatcher_owner.epoch + 1, acquired_at = excluded.acquired_at;",
+                        (owner_id, now),
+                    )
+                    row = conn.execute(
+                        "SELECT epoch FROM dispatcher_owner WHERE id = 1;"
+                    ).fetchone()
+                    conn.execute("COMMIT;")
+                except Exception:
+                    try:
+                        conn.execute("ROLLBACK;")
+                    except Exception:
+                        pass
+                    raise
+                finally:
+                    if self._shared_conn is None:
+                        conn.close()
+            epoch = int(row["epoch"])
+        except Exception:
+            if fd is not None:
+                os.close(fd)
+            raise
+        self._owner_lock_fd = fd
+        self._owner_epoch = epoch
+        self._owner_lost = False
+        return epoch
+
+    def release_owner(self) -> None:
+        fd = self._owner_lock_fd
+        self._owner_lock_fd = None
+        self._owner_epoch = None
+        self._owner_lost = False
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def owner_ok(self) -> bool:
+        if self._owner_epoch is None or self._owner_lost:
+            return False
+        if self._owner_lock_fd is None:
+            return self._is_memory()
+        try:
+            os.fstat(self._owner_lock_fd)
+        except OSError:
+            return False
+        return True
 
     @staticmethod
     def _touch(conn: sqlite3.Connection, ts: str):
@@ -391,24 +583,47 @@ class SQLiteCommandLedger:
             raise ValueError("command_id must be a non-blank string")
         if not isinstance(content_sha256, str) or not content_sha256.strip():
             raise ValueError("content_sha256 must be a non-blank string")
-        use_lock = self._shared_conn is not None
-        if use_lock:
-            self._lock.acquire()
-        try:
+        wait_for_outcome = False
+        with self._locked():
             conn = self._get_connection()
             try:
                 conn.execute("BEGIN IMMEDIATE;")
+                if self._owner_epoch is not None:
+                    owner_row = conn.execute(
+                        "SELECT epoch FROM dispatcher_owner WHERE id = 1;"
+                    ).fetchone()
+                    if (
+                        owner_row is None
+                        or owner_row["epoch"] != self._owner_epoch
+                        or not self.owner_ok()
+                    ):
+                        conn.execute("ROLLBACK;")
+                        raise LedgerConflict(
+                            "owner_lost",
+                            "dispatcher owner epoch is no longer held",
+                            status_code=503,
+                        )
                 now = utc_now()
                 run_id = f"run-{uuid.uuid4().hex[:12]}"
                 cur = conn.execute(
                     """
                     INSERT INTO engine_runs (
                         run_id, command_id, workspace_id, protocol_id, task_key,
-                        state, started_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, 'running', ?, ?)
+                        state, started_at, updated_at, content_sha256, owner_epoch
+                    ) VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)
                     ON CONFLICT(command_id) DO NOTHING;
                     """,
-                    (run_id, command_id, workspace_id, protocol_id, task_key, now, now),
+                    (
+                        run_id,
+                        command_id,
+                        workspace_id,
+                        protocol_id,
+                        task_key,
+                        now,
+                        now,
+                        content_sha256,
+                        self._owner_epoch,
+                    ),
                 )
                 if cur.rowcount != 1:
                     row = conn.execute(
@@ -445,38 +660,20 @@ class SQLiteCommandLedger:
                         )
                     if row["state"] == "running" and row["receipt_json"] is None:
                         conn.execute("ROLLBACK;")
-                        deadline = time.monotonic() + 5.0
-                        while time.monotonic() < deadline:
-                            time.sleep(0.01)
-                            poll_conn = self._read_connection()
-                            try:
-                                row = poll_conn.execute(
-                                    "SELECT * FROM engine_runs WHERE command_id = ?;", (command_id,)
-                                ).fetchone()
-                            finally:
-                                if self._shared_conn is None:
-                                    poll_conn.close()
-                            if row is None or row["state"] != "running" or row["receipt_json"]:
-                                break
-                        if row is None:
-                            raise LedgerConflict(
-                                "RunNotFound",
-                                f"command_id '{command_id}' was released before it recorded an outcome",
-                                status_code=409,
-                            )
+                        wait_for_outcome = True
+                    else:
                         receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+                        conn.execute("COMMIT;")
                         return self._run_row(row), receipt, False
-                    receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+                else:
+                    try:
+                        self._consume_approval(
+                            conn, command_id, workspace_id, content_sha256, self.clock()
+                        )
+                    except Exception:
+                        conn.execute("ROLLBACK;")
+                        raise
                     conn.execute("COMMIT;")
-                    return self._run_row(row), receipt, False
-                try:
-                    self._consume_approval(
-                        conn, command_id, workspace_id, content_sha256, self.clock()
-                    )
-                except Exception:
-                    conn.execute("ROLLBACK;")
-                    raise
-                conn.execute("COMMIT;")
             except LedgerConflict:
                 raise
             except Exception:
@@ -489,10 +686,36 @@ class SQLiteCommandLedger:
                 if self._shared_conn is None:
                     conn.close()
 
-            try:
-                receipt = execute_fn(run_id)
-            except PreExecutionValidationError:
-                # Pre-executor rejection: nothing ran, release the claim and the approval.
+        if wait_for_outcome:
+            deadline = time.monotonic() + 5.0
+            row = None
+            while time.monotonic() < deadline:
+                time.sleep(0.01)
+                with self._locked():
+                    poll_conn = self._read_connection()
+                    try:
+                        row = poll_conn.execute(
+                            "SELECT * FROM engine_runs WHERE command_id = ?;", (command_id,)
+                        ).fetchone()
+                    finally:
+                        if self._shared_conn is None:
+                            poll_conn.close()
+                if row is None or row["state"] != "running" or row["receipt_json"]:
+                    break
+            if row is None:
+                raise LedgerConflict(
+                    "RunNotFound",
+                    f"command_id '{command_id}' was released before it recorded an outcome",
+                    status_code=409,
+                )
+            receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+            return self._run_row(row), receipt, False
+
+        try:
+            receipt = execute_fn(run_id)
+        except PreExecutionValidationError:
+            # Pre-executor rejection: nothing ran, release the claim and the approval.
+            with self._locked():
                 conn = self._get_connection()
                 try:
                     conn.execute("BEGIN IMMEDIATE;")
@@ -512,9 +735,10 @@ class SQLiteCommandLedger:
                 finally:
                     if self._shared_conn is None:
                         conn.close()
-                raise
-            except Exception as exc:
-                ended = utc_now()
+            raise
+        except Exception as exc:
+            ended = utc_now()
+            with self._locked():
                 conn = self._get_connection()
                 try:
                     conn.execute("BEGIN IMMEDIATE;")
@@ -535,10 +759,11 @@ class SQLiteCommandLedger:
                 finally:
                     if self._shared_conn is None:
                         conn.close()
-                raise
-            ended = utc_now()
-            state = "succeeded" if receipt.get("status") == "succeeded" else "failed"
-            receipt_ref = receipt.get("run_id") if isinstance(receipt.get("run_id"), str) else None
+            raise
+        ended = utc_now()
+        state = "succeeded" if receipt.get("status") == "succeeded" else "failed"
+        receipt_ref = receipt.get("run_id") if isinstance(receipt.get("run_id"), str) else None
+        with self._locked():
             conn = self._get_connection()
             try:
                 conn.execute("BEGIN IMMEDIATE;")
@@ -570,9 +795,6 @@ class SQLiteCommandLedger:
             finally:
                 if self._shared_conn is None:
                     conn.close()
-        finally:
-            if use_lock:
-                self._lock.release()
 
     def cancel_command(self, command_id: str, workspace_id: str) -> Dict[str, Any]:
         """Cancel a command: record it cancelled before claim, or fence the live
@@ -658,35 +880,39 @@ class SQLiteCommandLedger:
             if use_lock:
                 self._lock.release()
 
-    def rehydrate(self) -> Dict[str, int]:
-        """Startup recovery: running runs without an outcome become unknown."""
-        use_lock = self._shared_conn is not None
-        if use_lock:
-            self._lock.acquire()
-        conn = self._get_connection()
-        try:
-            conn.execute("BEGIN IMMEDIATE;")
-            now = utc_now()
-            conn.execute(
-                "UPDATE engine_runs SET state = 'unknown', lease_epoch = lease_epoch + 1, "
-                "updated_at = ? WHERE state = 'running';",
-                (now,),
-            )
-            rows = conn.execute(
-                "SELECT state, COUNT(*) AS n FROM engine_runs GROUP BY state;"
-            ).fetchall()
-            conn.execute("COMMIT;")
-        except Exception:
+    def rehydrate(self, owner_epoch: Optional[int] = None) -> Dict[str, int]:
+        """Startup recovery: unowned or stale-owner runs become unknown."""
+        with self._locked():
+            conn = self._get_connection()
             try:
-                conn.execute("ROLLBACK;")
+                conn.execute("BEGIN IMMEDIATE;")
+                now = utc_now()
+                if owner_epoch is None:
+                    conn.execute(
+                        "UPDATE engine_runs SET state = 'unknown', lease_epoch = lease_epoch + 1, "
+                        "updated_at = ? WHERE state IN ('running','stopping') AND owner_epoch IS NULL;",
+                        (now,),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE engine_runs SET state = 'unknown', lease_epoch = lease_epoch + 1, "
+                        "updated_at = ? WHERE state IN ('running','stopping') "
+                        "AND (owner_epoch IS NULL OR owner_epoch < ?);",
+                        (now, owner_epoch),
+                    )
+                rows = conn.execute(
+                    "SELECT state, COUNT(*) AS n FROM engine_runs GROUP BY state;"
+                ).fetchall()
+                conn.execute("COMMIT;")
             except Exception:
-                pass
-            raise
-        finally:
-            if self._shared_conn is None:
-                conn.close()
-            if use_lock:
-                self._lock.release()
+                try:
+                    conn.execute("ROLLBACK;")
+                except Exception:
+                    pass
+                raise
+            finally:
+                if self._shared_conn is None:
+                    conn.close()
         counts = {row["state"]: row["n"] for row in rows}
         return {
             "pending": counts.get("queued", 0),

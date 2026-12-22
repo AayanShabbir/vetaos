@@ -2,6 +2,7 @@ import os
 import json
 import logging
 import re
+import socket
 import sqlite3
 import uuid
 import time
@@ -102,13 +103,21 @@ dsn = config["dsn"]
 db_path = config["db_path"]
 ledger_db_path = config["ledger_db_path"]
 
+# importlib.reload keeps old module globals; drop the previous owner lock first.
+if "command_ledger" in globals():
+    command_ledger.release_owner()
+
+owner_id = f"{socket.gethostname()}:{os.getpid()}"
+# One uvicorn worker only: a second worker fails the owner lock by design.
+
 if dsn:
     # Postgres backend: protocol store and command ledger both live in schema engine.
     from veta_engine.pg import PgCommandLedger, PgProtocolStore
 
     store = PgProtocolStore(dsn)
     command_ledger = PgCommandLedger(dsn)
-    rehydrated = command_ledger.rehydrate()
+    epoch = command_ledger.acquire_owner(owner_id)
+    rehydrated = command_ledger.rehydrate(owner_epoch=epoch)
     rehydrate_args = (
         "REHYDRATE pending=%d unknown=%d terminal=%d",
         rehydrated["pending"],
@@ -131,7 +140,8 @@ else:
             f"({os.path.realpath(db_path)!r}); use distinct file paths or leave both at ':memory:'"
         )
     command_ledger = SQLiteCommandLedger(db_path=ledger_db_path)
-    rehydrated = command_ledger.rehydrate()
+    epoch = command_ledger.acquire_owner(owner_id)
+    rehydrated = command_ledger.rehydrate(owner_epoch=epoch)
     rehydrate_args = (
         "REHYDRATE pending=%d unknown=%d terminal=%d",
         rehydrated["pending"],
@@ -223,11 +233,10 @@ def verify_session_auth(
         "identity": identity
     }
 
-def _ping_sqlite(obj: Any, table: str) -> None:
+def _read_sqlite(obj: Any, sql: str):
     if obj._shared_conn is not None:
         with obj._lock:
-            obj._shared_conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
-        return
+            return obj._shared_conn.execute(sql).fetchone()
     path = os.path.abspath(obj.db_path)
     # immutable=1 unless both sidecars exist: without both there is no live writer, and mode=ro would create the missing one
     # shortcut: a live writer may create sidecars mid-probe; upgrade if that race matters
@@ -235,9 +244,46 @@ def _ping_sqlite(obj: Any, table: str) -> None:
     uri = "file:" + pathname2url(path) + ("?mode=ro&immutable=1" if immutable else "?mode=ro")
     conn = sqlite3.connect(uri, uri=True, timeout=3.0)
     try:
-        conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+        return conn.execute(sql).fetchone()
     finally:
         conn.close()
+
+
+def _ping_sqlite(obj: Any, table: str) -> None:
+    _read_sqlite(obj, f"SELECT 1 FROM {table} LIMIT 1")
+
+
+def _schema_check() -> Dict[str, Any]:
+    expected = command_ledger.SCHEMA_VERSION
+    found = None
+    try:
+        if dsn:
+            import psycopg
+
+            with psycopg.connect(command_ledger.dsn, connect_timeout=3) as conn:
+                row = conn.execute(
+                    "SELECT value FROM engine.ledger_meta WHERE key = 'schema_version'"
+                ).fetchone()
+        else:
+            row = _read_sqlite(
+                command_ledger, "SELECT value FROM ledger_meta WHERE key = 'schema_version'"
+            )
+        if row is not None:
+            found = int(row[0])
+    except Exception:
+        found = None
+    if found == expected:
+        return {"ok": True, "expected": expected, "found": found}
+    return {"ok": False, "expected": expected, "found": found, "reason": "schema_mismatch"}
+
+
+def _owner_check() -> Dict[str, Any]:
+    try:
+        if command_ledger.owner_ok():
+            return {"ok": True, "epoch": command_ledger.owner_epoch}
+    except Exception:
+        pass
+    return {"ok": False, "reason": "owner_lost"}
 
 
 def _store_ready() -> bool:
@@ -282,17 +328,20 @@ def health_ready():
     store_check = {"ok": store_ok, "backend": backend_name}
     if not store_ok:
         store_check["reason"] = "store_unavailable"
+    schema_state = _schema_check()
+    owner_state = _owner_check()
+    all_ok = store_ok and schema_state["ok"] and owner_state["ok"]
     body = {
-        "status": "ready" if store_ok else "not_ready",
+        "status": "ready" if all_ok else "not_ready",
         "service": "veta-engine",
         "version": "1.0.0",
         "engine_url": ENGINE_URL,
         "router_url": ROUTER_URL,
         "fixture": fixture,
-        "checks": {"store": store_check},
+        "checks": {"store": store_check, "schema": schema_state, "owner": owner_state},
         "adapters": _adapter_health(),
     }
-    if not store_ok:
+    if not all_ok:
         return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=body)
     return body
 
