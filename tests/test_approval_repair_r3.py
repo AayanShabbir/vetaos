@@ -102,12 +102,6 @@ def test_command_id_submit_rejects_reserved_content_namespace(backend, api_env):
     client = TestClient(api.app)
     info = _intake_and_approve_protocol(client, "proj-submit-ns")
     digest = _digest(TASK, None, info["protocol_id"], info["protocol_digest"])
-    approved = client.post(
-        "/engine/v1/approvals/content",
-        json={"approved_digest": digest},
-        headers=AUTH_HEADERS,
-    )
-    assert approved.status_code == 200, approved.text
     reserved_key = f"content:{WS}:{digest}"
 
     before = len(api.engine_protocol.executor.executed_runs)
@@ -124,7 +118,7 @@ def test_command_id_submit_rejects_reserved_content_namespace(backend, api_env):
     assert response.status_code == 400, (
         f"reserved content: command_id accepted on submit: {response.status_code} {response.text}"
     )
-    assert "reserved" in response.json()["detail"]
+    assert response.json()["detail"].startswith("command_id prefix 'content:' is reserved")
     assert len(api.engine_protocol.executor.executed_runs) - before == 0
     rows = _approval_rows(backend, reserved_key, ["consumed_at"])
-    assert len(rows) == 1 and rows[0][0] is None
+    assert rows == [], f"reserved content: command_id created an approval row: {rows}"

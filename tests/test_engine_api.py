@@ -1,19 +1,12 @@
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
+from approval_support import approve_submit
 from veta_engine.api import app, store
-from veta_engine.protocol import command_content_sha256
 
 client = TestClient(app)
 
-
-def _approve_content(client, headers, task_key, protocol_id, protocol_digest):
-    digest = command_content_sha256(task_key, None, protocol_id, protocol_digest)
-    resp = client.post(
-        "/engine/v1/approvals/content",
-        json={"approved_digest": digest},
-        headers=headers,
-    )
-    assert resp.status_code == 200, resp.text
 
 def test_health_endpoints():
     r1 = client.get("/health/ready")
@@ -64,13 +57,17 @@ def test_full_project_intake_approval_and_execution_lifecycle():
     assert len(data["tasks"]) == 7  # 7-stage software pipeline
 
     # 2. Try executing task before approval -> fails closed
-    _approve_content(client, headers, "context_repo_inventory", proto_id, proto_digest)
-    r_exec = client.post(
-        f"/engine/v1/protocols/{proto_id}/tasks/context_repo_inventory/execute",
-        headers=headers
-    )
+    command_id = f"cmd-e2e-root-{uuid.uuid4().hex[:8]}"
+    root_payload = {
+        "task_key": "context_repo_inventory",
+        "protocol_id": proto_id,
+        "protocol_digest": proto_digest,
+        "command_id": command_id,
+    }
+    approve_submit(client, command_id, root_payload, headers)
+    r_exec = client.post("/engine/v1/tasks/submit", json=root_payload, headers=headers)
     assert r_exec.status_code == 400
-    assert "awaiting human approval" in r_exec.json()["detail"]
+    assert "has not been approved" in r_exec.json()["detail"]
 
     # 3. Approve protocol with exact digest
     r_appr = client.post(
@@ -82,22 +79,22 @@ def test_full_project_intake_approval_and_execution_lifecycle():
     assert r_appr.json()["status"] == "approved"
 
     # 4. Try executing second task before predecessor -> fails closed
-    _approve_content(client, headers, "architecture_spec_plan", proto_id, proto_digest)
-    r_exec_dep = client.post(
-        f"/engine/v1/protocols/{proto_id}/tasks/architecture_spec_plan/execute",
-        headers=headers
-    )
+    dep_id = f"cmd-e2e-dep-{uuid.uuid4().hex[:8]}"
+    dep_payload = {
+        "task_key": "architecture_spec_plan",
+        "protocol_id": proto_id,
+        "protocol_digest": proto_digest,
+        "command_id": dep_id,
+    }
+    approve_submit(client, dep_id, dep_payload, headers)
+    r_exec_dep = client.post("/engine/v1/tasks/submit", json=dep_payload, headers=headers)
     assert r_exec_dep.status_code == 400
     assert "Unmet dependencies" in r_exec_dep.json()["detail"]
 
     # 5. Execute root task -> succeeds
-    _approve_content(client, headers, "context_repo_inventory", proto_id, proto_digest)
-    r_exec_ok = client.post(
-        f"/engine/v1/protocols/{proto_id}/tasks/context_repo_inventory/execute",
-        headers=headers
-    )
+    r_exec_ok = client.post("/engine/v1/tasks/submit", json=root_payload, headers=headers)
     assert r_exec_ok.status_code == 200
-    assert r_exec_ok.json()["status"] == "executed"
+    assert r_exec_ok.json()["status"] == "submitted_and_executed"
     assert r_exec_ok.json()["receipt"]["status"] == "succeeded"
 
     # 6. Check state readback

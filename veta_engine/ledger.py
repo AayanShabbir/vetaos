@@ -47,11 +47,6 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def content_approval_key(workspace_id: str, content_sha256: str) -> str:
-    """Approval-store key for a command-less content approval: workspace + digest."""
-    return f"content:{workspace_id}:{content_sha256}"
-
-
 def approval_ttl_from_env() -> float:
     """Parse VETA_APPROVAL_TTL_S: finite seconds > 0, else refuse configuration."""
     raw = os.getenv("VETA_APPROVAL_TTL_S", "900")
@@ -428,6 +423,14 @@ class SQLiteCommandLedger:
                     f"command_id '{command_id}' approval belongs to another workspace",
                     status_code=404,
                 )
+            claimed = conn.execute(
+                "SELECT 1 FROM engine_runs WHERE command_id = ?;", (command_id,)
+            ).fetchone()
+            if claimed is not None:
+                raise LedgerConflict(
+                    "command_already_claimed",
+                    f"command_id '{command_id}' already has a run row; re-approval is refused",
+                )
             conn.execute(
                 """
                 INSERT INTO command_approvals (
@@ -514,42 +517,34 @@ class SQLiteCommandLedger:
             (command_id, workspace_id),
         )
 
-    def claim_content_approval(self, workspace_id: str, content_sha256: str) -> None:
-        """Consume the single-use content approval keyed by workspace and digest."""
-        key = content_approval_key(workspace_id, content_sha256)
+    def revoke_approval(self, command_id: str, workspace_id: str) -> Dict[str, Any]:
+        """Revoke a live, unconsumed approval so a later claim answers approval_expired."""
+        if not isinstance(command_id, str) or not command_id.strip():
+            raise ProtocolValidationError("command_id must be a non-blank string")
+        if not workspace_id:
+            raise ProtocolValidationError("workspace_id is required")
+        now = self.clock()
         use_lock = self._shared_conn is not None
         if use_lock:
             self._lock.acquire()
         conn = self._get_connection()
         try:
             conn.execute("BEGIN IMMEDIATE;")
-            self._consume_approval(conn, key, workspace_id, content_sha256, self.clock())
+            cur = conn.execute(
+                "UPDATE command_approvals SET expires_at = ? WHERE command_id = ? "
+                "AND workspace_id = ? AND consumed_at IS NULL AND expires_at > ?;",
+                (now, command_id, workspace_id, now),
+            )
+            if cur.rowcount != 1:
+                raise LedgerConflict(
+                    "approval_not_found",
+                    f"no live approval to revoke for command_id '{command_id}'",
+                    status_code=404,
+                )
             self._touch(conn, utc_now())
             conn.execute("COMMIT;")
             self.write_count += 1
-        except Exception:
-            try:
-                conn.execute("ROLLBACK;")
-            except Exception:
-                pass
-            raise
-        finally:
-            if self._shared_conn is None:
-                conn.close()
-            if use_lock:
-                self._lock.release()
-
-    def restore_content_approval(self, workspace_id: str, content_sha256: str) -> None:
-        """Return a consumed content approval after a pre-executor rejection."""
-        key = content_approval_key(workspace_id, content_sha256)
-        use_lock = self._shared_conn is not None
-        if use_lock:
-            self._lock.acquire()
-        conn = self._get_connection()
-        try:
-            conn.execute("BEGIN IMMEDIATE;")
-            self._restore_approval(conn, key, workspace_id)
-            conn.execute("COMMIT;")
+            return {"command_id": command_id}
         except Exception:
             try:
                 conn.execute("ROLLBACK;")
@@ -644,20 +639,23 @@ class SQLiteCommandLedger:
                             "CommandIdConflict",
                             f"command_id '{command_id}' is already bound to a different command",
                         )
-                    if row["state"] == "unknown":
-                        conn.execute("COMMIT;")
-                        return self._run_row(row), None, False
-                    approval = conn.execute(
-                        "SELECT content_sha256 FROM command_approvals WHERE command_id = ?;",
-                        (command_id,),
-                    ).fetchone()
-                    if approval is not None and approval["content_sha256"] != content_sha256:
+                    stored_digest = row["content_sha256"]
+                    if stored_digest is None:
+                        approval = conn.execute(
+                            "SELECT content_sha256 FROM command_approvals WHERE command_id = ?;",
+                            (command_id,),
+                        ).fetchone()
+                        stored_digest = approval["content_sha256"] if approval is not None else None
+                    if stored_digest is not None and stored_digest != content_sha256:
                         conn.execute("ROLLBACK;")
                         raise LedgerConflict(
                             "approval_content_mismatch",
                             f"approved content digest differs from executed content for command_id '{command_id}'",
                             status_code=400,
                         )
+                    if row["state"] == "unknown":
+                        conn.execute("COMMIT;")
+                        return self._run_row(row), None, False
                     if row["state"] == "running" and row["receipt_json"] is None:
                         conn.execute("ROLLBACK;")
                         wait_for_outcome = True
@@ -1073,10 +1071,14 @@ class SQLiteCommandLedger:
             rows = conn.execute(
                 """
                 SELECT run_id, command_id, state, started_at, ended_at, receipt_ref
-                  FROM engine_runs
-                 WHERE workspace_id = ?
-                 ORDER BY started_at ASC, run_id ASC
-                 LIMIT ?;
+                  FROM (
+                      SELECT run_id, command_id, state, started_at, ended_at, receipt_ref
+                        FROM engine_runs
+                       WHERE workspace_id = ?
+                       ORDER BY started_at DESC, run_id DESC
+                       LIMIT ?
+                  )
+                 ORDER BY started_at ASC, run_id ASC;
                 """,
                 (workspace_id, limit),
             ).fetchall()

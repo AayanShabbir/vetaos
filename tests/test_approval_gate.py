@@ -10,17 +10,8 @@ from veta_engine import api
 from veta_engine.api import ApprovalRequest, app
 from veta_engine.auth import VetaSessionService
 from veta_engine.executor import MockExecutor
-from veta_engine.protocol import command_content_sha256
+from approval_support import approve_submit
 
-
-def _approve_content(client, headers, protocol_id, protocol_digest, task_key="context_repo_inventory"):
-    digest = command_content_sha256(task_key, None, protocol_id, protocol_digest)
-    resp = client.post(
-        "/engine/v1/approvals/content",
-        json={"approved_digest": digest},
-        headers=headers,
-    )
-    assert resp.status_code == 200, resp.text
 
 def _intake(client, headers, prefix):
     project_id = f"{prefix}-{uuid.uuid4().hex[:8]}"
@@ -173,11 +164,15 @@ def test_t8_succeeded_task_cannot_execute_twice(api_env):
     )
     assert approval.status_code == 200, approval.text
 
-    _approve_content(client, headers, protocol_id, info["protocol_digest"])
-    first = client.post(
-        f"/engine/v1/protocols/{protocol_id}/tasks/context_repo_inventory/execute",
-        headers=headers,
-    )
+    command_id = f"cmd-t8-{uuid.uuid4().hex[:8]}"
+    payload = {
+        "task_key": "context_repo_inventory",
+        "protocol_id": protocol_id,
+        "protocol_digest": info["protocol_digest"],
+        "command_id": command_id,
+    }
+    approve_submit(client, command_id, payload, headers)
+    first = client.post("/engine/v1/tasks/submit", json=payload, headers=headers)
     assert first.status_code == 200, first.text
     first_receipt = first.json()["receipt"]
 
@@ -189,10 +184,10 @@ def test_t8_succeeded_task_cannot_execute_twice(api_env):
     first_result = first_task["result"]
     assert first_result == first_receipt
 
-    second = client.post(
-        f"/engine/v1/protocols/{protocol_id}/tasks/context_repo_inventory/execute",
-        headers=headers,
-    )
+    second_id = f"cmd-t8b-{uuid.uuid4().hex[:8]}"
+    second_payload = {**payload, "command_id": second_id}
+    approve_submit(client, second_id, second_payload, headers)
+    second = client.post("/engine/v1/tasks/submit", json=second_payload, headers=headers)
     assert second.status_code == 400, second.text
 
     after = client.get(f"/engine/v1/protocols/{protocol_id}", headers=headers)
@@ -232,25 +227,29 @@ def test_t9_concurrent_executes_run_executor_once(api_env):
     original = api.engine_protocol.executor
     api.engine_protocol.executor = executor
     try:
-        _approve_content(client, headers, protocol_id, info["protocol_digest"])
+        command_id = f"cmd-t9-{uuid.uuid4().hex[:8]}"
+        payload = {
+            "task_key": "context_repo_inventory",
+            "protocol_id": protocol_id,
+            "protocol_digest": info["protocol_digest"],
+            "command_id": command_id,
+        }
+        approve_submit(client, command_id, payload, headers)
         barrier = threading.Barrier(8)
 
         def hit(_):
             thread_client = TestClient(api_env.app)
             barrier.wait()
-            return thread_client.post(
-                f"/engine/v1/protocols/{protocol_id}/tasks/context_repo_inventory/execute",
-                headers=headers,
-            ).status_code
+            return thread_client.post("/engine/v1/tasks/submit", json=payload, headers=headers)
 
         with ThreadPoolExecutor(max_workers=8) as pool:
-            codes = list(pool.map(hit, range(8)))
+            responses = list(pool.map(hit, range(8)))
     finally:
         api.engine_protocol.executor = original
 
     assert executor.calls == 1
-    assert codes.count(200) == 1
-    assert codes.count(400) == 7
+    assert [response.status_code for response in responses] == [200] * 8, [r.text for r in responses]
+    assert len({response.json()["receipt"]["run_id"] for response in responses}) == 1
 
 
 def test_t10_executor_raise_resets_task_to_pending_and_retry_succeeds(api_env):
@@ -284,9 +283,15 @@ def test_t10_executor_raise_resets_task_to_pending_and_retry_succeeds(api_env):
     api.engine_protocol.executor = executor
     try:
         crash_client = TestClient(api_env.app, raise_server_exceptions=False)
-        url = f"/engine/v1/protocols/{protocol_id}/tasks/context_repo_inventory/execute"
-        _approve_content(client, headers, protocol_id, info["protocol_digest"])
-        first = crash_client.post(url, headers=headers)
+        command_id = f"cmd-t10a-{uuid.uuid4().hex[:8]}"
+        payload = {
+            "task_key": "context_repo_inventory",
+            "protocol_id": protocol_id,
+            "protocol_digest": info["protocol_digest"],
+            "command_id": command_id,
+        }
+        approve_submit(client, command_id, payload, headers)
+        first = crash_client.post("/engine/v1/tasks/submit", json=payload, headers=headers)
         assert first.status_code == 500, first.text
 
         after = client.get(f"/engine/v1/protocols/{protocol_id}", headers=headers)
@@ -295,8 +300,10 @@ def test_t10_executor_raise_resets_task_to_pending_and_retry_succeeds(api_env):
         assert task["task_key"] == "context_repo_inventory"
         assert task["status"] == "pending"
 
-        _approve_content(client, headers, protocol_id, info["protocol_digest"])
-        second = client.post(url, headers=headers)
+        retry_id = f"cmd-t10b-{uuid.uuid4().hex[:8]}"
+        retry_payload = {**payload, "command_id": retry_id}
+        approve_submit(client, retry_id, retry_payload, headers)
+        second = client.post("/engine/v1/tasks/submit", json=retry_payload, headers=headers)
         assert second.status_code == 200, second.text
     finally:
         api.engine_protocol.executor = original

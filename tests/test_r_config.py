@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from approval_support import AUTH_HEADERS, approve_content, approve_submit
+from approval_support import AUTH_HEADERS, approve_submit
 
 REPO = Path(__file__).resolve().parents[1]
 TASK = "context_repo_inventory"
@@ -314,25 +314,40 @@ def test_r13_fixture_off_refuses_new_dispatch_and_replays_finished_run(backend, 
 def test_fixture_off_refuses_execute_and_commandless_submit_without_consuming_approval(
     backend, reload_api
 ):
+    # P4 retires both routes: R05 answers 410 legacy_route_removed and 400 command_id_required,
+    # whatever the fixture flag says. No run row, approval not consumed. The 503 executor_disabled
+    # rule stays tested through a submit with a command_id (R13 above and the last lines here).
     api = reload_api(backend, fixture=False)
     client = TestClient(api.app)
     info = _protocol(client, "r13-legacy")
 
-    approve_content(client, TASK, None, info["protocol_id"], info["protocol_digest"])
+    c1 = f"cmd-r13-legacy-{uuid.uuid4().hex[:8]}"
+    payload = _payload(info, c1, "echo legacy")
+    approve_submit(client, c1, payload)
     for _ in range(2):
         r = client.post(
             f"/engine/v1/protocols/{info['protocol_id']}/tasks/{TASK}/execute",
             headers=AUTH_HEADERS,
         )
-        assert r.status_code == 503, r.text
-        assert _detail(r).startswith("executor_disabled:"), r.text
+        assert r.status_code == 410, r.text
+        assert _detail(r).startswith("legacy_route_removed:"), r.text
+        assert backend.run_rows(c1, ["run_id"]) == []
+        assert _approval_consumed(backend, c1) is False
 
-    payload = _payload(info, None, "echo legacy")
-    approve_content(client, TASK, "echo legacy", info["protocol_id"], info["protocol_digest"])
+    commandless = {k: v for k, v in payload.items() if k != "command_id"}
     for _ in range(2):
+        r = _submit(client, commandless)
+        assert r.status_code == 400, r.text
+        assert _detail(r).startswith("command_id_required:"), r.text
+        assert backend.run_rows(c1, ["run_id"]) == []
+        assert _approval_consumed(backend, c1) is False
+
+    for _ in range(2):  # with a command_id the executor gate still answers, and gives the approval back
         r = _submit(client, payload)
         assert r.status_code == 503, r.text
         assert _detail(r).startswith("executor_disabled:"), r.text
+        assert backend.run_rows(c1, ["run_id"]) == []
+        assert _approval_consumed(backend, c1) is False
 
 
 # --------------------------------------------------------------------------- 2.5 health

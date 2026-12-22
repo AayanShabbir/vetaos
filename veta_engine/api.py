@@ -1,14 +1,14 @@
 import os
 import json
 import logging
-import re
 import socket
 import sqlite3
+import threading
 import uuid
 import time
 from typing import List, Dict, Optional, Any
 from urllib.request import pathname2url
-from fastapi import FastAPI, HTTPException, Header, Depends, Query, status
+from fastapi import FastAPI, HTTPException, Header, Depends, Query, Path, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -17,21 +17,68 @@ from veta_engine.protocol import (
     ProjectIntake,
     ProtocolValidationError,
     PreExecutionValidationError,
+    StoreUnavailable,
+    STORE_ERRORS,
     WorkflowCatalog,
     ProtocolState,
     command_content_sha256,
 )
 from veta_engine.storage import SQLiteProtocolStore
-from veta_engine.executor import ExecutorDisabled, MockExecutor
+from veta_engine.executor import ExecutorDisabled, MockExecutor, Saturated
 from veta_engine.router_client import VetaRouterClient
 from veta_engine.auth import VetaSessionService, SessionIdentity
-from veta_engine.ledger import SQLiteCommandLedger, LedgerConflict, MAX_LIST_LIMIT, content_approval_key
+from veta_engine.ledger import SQLiteCommandLedger, LedgerConflict, MAX_LIST_LIMIT
+
+MAX_BODY_BYTES = 262144
+
+
+class _BodyLimitMiddleware:
+    """Refuse oversized or chunked request bodies before any handler parses them."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            headers = {name.lower(): value for name, value in scope["headers"]}
+            if b"chunked" in headers.get(b"transfer-encoding", b"").lower():
+                await _refuse_body(send, 411, "length_required: chunked request bodies are not accepted")
+                return
+            length = headers.get(b"content-length")
+            if length is not None:
+                try:
+                    too_large = int(length) > MAX_BODY_BYTES
+                except ValueError:
+                    too_large = False
+                if too_large:
+                    await _refuse_body(
+                        send, 413, f"payload_too_large: request body exceeds {MAX_BODY_BYTES} bytes"
+                    )
+                    return
+        await self.app(scope, receive, send)
+
+
+async def _refuse_body(send, code: int, detail: str):
+    body = json.dumps({"detail": detail}).encode("utf-8")
+    await send(
+        {
+            "type": "http.response.start",
+            "status": code,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode()),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
 
 app = FastAPI(
     title="Veta Engine API",
     version="1.0.0",
     description="VetaOS Canonical Engine & Execution Protocol API"
 )
+app.add_middleware(_BodyLimitMiddleware)
 
 # Service URLs
 ENGINE_URL = os.getenv("VETA_ENGINE_URL", "http://0.0.0.0:8000")
@@ -153,6 +200,8 @@ else:
 
 executor = MockExecutor() if fixture else None
 engine_protocol = EngineProtocol(store=store, catalog=WorkflowCatalog.default(), executor=executor)
+# P4/P5: four concurrent dispatches per process; no env knob.
+_dispatch_slots = threading.BoundedSemaphore(4)
 
 class ProjectIntakeRequest(BaseModel):
     project_id: str = Field(..., description="Unique client project identifier")
@@ -164,7 +213,9 @@ class ProjectIntakeRequest(BaseModel):
     risk_class: str = Field("medium", description="low | medium | high | critical")
 
 class ApprovalRequest(BaseModel):
-    approved_digest: str = Field(..., description="Exact sha256 digest being authorized")
+    approved_digest: str = Field(
+        ..., pattern=r"^[0-9a-f]{64}$", description="Exact sha256 digest being authorized"
+    )
 
 def verify_session_auth(
     x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
@@ -489,6 +540,11 @@ def get_protocol(protocol_id: str, auth: dict = Depends(verify_session_auth)):
 
 @app.post("/engine/v1/protocols/{protocol_id}/approval")
 def approve_protocol(protocol_id: str, req: ApprovalRequest, auth: dict = Depends(verify_session_auth)):
+    if not command_ledger.owner_ok():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="owner_lost: dispatcher owner lock is not held",
+        )
     if auth["role"] not in ("lead_engineer", "architect"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -542,7 +598,11 @@ def _approve_and_respond(command_id: str, req: ApprovalRequest, auth: dict) -> d
     }
 
 @app.post("/engine/v1/commands/{command_id}/approval")
-def approve_command(command_id: str, req: ApprovalRequest, auth: dict = Depends(verify_session_auth)):
+def approve_command(
+    req: ApprovalRequest,
+    command_id: str = Path(..., max_length=128),
+    auth: dict = Depends(verify_session_auth),
+):
     if command_id.startswith("content:"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -550,19 +610,36 @@ def approve_command(command_id: str, req: ApprovalRequest, auth: dict = Depends(
         )
     return _approve_and_respond(command_id, req, auth)
 
-@app.post("/engine/v1/approvals/content")
-def approve_content(req: ApprovalRequest, auth: dict = Depends(verify_session_auth)):
-    """Approve command-less content; keyed by workspace and content digest."""
-    if re.fullmatch(r"[0-9a-f]{64}", req.approved_digest) is None:
+@app.post("/engine/v1/commands/{command_id}/approval/revoke")
+def revoke_command_approval(
+    command_id: str = Path(..., max_length=128),
+    auth: dict = Depends(verify_session_auth),
+):
+    if auth["role"] not in ("lead_engineer", "architect"):
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="approved_digest must be a 64-character lowercase hex sha256 digest",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Approval requires role lead_engineer or architect",
         )
-    key = content_approval_key(auth["workspace_id"], req.approved_digest)
-    return _approve_and_respond(key, req, auth)
+    try:
+        command_ledger.revoke_approval(command_id=command_id, workspace_id=auth["workspace_id"])
+    except ProtocolValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except LedgerConflict as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    return {"status": "revoked", "command_id": command_id}
+
+@app.post("/engine/v1/approvals/content")
+def retired_content_approval(auth: dict = Depends(verify_session_auth)):
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="legacy_route_removed: /engine/v1/approvals/content is retired; approve a command_id instead",
+    )
 
 @app.post("/engine/v1/commands/{command_id}/cancel")
-def cancel_command(command_id: str, auth: dict = Depends(verify_session_auth)):
+def cancel_command(
+    command_id: str = Path(..., max_length=128),
+    auth: dict = Depends(verify_session_auth),
+):
     try:
         run = command_ledger.cancel_command(
             command_id=command_id,
@@ -575,50 +652,20 @@ def cancel_command(command_id: str, auth: dict = Depends(verify_session_auth)):
 def _execute_with_executor(protocol_id: str, task_key: str) -> Dict[str, Any]:
     if engine_protocol.executor is None:
         raise ExecutorDisabled("No executor configured on Engine")
-    return engine_protocol.execute_task(protocol_id=protocol_id, task_key=task_key)
-
-
-def _execute_with_content_approval(
-    workspace_id: str, content_sha256: str, protocol_id: str, task_key: str
-) -> Dict[str, Any]:
-    """Consume a single-use approval for this exact content before executing."""
+    if not _dispatch_slots.acquire(blocking=False):
+        raise Saturated("dispatch cap reached; retry when a dispatch finishes")
     try:
-        command_ledger.claim_content_approval(workspace_id, content_sha256)
-    except LedgerConflict as e:
-        raise HTTPException(status_code=e.status_code, detail=str(e))
-    try:
-        return _execute_with_executor(protocol_id, task_key)
-    except PreExecutionValidationError:
-        # Nothing ran; return the approval so a corrected retry can use it.
-        command_ledger.restore_content_approval(workspace_id, content_sha256)
-        raise
+        return engine_protocol.execute_task(protocol_id=protocol_id, task_key=task_key)
+    finally:
+        _dispatch_slots.release()
+
 
 @app.post("/engine/v1/protocols/{protocol_id}/tasks/{task_key}/execute")
 def execute_task(protocol_id: str, task_key: str, auth: dict = Depends(verify_session_auth)):
-    record = store.get(protocol_id)
-    if not record:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Protocol not found")
-    if record.workspace_id != auth["workspace_id"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this workspace")
-
-    try:
-        content_sha256 = command_content_sha256(
-            task_key=task_key,
-            command=None,
-            protocol_id=protocol_id,
-            protocol_digest=record.protocol_digest,
-        )
-        receipt = _execute_with_content_approval(
-            auth["workspace_id"], content_sha256, protocol_id, task_key
-        )
-        return {"status": "executed", "receipt": receipt}
-    except ExecutorDisabled as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"executor_disabled: {e}",
-        )
-    except ProtocolValidationError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="legacy_route_removed: /execute is retired; submit a command_id instead",
+    )
 
 @app.get("/api/ledger/runs")
 def list_ledger_runs(
@@ -635,11 +682,15 @@ def list_ledger_runs(
 
 
 class DirectTaskSubmissionRequest(BaseModel):
-    task_key: str = Field(..., description="Task identifier")
-    command: Optional[str] = Field(None, description="Direct command to execute")
-    protocol_id: Optional[str] = Field(None, description="Bound protocol ID")
-    protocol_digest: Optional[str] = Field(None, description="Bound protocol digest")
-    command_id: Optional[str] = Field(None, description="Idempotency key; identical commands map to one ledger run")
+    task_key: str = Field(..., max_length=128, description="Task identifier")
+    command: Optional[str] = Field(None, max_length=65536, description="Direct command to execute")
+    protocol_id: Optional[str] = Field(None, max_length=128, description="Bound protocol ID")
+    protocol_digest: Optional[str] = Field(
+        None, pattern=r"^[0-9a-f]{64}$", description="Bound protocol digest"
+    )
+    command_id: Optional[str] = Field(
+        None, max_length=128, description="Idempotency key; identical commands map to one ledger run"
+    )
 
 @app.post("/engine/v1/tasks/submit", status_code=status.HTTP_200_OK)
 def submit_direct_task(req: DirectTaskSubmissionRequest, auth: dict = Depends(verify_session_auth)):
@@ -653,7 +704,13 @@ def submit_direct_task(req: DirectTaskSubmissionRequest, auth: dict = Depends(ve
             detail="Direct task submission rejected: missing required protocol binding (protocol_id and protocol_digest required)"
         )
 
-    record = store.get(req.protocol_id)
+    try:
+        record = store.get(req.protocol_id)
+    except STORE_ERRORS:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="store_unavailable: the protocol store is unavailable",
+        )
     if not record:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -688,70 +745,77 @@ def submit_direct_task(req: DirectTaskSubmissionRequest, auth: dict = Depends(ve
             detail=f"Task '{req.task_key}' is not part of protocol DAG '{req.protocol_id}'"
         )
 
-    # Execute task through canonical engine protocol (or idempotent command ledger when command_id given)
-    if req.command_id is not None and not req.command_id.strip():
+    # Execute task through canonical engine protocol (idempotent command ledger; command_id required)
+    if req.command_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="command_id_required: command_id is required for task submission",
+        )
+
+    if not req.command_id.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="command_id must be a non-blank string when provided"
         )
 
-    if req.command_id is not None and req.command_id.startswith("content:"):
+    if req.command_id.startswith("content:"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="command_id prefix 'content:' is reserved for content approvals",
         )
 
     try:
-        if req.command_id is not None:
-            content_sha256 = command_content_sha256(
-                task_key=req.task_key,
-                command=req.command,
+        execute_started = False
+
+        def execute_fn(_run_id: str) -> Dict[str, Any]:
+            nonlocal execute_started
+            execute_started = True
+            return _execute_with_executor(protocol_id=req.protocol_id, task_key=req.task_key)
+
+        content_sha256 = command_content_sha256(
+            task_key=req.task_key,
+            command=req.command,
+            protocol_id=req.protocol_id,
+            protocol_digest=req.protocol_digest,
+        )
+        try:
+            run, receipt, _created = command_ledger.run_command(
+                command_id=req.command_id,
+                workspace_id=auth["workspace_id"],
+                content_sha256=content_sha256,
                 protocol_id=req.protocol_id,
-                protocol_digest=req.protocol_digest,
+                task_key=req.task_key,
+                execute_fn=execute_fn,
             )
-            try:
-                run, receipt, _created = command_ledger.run_command(
-                    command_id=req.command_id,
-                    workspace_id=auth["workspace_id"],
-                    content_sha256=content_sha256,
-                    protocol_id=req.protocol_id,
-                    task_key=req.task_key,
-                    execute_fn=lambda _run_id: _execute_with_executor(
-                        protocol_id=req.protocol_id, task_key=req.task_key
-                    ),
-                )
-            except LedgerConflict as e:
-                raise HTTPException(status_code=e.status_code, detail=str(e))
-            if receipt is None:
-                if run["state"] == "unknown":
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail=str(LedgerConflict(
-                            "outcome_unknown",
-                            f"command '{req.command_id}' has unknown outcome and is not re-executed",
-                        )),
-                    )
-                if run["state"] == "cancelled":
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail=str(LedgerConflict(
-                            "command_cancelled",
-                            f"command '{req.command_id}' was cancelled",
-                        )),
-                    )
+        except LedgerConflict as e:
+            raise HTTPException(status_code=e.status_code, detail=str(e))
+        except STORE_ERRORS:
+            if execute_started:
+                raise
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="store_unavailable: the command ledger is unavailable",
+            )
+        if receipt is None:
+            if run["state"] == "unknown":
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Command '{req.command_id}' already recorded with state '{run['state']}' and no receipt"
+                    detail=str(LedgerConflict(
+                        "outcome_unknown",
+                        f"command '{req.command_id}' has unknown outcome and is not re-executed",
+                    )),
                 )
-        else:
-            content_sha256 = command_content_sha256(
-                task_key=req.task_key,
-                command=req.command,
-                protocol_id=req.protocol_id,
-                protocol_digest=req.protocol_digest,
-            )
-            receipt = _execute_with_content_approval(
-                auth["workspace_id"], content_sha256, req.protocol_id, req.task_key
+            if run["state"] == "cancelled":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=str(LedgerConflict(
+                        "command_cancelled",
+                        f"command '{req.command_id}' was cancelled",
+                    )),
+                )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Command '{req.command_id}' already recorded with state '{run['state']}' and no receipt"
             )
         return {
             "status": "submitted_and_executed",
@@ -767,6 +831,16 @@ def submit_direct_task(req: DirectTaskSubmissionRequest, auth: dict = Depends(ve
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"executor_disabled: {e}",
+        )
+    except Saturated as e:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"saturated: {e}",
+        )
+    except StoreUnavailable as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"store_unavailable: {e}",
         )
     except ProtocolValidationError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

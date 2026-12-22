@@ -23,7 +23,6 @@ from veta_engine.ledger import (
     RUN_STATES,
     LedgerConflict,
     approval_ttl_from_env,
-    content_approval_key,
     utc_now,
 )
 from veta_engine.protocol import (
@@ -622,6 +621,17 @@ class PgCommandLedger(_PgBase):
                     f"command_id '{command_id}' approval belongs to another workspace",
                     status_code=404,
                 )
+            # The upsert holds the approval row lock, so a claim committed while it
+            # waited is visible here; undo the upsert and refuse the re-approval.
+            claimed = conn.execute(
+                "SELECT 1 FROM engine.engine_runs WHERE command_id = %s", (command_id,)
+            ).fetchone()
+            if claimed is not None:
+                conn.rollback()
+                raise LedgerConflict(
+                    "command_already_claimed",
+                    f"command_id '{command_id}' already has a run row; re-approval is refused",
+                )
             self._touch(conn, utc_now())
             conn.commit()
         self.write_count += 1
@@ -684,22 +694,30 @@ class PgCommandLedger(_PgBase):
             (command_id, workspace_id),
         )
 
-    def claim_content_approval(self, workspace_id: str, content_sha256: str) -> None:
-        """Consume the single-use content approval keyed by workspace and digest."""
-        key = content_approval_key(workspace_id, content_sha256)
+    def revoke_approval(self, command_id: str, workspace_id: str) -> Dict[str, Any]:
+        """Revoke a live, unconsumed approval so a later claim answers approval_expired."""
+        if not isinstance(command_id, str) or not command_id.strip():
+            raise ProtocolValidationError("command_id must be a non-blank string")
+        if not workspace_id:
+            raise ProtocolValidationError("workspace_id is required")
+        now = self.clock()
         with self._connect() as conn:
-            self._consume_approval(conn, key, workspace_id, content_sha256, self.clock())
+            cur = conn.execute(
+                "UPDATE engine.command_approvals SET expires_at = %s WHERE command_id = %s "
+                "AND workspace_id = %s AND consumed_at IS NULL AND expires_at > %s",
+                (now, command_id, workspace_id, now),
+            )
+            if cur.rowcount != 1:
+                conn.rollback()
+                raise LedgerConflict(
+                    "approval_not_found",
+                    f"no live approval to revoke for command_id '{command_id}'",
+                    status_code=404,
+                )
             self._touch(conn, utc_now())
             conn.commit()
         self.write_count += 1
-
-    def restore_content_approval(self, workspace_id: str, content_sha256: str) -> None:
-        """Return a consumed content approval after a pre-executor rejection."""
-        key = content_approval_key(workspace_id, content_sha256)
-        with self._connect() as conn:
-            self._restore_approval(conn, key, workspace_id)
-            self._touch(conn, utc_now())
-            conn.commit()
+        return {"command_id": command_id}
 
     def run_command(
         self,
@@ -792,20 +810,23 @@ class PgCommandLedger(_PgBase):
                         "CommandIdConflict",
                         f"command_id '{command_id}' is already bound to a different command",
                     )
-                if row["state"] == "unknown":
-                    conn.commit()
-                    return self._run_row(row), None, False
-                approval = conn.execute(
-                    "SELECT content_sha256 FROM engine.command_approvals WHERE command_id = %s",
-                    (command_id,),
-                ).fetchone()
-                if approval is not None and approval["content_sha256"] != content_sha256:
+                stored_digest = row["content_sha256"]
+                if stored_digest is None:
+                    approval = conn.execute(
+                        "SELECT content_sha256 FROM engine.command_approvals WHERE command_id = %s",
+                        (command_id,),
+                    ).fetchone()
+                    stored_digest = approval["content_sha256"] if approval is not None else None
+                if stored_digest is not None and stored_digest != content_sha256:
                     conn.rollback()
                     raise LedgerConflict(
                         "approval_content_mismatch",
                         f"approved content digest differs from executed content for command_id '{command_id}'",
                         status_code=400,
                     )
+                if row["state"] == "unknown":
+                    conn.commit()
+                    return self._run_row(row), None, False
                 if row["state"] == "running" and row["receipt_json"] is None:
                     # Winner committed its claim before executing; wait for its outcome so
                     # an identical concurrent submit returns the same receipt as SQLite.
@@ -1073,10 +1094,14 @@ class PgCommandLedger(_PgBase):
             rows = conn.execute(
                 """
                 SELECT run_id, command_id, state, started_at, ended_at, receipt_ref
-                  FROM engine.engine_runs
-                 WHERE workspace_id = %s
+                  FROM (
+                      SELECT run_id, command_id, state, started_at, ended_at, receipt_ref
+                        FROM engine.engine_runs
+                       WHERE workspace_id = %s
+                       ORDER BY started_at DESC, run_id DESC
+                       LIMIT %s
+                  ) newest
                  ORDER BY started_at ASC, run_id ASC
-                 LIMIT %s
                 """,
                 (workspace_id, limit),
             ).fetchall()

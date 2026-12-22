@@ -1,10 +1,18 @@
 import hashlib
 import json
+import sqlite3
 import threading
 import uuid
 from dataclasses import dataclass, field, asdict
 from enum import Enum
 from typing import List, Dict, Optional, Any
+
+try:
+    import psycopg
+
+    STORE_ERRORS = (sqlite3.OperationalError, psycopg.OperationalError)
+except ImportError:  # SQLite-only runtime without the Postgres driver installed
+    STORE_ERRORS = (sqlite3.OperationalError,)
 
 class ProtocolState(str, Enum):
     INTAKE = "intake"
@@ -53,6 +61,9 @@ class PreExecutionValidationError(ProtocolValidationError):
 
     Only this error may release a ledger command_id claim; nothing ran yet.
     """
+
+class StoreUnavailable(PreExecutionValidationError):
+    """The protocol store failed before the executor was entered."""
 
 @dataclass
 class ProjectIntake:
@@ -278,47 +289,51 @@ class EngineProtocol:
         return record
 
     def approve_protocol(self, protocol_id: str, approved_digest: str, approver: str) -> ProtocolRecord:
-        record = self.store.get(protocol_id)
-        if not record:
-            raise ProtocolValidationError(f"Protocol '{protocol_id}' not found")
-        if record.protocol_digest != approved_digest:
-            raise ProtocolValidationError("Digest mismatch during approval")
-
-        record.approved_by = approver
-        record.approval_digest = approved_digest
-        record.state = ProtocolState.APPROVED
-        self.store.save(record)
-        return record
-
-    def execute_task(self, protocol_id: str, task_key: str) -> Dict[str, Any]:
         with self._claim_lock:
             record = self.store.get(protocol_id)
             if not record:
-                raise PreExecutionValidationError(f"Protocol '{protocol_id}' not found")
-            if record.state != ProtocolState.APPROVED:
-                raise PreExecutionValidationError(f"Protocol is awaiting human approval (state={record.state})")
+                raise ProtocolValidationError(f"Protocol '{protocol_id}' not found")
+            if record.protocol_digest != approved_digest:
+                raise ProtocolValidationError("Digest mismatch during approval")
 
-            task = next((t for t in record.tasks if t.task_key == task_key), None)
-            if not task:
-                raise PreExecutionValidationError(f"Task '{task_key}' not found in protocol DAG")
-            if task.status not in (TaskStatus.PENDING, TaskStatus.READY):
-                raise PreExecutionValidationError(f"Task '{task_key}' cannot execute in status '{task.status.value}'")
+            record.approved_by = approver
+            record.approval_digest = approved_digest
+            record.state = ProtocolState.APPROVED
+            self.store.save(record)
+            return record
 
-            # Check dependencies
-            for pred_key in task.predecessors:
-                pred_task = next((t for t in record.tasks if t.task_key == pred_key), None)
-                if not pred_task or pred_task.status != TaskStatus.SUCCEEDED:
-                    raise PreExecutionValidationError(f"Unmet dependencies for task '{task_key}': predecessor '{pred_key}' is not succeeded")
+    def execute_task(self, protocol_id: str, task_key: str) -> Dict[str, Any]:
+        try:
+            with self._claim_lock:
+                record = self.store.get(protocol_id)
+                if not record:
+                    raise PreExecutionValidationError(f"Protocol '{protocol_id}' not found")
+                if record.state != ProtocolState.APPROVED:
+                    raise PreExecutionValidationError(f"Protocol is awaiting human approval (state={record.state})")
 
-            # Run through executor
-            if not self.executor:
-                raise PreExecutionValidationError("No executor configured on Engine")
+                task = next((t for t in record.tasks if t.task_key == task_key), None)
+                if not task:
+                    raise PreExecutionValidationError(f"Task '{task_key}' not found in protocol DAG")
+                if task.status not in (TaskStatus.PENDING, TaskStatus.READY):
+                    raise PreExecutionValidationError(f"Task '{task_key}' cannot execute in status '{task.status.value}'")
 
-            task.status = TaskStatus.RUNNING
-            try:
-                self.store.save(record)
-            except ProtocolValidationError as exc:
-                raise PreExecutionValidationError(str(exc)) from exc
+                # Check dependencies
+                for pred_key in task.predecessors:
+                    pred_task = next((t for t in record.tasks if t.task_key == pred_key), None)
+                    if not pred_task or pred_task.status != TaskStatus.SUCCEEDED:
+                        raise PreExecutionValidationError(f"Unmet dependencies for task '{task_key}': predecessor '{pred_key}' is not succeeded")
+
+                # Run through executor
+                if not self.executor:
+                    raise PreExecutionValidationError("No executor configured on Engine")
+
+                task.status = TaskStatus.RUNNING
+                try:
+                    self.store.save(record)
+                except ProtocolValidationError as exc:
+                    raise PreExecutionValidationError(str(exc)) from exc
+        except STORE_ERRORS as exc:
+            raise StoreUnavailable("the protocol store is unavailable") from exc
 
         try:
             try:

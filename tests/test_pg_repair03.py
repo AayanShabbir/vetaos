@@ -8,7 +8,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi.testclient import TestClient
 
-from approval_support import approve_content, approve_submit
+from approval_support import approve_submit
 
 AUTH_HEADERS = {
     "X-Session-Token": "sess-aayan-01",
@@ -53,14 +53,17 @@ def _run_scenario(client, info, command_id, before_runs, observe_after_rejection
     rejected = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
     calls_after_rejection = len(api.engine_protocol.executor.executed_runs) - before_runs
     rejected_state = observe_after_rejection()
-    approve_content(client, PREDECESSOR_TASK, None, info["protocol_id"], info["protocol_digest"])
+    predecessor_id = f"cmd-pred-{uuid.uuid4().hex[:8]}"
+    predecessor_payload = {
+        "task_key": PREDECESSOR_TASK,
+        "protocol_id": info["protocol_id"],
+        "protocol_digest": info["protocol_digest"],
+        "command_id": predecessor_id,
+    }
+    approve_submit(client, predecessor_id, predecessor_payload)
     predecessor = client.post(
         "/engine/v1/tasks/submit",
-        json={
-            "task_key": PREDECESSOR_TASK,
-            "protocol_id": info["protocol_id"],
-            "protocol_digest": info["protocol_digest"],
-        },
+        json=predecessor_payload,
         headers=AUTH_HEADERS,
     )
     accepted = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)

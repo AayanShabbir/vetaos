@@ -1,20 +1,12 @@
 import pytest
 import time
+import uuid
 from fastapi.testclient import TestClient
+from approval_support import approve_submit
 from veta_engine.api import app, store, session_service
-from veta_engine.protocol import command_content_sha256
+
 
 client = TestClient(app)
-
-
-def _approve_content(client, headers, task_key, protocol_id, protocol_digest):
-    digest = command_content_sha256(task_key, None, protocol_id, protocol_digest)
-    resp = client.post(
-        "/engine/v1/approvals/content",
-        json={"approved_digest": digest},
-        headers=headers,
-    )
-    assert resp.status_code == 200, resp.text
 
 def test_unauthorized_missing_token():
     """Requests without token must fail with 401."""
@@ -173,7 +165,7 @@ def test_reject_direct_task_submissions_lacking_approved_protocol_binding():
         json={
             "task_key": "context_repo_inventory",
             "protocol_id": "proto-nonexistent-123",
-            "protocol_digest": "dummy-digest-123"
+            "protocol_digest": "0" * 64
         },
         headers=headers
     )
@@ -210,12 +202,13 @@ def test_reject_direct_task_submissions_lacking_approved_protocol_binding():
     assert "has not been approved" in r_unapproved.json()["detail"]
 
     # Case D: Tampered / mismatched protocol digest -> 400
+    tampered_digest = ("0" if proto_digest[0] != "0" else "1") + proto_digest[1:]
     r_tampered = client.post(
         "/engine/v1/tasks/submit",
         json={
             "task_key": "context_repo_inventory",
             "protocol_id": proto_id,
-            "protocol_digest": "tampered_digest_abcdef0123456789"
+            "protocol_digest": tampered_digest
         },
         headers=headers
     )
@@ -261,14 +254,17 @@ def test_reject_direct_task_submissions_lacking_approved_protocol_binding():
     assert "not part of protocol DAG" in r_fake_task.json()["detail"]
 
     # Case G: Valid approved protocol binding with authorized workspace and task -> 200 OK
-    _approve_content(client, headers, "context_repo_inventory", proto_id, proto_digest)
+    command_id = f"cmd-g-{uuid.uuid4().hex[:8]}"
+    success_payload = {
+        "task_key": "context_repo_inventory",
+        "protocol_id": proto_id,
+        "protocol_digest": proto_digest,
+        "command_id": command_id,
+    }
+    approve_submit(client, command_id, success_payload, headers)
     r_success = client.post(
         "/engine/v1/tasks/submit",
-        json={
-            "task_key": "context_repo_inventory",
-            "protocol_id": proto_id,
-            "protocol_digest": proto_digest
-        },
+        json=success_payload,
         headers=headers
     )
     assert r_success.status_code == 200

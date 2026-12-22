@@ -15,6 +15,10 @@ class ExecutorDisabled(PreExecutionValidationError):
     pass
 
 
+class Saturated(PreExecutionValidationError):
+    pass
+
+
 class MockExecutor:
     identity = AdapterIdentity("mock", "1")
 

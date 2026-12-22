@@ -15,7 +15,6 @@ FOREIGN_HEADERS = {
     "X-Workspace-Id": "ws-bridge-veta",
 }
 TASK = "context_repo_inventory"
-CONTENT_APPROVAL_URL = "/engine/v1/approvals/content"
 
 
 def _digest(task_key, command, protocol_id, protocol_digest):
@@ -52,12 +51,6 @@ def _intake_and_approve_protocol(client, prefix):
     return info
 
 
-def _approve_content(client, digest, headers=AUTH_HEADERS):
-    return client.post(
-        CONTENT_APPROVAL_URL, json={"approved_digest": digest}, headers=headers
-    )
-
-
 def _approval_rows(backend, command_id, columns):
     cols = ", ".join(columns)
     if backend.name == "postgres":
@@ -77,65 +70,6 @@ def _approval_rows(backend, command_id, columns):
         ).fetchall()
     finally:
         conn.close()
-
-
-def test_submit_without_command_id_requires_matching_content_approval(backend, api_env):
-    api = api_env
-    client = TestClient(api.app)
-    info = _intake_and_approve_protocol(client, "proj-content-submit")
-    payload = {
-        "task_key": TASK,
-        "command": "content-unapproved-submit",
-        "protocol_id": info["protocol_id"],
-        "protocol_digest": info["protocol_digest"],
-    }
-    before = len(api.engine_protocol.executor.executed_runs)
-    missing = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
-    executed = len(api.engine_protocol.executor.executed_runs) - before
-    assert missing.status_code == 400, (
-        f"command-less submit without approval was accepted: {missing.status_code} {missing.text}"
-    )
-    assert "approval_missing" in missing.json()["detail"] or "approval_content_mismatch" in missing.json()["detail"]
-    assert executed == 0, f"executor ran {executed} times on unapproved content"
-
-    digest = _digest(TASK, payload["command"], info["protocol_id"], info["protocol_digest"])
-    approval = _approve_content(client, digest)
-    assert approval.status_code == 200, approval.text
-
-    accepted = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
-    assert accepted.status_code == 200, accepted.text
-    assert len(api.engine_protocol.executor.executed_runs) - before == 1, "executor did not run exactly once"
-
-    replay = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
-    assert replay.status_code == 400, f"replayed single-use approval executed: {replay.status_code} {replay.text}"
-    assert len(api.engine_protocol.executor.executed_runs) - before == 1, "replay re-executed content"
-
-
-def test_task_execute_route_requires_matching_content_approval(backend, api_env):
-    api = api_env
-    client = TestClient(api.app)
-    info = _intake_and_approve_protocol(client, "proj-content-exec")
-    url = f"/engine/v1/protocols/{info['protocol_id']}/tasks/{TASK}/execute"
-    before = len(api.engine_protocol.executor.executed_runs)
-    missing = client.post(url, headers=AUTH_HEADERS)
-    executed = len(api.engine_protocol.executor.executed_runs) - before
-    assert missing.status_code == 400, (
-        f"task execute without approval was accepted: {missing.status_code} {missing.text}"
-    )
-    assert "approval_missing" in missing.json()["detail"] or "approval_content_mismatch" in missing.json()["detail"]
-    assert executed == 0, f"executor ran {executed} times on unapproved task execute"
-
-    digest = _digest(TASK, None, info["protocol_id"], info["protocol_digest"])
-    approval = _approve_content(client, digest)
-    assert approval.status_code == 200, approval.text
-
-    executed_resp = client.post(url, headers=AUTH_HEADERS)
-    assert executed_resp.status_code == 200, executed_resp.text
-    assert len(api.engine_protocol.executor.executed_runs) - before == 1, "executor did not run exactly once"
-
-    replay = client.post(url, headers=AUTH_HEADERS)
-    assert replay.status_code == 400, f"replayed task execute executed: {replay.status_code} {replay.text}"
-    assert len(api.engine_protocol.executor.executed_runs) - before == 1, "replay re-executed task"
 
 
 def test_cross_workspace_approve_returns_404_and_writes_nothing(backend, api_env):
@@ -162,7 +96,7 @@ def test_cross_workspace_approve_returns_404_and_writes_nothing(backend, api_env
 
     foreign = client.post(
         f"/engine/v1/commands/{command_id}/approval",
-        json={"approved_digest": "foreign-digest"},
+        json={"approved_digest": "0" * 64},
         headers=FOREIGN_HEADERS,
     )
     assert foreign.status_code == 404, (
@@ -197,20 +131,6 @@ def test_command_id_cannot_use_reserved_content_namespace(backend, api_env):
         f"/engine/v1/protocols/{info['protocol_id']}/tasks/{TASK}/execute",
         headers=AUTH_HEADERS,
     )
-    assert executed.status_code == 400, executed.text
+    assert executed.status_code == 410, executed.text
+    assert executed.json()["detail"].startswith("legacy_route_removed:"), executed.text
     assert len(api.engine_protocol.executor.executed_runs) == before
-
-
-def test_content_approval_requires_well_formed_digest(backend, api_env):
-    api = api_env
-    client = TestClient(api.app)
-    info = _intake_and_approve_protocol(client, "proj-digest")
-    valid = _digest(TASK, None, info["protocol_id"], info["protocol_digest"])
-    for bad in ("", "not-a-digest", "f" * 63, "f" * 65, "A" * 64, "g" * 64):
-        resp = _approve_content(client, bad)
-        assert resp.status_code == 400, (
-            f"malformed digest {bad!r} was accepted: {resp.status_code} {resp.text}"
-        )
-        assert _approval_rows(backend, f"content:{WS}:{bad}", ["command_id"]) == []
-    accepted = _approve_content(client, valid)
-    assert accepted.status_code == 200, accepted.text
