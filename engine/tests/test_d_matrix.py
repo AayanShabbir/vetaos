@@ -2321,11 +2321,33 @@ def test_d11_a_pass_in_a_url_does_not_reach_the_access_log(d2, capfd):
         while not server.started:
             assert time.time() < deadline and thread.is_alive()
             time.sleep(0.02)
-        for path in (f"runs/{lead.pass_text}/result", f"status?x={lead.pass_text}"):
-            httpx.get(f"http://127.0.0.1:{port}/agent/v1/{path}", headers=bearer(lead.pass_text))
+        for path in (f"/agent/v1/runs/{lead.pass_text}/result", f"/agent/v1/status?x={lead.pass_text}",
+                     f"//agent/v1/runs/{lead.pass_text}/result", f"/%61gent/v1/runs/{lead.pass_text}/result"):
+            httpx.get(f"http://127.0.0.1:{port}{path}", headers=bearer(lead.pass_text))
     finally:
         server.should_exit = True
         thread.join(timeout=20)
     captured = capfd.readouterr()
     log = captured.out + captured.err
     assert "/agent/v1/status" in log and lead.pass_text not in log
+
+
+def test_d11_the_pass_of_any_live_run_is_never_stored_from_run_text(d2):
+    lead, a, b, grandchild, passes = _family(d2)
+    deep = passes[grandchild]
+    assert emit(d2.client, b, f"saw {deep}").status_code == 200
+    d2.finish(a, report=f"{deep} {lead.pass_text}", code=f"exit_{deep}", patch=PATCH, patch_sha256=deep)
+    result = _agent(d2, lead.pass_text, "get", "/agent/v1/runs/{run}/result", run=a).json()
+    assert result["report"] == "[pass] [pass]"
+    refused = d2.dispatch(lead.pass_text, files=["src/c/"], task=f"use {passes[b]}")
+    assert (refused.status_code, detail_code(refused)) == (400, "pass_in_body")
+    stored = _everything_stored(d2.dsn)
+    assert all(secret not in stored for secret in (deep, lead.pass_text, passes[b]))
+
+
+def test_d11_a_patch_with_another_live_pass_is_not_stored(d2):
+    lead, a, b, grandchild, passes = _family(d2)
+    d2.finish(a, patch=PATCH + f"+{passes[grandchild]}\n")
+    result = _agent(d2, lead.pass_text, "get", "/agent/v1/runs/{run}/result", run=a).json()
+    assert (result["state"], result["code"], result["patch"]) == ("failed", "pass_in_patch", None)
+    assert passes[grandchild] not in _everything_stored(d2.dsn)

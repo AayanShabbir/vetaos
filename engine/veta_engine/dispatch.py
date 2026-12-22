@@ -352,16 +352,25 @@ def _redact(text: str, needles) -> str:
     return text
 
 
-def _redact_pass(text: str, pass_sha256: Optional[str]) -> str:
-    """Take the pass of a run out of its output. Only the hash is stored, so compare every window."""
-    if not pass_sha256:
+def _live_pass_hashes(conn) -> set:
+    """The passes that could still be used, of any run: none of them may be stored from run text."""
+    rows = conn.execute(
+        "SELECT pass_sha256 FROM engine.engine_runs "
+        "WHERE state IN ('running','stopping') AND pass_sha256 IS NOT NULL"
+    ).fetchall()
+    return {row["pass_sha256"] for row in rows}
+
+
+def _redact_pass(text: str, pass_hashes) -> str:
+    """Take passes out of text a run sent. Only hashes are stored, so compare every window."""
+    if not pass_hashes:
         return text
     found = set()
     for match in re.finditer(r"[A-Za-z0-9_-]{%d,}" % PASS_CHARS, text):
         word = match.group(0)
         for start in range(len(word) - PASS_CHARS + 1):
             window = word[start:start + PASS_CHARS]
-            if _sha256_text(window) == pass_sha256:
+            if _sha256_text(window) in pass_hashes:
                 found.add(window)
     for window in found:
         text = text.replace(window, "[pass]")
@@ -369,12 +378,12 @@ def _redact_pass(text: str, pass_sha256: Optional[str]) -> str:
 
 
 class _AgentPathLogFilter(logging.Filter):
-    """A run chooses its URL, and the access log stores it: no long token from an agent path goes there."""
+    """A run chooses its URL and can disguise the prefix, so no long token from any path is logged."""
 
     def filter(self, record):
         args = record.args
-        if isinstance(args, tuple) and len(args) == 5 and str(args[2]).startswith("/agent/"):
-            path = re.sub(r"[A-Za-z0-9_%%-]{%d,}" % PASS_CHARS, "[redacted]", args[2])
+        if isinstance(args, tuple) and len(args) == 5:
+            path = re.sub(r"[A-Za-z0-9_%%-]{%d,}" % PASS_CHARS, "[redacted]", str(args[2]))
             record.args = (*args[:2], path, *args[3:])
         return True
 
@@ -1316,14 +1325,15 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
         with _connect(dsn) as conn:
             # before the lock: hashing many windows must not hold up every dispatch
             owner = conn.execute(
-                "SELECT request_id, pass_sha256 FROM engine.engine_runs WHERE run_id = %s", (run_id,)
+                "SELECT request_id FROM engine.engine_runs WHERE run_id = %s", (run_id,)
             ).fetchone()
             needles = (
                 _task_needles(_request_tasks(conn, owner["request_id"]))
                 if owner and owner["request_id"] else []
             )
+            live = _live_pass_hashes(conn)
             clean = [
-                _redact_pass(_redact(event.data, needles), owner and owner["pass_sha256"])
+                _redact_pass(_redact(event.data, needles), live)
                 for event in req.events
             ]
             conn.execute(DISPATCH_LOCK)
@@ -1373,18 +1383,15 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
         if req.report is not None and len(req.report) > 262144:
             raise HTTPException(413, "report_too_large: report exceeds 262144 characters")
         with _connect(dsn) as conn:
-            # The run made this text. Take its pass out before anything is stored, so that every
-            # reader of the receipt and the check and review parsing get clean text.
-            owner = conn.execute(
-                "SELECT pass_sha256 FROM engine.engine_runs WHERE run_id = %s", (run_id,)
-            ).fetchone()
-            pass_sha256 = owner and owner["pass_sha256"]
+            # The run made this text. Take every live pass out before anything is stored, so that
+            # every reader of the receipt and the check and review parsing get clean text.
+            live = _live_pass_hashes(conn)
             for field in ("report", "code", "patch_sha256"):
                 value = getattr(req, field)
                 if value is not None:
-                    setattr(req, field, _redact_pass(value, pass_sha256))
+                    setattr(req, field, _redact_pass(value, live))
             # a patch is not changed, because its hash binds the review: it is not stored at all
-            if req.patch is not None and _redact_pass(req.patch, pass_sha256) != req.patch:
+            if req.patch is not None and _redact_pass(req.patch, live) != req.patch:
                 req.outcome, req.code = "failed", "pass_in_patch"
                 req.patch = req.patch_sha256 = None
             conn.execute(DISPATCH_LOCK)
@@ -1749,8 +1756,8 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 raise HTTPException(400, "bad_request: body must be an object")
             # every key and value, including fields that no rule below reads
             sent = json.dumps(body, ensure_ascii=False)
-            if _redact_pass(sent, pass_hash) != sent:
-                raise HTTPException(400, "pass_in_body: the request contains the pass of this run")
+            if _redact_pass(sent, _live_pass_hashes(conn) | {pass_hash}) != sent:
+                raise HTTPException(400, "pass_in_body: the request contains the pass of a run")
             harness = body.get("harness")
             kind = body.get("kind")
             files = body.get("files")
