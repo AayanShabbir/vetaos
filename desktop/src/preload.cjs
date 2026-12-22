@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const WORKSPACE_READ_CHANNEL = 'vetaos:workspace-read';
 const LOCAL_STORE_CHANNEL = 'vetaos:local-store';
 const LEDGER_READ_CHANNEL = 'vetaos:ledger-read';
+const ENGINE_COMMAND_CHANNEL = 'vetaos:engine-command';
 const WORKSHOP_CAPTURE_CHANNEL = 'vetaos:workshop-capture';
 
 function forwardWorkshopCaptureStop(_event, message) {
@@ -89,5 +90,26 @@ contextBridge.exposeInMainWorld(
       }),
     }),
     listRuns: (request) => ipcRenderer.invoke(LEDGER_READ_CHANNEL, request),
+    engine: Object.freeze({
+      getRun: (commandId) => ipcRenderer.invoke(ENGINE_COMMAND_CHANNEL, { operation: 'getRun', commandId }),
+      cancel: (commandId) => ipcRenderer.invoke(ENGINE_COMMAND_CHANNEL, { operation: 'cancel', commandId }),
+      approve: (request) =>
+        ipcRenderer.invoke(ENGINE_COMMAND_CHANNEL, {
+          operation: 'approve',
+          commandId: request && typeof request === 'object' ? request.commandId : undefined,
+          protocolId: request && typeof request === 'object' ? request.protocolId : undefined,
+          protocolDigest: request && typeof request === 'object' ? request.protocolDigest : undefined,
+          taskKey: request && typeof request === 'object' ? request.taskKey : undefined,
+          command: request && typeof request === 'object' ? request.command : undefined,
+        }),
+      reconcile: (request) =>
+        ipcRenderer.invoke(ENGINE_COMMAND_CHANNEL, {
+          operation: 'reconcile',
+          commandId: request && typeof request === 'object' ? request.commandId : undefined,
+          runId: request && typeof request === 'object' ? request.runId : undefined,
+          verdict: request && typeof request === 'object' ? request.verdict : undefined,
+          evidence: request && typeof request === 'object' ? request.evidence : undefined,
+        }),
+    }),
   }),
 );

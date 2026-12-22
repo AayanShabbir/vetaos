@@ -1,6 +1,7 @@
 export type LedgerRunState =
   | 'queued'
   | 'running'
+  | 'stopping'
   | 'succeeded'
   | 'failed'
   | 'cancelled'
@@ -37,6 +38,7 @@ export const LEDGER_UNAVAILABLE_LABEL = 'Unavailable · Engine ledger could not 
 const LEDGER_RUN_STATES: ReadonlySet<string> = new Set([
   'queued',
   'running',
+  'stopping',
   'succeeded',
   'failed',
   'cancelled',
