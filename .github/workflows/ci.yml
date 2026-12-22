@@ -227,6 +227,7 @@ jobs:
           PY
 
       - name: Build the engine image and start it with Postgres
+        if: ${{ !cancelled() }} # a second, separate answer, also when a test failed
         run: engine/deploy/image-smoke.sh
 
   desktop:
