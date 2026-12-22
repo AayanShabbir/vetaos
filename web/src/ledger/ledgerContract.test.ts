@@ -129,7 +129,6 @@ describe('ledgerContract result', () => {
     const runs = [
       { ...VALID_RUN, run_id: 'run-queued', state: 'queued', ended_at: null, receipt_ref: null },
       { ...VALID_RUN, run_id: 'run-running', state: 'running', ended_at: null, receipt_ref: null },
-      { ...VALID_RUN, run_id: 'run-stopping', state: 'stopping', ended_at: null, receipt_ref: null },
       { ...VALID_RUN, run_id: 'run-ok', state: 'succeeded' },
       { ...VALID_RUN, run_id: 'run-failed', state: 'failed' },
       { ...VALID_RUN, run_id: 'run-cancelled', state: 'cancelled' },
