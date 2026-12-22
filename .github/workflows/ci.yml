@@ -303,7 +303,6 @@ jobs:
           if-no-files-found: error
 
       - name: Bundle smoke
-        if: always()
         working-directory: desktop
         env:
           HEADLESS: '1'
@@ -311,7 +310,6 @@ jobs:
         run: xvfb-run -a npm run smoke:bundle
 
       - name: Bundle smoke missing asset detection
-        if: always()
         working-directory: desktop
         env:
           HEADLESS: '1'
@@ -333,7 +331,6 @@ jobs:
           fi
 
       - name: Bundle smoke missing asset other than index.html also fails
-        if: always()
         working-directory: desktop
         env:
           HEADLESS: '1'

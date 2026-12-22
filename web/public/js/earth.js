@@ -19,11 +19,11 @@ const MAX_CAMERA_DIST = 9.0;
 const DEFAULT_CAMERA_DISTANCE = 6.1;
 
 const TEXTURE_PATHS = {
-  atmos: '/assets/earth/earth_atmos_2048.jpg',
-  normal: '/assets/earth/earth_normal_2048.jpg',
-  specular: '/assets/earth/earth_specular_2048.jpg',
-  clouds: '/assets/earth/earth_clouds_1024.png',
-  lights: '/assets/earth/earth_lights_2048.png'
+  atmos: './assets/earth/earth_atmos_2048.jpg',
+  normal: './assets/earth/earth_normal_2048.jpg',
+  specular: './assets/earth/earth_specular_2048.jpg',
+  clouds: './assets/earth/earth_clouds_1024.png',
+  lights: './assets/earth/earth_lights_2048.png'
 };
 
 // Illustrative city anchors, not verified facility or execution coordinates.
