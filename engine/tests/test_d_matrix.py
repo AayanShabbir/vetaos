@@ -1822,3 +1822,103 @@ def test_d27_at_the_gate_a_succeeded_run_without_patch_or_report_does_not_choose
     _check_ok(d2, lead)
     review, _ = _gate_run(d2, "review")
     assert review["harness"] == "codex"  # codex made nothing, so it is still the first free reviewer
+
+
+# ================================================================ ruling "D2, one finish body": both limits meet in one test
+# The bytes the real runner client sends go to the real engine app (its 262,144-byte body guard included).
+
+import io  # noqa: E402
+import sys  # noqa: E402
+import types  # noqa: E402
+import urllib.error  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from dispatch_support import RUNNER_TOKEN  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner"))
+
+
+def _real_runner(d2, monkeypatch, tmp_path):
+    """A runner whose client is the real EngineClient; urlopen hands the exact request bytes to the real app."""
+    from veta_runner import engine as engine_client
+    from veta_runner import lifecycle
+    from veta_runner.config import Config
+
+    sent = []
+
+    class Response:
+        def __init__(self, answer):
+            self.status = answer.status_code
+            self._raw = answer.content
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return self._raw
+
+    def urlopen(request, timeout=None):
+        sent.append(request.data)
+        headers = {k: v for k, v in request.header_items() if k.lower() != "content-length"}
+        answer = d2.client.post(request.full_url.replace("http://engine.test", ""), content=request.data, headers=headers)
+        if answer.status_code >= 400:
+            raise urllib.error.HTTPError(request.full_url, answer.status_code, "x", {}, io.BytesIO(answer.content))
+        return Response(answer)
+
+    monkeypatch.setattr(engine_client.urllib.request, "urlopen", urlopen)
+    runner = lifecycle.Runner(Config(
+        engine_url="http://engine.test", token=RUNNER_TOKEN, modules_dir=str(tmp_path / "modules"),
+        state_dir=str(tmp_path / "state"), repo_base=str(tmp_path)))
+    runner.runner_id = RUNNER
+    runner.client = engine_client.EngineClient("http://engine.test", RUNNER_TOKEN)
+    return runner, sent
+
+
+def _go(runner, run_id, outcome, code, patch, report):
+    run = types.SimpleNamespace(run_id=run_id, forgotten=False, terminal_handled=False)
+    sha = None if patch is None else _sha(patch)
+    return runner._finish_until_done(run, outcome, code, 0, patch, sha, report=report)
+
+
+def test_d2x_a_patch_of_much_non_ascii_text_under_200_kib_reaches_the_engine(d2, monkeypatch, tmp_path):
+    runner, sent = _real_runner(d2, monkeypatch, tmp_path)
+    lead = d2.start()
+    patch = "diff --git a/src/a.txt b/src/a.txt\n--- a/src/a.txt\n+++ b/src/a.txt\n@@ -1 +1 @@\n-a\n" + "".join(
+        "+" + "日本語のテキスト" * 4 + "\n" for _ in range(2000))
+    assert 150_000 < len(patch.encode("utf-8")) < 200 * 1024
+    assert _go(runner, lead.run_id, "succeeded", None, patch, None) is True
+    assert len(sent) == 1 and len(sent[0]) <= 262144 and b"\\u" not in sent[0]
+    state, error_text = run_row(d2.dsn, lead.run_id, "state, error_text")
+    assert (state, error_text) == ("succeeded", None)
+    assert d2.request_row(lead.request_id, "state")[0] == "checking"
+
+
+def test_d2x_a_patch_and_a_report_that_fit_alone_but_not_together_end_as_report_too_large_not_runner_error(
+        d2, monkeypatch, tmp_path):
+    runner, sent = _real_runner(d2, monkeypatch, tmp_path)
+    lead = d2.start()
+    _deliver(d2, lead)
+    check_run, _ = _gate_run(d2, "check")
+    patch = "+" + "a" * 150_000 + "\n"
+    assert _go(runner, check_run["run_id"], "succeeded", None, patch, "r" * 150_000) is True
+    assert len(sent) == 1 and len(sent[0]) < 1000  # the oversized body was never sent
+    assert run_row(d2.dsn, check_run["run_id"], "state, error_text") == ("failed", "report_too_large")
+
+
+def test_d2x_a_report_that_is_too_large_alone_ends_as_report_too_large_not_runner_error(d2, monkeypatch, tmp_path):
+    runner, sent = _real_runner(d2, monkeypatch, tmp_path)
+    lead = d2.start(kind="report")
+    assert _go(runner, lead.run_id, "succeeded", None, None, "r" * 262_100) is True
+    assert len(sent) == 1 and len(sent[0]) < 1000
+    assert run_row(d2.dsn, lead.run_id, "state, error_text") == ("failed", "report_too_large")
+
+
+def test_d2x_a_patch_that_is_too_large_in_the_body_ends_as_patch_too_large_not_runner_error(d2, monkeypatch, tmp_path):
+    runner, sent = _real_runner(d2, monkeypatch, tmp_path)
+    lead = d2.start()
+    assert _go(runner, lead.run_id, "succeeded", None, "\n" * 150_000, None) is True
+    assert len(sent) == 1 and len(sent[0]) < 1000
+    assert run_row(d2.dsn, lead.run_id, "state, error_text") == ("failed", "patch_too_large")
