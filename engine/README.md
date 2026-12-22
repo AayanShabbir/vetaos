@@ -1,0 +1,32 @@
+# Veta Engine
+
+Canonical protocol coordinator, task graph, and execution runner for VetaOS.
+
+## Principles
+1. **Engine Enforced**: Every project intake deterministically selects a pinned workflow and materializes a canonical task DAG.
+2. **Fail-Closed Security**: Sessions come from environment configuration; tasks cannot be run before explicit approval by a `lead_engineer` or `architect` with exact protocol digest verification, and a completed task cannot execute twice.
+3. **No Phantom Tasks**: Tasks must satisfy dependency prerequisites before admission.
+
+## Startup Configuration
+Startup is fail closed. `VETA_ENGINE_FIXTURE=1` is the only switch for the volatile `:memory:` path and the mock executor; any other value is off. With that flag the ledger can use `:memory:`, so ledger runs are not durable across process restarts. Set `VETA_ENGINE_LEDGER_DB` to a file path for durability. Without the flag, both `VETA_ENGINE_DB` and `VETA_ENGINE_LEDGER_DB` are required and must be absolute file paths in an existing parent directory; they must not point at the same filesystem file, including symlink and hardlink aliases. Otherwise the engine exits at import with a configuration error.
+
+## Postgres Backend
+Set `VETA_ENGINE_DSN=postgresql://...` to run both the protocol store and the command ledger in schema `engine` of that Postgres database. When `VETA_ENGINE_DSN` is set, `VETA_ENGINE_DB` and `VETA_ENGINE_LEDGER_DB` must be unset; setting either fails startup with a configuration error. Startup bootstraps schema `engine` idempotently (`CREATE ... IF NOT EXISTS`, `engine.schema_version = 1`) and rehydrates the ledger: terminal runs are kept as recorded, `queued` runs stay claimable, and runs left `running` without an outcome are fenced (`lease_epoch + 1`) and set to `unknown`, never re-executed. Startup logs one line `REHYDRATE pending=<a> unknown=<b> terminal=<c>`. Rig deployment, override file and rollback (`docker compose -p veta-engine-p4b down`; the `vetaos` database is kept and dropping it is owner-gated) are documented in `deploy/rig/README.md`.
+
+## Execution and Health
+Without `VETA_ENGINE_FIXTURE=1` there is no executor. Dispatch answers `503 executor_disabled`, while read, approve and cancel keep working, and finished commands still replay from the ledger. `GET /health/ready` returns 200, or 503 with status `not_ready` when the store is unreachable, and reports `checks.store` and `adapters`; adapter state is reported and does not gate readiness. `docker-compose.yml` binds `127.0.0.1` and sets both DB variables with no fixture flag.
+
+## Command Approval Binding
+Command submissions with a `command_id` require a live, single-use approval of the command's exact content. The approval binds `{command_id, content_sha256, approver principal, approved_at, expires_at}`; `content_sha256` is the sha256 of the canonical JSON (sorted keys, compact separators, UTF-8) of `{"task_key", "command", "protocol_id", "protocol_digest"}`. `VETA_APPROVAL_TTL_S` sets the approval lifetime in seconds (default `900`). `POST /engine/v1/commands/{command_id}/approval` with `{"approved_digest": "<content_sha256>"}` records an approval (role `lead_engineer` or `architect`; approver comes from the authenticated session, never the body). The approval is consumed in the same ledger transaction that claims the command; replaying a recorded `command_id` returns the recorded state/receipt without re-executing. Rejections carry error codes `approval_missing`, `approval_expired`, `approval_content_mismatch` (HTTP 400), `outcome_unknown` (HTTP 409) and `command_cancelled` (HTTP 409); the executor is never called on any rejection. `POST /engine/v1/commands/{command_id}/cancel` records a cancellation before claim (later submit is rejected `command_cancelled`) or fences a live claim (`lease_epoch + 1`, state `cancelled`) so a stale-epoch outcome write is rejected. Failed executor commands keep their claim in state `failed` and are never re-run; retrying needs a new `command_id` and a new approval.
+
+## Tests
+```bash
+# Local testing (the suite also sets VETA_ENGINE_FIXTURE=1 itself in tests/conftest.py)
+VETA_ENGINE_FIXTURE=1 PYTHONPATH=. pytest -v tests/
+
+# Docker build and container test
+docker compose build
+docker compose up -d veta-router veta-engine
+docker compose run --rm integration-test
+docker compose down
+```
