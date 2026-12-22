@@ -22,7 +22,7 @@ const RUNS = [
   },
 ];
 
-function liveBody(fetchedAt: string, runs = RUNS) {
+function liveBody(fetchedAt: string, runs: Array<Record<string, unknown>> = RUNS) {
   return JSON.stringify({ state: 'live', source: 'engine_ledger', fetched_at: fetchedAt, runs });
 }
 
@@ -349,6 +349,65 @@ describe('G03 ledger freshness and error states', () => {
     expect(screen.getByTestId('g03-run-run-cancel')).not.toHaveTextContent('Stop requested');
     expect(screen.getByTestId('g03-detail')).not.toHaveTextContent('Stop requested');
     expect(screen.getByTestId('g03-detail')).not.toHaveTextContent('may still be writing');
+  });
+
+  it('shows one stopping run as Stopping in the busy style and keeps the other runs readable', async () => {
+    const runs = [
+      {
+        run_id: 'run-busy',
+        command_id: 'cmd-busy',
+        state: 'running',
+        started_at: '2026-12-13T00:00:00Z',
+        ended_at: null,
+        receipt_ref: null,
+      },
+      {
+        run_id: 'run-stop',
+        command_id: 'cmd-stop',
+        state: 'stopping',
+        started_at: '2026-12-13T00:00:01Z',
+        ended_at: null,
+        receipt_ref: null,
+      },
+      {
+        run_id: 'run-bad',
+        command_id: 'cmd-bad',
+        state: 'failed',
+        started_at: '2026-12-13T00:00:02Z',
+        ended_at: '2026-12-13T00:00:03Z',
+        receipt_ref: null,
+      },
+    ];
+    const transport = vi.fn(async () => ({
+      status: 200,
+      body: liveBody(new Date().toISOString(), runs),
+    }));
+    mount(transport, { now: () => Date.now(), maxAgeMs: 60_000 });
+    const stopRow = await screen.findByTestId('g03-run-run-stop');
+    expect(screen.queryByText(/Unavailable · Engine ledger could not be read/)).toBeNull();
+    expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Live');
+    expect(stopRow).toHaveTextContent('Stopping');
+    expect(stopRow).not.toHaveTextContent('Unknown outcome');
+    expect(stopRow).not.toHaveTextContent('Error');
+    expect(screen.getByTestId('g03-run-run-busy')).toBeInTheDocument();
+    expect(screen.getByTestId('g03-run-run-bad')).toHaveTextContent('Error');
+
+    // The state word span is the parent of the aria-hidden glyph span.
+    const wordOf = (row: HTMLElement) =>
+      row.querySelector('span[aria-hidden="true"]')?.parentElement as HTMLElement;
+    const busyWord = wordOf(screen.getByTestId('g03-run-run-busy'));
+    const stopWord = wordOf(stopRow);
+    const failedWord = wordOf(screen.getByTestId('g03-run-run-bad'));
+    expect(busyWord).toHaveTextContent('Working');
+    expect(stopWord).toHaveTextContent('Stopping');
+    expect(failedWord).toHaveTextContent('Error');
+    expect(stopWord.className).toBe(busyWord.className);
+    expect(stopWord.className).not.toBe(failedWord.className);
+
+    fireEvent.click(stopRow);
+    expect(screen.getByTestId('g03-detail')).toHaveTextContent('Stopping');
+    expect(screen.getByTestId('g03-notice')).toHaveTextContent('Stopping');
+    expect(screen.getByTestId('g03-notice')).not.toHaveTextContent('Stopped');
   });
 });
 
