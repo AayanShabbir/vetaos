@@ -1177,8 +1177,9 @@ def test_d27_a_dispatch_that_leaves_no_free_reviewer_is_refused_and_leaves_no_ro
     refused_again = d2.dispatch(lead.pass_text, harness="codex", files=["src/c/"], task="c")
     assert refused_again.status_code == 409 and detail_code(refused_again) == "reviewer_needed"
     # a delivered run, an unfinished run and an unknown run all make
+    delivered = json.dumps({"outcome": "succeeded", "report": "a report"})  # a succeeded run counts when it delivered
     for state in ("succeeded", "unknown", "running", "queued"):
-        set_run(d2.dsn, opencode, state=state)
+        set_run(d2.dsn, opencode, state=state, receipt_json=delivered)
         again = d2.dispatch(lead.pass_text, harness="codex", files=["src/d/"], task=f"d {state}")
         assert again.status_code == 409 and detail_code(again) == "reviewer_needed", state
     count = d2.run_count(lead.request_id)
@@ -1793,3 +1794,31 @@ def test_d2x_the_runner_error_retry_without_patch_and_report_is_accepted_for_a_c
     answer = d2.client.post(f"/runner/v1/runs/{run['run_id']}/finish", json=body, headers=AUTH)
     assert answer.status_code == 200, answer.text
     assert d2.request_row(lead.request_id, "state, reason") == ("needs_owner", "check_error")
+
+
+# ================================================================ second review (reviews/D2.json, tree a59571e4)
+# Ruling "D2, a free reviewer": only runs that delivered a patch or a report count as makers.
+
+@pytest.mark.parametrize("delivers,status", [("nothing", 201), ("patch", 409), ("report", 409)])
+def test_d27_a_finished_run_that_delivered_neither_patch_nor_report_is_not_a_maker(d2, delivers, status):
+    lead = d2.start(harnesses=["claude", "codex", "opencode"])
+    child = d2.dispatch(lead.pass_text, harness="opencode", files=["src/a/"], task="a").json()["run_id"]
+    d2.claim_all()
+    kwargs = {"nothing": {}, "patch": {"patch": PATCH}, "report": {"report": {"answer": "x"}}}[delivers]
+    assert d2.finish(child, "succeeded", **kwargs).status_code == 200
+    # opencode is the only free reviewer left if codex is used: allowed only when opencode made nothing
+    answer = d2.dispatch(lead.pass_text, harness="codex", files=["src/b/"], task="b")
+    assert answer.status_code == status, answer.text
+    if status == 409:
+        assert detail_code(answer) == "reviewer_needed"
+
+
+def test_d27_at_the_gate_a_succeeded_run_without_patch_or_report_does_not_choose_the_reviewer(d2):
+    lead = d2.start(harnesses=["claude", "codex", "opencode"])
+    child = d2.dispatch(lead.pass_text, harness="codex", files=["src/a/"], task="a").json()["run_id"]
+    d2.claim_all()
+    assert d2.finish(child, "succeeded").status_code == 200
+    _deliver(d2, lead)
+    _check_ok(d2, lead)
+    review, _ = _gate_run(d2, "review")
+    assert review["harness"] == "codex"  # codex made nothing, so it is still the first free reviewer
