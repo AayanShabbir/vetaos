@@ -1,11 +1,28 @@
 import uuid
 import time
+from dataclasses import dataclass
 from typing import Dict, Any, List
-from veta_engine.protocol import ProtocolRecord, ProtocolTask
+from veta_engine.protocol import ProtocolRecord, ProtocolTask, PreExecutionValidationError
+
+
+@dataclass(frozen=True)
+class AdapterIdentity:
+    name: str
+    version: str
+
+
+class ExecutorDisabled(PreExecutionValidationError):
+    pass
+
 
 class MockExecutor:
+    identity = AdapterIdentity("mock", "1")
+
     def __init__(self):
         self.executed_runs: List[Dict[str, Any]] = []
+
+    def check_ready(self) -> bool:
+        return True
 
     def run_task(self, protocol_record: ProtocolRecord, task: ProtocolTask) -> Dict[str, Any]:
         receipt = {

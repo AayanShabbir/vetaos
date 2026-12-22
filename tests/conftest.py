@@ -6,6 +6,9 @@ import uuid
 import pytest
 
 os.environ["VETA_ENGINE_DEMO_SESSIONS"] = "1"
+# Fail-closed config (contract 2.4): the suite opts in to the fixture path (:memory:, mock).
+# Tests that prove the closed path unset it per test, never here.
+os.environ.setdefault("VETA_ENGINE_FIXTURE", "1")
 
 PG_BIN = os.environ.get("PG_BIN", "/opt/homebrew/bin")
 

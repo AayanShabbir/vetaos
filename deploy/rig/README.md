@@ -38,7 +38,7 @@ curl -fsS "http://127.0.0.1:${VETA_ENGINE_PORT}/health/ready"
 ```
 
 The engine needs no `veta-router` to become ready; `/engine/v1/projects/intake-routed` is the only route
-that calls the router.
+that calls the router. `/health/ready` returns 503 `not_ready` when the store is unreachable.
 
 ## Startup rehydration
 
@@ -55,10 +55,11 @@ REHYDRATE pending=<a> unknown=<b> terminal=<c>
 
 ## Execution fence
 
-`veta_engine/executor.py` contains only `MockExecutor`: it builds a synthetic receipt in-process and
-appends it to a list. It opens no network connection, runs no subprocess and writes no file, so the
-deployed engine has no external write path through its executor and no extra executor setting is set here.
-Drills use isolated fixture commands only.
+The rig runs with `VETA_ENGINE_DSN` set and without `VETA_ENGINE_FIXTURE`, so the executor is disabled:
+there is no executor, and any dispatch answers `503 executor_disabled`. The `MockExecutor` (kept in
+`veta_engine/executor.py`; in-process, no network, no subprocess, no file) is reachable only with
+`VETA_ENGINE_FIXTURE=1`, which must never be set on the rig. The mock stays in `executor.py` as the
+fixture adapter only.
 
 ## Rollback
 

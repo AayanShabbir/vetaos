@@ -2,10 +2,13 @@ import os
 import json
 import logging
 import re
+import sqlite3
 import uuid
 import time
 from typing import List, Dict, Optional, Any
+from urllib.request import pathname2url
 from fastapi import FastAPI, HTTPException, Header, Depends, Query, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from veta_engine.protocol import (
@@ -18,7 +21,7 @@ from veta_engine.protocol import (
     command_content_sha256,
 )
 from veta_engine.storage import SQLiteProtocolStore
-from veta_engine.executor import MockExecutor
+from veta_engine.executor import ExecutorDisabled, MockExecutor
 from veta_engine.router_client import VetaRouterClient
 from veta_engine.auth import VetaSessionService, SessionIdentity
 from veta_engine.ledger import SQLiteCommandLedger, LedgerConflict, MAX_LIST_LIMIT, content_approval_key
@@ -49,7 +52,56 @@ logger = logging.getLogger("veta_engine")
 # uvicorn's default logging config prints "uvicorn.error" at INFO with no extra setup.
 uvicorn_logger = logging.getLogger("uvicorn.error")
 
-dsn = os.getenv("VETA_ENGINE_DSN", "").strip()
+def _resolve_config() -> Dict[str, Any]:
+    """Fail-closed startup configuration; raises before any store is opened."""
+
+    def env(name: str) -> Optional[str]:
+        return os.getenv(name, "").strip() or None
+
+    fixture = os.getenv("VETA_ENGINE_FIXTURE") == "1"
+    engine_dsn = env("VETA_ENGINE_DSN")
+    db_path = env("VETA_ENGINE_DB")
+    ledger_db_path = env("VETA_ENGINE_LEDGER_DB")
+
+    if engine_dsn:
+        for name, value in (("VETA_ENGINE_DB", db_path), ("VETA_ENGINE_LEDGER_DB", ledger_db_path)):
+            if value is not None:
+                raise RuntimeError(
+                    f"Invalid configuration: VETA_ENGINE_DSN is set, so {name} must be unset"
+                )
+        return {"fixture": fixture, "dsn": engine_dsn, "db_path": None, "ledger_db_path": None}
+
+    if not fixture:
+        for name, value in (("VETA_ENGINE_DB", db_path), ("VETA_ENGINE_LEDGER_DB", ledger_db_path)):
+            if value is None:
+                raise RuntimeError(
+                    f"Invalid configuration: {name} is required when VETA_ENGINE_FIXTURE is not 1 "
+                    "and VETA_ENGINE_DSN is unset"
+                )
+            if not os.path.isabs(value):
+                raise RuntimeError(f"Invalid configuration: {name} must be an absolute path")
+            if value == ":memory:" or "mode=memory" in value:
+                raise RuntimeError(
+                    f"Invalid configuration: {name} must be a file path, not an in-memory database"
+                )
+            if not os.path.isdir(os.path.dirname(value)):
+                raise RuntimeError(
+                    f"Invalid configuration: {name} parent directory does not exist"
+                )
+    return {
+        "fixture": fixture,
+        "dsn": None,
+        "db_path": db_path or ":memory:",
+        "ledger_db_path": ledger_db_path or ":memory:",
+    }
+
+
+config = _resolve_config()
+fixture = config["fixture"]
+dsn = config["dsn"]
+db_path = config["db_path"]
+ledger_db_path = config["ledger_db_path"]
+
 if dsn:
     # Postgres backend: protocol store and command ledger both live in schema engine.
     from veta_engine.pg import PgCommandLedger, PgProtocolStore
@@ -66,10 +118,6 @@ if dsn:
     logger.info(*rehydrate_args)
     uvicorn_logger.info(*rehydrate_args)
 else:
-    # Persistent SQLite protocol store (uses VETA_ENGINE_DB or memory)
-    db_path = os.getenv("VETA_ENGINE_DB", ":memory:")
-    ledger_db_path = os.getenv("VETA_ENGINE_LEDGER_DB", ":memory:")
-
     store = SQLiteProtocolStore(db_path=db_path)
     # Compare after the store opens the main DB so inode identity (symlinks, hardlinks,
     # case variants) is visible; the ledger path is not opened yet.
@@ -93,7 +141,7 @@ else:
     logger.info(*rehydrate_args)
     uvicorn_logger.info(*rehydrate_args)
 
-executor = MockExecutor()
+executor = MockExecutor() if fixture else None
 engine_protocol = EngineProtocol(store=store, catalog=WorkflowCatalog.default(), executor=executor)
 
 class ProjectIntakeRequest(BaseModel):
@@ -175,15 +223,78 @@ def verify_session_auth(
         "identity": identity
     }
 
+def _ping_sqlite(obj: Any, table: str) -> None:
+    if obj._shared_conn is not None:
+        with obj._lock:
+            obj._shared_conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+        return
+    path = os.path.abspath(obj.db_path)
+    # immutable=1 unless both sidecars exist: without both there is no live writer, and mode=ro would create the missing one
+    # shortcut: a live writer may create sidecars mid-probe; upgrade if that race matters
+    immutable = not (os.path.exists(path + "-wal") and os.path.exists(path + "-shm"))
+    uri = "file:" + pathname2url(path) + ("?mode=ro&immutable=1" if immutable else "?mode=ro")
+    conn = sqlite3.connect(uri, uri=True, timeout=3.0)
+    try:
+        conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+    finally:
+        conn.close()
+
+
+def _store_ready() -> bool:
+    try:
+        if dsn:
+            import psycopg
+
+            with psycopg.connect(store.dsn, connect_timeout=3) as conn:
+                conn.execute("SELECT 1 FROM engine.protocols LIMIT 1").fetchone()
+            with psycopg.connect(command_ledger.dsn, connect_timeout=3) as conn:
+                conn.execute("SELECT 1 FROM engine.engine_runs LIMIT 1").fetchone()
+            return True
+        _ping_sqlite(store, "protocols")
+        _ping_sqlite(command_ledger, "engine_runs")
+        return True
+    except Exception:
+        return False
+
+
+def _adapter_health() -> List[Dict[str, Any]]:
+    executor_obj = engine_protocol.executor
+    if executor_obj is None:
+        return [{"name": "none", "version": "0", "ready": False, "reason": "executor_disabled"}]
+    identity = getattr(executor_obj, "identity", None)
+    name = getattr(identity, "name", None) or type(executor_obj).__name__
+    version = getattr(identity, "version", None) or "0"
+    check_ready = getattr(executor_obj, "check_ready", None)
+    try:
+        ready = bool(check_ready()) if callable(check_ready) else False
+    except Exception:
+        ready = False
+    entry = {"name": name, "version": version, "ready": ready}
+    if not ready:
+        entry["reason"] = "adapter_not_ready"
+    return [entry]
+
+
 @app.get("/health/ready")
 def health_ready():
-    return {
-        "status": "ready",
+    store_ok = _store_ready()
+    backend_name = "postgres" if dsn else "sqlite"
+    store_check = {"ok": store_ok, "backend": backend_name}
+    if not store_ok:
+        store_check["reason"] = "store_unavailable"
+    body = {
+        "status": "ready" if store_ok else "not_ready",
         "service": "veta-engine",
         "version": "1.0.0",
         "engine_url": ENGINE_URL,
         "router_url": ROUTER_URL,
+        "fixture": fixture,
+        "checks": {"store": store_check},
+        "adapters": _adapter_health(),
     }
+    if not store_ok:
+        return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=body)
+    return body
 
 @app.get("/health/live")
 def health_live():
@@ -412,6 +523,12 @@ def cancel_command(command_id: str, auth: dict = Depends(verify_session_auth)):
         raise HTTPException(status_code=e.status_code, detail=str(e))
     return {"status": "cancelled", "command_id": command_id, "run": run}
 
+def _execute_with_executor(protocol_id: str, task_key: str) -> Dict[str, Any]:
+    if engine_protocol.executor is None:
+        raise ExecutorDisabled("No executor configured on Engine")
+    return engine_protocol.execute_task(protocol_id=protocol_id, task_key=task_key)
+
+
 def _execute_with_content_approval(
     workspace_id: str, content_sha256: str, protocol_id: str, task_key: str
 ) -> Dict[str, Any]:
@@ -421,7 +538,7 @@ def _execute_with_content_approval(
     except LedgerConflict as e:
         raise HTTPException(status_code=e.status_code, detail=str(e))
     try:
-        return engine_protocol.execute_task(protocol_id=protocol_id, task_key=task_key)
+        return _execute_with_executor(protocol_id, task_key)
     except PreExecutionValidationError:
         # Nothing ran; return the approval so a corrected retry can use it.
         command_ledger.restore_content_approval(workspace_id, content_sha256)
@@ -446,6 +563,11 @@ def execute_task(protocol_id: str, task_key: str, auth: dict = Depends(verify_se
             auth["workspace_id"], content_sha256, protocol_id, task_key
         )
         return {"status": "executed", "receipt": receipt}
+    except ExecutorDisabled as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"executor_disabled: {e}",
+        )
     except ProtocolValidationError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -545,7 +667,7 @@ def submit_direct_task(req: DirectTaskSubmissionRequest, auth: dict = Depends(ve
                     content_sha256=content_sha256,
                     protocol_id=req.protocol_id,
                     task_key=req.task_key,
-                    execute_fn=lambda _run_id: engine_protocol.execute_task(
+                    execute_fn=lambda _run_id: _execute_with_executor(
                         protocol_id=req.protocol_id, task_key=req.task_key
                     ),
                 )
@@ -592,6 +714,11 @@ def submit_direct_task(req: DirectTaskSubmissionRequest, auth: dict = Depends(ve
             "task_key": req.task_key,
             "receipt": receipt
         }
+    except ExecutorDisabled as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"executor_disabled: {e}",
+        )
     except ProtocolValidationError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 

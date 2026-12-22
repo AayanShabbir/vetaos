@@ -6,13 +6,14 @@ services:
     container_name: veta-engine
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - RUNNING_IN_DOCKER=true
       - ENGINE_PORT=8000
       - VETA_ENGINE_URL=http://veta-engine:8000
       - VETA_ROUTER_URL=http://veta-router:8001
       - VETA_ENGINE_DB=/app/data/veta_engine.db
+      - VETA_ENGINE_LEDGER_DB=/app/data/veta_ledger.db
     volumes:
       - engine-data:/app/data
     networks:
@@ -40,7 +41,7 @@ services:
     restart: unless-stopped
     command: ["uvicorn", "veta_engine.router_service:app", "--host", "0.0.0.0", "--port", "8001"]
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     environment:
       - RUNNING_IN_DOCKER=true
       - ROUTER_PORT=8001
