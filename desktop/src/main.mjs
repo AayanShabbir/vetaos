@@ -851,10 +851,8 @@ async function runBundleSmoke() {
   // WebRequest sees every renderer resource URL so the smoke can prove the
   // packaged app loads only files under the extracted bundle.
   const loadedUrls = new Set();
-  const loadedDetail = [];
   session.defaultSession.webRequest.onCompleted({ urls: ['*://*/*'] }, (details) => {
     loadedUrls.add(details.url);
-    loadedDetail.push({ url: details.url, rt: details.resourceType, ref: details.referrer, method: details.method, status: details.statusCode, wc: details.webContentsId });
   });
   await mainWindow.loadURL(`${staticServer.origin}/`);
   await waitForRenderer(`Boolean(document.querySelector('#v4-viewport-shell'))`, 15000, 'shell root');
@@ -895,7 +893,6 @@ async function runBundleSmoke() {
       preloadPath: path.join(__dirname, 'preload.cjs'),
       staticOrigin: staticServer.origin,
       loadedUrls: [...loadedUrls].sort(),
-      loadedDetail,
       renderer,
       cleanup,
     })}\n`,

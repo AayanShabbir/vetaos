@@ -265,7 +265,6 @@ function main() {
     if (!Array.isArray(result.loadedUrls) || result.loadedUrls.length === 0) {
       throw new Error('No loaded URLs reported by extracted app');
     }
-    console.log(`DIAG_LOADED ${JSON.stringify((result.loadedDetail || []).filter((d) => !/\\.(js|css|woff2?|png|svg|json|map)$/.test(d.url)))}`);
     for (const rawUrl of result.loadedUrls) {
       const resolved = resolveLoadedPath(rawUrl, result.staticOrigin, distDirReal);
       const realResolved = fs.realpathSync(resolved);
