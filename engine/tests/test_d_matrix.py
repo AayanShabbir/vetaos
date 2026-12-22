@@ -1577,3 +1577,20 @@ def test_d2x_a_review_for_a_repo_without_a_repo_file_still_gets_queued(d2):
     assert len(reviews) == 1 and reviews[0][1] == "queued"
     task = d2.task_of(reviews[0][0])
     assert "Changed test files:" in task and "src/a.txt" in task
+
+
+def test_d22_the_review_task_names_the_changed_test_files_of_a_patch_without_git_headers(d2):
+    """Review finding D2 (high): `git apply` takes a diff with no `diff --git` line, so the engine reads paths from
+    the `---` and `+++` lines too. The changed test file must come first in the task, and src/a.txt must be named."""
+    patch = (
+        "--- a/src/a.txt\n+++ b/src/a.txt\n@@ -1 +1 @@\n-a\n+b\n"
+        "--- a/engine/tests/test_a.py\n+++ b/engine/tests/test_a.py\n@@ -1 +1 @@\n-x\n+y\n"
+    )
+    lead = d2.start()
+    _deliver(d2, lead, patch)
+    run, _ = _gate_run(d2, "check")
+    assert d2.finish(run["run_id"], "succeeded", patch_sha256=_sha(patch)).status_code == 200
+    review, _ = _gate_run(d2, "review")
+    task = d2.task_of(review["run_id"])
+    assert "src/a.txt" in task
+    assert task.index("engine/tests/test_a.py") < task.index("src/a.txt")
