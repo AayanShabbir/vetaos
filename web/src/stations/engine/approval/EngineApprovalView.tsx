@@ -57,14 +57,6 @@ function runStateView(run: LedgerRun): RunStateView {
       tone: 'live',
     };
   }
-  if (run.state === 'stopping') {
-    return {
-      word: 'Stopping',
-      glyph: '●',
-      note: 'Stop in progress. Waiting for the Engine to confirm.',
-      tone: 'live',
-    };
-  }
   if (run.state === 'queued') {
     return { word: 'Queued', glyph: '○', note: 'Waiting to start.', tone: 'neutral' };
   }
@@ -123,9 +115,6 @@ function runNotice(run: LedgerRun): string | null {
   }
   if (run.state === 'running') {
     return 'Working · the run is in progress. Stop requires a stop transport.';
-  }
-  if (run.state === 'stopping') {
-    return 'Stopping · the run is ending. A stop is confirmed only by the Engine ledger.';
   }
   if (run.state === 'queued') {
     return 'Queued · the run has not started.';
