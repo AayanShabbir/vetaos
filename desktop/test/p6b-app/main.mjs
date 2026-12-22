@@ -433,7 +433,30 @@ if (scenario) {
     return snap;
   }
 
+  function stationAnimationsFn(id) {
+    const root = document.querySelector(`[data-testid="${id}-station"]`);
+    if (!root) return 0;
+    return document.getAnimations().filter((a) => {
+      const t = a.effect && a.effect.target;
+      if (!t || !(t.contains(root) || root.contains(t))) return false;
+      if (!Number.isFinite(a.effect.getComputedTiming().iterations)) return false;
+      return a.playState === 'running' || a.playState === 'pending';
+    }).length;
+  }
+
+  async function waitStationAnimationsSettled(win, station, timeoutMs = 5000) {
+    const deadline = Date.now() + timeoutMs;
+    let settledPolls = 0;
+    while (Date.now() < deadline) {
+      const active = await evalIn(win, stationAnimationsFn, station.id);
+      settledPolls = active === 0 ? settledPolls + 1 : 0;
+      if (settledPolls === 3) return;
+      await sleep(60);
+    }
+  }
+
   async function assertGeometry(win, station, name) {
+    await waitStationAnimationsSettled(win, station);
     const snap = await evalIn(win, stationSnapshotFn, station.id);
     const [w, h] = name.split('x').map(Number);
     assert(

@@ -7,12 +7,12 @@ export const LEDGER_TIMEOUT_MS = 5000;
 
 const LEDGER_PATH = '/api/ledger/runs';
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
-const RUN_STATES = new Set(['queued', 'running', 'succeeded', 'failed', 'cancelled', 'unknown']);
+const RUN_STATES = new Set(['queued', 'running', 'stopping', 'succeeded', 'failed', 'cancelled', 'unknown']);
 const UTC_INSTANT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z$/;
 const UNAVAILABLE = Object.freeze({ state: 'unavailable' });
 const DENIED = Object.freeze({ state: 'denied' });
 
-function isPlainObject(value) {
+export function isPlainObject(value) {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -21,23 +21,23 @@ function isPlainObject(value) {
   );
 }
 
-function hasExactKeys(obj, allowed) {
+export function hasExactKeys(obj, allowed) {
   const names = Object.getOwnPropertyNames(obj);
   if (names.length !== allowed.length) return false;
   return allowed.every((key) => names.includes(key));
 }
 
-function ownValue(obj, key) {
+export function ownValue(obj, key) {
   const desc = Object.getOwnPropertyDescriptor(obj, key);
   if (!desc || !desc.enumerable || !('value' in desc)) throw new Error('malformed');
   return desc.value;
 }
 
-function isNonBlankString(value) {
+export function isNonBlankString(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-function isValidUtcInstant(value) {
+export function isValidUtcInstant(value) {
   if (typeof value !== 'string') return false;
   const match = UTC_INSTANT_RE.exec(value);
   if (!match) return false;
