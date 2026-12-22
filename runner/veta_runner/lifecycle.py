@@ -1,9 +1,11 @@
 """Claim loop, per-run container lifecycle, heartbeat, recovery and reporting."""
 import fcntl
 import hashlib
+import json
 import math
 import os
 import queue
+import select
 import shutil
 import socket
 import subprocess
@@ -27,11 +29,15 @@ from veta_runner.config import (
 from veta_runner.docker_cli import DockerError, docker, docker_ok, inspect_field
 from veta_runner.engine import EngineClient, NetworkError, split_event_data
 from veta_runner.memory import claim_allowance, read_mem_available_bytes, young_limit_bytes
+from veta_runner.safefs import UnsafeFileError, read_regular_file
 from veta_runner.scope import (
     ScopeError,
     ScopeViolation,
     build_patch,
+    changed_file_over,
     check_scope,
+    git_environment,
+    git_safe_command,
     snapshot_tree,
 )
 
@@ -44,6 +50,11 @@ PROXY_IMAGE = (
 PROXY_PORT = 3128
 MAX_PATCH_BYTES = 200 * 1024
 MAX_EVIDENCE_PATCH_BYTES = 1024 * 1024
+MAX_EVIDENCE_LOG_BYTES = 1024 * 1024
+MAX_CREDENTIAL_BYTES = 1024 * 1024
+MAX_CHANGED_FILE_BYTES = 16 * 1024 * 1024
+MAX_QUEUED_EVENT_CHUNKS = 2048
+NOT_VERIFIED = "not verified"
 
 
 def _sanitize_name(text: str) -> str:
@@ -62,13 +73,78 @@ def _parse_deadline(value) -> float:
 
 
 def _file_sha256(path: Optional[Path]) -> Optional[str]:
-    if path is None or not path.is_file():
+    if path is None:
         return None
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(65536), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    path = Path(path)
+    try:
+        data = read_regular_file(path.parent, path.name, MAX_CREDENTIAL_BYTES)
+    except UnsafeFileError:
+        return None
+    return hashlib.sha256(data).hexdigest()
+
+
+def _read_account_from(root: Path, relative: Path, account_field) -> str:
+    try:
+        raw = read_regular_file(root, relative, MAX_CREDENTIAL_BYTES)
+        data = json.loads(raw.decode("utf-8"))
+    except (UnsafeFileError, ValueError):
+        return NOT_VERIFIED
+    if not isinstance(account_field, str) or not account_field or not isinstance(data, dict):
+        return NOT_VERIFIED
+    value = data
+    for part in account_field.split("."):
+        if not isinstance(value, dict) or part not in value:
+            return NOT_VERIFIED
+        value = value[part]
+    return value if isinstance(value, str) else NOT_VERIFIED
+
+
+def _docker_logs_capped(container_id: str, limit: int) -> str:
+    try:
+        proc = subprocess.Popen(
+            ["docker", "logs", container_id], stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+        )
+    except OSError as exc:
+        log(f"docker logs failed to start: {exc}")
+        return ""
+    chunks: List[bytes] = []
+    total = 0
+    deadline = time.monotonic() + 60
+    try:
+        fd = proc.stdout.fileno()
+        os.set_blocking(fd, False)
+        while total < limit and time.monotonic() < deadline:
+            readable, _, _ = select.select([fd], [], [], 0.5)
+            if not readable:
+                if proc.poll() is not None:
+                    break
+                continue
+            try:
+                data = os.read(fd, min(65536, limit - total))
+            except BlockingIOError:
+                continue
+            if not data:
+                break
+            chunks.append(data)
+            total += len(data)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            proc.stdout.close()
+        except OSError:
+            pass
+    return b"".join(chunks).decode("utf-8", "replace")
+
+
+def _note_event_popped(run: "Run", item) -> None:
+    if isinstance(item, tuple) and item and item[0] in ("stdout", "stderr"):
+        with run.events_lock:
+            run.queued_event_chunks = max(0, run.queued_event_chunks - 1)
 
 
 def _chmod_writable_tree(root: Path) -> None:
@@ -115,6 +191,10 @@ class Run:
         self.events_stale = False
         self.events_q: "queue.Queue" = queue.Queue()
         self.events_done = threading.Event()
+        self.events_lock = threading.Lock()
+        self.queued_event_chunks = 0
+        self.events_dropped = False
+        self.account = meta.get("account")
         self.logs_proc = None
         self.logs_threads: List[threading.Thread] = []
 
@@ -250,6 +330,28 @@ class Runner:
                 return
             self._heartbeat_once()
 
+    def _accounts_snapshot(self) -> dict:
+        accounts: Dict[str, str] = {}
+        modules_dir = Path(self.cfg.modules_dir)
+        try:
+            folders = sorted(p for p in modules_dir.iterdir() if p.is_dir())
+        except OSError:
+            return accounts
+        for folder in folders:
+            try:
+                module = load_module(self.cfg.modules_dir, folder.name)
+            except (ConfigError, OSError):
+                continue
+            if not module.credential_file:
+                continue
+            relative = Path(module.credential_file)
+            if relative.is_absolute() or ".." in relative.parts:
+                accounts[folder.name] = NOT_VERIFIED
+                continue
+            stored_root = self.state_dir / "creds" / folder.name
+            accounts[folder.name] = _read_account_from(stored_root, relative, module.account_field)
+        return accounts
+
     def _heartbeat_once(self) -> None:
         with self.runs_lock:
             runs = list(self.runs.values())
@@ -258,7 +360,9 @@ class Runner:
             with run.lock:
                 payload.append((run.run_id, run.container_state))
         try:
-            status, body = self.client.heartbeat(self.runner_id, payload)
+            status, body = self.client.heartbeat(
+                self.runner_id, payload, accounts=self._accounts_snapshot()
+            )
         except NetworkError as exc:
             log(f"heartbeat unreachable: {exc}")
             return
@@ -401,18 +505,17 @@ class Runner:
             return
         container_log = ""
         if harness_id:
-            proc = docker(["logs", harness_id], timeout=60, quiet=True)
-            if proc.returncode == 0:
-                container_log = (proc.stdout or "") + (proc.stderr or "")
+            container_log = _docker_logs_capped(harness_id, MAX_EVIDENCE_LOG_BYTES)
         try:
             (evidence / "container.log").write_text(container_log, encoding="utf-8")
         except OSError as exc:
             log(f"evidence {run_id}: cannot write container.log: {exc}")
         if scratch:
             work = Path(scratch) / "work"
-            if (work / ".git").is_dir():
+            git_host = Path(scratch) / "git-host"
+            if git_host.is_dir() and not git_host.is_symlink():
                 try:
-                    patch = build_patch(work, Path(scratch) / "evidence.index")
+                    patch = build_patch(work, Path(scratch) / "evidence.index", git_dir=git_host)
                     if patch:
                         (evidence / "work.patch").write_bytes(
                             patch[:MAX_EVIDENCE_PATCH_BYTES]
@@ -441,8 +544,6 @@ class Runner:
         allow_child, allow_lead = claim_allowance(
             available, DEFAULT_LIMIT_BYTES, young
         )
-        if not allow_child and not allow_lead:
-            return
         try:
             status, body = self.client.claim(self.runner_id, allow_child, allow_lead)
         except NetworkError as exc:
@@ -492,6 +593,9 @@ class Runner:
         self._prepare_scratch(run, module)
         if run.terminal_handled:
             return
+        if not self._account_matches(run, module):
+            self._report(run, "failed", "account_changed", None, None, None)
+            return
         cid = self._start_containers(run, module)
         if not cid or run.terminal_handled:
             return
@@ -509,6 +613,18 @@ class Runner:
         if run.terminal_handled:
             return
         self._report(run, outcome, code, reported_exit, patch, patch_sha)
+
+    def _account_matches(self, run: Run, module: Module) -> bool:
+        relative = Path(module.credential_file) if module.credential_file else None
+        if relative is None or run.home is None:
+            read = NOT_VERIFIED
+        else:
+            read = _read_account_from(Path(run.home), relative, module.account_field)
+        approved = run.account
+        if isinstance(approved, str) and approved == read:
+            return True
+        log(f"run {run.run_id}: account_changed; not starting the container")
+        return False
 
     def _repo_source(self, repo: str) -> str:
         base = self.cfg.repo_base
@@ -532,43 +648,60 @@ class Runner:
             directory.mkdir()
         run.work, run.home, run.veta = work, home, veta
 
-        clone = subprocess.run(
-            ["git", "clone", "--no-hardlinks", "--quiet", self._repo_source(run.repo), str(work)],
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
-        if clone.returncode != 0:
-            detail = (clone.stderr or clone.stdout or "").strip()[:400]
-            log(f"run {run.run_id}: git clone failed: {detail}")
-            raise ScopeError(f"git clone failed: {detail}")
-        checkout = subprocess.run(
-            ["git", "-C", str(work), "checkout", "--detach", "--quiet", run.base_sha],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if checkout.returncode != 0:
-            detail = (checkout.stderr or checkout.stdout or "").strip()[:400]
-            log(f"run {run.run_id}: git checkout failed: {detail}")
-            raise ScopeError(f"git checkout failed: {detail}")
-        hooks = work / ".git" / "hooks"
-        if hooks.is_dir():
-            for child in hooks.iterdir():
-                if child.is_dir() and not child.is_symlink():
-                    shutil.rmtree(child)
-                else:
-                    child.unlink()
-        hooks_config = subprocess.run(
-            ["git", "-C", str(work), "config", "core.hooksPath", str(empty_hooks)],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        if hooks_config.returncode != 0:
-            detail = (hooks_config.stderr or "").strip()[:400]
-            log(f"run {run.run_id}: setting core.hooksPath failed: {detail}")
-            raise ScopeError(f"setting core.hooksPath failed: {detail}")
+        with git_environment() as git_env:
+            clone = subprocess.run(
+                git_safe_command(
+                    ("clone", "--no-hardlinks", "--quiet", self._repo_source(run.repo), str(work))
+                ),
+                capture_output=True,
+                text=True,
+                timeout=300,
+                env=git_env,
+            )
+            if clone.returncode != 0:
+                detail = (clone.stderr or clone.stdout or "").strip()[:400]
+                log(f"run {run.run_id}: git clone failed: {detail}")
+                raise ScopeError(f"git clone failed: {detail}")
+            checkout = subprocess.run(
+                git_safe_command(
+                    ("checkout", "--detach", "--quiet", run.base_sha),
+                    work_dir=work,
+                    git_dir=work / ".git",
+                ),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=git_env,
+            )
+            if checkout.returncode != 0:
+                detail = (checkout.stderr or checkout.stdout or "").strip()[:400]
+                log(f"run {run.run_id}: git checkout failed: {detail}")
+                raise ScopeError(f"git checkout failed: {detail}")
+            hooks = work / ".git" / "hooks"
+            if hooks.is_dir():
+                for child in hooks.iterdir():
+                    if child.is_dir() and not child.is_symlink():
+                        shutil.rmtree(child)
+                    else:
+                        child.unlink()
+            git_host = scratch / "git-host"
+            shutil.copytree(work / ".git", git_host, symlinks=True)
+            os.chmod(git_host, 0o700)
+            hooks_config = subprocess.run(
+                git_safe_command(
+                    ("config", "core.hooksPath", str(empty_hooks)),
+                    work_dir=work,
+                    git_dir=work / ".git",
+                ),
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env=git_env,
+            )
+            if hooks_config.returncode != 0:
+                detail = (hooks_config.stderr or "").strip()[:400]
+                log(f"run {run.run_id}: setting core.hooksPath failed: {detail}")
+                raise ScopeError(f"setting core.hooksPath failed: {detail}")
 
         if module.credential_file:
             relative = Path(module.credential_file)
@@ -578,10 +711,17 @@ class Runner:
             home_cred = home / relative
             run.stored_cred_path = stored
             run.home_cred_path = home_cred
-            if stored.is_file():
+            cred_bytes = None
+            try:
+                cred_bytes = read_regular_file(
+                    self.state_dir, Path("creds") / run.harness / relative, MAX_CREDENTIAL_BYTES
+                )
+            except UnsafeFileError as exc:
+                log(f"run {run.run_id}: stored credential not copied: {exc}")
+            if cred_bytes is not None:
                 home_cred.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(stored, home_cred)
-                run.cred_before = _file_sha256(home_cred)
+                home_cred.write_bytes(cred_bytes)
+                run.cred_before = hashlib.sha256(cred_bytes).hexdigest()
 
         task_path = veta / "task"
         pass_path = veta / "pass"
@@ -607,6 +747,8 @@ class Runner:
                 "network",
                 "create",
                 "--internal",
+                "-o",
+                "com.docker.network.bridge.inhibit_ipv4=true",
                 "--label",
                 f"vetaos.run_id={run.run_id}",
                 net_name,
@@ -614,6 +756,22 @@ class Runner:
             timeout=60,
         )
         run.network_name = net_name
+        inspect = docker(["network", "inspect", net_name], timeout=60)
+        host_net_ok = False
+        if inspect.returncode == 0:
+            try:
+                info = json.loads(inspect.stdout)[0]
+                options = info.get("Options") or {}
+                host_net_ok = (
+                    info.get("Internal") is True
+                    and options.get("com.docker.network.bridge.inhibit_ipv4") == "true"
+                )
+            except (ValueError, IndexError, KeyError, TypeError):
+                host_net_ok = False
+        if not host_net_ok:
+            docker(["network", "rm", net_name], timeout=60)
+            run.network_name = None
+            raise DockerError("network without a host address is not supported by this Docker")
         proxy_name = f"veta-proxy-{uuid.uuid4().hex[:10]}"
         proxy_id = docker_ok(
             [
@@ -772,6 +930,16 @@ class Runner:
                         raw = raw[:-1]
                     text = raw.decode("utf-8", "replace")
                     for chunk in split_event_data(text):
+                        with run.events_lock:
+                            if run.queued_event_chunks >= MAX_QUEUED_EVENT_CHUNKS:
+                                if not run.events_dropped:
+                                    run.events_dropped = True
+                                    log(
+                                        f"logs {event_type} for run {run.run_id}: "
+                                        "event queue is full; dropping output"
+                                    )
+                                continue
+                            run.queued_event_chunks += 1
                         run.events_q.put((event_type, chunk))
             except (OSError, ValueError) as exc:
                 log(f"logs {event_type} for run {run.run_id} stopped: {exc}")
@@ -831,6 +999,7 @@ class Runner:
                 return
             else:
                 item = run.events_q.get()
+                _note_event_popped(run, item)
             if item is None:
                 seen_end = True
                 continue
@@ -844,6 +1013,7 @@ class Runner:
                         nxt = run.events_q.get_nowait()
                     except queue.Empty:
                         break
+                    _note_event_popped(run, nxt)
                 if nxt is None:
                     seen_end = True
                     break
@@ -893,16 +1063,21 @@ class Runner:
     def _copy_back_credential(self, run: Run) -> None:
         if run.home_cred_path is None or run.stored_cred_path is None:
             return
-        after = _file_sha256(run.home_cred_path)
-        if after == run.cred_before:
+        home = Path(run.home) if run.home is not None else None
+        if home is None:
+            log(f"run {run.run_id}: credential copy-back skipped: no home folder")
             return
-        if after is None:
-            log(f"run {run.run_id}: credential file is gone from the home; not copied back")
+        try:
+            relative = os.path.relpath(str(run.home_cred_path), str(home))
+            data = read_regular_file(home, relative, MAX_CREDENTIAL_BYTES)
+        except (UnsafeFileError, ValueError) as exc:
+            log(f"run {run.run_id}: credential copy-back skipped: {exc}")
             return
-        stored = run.stored_cred_path
+        if hashlib.sha256(data).hexdigest() == run.cred_before:
+            return
+        stored = Path(run.stored_cred_path)
         stored.parent.mkdir(parents=True, exist_ok=True)
         lock_path = stored.with_name(stored.name + ".lock")
-        data = run.home_cred_path.read_bytes()
         with open(lock_path, "a+", encoding="utf-8") as lock_handle:
             fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
             try:
@@ -926,8 +1101,9 @@ class Runner:
 
     # ------------------------------------------------------------ result
     def _evaluate(self, run: Run, exit_code: int):
+        git_host = Path(run.scratch) / "git-host"
         try:
-            check_scope(run.work, run.paths, run.snapshot_before)
+            check_scope(run.work, run.paths, run.snapshot_before, git_dir=git_host)
         except ScopeViolation as exc:
             log(f"run {run.run_id}: out_of_scope: {exc}")
             return "failed", "out_of_scope", exit_code, None, None
@@ -941,7 +1117,15 @@ class Runner:
                 code = "harness_exit"
             return "failed", code, exit_code, None, None
         try:
-            patch_bytes = build_patch(run.work, run.scratch / "patch.index")
+            oversized = changed_file_over(run.work, MAX_CHANGED_FILE_BYTES, git_dir=git_host)
+        except ScopeError as exc:
+            log(f"run {run.run_id}: changed file scan failed: {exc}")
+            return "failed", "runner_error", exit_code, None, None
+        if oversized is not None:
+            log(f"run {run.run_id}: patch_too_large (changed file over 16 MiB)")
+            return "failed", "patch_too_large", exit_code, None, None
+        try:
+            patch_bytes = build_patch(run.work, run.scratch / "patch.index", git_dir=git_host)
         except (ScopeError, OSError) as exc:
             log(f"run {run.run_id}: patch build failed: {exc}")
             return "failed", "runner_error", exit_code, None, None

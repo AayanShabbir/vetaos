@@ -21,6 +21,8 @@ DISPATCH_LOCK = "SELECT pg_advisory_xact_lock(hashtext('veta-engine:dispatch'))"
 MAX_WORKING = 4
 MAX_EVENT_BYTES = 8192
 MAX_RUN_EVENT_BYTES = 20 * 1024 * 1024
+NO_MEMORY_SECONDS = 60.0
+LATEST_ACCOUNTS: dict = {}
 
 
 def _connect(dsn: str) -> psycopg.Connection:
@@ -110,6 +112,7 @@ class HeartbeatRun(BaseModel):
 class HeartbeatRequest(BaseModel):
     runner_id: str
     runs: List[HeartbeatRun] = Field(default_factory=list)
+    accounts: Optional[dict] = None
 
 
 class EventIn(BaseModel):
@@ -133,6 +136,8 @@ class FinishRequest(BaseModel):
 
 def build_router(dsn: Optional[str], ledger) -> APIRouter:
     router = APIRouter(prefix="/runner/v1")
+    no_memory_child: Optional[str] = None
+    no_memory_since: Optional[float] = None
 
     def _authorize(authorization: Optional[str] = Header(None, alias="Authorization")) -> None:
         if not dsn:
@@ -150,6 +155,7 @@ def build_router(dsn: Optional[str], ledger) -> APIRouter:
 
     @router.post("/claim")
     def claim(req: ClaimRequest, _auth: None = Depends(_authorize)):
+        nonlocal no_memory_child, no_memory_since
         if not ledger.owner_ok():
             raise HTTPException(503, "owner_lost: dispatcher owner lock is not held")
         with _connect(dsn) as conn:
@@ -160,6 +166,29 @@ def build_router(dsn: Optional[str], ledger) -> APIRouter:
                 "SELECT count(*) AS n FROM engine.engine_runs "
                 "WHERE state = 'stopping' OR (state = 'running' AND (waiting_at IS NULL OR waiting_at <= now()))"
             ).fetchone()["n"]
+            next_child = conn.execute(
+                "SELECT e.run_id, e.lease_epoch FROM engine.engine_runs e "
+                "JOIN engine.requests r ON r.request_id = e.request_id "
+                "WHERE e.state = 'queued' AND r.state = 'active' "
+                "AND COALESCE(e.deadline_at, r.deadline_at) > now() "
+                "AND e.parent_run_id IS NOT NULL "
+                "ORDER BY e.started_at, e.run_id LIMIT 1"
+            ).fetchone()
+            if req.allow_child or working > 0 or next_child is None:
+                no_memory_child, no_memory_since = None, None
+            elif no_memory_child != next_child["run_id"]:
+                no_memory_child, no_memory_since = next_child["run_id"], time.monotonic()
+            elif time.monotonic() - no_memory_since >= NO_MEMORY_SECONDS:
+                conn.execute(
+                    "UPDATE engine.engine_runs SET state = 'failed', error_text = 'no_memory', "
+                    "ended_at = %s, updated_at = %s WHERE run_id = %s",
+                    (now, now, next_child["run_id"]),
+                )
+                _append_event(
+                    conn, next_child["run_id"], next_child["lease_epoch"], "finished", "failed",
+                    {"outcome": "failed", "code": "no_memory", "exit_code": None}, now,
+                )
+                no_memory_child, no_memory_since = None, None
             if working >= MAX_WORKING:
                 return {"run": None}
             filters = ""
@@ -169,7 +198,7 @@ def build_router(dsn: Optional[str], ledger) -> APIRouter:
                 filters += " AND e.parent_run_id IS NOT NULL"
             picked = conn.execute(
                 "SELECT e.run_id, e.request_id, e.parent_run_id, e.harness, "
-                "e.kind AS run_kind, e.paths, "
+                "e.kind AS run_kind, e.paths, r.accounts, "
                 "COALESCE(e.deadline_at, r.deadline_at) AS deadline_at, "
                 "s.task, r.repo, r.base_sha, r.kind AS request_kind, e.lease_epoch "
                 "FROM engine.engine_runs e "
@@ -203,6 +232,10 @@ def build_router(dsn: Optional[str], ledger) -> APIRouter:
                 {"runner_id": req.runner_id}, now,
             )
             kind = picked["run_kind"] if picked["run_kind"] is not None else picked["request_kind"]
+            accounts = picked["accounts"] if isinstance(picked["accounts"], dict) else {}
+            account = accounts.get(picked["harness"])
+            if not isinstance(account, str):
+                account = None
             return {
                 "run": {
                     "run_id": picked["run_id"],
@@ -216,6 +249,7 @@ def build_router(dsn: Optional[str], ledger) -> APIRouter:
                     "base_sha": picked["base_sha"],
                     "deadline_at": _iso(picked["deadline_at"]),
                     "pass": pass_text,
+                    "account": account,
                 }
             }
 
@@ -223,6 +257,10 @@ def build_router(dsn: Optional[str], ledger) -> APIRouter:
     def heartbeat(req: HeartbeatRequest, _auth: None = Depends(_authorize)):
         with _connect(dsn) as conn:
             conn.execute(DISPATCH_LOCK)
+            if req.accounts:
+                for harness, value in req.accounts.items():
+                    if isinstance(harness, str) and isinstance(value, str):
+                        LATEST_ACCOUNTS[harness] = value
             now = utc_now()
             _sweep(conn, now)
             stop: List[str] = []

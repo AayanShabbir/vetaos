@@ -42,10 +42,11 @@ def test_parse_memory_and_module(tmp_path):
     assert parse_memory("1g") == GIB
     with pytest.raises(ValueError):
         parse_memory("lots")
+    digest = "sha256:" + "ab" * 32
     path = tmp_path / "module.toml"
     path.write_text(
         'version = "test-1"\n'
-        'image = "abc123"\n'
+        f'image = "{digest}"\n'
         'command = ["python", "/opt/fake/harness.py"]\n\n'
         "[limits]\n"
         'memory = "256m"\n\n'
@@ -56,14 +57,14 @@ def test_parse_memory_and_module(tmp_path):
         'hosts = ["registry.example.test"]\n'
     )
     module = parse_module(str(path))
-    assert module.image == "abc123"
+    assert module.image == digest
     assert module.command == ["python", "/opt/fake/harness.py"]
     assert module.memory == "256m" and module.memory_bytes == 256 * MIB
     assert module.credential_file == ".fake/creds.json"
     assert module.hosts == ["registry.example.test"]
     assert module.version == "test-1"
     defaults = tmp_path / "defaults.toml"
-    defaults.write_text('image = "x"\ncommand = ["true"]\n')
+    defaults.write_text(f'image = "{digest}"\ncommand = ["true"]\n')
     default_module = parse_module(str(defaults))
     assert default_module.memory == "1536m"
     assert default_module.memory_bytes == DEFAULT_LIMIT_BYTES

@@ -19,11 +19,11 @@ def docker(args, timeout: float = 120, quiet: bool = False) -> subprocess.Comple
         raise DockerError("docker not found") from exc
     except subprocess.TimeoutExpired as exc:
         if not quiet:
-            log(f"docker {' '.join(args[:2])} timed out after {timeout}s")
+            log(f"docker {' '.join(args)} timed out after {timeout}s")
         raise DockerError(f"docker timeout: {args[:2]}") from exc
     if proc.returncode != 0 and not quiet:
         detail = (proc.stderr or proc.stdout or "").strip().replace("\n", " ")[:400]
-        log(f"docker {' '.join(args[:3])} failed rc={proc.returncode}: {detail}")
+        log(f"docker command failed rc={proc.returncode}: docker {' '.join(args)} :: {detail}")
     return proc
 
 

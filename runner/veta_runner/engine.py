@@ -68,11 +68,14 @@ class EngineClient:
             {"runner_id": runner_id, "allow_child": allow_child, "allow_lead": allow_lead},
         )
 
-    def heartbeat(self, runner_id: str, runs):
-        return self._post(
-            "/runner/v1/heartbeat",
-            {"runner_id": runner_id, "runs": [{"run_id": r, "container": c} for r, c in runs]},
-        )
+    def heartbeat(self, runner_id: str, runs, accounts=None):
+        payload = {
+            "runner_id": runner_id,
+            "runs": [{"run_id": r, "container": c} for r, c in runs],
+        }
+        if accounts is not None:
+            payload["accounts"] = accounts
+        return self._post("/runner/v1/heartbeat", payload)
 
     def events(self, run_id: str, runner_id: str, events):
         return self._post(

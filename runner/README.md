@@ -25,13 +25,24 @@ proxy has `vetaos.role=proxy`.
 
 ## Lifecycle
 
-1. Claim a run if memory allows (2 GiB + one limit, leads 2 GiB + two limits).
-2. Clone the repo at the base SHA, snapshot `.git`, build a fresh home with only the
-   credential file.
-3. Create an internal labelled network, the proxy and the harness container with
-   `timeout -s KILL <seconds>` as process 1.
-4. Stream logs to the engine as events; heartbeat tracks container state.
-5. On exit: scope check, patch on the host, credential copy-back, report receipt.
-6. On `stop`: kill, prove dead, tear down, report `cancelled`.
-7. On `gone` or restart recovery: kill, save evidence, tear down, never report.
-8. Tear down containers, network and scratch for every finished run.
+1. Claim a run if memory allows (2 GiB + one limit, leads 2 GiB + two limits); claim is asked even when
+   both flags are false, so the engine can time out a waiting child with `no_memory`.
+2. Clone the repo at the base SHA with isolated git config, remove hooks, copy `.git` to a private
+   0700 `git-host` folder for all host git work, snapshot `.git`, and build a fresh home with only
+   the credential file.
+3. Check the account from the login copy in the home against the approved `account` from the claim
+   (`not verified` when the module has no `account_field` or the field is missing); mismatch fails
+   with `account_changed` and starts nothing. The heartbeat reports `accounts` per harness from the
+   stored logins.
+4. Create an internal labelled network with `inhibit_ipv4=true` (verified by inspect; otherwise
+   `runner_error`), the proxy and the harness container with `timeout -s KILL <seconds>` as process 1.
+5. Stream logs to the engine as events (bounded queue); heartbeat tracks container state.
+6. On exit: scope check, 16 MiB changed-file check, patch on the host, credential copy-back (regular
+   file only, no link on the way, at most 1 MiB), report receipt.
+7. On `stop`: kill, prove dead, tear down, report `cancelled`.
+8. On `gone` or restart recovery: kill, save evidence (`container.log` capped at 1 MiB; `work.patch`
+   only when `git-host` exists), tear down, never report.
+9. Tear down containers, network and scratch for every finished run.
+
+A module `image` must be a digest: `sha256:<64 lowercase hex>` or `<name>@sha256:<64 lowercase hex>`.
+Special files and nested `.git` entries anywhere in `/work` are `out_of_scope`.

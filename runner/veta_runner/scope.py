@@ -1,9 +1,19 @@
-"""Scope checks, .git snapshot and host-side patch building."""
+"""Scope checks, .git snapshot and host-side patch building.
+
+Host git only ever reads a git folder the container never could write, with system and user config off.
+"""
+import contextlib
 import hashlib
 import os
+import shutil
+import stat
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import List
+
+GIT_SAFE_OPTIONS = ("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null")
+MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024 * 1024
 
 
 class ScopeError(Exception):
@@ -25,33 +35,99 @@ def _hash_entries(entries) -> str:
 
 
 def snapshot_tree(root) -> str:
-    """sha256 over the sorted relative paths and contents of a directory tree."""
+    """sha256 over the sorted relative paths and contents of a directory tree.
+
+    Uses lstat only, reads regular files with O_NOFOLLOW|O_NONBLOCK and bounds the total read.
+    """
     root = str(root)
     entries = []
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        dirnames.sort()
-        filenames.sort()
-        rel_dir = os.path.relpath(dirpath, root)
-        if rel_dir != ".":
-            entries.append((rel_dir.replace(os.sep, "/"), "d", b""))
-        for name in list(dirnames):
-            path = os.path.join(dirpath, name)
-            if os.path.islink(path):
-                rel = os.path.relpath(path, root).replace(os.sep, "/")
-                target = os.readlink(path).encode("utf-8", "surrogateescape")
-                entries.append((rel, "l", target))
-                dirnames.remove(name)
-        for name in filenames:
-            path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, root).replace(os.sep, "/")
-            if os.path.islink(path):
-                target = os.readlink(path).encode("utf-8", "surrogateescape")
-                entries.append((rel, "l", target))
+    total = 0
+
+    def walk(directory: str, rel_dir: str) -> None:
+        nonlocal total
+        try:
+            with os.scandir(directory) as it:
+                names = sorted(entry.name for entry in it)
+        except OSError as exc:
+            raise ScopeViolation(f"cannot list snapshot folder: {exc.strerror or exc}") from exc
+        for name in names:
+            path = os.path.join(directory, name)
+            rel = f"{rel_dir}/{name}" if rel_dir else name
+            try:
+                info = os.lstat(path)
+            except OSError as exc:
+                raise ScopeViolation(f"cannot lstat {rel}: {exc.strerror or exc}") from exc
+            mode = info.st_mode
+            if stat.S_ISLNK(mode):
+                try:
+                    target = os.readlink(path)
+                except OSError as exc:
+                    raise ScopeViolation(f"cannot read link {rel}: {exc.strerror or exc}") from exc
+                entries.append((rel, "l", target.encode("utf-8", "surrogateescape")))
+            elif stat.S_ISDIR(mode):
+                entries.append((rel, "d", b""))
+                walk(path, rel)
+            elif stat.S_ISREG(mode):
+                try:
+                    fd = os.open(
+                        path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+                    )
+                except OSError as exc:
+                    raise ScopeViolation(f"cannot open {rel}: {exc.strerror or exc}") from exc
+                try:
+                    if not stat.S_ISREG(os.fstat(fd).st_mode):
+                        raise ScopeViolation(f"not a regular file: {rel}")
+                    digest = hashlib.sha256()
+                    while True:
+                        chunk = os.read(fd, 65536)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > MAX_SNAPSHOT_BYTES:
+                            raise ScopeViolation("snapshot exceeds its size limit")
+                        digest.update(chunk)
+                    entries.append((rel, "f", digest.digest()))
+                finally:
+                    os.close(fd)
             else:
-                with open(path, "rb") as handle:
-                    data = handle.read()
-                entries.append((rel, "f", hashlib.sha256(data).digest()))
+                continue  # check_scope refuses special files by lstat before hashing
+
+    try:
+        info = os.lstat(root)
+    except OSError as exc:
+        raise ScopeViolation(f"cannot stat snapshot root: {exc.strerror or exc}") from exc
+    if not stat.S_ISDIR(info.st_mode):
+        raise ScopeViolation("snapshot root is not a folder")
+    walk(root, "")
     return _hash_entries(entries)
+
+
+def precheck_tree(work_dir) -> None:
+    """Refuse special files and .git entries below the top-level .git folder, by lstat only."""
+    root = os.path.abspath(str(work_dir))
+    top_git = os.path.join(root, ".git")
+    stack = [root]
+    while stack:
+        directory = stack.pop()
+        try:
+            with os.scandir(directory) as it:
+                names = sorted(entry.name for entry in it)
+        except OSError as exc:
+            raise ScopeViolation(f"cannot list work tree: {exc.strerror or exc}") from exc
+        for name in names:
+            path = os.path.join(directory, name)
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            try:
+                info = os.lstat(path)
+            except OSError as exc:
+                raise ScopeViolation(f"cannot lstat {rel}: {exc.strerror or exc}") from exc
+            mode = info.st_mode
+            if name == ".git" and (path != top_git or not stat.S_ISDIR(mode)):
+                raise ScopeViolation(f".git entry below the top level: {rel}")
+            if stat.S_ISDIR(mode):
+                stack.append(path)
+            elif not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+                raise ScopeViolation(f"special file in work tree: {rel}")
 
 
 def path_in_scope(path: str, paths: List[str]) -> bool:
@@ -104,53 +180,105 @@ def find_escaping_symlinks(work_dir) -> List[str]:
     return sorted(escaping)
 
 
-def git_status_paths(work_dir) -> List[str]:
-    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
-    proc = subprocess.run(
-        ["git", "-C", str(work_dir), "status", "--porcelain", "-z", "--untracked-files=all"],
-        capture_output=True,
-        env=env,
-        timeout=60,
+@contextlib.contextmanager
+def git_environment(extra=None):
+    """Isolated git env: no system or user config, an empty HOME, no optional locks."""
+    empty = tempfile.mkdtemp(prefix="veta-git-empty-")
+    try:
+        env = dict(os.environ)
+        env.update(
+            {
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": "/dev/null",
+                "HOME": empty,
+                "XDG_CONFIG_HOME": empty,
+                "GIT_OPTIONAL_LOCKS": "0",
+                "GIT_TERMINAL_PROMPT": "0",
+            }
+        )
+        for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG_SYSTEM"):
+            env.pop(key, None)
+        if extra:
+            env.update(extra)
+        yield env
+    finally:
+        shutil.rmtree(empty, ignore_errors=True)
+
+
+def git_safe_command(args=(), work_dir=None, git_dir=None):
+    command = ["git", *GIT_SAFE_OPTIONS]
+    if work_dir is not None:
+        tree = Path(git_dir) if git_dir is not None else Path(work_dir) / ".git"
+        command += [f"--git-dir={tree}", f"--work-tree={work_dir}"]
+    command += list(args)
+    return command
+
+
+def git_status_paths(work_dir, git_dir=None) -> List[str]:
+    command = git_safe_command(
+        ("status", "--porcelain", "-z", "--untracked-files=all"),
+        work_dir=work_dir,
+        git_dir=git_dir,
     )
+    with git_environment() as env:
+        proc = subprocess.run(command, capture_output=True, env=env, timeout=60)
     if proc.returncode != 0:
         detail = proc.stderr.decode("utf-8", "replace").strip()[:400]
         raise ScopeError(f"git status failed: {detail}")
     return parse_porcelain_z(proc.stdout)
 
 
-def check_scope(work_dir, paths: List[str], snapshot_before: str) -> None:
+def check_scope(work_dir, paths: List[str], snapshot_before: str, git_dir=None) -> None:
     work = Path(work_dir)
+    precheck_tree(work)
     if snapshot_tree(work / ".git") != snapshot_before:
         raise ScopeViolation("git tree changed")
     escaping = find_escaping_symlinks(work)
     if escaping:
         raise ScopeViolation(f"symlink escapes the work dir: {escaping[0]}")
-    for changed in git_status_paths(work):
+    git_tree = Path(git_dir) if git_dir is not None else work / ".git"
+    for changed in git_status_paths(work, git_dir=git_tree):
         if not path_in_scope(changed, paths):
             raise ScopeViolation(f"path outside scope: {changed}")
 
 
-def build_patch(work_dir, index_path) -> bytes:
+def changed_file_over(work_dir, limit_bytes: int, git_dir=None):
+    """Return the first changed regular file in the work tree larger than `limit_bytes`."""
+    work = Path(work_dir)
+    for changed in git_status_paths(work, git_dir=git_dir):
+        path = work / changed
+        try:
+            info = os.lstat(path)
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_size > limit_bytes:
+            return changed
+    return None
+
+
+def build_patch(work_dir, index_path, git_dir=None) -> bytes:
     work = Path(work_dir)
     index = Path(index_path)
+    precheck_tree(work)
+    git_tree = Path(git_dir) if git_dir is not None else work / ".git"
     index.unlink(missing_ok=True)
-    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_INDEX_FILE": str(index)}
     commands = (
-        ["read-tree", "HEAD"],
-        ["add", "-A"],
-        ["diff", "--cached", "--binary", "--full-index", "HEAD"],
+        ("read-tree", "HEAD"),
+        ("add", "-A"),
+        ("diff", "--cached", "--binary", "--full-index", "HEAD"),
     )
     result = b""
-    for command in commands:
-        proc = subprocess.run(
-            ["git", "-C", str(work), *command],
-            capture_output=True,
-            env=env,
-            timeout=120,
-        )
-        if proc.returncode != 0:
-            detail = proc.stderr.decode("utf-8", "replace").strip()[:400]
-            raise ScopeError(f"git {' '.join(command)} failed: {detail}")
-        if command[0] == "diff":
-            result = proc.stdout
+    with git_environment({"GIT_INDEX_FILE": str(index)}) as env:
+        for command in commands:
+            proc = subprocess.run(
+                git_safe_command(command, work_dir=work, git_dir=git_tree),
+                capture_output=True,
+                env=env,
+                timeout=120,
+            )
+            if proc.returncode != 0:
+                detail = proc.stderr.decode("utf-8", "replace").strip()[:400]
+                raise ScopeError(f"git {' '.join(command)} failed: {detail}")
+            if command[0] == "diff":
+                result = proc.stdout
     return result

@@ -91,6 +91,12 @@ def parse_memory(text: str) -> int:
     return number
 
 
+def _has_digest(image: str) -> bool:
+    if image.startswith("sha256:"):
+        return re.fullmatch(r"sha256:[0-9a-f]{64}", image) is not None
+    return re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", image) is not None
+
+
 def parse_module(path: str) -> Module:
     try:
         with open(path, "rb") as handle:
@@ -101,6 +107,8 @@ def parse_module(path: str) -> Module:
     command = data.get("command")
     if not isinstance(image, str) or not image:
         raise ConfigError(f"module config {path}: image is required")
+    if not _has_digest(image):
+        raise ConfigError(f"module config {path}: image must be a digest (sha256:<64 hex>)")
     if (
         not isinstance(command, list)
         or not command
