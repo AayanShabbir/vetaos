@@ -2,7 +2,7 @@ name: VetaOS CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'feat/**'] # a stacked pull request runs the same checks as one into main
   push:
     branches: [main]
 
@@ -225,6 +225,9 @@ jobs:
               print(f"FAIL: skipped must be none, or exactly one test in {expected}, got {skipped}", file=sys.stderr)
               sys.exit(1)
           PY
+
+      - name: Build the engine image and start it with Postgres
+        run: engine/deploy/image-smoke.sh
 
   desktop:
     name: desktop
