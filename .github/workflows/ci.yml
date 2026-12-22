@@ -64,8 +64,10 @@ jobs:
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
 
       - name: Prepare CI vault doc fixture for test_design_system.py
+        env:
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
         run: |
-          python3 -c "import pathlib; p = pathlib.Path('${{ runner.temp }}/vetaos-design-system.md'); p.write_text('# CI Vault Fixture\n' + ('frozen-mirror-fixture\n' * 20), encoding='utf-8')"
+          python3 -c "import os, pathlib; p = pathlib.Path(os.environ['RUNNER_TEMP_DIR']) / 'vetaos-design-system.md'; p.write_text('# CI Vault Fixture\n' + ('frozen-mirror-fixture\n' * 20), encoding='utf-8')"
 
       - name: Run Python test suite
         env:
@@ -84,11 +86,15 @@ jobs:
           persist-credentials: false
 
       - name: Verify protected files are untouched
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF_NAME: ${{ github.base_ref }}
+          EVENT_BEFORE: ${{ github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE_REF="origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE_REF="origin/$BASE_REF_NAME"
           else
-            BASE_REF="${{ github.event.before }}"
+            BASE_REF="$EVENT_BEFORE"
             if [ -z "$BASE_REF" ] || [ "$BASE_REF" = "0000000000000000000000000000000000000000" ]; then
               BASE_REF="HEAD~1"
             fi
@@ -368,10 +374,17 @@ jobs:
           set -euo pipefail
           if [ "$EVENT_NAME" = "pull_request" ]; then
             RANGE="$BASE_SHA..$HEAD_SHA"
+          elif [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            RANGE="$PUSH_AFTER"
           else
-            RANGE="$PUSH_BEFORE..$PUSH_AFTER"
-            if [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
-              RANGE="$PUSH_AFTER~1..$PUSH_AFTER"
+            if ! git cat-file -e "${PUSH_BEFORE}^{commit}"; then
+              echo "::error::before SHA is not in the clone"
+              exit 1
             fi
+            RANGE="$PUSH_BEFORE..$PUSH_AFTER"
+          fi
+          if ! git rev-list --max-count=1 "$RANGE" > /dev/null; then
+            echo "::error::git range is not readable: $RANGE"
+            exit 1
           fi
           gitleaks git --log-opts="$RANGE" --redact --no-banner --exit-code 1 .
