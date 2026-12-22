@@ -37,6 +37,7 @@ from veta_engine.executor import (
 from veta_engine.router_client import VetaRouterClient
 from veta_engine.auth import VetaSessionService, SessionIdentity
 from veta_engine.ledger import SQLiteCommandLedger, LedgerConflict, MAX_LIST_LIMIT
+from veta_engine import dispatch as dispatch_routes
 
 MAX_BODY_BYTES = 262144
 
@@ -206,6 +207,9 @@ else:
     )
     logger.info(*rehydrate_args)
     uvicorn_logger.info(*rehydrate_args)
+
+app.include_router(dispatch_routes.build_router(dsn, command_ledger))
+app.router.add_event_handler("startup", lambda: dispatch_routes.start_sweeper(dsn))
 
 executor = MockExecutor() if fixture else None
 engine_protocol = EngineProtocol(

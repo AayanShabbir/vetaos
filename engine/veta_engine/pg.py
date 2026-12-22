@@ -240,6 +240,52 @@ class _PgBase:
                 "INSERT INTO engine.ledger_meta (key, value) VALUES ('schema_version', '2') "
                 "ON CONFLICT (key) DO NOTHING"
             )
+            # Dispatch schema v3 is recorded beside the unchanged ledger schema_version '2'.
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS engine.requests ("
+                "request_id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, "
+                "goal TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('change','report')), "
+                "repo TEXT NOT NULL, base_sha TEXT NOT NULL, lead_harness TEXT NOT NULL, "
+                "harnesses JSONB NOT NULL, accounts JSONB NOT NULL, paths JSONB NOT NULL, "
+                "max_runs INTEGER NOT NULL CHECK (max_runs BETWEEN 1 AND 20), "
+                "max_minutes INTEGER NOT NULL CHECK (max_minutes BETWEEN 5 AND 480), "
+                "digest TEXT NOT NULL, "
+                "state TEXT NOT NULL CHECK (state IN ('draft','active','checking','done','needs_owner','stopped')), "
+                "approved_by TEXT, approved_at TIMESTAMPTZ, deadline_at TIMESTAMPTZ, "
+                "runs_used INTEGER NOT NULL DEFAULT 0, repair_rounds INTEGER NOT NULL DEFAULT 0, "
+                "patch_sha256 TEXT, reason TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+            )
+            for column, column_type in (
+                ("request_id", "TEXT"),
+                ("parent_run_id", "TEXT"),
+                ("retry_of", "TEXT"),
+                ("harness", "TEXT"),
+                ("kind", "TEXT"),
+                ("paths", "JSONB"),
+                ("dispatch_key", "TEXT"),
+                ("deadline_at", "TIMESTAMPTZ"),
+                ("runner_id", "TEXT"),
+                ("heartbeat_at", "TIMESTAMPTZ"),
+                ("waiting_at", "TIMESTAMPTZ"),
+                ("pass_sha256", "TEXT"),
+                ("artifact_sha256", "TEXT"),
+            ):
+                conn.execute(
+                    f"ALTER TABLE engine.engine_runs ADD COLUMN IF NOT EXISTS {column} {column_type}"
+                )
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_engine_runs_request_dispatch "
+                "ON engine.engine_runs (request_id, dispatch_key) WHERE request_id IS NOT NULL"
+            )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS engine.run_specs ("
+                "run_id TEXT PRIMARY KEY REFERENCES engine.engine_runs ON DELETE CASCADE, "
+                "task TEXT NOT NULL)"
+            )
+            conn.execute(
+                "INSERT INTO engine.ledger_meta (key, value) VALUES ('dispatch_schema_version', '3') "
+                "ON CONFLICT (key) DO UPDATE SET value = '3'"
+            )
 
 
 class PgProtocolStore(_PgBase):
