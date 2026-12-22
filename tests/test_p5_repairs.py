@@ -266,3 +266,32 @@ def test_a_pre_execution_refusal_while_stopping_after_the_owner_changed_leaves_t
     assert row == [("stopping", 0)]
     assert _approval(env.backend, c1)[0] is not None  # consumed
     assert _effects(env.effects) == 0
+
+
+# --------------------------------------------------------------------------- repair 6 (Root ruling "P5, readback status")
+# readback.status is a string that fully matches [A-Za-z0-9_.-]{1,64}; anything else gives null and the run is still returned.
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        ("succeeded", "succeeded"),
+        ("a" * 64, "a" * 64),
+        ("in-progress_1.2", "in-progress_1.2"),
+        ("", None),
+        ("   ", None),
+        ("succeeded\n", None),
+        ("a" * 65, None),
+        ("not applied", None),
+        ("succ\u00e9eded", None),
+    ],
+    ids=["plain", "exactly-64", "allowed-punctuation", "empty", "spaces-only", "trailing-newline",
+         "65-chars", "inner-space", "non-ascii"],
+)
+def test_repair6_readback_status_must_fully_match_the_app_pattern(env, status, expected):
+    c1, p1, run_id = _make_unknown(env, "rep6")
+    env.api.engine_protocol.executor.readback_value = {"status": status, "raw_log": "SECRET-LOG"}
+    response = env.client.get(f"/engine/v1/commands/{c1}", headers=AUTH_HEADERS)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["run"]["run_id"] == run_id and body["run"]["state"] == "unknown"
+    assert body["readback"] == (None if expected is None else {"status": expected})
+    assert "SECRET-LOG" not in response.text

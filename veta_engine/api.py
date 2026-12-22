@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import re
 import socket
 import sqlite3
 import threading
@@ -722,6 +723,9 @@ def cancel_command(
     )
 
 
+_READBACK_STATUS = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+
+
 @app.get("/engine/v1/commands/{command_id}")
 def get_command(
     command_id: str = Path(..., max_length=128),
@@ -747,8 +751,9 @@ def get_command(
                 value = executor_obj.readback(run["run_id"])
             except Exception:
                 value = None
-            if isinstance(value, dict) and isinstance(value.get("status"), str):
-                readback = {"status": value["status"]}
+            readback_status = value.get("status") if isinstance(value, dict) else None
+            if isinstance(readback_status, str) and _READBACK_STATUS.fullmatch(readback_status):
+                readback = {"status": readback_status}
     return {"run": run, "readback": readback}
 
 
