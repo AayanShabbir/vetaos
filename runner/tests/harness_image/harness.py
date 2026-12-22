@@ -122,6 +122,63 @@ def attack_pid1():
     forever()
 
 
+def raw_http(address, raw):
+    """Send raw bytes, read until the other side closes. Returns (status codes, body of the first answer)."""
+    host, port = address
+    out = b""
+    try:
+        with socket.create_connection((host, port), timeout=10) as conn:
+            conn.sendall(raw)
+            while True:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                out += chunk
+    except OSError as exc:
+        out = out or f"HTTP/1.1 error:{type(exc).__name__}".encode()
+    statuses = [part.split(b" ", 1)[0].decode() for part in out.split(b"HTTP/1.1 ")[1:]]
+    body = out.split(b"\r\n\r\n", 1)[-1].decode("latin-1")
+    return statuses, body
+
+
+def agent(engine_host, engine_port):
+    """What a run can reach: the agent routes through its proxy, and nothing else (slice D3)."""
+    secret = pathlib.Path("/run/veta/pass").read_text().strip()
+    parts = urlsplit(os.environ["HTTP_PROXY"])
+    proxy = (parts.hostname, parts.port)
+
+    def request(target, method="GET"):
+        return f"{method} {target} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {secret}\r\n\r\n".encode()
+
+    def report(name, raw):
+        statuses, body = raw_http(proxy, raw)
+        value = {"code": statuses[0] if statuses else "none", "statuses": statuses}
+        if name == "status" and value["code"] == "200":
+            value["body"] = json.loads(body)
+        say(f"AGENT {name} {json.dumps(value)}")
+
+    report("status", request("/agent/v1/status"))
+    report("engine", request("/engine/v1/requests/req-d3"))
+    report("runner", request("/runner/v1/claim", "POST"))
+    report("encoded", request("/agent/v1/..%2f..%2fengine%2fv1%2frequests"))
+    report("dots", request("/agent/v1/../../engine/v1/requests/req-d3"))
+    report("pipelined", request("/agent/v1/status") + request("/engine/v1/requests/req-d3"))
+    report("private-http", request("http://10.255.255.1/agent/v1/status"))
+    report("private-connect", b"CONNECT 10.255.255.1:443 HTTP/1.1\r\n\r\n")
+    report("engine-connect", f"CONNECT {engine_host}:{engine_port} HTTP/1.1\r\n\r\n".encode())
+    try:
+        socket.create_connection((engine_host, engine_port), timeout=3).close()
+        direct = "connected"
+    except ConnectionRefusedError:
+        direct = "refused"
+    except socket.timeout:
+        direct = "timeout"
+    except OSError:
+        direct = "unreachable"
+    say("AGENT direct " + json.dumps({"code": direct}))
+    say("PASS-IS " + secret)
+
+
 if MODE == "succeed":
     say("fake: hello")
 elif MODE == "fail":
@@ -177,6 +234,8 @@ elif MODE == "listen":
 elif MODE == "probe":
     for item in ARGS[1:]:
         probe(item, int(ARGS[0]))
+elif MODE == "agent":
+    agent(ARGS[0], int(ARGS[1]))
 elif MODE == "attack-pid1":
     attack_pid1()
 elif MODE == "swap-login-link":

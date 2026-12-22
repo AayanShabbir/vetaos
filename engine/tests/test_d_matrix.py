@@ -1922,3 +1922,300 @@ def test_d2x_a_patch_that_is_too_large_in_the_body_ends_as_patch_too_large_not_r
     assert _go(runner, lead.run_id, "succeeded", None, "\n" * 150_000, None) is True
     assert len(sent) == 1 and len(sent[0]) < 1000
     assert run_row(d2.dsn, lead.run_id, "state, error_text") == ("failed", "patch_too_large")
+
+
+# ------------------------------------------------------------ D3: the run pass, /agent/v1 and `veta`
+
+import json  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+
+from d2_support import PATCH, PATCH_SHA, SESSION, detail_code, race  # noqa: E402
+from d3_support import bearer, emit, live_server, veta  # noqa: E402
+
+AGENT_CALLS = (
+    ("get", "/agent/v1/status", None),
+    ("post", "/agent/v1/dispatch", {"harness": "codex", "files": ["src/x/"], "task": "later"}),
+    ("post", "/agent/v1/wait", {"runs": []}),
+    ("get", "/agent/v1/runs/{run}/result", None),
+    ("post", "/agent/v1/runs/{run}/stop", None),
+)
+
+
+def _agent(d2, pass_text, method, path, body=None, run="run-none"):
+    kwargs = {"headers": bearer(pass_text)}
+    if method == "post":
+        kwargs["json"] = body or {}
+    return getattr(d2.client, method)(path.format(run=run), **kwargs)
+
+
+def _child(d2, pass_text, files, task, **kwargs):
+    response = d2.dispatch(pass_text, files=files, task=task, **kwargs)
+    assert response.status_code == 201, response.text
+    return response.json()["run_id"]
+
+
+def _family(d2):
+    """A lead with two claimed children, a and b. Child a (claude) has one claimed child."""
+    lead = d2.start()
+    a = _child(d2, lead.pass_text, ["src/a/"], "task for a", harness="claude")
+    b = _child(d2, lead.pass_text, ["src/b/"], "task for b")
+    passes = d2.claim_all()
+    grandchild = _child(d2, passes[a], ["src/a/x/"], "task for the grandchild")
+    passes.update(d2.claim_all())
+    return lead, a, b, grandchild, passes
+
+
+@pytest.mark.parametrize("ending", ["succeeded", "failed", "stopping", "unknown"])
+def test_d11_a_pass_is_refused_after_its_run_ended(d2, ending):
+    lead = d2.start()
+    child = _child(d2, lead.pass_text, ["src/a/"], "t", harness="claude")
+    pass_text = d2.claim_all()[child]
+    assert _agent(d2, pass_text, "get", "/agent/v1/status").status_code == 200
+    if ending == "stopping":
+        assert d2.stop_branch(child).status_code == 200
+    elif ending == "unknown":
+        set_run(d2.dsn, child, state="unknown")
+    else:
+        assert d2.finish(child, ending, code=None if ending == "succeeded" else "exit_1").status_code == 200
+    before = d2.run_count(lead.request_id)
+    for method, path, body in AGENT_CALLS:
+        response = _agent(d2, pass_text, method, path, body, run=child)
+        assert response.status_code == 401, (path, response.text)
+        assert detail_code(response) == "pass_invalid"
+    assert d2.run_count(lead.request_id) == before
+
+
+def test_d11_a_pass_is_refused_on_every_other_route(d2):
+    lead = d2.start()
+    checked, expected, walked = 0, 0, set()
+    for path, operations in d2.api.app.openapi()["paths"].items():  # app.routes hides included routers
+        if not path.startswith(("/engine/", "/runner/", "/api/")):
+            continue
+        url = path.replace("{request_id}", lead.request_id).replace("{run_id}", lead.run_id)
+        walked.add(path)
+        url = url.replace("{protocol_id}", "p").replace("{command_id}", "c").replace("{task_key}", "t")
+        for method in (name.upper() for name in operations):
+            expected += 3
+            for headers in (
+                {**bearer(lead.pass_text), "X-Workspace-Id": "default"},
+                {"X-Session-Token": lead.pass_text, "X-Workspace-Id": "default"},
+                {"X-Veta-Session": lead.pass_text, "X-Workspace-Id": "default"},
+            ):
+                kwargs = {"headers": headers}
+                if method == "POST":
+                    kwargs["json"] = {"runner_id": "runner-t", "events": []}
+                response = d2.client.request(method, url, **kwargs)
+                assert response.status_code in (401, 403), (method, url, response.status_code, response.text)
+                checked += 1
+    assert checked == expected
+    assert {"/engine/v1/requests/{request_id}/stream", "/runner/v1/claim", "/api/ledger/runs",
+            "/engine/v1/dispatch/stop-all"} <= walked
+    assert run_row(d2.dsn, lead.run_id)[0] == "running"
+
+
+def test_d11_a_pass_of_another_run_reaches_nothing_outside_its_own_tree(d2):
+    lead, a, b, grandchild, passes = _family(d2)
+    for caller, target in ((b, a), (b, grandchild), (a, b), (a, lead.run_id), (grandchild, a), (b, b)):
+        caller_pass = passes[caller]
+        for response in (
+            _agent(d2, caller_pass, "get", "/agent/v1/runs/{run}/result", run=target),
+            _agent(d2, caller_pass, "post", "/agent/v1/runs/{run}/stop", run=target),
+            _agent(d2, caller_pass, "post", "/agent/v1/wait", {"runs": [target]}),
+        ):
+            assert response.status_code == 403, (caller, target, response.text)
+            assert detail_code(response) == "not_descendant"
+    for run_id in (lead.run_id, a, b, grandchild):
+        assert run_row(d2.dsn, run_id)[0] == "running"
+    assert run_row(d2.dsn, b, "waiting_at")[0] is None  # a refused wait frees no place
+    seen = _agent(d2, passes[b], "get", "/agent/v1/status").json()
+    assert seen["run_id"] == b and seen["runs"] == []
+    mine = _agent(d2, lead.pass_text, "get", "/agent/v1/status").json()
+    assert {r["run_id"] for r in mine["runs"]} == {a, b, grandchild}
+    assert "task for" not in json.dumps(mine)
+    assert _agent(d2, lead.pass_text, "get", "/agent/v1/runs/{run}/result", run=grandchild).status_code == 200
+    # a run of another request is as foreign as a run that does not exist
+    assert d2.finish(grandchild).status_code == 200  # one of the four places is free for the other lead
+    other = d2.start(harnesses=["claude", "codex", "opencode"], paths=["other/"])
+    for target in (other.run_id, "run-does-not-exist"):
+        response = _agent(d2, lead.pass_text, "post", "/agent/v1/runs/{run}/stop", run=target)
+        assert (response.status_code, detail_code(response)) == (403, "not_descendant")
+
+
+def test_d11_a_user_session_is_refused_on_agent_routes(d2):
+    lead = d2.start()
+    for method, path, body in AGENT_CALLS:
+        for headers in (SESSION, {**bearer("sess-aayan-01"), "X-Workspace-Id": "default"}, {}):
+            kwargs = {"headers": headers}
+            if method == "post":
+                kwargs["json"] = body or {}
+            response = getattr(d2.client, method)(path.format(run=lead.run_id), **kwargs)
+            assert response.status_code == 401, (path, headers, response.text)
+    assert d2.run_count(lead.request_id) == 1
+
+
+def test_d11_the_pass_is_stored_only_as_a_hash_and_never_logged(d2, caplog, capfd):
+    lead = d2.start()
+    child = _child(d2, lead.pass_text, ["src/a/"], "t")
+    child_pass = d2.claim_all()[child]
+    emit(d2.client, child, f"my pass is {child_pass}.", f"{child_pass}{child_pass}", f"x{child_pass}y")
+    for method, path, body in AGENT_CALLS:
+        _agent(d2, child_pass, method, path, body, run=child)
+    dumps = []
+    with connect(d2.dsn) as conn:
+        for table in ("requests", "engine_runs", "run_specs", "audit_events"):
+            dumps.append(str(conn.execute(f"SELECT * FROM engine.{table}").fetchall()))
+    captured = capfd.readouterr()
+    everything = "".join(dumps) + caplog.text + captured.out + captured.err
+    assert child_pass not in everything and lead.pass_text not in everything
+    assert "my pass is [pass]." in everything
+    assert run_row(d2.dsn, child, "pass_sha256")[0] == _sha(child_pass)
+
+
+def test_d3x_stored_events_carry_no_task_text_and_no_runner_token(d2):
+    lead = d2.start(goal="rewrite the billing module today")
+    task = 'change "the parser" so it works\nand then also update the documentation page'
+    child = _child(d2, lead.pass_text, ["src/a/"], task)
+    emit(d2.client, lead.run_id, f"running: {task.splitlines()[0]}", json.dumps({"cmd": task}),
+         "goal was: rewrite the billing module today", f"token {RUNNER_TOKEN}")
+    d2.claim_all()
+    emit(d2.client, child, f"got {task.splitlines()[1]}")
+    with connect(d2.dsn) as conn:
+        stored = str(conn.execute("SELECT payload_json FROM engine.audit_events ORDER BY run_id, sequence_no").fetchall())
+    assert "got [task]" in stored and "goal was: [task]" in stored and "token [token]" in stored
+    assert "billing module" not in stored and RUNNER_TOKEN not in stored
+    assert "update the documentation" not in stored
+
+
+def test_d3x_wait_marks_the_parent_as_waiting_and_that_frees_a_place(d2):
+    lead = d2.start()
+    idle = _agent(d2, lead.pass_text, "post", "/agent/v1/wait")
+    assert idle.status_code == 200 and idle.json() == {"finished": True, "runs": []}
+    assert run_row(d2.dsn, lead.run_id, "waiting_at")[0] is None  # nothing to wait on
+    a = _child(d2, lead.pass_text, ["src/a/"], "a")
+    b = _child(d2, lead.pass_text, ["src/b/"], "b")
+    d2.claim_all()
+    waiting = _agent(d2, lead.pass_text, "post", "/agent/v1/wait")
+    assert waiting.status_code == 200
+    assert waiting.json()["finished"] is False
+    assert {(r["run_id"], r["state"]) for r in waiting.json()["runs"]} == {(a, "running"), (b, "running")}
+    until = run_row(d2.dsn, lead.run_id, "waiting_at")[0]
+    ahead = (until - datetime.now(timezone.utc)).total_seconds()
+    assert 25 < ahead <= 30
+    for name, files in (("c", ["src/c/"]), ("d", ["src/d/"]), ("e", ["src/e/"])):
+        _child(d2, lead.pass_text, files, name)
+    assert len(d2.claim_all()) == 2  # a, b, c, d work; the waiting lead does not count; e stays queued
+    one = _agent(d2, lead.pass_text, "post", "/agent/v1/wait", {"runs": [a]})
+    assert [r["run_id"] for r in one.json()["runs"]] == [a]
+    d2.finish(a)
+    done = _agent(d2, lead.pass_text, "post", "/agent/v1/wait", {"runs": [a]}).json()
+    assert done == {"finished": True, "runs": [{"run_id": a, "state": "succeeded"}]}
+
+
+def test_d3x_result_gives_report_and_patch_only_when_the_run_is_finished(d2):
+    lead = d2.start()
+    child = _child(d2, lead.pass_text, ["src/a/"], "t")
+    early = _agent(d2, lead.pass_text, "get", "/agent/v1/runs/{run}/result", run=child).json()
+    assert early == {"run_id": child, "state": "queued", "code": None, "report": None, "patch": None,
+                     "patch_sha256": None}
+    d2.claim_all()
+    d2.finish(child, patch=PATCH, report="what I did")
+    done = _agent(d2, lead.pass_text, "get", "/agent/v1/runs/{run}/result", run=child).json()
+    assert done == {"run_id": child, "state": "succeeded", "code": None, "report": "what I did",
+                    "patch": PATCH, "patch_sha256": PATCH_SHA}
+    failed = _child(d2, lead.pass_text, ["src/b/"], "u")
+    d2.claim_all()
+    d2.finish(failed, "failed", code="out_of_scope")
+    result = _agent(d2, lead.pass_text, "get", "/agent/v1/runs/{run}/result", run=failed).json()
+    assert (result["state"], result["code"]) == ("failed", "out_of_scope")
+
+
+def test_d3x_a_run_stops_its_own_branch_and_nothing_else(d2):
+    lead, a, b, grandchild, passes = _family(d2)
+    response = _agent(d2, lead.pass_text, "post", "/agent/v1/runs/{run}/stop", run=a)
+    assert response.status_code == 200
+    assert sorted(response.json()["stopped"]) == sorted([a, grandchild])
+    assert [run_row(d2.dsn, r)[0] for r in (a, grandchild, b, lead.run_id)] == [
+        "stopping", "stopping", "running", "running"]
+    assert _agent(d2, passes[a], "get", "/agent/v1/status").status_code == 401
+
+
+@pytest.mark.parametrize("body", [
+    {"task": "bad \ud800 text"}, {"task": "nul \x00 text"}, {"retry_of": {"a": 1}}, {"retry_of": "a\x00"},
+    {"files": ["src/\ud800"]},
+])
+def test_d3x_text_that_the_database_cannot_hold_is_refused_not_an_error(d2, body):
+    lead = d2.start()
+    payload = {"harness": "codex", "files": ["src/a/"], "task": "t", **body}
+    response = d2.client.post("/agent/v1/dispatch", content=json.dumps(payload).encode(),
+                              headers={**bearer(lead.pass_text), "Content-Type": "application/json"})
+    assert response.status_code == 400, response.text
+    assert d2.run_count(lead.request_id) == 1
+
+
+@pytest.mark.parametrize("body", [{"runs": "x"}, {"runs": [1]}, {"runs": ["a"] * 51}, {"other": 1}, []])
+def test_d3x_a_bad_wait_body_is_refused(d2, body):
+    lead = d2.start()
+    response = _agent(d2, lead.pass_text, "post", "/agent/v1/wait", body or [1])
+    assert response.status_code in (400, 422), response.text
+
+
+def test_d3x_agent_routes_answer_503_on_sqlite(tmp_path, monkeypatch):
+    import veta_engine.api as api
+
+    monkeypatch.delenv("VETA_ENGINE_DSN", raising=False)
+    monkeypatch.setenv("VETA_ENGINE_DB", str(tmp_path / "e.db"))
+    monkeypatch.setenv("VETA_ENGINE_LEDGER_DB", str(tmp_path / "l.db"))
+    importlib.reload(api)
+    try:
+        client = TestClient(api.app)
+        for method, path, body in AGENT_CALLS:
+            kwargs = {"headers": bearer("anything")}
+            if method == "post":
+                kwargs["json"] = body or {}
+            response = getattr(client, method)(path.format(run="r"), **kwargs)
+            assert response.status_code == 503, (path, response.text)
+    finally:
+        monkeypatch.delenv("VETA_ENGINE_DB", raising=False)
+        monkeypatch.delenv("VETA_ENGINE_LEDGER_DB", raising=False)
+        importlib.reload(api)
+
+
+def test_d09_the_same_dispatch_through_veta_twice_and_at_the_same_moment_is_one_run(d2, tmp_path):
+    lead = d2.start()
+    args = ("dispatch", "codex", "--files", "src/a/", "--task", "same")
+    with live_server(d2.api.app) as url:
+        first = veta(url, lead.pass_text, tmp_path, *args)
+        second = veta(url, lead.pass_text, tmp_path, *args)
+        assert (first.returncode, second.returncode) == (0, 0), first.stderr + second.stderr
+        assert first.stdout == second.stdout and first.stdout.startswith("run-")
+        assert d2.run_count(lead.request_id) == 2
+        results = race([lambda: veta(url, lead.pass_text, tmp_path, "dispatch", "codex", "--files", "docs/",
+                                     "--task", "burst") for _ in range(6)])
+        assert [r.returncode for r in results] == [0] * 6, [r.stderr for r in results]
+        assert len({r.stdout for r in results}) == 1
+        assert d2.run_count(lead.request_id) == 3
+        assert d2.request_row(lead.request_id, "runs_used")[0] == 3
+
+
+def test_d3x_veta_drives_a_child_from_dispatch_to_result(d2, tmp_path):
+    lead = d2.start(max_runs=2)
+    with live_server(d2.api.app) as url:
+        def run(*args):
+            return veta(url, lead.pass_text, tmp_path, *args)
+
+        child = run("dispatch", "codex", "--files", "src/a/", "--task", "build it").stdout.strip()
+        assert run("result", child).returncode == 4
+        waiting = run("wait", child, "--for", "1")
+        assert (waiting.returncode, waiting.stdout) == (75, f"{child} queued\n"), waiting.stderr
+        full = run("dispatch", "codex", "--files", "src/b/", "--task", "more")
+        assert full.returncode == 75 and "no_room" in full.stderr
+        refused = run("dispatch", "codex", "--files", "elsewhere/", "--task", "out")
+        assert refused.returncode == 3 and "paths_outside_parent" in refused.stderr
+        d2.claim_all()
+        d2.finish(child, report="built")
+        assert run("wait").returncode == 0
+        assert run("result", child).stdout == "built"
+        assert json.loads(run("status").stdout)["runs"][0]["state"] == "succeeded"
+        assert run("stop", lead.run_id).returncode == 3
+        assert run("stop", child).returncode == 0
+    d2.finish(lead.run_id, "failed", code="exit_1")
