@@ -180,10 +180,10 @@ jobs:
           "$PG_BIN/initdb" --version
           echo "PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
 
-      # Product code is out of scope. ruff reports a false F821 on veta_engine/api.py:164, guarded by "command_ledger" in globals().
+      # ruff reports a false F821 for command_ledger at veta_engine/api.py:164 (guarded by "command_ledger" in globals()). Declaring only that name as a builtin removes it; every other undefined name, in every file, still fails. Accepted limit: that one name is not reported if it is really undefined elsewhere.
       - name: Lint
         working-directory: engine
-        run: uvx --from ruff==0.17.8 ruff check --isolated --select E9,F63,F7,F82 --per-file-ignores 'veta_engine/api.py:F821' .
+        run: uvx --from ruff==0.17.8 ruff check --isolated --select E9,F63,F7,F82 --config "builtins=['command_ledger']" .
 
       - name: Run all engine tests
         working-directory: engine
