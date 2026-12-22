@@ -181,9 +181,10 @@ jobs:
           echo "PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
 
       # ruff reports a false F821 for command_ledger at veta_engine/api.py:164 (guarded by "command_ledger" in globals()). Declaring only that name as a builtin removes it; every other undefined name, in every file, still fails. Accepted limit: that one name is not reported if it is really undefined elsewhere.
+      # bin/veta-protocol is the only tracked Python script in engine without a .py extension, so it is named on the command line.
       - name: Lint
         working-directory: engine
-        run: uvx --from ruff==0.17.8 ruff check --isolated --select E9,F63,F7,F82 --config "builtins=['command_ledger']" .
+        run: uvx --from ruff==0.17.8 ruff check --isolated --select E9,F63,F7,F82 --config "builtins=['command_ledger']" . bin/veta-protocol
 
       - name: Run all engine tests
         working-directory: engine
@@ -397,8 +398,23 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.sha }}
+          GITLEAKS_CONFIG_TOML: |
+            title = "vetaos"
+
+            [extend]
+            useDefault = true
+
+            [[allowlists]]
+            description = "Readable test sentinel SECRET in engine tests (test_r_config.py). Exact value only."
+            regexTarget = "secret"
+            regexes = ['''^s3cr3tpw-must-never-appear$''']
         run: |
           set -euo pipefail
+          found=$(find . -path ./.git -prune -o \( -name .gitleaksignore -o -name .gitleaks.toml \) -print)
+          if [ -n "$found" ]; then
+            echo "::error::scan exception files are not allowed in the tree: $found"
+            exit 1
+          fi
           if [ "$EVENT_NAME" = "pull_request" ]; then
             RANGE="$BASE_SHA..$HEAD_SHA"
           elif [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
@@ -414,8 +430,5 @@ jobs:
             echo "::error::git range is not readable: $RANGE"
             exit 1
           fi
-          if [ -f .gitleaks.toml ]; then
-            gitleaks git --log-opts="-m $RANGE" --config .gitleaks.toml --redact --no-banner --exit-code 1 .
-          else
-            gitleaks git --log-opts="-m $RANGE" --redact --no-banner --exit-code 1 .
-          fi
+          printf '%s\n' "$GITLEAKS_CONFIG_TOML" > "$RUNNER_TEMP/gitleaks.toml"
+          gitleaks git --log-opts="-m $RANGE" --config "$RUNNER_TEMP/gitleaks.toml" --ignore-gitleaks-allow --redact --no-banner --exit-code 1 .
