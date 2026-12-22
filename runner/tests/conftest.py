@@ -135,18 +135,25 @@ class Stack:
         self.repo_base = tmp_path / "repos"
         for d in (self.state_dir, self.repo_base, self.modules / "fake"):
             d.mkdir(parents=True)
-        (self.modules / "fake" / "module.toml").write_text(
-            f'version = "test-1"\nimage = "{image_id}"\n'
-            'command = ["python", "/opt/fake/harness.py"]\n\n'
-            '[limits]\nmemory = "256m"\n\n'
-            '[login]\ncredential_file = ".fake/creds.json"\naccount_field = "account"\n\n'
-            '[network]\nhosts = ["registry.example.test"]\n'
-        )
+        self.image_id = image_id
+        self.write_module()
         creds = self.state_dir / "creds" / "fake" / ".fake" / "creds.json"
         creds.parent.mkdir(parents=True)
-        creds.write_text(json.dumps({"account": "tester@example.invalid", "n": 0}))
+        creds.write_text(json.dumps({"account": ds.ACCOUNT, "n": 0}))
         self.creds = creds
         self.base_sha = self._make_repo()
+
+    def write_module(self, image=None, account_field="account"):
+        """(Re)write modules/fake/module.toml. account_field=None leaves the key out."""
+        login = '[login]\ncredential_file = ".fake/creds.json"\n'
+        if account_field:
+            login += f'account_field = "{account_field}"\n'
+        (self.modules / "fake" / "module.toml").write_text(
+            f'version = "test-1"\nimage = "{image or self.image_id}"\n'
+            'command = ["python", "/opt/fake/harness.py"]\n\n'
+            '[limits]\nmemory = "256m"\n\n' + login + '\n'
+            '[network]\nhosts = ["registry.example.test"]\n'
+        )
 
     def _make_repo(self):
         repo = self.repo_base / "fixture"
@@ -216,9 +223,10 @@ class Stack:
         self.runner.wait(timeout=10)
 
     # data
-    def seed(self, run_id, task, paths=("src/",), deadline_seconds=300):
+    def seed(self, run_id, task, paths=("src/",), deadline_seconds=300, accounts=None):
         ds.seed_run(self.dsn, run_id, request_id=f"req-{run_id}", task=task, paths=paths,
-                    repo="fixture", base_sha=self.base_sha, deadline_seconds=deadline_seconds)
+                    repo="fixture", base_sha=self.base_sha, deadline_seconds=deadline_seconds,
+                    accounts=accounts)
 
     def state(self, run_id):
         return ds.run_row(self.dsn, run_id)[0]

@@ -410,8 +410,8 @@ jobs:
           passed = [c for c in cases if not {t.tag for t in c} & {"skipped", "failure", "error"}]
           skipped = [c.get("name") for c in cases if "skipped" in {t.tag for t in c}]
           print(f"testcases={len(cases)} passed={len(passed)} skipped={skipped}")
-          if skipped or len(passed) < 13:
-              print("FAIL: expected at least 13 passed runner tests and no skip", file=sys.stderr)
+          if skipped or len(passed) < 29:
+              print("FAIL: expected at least 29 passed runner tests and no skip", file=sys.stderr)
               sys.exit(1)
           PY
 

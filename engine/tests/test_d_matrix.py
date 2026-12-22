@@ -18,12 +18,16 @@ SQLite: every route answers 503 dispatch_requires_postgres.
 import importlib
 import random
 import threading
+import time
 from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
+from veta_engine import dispatch as dispatch_module
+
 from dispatch_support import (
+    ACCOUNT,
     AUTH,
     RUNNER_TOKEN,
     claim,
@@ -544,3 +548,113 @@ def test_d1x_sqlite_answers_503_dispatch_requires_postgres(tmp_path, monkeypatch
         for key in ("VETA_ENGINE_DB", "VETA_ENGINE_LEDGER_DB", "VETA_RUNNER_TOKEN"):
             monkeypatch.delenv(key, raising=False)
         importlib.reload(api)
+
+
+# ---------------------------------------------------------------- D21 (ruling "D1, D21")
+# The runner calls claim also when both flags are false. The engine keeps, in memory under the dispatch
+# lock and per router (not per module), the first refusal time of the next queued child. It drops the time
+# when allow_child is true, when a run is working, or when another child is next. After
+# dispatch_module.NO_MEMORY_SECONDS (60 in production, patched here) the child is failed, code no_memory.
+
+def _refuse(env, runner="r1"):
+    return _claimed(claim(env.client, runner, allow_child=False, allow_lead=False))
+
+
+def _waiting_parent_with_child(dsn, tag):
+    seed_run(dsn, f"parent-{tag}", request_id=f"req-{tag}", state="running", runner_id="r0",
+             heartbeat_age=0, waiting=True, owner_epoch=0)
+    seed_run(dsn, f"child-{tag}", request_id=f"req-{tag}", parent=f"parent-{tag}")
+
+
+def test_d21_all_parents_wait_and_memory_refuses_the_next_child_it_fails_no_memory(dispatch_env, monkeypatch):
+    monkeypatch.setattr(dispatch_module, "NO_MEMORY_SECONDS", 1.0)
+    dsn = dispatch_env.dsn
+    _waiting_parent_with_child(dsn, "a")
+    assert _refuse(dispatch_env) is None
+    time.sleep(0.5)
+    assert _refuse(dispatch_env) is None
+    assert run_row(dsn, "child-a")[0] == "queued"
+    time.sleep(0.8)
+    assert _refuse(dispatch_env) is None
+    state, error, ended = run_row(dsn, "child-a", "state, error_text, ended_at")
+    assert (state, error) == ("failed", "no_memory") and ended is not None
+    assert run_row(dsn, "parent-a")[0] == "running", "the parent is not touched; its wait now returns"
+
+
+def test_d21_the_timer_restarts_when_a_run_is_working(dispatch_env, monkeypatch):
+    monkeypatch.setattr(dispatch_module, "NO_MEMORY_SECONDS", 1.0)
+    dsn = dispatch_env.dsn
+    _waiting_parent_with_child(dsn, "b")
+    assert _refuse(dispatch_env) is None                       # timer starts
+    seed_run(dsn, "busy-b", request_id="req-busy-b", state="running", runner_id="r0",
+             heartbeat_age=0, owner_epoch=0)
+    time.sleep(1.2)
+    assert _refuse(dispatch_env) is None                       # a run works: timer dropped, nothing fails
+    assert run_row(dsn, "child-b")[0] == "queued"
+    set_run(dsn, "busy-b", state="succeeded", ended_at=iso(now()))
+    assert _refuse(dispatch_env) is None                       # nothing works: timer starts again
+    time.sleep(0.5)
+    assert _refuse(dispatch_env) is None
+    assert run_row(dsn, "child-b")[0] == "queued"
+    time.sleep(0.8)
+    assert _refuse(dispatch_env) is None
+    assert run_row(dsn, "child-b", "state, error_text") == ("failed", "no_memory")
+
+
+def test_d21_the_timer_belongs_to_one_child_another_child_starts_it_again(dispatch_env, monkeypatch):
+    monkeypatch.setattr(dispatch_module, "NO_MEMORY_SECONDS", 1.0)
+    dsn = dispatch_env.dsn
+    _waiting_parent_with_child(dsn, "c")
+    seed_run(dsn, "child-c2", request_id="req-c", parent="parent-c", queued_ago=-5)
+    assert _refuse(dispatch_env) is None                       # head is child-c
+    time.sleep(1.2)
+    set_run(dsn, "child-c", state="cancelled", ended_at=iso(now()))
+    assert _refuse(dispatch_env) is None                       # head is now child-c2: new timer, no failure
+    assert run_row(dsn, "child-c2")[0] == "queued"
+    time.sleep(1.2)
+    assert _refuse(dispatch_env) is None
+    assert run_row(dsn, "child-c2", "state, error_text") == ("failed", "no_memory")
+
+
+def test_d21_a_new_request_lead_run_is_never_failed_for_memory(dispatch_env, monkeypatch):
+    monkeypatch.setattr(dispatch_module, "NO_MEMORY_SECONDS", 0.5)
+    dsn = dispatch_env.dsn
+    seed_run(dsn, "lead-d", request_id="req-d")
+    for _ in range(3):
+        assert _refuse(dispatch_env) is None
+        time.sleep(0.7)
+    assert run_row(dsn, "lead-d")[0] == "queued"
+
+
+def test_d21_with_memory_the_child_is_claimed_and_nothing_fails(dispatch_env, monkeypatch):
+    monkeypatch.setattr(dispatch_module, "NO_MEMORY_SECONDS", 0.5)
+    dsn = dispatch_env.dsn
+    _waiting_parent_with_child(dsn, "e")
+    assert _refuse(dispatch_env) is None
+    time.sleep(0.7)
+    run = _claimed(claim(dispatch_env.client, "r1", allow_child=True, allow_lead=False))
+    assert run is not None and run["run_id"] == "child-e"
+
+
+# ---------------------------------------------------------------- D25, engine side (ruling "D1, D25")
+
+def test_d25_claim_carries_the_approved_account_of_the_harness(dispatch_env):
+    dsn = dispatch_env.dsn
+    seed_run(dsn, "acc-1", request_id="req-acc-1")
+    seed_run(dsn, "acc-2", request_id="req-acc-2", accounts={"other": "x@example.invalid"})
+    seed_run(dsn, "acc-3", request_id="req-acc-3", accounts={"fake": "not verified"})
+    got = {}
+    for _ in range(3):
+        run = _claimed(claim(dispatch_env.client, "r1"))
+        got[run["run_id"]] = run["account"]
+        set_run(dsn, run["run_id"], state="succeeded", ended_at=iso(now()))
+    assert got == {"acc-1": ACCOUNT, "acc-2": None, "acc-3": "not verified"}
+
+
+def test_d25_heartbeat_accounts_are_kept_in_memory_by_harness(dispatch_env):
+    heartbeat(dispatch_env.client, "r1", accounts={"fake": "first@example.invalid", "agy": "not verified"})
+    assert dispatch_module.LATEST_ACCOUNTS["fake"] == "first@example.invalid"
+    heartbeat(dispatch_env.client, "r1", accounts={"fake": "second@example.invalid"})
+    assert dispatch_module.LATEST_ACCOUNTS["fake"] == "second@example.invalid"
+    assert dispatch_module.LATEST_ACCOUNTS["agy"] == "not verified"
+    assert heartbeat(dispatch_env.client, "r1").status_code == 200  # accounts stay optional

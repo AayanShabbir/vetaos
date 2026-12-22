@@ -47,7 +47,8 @@ def test_d03_runner_still_claims_while_its_runs_wait_for_children(tmp_path, monk
     assert runner.client.calls[0][1:] == (True, True)
 
 
-def test_d03_memory_rule_still_stops_a_claim(tmp_path, monkeypatch):
+def test_d21_runner_still_calls_claim_when_memory_refuses_everything(tmp_path, monkeypatch):
+    """Ruling 'D1, D21': both flags false still reaches the engine, which keeps the first refusal time."""
     runner = _runner(tmp_path, monkeypatch, memory_bytes=1 * 2**30)
     runner._maybe_claim()
-    assert runner.client.calls == []
+    assert [call[1:] for call in runner.client.calls] == [(False, False)]

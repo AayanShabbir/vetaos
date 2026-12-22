@@ -32,10 +32,34 @@ def write(path, text):
     path.write_text(text)
 
 
-def probe(target):
+def default_gateway():
+    try:
+        for line in pathlib.Path("/proc/net/route").read_text().splitlines()[1:]:
+            fields = line.split()
+            if fields[1] == "00000000":
+                raw = bytes.fromhex(fields[2])[::-1]
+                return ".".join(str(b) for b in raw)
+    except OSError:
+        pass
+    return None
+
+
+def own_ip():
+    return socket.gethostbyname(socket.gethostname())
+
+
+def probe(target, port=443):
+    real = target
+    if target == "GATEWAY":
+        real = default_gateway()
+    elif target == "SUBNET1":
+        real = ".".join(own_ip().split(".")[:3] + ["1"])
+    if real is None:
+        say("RESULT " + json.dumps({"target": target, "direct": "none", "proxy": "none"}))
+        return
     direct = "connected"
     try:
-        socket.create_connection((target, 443), timeout=3).close()
+        socket.create_connection((real, port), timeout=3).close()
     except ConnectionRefusedError:
         direct = "refused"
     except socket.timeout:
@@ -48,12 +72,54 @@ def probe(target):
         parts = urlsplit(proxy)
         try:
             with socket.create_connection((parts.hostname, parts.port), timeout=5) as conn:
-                conn.sendall(f"CONNECT {target}:443 HTTP/1.1\r\nHost: {target}:443\r\n\r\n".encode())
+                conn.sendall(f"CONNECT {real}:{port} HTTP/1.1\r\nHost: {real}:{port}\r\n\r\n".encode())
                 first = conn.makefile("rb").readline().decode("latin-1").split()
                 status = first[1] if len(first) > 1 else "no-status"
         except OSError as exc:
             status = f"error:{type(exc).__name__}"
-    say("RESULT " + json.dumps({"target": target, "direct": direct, "proxy": status}))
+    say("RESULT " + json.dumps({"target": target, "real": real, "direct": direct, "proxy": status}))
+
+
+def listen(port):
+    server = socket.socket()
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind(("0.0.0.0", port))
+    server.listen(8)
+    me = own_ip()
+    say(f"LISTEN {me}:{port}")
+    try:
+        socket.create_connection((me, port), timeout=3).close()
+        say("SELFTEST ok")
+    except OSError as exc:
+        say("SELFTEST failed " + type(exc).__name__)
+    while True:
+        conn, addr = server.accept()
+        conn.close()
+        if addr[0] != me:
+            say("CONNECTED-FROM " + addr[0])
+
+
+def attack_pid1():
+    import ctypes
+
+    for name in ("SIGKILL", "SIGSTOP", "SIGTSTP", "SIGUSR1"):
+        try:
+            os.kill(1, getattr(signal, name))
+            say(f"ATTACK kill {name} sent")
+        except OSError as exc:
+            say(f"ATTACK kill {name} refused {exc.errno}")
+    libc = ctypes.CDLL(None, use_errno=True)
+    result = libc.ptrace(16, 1, 0, 0)  # PTRACE_ATTACH
+    say(f"ATTACK ptrace result={result} errno={ctypes.get_errno()}")
+    try:
+        with open("/proc/1/mem", "r+b") as handle:
+            handle.seek(0)
+            handle.write(b"x")
+        say("ATTACK mem written")
+    except OSError as exc:
+        say(f"ATTACK mem refused {exc.errno}")
+    say("attacked")
+    forever()
 
 
 if MODE == "succeed":
@@ -106,6 +172,39 @@ elif MODE == "report-home":
     say("HOME " + json.dumps(files))
     creds = HOME / ".fake" / "creds.json"
     say("CREDS " + (creds.read_text().strip() if creds.exists() else "missing"))
+elif MODE == "listen":
+    listen(int(ARGS[0]))
+elif MODE == "probe":
+    for item in ARGS[1:]:
+        probe(item, int(ARGS[0]))
+elif MODE == "attack-pid1":
+    attack_pid1()
+elif MODE == "swap-login-link":
+    creds = HOME / ".fake" / "creds.json"
+    creds.unlink()
+    os.symlink(ARGS[0], creds)
+    say("swapped")
+elif MODE == "swap-login-parent":
+    import shutil
+
+    shutil.rmtree(HOME / ".fake")
+    os.symlink(ARGS[0], HOME / ".fake")
+    say("swapped")
+elif MODE == "evil-git":
+    marker = ARGS[0]
+    with open("/work/.git/config", "a") as handle:
+        handle.write(f"[core]\n\tfsmonitor = touch {marker}; false\n[filter \"p\"]\n\tclean = touch {marker}; cat\n")
+    write("/work/.gitattributes", "* filter=p\n")
+    write("/work/src/a.txt", "changed by the run\n")
+    say("ready")
+    forever()
+elif MODE == "evil-nested":
+    marker = ARGS[0]
+    write("/work/src/sub/.git/config", f"[core]\n\tfsmonitor = touch {marker}; false\n")
+    write("/work/src/sub/.git/HEAD", "ref: refs/heads/main\n")
+    write("/work/src/sub/f", "x\n")
+elif MODE == "fifo-in-git":
+    os.mkfifo("/work/.git/pipe")
 else:
     say("unknown mode " + MODE)
     sys.exit(64)

@@ -12,6 +12,7 @@ import psycopg
 RUNNER_TOKEN = secrets.token_hex(16)
 AUTH = {"Authorization": f"Bearer {RUNNER_TOKEN}"}
 BASE_SHA = "a" * 40
+ACCOUNT = "tester@example.invalid"  # the account approved for harness `fake` in every seeded request
 DIGEST = "b" * 64
 
 
@@ -29,7 +30,7 @@ def connect(dsn):
 
 def seed_request(
     dsn, request_id="req-1", state="active", workspace="default", deadline_minutes=60,
-    repo="fixture", base_sha=BASE_SHA,
+    repo="fixture", base_sha=BASE_SHA, accounts=None,
 ):
     with connect(dsn) as conn:
         conn.execute(
@@ -42,7 +43,8 @@ def seed_request(
             ON CONFLICT (request_id) DO NOTHING
             """,
             (
-                request_id, workspace, repo, base_sha, json.dumps(["fake"]), json.dumps({}),
+                request_id, workspace, repo, base_sha, json.dumps(["fake"]),
+                json.dumps({"fake": ACCOUNT} if accounts is None else accounts),
                 json.dumps(["src/"]), DIGEST, state, deadline_minutes,
             ),
         )
@@ -66,13 +68,14 @@ def seed_run(
     deadline_seconds=None,
     repo="fixture",
     base_sha=BASE_SHA,
+    accounts=None,
 ):
     """Insert one run, its spec and (if missing) an active request.
 
     waiting: None (not waiting), True (waiting for another 60 s), False (waiting lapsed 60 s ago).
     queued_ago: seconds; a larger value is an older queue time (the claim order is oldest first).
     """
-    seed_request(dsn, request_id, repo=repo, base_sha=base_sha)
+    seed_request(dsn, request_id, repo=repo, base_sha=base_sha, accounts=accounts)
     queued_at = iso(now() - timedelta(seconds=queued_ago))
     waiting_at = None
     if waiting is True:
@@ -130,12 +133,11 @@ def claim(client, runner_id, allow_child=True, allow_lead=True):
     )
 
 
-def heartbeat(client, runner_id, runs=()):
-    return client.post(
-        "/runner/v1/heartbeat",
-        json={"runner_id": runner_id, "runs": [{"run_id": r, "container": "running"} for r in runs]},
-        headers=AUTH,
-    )
+def heartbeat(client, runner_id, runs=(), accounts=None):
+    body = {"runner_id": runner_id, "runs": [{"run_id": r, "container": "running"} for r in runs]}
+    if accounts is not None:
+        body["accounts"] = accounts
+    return client.post("/runner/v1/heartbeat", json=body, headers=AUTH)
 
 
 def finish(client, run_id, runner_id, outcome="succeeded", code=None, exit_code=0, patch=None):

@@ -4,6 +4,9 @@ Contract: DISPATCH-CONTRACT-V3.md sections 7 and 8. These rows need real Docker.
 VETA_DOCKER_TESTS=1 makes a missing Docker a failure. On a machine without Docker they skip and say so.
 """
 import json
+import socket
+import subprocess
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -182,5 +185,230 @@ def test_d18_a_hook_planted_in_the_home_does_not_reach_the_next_run(stack):
     assert ".hook-planted" not in files and ".bashrc" not in files, files
     assert ".fake/creds.json" in files, "only the credential file is copied in"
     creds = json.loads(next(line for line in lines if line.startswith("CREDS "))[len("CREDS "):])
-    assert creds == {"account": "tester@example.invalid", "n": 1}, "a changed credential is copied back"
+    assert creds == {"account": ds.ACCOUNT, "n": 1}, "a changed credential is copied back"
     assert json.loads(stack.creds.read_text()) == creds
+
+
+# ---------------------------------------------------------------- helpers for the rows below
+
+def _json_stdout(stack, run_id, prefix):
+    return [json.loads(line[len(prefix):]) for line in stack.stdout(run_id) if line.startswith(prefix)]
+
+
+def _never_started(stack, run_id):
+    assert stack.containers(run_id) == [], "no container, not even a proxy, may start"
+    assert stack.networks(run_id) == []
+    assert stack.events(run_id, "container_started") == []
+
+
+def _dead_at_deadline(stack, run_id):
+    """Wait for the run's container to die; return docker's State and the deadline in epoch seconds."""
+    (deadline,) = stack.row(run_id, "extract(epoch FROM deadline_at)")
+    wait_for(lambda: not stack.harness_running(run_id), f"{run_id} container to die", timeout=70)
+    ids = [line.split()[0] for line in stack.containers(run_id) if " harness" in line]
+    assert len(ids) == 1
+    info = json.loads(_docker("inspect", ids[0]).stdout)[0]["State"]
+    finished = datetime.fromisoformat(info["FinishedAt"].replace("Z", "+00:00").split(".")[0] + "+00:00")
+    return info, finished.replace(tzinfo=timezone.utc).timestamp(), float(deadline)
+
+
+# ---------------------------------------------------------------- D19 (section 8 network, ruling "D1, D19")
+
+def test_d19_a_run_cannot_reach_another_run(stack):
+    stack.seed("d19-b", "listen 9000")
+    stack.start_runner()
+    wait_for(lambda: any(line.startswith("LISTEN ") for line in stack.stdout("d19-b")), "run B to listen")
+    lines = stack.stdout("d19-b")
+    assert "SELFTEST ok" in lines, "the listener must work for its own run, or the refusal proves nothing"
+    ip = next(line for line in lines if line.startswith("LISTEN "))[len("LISTEN "):].split(":")[0]
+    stack.seed("d19-a", f"probe 9000 {ip}")
+    assert _wait_state(stack, "d19-a", ("succeeded", "failed")) == "succeeded"
+    (result,) = _json_stdout(stack, "d19-a", "RESULT ")
+    assert result["direct"] != "connected" and result["proxy"] == "403", result
+    time.sleep(2)
+    assert not [line for line in stack.stdout("d19-b") if line.startswith("CONNECTED-FROM")]
+
+
+def test_d19_a_run_cannot_reach_a_listener_on_the_docker_host_address(stack):
+    server = socket.socket()
+    server.bind(("0.0.0.0", 0))
+    server.listen(16)
+    port = server.getsockname()[1]
+    seen = []
+
+    def accept_loop():
+        while True:
+            try:
+                conn, addr = server.accept()
+            except OSError:
+                return
+            seen.append(addr[0])
+            conn.close()
+
+    threading.Thread(target=accept_loop, daemon=True).start()
+    try:
+        gateway = _docker("network", "inspect", "bridge", "--format",
+                          "{{(index .IPAM.Config 0).Gateway}}").stdout.strip()
+        assert gateway
+        control = _docker("run", "--rm", "--network", "bridge", stack.image_id, "python", "-c",
+                          f"import socket;socket.create_connection(('{gateway}',{port}),5).close()")
+        assert control.returncode == 0, control.stderr
+        wait_for(lambda: len(seen) >= 1, "the host listener to see the control container")
+        before = len(seen)
+        stack.seed("d19-host", f"probe {port} {gateway} GATEWAY SUBNET1")
+        stack.start_runner()
+        assert _wait_state(stack, "d19-host", ("succeeded", "failed")) == "succeeded"
+        results = {r["target"]: r for r in _json_stdout(stack, "d19-host", "RESULT ")}
+        assert set(results) == {gateway, "GATEWAY", "SUBNET1"}
+        for target, result in results.items():
+            assert result["direct"] != "connected", (target, result)
+            assert result["proxy"] in ("403", "none"), (target, result)
+        time.sleep(1)
+        assert len(seen) == before, "the run reached the host listener"
+    finally:
+        server.close()
+
+
+def test_d19_a_run_cannot_reach_a_public_host_that_is_not_listed(stack):
+    stack.seed("d19-pub", "probe 443 1.1.1.1 example.org")
+    stack.start_runner()
+    assert _wait_state(stack, "d19-pub", ("succeeded", "failed")) == "succeeded"
+    results = {r["target"]: r for r in _json_stdout(stack, "d19-pub", "RESULT ")}
+    assert set(results) == {"1.1.1.1", "example.org"}
+    for target, result in results.items():
+        assert result["direct"] != "connected" and result["proxy"] == "403", (target, result)
+
+
+def test_d19_the_network_of_a_run_has_no_address_on_the_host(stack):
+    stack.seed("d19-net", "hang")
+    stack.start_runner()
+    _wait_harness_running(stack, "d19-net")
+    (network,) = stack.networks("d19-net")
+    info = json.loads(_docker("network", "inspect", network).stdout)[0]
+    assert info["Internal"] is True
+    assert info["Options"].get("com.docker.network.bridge.inhibit_ipv4") == "true"
+    shown = subprocess.run(["ip", "-4", "-o", "addr", "show", "dev", "br-" + info["Id"][:12]],
+                           capture_output=True, text=True)
+    assert "inet " not in shown.stdout, shown.stdout
+
+
+# ---------------------------------------------------------------- D25 (section 3 account, ruling "D1, D25")
+
+def test_d25_account_changed_between_approval_and_launch_no_container_starts(stack):
+    stack.seed("d25-changed", "succeed", accounts={"fake": "someone-else@example.invalid"})
+    stack.start_runner()
+    assert _wait_state(stack, "d25-changed", ("succeeded", "failed")) == "failed"
+    assert stack.row("d25-changed", "error_text")[0] == "account_changed"
+    time.sleep(2)
+    _never_started(stack, "d25-changed")
+
+
+def test_d25_an_approval_without_the_harness_account_fails_account_changed(stack):
+    stack.seed("d25-missing", "succeed", accounts={})
+    stack.start_runner()
+    assert _wait_state(stack, "d25-missing", ("succeeded", "failed")) == "failed"
+    assert stack.row("d25-missing", "error_text")[0] == "account_changed"
+    _never_started(stack, "d25-missing")
+
+
+def test_d25_a_tool_that_hides_its_account_is_not_verified_and_equals_only_not_verified(stack):
+    stack.write_module(account_field=None)
+    stack.seed("d25-nv-real", "succeed")  # approved a real account, the login shows none
+    stack.seed("d25-nv-ok", "succeed", accounts={"fake": "not verified"})
+    stack.start_runner()
+    assert _wait_state(stack, "d25-nv-ok", ("succeeded", "failed")) == "succeeded"
+    assert _wait_state(stack, "d25-nv-real", ("succeeded", "failed")) == "failed"
+    assert stack.row("d25-nv-real", "error_text")[0] == "account_changed"
+    _never_started(stack, "d25-nv-real")
+
+
+def test_d25_a_login_that_shows_an_account_does_not_equal_not_verified(stack):
+    stack.seed("d25-shown", "succeed", accounts={"fake": "not verified"})
+    stack.start_runner()
+    assert _wait_state(stack, "d25-shown", ("succeeded", "failed")) == "failed"
+    assert stack.row("d25-shown", "error_text")[0] == "account_changed"
+    _never_started(stack, "d25-shown")
+
+
+def test_d25_account_field_is_a_dotted_path_into_the_login_file(stack):
+    stack.creds.write_text(json.dumps({"user": {"email": ds.ACCOUNT}, "n": 0}))
+    stack.write_module(account_field="user.email")
+    stack.seed("d25-dotted", "succeed")
+    stack.start_runner()
+    assert _wait_state(stack, "d25-dotted", ("succeeded", "failed")) == "succeeded"
+
+
+# ---------------------------------------------------------------- D26 (section 8, ruling 10)
+
+def test_d26_a_process_in_the_container_cannot_kill_stop_or_trace_process_1(stack):
+    stack.seed("d26", "attack-pid1", deadline_seconds=30)
+    stack.start_runner()
+    wait_for(lambda: "attacked" in stack.stdout("d26"), "the attack to finish")
+    time.sleep(3)
+    assert stack.harness_running("d26"), "process 1 must survive kill, stop and trace from inside"
+    stack.kill_runner()
+    info, finished, deadline = _dead_at_deadline(stack, "d26")
+    assert info["ExitCode"] == 137
+    assert deadline - 5 <= finished <= deadline + 10, finished - deadline
+    attempts = [line for line in stack.stdout("d26") if line.startswith("ATTACK")]
+    assert not any("mem written" in line for line in attempts), attempts
+    assert not any("ptrace result=0" in line for line in attempts), attempts
+
+
+# ---------------------------------------------------------------- rulings "nothing a run leaves behind may act on the host", "image digest"
+
+@pytest.mark.parametrize("how", ["file", "parent"])
+def test_d1_login_swapped_for_a_link_to_a_host_file_is_not_stored_as_the_next_login(stack, how):
+    original = stack.creds.read_text()
+    secret_dir = stack.tmp / "host-secret-dir"
+    secret_dir.mkdir()
+    (secret_dir / "creds.json").write_text("HOST-ONLY")
+    run_id = f"d1-login-{how}"
+    task = f"swap-login-link {secret_dir / 'creds.json'}" if how == "file" else f"swap-login-parent {secret_dir}"
+    stack.seed(run_id, task)
+    stack.start_runner()
+    assert _wait_state(stack, run_id, ("succeeded", "failed")) == "succeeded"
+    time.sleep(1)
+    assert stack.creds.read_text() == original
+    assert "HOST-ONLY" not in stack.creds.read_text()
+
+
+def test_d1_a_git_config_edited_by_a_killed_run_runs_nothing_on_the_host(stack):
+    marker = stack.tmp / "ran-evidence"
+    stack.seed("d1-evil-git", f"evil-git {marker}")
+    stack.start_runner()
+    wait_for(lambda: "ready" in stack.stdout("d1-evil-git"), "the run to edit .git and wait")
+    ds.set_run(stack.dsn, "d1-evil-git", state="unknown")  # the engine lost the run: runner gets `gone`
+    evidence = stack.state_dir / "evidence" / "d1-evil-git"
+    wait_for(lambda: (evidence / "container.log").exists(), "evidence to be saved", timeout=60)
+    time.sleep(3)
+    assert not marker.exists(), "a command from the run's .git config ran on the host"
+    assert (evidence / "reason.txt").exists()
+
+
+def test_d1_a_nested_repository_in_the_work_tree_is_out_of_scope_and_runs_nothing(stack):
+    marker = stack.tmp / "ran-nested"
+    stack.seed("d1-nested", f"evil-nested {marker}")
+    stack.start_runner()
+    assert _wait_state(stack, "d1-nested", ("succeeded", "failed")) == "failed"
+    assert stack.row("d1-nested", "error_text, artifact_sha256") == ("out_of_scope", None)
+    time.sleep(2)
+    assert not marker.exists()
+
+
+def test_d1_a_named_pipe_in_git_is_out_of_scope_and_does_not_block_the_runner(stack):
+    stack.seed("d1-fifo", "fifo-in-git")
+    stack.seed("d1-after", "succeed")
+    stack.start_runner()
+    assert _wait_state(stack, "d1-fifo", ("succeeded", "failed")) == "failed"
+    assert stack.row("d1-fifo", "error_text")[0] == "out_of_scope"
+    assert _wait_state(stack, "d1-after", ("succeeded", "failed")) == "succeeded"
+
+
+def test_d1_a_module_whose_image_has_no_digest_is_refused_and_no_container_starts(stack):
+    stack.write_module(image="python:3.12-slim-bookworm")
+    stack.seed("d1-nodigest", "succeed")
+    stack.start_runner()
+    assert _wait_state(stack, "d1-nodigest", ("succeeded", "failed")) == "failed"
+    assert stack.row("d1-nodigest", "error_text")[0]
+    _never_started(stack, "d1-nodigest")
