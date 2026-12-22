@@ -170,13 +170,16 @@ def test_d2x_restore_tests_puts_changed_added_and_deleted_paths_back(tmp_path):
         "tests/test_new.py": "new\n",
         "engine/pyproject.toml": "p=2\n",
     })
-    assert check.tests_touched(patch, ["tests/", "engine/pyproject.toml"])
-    assert not check.tests_touched(_make_patch(repo, tmp_path, {"src/calc.py": "x\n"}), ["tests/"])
     work = tmp_path / "work"
     subprocess.run([*GIT, "clone", "-q", str(repo), str(work)], check=True)
     shutil.rmtree(work / ".git")
     check.apply_patch(work, patch)
-    check.restore_tests(work, repo / ".git", base_sha, patch, ["tests/", "engine/pyproject.toml"])
+    diff = check.restore_tests(work, repo / ".git", base_sha, ["tests/", "engine/pyproject.toml"])
+    assert diff == {
+        "added": ["tests/test_new.py"],
+        "modified": ["engine/pyproject.toml", "tests/test_old.py"],
+        "deleted": ["tests/test_keep.py"],
+    }
     assert (work / "tests/test_old.py").read_text() == "old\n"
     assert (work / "tests/test_keep.py").read_text() == "keep\n"
     assert (work / "tests/test_gone.py").read_text() == "gone\n"
@@ -232,6 +235,9 @@ def test_d2x_outcome_mapping_reports_stage_failed_and_fingerprint():
     report_text = check.build_report("old_tests", ["calc::b"])
     report = json.loads(report_text)
     assert report["stage"] == "old_tests" and report["failed"] == ["calc::b"]
+    assert report["failed_total"] == 1
+    assert report["changed_files"] == [] and report["changed_files_total"] == 0
+    assert report["changed_test_files"] == [] and report["changed_test_files_total"] == 0
     expected = hashlib.sha256(json.dumps(
         {"stage": "old_tests", "failed": ["calc::b"]}, sort_keys=True).encode()).hexdigest()
     assert report["fingerprint"] == expected == check.fingerprint("old_tests", ["calc::b"])
@@ -244,11 +250,17 @@ def test_d2x_outcome_mapping_reports_stage_failed_and_fingerprint():
     outcome, code, built = check.outcome_for(["calc::a", "calc::b"], {"calc::a", "calc::b"}, 1,
                                             ["calc::a", "calc::c"], 2, True)
     assert (outcome, code) == ("failed", "check_failed")
-    assert json.loads(built) == {"stage": "delivered", "failed": ["calc::a", "calc::c"],
-                                 "fingerprint": check.fingerprint("delivered", ["calc::a", "calc::c"])}
+    assert json.loads(built) == {
+        "stage": "delivered", "failed": ["calc::a", "calc::c"], "failed_total": 2,
+        "fingerprint": check.fingerprint("delivered", ["calc::a", "calc::c"]),
+        "changed_files": [], "changed_files_total": 0,
+        "changed_test_files": [], "changed_test_files_total": 0,
+    }
     assert check.outcome_for(["calc::a"], {"calc::a"}, 0, ["calc::a"], 1, False)[0] == "failed"
     assert check.outcome_for(["calc::a"], {"calc::a"}, 0, [], 0, False)[0] == "failed"
-    assert check.outcome_for(["calc::a"], {"calc::a"}, 0, [], 1, False) == ("succeeded", None, None)
+    outcome, code, built = check.outcome_for(["calc::a"], {"calc::a"}, 0, [], 1, False)
+    assert (outcome, code) == ("succeeded", None) and built is not None
+    assert json.loads(built)["stage"] == "delivered" and json.loads(built)["failed"] == []
 
 
 # ------------------------------------------------------------------ outcome mapping with faked docker
@@ -404,7 +416,10 @@ def test_d2x_check_run_succeeds_and_caches_base_names(tmp_path, monkeypatch):
     runner, calls, exits, meta = _run_check_with_fake_docker(tmp_path, monkeypatch, behave)
     payload = runner.client.finished[0][1]
     assert payload["outcome"] == "succeeded" and payload["code"] is None
-    assert payload["patch_sha256"] == _sha("") and "report" not in payload
+    assert payload["patch_sha256"] == _sha("")
+    report = json.loads(payload["report"])
+    assert report["stage"] == "delivered" and report["failed"] == []
+    assert report["changed_files"] == [] and report["changed_test_files"] == []
     assert len([c for c in calls if c[0] == "run"]) == 3
     runner._run_worker(lifecycle.Run({
         **meta, "run_id": "check-2", "patch_sha256": _sha(""),

@@ -806,8 +806,10 @@ class Runner:
                           git_host: Path, patch_text: str):
         key = (run.repo, run.base_sha, config_sha)
         base_names = self.check_cache.get(key)
+        pristine = Path(run.scratch) / "pristine"
         if base_names is None:
             work1, results1, home1 = self._prepare_check_workspace(run, 1, None)
+            shutil.copytree(work1, pristine, symlinks=True)
             self._open_check_workspace(work1, results1, home1)
             exit1, junit1 = self._run_check_container(run, config, work1, results1, home1)
             if exit1 is None or run.terminal_handled:
@@ -817,15 +819,21 @@ class Runner:
                 return "failed", "runner_error", None, None
             base_names = sorted(junit1.passing)
             self.check_cache[key] = base_names
+        else:
+            self._clone_checkout(run.repo, run.base_sha, pristine)
+            shutil.rmtree(pristine / ".git")
         if run.terminal_handled:
             return None
         work2, results2, home2 = self._prepare_check_workspace(run, 2, patch_text)
-        check.restore_tests(work2, git_host, run.base_sha, patch_text, config.tests)
+        restored = check.restore_tests(work2, git_host, run.base_sha, config.tests)
+        tests_changed = bool(restored["modified"] or restored["deleted"])
         self._open_check_workspace(work2, results2, home2)
         exit2, junit2 = self._run_check_container(run, config, work2, results2, home2)
         if exit2 is None or run.terminal_handled:
             return None
         work3, results3, home3 = self._prepare_check_workspace(run, 3, patch_text)
+        changed = check.changed_files(pristine, work3)
+        changed_tests = [rel for rel in changed if check.matches_tests(rel, config.tests)]
         self._open_check_workspace(work3, results3, home3)
         exit3, junit3 = self._run_check_container(run, config, work3, results3, home3)
         if exit3 is None or run.terminal_handled:
@@ -836,7 +844,9 @@ class Runner:
             exit3,
             junit3.failing,
             junit3.total,
-            check.tests_touched(patch_text, config.tests),
+            tests_changed,
+            changed_files=changed,
+            changed_test_files=changed_tests,
         )
         return outcome, code, exit3, report
 
@@ -1409,12 +1419,15 @@ class Runner:
             return "failed", "runner_error", exit_code, None, None
         if not patch_bytes:
             return "succeeded", None, exit_code, None, None
-        patch_text = patch_bytes.decode("utf-8", "replace")
-        encoded = patch_text.encode("utf-8")
-        if len(patch_bytes) > MAX_PATCH_BYTES or len(encoded) > MAX_PATCH_BYTES:
+        if len(patch_bytes) > MAX_PATCH_BYTES:
             log(f"run {run.run_id}: patch_too_large ({len(patch_bytes)} bytes)")
             return "failed", "patch_too_large", exit_code, None, None
-        patch_sha = hashlib.sha256(encoded).hexdigest()
+        try:
+            patch_text = patch_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            log(f"run {run.run_id}: patch_not_utf8")
+            return "failed", "patch_not_utf8", exit_code, None, None
+        patch_sha = hashlib.sha256(patch_bytes).hexdigest()
         return "succeeded", None, exit_code, patch_text, patch_sha
 
     def _finish_until_done(
@@ -1452,7 +1465,22 @@ class Runner:
             if status == 200:
                 log(f"run {run.run_id}: {outcome} {code or ''}".rstrip())
                 return True
-            if status in (403, 404, 409):
+            if status in (400, 413, 422):
+                log(f"finish {run.run_id} refused with {status}; sending runner_error once")
+                retry_payload = {
+                    "runner_id": self.runner_id,
+                    "outcome": "failed",
+                    "code": "runner_error",
+                    "exit_code": None,
+                    "patch": None,
+                    "patch_sha256": None,
+                }
+                try:
+                    self.client.finish(run.run_id, retry_payload)
+                except NetworkError as exc:
+                    log(f"finish {run.run_id} retry unreachable: {exc}; dropping run")
+                return False
+            if status in (401, 403, 404, 409):
                 log(f"finish {run.run_id} refused with {status}; dropping run")
                 return False
             log(f"finish {run.run_id} answered {status}: {str(body)[:200]}; retrying")

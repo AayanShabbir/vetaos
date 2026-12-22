@@ -1,18 +1,18 @@
-"""Check-run helpers: base config, patch paths, JUnit results, report file and outcome mapping."""
+"""Check-run helpers: base config, path matching, tests restore, JUnit results, report and outcome mapping."""
 import hashlib
 import io
 import json
 import os
-import re
 import shutil
 import stat
 import subprocess
 import tarfile
+import tempfile
 import tomllib
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import List, Optional, Set
+from typing import Dict, List, Optional, Set
 
 from veta_runner.config import has_digest, log
 from veta_runner.safefs import UnsafeFileError, read_regular_file
@@ -21,6 +21,9 @@ from veta_runner.scope import git_environment, git_safe_command
 MAX_JUNIT_BYTES = 1024 * 1024
 MAX_REPORT_BYTES = 262144
 REPORT_NAME = "report.json"
+MAX_REPORT_NAMES = 200
+MAX_REPORT_NAME_CHARS = 300
+COMPARE_CHUNK = 65536
 
 
 class CheckError(Exception):
@@ -58,6 +61,20 @@ def _valid_result_path(value) -> bool:
 def _valid_tests_entry(value) -> bool:
     if not isinstance(value, str) or not value or value.startswith("/") or "\0" in value:
         return False
+    if "*" in value or "?" in value or "[" in value:
+        if not value.startswith("**/"):
+            return False
+        name = value[3:]
+        if (
+            not name
+            or "/" in name
+            or "*" in name
+            or "?" in name
+            or "[" in name
+            or name in (".", "..")
+        ):
+            return False
+        return True
     raw = value.rstrip("/").split("/")
     return bool(raw) and not any(part in ("", ".", "..") for part in raw)
 
@@ -107,62 +124,20 @@ def read_base_config(repo: str, base_sha: str, git_host, work_dir):
     return parse_check_config(proc.stdout), hashlib.sha256(proc.stdout).hexdigest()
 
 
-# ------------------------------------------------------------------ patch
+# ------------------------------------------------------------------ tests matching and restore
 
-def _unquote_token(token: str) -> str:
-    if token.startswith('"') and token.endswith('"') and len(token) >= 2:
-        try:
-            return json.loads(token)
-        except ValueError:
-            return token[1:-1]
-    return token
-
-
-def _strip_ab(left: str, right: str) -> List[str]:
-    out = []
-    if left.startswith("a/"):
-        out.append(left[2:])
-    if right.startswith("b/"):
-        out.append(right[2:])
-    return out
-
-
-def _header_paths(rest: str) -> List[str]:
-    if rest.startswith('"'):
-        match = re.match(r'^("(?:\\.|[^"\\])*")\s+(.+)$', rest, re.S)
-        if not match:
-            return []
-        return _strip_ab(_unquote_token(match.group(1)), _unquote_token(match.group(2)))
-    index = rest.find(" b/")
-    if index < 0:
-        return []
-    return _strip_ab(rest[:index], rest[index + 1:])
-
-
-def changed_paths(patch: str) -> List[str]:
-    """Every path named in a `diff --git` header, a side and b side, in order."""
-    paths: List[str] = []
-    for line in (patch or "").splitlines():
-        if not line.startswith("diff --git "):
-            continue
-        for rel in _header_paths(line[len("diff --git "):].strip()):
-            if rel and rel not in paths:
-                paths.append(rel)
-    return paths
-
-
-def _matches_tests(rel: str, tests: List[str]) -> bool:
+def matches_tests(rel: str, tests: List[str]) -> bool:
     for entry in tests:
         if entry.endswith("/"):
             if rel.startswith(entry):
                 return True
-        elif rel == entry or rel.startswith(entry + "/"):
+        elif entry.startswith("**/"):
+            name = entry[3:]
+            if rel == name or rel.endswith("/" + name):
+                return True
+        elif rel == entry:
             return True
     return False
-
-
-def tests_touched(patch: str, tests: List[str]) -> bool:
-    return any(_matches_tests(rel, tests) for rel in changed_paths(patch))
 
 
 def _safe_parts(rel: str) -> List[str]:
@@ -192,33 +167,11 @@ def apply_patch(work, patch_text: str) -> None:
         raise CheckError(f"git apply failed: {detail}")
 
 
-def _remove_path(work, rel: str) -> None:
-    parts = _safe_parts(rel)
-    current = Path(work)
-    for part in parts[:-1]:
-        current = current / part
-        try:
-            info = os.lstat(current)
-        except FileNotFoundError:
-            return
-        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-            raise CheckError(f"path goes through a non-folder: {rel}")
-    target = current / parts[-1]
-    try:
-        info = os.lstat(target)
-    except FileNotFoundError:
-        return
-    if stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode):
-        shutil.rmtree(target)
-    else:
-        os.unlink(target)
-
-
-def _base_has_path(work, git_host, base_sha: str, rel: str) -> bool:
+def _ls_tree_paths(work, git_host, base_sha: str) -> List[str]:
     with git_environment() as env:
         proc = subprocess.run(
             git_safe_command(
-                ("--literal-pathspecs", "ls-tree", "--name-only", base_sha, "--", rel),
+                ("--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", base_sha),
                 work_dir=work, git_dir=git_host,
             ),
             capture_output=True,
@@ -228,7 +181,92 @@ def _base_has_path(work, git_host, base_sha: str, rel: str) -> bool:
     if proc.returncode != 0:
         detail = proc.stderr.decode("utf-8", "replace").strip()[:400]
         raise CheckError(f"git ls-tree failed: {detail}")
-    return bool(proc.stdout.strip())
+    paths = []
+    for raw in proc.stdout.split(b"\0"):
+        if raw:
+            paths.append(os.fsdecode(raw))
+    return paths
+
+
+def _archive_base(work, git_host, base_sha: str, paths: List[str]) -> bytes:
+    if not paths:
+        return b""
+    with git_environment() as env:
+        proc = subprocess.run(
+            git_safe_command(
+                ("--literal-pathspecs", "archive", "--format=tar", base_sha, "--", *paths),
+                work_dir=work, git_dir=git_host,
+            ),
+            capture_output=True,
+            timeout=120,
+            env=env,
+        )
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").strip()[:400]
+        raise CheckError(f"git archive failed: {detail}")
+    return proc.stdout
+
+
+def _walk_tree(root) -> Dict[str, str]:
+    """Every non-folder entry below root as rel -> path. lstat only, never follows a link."""
+    root = Path(root)
+    files: Dict[str, str] = {}
+
+    def visit(directory: Path, prefix: str) -> None:
+        try:
+            entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+        except OSError as exc:
+            raise CheckError(f"cannot list {prefix or '.'}: {exc}") from exc
+        for entry in entries:
+            rel = f"{prefix}/{entry.name}" if prefix else entry.name
+            try:
+                info = os.lstat(entry.path)
+            except OSError as exc:
+                raise CheckError(f"cannot lstat {rel}: {exc}") from exc
+            if stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode):
+                visit(Path(entry.path), rel)
+            else:
+                files[rel] = entry.path
+
+    if root.exists():
+        visit(root, "")
+    return files
+
+
+def _entry_signature(path: str):
+    info = os.lstat(path)
+    if stat.S_ISLNK(info.st_mode):
+        try:
+            return ("l", os.readlink(path))
+        except OSError as exc:
+            raise CheckError(f"cannot read link {path}: {exc}") from exc
+    if stat.S_ISREG(info.st_mode):
+        digest = hashlib.sha256()
+        try:
+            with open(path, "rb") as handle:
+                while True:
+                    chunk = handle.read(COMPARE_CHUNK)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+        except OSError as exc:
+            raise CheckError(f"cannot read {path}: {exc}") from exc
+        return ("f", info.st_size, digest.hexdigest())
+    return ("o", stat.S_IFMT(info.st_mode))
+
+
+def changed_files(base_dir, patched_dir) -> List[str]:
+    """Every file path that differs between two trees, compared tree against tree without links."""
+    base = _walk_tree(base_dir)
+    patched = _walk_tree(patched_dir)
+    changed = set()
+    for rel in set(base) | set(patched):
+        if rel not in base or rel not in patched:
+            changed.add(rel)
+            continue
+        if _entry_signature(base[rel]) != _entry_signature(patched[rel]):
+            changed.add(rel)
+    return sorted(changed)
 
 
 def _extract_tar(data: bytes, work) -> None:
@@ -268,42 +306,75 @@ def _extract_tar(data: bytes, work) -> None:
                 raise CheckError(f"unsupported archive entry: {member.name}")
 
 
-def restore_tests(work, git_host, base_sha: str, patch_text: str, tests: List[str]) -> None:
-    """Delete what the patch touched under tests and put the base version back from git archive."""
-    matched = [rel for rel in changed_paths(patch_text) if _matches_tests(rel, tests)]
-    restore: List[str] = []
-    for rel in matched:
-        _remove_path(work, rel)
-        if _base_has_path(work, git_host, base_sha, rel):
-            restore.append(rel)
-    if not restore:
-        return
-    with git_environment() as env:
-        proc = subprocess.run(
-            git_safe_command(
-                ("--literal-pathspecs", "archive", "--format=tar", base_sha, "--", *restore),
-                work_dir=work, git_dir=git_host,
-            ),
-            capture_output=True,
-            timeout=120,
-            env=env,
-        )
-    if proc.returncode != 0:
-        detail = proc.stderr.decode("utf-8", "replace").strip()[:400]
-        raise CheckError(f"git archive failed: {detail}")
-    _extract_tar(proc.stdout, work)
+def restore_tests(work, git_host, base_sha: str, tests: List[str]) -> Dict[str, List[str]]:
+    """Remove every `tests` match in work, then put the base version of all matches back."""
+    work = Path(work)
+    base_paths = sorted(
+        rel for rel in _ls_tree_paths(work, git_host, base_sha) if matches_tests(rel, tests)
+    )
+    archive_bytes = _archive_base(work, git_host, base_sha, base_paths)
+    with tempfile.TemporaryDirectory(prefix="veta-base-", dir=str(work.parent)) as temp_name:
+        base_dir = Path(temp_name)
+        if archive_bytes:
+            _extract_tar(archive_bytes, base_dir)
+        base_files = _walk_tree(base_dir)
+        work_files = _walk_tree(work)
+        matched_work = {
+            rel: path for rel, path in work_files.items() if matches_tests(rel, tests)
+        }
+        barriers = set()
+        folder_roots = {entry.rstrip("/") for entry in tests if entry.endswith("/")}
+        for rel, path in work_files.items():
+            if rel in matched_work:
+                continue
+            is_ancestor = any(
+                base_rel.startswith(rel + "/") for base_rel in base_paths
+            ) or any(root == rel or root.startswith(rel + "/") for root in folder_roots)
+            if is_ancestor:
+                barriers.add(rel)
+        for rel in barriers:
+            try:
+                info = os.lstat(work_files[rel])
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                os.unlink(work_files[rel])
+        added, modified, deleted = [], [], []
+        for rel in sorted(set(base_files) | set(matched_work)):
+            in_base = rel in base_files
+            in_work = rel in matched_work
+            if in_work and not in_base:
+                added.append(rel)
+            elif in_base and not in_work:
+                deleted.append(rel)
+            elif _entry_signature(base_files[rel]) != _entry_signature(matched_work[rel]):
+                modified.append(rel)
+        for rel, path in matched_work.items():
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+    if archive_bytes:
+        _extract_tar(archive_bytes, work)
+    return {"added": sorted(added), "modified": sorted(modified), "deleted": sorted(deleted)}
 
 
 # ------------------------------------------------------------------ results
 
 def parse_junit_document(data: bytes) -> Optional[JUnitSummary]:
-    if not data:
+    if not data or b"\x00" in data:
         return None
-    upper = data.upper()
-    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+    if data.startswith((b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")):
         return None
     try:
-        root = ET.fromstring(data)
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    upper = text.upper()
+    if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
+        return None
+    try:
+        root = ET.fromstring(text)
     except ET.ParseError:
         return None
     summary = JUnitSummary()
@@ -362,9 +433,29 @@ def fingerprint(stage: str, failed: List[str]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def build_report(stage: str, failed: List[str]) -> str:
-    failed = sorted(failed)
-    return json.dumps({"stage": stage, "failed": failed, "fingerprint": fingerprint(stage, failed)})
+def _capped_list(items) -> tuple:
+    full = sorted(items)
+    capped = [str(item)[:MAX_REPORT_NAME_CHARS] for item in full[:MAX_REPORT_NAMES]]
+    return capped, len(full)
+
+
+def build_report(stage: str, failed: List[str], changed_files=(), changed_test_files=()) -> str:
+    failed_sorted = sorted(failed)
+    failed_capped = [str(item)[:MAX_REPORT_NAME_CHARS] for item in failed_sorted[:MAX_REPORT_NAMES]]
+    changed_capped, changed_total = _capped_list(changed_files)
+    test_capped, test_total = _capped_list(changed_test_files)
+    return json.dumps(
+        {
+            "stage": stage,
+            "failed": failed_capped,
+            "failed_total": len(failed_sorted),
+            "fingerprint": fingerprint(stage, failed_sorted),
+            "changed_files": changed_capped,
+            "changed_files_total": changed_total,
+            "changed_test_files": test_capped,
+            "changed_test_files_total": test_total,
+        }
+    )
 
 
 def outcome_for(
@@ -374,14 +465,18 @@ def outcome_for(
     fail3: List[str],
     total3: int,
     tests_changed: bool,
+    changed_files=(),
+    changed_test_files=(),
 ):
-    """Map the three run results to (outcome, code, report or None)."""
+    """Map the three run results to (outcome, code, report)."""
     missing = sorted(set(base_names) - set(pass2))
     run3_failed = exit3 != 0 or total3 == 0 or bool(fail3)
     if missing:
         stage = "old_tests"
         code = "tests_changed" if (not run3_failed and tests_changed) else "check_failed"
-        return "failed", code, build_report(stage, missing)
+        return "failed", code, build_report(stage, missing, changed_files, changed_test_files)
     if run3_failed:
-        return "failed", "check_failed", build_report("delivered", sorted(fail3))
-    return "succeeded", None, None
+        return "failed", "check_failed", build_report(
+            "delivered", sorted(fail3), changed_files, changed_test_files
+        )
+    return "succeeded", None, build_report("delivered", [], changed_files, changed_test_files)

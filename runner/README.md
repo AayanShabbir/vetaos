@@ -54,13 +54,27 @@ deadline. A check container uses `--network none`.
 A claim with `harness: "check"` (kind `check`, paths `[]`, approved account null) carries `patch` and
 `patch_sha256`. The check config is read at the base SHA with host git from the private `git-host`
 folder (`git show <base_sha>:modules/repos/<repo>.toml`): `[check]` `image` (digest or local image id),
-`commands`, `results` under `/results`, and `tests`. Three fresh copies of the base code run in
-`--network none` containers: base, patch with every `tests` path restored to base, then the full patch.
-Run 1 names are cached in memory per repo, base SHA and config hash. Passing requires name-by-name in
-run 2 and exit 0, at least one testcase and no non-passing testcase in run 3. Failures report
-`check_failed` or `tests_changed` with a JSON `report` (`stage`, `failed`, `fingerprint`); a check that
-cannot run is `runner_error`. A review run is an ordinary harness run with paths `[]` and its patch is
-mounted read-only at `/run/veta/patch` (mode 0444).
+`commands`, `results` under `/results`, and `tests`. A `tests` entry is a folder prefix (`tests/`), an
+exact path, or `**/<name>` for a file name in every folder (test settings such as `conftest.py` or
+`pytest.ini`). No decision reads the patch text: three fresh copies of the base code run in
+`--network none` containers: base, patch with everything matching `tests` removed and the base tree
+version of all matches put back, then the full patch. Run 1 names are cached in memory per repo, base
+SHA and config hash. Passing requires name-by-name in run 2 and exit 0, at least one testcase and no
+non-passing testcase in run 3. The changed lists come from comparing the pristine base tree with run 3's
+tree (`git ls-tree -r -z` from host git for base matches, tree comparison for the report).
+A check sends a JSON `report` on success and on failure: `stage`, `failed` (sorted, at most 200 names of
+at most 300 characters), `failed_total`, `fingerprint` (over all full names), `changed_files` and
+`changed_test_files` (same caps and `_total` counts). It reports `check_failed` or `tests_changed` (only
+when an existing test file or test setting was modified or deleted); a check that cannot run is
+`runner_error`. A patch whose bytes are not UTF-8 is `failed` with code `patch_not_utf8` and no patch is
+replaced silently.
+When the engine answers a finish with 400, 413 or 422, the runner sends one more finish as `failed`
+with code `runner_error`, without patch, patch hash or report, then drops the run. 401, 403, 404 and
+409 also drop the run; 5xx and network errors retry the same payload. A review run is an ordinary
+harness run with paths `[]` and its patch is mounted read-only at `/run/veta/patch` (mode 0444). Its
+task names the changed test files and changed files from the check report; without a valid list it
+says the list is missing, and it tells the reviewer to look for code that forges a test result or the
+result file on purpose (product code runs in the same process as the tests).
 
 Known limit: the check image of `modules/repos/vetaos.toml` carries no test dependencies yet; until D6
 builds one a check of vetaos fails closed.

@@ -111,9 +111,39 @@ def _sweep_stopping(conn, now: str) -> None:
         )
 
 
+def _sweep_deadlines(conn, now: str) -> None:
+    rows = conn.execute(
+        "SELECT e.run_id, e.lease_epoch FROM engine.engine_runs e "
+        "JOIN engine.requests r ON r.request_id = e.request_id "
+        "WHERE e.state = 'queued' "
+        "AND COALESCE(e.deadline_at, r.deadline_at) <= now() "
+        "ORDER BY e.started_at, e.run_id FOR UPDATE OF e",
+    ).fetchall()
+    receipt = json.dumps(
+        {
+            "outcome": "failed",
+            "code": "deadline_exceeded",
+            "exit_code": None,
+            "patch_sha256": None,
+            "patch": None,
+        }
+    )
+    for row in rows:
+        conn.execute(
+            "UPDATE engine.engine_runs SET state = 'failed', ended_at = %s, updated_at = %s, "
+            "error_text = 'deadline_exceeded', receipt_json = %s WHERE run_id = %s",
+            (now, now, receipt, row["run_id"]),
+        )
+        _append_event(
+            conn, row["run_id"], row["lease_epoch"], "finished", "failed",
+            {"outcome": "failed", "code": "deadline_exceeded", "exit_code": None}, now,
+        )
+
+
 def _sweep_and_advance(conn, now: str) -> None:
     _sweep(conn, now)
     _sweep_stopping(conn, now)
+    _sweep_deadlines(conn, now)
     rows = conn.execute(
         "SELECT request_id FROM engine.requests WHERE state IN ('active','checking') "
         "ORDER BY request_id"
@@ -450,54 +480,61 @@ def _is_hex64(value) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
-def _needs_owner(conn, request_id: str, reason: str) -> None:
+def _cut_off_runs(conn, request_id: str, now: str):
+    rows = conn.execute(
+        "SELECT run_id, state, lease_epoch FROM engine.engine_runs "
+        "WHERE request_id = %s AND state IN ('queued','running') "
+        "ORDER BY started_at, run_id FOR UPDATE",
+        (request_id,),
+    ).fetchall()
+    return _apply_stop(conn, rows, now)
+
+
+def _set_state(conn, request_id: str, state: str, reason):
+    now = _now_iso()
     conn.execute(
-        "UPDATE engine.requests SET state = 'needs_owner', reason = %s WHERE request_id = %s",
-        (reason, request_id),
+        "UPDATE engine.requests SET state = %s, reason = %s WHERE request_id = %s",
+        (state, reason, request_id),
     )
+    if state in ("done", "needs_owner", "stopped"):
+        return _cut_off_runs(conn, request_id, now)
+    return None
 
 
-def _changed_paths(patch) -> List[str]:
-    paths = []
-    if not isinstance(patch, str):
-        return paths
-    for line in patch.splitlines():
-        if line.startswith("diff --git "):
-            parts = line.split()
-            if len(parts) >= 4:
-                target = parts[3]
-                paths.append(target[2:] if target.startswith("b/") else target)
-    return paths
+def _needs_owner(conn, request_id: str, reason: str) -> None:
+    _set_state(conn, request_id, "needs_owner", reason)
 
 
-def _review_task(conn, req, patch: str) -> str:
-    test_entries = []
-    try:
-        if MODULES_DIR is not None:
-            repo_path = MODULES_DIR / "repos" / f"{req['repo']}.toml"
-            data = tomllib.loads(repo_path.read_text(encoding="utf-8"))
-            check = data.get("check") if isinstance(data, dict) else None
-            if isinstance(check, dict) and isinstance(check.get("tests"), list):
-                test_entries = [entry for entry in check["tests"] if isinstance(entry, str)]
-    except Exception:
-        test_entries = []
-    changed = _changed_paths(patch)
-    changed_tests = []
-    for path in changed:
-        if any(
-            path.startswith(entry) if entry.endswith("/") else path == entry
-            for entry in test_entries
-        ):
-            changed_tests.append(path)
-    lines = [
-        f"Review the patch with sha256 {req['patch_sha256']}.",
-        "Changed test files:",
-        *(changed_tests or ["none"]),
-        "Changed files:",
-        *(changed or ["none"]),
-        req["goal"],
-        'Return JSON: {"verdict": "PASS" or "FAIL", "patch_sha256": "<hash>", "findings": []}',
-    ]
+def _review_task(conn, req, receipt) -> str:
+    report = _parse_json(receipt.get("report")) if isinstance(receipt, dict) else None
+    changed_files = report.get("changed_files") if isinstance(report, dict) else None
+    changed_tests = report.get("changed_test_files") if isinstance(report, dict) else None
+    valid = (
+        isinstance(changed_files, list)
+        and all(isinstance(item, str) for item in changed_files)
+        and isinstance(changed_tests, list)
+        and all(isinstance(item, str) for item in changed_tests)
+    )
+    lines = [f"Review the patch with sha256 {req['patch_sha256']}."]
+    if valid:
+        lines.extend(
+            [
+                "Changed test files:",
+                *(changed_tests or ["none"]),
+                "Changed files:",
+                *(changed_files or ["none"]),
+            ]
+        )
+    else:
+        lines.append("The list of changed files is missing.")
+    lines.extend(
+        [
+            req["goal"],
+            "Look for code that forges a test result or the result file on purpose: "
+            "product code runs in the same process as the tests.",
+            'Return JSON: {"verdict": "PASS" or "FAIL", "patch_sha256": "<hash>", "findings": []}',
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -526,7 +563,7 @@ def _insert_gate_check(conn, req, lead_run_id: str) -> str:
     return run_id
 
 
-def _insert_gate_review(conn, req, parent_run_id, harness: str, patch: str) -> str:
+def _insert_gate_review(conn, req, parent_run_id, harness: str, receipt) -> str:
     count = conn.execute(
         "SELECT count(*) AS n FROM engine.engine_runs WHERE request_id = %s "
         "AND dispatch_key LIKE 'gate:review:%%'",
@@ -546,7 +583,7 @@ def _insert_gate_review(conn, req, parent_run_id, harness: str, patch: str) -> s
         dispatch_key=f"gate:review:{count}",
         deadline_at=req["deadline_at"],
         started_at=_now_iso(),
-        task=_review_task(conn, req, patch),
+        task=_review_task(conn, req, receipt),
     )
     return run_id
 
@@ -647,10 +684,7 @@ def _advance_active(conn, req):
         return None
     receipt = _receipt_of(lead)
     if req["kind"] == "report":
-        conn.execute(
-            "UPDATE engine.requests SET state = 'done', reason = NULL WHERE request_id = %s",
-            (req["request_id"],),
-        )
+        _set_state(conn, req["request_id"], "done", None)
         return None
     if not receipt.get("patch"):
         _needs_owner(conn, req["request_id"], "no_patch")
@@ -717,16 +751,6 @@ def _after_check(conn, req, run):
         if req["runs_used"] >= req["max_runs"]:
             _needs_owner(conn, req["request_id"], "no_runs_left")
             return None
-        patch = receipt.get("patch")
-        if not isinstance(patch, str):
-            lead = conn.execute(
-                "SELECT receipt_json FROM engine.engine_runs WHERE run_id = %s",
-                (run["parent_run_id"],),
-            ).fetchone()
-            if lead is not None:
-                patch = _receipt_of(lead).get("patch")
-        if not isinstance(patch, str):
-            patch = ""
         parent = run["parent_run_id"]
         if parent is None:
             lead = conn.execute(
@@ -735,7 +759,7 @@ def _after_check(conn, req, run):
                 (req["request_id"],),
             ).fetchone()
             parent = lead["run_id"] if lead is not None else None
-        _insert_gate_review(conn, req, parent, reviewer, patch)
+        _insert_gate_review(conn, req, parent, reviewer, receipt)
         conn.execute(
             "UPDATE engine.requests SET runs_used = runs_used + 1 WHERE request_id = %s",
             (req["request_id"],),
@@ -788,10 +812,7 @@ def _after_review(conn, req, run):
         _needs_owner(conn, req["request_id"], "review_patch_mismatch")
         return "review_patch_mismatch"
     if report["verdict"] == "PASS":
-        conn.execute(
-            "UPDATE engine.requests SET state = 'done', reason = NULL WHERE request_id = %s",
-            (req["request_id"],),
-        )
+        _set_state(conn, req["request_id"], "done", None)
         return None
     findings = report["findings"]
     canonical = json.dumps(sorted(json.dumps(item, sort_keys=True) for item in findings))
@@ -1415,21 +1436,16 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 raise HTTPException(
                     404, f"request_not_found: request '{request_id}' not found"
                 )
-            if req["state"] == "done":
-                raise HTTPException(409, "not_stoppable: request is done")
-            rows = conn.execute(
-                "SELECT run_id, state, lease_epoch FROM engine.engine_runs "
-                "WHERE request_id = %s AND state IN ('queued','running','stopping') "
-                "ORDER BY started_at, run_id FOR UPDATE",
-                (request_id,),
-            ).fetchall()
-            stopped, cancelled = _apply_stop(conn, rows, now)
-            conn.execute(
-                "UPDATE engine.requests SET state = 'stopped' WHERE request_id = %s",
-                (request_id,),
-            )
+            current_state = req["state"]
+            if current_state in ("active", "checking", "needs_owner"):
+                result = _set_state(conn, request_id, "stopped", None)
+                new_state = "stopped"
+            else:
+                result = _cut_off_runs(conn, request_id, now)
+                new_state = current_state
+            stopped, cancelled = result if result else ([], [])
             _advance(conn, request_id)
-        return {"state": "stopped", "stopped": stopped, "cancelled": cancelled}
+        return {"state": new_state, "stopped": stopped, "cancelled": cancelled}
 
     @router.post("/engine/v1/dispatch/stop-all")
     def stop_all(auth: dict = Depends(session_auth)):
@@ -1441,26 +1457,19 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
         with _connect(dsn) as conn:
             conn.execute(DISPATCH_LOCK)
             requests = conn.execute(
-                "SELECT request_id FROM engine.requests WHERE workspace_id = %s "
-                "AND state IN ('active','checking') ORDER BY request_id FOR UPDATE",
+                "SELECT request_id, state FROM engine.requests WHERE workspace_id = %s "
+                "ORDER BY request_id FOR UPDATE",
                 (auth["workspace_id"],),
             ).fetchall()
             stopped_requests = []
             for req in requests:
                 request_id = req["request_id"]
-                rows = conn.execute(
-                    "SELECT run_id, state, lease_epoch FROM engine.engine_runs "
-                    "WHERE request_id = %s AND state IN ('queued','running','stopping') "
-                    "ORDER BY started_at, run_id FOR UPDATE",
-                    (request_id,),
-                ).fetchall()
-                _apply_stop(conn, rows, now)
-                conn.execute(
-                    "UPDATE engine.requests SET state = 'stopped' WHERE request_id = %s",
-                    (request_id,),
-                )
+                if req["state"] in ("active", "checking", "needs_owner"):
+                    _set_state(conn, request_id, "stopped", None)
+                    stopped_requests.append(request_id)
+                else:
+                    _cut_off_runs(conn, request_id, now)
                 _advance(conn, request_id)
-                stopped_requests.append(request_id)
         return {"stopped_requests": stopped_requests}
 
     # ------------------------------------------------------------ D2 dispatch admission

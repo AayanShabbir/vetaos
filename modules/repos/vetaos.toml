@@ -15,4 +15,7 @@ commands = [
 ]
 results = ["/results/runner-unit.xml"]
 # Test files and test settings. The second check run puts every one of them back to its base version.
-tests = ["runner/tests_unit/", "runner/tests/", "engine/tests/", "tests/", "engine/pyproject.toml"]
+tests = [
+  "runner/tests_unit/", "runner/tests/", "engine/tests/", "tests/",
+  "**/conftest.py", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/pyproject.toml",
+]
