@@ -1,0 +1,5 @@
+# Exact fingerprints only (commit:file:rule:line). Never a file, folder, rule or range.
+# Ruling "CI, secret scan" (DISPATCH-CONTRACT-V3 section 14): known test strings in tests/.
+# ac9f930 tests/test_r_config.py:24 is the readable test sentinel in the SECRET constant
+# (never a live credential; used only inside that test).
+ac9f93015607567a7eb25877e08fa32c6e44b6a9:tests/test_r_config.py:generic-api-key:24

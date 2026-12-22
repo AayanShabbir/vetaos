@@ -6,19 +6,25 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   frontend:
     name: frontend
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: 'npm'
@@ -42,17 +48,20 @@ jobs:
   backend:
     name: backend
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node 22 (required by tests/test_capture_security.py)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
 
       - name: Prepare CI vault doc fixture for test_design_system.py
         run: |
@@ -66,11 +75,13 @@ jobs:
   protected-files:
     name: protected-files
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout repository with full history
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Verify protected files are untouched
         run: |
@@ -91,9 +102,12 @@ jobs:
   forbidden-patterns:
     name: forbidden-patterns
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Scan web/src and web/index.html for forbidden patterns
         run: |
@@ -133,62 +147,126 @@ jobs:
           print(f"Scanned {len(targets)} files: 0 forbidden pattern violations.")
           PY
 
-  omarchy-linux:
-    name: omarchy-linux
-    # Self-hosted runner executes trusted code only: same-repo owner PRs and main pushes.
-    if: >-
-      github.event_name == 'push' ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.head.repo.full_name == github.repository &&
-       github.event.pull_request.author_association == 'OWNER')
-    runs-on: [self-hosted, omarchy]
-    permissions:
-      contents: read
-    env:
-      WAYLAND_DISPLAY: wayland-1
-      XDG_RUNTIME_DIR: /run/user/1000
+  engine:
+    name: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
-      - name: Verify staged Electron 44.10.2
+      - name: Setup uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+
+      # conftest.py starts an ephemeral loopback Postgres with $PG_BIN/{initdb,pg_ctl} and fails (not skips) when absent.
+      - name: Install PostgreSQL server binaries
         run: |
           set -euo pipefail
-          ELECTRON="$HOME/veta-rig-prep/electron-44.10.2/dist/electron"
-          test -f "$ELECTRON"
-          test -x "$ELECTRON"
-          test "$(cat "$HOME/veta-rig-prep/electron-44.10.2/dist/version")" = "44.10.2"
-          echo "8a411f05cbc67ce8bc9a9ffaf9840c81cba28d6ea0565ebd507419dad6cbc5fe  $ELECTRON" | sha256sum -c -
-          "$ELECTRON" --version
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql postgresql-client
+          PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)
+          for b in initdb pg_ctl; do
+            test -x "$PG_BIN/$b" || { echo "::error::$b missing in $PG_BIN"; exit 1; }
+          done
+          "$PG_BIN/initdb" --version
+          echo "PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
+
+      # Product code is out of scope. ruff reports a false F821 on veta_engine/api.py:164, guarded by "command_ledger" in globals().
+      - name: Lint
+        working-directory: engine
+        run: uvx --from ruff==0.17.8 ruff check --isolated --select E9,F63,F7,F82 --per-file-ignores 'veta_engine/api.py:F821' .
+
+      - name: Run all engine tests
+        working-directory: engine
+        run: env -u PYTHONPATH uv run -q --no-project --python 3.11 --with-requirements requirements.txt --with pytest --with httpx python -m pytest -q -rs -p no:cacheprovider --junitxml="$RUNNER_TEMP/engine-junit.xml" tests
+
+      # Only tests.test_compose_bridge_e2e may skip (it needs a docker bridge network); any other skip is a missing dependency.
+      - name: Assert Postgres tests ran and nothing else skipped
+        env:
+          JUNIT: ${{ runner.temp }}/engine-junit.xml
+        run: |
+          python3 - <<'PY'
+          import os, sys, xml.etree.ElementTree as ET
+
+          root = ET.parse(os.environ["JUNIT"]).getroot()
+          cases = list(root.iter("testcase"))
+          postgres_passed = 0
+          skipped = []
+          for tc in cases:
+              name = tc.get("name", "")
+              cls = tc.get("classname", "")
+              tags = {child.tag for child in tc}
+              if "skipped" in tags:
+                  skipped.append((cls, name))
+              elif "failure" in tags or "error" in tags:
+                  pass
+              elif "[postgres]" in name:
+                  postgres_passed += 1
+
+          print(f"testcases={len(cases)} postgres_passed={postgres_passed} skipped={skipped}")
+          if postgres_passed < 100:
+              print(f"FAIL: expected >=100 passed [postgres] tests, got {postgres_passed}", file=sys.stderr)
+              sys.exit(1)
+          expected = "tests.test_compose_bridge_e2e"
+          if len(skipped) != 1 or not (skipped[0][0] == expected or skipped[0][0].startswith(expected + ".")):
+              print(f"FAIL: skipped must be exactly one test in {expected}, got {skipped}", file=sys.stderr)
+              sys.exit(1)
+          PY
+
+  desktop:
+    name: desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
-      - name: Install dependencies
-        working-directory: web
-        run: npm ci
+      - name: Install system libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0t64 libnss3 libgbm1 libasound2t64 libxss1 libxtst6 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxrandr2 libxcomposite1 libxdamage1 libxfixes3 libpango-1.0-0 libcairo2 libnotify4 fonts-liberation
 
-      - name: Typecheck
-        working-directory: web
-        run: npm run typecheck
+      # Chromium's sandbox needs unprivileged userns on ubuntu-24.04; the VM is disposable.
+      - name: Lift AppArmor userns restriction on the VM
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      - name: Lint JS and CSS
+      - name: Build web bundle
         working-directory: web
-        run: npm run lint
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
 
-      - name: Unit tests
-        working-directory: web
-        run: npm test
-
-      - name: Build
-        working-directory: web
-        run: npm run build
+      - name: Fetch Electron 44.10.2
+        env:
+          ELECTRON_VERSION: 44.10.2
+          ELECTRON_ZIP_SHA256: d2f9319dc81d6786c684a80f63d728421761f55a27a3ae3bd373250f0f40fdca
+          ELECTRON_BIN_SHA256: 8a411f05cbc67ce8bc9a9ffaf9840c81cba28d6ea0565ebd507419dad6cbc5fe
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/electron.zip" "https://github.com/electron/electron/releases/download/v${ELECTRON_VERSION}/electron-v${ELECTRON_VERSION}-linux-x64.zip"
+          echo "$ELECTRON_ZIP_SHA256  $RUNNER_TEMP/electron.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/electron-${ELECTRON_VERSION}"
+          unzip -q "$RUNNER_TEMP/electron.zip" -d "$RUNNER_TEMP/electron-${ELECTRON_VERSION}/dist"
+          ELECTRON_BIN="$RUNNER_TEMP/electron-${ELECTRON_VERSION}/dist/electron"
+          test -x "$ELECTRON_BIN"
+          test "$(cat "$RUNNER_TEMP/electron-${ELECTRON_VERSION}/dist/version")" = "$ELECTRON_VERSION"
+          echo "$ELECTRON_BIN_SHA256  $ELECTRON_BIN" | sha256sum -c -
+          echo "VETAOS_ELECTRON_BIN=$ELECTRON_BIN" >> "$GITHUB_ENV"
+          if ldd "$ELECTRON_BIN" | grep -q 'not found'; then
+            ldd "$ELECTRON_BIN" | grep 'not found'
+            exit 1
+          fi
+          xvfb-run -a "$ELECTRON_BIN" --version
 
       - name: Install desktop dependencies
         working-directory: desktop
@@ -200,11 +278,11 @@ jobs:
         working-directory: desktop
         env:
           VETAOS_ELECTRON_HEADLESS: '1'
-        run: VETAOS_ELECTRON_BIN="$HOME/veta-rig-prep/electron-44.10.2/dist/electron" npm run test:native
+        run: xvfb-run -a --server-args="-screen 0 1280x1024x24" npm run test:native
 
       - name: Upload native journey screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: p6a-native-screens
           path: desktop/test-artifacts/p6a-native-screens
@@ -212,7 +290,7 @@ jobs:
 
       - name: Upload native P6b station screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: p6b-native-screens
           path: desktop/test-artifacts/p6b-native-screens
@@ -221,17 +299,19 @@ jobs:
       - name: Bundle smoke
         working-directory: desktop
         env:
+          HEADLESS: '1'
           VETAOS_ELECTRON_HEADLESS: '1'
-        run: VETAOS_ELECTRON_BIN="$HOME/veta-rig-prep/electron-44.10.2/dist/electron" npm run smoke:bundle
+        run: xvfb-run -a npm run smoke:bundle
 
       - name: Bundle smoke missing asset detection
         working-directory: desktop
         env:
+          HEADLESS: '1'
           VETAOS_ELECTRON_HEADLESS: '1'
           SMOKE_REMOVE_ASSET: resources/app/web/dist/index.html
         run: |
           set +e
-          OUTPUT=$(VETAOS_ELECTRON_BIN="$HOME/veta-rig-prep/electron-44.10.2/dist/electron" npm run smoke:bundle 2>&1)
+          OUTPUT=$(xvfb-run -a npm run smoke:bundle 2>&1)
           STATUS=$?
           set -e
           printf '%s\n' "$OUTPUT"
@@ -243,3 +323,55 @@ jobs:
             echo "Missing P9A_ASSET_MISSING line for removed asset" >&2
             exit 1
           fi
+
+  # Placeholder filled by slice D1; this job name is a required check and must stay.
+  runner:
+    name: runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Placeholder
+        run: |
+          echo "runner: placeholder job, D1 fills it"
+
+  guards:
+    name: guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install pinned gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Scan commits for secrets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            RANGE="$BASE_SHA..$HEAD_SHA"
+          else
+            RANGE="$PUSH_BEFORE..$PUSH_AFTER"
+            if [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
+              RANGE="$PUSH_AFTER~1..$PUSH_AFTER"
+            fi
+          fi
+          gitleaks git --log-opts="$RANGE" --redact --no-banner --exit-code 1 .
