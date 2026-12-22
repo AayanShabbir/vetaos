@@ -172,10 +172,14 @@ def _load_roles(modules_dir: Path):
 
 
 def _module_status(harness: str):
-    if MODULES_DIR is None:
+    if MODULES_DIR is None or not isinstance(harness, str):
         return "missing", {}
-    path = MODULES_DIR / "harnesses" / harness / "module.toml"
-    if not path.exists():
+    try:
+        path = MODULES_DIR / "harnesses" / harness / "module.toml"
+        exists = path.exists()
+    except Exception:
+        return "invalid", {}
+    if not exists:
         return "missing", {}
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -199,7 +203,8 @@ def _vendor(harness: str) -> str:
     status, data = _module_status(harness)
     if status == "ok":
         value = data.get("vendor")
-        return value if isinstance(value, str) else None
+        if isinstance(value, str) and value:
+            return value
     return harness
 
 
@@ -466,13 +471,14 @@ def _changed_paths(patch) -> List[str]:
 
 
 def _review_task(conn, req, patch: str) -> str:
-    repo_path = MODULES_DIR / "repos" / f"{req['repo']}.toml"
     test_entries = []
     try:
-        data = tomllib.loads(repo_path.read_text(encoding="utf-8"))
-        check = data.get("check") if isinstance(data, dict) else None
-        if isinstance(check, dict) and isinstance(check.get("tests"), list):
-            test_entries = [entry for entry in check["tests"] if isinstance(entry, str)]
+        if MODULES_DIR is not None:
+            repo_path = MODULES_DIR / "repos" / f"{req['repo']}.toml"
+            data = tomllib.loads(repo_path.read_text(encoding="utf-8"))
+            check = data.get("check") if isinstance(data, dict) else None
+            if isinstance(check, dict) and isinstance(check.get("tests"), list):
+                test_entries = [entry for entry in check["tests"] if isinstance(entry, str)]
     except Exception:
         test_entries = []
     changed = _changed_paths(patch)
@@ -590,7 +596,12 @@ def _handle_failure(conn, req, fingerprint: str, current_run_id: str, detail: st
         _needs_owner(conn, req["request_id"], "no_runs_left")
         return None
     rounds = req["repair_rounds"] + 1
-    kind = ROLES[req["lead_harness"]]["kinds"][0]
+    lead_role = ROLES.get(req["lead_harness"]) if isinstance(ROLES, dict) else None
+    kinds = lead_role.get("kinds") if isinstance(lead_role, dict) else None
+    if not isinstance(kinds, list) or not kinds:
+        _needs_owner(conn, req["request_id"], "lead_harness_unknown")
+        return None
+    kind = kinds[0]
     task = f"{req['goal']}\n\nThe previous patch failed the check. Findings:\n{detail}"
     _insert_run(
         conn,
@@ -1636,13 +1647,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 (req["request_id"],),
             ).fetchall()
             used = {_vendor(row["harness"]) for row in makers}
-            used.discard(None)
-            # Locked D27 expects the first harness in the review order not to
-            # consume its own reviewer slot when dispatched, while other targets do.
-            if harness != REVIEW_ORDER[0]:
-                new_vendor = _vendor(harness)
-                if new_vendor is not None:
-                    used.add(new_vendor)
+            used.add(_vendor(harness))
             reviewer = next((h for h in REVIEW_ORDER if _vendor(h) not in used), None)
             if reviewer is None:
                 raise HTTPException(
