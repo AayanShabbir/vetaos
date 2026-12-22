@@ -189,7 +189,7 @@ jobs:
         working-directory: engine
         run: env -u PYTHONPATH uv run -q --no-project --python 3.11 --with-requirements requirements.txt --with pytest --with httpx python -m pytest -q -rs -p no:cacheprovider --junitxml="$RUNNER_TEMP/engine-junit.xml" tests
 
-      # Only tests.test_compose_bridge_e2e may skip (it needs a docker bridge network); any other skip is a missing dependency.
+      # Only tests.test_compose_bridge_e2e may skip (it needs a docker bridge network) and it may also run; any other skip, or more than one, fails.
       - name: Assert Postgres tests ran and nothing else skipped
         env:
           JUNIT: ${{ runner.temp }}/engine-junit.xml
@@ -217,8 +217,8 @@ jobs:
               print(f"FAIL: expected >=100 passed [postgres] tests, got {postgres_passed}", file=sys.stderr)
               sys.exit(1)
           expected = "tests.test_compose_bridge_e2e"
-          if len(skipped) != 1 or not (skipped[0][0] == expected or skipped[0][0].startswith(expected + ".")):
-              print(f"FAIL: skipped must be exactly one test in {expected}, got {skipped}", file=sys.stderr)
+          if len(skipped) > 1 or (len(skipped) == 1 and not (skipped[0][0] == expected or skipped[0][0].startswith(expected + "."))):
+              print(f"FAIL: skipped must be none, or exactly one test in {expected}, got {skipped}", file=sys.stderr)
               sys.exit(1)
           PY
 
