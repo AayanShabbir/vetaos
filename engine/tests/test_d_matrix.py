@@ -2219,3 +2219,113 @@ def test_d3x_veta_drives_a_child_from_dispatch_to_result(d2, tmp_path):
         assert run("stop", lead.run_id).returncode == 3
         assert run("stop", child).returncode == 0
     d2.finish(lead.run_id, "failed", code="exit_1")
+
+
+# ------------------------------------------------ D3: ruling "a pass in what a run sends"
+
+
+def _everything_stored(dsn):
+    with connect(dsn) as conn:
+        return "".join(
+            str(conn.execute(f"SELECT * FROM engine.{table}").fetchall())
+            for table in ("requests", "engine_runs", "run_specs", "audit_events")
+        )
+
+
+def _claimed_child(d2):
+    lead = d2.start()
+    child = _child(d2, lead.pass_text, ["src/a/"], "t", harness="claude")
+    return lead, child, d2.claim_all()[child]
+
+
+@pytest.mark.parametrize("outcome", ["succeeded", "failed"])
+def test_d11_the_pass_is_taken_out_of_everything_finish_stores(d2, outcome):
+    lead, child, child_pass = _claimed_child(d2)
+    report = json.dumps({"notes": [child_pass, f"x{child_pass}y"]})
+    response = d2.finish(child, outcome, code=f"exit_{child_pass}", report=report,
+                         patch=PATCH, patch_sha256=child_pass)
+    assert response.status_code == 200, response.text
+    result = _agent(d2, lead.pass_text, "get", "/agent/v1/runs/{run}/result", run=child)
+    assert child_pass not in result.text
+    assert json.loads(result.json()["report"]) == {"notes": ["[pass]", "x[pass]y"]}
+    assert result.json()["patch"] == PATCH
+    assert child_pass not in _everything_stored(d2.dsn)
+
+
+@pytest.mark.parametrize("outcome", ["succeeded", "failed", "cancelled"])
+def test_d11_a_patch_with_the_pass_fails_the_run_and_is_not_stored(d2, outcome):
+    lead, child, child_pass = _claimed_child(d2)
+    patch = PATCH + f"+key = 'k{child_pass}'\n"
+    if outcome == "cancelled":
+        assert d2.stop_branch(child).status_code == 200
+    response = d2.finish(child, outcome, patch=patch, report="done")
+    assert response.status_code == 200 and response.json() == {"state": "failed"}, response.text
+    result = _agent(d2, lead.pass_text, "get", "/agent/v1/runs/{run}/result", run=child).json()
+    assert (result["state"], result["code"]) == ("failed", "pass_in_patch")
+    assert (result["patch"], result["patch_sha256"], result["report"]) == (None, None, "done")
+    stored = _everything_stored(d2.dsn)
+    assert child_pass not in stored and _sha(patch) not in stored
+    assert run_row(d2.dsn, child, "artifact_sha256")[0] is None
+
+
+def test_d11_a_lead_patch_with_the_pass_never_reaches_the_gate(d2):
+    lead = d2.start()
+    patch = PATCH + f"+{lead.pass_text}\n"
+    assert d2.finish(lead.run_id, patch=patch).json() == {"state": "failed"}
+    assert d2.request_row(lead.request_id, "patch_sha256")[0] is None
+    assert d2.run_count(lead.request_id) == 1
+    assert lead.pass_text not in _everything_stored(d2.dsn)
+
+
+@pytest.mark.parametrize("field", [
+    "task", "files", "harness", "kind", "retry_of", "minutes", "extra", "nested", "key",
+])
+def test_d11_a_dispatch_that_carries_the_callers_pass_is_refused(d2, field):
+    lead = d2.start()
+    leak = f"a{lead.pass_text}b"
+    body = {"harness": "codex", "files": ["src/a/"], "task": "t"}
+    body.update({
+        "files": {"files": [f"src/{lead.pass_text}"]},
+        "extra": {"note": leak},
+        "nested": {"note": [{"a": leak}]},
+        "key": {leak: 1},
+    }.get(field, {field: leak}))
+    response = d2.client.post("/agent/v1/dispatch", json=body, headers=bearer(lead.pass_text))
+    assert response.status_code == 400, response.text
+    assert detail_code(response) == "pass_in_body" and lead.pass_text not in response.text
+    assert d2.run_count(lead.request_id) == 1
+    assert lead.pass_text not in _everything_stored(d2.dsn)
+
+
+def test_d11_the_pass_of_a_finished_run_is_dead(d2):
+    lead, child, child_pass = _claimed_child(d2)
+    d2.finish(child, report=child_pass)
+    response = _agent(d2, child_pass, "get", "/agent/v1/status")
+    assert (response.status_code, detail_code(response)) == (401, "pass_invalid")
+
+
+def test_d11_a_pass_in_a_url_does_not_reach_the_access_log(d2, capfd):
+    import httpx
+    import uvicorn
+    from d3_support import socket as sockets
+
+    lead = d2.start()
+    with sockets.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(d2.api.app, host="127.0.0.1", port=port, log_level="info"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.time() + 20
+        while not server.started:
+            assert time.time() < deadline and thread.is_alive()
+            time.sleep(0.02)
+        for path in (f"runs/{lead.pass_text}/result", f"status?x={lead.pass_text}"):
+            httpx.get(f"http://127.0.0.1:{port}/agent/v1/{path}", headers=bearer(lead.pass_text))
+    finally:
+        server.should_exit = True
+        thread.join(timeout=20)
+    captured = capfd.readouterr()
+    log = captured.out + captured.err
+    assert "/agent/v1/status" in log and lead.pass_text not in log

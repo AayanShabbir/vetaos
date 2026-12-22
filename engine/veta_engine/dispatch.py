@@ -367,6 +367,17 @@ def _redact_pass(text: str, pass_sha256: Optional[str]) -> str:
     return text
 
 
+class _AgentPathLogFilter(logging.Filter):
+    """A run chooses its URL, and the access log stores it: no long token from an agent path goes there."""
+
+    def filter(self, record):
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and str(args[2]).startswith("/agent/"):
+            path = re.sub(r"[A-Za-z0-9_%%-]{%d,}" % PASS_CHARS, "[redacted]", args[2])
+            record.args = (*args[:2], path, *args[3:])
+        return True
+
+
 def _request_tasks(conn, request_id: str) -> list:
     rows = conn.execute(
         "SELECT s.task FROM engine.run_specs s JOIN engine.engine_runs e ON e.run_id = s.run_id "
@@ -1096,6 +1107,9 @@ class FinishRequest(BaseModel):
 
 def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
     global ROLES, REVIEW_ORDER, MODULES_DIR
+    access_log = logging.getLogger("uvicorn.access")
+    if not any(type(f).__name__ == "_AgentPathLogFilter" for f in access_log.filters):
+        access_log.addFilter(_AgentPathLogFilter())
     MODULES_DIR = _modules_dir()
     if dsn:
         ROLES, REVIEW_ORDER = _load_roles(MODULES_DIR)
@@ -1340,6 +1354,20 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
         if req.report is not None and len(req.report) > 262144:
             raise HTTPException(413, "report_too_large: report exceeds 262144 characters")
         with _connect(dsn) as conn:
+            # The run made this text. Take its pass out before anything is stored, so that every
+            # reader of the receipt and the check and review parsing get clean text.
+            owner = conn.execute(
+                "SELECT pass_sha256 FROM engine.engine_runs WHERE run_id = %s", (run_id,)
+            ).fetchone()
+            pass_sha256 = owner and owner["pass_sha256"]
+            for field in ("report", "code", "patch_sha256"):
+                value = getattr(req, field)
+                if value is not None:
+                    setattr(req, field, _redact_pass(value, pass_sha256))
+            # a patch is not changed, because its hash binds the review: it is not stored at all
+            if req.patch is not None and _redact_pass(req.patch, pass_sha256) != req.patch:
+                req.outcome, req.code = "failed", "pass_in_patch"
+                req.patch = req.patch_sha256 = None
             conn.execute(DISPATCH_LOCK)
             now = utc_now()
             _sweep_and_advance(conn, now)
@@ -1700,6 +1728,10 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 )
             if not isinstance(body, dict):
                 raise HTTPException(400, "bad_request: body must be an object")
+            # every key and value, including fields that no rule below reads
+            sent = json.dumps(body, ensure_ascii=False)
+            if _redact_pass(sent, pass_hash) != sent:
+                raise HTTPException(400, "pass_in_body: the request contains the pass of this run")
             harness = body.get("harness")
             kind = body.get("kind")
             files = body.get("files")
