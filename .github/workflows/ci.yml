@@ -330,6 +330,32 @@ jobs:
             exit 1
           fi
 
+      - name: Bundle smoke missing asset other than index.html also fails
+        working-directory: desktop
+        env:
+          HEADLESS: '1'
+          VETAOS_ELECTRON_HEADLESS: '1'
+        run: |
+          set +e
+          ASSET=$(cd ../web && find dist/assets -name '*.js' | sort | head -1)
+          if [ -z "$ASSET" ]; then
+            echo "No built JS asset found under web/dist/assets/" >&2
+            exit 1
+          fi
+          export SMOKE_REMOVE_ASSET="resources/app/web/$ASSET"
+          OUTPUT=$(xvfb-run -a npm run smoke:bundle 2>&1)
+          STATUS=$?
+          set -e
+          printf '%s\n' "$OUTPUT"
+          if [ "$STATUS" -eq 0 ]; then
+            echo "Expected smoke:bundle to fail with a removed asset" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$OUTPUT" | grep -q "P9A_ASSET_MISSING $SMOKE_REMOVE_ASSET"; then
+            echo "Missing P9A_ASSET_MISSING line for removed asset" >&2
+            exit 1
+          fi
+
   # Placeholder filled by slice D1; this job name is a required check and must stay.
   runner:
     name: runner
@@ -387,4 +413,8 @@ jobs:
             echo "::error::git range is not readable: $RANGE"
             exit 1
           fi
-          gitleaks git --log-opts="$RANGE" --redact --no-banner --exit-code 1 .
+          if [ -f .gitleaks.toml ]; then
+            gitleaks git --log-opts="-m $RANGE" --config .gitleaks.toml --redact --no-banner --exit-code 1 .
+          else
+            gitleaks git --log-opts="-m $RANGE" --redact --no-banner --exit-code 1 .
+          fi
