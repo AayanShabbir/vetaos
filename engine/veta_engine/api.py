@@ -208,7 +208,6 @@ else:
     logger.info(*rehydrate_args)
     uvicorn_logger.info(*rehydrate_args)
 
-app.include_router(dispatch_routes.build_router(dsn, command_ledger))
 app.router.add_event_handler("startup", lambda: dispatch_routes.start_sweeper(dsn))
 
 executor = MockExecutor() if fixture else None
@@ -309,6 +308,8 @@ def verify_session_auth(
         "workspace_id": workspace_id,
         "identity": identity
     }
+
+app.include_router(dispatch_routes.build_router(dsn, command_ledger, verify_session_auth))
 
 def _read_sqlite(obj: Any, sql: str):
     if obj._shared_conn is not None:

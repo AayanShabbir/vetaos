@@ -1,4 +1,4 @@
-# VetaOS D1 runner
+# VetaOS runner
 
 A client of the engine. It never opens Postgres. It claims one run at a time, starts
 one throwaway container with a per-run internal network and proxy, streams its logs
@@ -21,7 +21,8 @@ A missing required variable exits 2 with a one-line message naming it.
 
 Every container and network of a run has `vetaos.run_id=<run id>`. The harness
 container also has `vetaos.role=harness` and `vetaos.deadline=<epoch seconds>`; the
-proxy has `vetaos.role=proxy`.
+proxy has `vetaos.role=proxy`; a check container has `vetaos.role=check` and its
+deadline. A check container uses `--network none`.
 
 ## Lifecycle
 
@@ -36,13 +37,33 @@ proxy has `vetaos.role=proxy`.
    stored logins.
 4. Create an internal labelled network with `inhibit_ipv4=true` (verified by inspect; otherwise
    `runner_error`), the proxy and the harness container with `timeout -s KILL <seconds>` as process 1.
+   After the proxy answers on 3128 and before the harness starts, probe the network gateway from inside
+   the proxy: connected or refused means the host answers, so the run fails with `runner_error`.
 5. Stream logs to the engine as events (bounded queue); heartbeat tracks container state.
 6. On exit: scope check, 16 MiB changed-file check, patch on the host, credential copy-back (regular
-   file only, no link on the way, at most 1 MiB), report receipt.
+   file only, no link on the way, at most 1 MiB), report receipt. A harness run gets a fresh writable
+   `/out`; after a succeeded exit its `report.json` is sent as `report` on finish only if it is a
+   regular file, reached without a link, of at most 256 KiB (262144 bytes).
 7. On `stop`: kill, prove dead, tear down, report `cancelled`.
 8. On `gone` or restart recovery: kill, save evidence (`container.log` capped at 1 MiB; `work.patch`
    only when `git-host` exists), tear down, never report.
 9. Tear down containers, network and scratch for every finished run.
+
+## Check and review runs
+
+A claim with `harness: "check"` (kind `check`, paths `[]`, approved account null) carries `patch` and
+`patch_sha256`. The check config is read at the base SHA with host git from the private `git-host`
+folder (`git show <base_sha>:modules/repos/<repo>.toml`): `[check]` `image` (digest or local image id),
+`commands`, `results` under `/results`, and `tests`. Three fresh copies of the base code run in
+`--network none` containers: base, patch with every `tests` path restored to base, then the full patch.
+Run 1 names are cached in memory per repo, base SHA and config hash. Passing requires name-by-name in
+run 2 and exit 0, at least one testcase and no non-passing testcase in run 3. Failures report
+`check_failed` or `tests_changed` with a JSON `report` (`stage`, `failed`, `fingerprint`); a check that
+cannot run is `runner_error`. A review run is an ordinary harness run with paths `[]` and its patch is
+mounted read-only at `/run/veta/patch` (mode 0444).
+
+Known limit: the check image of `modules/repos/vetaos.toml` carries no test dependencies yet; until D6
+builds one a check of vetaos fails closed.
 
 A module `image` must be a digest: `sha256:<64 lowercase hex>` or `<name>@sha256:<64 lowercase hex>`.
 Special files and nested `.git` entries anywhere in `/work` are `out_of_scope`.

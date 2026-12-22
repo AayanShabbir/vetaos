@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from veta_runner import check
 from veta_runner import hostproof
 from veta_runner.config import (
     DEFAULT_LIMIT_BYTES,
@@ -196,6 +197,10 @@ class Run:
         self.queued_event_chunks = 0
         self.events_dropped = False
         self.account = meta.get("account")
+        raw_patch = meta.get("patch")
+        self.patch = raw_patch if isinstance(raw_patch, str) else None
+        self.out: Optional[Path] = None
+        self.check_containers: List[str] = []
         self.logs_proc = None
         self.logs_threads: List[threading.Thread] = []
 
@@ -207,6 +212,7 @@ class Runner:
         self.runner_id = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
         self.runs: Dict[str, Run] = {}
         self.runs_lock = threading.RLock()
+        self.check_cache: Dict[tuple, List[str]] = {}
         self.stop_event = threading.Event()
         self.state_dir = Path(config.state_dir)
         self.runs_dir = self.state_dir / "runs"
@@ -253,13 +259,15 @@ class Runner:
             if not run_id:
                 continue
             entry = entries.setdefault(
-                run_id, {"harness": [], "proxy": [], "state": state or "missing"}
+                run_id, {"harness": [], "proxy": [], "check": [], "state": state or "missing"}
             )
             if role == "harness":
                 entry["harness"].append((cid, deadline_text))
                 entry["state"] = state or "missing"
             elif role == "proxy":
                 entry["proxy"].append(cid)
+            elif role == "check":
+                entry["check"].append(cid)
         for run_id, entry in entries.items():
             for cid, deadline_text in entry["harness"]:
                 try:
@@ -295,16 +303,22 @@ class Runner:
         for run_id, entry in entries.items():
             reason = "gone" if run_id in gone else "runner_restarted"
             log(f"startup recovery: cleaning up {run_id} ({reason})")
-            harness_cid = entry["harness"][0][0] if entry["harness"] else None
+            harness_cid = entry["harness"][0][0] if entry["harness"] else (
+                entry["check"][0] if entry["check"] else None
+            )
             for cid, _deadline in entry["harness"]:
                 docker(["kill", cid], timeout=30, quiet=True)
             for cid in entry["proxy"]:
+                docker(["kill", cid], timeout=30, quiet=True)
+            for cid in entry["check"]:
                 docker(["kill", cid], timeout=30, quiet=True)
             scratch = self.runs_dir / run_id
             self._save_evidence(run_id, harness_cid, scratch)
             for cid, _deadline in entry["harness"]:
                 docker(["rm", "-f", cid], timeout=60, quiet=True)
             for cid in entry["proxy"]:
+                docker(["rm", "-f", cid], timeout=60, quiet=True)
+            for cid in entry["check"]:
                 docker(["rm", "-f", cid], timeout=60, quiet=True)
             self._remove_labelled_networks(run_id)
             self._remove_scratch(scratch)
@@ -450,9 +464,10 @@ class Runner:
                 return
             run.teardown_done = True
             cid, proxy_id = run.container_id, run.proxy_id
+            check_ids = list(run.check_containers)
             network_name, scratch = run.network_name, run.scratch
-        if cid:
-            docker(["rm", "-f", cid], timeout=60)
+        for item in dict.fromkeys(([cid] if cid else []) + check_ids):
+            docker(["rm", "-f", item], timeout=60)
         if proxy_id:
             docker(["rm", "-f", proxy_id], timeout=60)
         if network_name:
@@ -580,14 +595,20 @@ class Runner:
                 return
             log(f"run {run.run_id}: runner error: {type(exc).__name__}: {exc}")
             self._copy_back_credential_safe(run)
+            patch_sha = None
+            if run.harness == "check" and run.patch is not None:
+                patch_sha = hashlib.sha256(run.patch.encode("utf-8")).hexdigest()
             try:
-                self._report(run, "failed", "runner_error", None, None, None)
+                self._report(run, "failed", "runner_error", None, None, patch_sha)
             except Exception as report_exc:
                 log(f"run {run.run_id}: failed to report runner error: {report_exc}")
                 self._pop_run(run.run_id)
                 self._teardown(run)
 
     def _execute(self, run: Run) -> None:
+        if run.harness == "check":
+            self._execute_check(run)
+            return
         module = load_module(self.cfg.modules_dir, run.harness)
         run.module = module
         run.limit_bytes = module.memory_bytes
@@ -613,7 +634,246 @@ class Runner:
         outcome, code, reported_exit, patch, patch_sha = self._evaluate(run, exit_code)
         if run.terminal_handled:
             return
-        self._report(run, outcome, code, reported_exit, patch, patch_sha)
+        if run.patch is not None and patch_sha is None:
+            patch_sha = hashlib.sha256(run.patch.encode("utf-8")).hexdigest()
+        report = None
+        if outcome == "succeeded":
+            report = check.read_report_text(run.out)
+        self._report(run, outcome, code, reported_exit, patch, patch_sha, report)
+
+    def _clone_checkout(self, repo: str, base_sha: str, dest: Path) -> Path:
+        dest = Path(dest)
+        with git_environment() as git_env:
+            clone = subprocess.run(
+                git_safe_command(
+                    ("clone", "--no-hardlinks", "--quiet", self._repo_source(repo), str(dest))
+                ),
+                capture_output=True,
+                text=True,
+                timeout=300,
+                env=git_env,
+            )
+            if clone.returncode != 0:
+                detail = (clone.stderr or clone.stdout or "").strip()[:400]
+                raise check.CheckError(f"git clone failed: {detail}")
+            checkout = subprocess.run(
+                git_safe_command(
+                    ("checkout", "--detach", "--quiet", base_sha),
+                    work_dir=dest,
+                    git_dir=dest / ".git",
+                ),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=git_env,
+            )
+            if checkout.returncode != 0:
+                detail = (checkout.stderr or checkout.stdout or "").strip()[:400]
+                raise check.CheckError(f"git checkout failed: {detail}")
+            hooks = dest / ".git" / "hooks"
+            if hooks.is_dir():
+                for child in hooks.iterdir():
+                    if child.is_dir() and not child.is_symlink():
+                        shutil.rmtree(child)
+                    else:
+                        child.unlink()
+        return dest
+
+    def _prepare_check_scratch(self, run: Run) -> None:
+        self.runs_dir.mkdir(parents=True, exist_ok=True)
+        scratch = self.runs_dir / run.run_id
+        if scratch.exists():
+            self._remove_scratch(scratch)
+        scratch.mkdir(parents=True)
+        os.chmod(scratch, 0o777)
+        run.scratch = scratch
+        work1 = scratch / "check-1" / "work"
+        work1.parent.mkdir(parents=True)
+        self._clone_checkout(run.repo, run.base_sha, work1)
+        git_host = scratch / "git-host"
+        shutil.copytree(work1 / ".git", git_host, symlinks=True)
+        os.chmod(git_host, 0o700)
+        shutil.rmtree(work1 / ".git")
+
+    def _prepare_check_workspace(self, run: Run, index: int, patch_text: Optional[str]):
+        base = Path(run.scratch) / f"check-{index}"
+        base.mkdir(parents=True, exist_ok=True)
+        work = base / "work"
+        if index != 1:
+            self._clone_checkout(run.repo, run.base_sha, work)
+            shutil.rmtree(work / ".git")
+        if patch_text:
+            check.apply_patch(work, patch_text)
+        results = base / "results"
+        home = base / "home"
+        results.mkdir()
+        home.mkdir()
+        os.chmod(base, 0o777)
+        return work, results, home
+
+    @staticmethod
+    def _open_check_workspace(work: Path, results: Path, home: Path) -> None:
+        for directory in (work, results, home):
+            _chmod_writable_tree(directory)
+
+    def _run_check_container(self, run: Run, config: check.CheckConfig, work: Path,
+                             results: Path, home: Path):
+        seconds = max(1, math.ceil(run.deadline - time.time()))
+        name = f"veta-check-{uuid.uuid4().hex[:10]}"
+        args = [
+            "run",
+            "-d",
+            "--name",
+            name,
+            "--label",
+            f"vetaos.run_id={run.run_id}",
+            "--label",
+            "vetaos.role=check",
+            "--label",
+            f"vetaos.deadline={int(run.deadline)}",
+            "--network",
+            "none",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            "512",
+            "--memory",
+            "1536m",
+            "--memory-swap",
+            "1536m",
+            "--cpus",
+            "2",
+            "--user",
+            "10001:10001",
+            "--entrypoint",
+            "timeout",
+            "-v",
+            f"{work}:/work",
+            "-v",
+            f"{results}:/results",
+            "-v",
+            f"{home}:/home/agent",
+            "--workdir",
+            "/work",
+            "-e",
+            "HOME=/home/agent",
+            config.image,
+            "-s",
+            "KILL",
+            str(seconds),
+            "sh",
+            "-c",
+            " && ".join(config.commands),
+        ]
+        cid = docker_ok(args, timeout=120).strip().splitlines()[-1].strip()
+        with run.lock:
+            run.container_id = cid
+            run.container_state = "running"
+            run.container_started_at = time.time()
+            run.check_containers.append(cid)
+        if run.terminal_handled:
+            docker(["rm", "-f", cid], timeout=60, quiet=True)
+            return None, None
+        run.events_q.put(("container_started", cid))
+        self._start_logs(run, cid)
+        exit_code = self._wait_check_container(run, cid)
+        if exit_code is None or run.terminal_handled:
+            return None, None
+        return exit_code, check.read_junit_results(results, config.results)
+
+    def _wait_check_container(self, run: Run, cid: str) -> Optional[int]:
+        wait_timeout = max(60.0, run.deadline - time.time() + 120.0)
+        proc = docker(["wait", cid], timeout=wait_timeout)
+        if proc.returncode != 0:
+            if run.terminal_handled:
+                return None
+            raise DockerError(f"docker wait failed for run {run.run_id}")
+        try:
+            exit_code = int(proc.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError) as exc:
+            raise DockerError(f"docker wait answered no exit code for run {run.run_id}") from exc
+        with run.lock:
+            run.container_state = "exited"
+        self._finish_logs(run)
+        if run.terminal_handled:
+            return None
+        run.events_q.put(("container_exited", str(exit_code)))
+        return exit_code
+
+    def _run_check_stages(self, run: Run, config: check.CheckConfig, config_sha: str,
+                          git_host: Path, patch_text: str):
+        key = (run.repo, run.base_sha, config_sha)
+        base_names = self.check_cache.get(key)
+        if base_names is None:
+            work1, results1, home1 = self._prepare_check_workspace(run, 1, None)
+            self._open_check_workspace(work1, results1, home1)
+            exit1, junit1 = self._run_check_container(run, config, work1, results1, home1)
+            if exit1 is None or run.terminal_handled:
+                return None
+            if not junit1.passing:
+                log(f"run {run.run_id}: base SHA gives no passing test name")
+                return "failed", "runner_error", None, None
+            base_names = sorted(junit1.passing)
+            self.check_cache[key] = base_names
+        if run.terminal_handled:
+            return None
+        work2, results2, home2 = self._prepare_check_workspace(run, 2, patch_text)
+        check.restore_tests(work2, git_host, run.base_sha, patch_text, config.tests)
+        self._open_check_workspace(work2, results2, home2)
+        exit2, junit2 = self._run_check_container(run, config, work2, results2, home2)
+        if exit2 is None or run.terminal_handled:
+            return None
+        work3, results3, home3 = self._prepare_check_workspace(run, 3, patch_text)
+        self._open_check_workspace(work3, results3, home3)
+        exit3, junit3 = self._run_check_container(run, config, work3, results3, home3)
+        if exit3 is None or run.terminal_handled:
+            return None
+        outcome, code, report = check.outcome_for(
+            base_names,
+            junit2.passing,
+            exit3,
+            junit3.failing,
+            junit3.total,
+            check.tests_touched(patch_text, config.tests),
+        )
+        return outcome, code, exit3, report
+
+    def _execute_check(self, run: Run) -> None:
+        self._prepare_check_scratch(run)
+        if run.terminal_handled:
+            return
+        git_host = Path(run.scratch) / "git-host"
+        config, config_sha = check.read_base_config(
+            run.repo, run.base_sha, git_host, run.scratch
+        )
+        patch_text = run.patch or ""
+        patch_sha = hashlib.sha256(patch_text.encode("utf-8")).hexdigest()
+        run.events_thread = threading.Thread(
+            target=self._event_sender, args=(run,), daemon=True, name=f"events-{run.run_id}"
+        )
+        run.events_thread.start()
+        closed = False
+        try:
+            result = self._run_check_stages(run, config, config_sha, git_host, patch_text)
+            if run.terminal_handled:
+                return
+            if result is None:
+                return
+            outcome, code, exit_code, report = result
+            run.events_q.put(None)
+            closed = True
+            if not self._wait_events(run):
+                if run.events_stale and not run.terminal_handled:
+                    self._drop_stale(run)
+                return
+            if run.terminal_handled:
+                return
+            self._report(run, outcome, code, exit_code, None, patch_sha, report)
+        finally:
+            if not closed:
+                run.events_q.put(None)
 
     def _account_matches(self, run: Run, module: Module) -> bool:
         relative = Path(module.credential_file) if module.credential_file else None
@@ -645,9 +905,10 @@ class Runner:
         home = scratch / "home"
         veta = scratch / "veta"
         empty_hooks = scratch / "empty-hooks"
-        for directory in (home, veta, empty_hooks):
+        out = scratch / "out"
+        for directory in (home, veta, empty_hooks, out):
             directory.mkdir()
-        run.work, run.home, run.veta = work, home, veta
+        run.work, run.home, run.veta, run.out = work, home, veta, out
 
         with git_environment() as git_env:
             clone = subprocess.run(
@@ -734,9 +995,22 @@ class Runner:
                 os.chmod(secret_path, 0o400)
             except OSError:
                 os.chmod(secret_path, 0o444)
+        if run.patch is not None:
+            patch_path = veta / "patch"
+            patch_path.write_text(run.patch, encoding="utf-8")
+            try:
+                os.chown(patch_path, 10001, 10001)
+            except OSError:
+                pass
+            os.chmod(patch_path, 0o444)
         os.chmod(veta, 0o777)
+        try:
+            os.chown(out, 10001, 10001)
+        except OSError:
+            pass
         _chmod_writable_tree(work)
         _chmod_writable_tree(home)
+        _chmod_writable_tree(out)
         run.snapshot_before = snapshot_tree(work / ".git")
 
     def _start_containers(self, run: Run, module: Module) -> str:
@@ -880,6 +1154,8 @@ class Runner:
             f"{run.home}:/home/agent",
             "-v",
             f"{run.veta}:/run/veta:ro",
+            "-v",
+            f"{run.out}:/out",
             "--workdir",
             "/work",
             "-e",
@@ -1150,6 +1426,7 @@ class Runner:
         patch: Optional[str],
         patch_sha256: Optional[str],
         ignore_terminal: bool = False,
+        report: Optional[str] = None,
     ) -> Optional[bool]:
         payload = {
             "runner_id": self.runner_id,
@@ -1159,6 +1436,8 @@ class Runner:
             "patch": patch,
             "patch_sha256": patch_sha256,
         }
+        if report is not None:
+            payload["report"] = report
         while True:
             if run.forgotten:
                 return None
@@ -1187,9 +1466,10 @@ class Runner:
         exit_code: Optional[int],
         patch: Optional[str],
         patch_sha256: Optional[str],
+        report: Optional[str] = None,
     ) -> None:
         result = self._finish_until_done(
-            run, outcome, code, exit_code, patch, patch_sha256
+            run, outcome, code, exit_code, patch, patch_sha256, report=report
         )
         if result is None:
             return
