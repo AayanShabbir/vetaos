@@ -3,9 +3,18 @@ import json
 import urllib.error
 import urllib.request
 
+MAX_BODY_BYTES = 262144
+
 
 class NetworkError(Exception):
     pass
+
+
+def encode_body(payload: dict) -> bytes:
+    try:
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return json.dumps(payload, ensure_ascii=True).encode("utf-8")
 
 
 def split_event_data(text: str, limit: int = 8192):
@@ -35,7 +44,7 @@ class EngineClient:
         self.timeout = timeout
 
     def _post(self, path: str, payload: dict):
-        body = json.dumps(payload).encode("utf-8")
+        body = encode_body(payload)
         request = urllib.request.Request(
             self.base_url + path,
             data=body,

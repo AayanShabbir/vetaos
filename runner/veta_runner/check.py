@@ -251,7 +251,7 @@ def _entry_signature(path: str):
                     digest.update(chunk)
         except OSError as exc:
             raise CheckError(f"cannot read {path}: {exc}") from exc
-        return ("f", info.st_size, digest.hexdigest())
+        return ("f", info.st_size, digest.hexdigest(), bool(info.st_mode & 0o111))
     return ("o", stat.S_IFMT(info.st_mode))
 
 
@@ -298,6 +298,7 @@ def _extract_tar(data: bytes, work) -> None:
                 source = archive.extractfile(member)
                 with open(target, "wb") as handle:
                     shutil.copyfileobj(source, handle)
+                os.chmod(target, member.mode & 0o777)
             elif member.issym():
                 if os.path.islink(target) or target.exists():
                     target.unlink()

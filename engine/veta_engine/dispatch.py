@@ -480,6 +480,29 @@ def _is_hex64(value) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
+def _makers(conn, request_id: str, states):
+    rows = conn.execute(
+        "SELECT harness, state, receipt_json FROM engine.engine_runs "
+        "WHERE request_id = %s AND kind NOT IN ('check','review') "
+        "AND state = ANY(%s)",
+        (request_id, list(states)),
+    ).fetchall()
+    vendors = set()
+    for row in rows:
+        if row["state"] == "succeeded":
+            receipt = _parse_json(row["receipt_json"])
+            if not isinstance(receipt, dict):
+                continue
+            delivered = any(
+                isinstance(receipt.get(key), str) and receipt.get(key)
+                for key in ("patch_sha256", "patch", "report")
+            )
+            if not delivered:
+                continue
+        vendors.add(_vendor(row["harness"]))
+    return vendors
+
+
 def _cut_off_runs(conn, request_id: str, now: str):
     rows = conn.execute(
         "SELECT run_id, state, lease_epoch FROM engine.engine_runs "
@@ -738,12 +761,7 @@ def _after_check(conn, req, run):
             )
             _needs_owner(conn, req["request_id"], "check_patch_mismatch")
             return "check_patch_mismatch"
-        makers = conn.execute(
-            "SELECT DISTINCT harness FROM engine.engine_runs WHERE request_id = %s "
-            "AND kind NOT IN ('check','review') AND state = 'succeeded'",
-            (req["request_id"],),
-        ).fetchall()
-        used = {_vendor(row["harness"]) for row in makers}
+        used = _makers(conn, req["request_id"], ("succeeded",))
         reviewer = next((h for h in REVIEW_ORDER if _vendor(h) not in used), None)
         if reviewer is None:
             _needs_owner(conn, req["request_id"], "no_reviewer")
@@ -1649,13 +1667,11 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                     raise HTTPException(
                         409, "paths_overlap: another unfinished run holds these paths"
                     )
-            makers = conn.execute(
-                "SELECT DISTINCT harness FROM engine.engine_runs WHERE request_id = %s "
-                "AND kind NOT IN ('check','review') "
-                "AND state IN ('succeeded','queued','running','stopping','unknown')",
-                (req["request_id"],),
-            ).fetchall()
-            used = {_vendor(row["harness"]) for row in makers}
+            used = _makers(
+                conn,
+                req["request_id"],
+                ("succeeded", "queued", "running", "stopping", "unknown"),
+            )
             used.add(_vendor(harness))
             reviewer = next((h for h in REVIEW_ORDER if _vendor(h) not in used), None)
             if reviewer is None:

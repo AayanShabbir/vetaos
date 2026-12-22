@@ -61,16 +61,20 @@ exact path, or `**/<name>` for a file name in every folder (test settings such a
 version of all matches put back, then the full patch. Run 1 names are cached in memory per repo, base
 SHA and config hash. Passing requires name-by-name in run 2 and exit 0, at least one testcase and no
 non-passing testcase in run 3. The changed lists come from comparing the pristine base tree with run 3's
-tree (`git ls-tree -r -z` from host git for base matches, tree comparison for the report).
+tree (`git ls-tree -r -z` from host git for base matches, tree comparison for the report); a file's
+executable bit is part of the compared signature and restore puts the base mode back.
 A check sends a JSON `report` on success and on failure: `stage`, `failed` (sorted, at most 200 names of
 at most 300 characters), `failed_total`, `fingerprint` (over all full names), `changed_files` and
 `changed_test_files` (same caps and `_total` counts). It reports `check_failed` or `tests_changed` (only
 when an existing test file or test setting was modified or deleted); a check that cannot run is
 `runner_error`. A patch whose bytes are not UTF-8 is `failed` with code `patch_not_utf8` and no patch is
 replaced silently.
-When the engine answers a finish with 400, 413 or 422, the runner sends one more finish as `failed`
-with code `runner_error`, without patch, patch hash or report, then drops the run. 401, 403, 404 and
-409 also drop the run; 5xx and network errors retry the same payload. A review run is an ordinary
+The runner sends finish as plain UTF-8 JSON with a matching Content-Length and checks the encoded
+body against 262144 bytes before sending; an oversized body becomes one `failed` finish with
+`patch_too_large` or `report_too_large` and no patch or report. When the engine still answers a
+finish with 400, 413 or 422, the runner sends one more finish as `failed` with code `runner_error`,
+without patch, patch hash or report, then drops the run. 401, 403, 404 and 409 also drop the run;
+5xx and network errors retry the same payload. A review run is an ordinary
 harness run with paths `[]` and its patch is mounted read-only at `/run/veta/patch` (mode 0444). Its
 task names the changed test files and changed files from the check report; without a valid list it
 says the list is missing, and it tells the reviewer to look for code that forges a test result or the

@@ -29,7 +29,13 @@ from veta_runner.config import (
     log,
 )
 from veta_runner.docker_cli import DockerError, docker, docker_ok, inspect_field
-from veta_runner.engine import EngineClient, NetworkError, split_event_data
+from veta_runner.engine import (
+    MAX_BODY_BYTES,
+    EngineClient,
+    NetworkError,
+    encode_body,
+    split_event_data,
+)
 from veta_runner.memory import claim_allowance, read_mem_available_bytes, young_limit_bytes
 from veta_runner.safefs import UnsafeFileError, read_regular_file
 from veta_runner.scope import (
@@ -1451,6 +1457,22 @@ class Runner:
         }
         if report is not None:
             payload["report"] = report
+        if len(encode_body(payload)) > MAX_BODY_BYTES:
+            without_report = {key: value for key, value in payload.items() if key != "report"}
+            too_big = (
+                "patch_too_large"
+                if len(encode_body(without_report)) > MAX_BODY_BYTES
+                else "report_too_large"
+            )
+            log(f"finish {run.run_id}: body over {MAX_BODY_BYTES} bytes; sending {too_big}")
+            payload = {
+                "runner_id": self.runner_id,
+                "outcome": "failed",
+                "code": too_big,
+                "exit_code": exit_code,
+                "patch": None,
+                "patch_sha256": None,
+            }
         while True:
             if run.forgotten:
                 return None
