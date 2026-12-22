@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, session } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, powerMonitor, session } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,11 +7,6 @@ import { startStaticServer } from './staticServer.mjs';
 import { createWorkspaceReadService, WORKSPACE_READ_CHANNEL } from './workspaceReadService.mjs';
 import { createLocalStoreService, LOCAL_STORE_CHANNEL } from './localStoreService.mjs';
 import { createLedgerReadService, LEDGER_READ_CHANNEL } from './ledgerReadService.mjs';
-import {
-  createEngineCommandService,
-  createDialogConfirm,
-  ENGINE_COMMAND_CHANNEL,
-} from './engineCommandService.mjs';
 import {
   createWorkshopCaptureService,
   WORKSHOP_CAPTURE_CHANNEL,
@@ -57,7 +52,6 @@ let staticServer = null;
 let service = null;
 let storeService = null;
 let ledgerService = null;
-let engineCommandService = null;
 let workshopCapture = null;
 let cleanupPromise = null;
 
@@ -85,7 +79,6 @@ function cleanupOwned() {
       ipcHandlerRemoved: false,
       storeHandlerRemoved: false,
       ledgerHandlerRemoved: false,
-      engineCommandHandlerRemoved: false,
       workshopHandlerRemoved: false,
       windowDestroyed: false,
       staticServerClosed: false,
@@ -105,12 +98,6 @@ function cleanupOwned() {
     try {
       ipcMain.removeHandler(LEDGER_READ_CHANNEL);
       report.ledgerHandlerRemoved = true;
-    } catch {
-      // Handler was never registered.
-    }
-    try {
-      ipcMain.removeHandler(ENGINE_COMMAND_CHANNEL);
-      report.engineCommandHandlerRemoved = true;
     } catch {
       // Handler was never registered.
     }
@@ -981,20 +968,6 @@ function startApp() {
       now: Date.now,
     });
     ipcMain.handle(LEDGER_READ_CHANNEL, (event, request) => ledgerService.handleInvoke(event, request));
-
-    const engineConfirm = createDialogConfirm({
-      dialog,
-      getWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
-    });
-    engineCommandService = createEngineCommandService({
-      engineUrl: process.env.VETAOS_ENGINE_URL,
-      sessionToken: process.env.VETAOS_ENGINE_SESSION_TOKEN,
-      workspaceId: process.env.VETAOS_ENGINE_WORKSPACE_ID,
-      trustedOrigin: staticServer.origin,
-      getTrustedFrame: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null),
-      confirm: engineConfirm,
-    });
-    ipcMain.handle(ENGINE_COMMAND_CHANNEL, (event, request) => engineCommandService.handleInvoke(event, request));
 
     ipcMain.handle(WORKSHOP_CAPTURE_CHANNEL, (event, request) =>
       workshopCapture.handleInvoke(event, request),
