@@ -1546,3 +1546,34 @@ def test_d2x_a_check_that_cannot_run_needs_the_owner_and_never_repairs(d2):
     run, _ = _gate_run(d2, "check")
     d2.finish(run["run_id"], "failed", code="runner_error")
     assert d2.request_row(lead.request_id, "state, reason") == ("needs_owner", "check_error")
+
+
+def _seeded_lead(d2, request_id, lead_id="seed-lead"):
+    """A request and a running lead that the engine did not create: its lead harness `fake` and repo
+    `fixture` are not in roles.toml or repos/. The gate must still end in a clean answer, never a 500."""
+    seed_run(d2.dsn, lead_id, request_id=request_id, state="running", runner_id="seed-runner",
+             heartbeat_age=0, repo="fixture", base_sha=BASE)
+    return lead_id
+
+
+def test_d2x_a_failed_check_of_a_request_with_an_unknown_lead_harness_needs_the_owner_and_is_no_500(d2):
+    lead_id = _seeded_lead(d2, "req-unknown-lead")
+    assert d2.finish(lead_id, "succeeded", patch=PATCH, runner="seed-runner").status_code == 200
+    run, _ = _gate_run(d2, "check")
+    failed = d2.finish(run["run_id"], "failed", code="check_failed", patch_sha256=PATCH_SHA,
+                       report=check_failed_report(FINGERPRINTS[0]))
+    assert failed.status_code == 200, failed.text
+    assert run_row(d2.dsn, run["run_id"])[0] == "failed"
+    assert d2.request_row("req-unknown-lead", "state, reason") == ("needs_owner", "lead_harness_unknown")
+
+
+def test_d2x_a_review_for_a_repo_without_a_repo_file_still_gets_queued(d2):
+    lead_id = _seeded_lead(d2, "req-unknown-repo")
+    assert d2.finish(lead_id, "succeeded", patch=PATCH_WITH_TESTS, runner="seed-runner").status_code == 200
+    run, _ = _gate_run(d2, "check")
+    ok = d2.finish(run["run_id"], "succeeded", patch_sha256=_sha(PATCH_WITH_TESTS))
+    assert ok.status_code == 200, ok.text
+    reviews = d2.gate_runs("req-unknown-repo", "review")
+    assert len(reviews) == 1 and reviews[0][1] == "queued"
+    task = d2.task_of(reviews[0][0])
+    assert "Changed test files:" in task and "src/a.txt" in task
