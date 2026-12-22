@@ -1173,12 +1173,18 @@ def test_d27_a_dispatch_that_leaves_no_free_reviewer_is_refused_and_leaves_no_ro
     assert ok.status_code == 201
     opencode = ok.json()["run_id"]
     set_run(d2.dsn, codex.json()["run_id"], state="failed")
-    assert d2.dispatch(lead.pass_text, harness="codex", files=["src/c/"], task="c").status_code == 201
+    # codex made nothing, but a new codex run would use the last free reviewer
+    refused_again = d2.dispatch(lead.pass_text, harness="codex", files=["src/c/"], task="c")
+    assert refused_again.status_code == 409 and detail_code(refused_again) == "reviewer_needed"
     # a delivered run, an unfinished run and an unknown run all make
     for state in ("succeeded", "unknown", "running", "queued"):
         set_run(d2.dsn, opencode, state=state)
         again = d2.dispatch(lead.pass_text, harness="codex", files=["src/d/"], task=f"d {state}")
         assert again.status_code == 409 and detail_code(again) == "reviewer_needed", state
+    count = d2.run_count(lead.request_id)
+    set_run(d2.dsn, opencode, state="failed")  # nobody made anything with opencode: codex is allowed again
+    assert d2.dispatch(lead.pass_text, harness="codex", files=["src/d/"], task="d again").status_code == 201
+    assert d2.run_count(lead.request_id) == count + 1
 
 
 def test_d27_the_model_maker_comes_from_the_vendor_of_the_module(d2):
@@ -1264,10 +1270,10 @@ def test_d12_a_stop_that_is_not_proven_in_30_seconds_is_unknown(d2):
 
 def test_d12_a_killed_run_is_cancelled_unless_it_held_a_tool_that_writes_outside(d2):
     d2.write_module("codex", 'version = "1"\nexternal_write = false\n')
-    d2.write_module("opencode", 'version = "1"\nexternal_write = true\n')
-    lead = d2.start(harnesses=["claude", "codex", "opencode"])
+    d2.write_module("antigravity", 'version = "1"\nexternal_write = true\n')
+    lead = d2.start(harnesses=["claude", "codex", "antigravity"])
     safe = d2.dispatch(lead.pass_text, harness="codex", files=["src/a/"], task="a").json()["run_id"]
-    risky = d2.dispatch(lead.pass_text, harness="opencode", files=["src/b/"], task="b").json()["run_id"]
+    risky = d2.dispatch(lead.pass_text, harness="antigravity", files=["src/b/"], task="b").json()["run_id"]
     d2.claim_all()
     assert d2.stop_branch(safe).status_code == 200 and d2.stop_branch(risky).status_code == 200
     assert d2.finish(safe, "cancelled").status_code == 200
