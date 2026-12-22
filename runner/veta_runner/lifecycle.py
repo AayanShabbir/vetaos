@@ -432,8 +432,6 @@ class Runner:
     def _maybe_claim(self) -> None:
         with self.runs_lock:
             active = list(self.runs.values())
-        if len(active) >= 4:
-            return
         try:
             available = read_mem_available_bytes("/proc/meminfo")
         except (OSError, ValueError) as exc:

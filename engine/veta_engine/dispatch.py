@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import threading
@@ -81,8 +82,10 @@ def _sweep_loop(dsn: str) -> None:
             with _connect(dsn) as conn:
                 conn.execute(DISPATCH_LOCK)
                 _sweep(conn, utc_now())
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger("veta_engine").warning(
+                "dispatch sweep failed: %s", type(exc).__name__
+            )
 
 
 def start_sweeper(dsn: Optional[str]) -> None:
@@ -155,8 +158,7 @@ def build_router(dsn: Optional[str], ledger) -> APIRouter:
             _sweep(conn, now)
             working = conn.execute(
                 "SELECT count(*) AS n FROM engine.engine_runs "
-                "WHERE state IN ('running','stopping') "
-                "AND (waiting_at IS NULL OR waiting_at <= now())"
+                "WHERE state = 'stopping' OR (state = 'running' AND (waiting_at IS NULL OR waiting_at <= now()))"
             ).fetchone()["n"]
             if working >= MAX_WORKING:
                 return {"run": None}
