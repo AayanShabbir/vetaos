@@ -1,0 +1,61 @@
+{
+  "description": "Digest of canonical JSON {command,protocol_digest,protocol_id,task_key}: sorted keys, compact separators, UTF-8 without ASCII escaping. Engine and desktop tests read byte-identical copies.",
+  "vectors": [
+    {
+      "task_key": "task",
+      "command": "ls -la",
+      "protocol_id": "proto-1",
+      "protocol_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "8e257c56ae2727b00db693d3dfd99fa65e882924de9f8021b0e421306d660bb1"
+    },
+    {
+      "task_key": "task",
+      "command": null,
+      "protocol_id": "proto-1",
+      "protocol_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "d039aa3f646818465c0a8709f9de0e6575debeec752f640e4665fd79118f3716"
+    },
+    {
+      "task_key": "task",
+      "command": "",
+      "protocol_id": "proto-1",
+      "protocol_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "95ea81464080d9b1acd2f9252a232723b82854245d16a7f9192dbd3eaf9d8aaf"
+    },
+    {
+      "task_key": "task",
+      "command": "\u00e9 \u6f22\u5b57 \ud83d\ude00",
+      "protocol_id": "proto-1",
+      "protocol_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "c66c85658167895ca9bb722c23702cd93d8d1036bf326d3403a371ffb2702af8"
+    },
+    {
+      "task_key": "task",
+      "command": "a\n\t\r\b\f\"\\/",
+      "protocol_id": "proto-1",
+      "protocol_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "28a7c3272b81e2162565fd0b5b7ec3425f5250a6c13936e704e4efc7e61771cf"
+    },
+    {
+      "task_key": "task",
+      "command": "\u0000\u0001\u001f\u007f",
+      "protocol_id": "proto-1",
+      "protocol_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "2b638d06c52f5b3f1232a35cc7fbeaf17f42e672bb07415fc98083c10802510a"
+    },
+    {
+      "task_key": "task",
+      "command": "\u2028\u2029\u202e",
+      "protocol_id": "proto-1",
+      "protocol_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "d86c9c1ba8fd711691c039ab557937c34ebdd1a8e51271c874b5851afae17e12"
+    },
+    {
+      "task_key": "task",
+      "command": "</script>",
+      "protocol_id": "proto-1",
+      "protocol_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "790abd1831d6b3aa7609d0573dcde03a768d2d98d1a632ad439bb07e6d84fb96"
+    }
+  ]
+}
