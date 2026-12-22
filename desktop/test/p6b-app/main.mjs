@@ -433,7 +433,50 @@ if (scenario) {
     return snap;
   }
 
+  function diagFn(id) {
+    const root = document.querySelector(`[data-testid="${id}-station"]`);
+    const chain = [];
+    for (let el = root; el && el !== document.documentElement; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if (cs.transform !== 'none' || cs.opacity !== '1') {
+        chain.push({ tag: el.tagName, testid: el.getAttribute('data-testid'), cls: String(el.className).slice(0, 50), transform: cs.transform, opacity: cs.opacity });
+      }
+    }
+    const anims = document.getAnimations().map((a) => {
+      const t = a.effect && a.effect.target;
+      const timing = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : {};
+      return {
+        type: a.constructor.name,
+        state: a.playState,
+        time: a.currentTime,
+        duration: timing.duration,
+        iterations: String(timing.iterations),
+        target: t ? `${t.tagName}#${t.id || ''}.${String(t.className).slice(0, 40)}[${t.getAttribute('data-testid') || ''}]` : null,
+        rel: t ? (t.contains(root) ? 'ancestor-or-self' : root.contains(t) ? 'descendant' : 'other') : null,
+      };
+    });
+    const r = root.getBoundingClientRect();
+    return { t: Math.round(performance.now()), rootWidth: r.width, rootLeft: r.left, rootRight: r.right, rootTransform: getComputedStyle(root).transform, transformedChain: chain, animations: anims };
+  }
+
   async function assertGeometry(win, station, name) {
+    const measure = await evalIn(win, diagFn, station.id);
+    let err = null;
+    try {
+      await assertGeometryOrig(win, station, name);
+    } catch (e) {
+      err = e;
+    }
+    await sleep(1500);
+    const rest = await evalIn(win, diagFn, station.id);
+    fs.appendFileSync(
+      path.join(OUT_DIR, 'geometry-diag.jsonl'),
+      `${JSON.stringify({ station: station.id, size: name, failed: !!err, msg: err ? String(err.message).slice(0, 160) : null, measure, rest })}\n`,
+    );
+    if (err) throw err;
+  }
+
+  async function assertGeometryOrig(win, station, name) {
     const snap = await evalIn(win, stationSnapshotFn, station.id);
     const [w, h] = name.split('x').map(Number);
     assert(
