@@ -135,6 +135,8 @@ def test_d01_two_runners_claim_at_once_one_gets_the_run(dispatch_env):
         assert runner_id == winners[0]
         assert pass_hash == sha256_hex(run["pass"])
         assert epoch is not None and heartbeat_at is not None and deadline_at is not None
+        # finish it, so the next round starts with a free place (the host limit is 4 working runs)
+        assert finish(dispatch_env.client, run_id, winners[0]).status_code == 200
 
 
 def test_d01_two_runners_two_runs_each_gets_a_different_run(dispatch_env):
