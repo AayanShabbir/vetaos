@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from veta_runner import hostproof
 from veta_runner.config import (
     DEFAULT_LIMIT_BYTES,
     Config,
@@ -837,6 +838,7 @@ class Runner:
         if not ready:
             log(f"run {run.run_id}: proxy container did not become ready")
             raise DockerError("proxy did not become ready")
+        hostproof.check_network(net_name, proxy_id)
         if run.terminal_handled:
             docker(["rm", "-f", proxy_id], timeout=60, quiet=True)
             docker(["network", "rm", net_name], timeout=60, quiet=True)
