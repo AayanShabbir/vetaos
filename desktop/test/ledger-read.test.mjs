@@ -280,7 +280,7 @@ test(
       const firstLaunch = await runLedgerSmoke(port);
       assert.equal(firstLaunch.code, 0, firstLaunch.stderr);
       const first = firstLaunch.result;
-      assert.deepEqual(first.renderer.bridgeKeys, ['listWorkspaces', 'store', 'workshop', 'listRuns']);
+      assert.deepEqual(first.renderer.bridgeKeys, ['listWorkspaces', 'store', 'workshop', 'listRuns', 'engine']);
       assert.equal(first.renderer.hasRequire, false);
       assert.equal(first.renderer.hasIpcRenderer, false);
       assert.equal(first.renderer.hasProcess, false);
@@ -313,3 +313,41 @@ test(
     }
   },
 );
+
+test('a stopping run is live and an unlisted run state stays unavailable', async () => {
+  const stoppingRun = {
+    run_id: 'run-stopping-1',
+    command_id: 'cmd-stopping-1',
+    state: 'stopping',
+    started_at: '2026-12-16T00:00:00Z',
+    ended_at: null,
+    receipt_ref: null,
+  };
+  const unlistedRun = { ...stoppingRun, run_id: 'run-unlisted-1', state: 'paused' };
+  let runs = [stoppingRun];
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        state: 'live',
+        source: 'engine_ledger',
+        fetched_at: ENGINE_FETCHED_AT,
+        runs,
+      }),
+    );
+  });
+  const port = await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const { call } = serviceFor(port);
+  try {
+    const live = await call();
+    assert.equal(live.state, 'live');
+    assert.equal(live.source, 'engine_ledger');
+    assert.deepEqual(live.runs, [stoppingRun]);
+
+    runs = [unlistedRun];
+    assert.deepEqual(await call(), { state: 'unavailable' });
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

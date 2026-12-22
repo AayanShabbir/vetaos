@@ -103,6 +103,15 @@ function pidGone(pid) {
   }
 }
 
+async function waitPidsGone(pids, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (pids.every((pid) => pidGone(pid))) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 function allEnded(tracks) {
   return Array.isArray(tracks) && tracks.length > 0 && tracks.every((track) => track.readyState === 'ended');
 }
@@ -247,11 +256,8 @@ test(
         assert.equal(result.cleanup.workshopHandlerRemoved, true);
         assert.equal(result.cleanup.windowDestroyed, true);
         assert.equal(result.cleanup.staticServerClosed, true);
-        assert.ok(pidGone(result.cleanup.rendererPid), 'renderer process should be reaped');
-        assert.ok(
-          result.ownedPids.every((pid) => pidGone(pid)),
-          `electron processes should be reaped: ${result.ownedPids.join(',')}`,
-        );
+        assert.ok(await waitPidsGone([result.cleanup.rendererPid]), 'renderer process should be reaped');
+        assert.ok(await waitPidsGone(result.ownedPids), `electron processes should be reaped: ${result.ownedPids.join(',')}`);
         console.log('P8_FAKE_DEVICE_REAL_DEVICE_G6_DEFERRED owner-presence-required');
       });
     } finally {

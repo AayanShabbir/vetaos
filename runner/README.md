@@ -1,0 +1,87 @@
+# VetaOS runner
+
+A client of the engine. It never opens Postgres. It claims one run at a time, starts
+one throwaway container with a per-run internal network and proxy, streams its logs
+back as engine events, checks scope and builds the patch on the host, then reports
+the receipt. Run it from `runner/` with `python -m veta_runner` (Python 3.11+).
+
+## Environment
+
+- `VETA_ENGINE_URL` engine base URL (required)
+- `VETA_RUNNER_TOKEN` bearer token for `/runner/v1/*` (required)
+- `VETA_RUNNER_MODULES_DIR` holds `<harness>/module.toml` (required)
+- `VETA_RUNNER_STATE_DIR` holds `creds/`, `evidence/` and `runs/` scratch (required)
+- `VETA_RUNNER_REPO_BASE` parent of the repo sources (required)
+- `VETA_RUNNER_HEARTBEAT_S` seconds between heartbeats (default 2)
+- `VETA_RUNNER_CLAIM_S` seconds between claim calls (default 1)
+
+A missing required variable exits 2 with a one-line message naming it.
+
+## Labels
+
+Every container and network of a run has `vetaos.run_id=<run id>`. The harness
+container also has `vetaos.role=harness` and `vetaos.deadline=<epoch seconds>`; the
+proxy has `vetaos.role=proxy`; a check container has `vetaos.role=check` and its
+deadline. A check container uses `--network none`.
+
+## Lifecycle
+
+1. Claim a run if memory allows (2 GiB + one limit, leads 2 GiB + two limits); claim is asked even when
+   both flags are false, so the engine can time out a waiting child with `no_memory`.
+2. Clone the repo at the base SHA with isolated git config, remove hooks, copy `.git` to a private
+   0700 `git-host` folder for all host git work, snapshot `.git`, and build a fresh home with only
+   the credential file.
+3. Check the account from the login copy in the home against the approved `account` from the claim
+   (`not verified` when the module has no `account_field` or the field is missing); mismatch fails
+   with `account_changed` and starts nothing. The heartbeat reports `accounts` per harness from the
+   stored logins.
+4. Create an internal labelled network with `inhibit_ipv4=true` (verified by inspect; otherwise
+   `runner_error`), the proxy and the harness container with `timeout -s KILL <seconds>` as process 1.
+   After the proxy answers on 3128 and before the harness starts, probe the network gateway from inside
+   the proxy: connected or refused means the host answers, so the run fails with `runner_error`.
+5. Stream logs to the engine as events (bounded queue); heartbeat tracks container state.
+6. On exit: scope check, 16 MiB changed-file check, patch on the host, credential copy-back (regular
+   file only, no link on the way, at most 1 MiB), report receipt. A harness run gets a fresh writable
+   `/out`; after a succeeded exit its `report.json` is sent as `report` on finish only if it is a
+   regular file, reached without a link, of at most 256 KiB (262144 bytes).
+7. On `stop`: kill, prove dead, tear down, report `cancelled`.
+8. On `gone` or restart recovery: kill, save evidence (`container.log` capped at 1 MiB; `work.patch`
+   only when `git-host` exists), tear down, never report.
+9. Tear down containers, network and scratch for every finished run.
+
+## Check and review runs
+
+A claim with `harness: "check"` (kind `check`, paths `[]`, approved account null) carries `patch` and
+`patch_sha256`. The check config is read at the base SHA with host git from the private `git-host`
+folder (`git show <base_sha>:modules/repos/<repo>.toml`): `[check]` `image` (digest or local image id),
+`commands`, `results` under `/results`, and `tests`. A `tests` entry is a folder prefix (`tests/`), an
+exact path, or `**/<name>` for a file name in every folder (test settings such as `conftest.py` or
+`pytest.ini`). No decision reads the patch text: three fresh copies of the base code run in
+`--network none` containers: base, patch with everything matching `tests` removed and the base tree
+version of all matches put back, then the full patch. Run 1 names are cached in memory per repo, base
+SHA and config hash. Passing requires name-by-name in run 2 and exit 0, at least one testcase and no
+non-passing testcase in run 3. The changed lists come from comparing the pristine base tree with run 3's
+tree (`git ls-tree -r -z` from host git for base matches, tree comparison for the report); a file's
+executable bit is part of the compared signature and restore puts the base mode back.
+A check sends a JSON `report` on success and on failure: `stage`, `failed` (sorted, at most 200 names of
+at most 300 characters), `failed_total`, `fingerprint` (over all full names), `changed_files` and
+`changed_test_files` (same caps and `_total` counts). It reports `check_failed` or `tests_changed` (only
+when an existing test file or test setting was modified or deleted); a check that cannot run is
+`runner_error`. A patch whose bytes are not UTF-8 is `failed` with code `patch_not_utf8` and no patch is
+replaced silently.
+The runner sends finish as plain UTF-8 JSON with a matching Content-Length and checks the encoded
+body against 262144 bytes before sending; an oversized body becomes one `failed` finish with
+`patch_too_large` or `report_too_large` and no patch or report. When the engine still answers a
+finish with 400, 413 or 422, the runner sends one more finish as `failed` with code `runner_error`,
+without patch, patch hash or report, then drops the run. 401, 403, 404 and 409 also drop the run;
+5xx and network errors retry the same payload. A review run is an ordinary
+harness run with paths `[]` and its patch is mounted read-only at `/run/veta/patch` (mode 0444). Its
+task names the changed test files and changed files from the check report; without a valid list it
+says the list is missing, and it tells the reviewer to look for code that forges a test result or the
+result file on purpose (product code runs in the same process as the tests).
+
+Known limit: the check image of `modules/repos/vetaos.toml` carries no test dependencies yet; until D6
+builds one a check of vetaos fails closed.
+
+A module `image` must be a digest: `sha256:<64 lowercase hex>` or `<name>@sha256:<64 lowercase hex>`.
+Special files and nested `.git` entries anywhere in `/work` are `out_of_scope`.

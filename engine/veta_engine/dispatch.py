@@ -1,0 +1,1742 @@
+"""D1 runner routes and D2 dispatch contract routes (Postgres only)."""
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import socket
+import threading
+import time
+import tomllib
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, List, Optional, Literal
+
+import psycopg
+from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from fastapi.responses import JSONResponse
+from psycopg.rows import dict_row
+from pydantic import BaseModel, Field
+
+from veta_engine.ledger import utc_now
+
+DISPATCH_LOCK = "SELECT pg_advisory_xact_lock(hashtext('veta-engine:dispatch'))"
+MAX_WORKING = 4
+MAX_EVENT_BYTES = 8192
+MAX_RUN_EVENT_BYTES = 20 * 1024 * 1024
+NO_MEMORY_SECONDS = 60.0
+LATEST_ACCOUNTS: dict = {}
+ROLES: dict = {}
+REVIEW_ORDER: List[str] = []
+MODULES_DIR: Optional[Path] = None
+
+
+def _connect(dsn: str) -> psycopg.Connection:
+    return psycopg.connect(
+        dsn, row_factory=dict_row, connect_timeout=10, application_name="veta-engine-dispatch"
+    )
+
+
+def _iso(value: Any) -> Any:
+    if isinstance(value, datetime):
+        return (
+            value.astimezone(timezone.utc)
+            .isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z")
+        )
+    return value
+
+
+def _now_iso() -> str:
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="microseconds")
+        .replace("+00:00", "Z")
+    )
+
+
+def _append_event(conn, run_id, epoch, event_type, state, payload, now):
+    row = conn.execute(
+        "INSERT INTO engine.audit_events (run_id, sequence_no, epoch, event_type, state, "
+        "recorded_at, payload_json) "
+        "SELECT %s, COALESCE(MAX(sequence_no), 0) + 1, %s, %s, %s, %s, %s "
+        "FROM engine.audit_events WHERE run_id = %s RETURNING sequence_no",
+        (
+            run_id,
+            epoch,
+            event_type,
+            state,
+            now,
+            json.dumps(payload, sort_keys=True) if payload is not None else None,
+            run_id,
+        ),
+    ).fetchone()
+    return row["sequence_no"]
+
+
+def _sweep(conn, now: str) -> None:
+    rows = conn.execute(
+        "UPDATE engine.engine_runs "
+        "SET state = 'unknown', lease_epoch = lease_epoch + 1, ended_at = %s, "
+        "updated_at = %s, error_text = 'heartbeat_lost' "
+        "WHERE state IN ('running','stopping') AND runner_id IS NOT NULL "
+        "AND heartbeat_at < now() - interval '60 seconds' "
+        "RETURNING run_id, lease_epoch",
+        (now, now),
+    ).fetchall()
+    for row in rows:
+        _append_event(
+            conn, row["run_id"], row["lease_epoch"], "unknown", "unknown",
+            {"error": "heartbeat_lost"}, now,
+        )
+
+
+def _sweep_stopping(conn, now: str) -> None:
+    """A stopping run that cannot prove its stop within 30 s becomes unknown."""
+    rows = conn.execute(
+        "UPDATE engine.engine_runs "
+        "SET state = 'unknown', lease_epoch = lease_epoch + 1, ended_at = %s, "
+        "updated_at = %s, error_text = 'stop_unproven' "
+        "WHERE state = 'stopping' AND CASE WHEN updated_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' "
+        "THEN updated_at::timestamptz < now() - interval '30 seconds' ELSE FALSE END "
+        "RETURNING run_id, lease_epoch",
+        (now, now),
+    ).fetchall()
+    for row in rows:
+        _append_event(
+            conn, row["run_id"], row["lease_epoch"], "unknown", "unknown",
+            {"error": "stop_unproven"}, now,
+        )
+
+
+def _sweep_deadlines(conn, now: str) -> None:
+    rows = conn.execute(
+        "SELECT e.run_id, e.lease_epoch FROM engine.engine_runs e "
+        "JOIN engine.requests r ON r.request_id = e.request_id "
+        "WHERE e.state = 'queued' "
+        "AND COALESCE(e.deadline_at, r.deadline_at) <= now() "
+        "ORDER BY e.started_at, e.run_id FOR UPDATE OF e",
+    ).fetchall()
+    receipt = json.dumps(
+        {
+            "outcome": "failed",
+            "code": "deadline_exceeded",
+            "exit_code": None,
+            "patch_sha256": None,
+            "patch": None,
+        }
+    )
+    for row in rows:
+        conn.execute(
+            "UPDATE engine.engine_runs SET state = 'failed', ended_at = %s, updated_at = %s, "
+            "error_text = 'deadline_exceeded', receipt_json = %s WHERE run_id = %s",
+            (now, now, receipt, row["run_id"]),
+        )
+        _append_event(
+            conn, row["run_id"], row["lease_epoch"], "finished", "failed",
+            {"outcome": "failed", "code": "deadline_exceeded", "exit_code": None}, now,
+        )
+
+
+def _sweep_and_advance(conn, now: str) -> None:
+    _sweep(conn, now)
+    _sweep_stopping(conn, now)
+    _sweep_deadlines(conn, now)
+    rows = conn.execute(
+        "SELECT request_id FROM engine.requests WHERE state IN ('active','checking') "
+        "ORDER BY request_id"
+    ).fetchall()
+    for row in rows:
+        _advance(conn, row["request_id"])
+
+
+def _modules_dir() -> Path:
+    value = os.getenv("VETA_MODULES_DIR")
+    if value:
+        return Path(value)
+    return Path(__file__).resolve().parents[2] / "modules"
+
+
+def _load_roles(modules_dir: Path):
+    path = modules_dir / "harnesses" / "roles.toml"
+    try:
+        data = tomllib.loads(path.read_bytes().decode("utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"invalid roles.toml: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("invalid roles.toml: not a table")
+    harnesses = {name: table for name, table in data.items() if name != "review"}
+    if not harnesses:
+        raise RuntimeError("invalid roles.toml: no harnesses")
+    for name, table in harnesses.items():
+        if not isinstance(table, dict):
+            raise RuntimeError(f"invalid roles.toml: harness {name} is not a table")
+        kinds = table.get("kinds")
+        may = table.get("may_dispatch")
+        if (
+            not isinstance(kinds, list)
+            or not kinds
+            or not all(isinstance(kind, str) and kind for kind in kinds)
+        ):
+            raise RuntimeError(f"invalid roles.toml: harness {name} has invalid kinds")
+        if (
+            not isinstance(may, list)
+            or not may
+            or not all(
+                isinstance(target, str) and (target == "*" or target in harnesses)
+                for target in may
+            )
+        ):
+            raise RuntimeError(f"invalid roles.toml: harness {name} has invalid may_dispatch")
+    review = data.get("review")
+    order = review.get("order") if isinstance(review, dict) else None
+    if (
+        not isinstance(order, list)
+        or not order
+        or not all(isinstance(name, str) and name in harnesses for name in order)
+    ):
+        raise RuntimeError("invalid roles.toml: review order is invalid")
+    return harnesses, list(order)
+
+
+def _module_status(harness: str):
+    if MODULES_DIR is None or not isinstance(harness, str):
+        return "missing", {}
+    try:
+        path = MODULES_DIR / "harnesses" / harness / "module.toml"
+        exists = path.exists()
+    except Exception:
+        return "invalid", {}
+    if not exists:
+        return "missing", {}
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return "invalid", {}
+    if not isinstance(data, dict):
+        return "invalid", {}
+    return "ok", data
+
+
+def _external_write(harness: str) -> bool:
+    status, data = _module_status(harness)
+    if status == "invalid":
+        return True
+    if status == "ok":
+        return data.get("external_write") is True
+    return False
+
+
+def _vendor(harness: str) -> str:
+    status, data = _module_status(harness)
+    if status == "ok":
+        value = data.get("vendor")
+        if isinstance(value, str) and value:
+            return value
+    return harness
+
+
+def _sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _file_sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _harnesses_dir_sha(modules_dir: Path) -> str:
+    base = modules_dir / "harnesses"
+    entries = []
+    if base.is_dir():
+        for path in base.rglob("*"):
+            if path.is_file():
+                entries.append((path.relative_to(base).as_posix(), _file_sha(path)))
+    entries.sort()
+    digest = hashlib.sha256()
+    for relative, file_hash in entries:
+        digest.update(relative.encode("utf-8") + b"\0" + file_hash.encode("ascii") + b"\n")
+    return digest.hexdigest()
+
+
+def _host() -> str:
+    return os.getenv("VETA_ENGINE_HOST") or socket.gethostname()
+
+
+def _accounts_for(harnesses) -> dict:
+    accounts = {}
+    for harness in sorted(set(harnesses) | set(REVIEW_ORDER)):
+        value = LATEST_ACCOUNTS.get(harness)
+        accounts[harness] = value if isinstance(value, str) and value else "not verified"
+    return accounts
+
+
+def _build_terms(
+    modules_dir: Path,
+    goal,
+    kind,
+    repo,
+    base_sha,
+    lead_harness,
+    harnesses,
+    paths,
+    max_runs,
+    max_minutes,
+    accounts,
+) -> dict:
+    return {
+        "goal": goal,
+        "kind": kind,
+        "repo": repo,
+        "base_sha": base_sha,
+        "lead_harness": lead_harness,
+        "harnesses": sorted(harnesses),
+        "paths": list(paths),
+        "max_runs": max_runs,
+        "max_minutes": max_minutes,
+        "host": _host(),
+        "accounts": accounts,
+        "roles_sha256": _file_sha(modules_dir / "harnesses" / "roles.toml"),
+        "harnesses_dir_sha256": _harnesses_dir_sha(modules_dir),
+        "repo_sha256": _file_sha(modules_dir / "repos" / f"{repo}.toml"),
+    }
+
+
+def _digest(terms: dict) -> str:
+    canonical = json.dumps(terms, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return _sha256_text(canonical)
+
+
+def _valid_path(value) -> bool:
+    if not isinstance(value, str) or not (1 <= len(value) <= 200):
+        return False
+    if value.startswith("/") or "\\" in value or "\x00" in value or value == ".":
+        return False
+    core = value[:-1] if value.endswith("/") else value
+    if not core:
+        return False
+    return all(part not in ("", ".", "..") for part in core.split("/"))
+
+
+def _paths_overlap(first: str, second: str) -> bool:
+    return (
+        first == second
+        or (first.endswith("/") and second.startswith(first))
+        or (second.endswith("/") and first.startswith(second))
+    )
+
+
+def _validate_request(body, roles, modules_dir) -> dict:
+    if not isinstance(body, dict):
+        raise HTTPException(400, "bad_request: body must be an object")
+    goal = body.get("goal")
+    if not isinstance(goal, str) or not goal:
+        raise HTTPException(400, "bad_goal: goal must be a non-empty string")
+    if len(goal) > 2000:
+        raise HTTPException(413, "goal_too_long: goal exceeds 2000 characters")
+    kind = body.get("kind")
+    if kind not in ("change", "report"):
+        raise HTTPException(400, "bad_kind: kind must be change or report")
+    repo = body.get("repo")
+    if not isinstance(repo, str) or re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", repo) is None:
+        raise HTTPException(400, "bad_repo: repo name is invalid")
+    if not (modules_dir / "repos" / f"{repo}.toml").is_file():
+        raise HTTPException(400, "repo_unknown: no repos/<repo>.toml in modules")
+    base_sha = body.get("base_sha")
+    if not isinstance(base_sha, str) or re.fullmatch(r"[0-9a-f]{40}", base_sha) is None:
+        raise HTTPException(400, "bad_base_sha: base_sha must be 40 lowercase hex")
+    harnesses = body.get("harnesses")
+    if not isinstance(harnesses, list) or not harnesses or not all(
+        isinstance(name, str) for name in harnesses
+    ):
+        raise HTTPException(400, "bad_harnesses: harnesses must be a non-empty list")
+    if len(set(harnesses)) != len(harnesses):
+        raise HTTPException(400, "bad_harnesses: harnesses must be unique")
+    if any(name not in roles for name in harnesses):
+        raise HTTPException(400, "bad_harnesses: unknown harness")
+    lead_harness = body.get("lead_harness")
+    if not isinstance(lead_harness, str) or lead_harness not in harnesses:
+        raise HTTPException(400, "bad_lead_harness: lead_harness must be in harnesses")
+    paths = body.get("paths")
+    if (
+        not isinstance(paths, list)
+        or not (1 <= len(paths) <= 50)
+        or not all(_valid_path(path) for path in paths)
+    ):
+        raise HTTPException(400, "bad_path: paths must be 1..50 valid relative paths")
+    max_runs = body.get("max_runs")
+    if isinstance(max_runs, bool) or not isinstance(max_runs, int) or not (1 <= max_runs <= 20):
+        raise HTTPException(400, "bad_max_runs: max_runs must be 1..20")
+    max_minutes = body.get("max_minutes")
+    if (
+        isinstance(max_minutes, bool)
+        or not isinstance(max_minutes, int)
+        or not (5 <= max_minutes <= 480)
+    ):
+        raise HTTPException(400, "bad_max_minutes: max_minutes must be 5..480")
+    return {
+        "goal": goal,
+        "kind": kind,
+        "repo": repo,
+        "base_sha": base_sha,
+        "lead_harness": lead_harness,
+        "harnesses": sorted(harnesses),
+        "paths": list(paths),
+        "max_runs": max_runs,
+        "max_minutes": max_minutes,
+    }
+
+
+def _insert_run(
+    conn,
+    *,
+    run_id: str,
+    workspace_id: str,
+    request_id: str,
+    parent_run_id,
+    retry_of,
+    harness: str,
+    kind: str,
+    paths,
+    dispatch_key: str,
+    deadline_at,
+    started_at: str,
+    task: str,
+    state: str = "queued",
+) -> None:
+    conn.execute(
+        "INSERT INTO engine.engine_runs (run_id, command_id, workspace_id, protocol_id, task_key, "
+        "state, started_at, updated_at, request_id, parent_run_id, retry_of, harness, kind, "
+        "paths, dispatch_key, deadline_at) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)",
+        (
+            run_id,
+            run_id,
+            workspace_id,
+            request_id,
+            run_id,
+            state,
+            started_at,
+            started_at,
+            request_id,
+            parent_run_id,
+            retry_of,
+            harness,
+            kind,
+            json.dumps(paths),
+            dispatch_key,
+            deadline_at,
+        ),
+    )
+    conn.execute(
+        "INSERT INTO engine.run_specs (run_id, task) VALUES (%s, %s)", (run_id, task)
+    )
+
+
+def _new_run_id() -> str:
+    return "run-" + secrets.token_hex(8)
+
+
+def _apply_stop(conn, rows, now: str):
+    stopped, cancelled = [], []
+    for row in rows:
+        if row["state"] == "queued":
+            conn.execute(
+                "UPDATE engine.engine_runs SET state = 'cancelled', ended_at = %s, updated_at = %s "
+                "WHERE run_id = %s AND state = 'queued'",
+                (now, now, row["run_id"]),
+            )
+            _append_event(
+                conn, row["run_id"], row["lease_epoch"], "finished", "cancelled",
+                {"outcome": "cancelled", "code": "stopped", "exit_code": None}, now,
+            )
+            cancelled.append(row["run_id"])
+        elif row["state"] == "running":
+            conn.execute(
+                "UPDATE engine.engine_runs SET state = 'stopping', updated_at = %s "
+                "WHERE run_id = %s AND state = 'running'",
+                (now, row["run_id"]),
+            )
+            stopped.append(row["run_id"])
+    return stopped, cancelled
+
+
+def _parse_json(text):
+    if not isinstance(text, str):
+        return None
+    try:
+        return json.loads(text)
+    except Exception:
+        return None
+
+
+def _receipt_of(run) -> dict:
+    receipt = _parse_json(run["receipt_json"])
+    return receipt if isinstance(receipt, dict) else {}
+
+
+def _is_hex64(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def _makers(conn, request_id: str, states):
+    rows = conn.execute(
+        "SELECT harness, state, receipt_json FROM engine.engine_runs "
+        "WHERE request_id = %s AND kind NOT IN ('check','review') "
+        "AND state = ANY(%s)",
+        (request_id, list(states)),
+    ).fetchall()
+    vendors = set()
+    for row in rows:
+        if row["state"] == "succeeded":
+            receipt = _parse_json(row["receipt_json"])
+            if not isinstance(receipt, dict):
+                continue
+            delivered = any(
+                isinstance(receipt.get(key), str) and receipt.get(key)
+                for key in ("patch_sha256", "patch", "report")
+            )
+            if not delivered:
+                continue
+        vendors.add(_vendor(row["harness"]))
+    return vendors
+
+
+def _cut_off_runs(conn, request_id: str, now: str):
+    rows = conn.execute(
+        "SELECT run_id, state, lease_epoch FROM engine.engine_runs "
+        "WHERE request_id = %s AND state IN ('queued','running') "
+        "ORDER BY started_at, run_id FOR UPDATE",
+        (request_id,),
+    ).fetchall()
+    return _apply_stop(conn, rows, now)
+
+
+def _set_state(conn, request_id: str, state: str, reason):
+    now = _now_iso()
+    conn.execute(
+        "UPDATE engine.requests SET state = %s, reason = %s WHERE request_id = %s",
+        (state, reason, request_id),
+    )
+    if state in ("done", "needs_owner", "stopped"):
+        return _cut_off_runs(conn, request_id, now)
+    return None
+
+
+def _needs_owner(conn, request_id: str, reason: str) -> None:
+    _set_state(conn, request_id, "needs_owner", reason)
+
+
+def _review_task(conn, req, receipt) -> str:
+    report = _parse_json(receipt.get("report")) if isinstance(receipt, dict) else None
+    changed_files = report.get("changed_files") if isinstance(report, dict) else None
+    changed_tests = report.get("changed_test_files") if isinstance(report, dict) else None
+    valid = (
+        isinstance(changed_files, list)
+        and all(isinstance(item, str) for item in changed_files)
+        and isinstance(changed_tests, list)
+        and all(isinstance(item, str) for item in changed_tests)
+    )
+    lines = [f"Review the patch with sha256 {req['patch_sha256']}."]
+    if valid:
+        lines.extend(
+            [
+                "Changed test files:",
+                *(changed_tests or ["none"]),
+                "Changed files:",
+                *(changed_files or ["none"]),
+            ]
+        )
+    else:
+        lines.append("The list of changed files is missing.")
+    lines.extend(
+        [
+            req["goal"],
+            "Look for code that forges a test result or the result file on purpose: "
+            "product code runs in the same process as the tests.",
+            'Return JSON: {"verdict": "PASS" or "FAIL", "patch_sha256": "<hash>", "findings": []}',
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _insert_gate_check(conn, req, lead_run_id: str) -> str:
+    count = conn.execute(
+        "SELECT count(*) AS n FROM engine.engine_runs WHERE request_id = %s "
+        "AND dispatch_key LIKE 'gate:check:%%'",
+        (req["request_id"],),
+    ).fetchone()["n"]
+    run_id = _new_run_id()
+    _insert_run(
+        conn,
+        run_id=run_id,
+        workspace_id=req["workspace_id"],
+        request_id=req["request_id"],
+        parent_run_id=lead_run_id,
+        retry_of=None,
+        harness="check",
+        kind="check",
+        paths=[],
+        dispatch_key=f"gate:check:{count}",
+        deadline_at=req["deadline_at"],
+        started_at=_now_iso(),
+        task=f"Check the patch for {req['repo']} at {req['base_sha']}.",
+    )
+    return run_id
+
+
+def _insert_gate_review(conn, req, parent_run_id, harness: str, receipt) -> str:
+    count = conn.execute(
+        "SELECT count(*) AS n FROM engine.engine_runs WHERE request_id = %s "
+        "AND dispatch_key LIKE 'gate:review:%%'",
+        (req["request_id"],),
+    ).fetchone()["n"]
+    run_id = _new_run_id()
+    _insert_run(
+        conn,
+        run_id=run_id,
+        workspace_id=req["workspace_id"],
+        request_id=req["request_id"],
+        parent_run_id=parent_run_id,
+        retry_of=None,
+        harness=harness,
+        kind="review",
+        paths=[],
+        dispatch_key=f"gate:review:{count}",
+        deadline_at=req["deadline_at"],
+        started_at=_now_iso(),
+        task=_review_task(conn, req, receipt),
+    )
+    return run_id
+
+
+def _earlier_fingerprints(conn, request_id: str, exclude_run_id: str) -> set:
+    found = set()
+    rows = conn.execute(
+        "SELECT run_id, kind, receipt_json FROM engine.engine_runs "
+        "WHERE request_id = %s AND kind IN ('check','review') AND receipt_json IS NOT NULL",
+        (request_id,),
+    ).fetchall()
+    for row in rows:
+        if row["run_id"] == exclude_run_id:
+            continue
+        receipt = _parse_json(row["receipt_json"])
+        if not isinstance(receipt, dict):
+            continue
+        if row["kind"] == "check":
+            if receipt.get("outcome") == "failed" and receipt.get("code") == "check_failed":
+                report = _parse_json(receipt.get("report"))
+                fingerprint = report.get("fingerprint") if isinstance(report, dict) else None
+                if _is_hex64(fingerprint):
+                    found.add(fingerprint)
+        else:
+            if receipt.get("outcome") == "succeeded":
+                report = _parse_json(receipt.get("report"))
+                if (
+                    isinstance(report, dict)
+                    and report.get("verdict") == "FAIL"
+                    and isinstance(report.get("findings"), list)
+                ):
+                    canonical = json.dumps(
+                        sorted(json.dumps(item, sort_keys=True) for item in report["findings"])
+                    )
+                    found.add(_sha256_text(canonical))
+    return found
+
+
+def _handle_failure(conn, req, fingerprint: str, current_run_id: str, detail: str):
+    if fingerprint in _earlier_fingerprints(conn, req["request_id"], current_run_id):
+        _needs_owner(conn, req["request_id"], "same_failure")
+        return None
+    if req["repair_rounds"] >= 2:
+        _needs_owner(conn, req["request_id"], "repair_limit")
+        return None
+    if req["runs_used"] >= req["max_runs"]:
+        _needs_owner(conn, req["request_id"], "no_runs_left")
+        return None
+    rounds = req["repair_rounds"] + 1
+    lead_role = ROLES.get(req["lead_harness"]) if isinstance(ROLES, dict) else None
+    kinds = lead_role.get("kinds") if isinstance(lead_role, dict) else None
+    if not isinstance(kinds, list) or not kinds:
+        _needs_owner(conn, req["request_id"], "lead_harness_unknown")
+        return None
+    kind = kinds[0]
+    task = f"{req['goal']}\n\nThe previous patch failed the check. Findings:\n{detail}"
+    _insert_run(
+        conn,
+        run_id=_new_run_id(),
+        workspace_id=req["workspace_id"],
+        request_id=req["request_id"],
+        parent_run_id=None,
+        retry_of=None,
+        harness=req["lead_harness"],
+        kind=kind,
+        paths=req["paths"],
+        dispatch_key=f"repair:{rounds}",
+        deadline_at=req["deadline_at"],
+        started_at=_now_iso(),
+        task=task,
+    )
+    conn.execute(
+        "UPDATE engine.requests SET state = 'active', reason = NULL, repair_rounds = %s, "
+        "patch_sha256 = NULL, runs_used = runs_used + 1 WHERE request_id = %s",
+        (rounds, req["request_id"]),
+    )
+    return None
+
+
+def _advance_active(conn, req):
+    lead = conn.execute(
+        "SELECT e.*, s.task AS task FROM engine.engine_runs e "
+        "LEFT JOIN engine.run_specs s ON s.run_id = e.run_id "
+        "WHERE e.request_id = %s AND e.parent_run_id IS NULL "
+        "ORDER BY e.started_at DESC, e.run_id DESC LIMIT 1",
+        (req["request_id"],),
+    ).fetchone()
+    if lead is None:
+        return None
+    state = lead["state"]
+    if state in ("queued", "running", "stopping"):
+        return None
+    if state in ("failed", "cancelled"):
+        _needs_owner(conn, req["request_id"], "lead_failed")
+        return None
+    if state == "unknown":
+        _needs_owner(conn, req["request_id"], "unknown_run")
+        return None
+    receipt = _receipt_of(lead)
+    if req["kind"] == "report":
+        _set_state(conn, req["request_id"], "done", None)
+        return None
+    if not receipt.get("patch"):
+        _needs_owner(conn, req["request_id"], "no_patch")
+        return None
+    now = _now_iso()
+    rows = conn.execute(
+        "SELECT run_id, state, lease_epoch FROM engine.engine_runs "
+        "WHERE request_id = %s AND run_id <> %s AND state IN ('queued','running','stopping') "
+        "ORDER BY started_at, run_id FOR UPDATE",
+        (req["request_id"], lead["run_id"]),
+    ).fetchall()
+    _apply_stop(conn, rows, now)
+    remaining = conn.execute(
+        "SELECT state FROM engine.engine_runs WHERE request_id = %s AND run_id <> %s "
+        "AND state IN ('queued','running','stopping','unknown')",
+        (req["request_id"], lead["run_id"]),
+    ).fetchall()
+    states = {row["state"] for row in remaining}
+    if "unknown" in states:
+        _needs_owner(conn, req["request_id"], "unknown_run")
+        return None
+    if states:
+        return None
+    conn.execute(
+        "UPDATE engine.requests SET patch_sha256 = %s WHERE request_id = %s",
+        (receipt.get("patch_sha256"), req["request_id"]),
+    )
+    if req["runs_used"] >= req["max_runs"]:
+        _needs_owner(conn, req["request_id"], "no_runs_left")
+        return None
+    _insert_gate_check(conn, req, lead["run_id"])
+    conn.execute(
+        "UPDATE engine.requests SET state = 'checking', reason = NULL, "
+        "runs_used = runs_used + 1 WHERE request_id = %s",
+        (req["request_id"],),
+    )
+    return None
+
+
+def _after_check(conn, req, run):
+    receipt = _receipt_of(run)
+    if run["state"] == "unknown":
+        _needs_owner(conn, req["request_id"], "check_error")
+        return None
+    if run["state"] == "succeeded":
+        if receipt.get("patch_sha256") != req["patch_sha256"]:
+            conn.execute(
+                "UPDATE engine.engine_runs SET state = 'failed', "
+                "error_text = 'check_patch_mismatch', updated_at = %s WHERE run_id = %s",
+                (_now_iso(), run["run_id"]),
+            )
+            _needs_owner(conn, req["request_id"], "check_patch_mismatch")
+            return "check_patch_mismatch"
+        used = _makers(conn, req["request_id"], ("succeeded",))
+        reviewer = next((h for h in REVIEW_ORDER if _vendor(h) not in used), None)
+        if reviewer is None:
+            _needs_owner(conn, req["request_id"], "no_reviewer")
+            return None
+        if req["runs_used"] >= req["max_runs"]:
+            _needs_owner(conn, req["request_id"], "no_runs_left")
+            return None
+        parent = run["parent_run_id"]
+        if parent is None:
+            lead = conn.execute(
+                "SELECT run_id FROM engine.engine_runs WHERE request_id = %s "
+                "AND parent_run_id IS NULL ORDER BY started_at DESC, run_id DESC LIMIT 1",
+                (req["request_id"],),
+            ).fetchone()
+            parent = lead["run_id"] if lead is not None else None
+        _insert_gate_review(conn, req, parent, reviewer, receipt)
+        conn.execute(
+            "UPDATE engine.requests SET runs_used = runs_used + 1 WHERE request_id = %s",
+            (req["request_id"],),
+        )
+        return None
+    code = receipt.get("code")
+    if run["state"] == "failed" and code == "tests_changed":
+        _needs_owner(conn, req["request_id"], "tests_changed")
+        return None
+    if run["state"] == "failed" and code == "check_failed":
+        report = _parse_json(receipt.get("report"))
+        fingerprint = report.get("fingerprint") if isinstance(report, dict) else None
+        if not _is_hex64(fingerprint):
+            _needs_owner(conn, req["request_id"], "check_error")
+            return None
+        failed = report.get("failed") if isinstance(report.get("failed"), list) else []
+        detail = (
+            "\n".join(str(item) for item in failed)
+            if failed
+            else json.dumps(report, sort_keys=True)
+        )
+        return _handle_failure(conn, req, fingerprint, run["run_id"], detail)
+    _needs_owner(conn, req["request_id"], "check_error")
+    return None
+
+
+def _after_review(conn, req, run):
+    receipt = _receipt_of(run)
+    if run["state"] == "unknown":
+        _needs_owner(conn, req["request_id"], "review_error")
+        return None
+    if run["state"] != "succeeded":
+        _needs_owner(conn, req["request_id"], "review_error")
+        return None
+    report = _parse_json(receipt.get("report"))
+    if (
+        not isinstance(report, dict)
+        or report.get("verdict") not in ("PASS", "FAIL")
+        or not isinstance(report.get("patch_sha256"), str)
+        or not isinstance(report.get("findings"), list)
+    ):
+        _needs_owner(conn, req["request_id"], "review_invalid")
+        return None
+    if report["patch_sha256"] != req["patch_sha256"]:
+        conn.execute(
+            "UPDATE engine.engine_runs SET state = 'failed', "
+            "error_text = 'review_patch_mismatch', updated_at = %s WHERE run_id = %s",
+            (_now_iso(), run["run_id"]),
+        )
+        _needs_owner(conn, req["request_id"], "review_patch_mismatch")
+        return "review_patch_mismatch"
+    if report["verdict"] == "PASS":
+        _set_state(conn, req["request_id"], "done", None)
+        return None
+    findings = report["findings"]
+    canonical = json.dumps(sorted(json.dumps(item, sort_keys=True) for item in findings))
+    fingerprint = _sha256_text(canonical)
+    return _handle_failure(conn, req, fingerprint, run["run_id"], json.dumps(findings))
+
+
+def _advance(conn, request_id: str):
+    req = conn.execute(
+        "SELECT * FROM engine.requests WHERE request_id = %s FOR UPDATE", (request_id,)
+    ).fetchone()
+    if req is None or req["state"] not in ("active", "checking"):
+        return None
+    if req["state"] == "active":
+        return _advance_active(conn, req)
+    run = conn.execute(
+        "SELECT e.*, s.task AS task FROM engine.engine_runs e "
+        "LEFT JOIN engine.run_specs s ON s.run_id = e.run_id "
+        "WHERE e.request_id = %s AND e.kind IN ('check','review') "
+        "ORDER BY e.started_at DESC, e.run_id DESC LIMIT 1",
+        (request_id,),
+    ).fetchone()
+    if run is None or run["state"] in ("queued", "running", "stopping"):
+        return None
+    if run["kind"] == "check":
+        return _after_check(conn, req, run)
+    return _after_review(conn, req, run)
+
+
+def _sweep_loop(dsn: str) -> None:
+    while True:
+        time.sleep(5)
+        try:
+            with _connect(dsn) as conn:
+                conn.execute(DISPATCH_LOCK)
+                _sweep_and_advance(conn, utc_now())
+        except Exception as exc:
+            logging.getLogger("veta_engine").warning(
+                "dispatch sweep failed: %s", type(exc).__name__
+            )
+
+
+def start_sweeper(dsn: Optional[str]) -> None:
+    if not dsn:
+        return
+    threading.Thread(
+        target=_sweep_loop, args=(dsn,), daemon=True, name="veta-dispatch-sweep"
+    ).start()
+
+
+class ClaimRequest(BaseModel):
+    runner_id: str
+    allow_child: bool = True
+    allow_lead: bool = True
+
+
+class HeartbeatRun(BaseModel):
+    run_id: str
+    container: str = ""
+
+
+class HeartbeatRequest(BaseModel):
+    runner_id: str
+    runs: List[HeartbeatRun] = Field(default_factory=list)
+    accounts: Optional[dict] = None
+
+
+class EventIn(BaseModel):
+    type: str = Field(pattern=r"^[a-z_]{1,32}$")
+    data: str
+
+
+class EventsRequest(BaseModel):
+    runner_id: str
+    events: List[EventIn]
+
+
+class FinishRequest(BaseModel):
+    runner_id: str
+    outcome: Literal["succeeded", "failed", "cancelled"]
+    code: Optional[str] = None
+    exit_code: Optional[int] = None
+    patch: Optional[str] = None
+    patch_sha256: Optional[str] = None
+    report: Optional[str] = None
+
+
+def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
+    global ROLES, REVIEW_ORDER, MODULES_DIR
+    MODULES_DIR = _modules_dir()
+    if dsn:
+        ROLES, REVIEW_ORDER = _load_roles(MODULES_DIR)
+    else:
+        ROLES, REVIEW_ORDER = {}, []
+
+    router = APIRouter()
+    no_memory_child: Optional[str] = None
+    no_memory_since: Optional[float] = None
+
+    def _authorize(authorization: Optional[str] = Header(None, alias="Authorization")) -> None:
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: runner routes need Postgres"
+            )
+        expected = os.getenv("VETA_RUNNER_TOKEN", "").strip()
+        if not expected:
+            raise HTTPException(503, "runner_disabled: VETA_RUNNER_TOKEN is not set")
+        if not authorization or authorization[:7].lower() != "bearer ":
+            raise HTTPException(401, "runner_token_invalid: missing or malformed bearer token")
+        provided = authorization[7:].strip()
+        if not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
+            raise HTTPException(401, "runner_token_invalid: token does not match")
+
+    @router.post("/runner/v1/claim")
+    def claim(req: ClaimRequest, _auth: None = Depends(_authorize)):
+        nonlocal no_memory_child, no_memory_since
+        if not ledger.owner_ok():
+            raise HTTPException(503, "owner_lost: dispatcher owner lock is not held")
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            now = utc_now()
+            _sweep_and_advance(conn, now)
+            working = conn.execute(
+                "SELECT count(*) AS n FROM engine.engine_runs "
+                "WHERE state = 'stopping' OR (state = 'running' AND (waiting_at IS NULL OR waiting_at <= now()))"
+            ).fetchone()["n"]
+            next_child = conn.execute(
+                "SELECT e.run_id, e.lease_epoch FROM engine.engine_runs e "
+                "JOIN engine.requests r ON r.request_id = e.request_id "
+                "WHERE e.state = 'queued' AND r.state = 'active' "
+                "AND COALESCE(e.deadline_at, r.deadline_at) > now() "
+                "AND e.parent_run_id IS NOT NULL "
+                "ORDER BY e.started_at, e.run_id LIMIT 1"
+            ).fetchone()
+            if req.allow_child or working > 0 or next_child is None:
+                no_memory_child, no_memory_since = None, None
+            elif no_memory_child != next_child["run_id"]:
+                no_memory_child, no_memory_since = next_child["run_id"], time.monotonic()
+            elif time.monotonic() - no_memory_since >= NO_MEMORY_SECONDS:
+                conn.execute(
+                    "UPDATE engine.engine_runs SET state = 'failed', error_text = 'no_memory', "
+                    "ended_at = %s, updated_at = %s WHERE run_id = %s",
+                    (now, now, next_child["run_id"]),
+                )
+                _append_event(
+                    conn, next_child["run_id"], next_child["lease_epoch"], "finished", "failed",
+                    {"outcome": "failed", "code": "no_memory", "exit_code": None}, now,
+                )
+                no_memory_child, no_memory_since = None, None
+            if working >= MAX_WORKING:
+                return {"run": None}
+            filters = ""
+            if not req.allow_child:
+                filters += " AND e.parent_run_id IS NULL"
+            if not req.allow_lead:
+                filters += " AND e.parent_run_id IS NOT NULL"
+            picked = conn.execute(
+                "SELECT e.run_id, e.request_id, e.parent_run_id, e.harness, "
+                "e.kind AS run_kind, e.paths, r.accounts, "
+                "COALESCE(e.deadline_at, r.deadline_at) AS deadline_at, "
+                "s.task, r.repo, r.base_sha, r.kind AS request_kind, e.lease_epoch, "
+                "r.patch_sha256 AS request_patch_sha256 "
+                "FROM engine.engine_runs e "
+                "JOIN engine.requests r ON r.request_id = e.request_id "
+                "LEFT JOIN engine.run_specs s ON s.run_id = e.run_id "
+                "WHERE e.state = 'queued' AND r.state IN ('active','checking') "
+                "AND COALESCE(e.deadline_at, r.deadline_at) > now()" + filters +
+                " ORDER BY (e.parent_run_id IS NULL), e.started_at, e.run_id "
+                "LIMIT 1 FOR UPDATE OF e SKIP LOCKED"
+            ).fetchone()
+            if picked is None:
+                return {"run": None}
+            pass_text = secrets.token_urlsafe(32)
+            pass_sha256 = hashlib.sha256(pass_text.encode("utf-8")).hexdigest()
+            updated = conn.execute(
+                "UPDATE engine.engine_runs SET state = 'running', started_at = %s, "
+                "updated_at = %s, runner_id = %s, heartbeat_at = now(), deadline_at = %s, "
+                "owner_epoch = %s, pass_sha256 = %s WHERE run_id = %s RETURNING lease_epoch",
+                (
+                    now,
+                    now,
+                    req.runner_id,
+                    picked["deadline_at"],
+                    ledger.owner_epoch,
+                    pass_sha256,
+                    picked["run_id"],
+                ),
+            ).fetchone()
+            _append_event(
+                conn, picked["run_id"], updated["lease_epoch"], "claimed", "running",
+                {"runner_id": req.runner_id}, now,
+            )
+            kind = picked["run_kind"] if picked["run_kind"] is not None else picked["request_kind"]
+            accounts = picked["accounts"] if isinstance(picked["accounts"], dict) else {}
+            account = accounts.get(picked["harness"])
+            if not isinstance(account, str):
+                account = None
+            if kind == "check":
+                account = None
+            run_body = {
+                "run_id": picked["run_id"],
+                "request_id": picked["request_id"],
+                "parent_run_id": picked["parent_run_id"],
+                "harness": picked["harness"],
+                "kind": kind,
+                "paths": picked["paths"],
+                "task": picked["task"],
+                "repo": picked["repo"],
+                "base_sha": picked["base_sha"],
+                "deadline_at": _iso(picked["deadline_at"]),
+                "pass": pass_text,
+                "account": account,
+            }
+            if kind in ("check", "review"):
+                run_body["patch_sha256"] = picked["request_patch_sha256"]
+                patch_text = None
+                if picked["parent_run_id"]:
+                    parent_row = conn.execute(
+                        "SELECT receipt_json FROM engine.engine_runs WHERE run_id = %s",
+                        (picked["parent_run_id"],),
+                    ).fetchone()
+                    if parent_row is not None and parent_row["receipt_json"]:
+                        patch_text = _receipt_of(parent_row).get("patch")
+                run_body["patch"] = patch_text
+            return {"run": run_body}
+
+    @router.post("/runner/v1/heartbeat")
+    def heartbeat(req: HeartbeatRequest, _auth: None = Depends(_authorize)):
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            if req.accounts:
+                for harness, value in req.accounts.items():
+                    if isinstance(harness, str) and isinstance(value, str):
+                        LATEST_ACCOUNTS[harness] = value
+            now = utc_now()
+            _sweep_and_advance(conn, now)
+            stop: List[str] = []
+            gone: List[str] = []
+            for item in req.runs:
+                row = conn.execute(
+                    "SELECT state, runner_id, lease_epoch FROM engine.engine_runs "
+                    "WHERE run_id = %s FOR UPDATE",
+                    (item.run_id,),
+                ).fetchone()
+                if row is None or row["state"] not in ("running", "stopping"):
+                    gone.append(item.run_id)
+                    continue
+                if row["runner_id"] == req.runner_id:
+                    conn.execute(
+                        "UPDATE engine.engine_runs SET heartbeat_at = now() WHERE run_id = %s",
+                        (item.run_id,),
+                    )
+                    if row["state"] == "stopping":
+                        stop.append(item.run_id)
+                else:
+                    updated = conn.execute(
+                        "UPDATE engine.engine_runs SET state = 'unknown', "
+                        "lease_epoch = lease_epoch + 1, ended_at = %s, updated_at = %s, "
+                        "error_text = 'runner_restarted' WHERE run_id = %s "
+                        "RETURNING lease_epoch",
+                        (now, now, item.run_id),
+                    ).fetchone()
+                    _append_event(
+                        conn, item.run_id, updated["lease_epoch"], "unknown", "unknown",
+                        {"error": "runner_restarted"}, now,
+                    )
+                    gone.append(item.run_id)
+            return {"stop": stop, "gone": gone}
+
+    @router.post("/runner/v1/runs/{run_id}/events")
+    def events(run_id: str, req: EventsRequest, _auth: None = Depends(_authorize)):
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            now = utc_now()
+            _sweep_and_advance(conn, now)
+            row = conn.execute(
+                "SELECT state, runner_id, lease_epoch FROM engine.engine_runs "
+                "WHERE run_id = %s FOR UPDATE",
+                (run_id,),
+            ).fetchone()
+            if row is None:
+                raise HTTPException(404, f"run_not_found: run '{run_id}' not found")
+            if row["runner_id"] != req.runner_id:
+                raise HTTPException(
+                    403, f"wrong_runner: run '{run_id}' belongs to another runner"
+                )
+            if row["state"] not in ("running", "stopping") or row["lease_epoch"] != 0:
+                raise HTTPException(
+                    409, f"stale_run: run '{run_id}' is not owned by a live lease"
+                )
+            if any(len(event.data.encode("utf-8")) > MAX_EVENT_BYTES for event in req.events):
+                raise HTTPException(
+                    413, "event_too_large: event data exceeds 8192 UTF-8 bytes"
+                )
+            payloads = [{"data": event.data} for event in req.events]
+            batch_bytes = sum(
+                len(json.dumps(payload, sort_keys=True).encode("utf-8"))
+                for payload in payloads
+            )
+            stored = conn.execute(
+                "SELECT COALESCE(SUM(octet_length(payload_json)), 0) AS n "
+                "FROM engine.audit_events WHERE run_id = %s",
+                (run_id,),
+            ).fetchone()["n"]
+            if stored + batch_bytes > MAX_RUN_EVENT_BYTES:
+                raise HTTPException(
+                    413, "run_events_full: run event storage limit reached"
+                )
+            for event, payload in zip(req.events, payloads):
+                _append_event(
+                    conn, run_id, row["lease_epoch"], event.type, None, payload, now
+                )
+            return {"accepted": len(req.events)}
+
+    @router.post("/runner/v1/runs/{run_id}/finish")
+    def finish(run_id: str, req: FinishRequest, _auth: None = Depends(_authorize)):
+        if req.report is not None and len(req.report) > 262144:
+            raise HTTPException(413, "report_too_large: report exceeds 262144 characters")
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            now = utc_now()
+            _sweep_and_advance(conn, now)
+            row = conn.execute(
+                "SELECT state, runner_id, harness, request_id FROM engine.engine_runs "
+                "WHERE run_id = %s FOR UPDATE",
+                (run_id,),
+            ).fetchone()
+            if row is None:
+                raise HTTPException(404, f"run_not_found: run '{run_id}' not found")
+            if row["runner_id"] != req.runner_id:
+                raise HTTPException(
+                    403, f"wrong_runner: run '{run_id}' belongs to another runner"
+                )
+            final_state = req.outcome
+            error_text = req.code if req.outcome == "failed" else None
+            if req.outcome == "cancelled" and _external_write(row["harness"]):
+                final_state = "unknown"
+                error_text = "effects_unknown"
+            receipt_data = {
+                "outcome": req.outcome,
+                "code": req.code,
+                "exit_code": req.exit_code,
+                "patch_sha256": req.patch_sha256,
+                "patch": req.patch,
+            }
+            if req.report is not None:
+                receipt_data["report"] = req.report
+            receipt = json.dumps(receipt_data)
+            updated = conn.execute(
+                "UPDATE engine.engine_runs SET state = %s, ended_at = %s, updated_at = %s, "
+                "artifact_sha256 = %s, error_text = %s, receipt_json = %s "
+                "WHERE run_id = %s AND lease_epoch = 0 AND state IN ('running','stopping') "
+                "AND (owner_epoch IS NULL OR owner_epoch = "
+                "(SELECT epoch FROM engine.dispatcher_owner WHERE id = 1)) "
+                "AND (%s::text <> 'cancelled' OR state = 'stopping') "
+                "RETURNING lease_epoch",
+                (
+                    final_state,
+                    now,
+                    now,
+                    req.patch_sha256,
+                    error_text,
+                    receipt,
+                    run_id,
+                    req.outcome,
+                ),
+            ).fetchone()
+            if updated is None:
+                raise HTTPException(
+                    409, f"stale_run: run '{run_id}' is not owned by a live dispatcher"
+                )
+            _append_event(
+                conn, run_id, updated["lease_epoch"], "finished", final_state,
+                {"outcome": final_state, "code": req.code, "exit_code": req.exit_code}, now,
+            )
+            signal = None
+            if row["request_id"]:
+                signal = _advance(conn, row["request_id"])
+        if signal == "check_patch_mismatch":
+            return JSONResponse(
+                status_code=409,
+                content={"detail": "check_patch_mismatch: the check ran on another patch"},
+            )
+        if signal == "review_patch_mismatch":
+            return JSONResponse(
+                status_code=409,
+                content={"detail": "review_patch_mismatch: the review ran on another patch"},
+            )
+        return {"state": final_state}
+
+    # ------------------------------------------------------------ D2 request routes
+
+    @router.post("/engine/v1/requests", status_code=201)
+    def create_request(body: dict = Body(...), auth: dict = Depends(session_auth)):
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: request routes need Postgres"
+            )
+        fields = _validate_request(body, ROLES, MODULES_DIR)
+        accounts = _accounts_for(fields["harnesses"])
+        terms = _build_terms(
+            MODULES_DIR,
+            fields["goal"],
+            fields["kind"],
+            fields["repo"],
+            fields["base_sha"],
+            fields["lead_harness"],
+            fields["harnesses"],
+            fields["paths"],
+            fields["max_runs"],
+            fields["max_minutes"],
+            accounts,
+        )
+        digest = _digest(terms)
+        request_id = "req-" + secrets.token_hex(8)
+        with _connect(dsn) as conn:
+            conn.execute(
+                "INSERT INTO engine.requests (request_id, workspace_id, goal, kind, repo, "
+                "base_sha, lead_harness, harnesses, accounts, paths, max_runs, max_minutes, "
+                "digest, state) VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, "
+                "%s::jsonb, %s, %s, %s, 'draft')",
+                (
+                    request_id,
+                    auth["workspace_id"],
+                    fields["goal"],
+                    fields["kind"],
+                    fields["repo"],
+                    fields["base_sha"],
+                    fields["lead_harness"],
+                    json.dumps(fields["harnesses"]),
+                    json.dumps(accounts),
+                    json.dumps(fields["paths"]),
+                    fields["max_runs"],
+                    fields["max_minutes"],
+                    digest,
+                ),
+            )
+        return {
+            "request_id": request_id,
+            "state": "draft",
+            "digest": digest,
+            "terms": terms,
+        }
+
+    @router.get("/engine/v1/requests/{request_id}")
+    def get_request(request_id: str, auth: dict = Depends(session_auth)):
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: request routes need Postgres"
+            )
+        with _connect(dsn) as conn:
+            req = conn.execute(
+                "SELECT * FROM engine.requests WHERE request_id = %s AND workspace_id = %s",
+                (request_id, auth["workspace_id"]),
+            ).fetchone()
+            if req is None:
+                raise HTTPException(
+                    404, f"request_not_found: request '{request_id}' not found"
+                )
+            runs = conn.execute(
+                "SELECT run_id, parent_run_id, harness, kind, state, retry_of "
+                "FROM engine.engine_runs WHERE request_id = %s ORDER BY started_at, run_id",
+                (request_id,),
+            ).fetchall()
+        terms = _build_terms(
+            MODULES_DIR,
+            req["goal"],
+            req["kind"],
+            req["repo"],
+            req["base_sha"],
+            req["lead_harness"],
+            req["harnesses"],
+            req["paths"],
+            req["max_runs"],
+            req["max_minutes"],
+            req["accounts"],
+        )
+        return {
+            "request_id": req["request_id"],
+            "state": req["state"],
+            "reason": req["reason"],
+            "checked": req["kind"] == "change" and req["state"] == "done",
+            "kind": req["kind"],
+            "goal": req["goal"],
+            "repo": req["repo"],
+            "base_sha": req["base_sha"],
+            "lead_harness": req["lead_harness"],
+            "harnesses": req["harnesses"],
+            "paths": req["paths"],
+            "max_runs": req["max_runs"],
+            "max_minutes": req["max_minutes"],
+            "runs_used": req["runs_used"],
+            "repair_rounds": req["repair_rounds"],
+            "patch_sha256": req["patch_sha256"],
+            "digest": req["digest"],
+            "terms": terms,
+            "runs": [
+                {
+                    "run_id": row["run_id"],
+                    "parent_run_id": row["parent_run_id"],
+                    "harness": row["harness"],
+                    "kind": row["kind"],
+                    "state": row["state"],
+                    "retry_of": row["retry_of"],
+                }
+                for row in runs
+            ],
+        }
+
+    @router.post("/engine/v1/requests/{request_id}/approve")
+    def approve_request(
+        request_id: str, body: dict = Body(...), auth: dict = Depends(session_auth)
+    ):
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: request routes need Postgres"
+            )
+        provided = body.get("digest") if isinstance(body, dict) else None
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            req = conn.execute(
+                "SELECT * FROM engine.requests WHERE request_id = %s AND workspace_id = %s "
+                "FOR UPDATE",
+                (request_id, auth["workspace_id"]),
+            ).fetchone()
+            if req is None:
+                raise HTTPException(
+                    404, f"request_not_found: request '{request_id}' not found"
+                )
+            if req["state"] != "draft":
+                raise HTTPException(409, "not_draft: request is not a draft")
+            accounts = _accounts_for(req["harnesses"])
+            terms = _build_terms(
+                MODULES_DIR,
+                req["goal"],
+                req["kind"],
+                req["repo"],
+                req["base_sha"],
+                req["lead_harness"],
+                req["harnesses"],
+                req["paths"],
+                req["max_runs"],
+                req["max_minutes"],
+                accounts,
+            )
+            current = _digest(terms)
+            if current != req["digest"] or provided != req["digest"]:
+                raise HTTPException(
+                    409, "digest_mismatch: request terms changed or digest does not match"
+                )
+            deadline = conn.execute(
+                "UPDATE engine.requests SET state = 'active', approved_by = %s, "
+                "approved_at = now(), deadline_at = now() + make_interval(mins => %s), "
+                "runs_used = 1, reason = NULL WHERE request_id = %s RETURNING deadline_at",
+                (auth["principal_id"], req["max_minutes"], request_id),
+            ).fetchone()["deadline_at"]
+            lead_id = _new_run_id()
+            kind = ROLES[req["lead_harness"]]["kinds"][0]
+            _insert_run(
+                conn,
+                run_id=lead_id,
+                workspace_id=req["workspace_id"],
+                request_id=request_id,
+                parent_run_id=None,
+                retry_of=None,
+                harness=req["lead_harness"],
+                kind=kind,
+                paths=req["paths"],
+                dispatch_key="lead:0",
+                deadline_at=deadline,
+                started_at=_now_iso(),
+                task=req["goal"],
+            )
+        return {"request_id": request_id, "state": "active", "lead_run_id": lead_id}
+
+    @router.post("/engine/v1/runs/{run_id}/stop-branch")
+    def stop_branch(run_id: str, auth: dict = Depends(session_auth)):
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: stop routes need Postgres"
+            )
+        now = _now_iso()
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            row = conn.execute(
+                "SELECT e.run_id, e.request_id, r.workspace_id FROM engine.engine_runs e "
+                "JOIN engine.requests r ON r.request_id = e.request_id WHERE e.run_id = %s",
+                (run_id,),
+            ).fetchone()
+            if row is None or row["workspace_id"] != auth["workspace_id"]:
+                raise HTTPException(404, f"run_not_found: run '{run_id}' not found")
+            request_id = row["request_id"]
+            rows = conn.execute(
+                "WITH RECURSIVE tree(run_id) AS ("
+                "SELECT run_id FROM engine.engine_runs WHERE run_id = %s AND request_id = %s "
+                "UNION SELECT e.run_id FROM engine.engine_runs e "
+                "JOIN tree t ON e.parent_run_id = t.run_id WHERE e.request_id = %s"
+                ") SELECT e.run_id, e.state, e.lease_epoch FROM engine.engine_runs e "
+                "JOIN tree t ON e.run_id = t.run_id ORDER BY e.started_at, e.run_id",
+                (run_id, request_id, request_id),
+            ).fetchall()
+            stopped, cancelled = _apply_stop(conn, rows, now)
+            _advance(conn, request_id)
+        return {"stopped": stopped, "cancelled": cancelled}
+
+    @router.post("/engine/v1/requests/{request_id}/stop")
+    def stop_request(request_id: str, auth: dict = Depends(session_auth)):
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: stop routes need Postgres"
+            )
+        now = _now_iso()
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            req = conn.execute(
+                "SELECT * FROM engine.requests WHERE request_id = %s AND workspace_id = %s "
+                "FOR UPDATE",
+                (request_id, auth["workspace_id"]),
+            ).fetchone()
+            if req is None:
+                raise HTTPException(
+                    404, f"request_not_found: request '{request_id}' not found"
+                )
+            current_state = req["state"]
+            if current_state in ("active", "checking", "needs_owner"):
+                result = _set_state(conn, request_id, "stopped", None)
+                new_state = "stopped"
+            else:
+                result = _cut_off_runs(conn, request_id, now)
+                new_state = current_state
+            stopped, cancelled = result if result else ([], [])
+            _advance(conn, request_id)
+        return {"state": new_state, "stopped": stopped, "cancelled": cancelled}
+
+    @router.post("/engine/v1/dispatch/stop-all")
+    def stop_all(auth: dict = Depends(session_auth)):
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: stop routes need Postgres"
+            )
+        now = _now_iso()
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            requests = conn.execute(
+                "SELECT request_id, state FROM engine.requests WHERE workspace_id = %s "
+                "ORDER BY request_id FOR UPDATE",
+                (auth["workspace_id"],),
+            ).fetchall()
+            stopped_requests = []
+            for req in requests:
+                request_id = req["request_id"]
+                if req["state"] in ("active", "checking", "needs_owner"):
+                    _set_state(conn, request_id, "stopped", None)
+                    stopped_requests.append(request_id)
+                else:
+                    _cut_off_runs(conn, request_id, now)
+                _advance(conn, request_id)
+        return {"stopped_requests": stopped_requests}
+
+    # ------------------------------------------------------------ D2 dispatch admission
+
+    @router.post("/agent/v1/dispatch", status_code=201)
+    def dispatch(
+        body: dict = Body(...),
+        authorization: Optional[str] = Header(None, alias="Authorization"),
+    ):
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: dispatch needs Postgres"
+            )
+        if not authorization or authorization[:7].lower() != "bearer ":
+            raise HTTPException(401, "pass_invalid: missing or malformed bearer pass")
+        pass_text = authorization[7:].strip()
+        if not pass_text:
+            raise HTTPException(401, "pass_invalid: empty pass")
+        pass_hash = _sha256_text(pass_text)
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            parent = conn.execute(
+                "SELECT e.run_id, e.request_id, e.parent_run_id, e.harness, e.kind, "
+                "e.paths, e.dispatch_key, e.deadline_at "
+                "FROM engine.engine_runs e WHERE e.pass_sha256 = %s AND e.state = 'running' "
+                "LIMIT 1",
+                (pass_hash,),
+            ).fetchone()
+            if parent is None:
+                raise HTTPException(401, "pass_invalid: no running run owns this pass")
+            req = conn.execute(
+                "SELECT *, (deadline_at > now()) AS live FROM engine.requests "
+                "WHERE request_id = %s FOR UPDATE",
+                (parent["request_id"],),
+            ).fetchone()
+            if parent["dispatch_key"] and str(parent["dispatch_key"]).startswith("gate:"):
+                raise HTTPException(403, "gate_run: a gate run cannot dispatch")
+            if req is None or req["state"] != "active" or not req["live"]:
+                raise HTTPException(
+                    403, "request_not_active: request is not active or has expired"
+                )
+            if not isinstance(body, dict):
+                raise HTTPException(400, "bad_request: body must be an object")
+            harness = body.get("harness")
+            kind = body.get("kind")
+            files = body.get("files")
+            task = body.get("task")
+            minutes = body.get("minutes")
+            retry_of = body.get("retry_of")
+            if not isinstance(task, str) or not task or len(task) > 100000:
+                raise HTTPException(
+                    400, "bad_task: task must be a non-empty string of at most 100000 chars"
+                )
+            if (
+                not isinstance(files, list)
+                or not (1 <= len(files) <= 50)
+                or not all(_valid_path(path) for path in files)
+            ):
+                raise HTTPException(400, "bad_path: files must be 1..50 valid relative paths")
+            files = sorted(set(files))
+            if minutes is not None and (
+                isinstance(minutes, bool)
+                or not isinstance(minutes, int)
+                or not (1 <= minutes <= 480)
+            ):
+                raise HTTPException(400, "bad_minutes: minutes must be 1..480")
+            if not isinstance(harness, str) or harness not in ROLES:
+                raise HTTPException(
+                    403, "harness_not_allowed: harness is not defined in roles.toml"
+                )
+            if kind is None:
+                kind = ROLES[harness]["kinds"][0]
+            key_input = [parent["run_id"], harness, kind, files, task, retry_of or ""]
+            canonical = json.dumps(
+                key_input, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+            )
+            dispatch_key = _sha256_text(canonical)
+            existing = conn.execute(
+                "SELECT run_id, state FROM engine.engine_runs WHERE request_id = %s "
+                "AND dispatch_key = %s",
+                (req["request_id"], dispatch_key),
+            ).fetchone()
+            if existing is not None:
+                return JSONResponse(
+                    status_code=200,
+                    content={
+                        "run_id": existing["run_id"],
+                        "state": existing["state"],
+                        "existing": True,
+                    },
+                )
+            parent_may = ROLES.get(parent["harness"], {}).get("may_dispatch", [])
+            if "*" not in parent_may and harness not in parent_may:
+                raise HTTPException(
+                    403, "role_forbidden: the parent may not dispatch this harness"
+                )
+            if harness not in req["harnesses"]:
+                raise HTTPException(403, "harness_not_allowed: harness is not in the request")
+            if kind not in ROLES[harness]["kinds"]:
+                raise HTTPException(403, "role_mismatch: kind is not allowed for this harness")
+            if retry_of:
+                target = conn.execute(
+                    "SELECT e.run_id, e.retry_of, e.state, e.harness, e.kind, e.paths, "
+                    "s.task FROM engine.engine_runs e "
+                    "LEFT JOIN engine.run_specs s ON s.run_id = e.run_id "
+                    "WHERE e.run_id = %s AND e.request_id = %s "
+                    "AND e.parent_run_id IS NOT DISTINCT FROM %s",
+                    (retry_of, req["request_id"], parent["run_id"]),
+                ).fetchone()
+                if target is None:
+                    raise HTTPException(
+                        404, f"run_not_found: retry target '{retry_of}' not found"
+                    )
+                if target["retry_of"] is not None:
+                    raise HTTPException(409, "retry_of_retry: a retry cannot be retried")
+                if target["state"] not in ("failed", "cancelled"):
+                    raise HTTPException(409, "not_retryable: run is not failed or cancelled")
+                target_paths = target["paths"] if isinstance(target["paths"], list) else []
+                if (
+                    target["harness"] != harness
+                    or target["kind"] != kind
+                    or sorted(target_paths) != files
+                    or target["task"] != task
+                ):
+                    raise HTTPException(
+                        409, "retry_mismatch: retry differs from the earlier run"
+                    )
+                if _external_write(target["harness"]):
+                    raise HTTPException(
+                        409,
+                        "effects_unknown: the earlier run may have written outside its container",
+                    )
+            parent_paths = parent["paths"] if isinstance(parent["paths"], list) else []
+            for path in files:
+                if not any(
+                    path == entry or (entry.endswith("/") and path.startswith(entry))
+                    for entry in parent_paths
+                ):
+                    raise HTTPException(
+                        403, "paths_outside_parent: the child asks for a path its parent lacks"
+                    )
+            parent_deadline = parent["deadline_at"] or req["deadline_at"]
+            if minutes is None:
+                child_deadline = parent_deadline
+            else:
+                child_deadline = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+                if child_deadline > parent_deadline:
+                    raise HTTPException(
+                        403,
+                        "time_exceeds_parent: the child asks for more time than its parent",
+                    )
+            ancestors = set()
+            cursor = parent["parent_run_id"]
+            while cursor:
+                ancestors.add(cursor)
+                up = conn.execute(
+                    "SELECT parent_run_id FROM engine.engine_runs WHERE run_id = %s",
+                    (cursor,),
+                ).fetchone()
+                cursor = up["parent_run_id"] if up is not None else None
+            neighbors = conn.execute(
+                "SELECT run_id, paths FROM engine.engine_runs WHERE request_id = %s "
+                "AND state IN ('queued','running','stopping','unknown')",
+                (req["request_id"],),
+            ).fetchall()
+            for neighbor in neighbors:
+                if neighbor["run_id"] == parent["run_id"] or neighbor["run_id"] in ancestors:
+                    continue
+                other_paths = neighbor["paths"] if isinstance(neighbor["paths"], list) else []
+                if not other_paths:
+                    continue
+                if any(
+                    _paths_overlap(first, second)
+                    for first in other_paths
+                    for second in files
+                ):
+                    raise HTTPException(
+                        409, "paths_overlap: another unfinished run holds these paths"
+                    )
+            used = _makers(
+                conn,
+                req["request_id"],
+                ("succeeded", "queued", "running", "stopping", "unknown"),
+            )
+            used.add(_vendor(harness))
+            reviewer = next((h for h in REVIEW_ORDER if _vendor(h) not in used), None)
+            if reviewer is None:
+                raise HTTPException(
+                    409, "reviewer_needed: no harness in the review order has a free maker"
+                )
+            if req["runs_used"] >= req["max_runs"]:
+                raise HTTPException(429, "no_room: max_runs reached for this request")
+            busy = conn.execute(
+                "SELECT count(*) AS n FROM engine.engine_runs "
+                "WHERE state IN ('queued','running','stopping')"
+            ).fetchone()["n"]
+            if busy >= 8:
+                raise HTTPException(429, "no_room: eight unfinished runs on the host")
+            run_id = _new_run_id()
+            inserted = conn.execute(
+                "INSERT INTO engine.engine_runs (run_id, command_id, workspace_id, protocol_id, "
+                "task_key, state, started_at, updated_at, request_id, parent_run_id, retry_of, "
+                "harness, kind, paths, dispatch_key, deadline_at) "
+                "VALUES (%s, %s, %s, %s, %s, 'queued', %s, %s, %s, %s, %s, %s, %s, "
+                "%s::jsonb, %s, %s) "
+                "ON CONFLICT (request_id, dispatch_key) WHERE request_id IS NOT NULL DO NOTHING "
+                "RETURNING run_id",
+                (
+                    run_id,
+                    run_id,
+                    req["workspace_id"],
+                    req["request_id"],
+                    run_id,
+                    _now_iso(),
+                    _now_iso(),
+                    req["request_id"],
+                    parent["run_id"],
+                    retry_of or None,
+                    harness,
+                    kind,
+                    json.dumps(files),
+                    dispatch_key,
+                    child_deadline,
+                ),
+            ).fetchone()
+            if inserted is None:
+                existing = conn.execute(
+                    "SELECT run_id, state FROM engine.engine_runs WHERE request_id = %s "
+                    "AND dispatch_key = %s",
+                    (req["request_id"], dispatch_key),
+                ).fetchone()
+                if existing is not None:
+                    return JSONResponse(
+                        status_code=200,
+                        content={
+                            "run_id": existing["run_id"],
+                            "state": existing["state"],
+                            "existing": True,
+                        },
+                    )
+                raise HTTPException(409, "dispatch_conflict: could not insert the run")
+            conn.execute(
+                "INSERT INTO engine.run_specs (run_id, task) VALUES (%s, %s)",
+                (run_id, task),
+            )
+            conn.execute(
+                "UPDATE engine.requests SET runs_used = runs_used + 1 WHERE request_id = %s",
+                (req["request_id"],),
+            )
+        return {"run_id": run_id, "state": "queued", "existing": False}
+
+    return router

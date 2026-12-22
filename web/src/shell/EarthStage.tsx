@@ -218,7 +218,47 @@ async function recordVetaWindowListeners(
 }
 
 const EARTH_SPECIFIER = '/js/earth.js';
+const THREE_SPECIFIER = '/vendor/three.module.min.js';
+const EARTH_TEXTURE_FIX = Symbol.for('veta.earthTextureUrlFix');
 let earthInFlightImport: Promise<RecordedEarthListener[]> | null = null;
+let earthTextureFixPromise: Promise<void> | null = null;
+
+interface ThreeTextureModule {
+  TextureLoader?: { prototype?: { load?: unknown } };
+}
+
+type TextureLoad = (this: unknown, url: unknown, ...rest: unknown[]) => unknown;
+
+function earthTextureUrlsNeedFix(): boolean {
+  try {
+    return new URL('./assets/earth/x', document.baseURI).pathname !== '/assets/earth/x';
+  } catch {
+    return true;
+  }
+}
+
+function installEarthTextureUrlFix(): Promise<void> {
+  if (!earthTextureFixPromise) {
+    earthTextureFixPromise = (async () => {
+      try {
+        const three = (await import(/* @vite-ignore */ THREE_SPECIFIER)) as ThreeTextureModule;
+        const proto = three.TextureLoader?.prototype;
+        const original = proto?.load as TextureLoad | undefined;
+        if (!proto || typeof original !== 'function') return;
+        if (Object.prototype.hasOwnProperty.call(original, EARTH_TEXTURE_FIX)) return;
+        const wrapped: TextureLoad = function (this: unknown, url: unknown, ...rest: unknown[]) {
+          const next = typeof url === 'string' && url.startsWith('./assets/earth/') ? url.slice(1) : url;
+          return original.call(this, next, ...rest);
+        };
+        Object.defineProperty(wrapped, EARTH_TEXTURE_FIX, { value: true });
+        proto.load = wrapped;
+      } catch {
+        // earth.js still loads on its present path when the vendored library is unavailable.
+      }
+    })();
+  }
+  return earthTextureFixPromise;
+}
 
 export type EarthImportState = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -482,7 +522,10 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
       if (!earthInFlightImport) {
         const recorded: RecordedEarthListener[] = [];
         earthInFlightImport = recordVetaWindowListeners(
-          () => import(/* @vite-ignore */ EARTH_SPECIFIER),
+          async () => {
+            if (earthTextureUrlsNeedFix()) await installEarthTextureUrlFix();
+            return import(/* @vite-ignore */ EARTH_SPECIFIER);
+          },
           recorded,
           false,
         ).then(() => {
