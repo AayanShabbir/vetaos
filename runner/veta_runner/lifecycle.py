@@ -1,0 +1,1032 @@
+"""Claim loop, per-run container lifecycle, heartbeat, recovery and reporting."""
+import fcntl
+import hashlib
+import math
+import os
+import queue
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+from collections import deque
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from veta_runner.config import (
+    DEFAULT_LIMIT_BYTES,
+    Config,
+    ConfigError,
+    Module,
+    load_module,
+    log,
+)
+from veta_runner.docker_cli import DockerError, docker, docker_ok, inspect_field
+from veta_runner.engine import EngineClient, NetworkError, split_event_data
+from veta_runner.memory import claim_allowance, read_mem_available_bytes, young_limit_bytes
+from veta_runner.scope import (
+    ScopeError,
+    ScopeViolation,
+    build_patch,
+    check_scope,
+    snapshot_tree,
+)
+
+# Digest read from registry-1.docker.io library/python manifest for 3.12-slim-bookworm
+# via the registry API (tag resolved 2026-12-22); used as the proxy container image.
+PROXY_IMAGE = (
+    "python:3.12-slim-bookworm@"
+    "sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
+)
+PROXY_PORT = 3128
+MAX_PATCH_BYTES = 200 * 1024
+MAX_EVIDENCE_PATCH_BYTES = 1024 * 1024
+
+
+def _sanitize_name(text: str) -> str:
+    cleaned = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in text)
+    return cleaned[:40] or "run"
+
+
+def _parse_deadline(value) -> float:
+    text = str(value)
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    parsed = datetime.fromisoformat(text)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
+
+
+def _file_sha256(path: Optional[Path]) -> Optional[str]:
+    if path is None or not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(65536), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _chmod_writable_tree(root: Path) -> None:
+    for dirpath, _dirnames, filenames in os.walk(root):
+        os.chmod(dirpath, 0o777)
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            if os.path.islink(path):
+                continue
+            mode = os.lstat(path).st_mode
+            os.chmod(path, 0o777 if mode & 0o111 else 0o666)
+
+
+class Run:
+    def __init__(self, meta: dict):
+        self.meta = meta
+        self.run_id = meta["run_id"]
+        self.harness = meta["harness"]
+        self.paths = list(meta.get("paths") or [])
+        self.task = meta.get("task") or ""
+        self.repo = meta["repo"]
+        self.base_sha = meta["base_sha"]
+        self.deadline = _parse_deadline(meta["deadline_at"])
+        self.pass_text = meta.get("pass") or ""
+        self.limit_bytes = DEFAULT_LIMIT_BYTES
+        self.module: Optional[Module] = None
+        self.scratch: Optional[Path] = None
+        self.work: Optional[Path] = None
+        self.home: Optional[Path] = None
+        self.veta: Optional[Path] = None
+        self.snapshot_before: Optional[str] = None
+        self.home_cred_path: Optional[Path] = None
+        self.stored_cred_path: Optional[Path] = None
+        self.cred_before: Optional[str] = None
+        self.network_name: Optional[str] = None
+        self.proxy_id: Optional[str] = None
+        self.container_id: Optional[str] = None
+        self.container_state = "missing"
+        self.container_started_at: Optional[float] = None
+        self.lock = threading.RLock()
+        self.terminal_handled = False
+        self.forgotten = False
+        self.teardown_done = False
+        self.events_stale = False
+        self.events_q: "queue.Queue" = queue.Queue()
+        self.events_done = threading.Event()
+        self.logs_proc = None
+        self.logs_threads: List[threading.Thread] = []
+
+
+class Runner:
+    def __init__(self, config: Config):
+        self.cfg = config
+        self.client = EngineClient(config.engine_url, config.token)
+        self.runner_id = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
+        self.runs: Dict[str, Run] = {}
+        self.runs_lock = threading.RLock()
+        self.stop_event = threading.Event()
+        self.state_dir = Path(config.state_dir)
+        self.runs_dir = self.state_dir / "runs"
+        self.evidence_dir = self.state_dir / "evidence"
+        self.proxy_dir = Path(__file__).resolve().parent.parent / "proxy"
+        for directory in (self.state_dir, self.runs_dir, self.evidence_dir):
+            directory.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.runs_dir, 0o777)
+        except OSError as exc:
+            log(f"cannot make {self.runs_dir} world-writable for cleanup helper: {exc}")
+
+    # ------------------------------------------------------------ startup
+    def run(self) -> None:
+        self._recover_startup()
+        threading.Thread(
+            target=self._heartbeat_loop, daemon=True, name="veta-heartbeat"
+        ).start()
+        self._claim_loop()
+
+    def _recover_startup(self) -> None:
+        proc = docker(
+            [
+                "ps",
+                "-a",
+                "--filter",
+                "label=vetaos.run_id",
+                "--format",
+                '{{.ID}}|{{.Label "vetaos.run_id"}}|{{.Label "vetaos.role"}}|'
+                '{{.Label "vetaos.deadline"}}|{{.State}}',
+            ],
+            timeout=60,
+        )
+        entries: Dict[str, dict] = {}
+        if proc.returncode != 0:
+            log("startup recovery: could not list labelled containers")
+            return
+        now = time.time()
+        for line in proc.stdout.splitlines():
+            parts = line.split("|", 4)
+            if len(parts) != 5:
+                continue
+            cid, run_id, role, deadline_text, state = parts
+            if not run_id:
+                continue
+            entry = entries.setdefault(
+                run_id, {"harness": [], "proxy": [], "state": state or "missing"}
+            )
+            if role == "harness":
+                entry["harness"].append((cid, deadline_text))
+                entry["state"] = state or "missing"
+            elif role == "proxy":
+                entry["proxy"].append(cid)
+        for run_id, entry in entries.items():
+            for cid, deadline_text in entry["harness"]:
+                try:
+                    deadline = int(deadline_text)
+                except (TypeError, ValueError):
+                    continue
+                if deadline <= now:
+                    log(f"startup recovery: killing expired harness container for {run_id}")
+                    docker(["kill", cid], timeout=30)
+            if entry["harness"]:
+                first_cid = entry["harness"][0][0]
+                probe = inspect_field(
+                    first_cid, "{{.State.Running}} {{.State.Status}}", quiet=True
+                ).split()
+                if len(probe) >= 2:
+                    entry["state"] = "running" if probe[0] == "true" else probe[1]
+        if not entries:
+            return
+        runs_payload = [(run_id, entry["state"]) for run_id, entry in entries.items()]
+        while True:
+            try:
+                status, body = self.client.heartbeat(self.runner_id, runs_payload)
+            except NetworkError as exc:
+                log(f"startup recovery: engine unreachable: {exc}")
+                self.stop_event.wait(self.cfg.heartbeat_s)
+                continue
+            if status != 200 or not isinstance(body, dict):
+                log(f"startup recovery: heartbeat answered {status}")
+                self.stop_event.wait(self.cfg.heartbeat_s)
+                continue
+            break
+        gone = set(body.get("gone") or [])
+        for run_id, entry in entries.items():
+            reason = "gone" if run_id in gone else "runner_restarted"
+            log(f"startup recovery: cleaning up {run_id} ({reason})")
+            harness_cid = entry["harness"][0][0] if entry["harness"] else None
+            for cid, _deadline in entry["harness"]:
+                docker(["kill", cid], timeout=30, quiet=True)
+            for cid in entry["proxy"]:
+                docker(["kill", cid], timeout=30, quiet=True)
+            scratch = self.runs_dir / run_id
+            self._save_evidence(run_id, harness_cid, scratch)
+            for cid, _deadline in entry["harness"]:
+                docker(["rm", "-f", cid], timeout=60, quiet=True)
+            for cid in entry["proxy"]:
+                docker(["rm", "-f", cid], timeout=60, quiet=True)
+            self._remove_labelled_networks(run_id)
+            self._remove_scratch(scratch)
+
+    def _remove_labelled_networks(self, run_id: str) -> None:
+        proc = docker(
+            ["network", "ls", "-q", "--filter", f"label=vetaos.run_id={run_id}"],
+            timeout=60,
+            quiet=True,
+        )
+        if proc.returncode != 0:
+            log(f"network lookup failed for run {run_id}")
+            return
+        for network_id in proc.stdout.split():
+            result = docker(["network", "rm", network_id], timeout=60)
+            if result.returncode != 0:
+                log(f"could not remove network {network_id} for run {run_id}")
+
+    # ------------------------------------------------------------ heartbeat
+    def _heartbeat_loop(self) -> None:
+        while not self.stop_event.is_set():
+            self.stop_event.wait(self.cfg.heartbeat_s)
+            if self.stop_event.is_set():
+                return
+            self._heartbeat_once()
+
+    def _heartbeat_once(self) -> None:
+        with self.runs_lock:
+            runs = list(self.runs.values())
+        payload = []
+        for run in runs:
+            with run.lock:
+                payload.append((run.run_id, run.container_state))
+        try:
+            status, body = self.client.heartbeat(self.runner_id, payload)
+        except NetworkError as exc:
+            log(f"heartbeat unreachable: {exc}")
+            return
+        if status != 200 or not isinstance(body, dict):
+            log(f"heartbeat answered {status}: {str(body)[:200]}")
+            return
+        for run_id in body.get("stop") or []:
+            self._handle_stop(run_id)
+        for run_id in body.get("gone") or []:
+            self._handle_gone(run_id)
+
+    def _handle_stop(self, run_id: str) -> None:
+        with self.runs_lock:
+            run = self.runs.get(run_id)
+        if run is None:
+            return
+        with run.lock:
+            if run.terminal_handled:
+                return
+            run.terminal_handled = True
+            cid = run.container_id
+        log(f"stop run {run_id}: killing harness container")
+        proven = True
+        if cid:
+            docker(["kill", cid], timeout=30)
+            proven = False
+            limit = time.time() + 30
+            while time.time() < limit:
+                state = inspect_field(cid, "{{.State.Running}}", quiet=True)
+                if state in ("false", ""):
+                    proven = True
+                    break
+                time.sleep(0.2)
+        if not proven:
+            log(f"stop run {run_id}: could not prove the container dead within 30s")
+            self._pop_run(run_id)
+            run.forgotten = True
+            self._kill_proxy(run)
+            self._teardown(run)
+            return
+        exit_code = None
+        if cid:
+            text = inspect_field(cid, "{{.State.ExitCode}}", quiet=True)
+            try:
+                exit_code = int(text)
+            except ValueError:
+                exit_code = None
+        self._copy_back_credential_safe(run)
+        self._kill_proxy(run)
+        self._teardown(run)
+        self._finish_until_done(
+            run, "cancelled", None, exit_code, None, None, ignore_terminal=True
+        )
+        self._pop_run(run_id)
+        run.forgotten = True
+
+    def _handle_gone(self, run_id: str) -> None:
+        with self.runs_lock:
+            run = self.runs.get(run_id)
+        if run is None:
+            return
+        with run.lock:
+            if run.terminal_handled:
+                return
+            run.terminal_handled = True
+            run.forgotten = True
+        self._pop_run(run_id)
+        log(f"gone run {run_id}: killing containers and saving evidence")
+        cid = run.container_id
+        if cid:
+            docker(["kill", cid], timeout=30)
+        self._kill_proxy(run)
+        self._save_evidence(run_id, cid, run.scratch)
+        self._teardown(run)
+
+    def _kill_proxy(self, run: Run) -> None:
+        if run.proxy_id:
+            docker(["kill", run.proxy_id], timeout=30)
+
+    # ------------------------------------------------------------ teardown/evidence
+    def _teardown(self, run: Run) -> None:
+        with run.lock:
+            if run.teardown_done:
+                return
+            run.teardown_done = True
+            cid, proxy_id = run.container_id, run.proxy_id
+            network_name, scratch = run.network_name, run.scratch
+        if cid:
+            docker(["rm", "-f", cid], timeout=60)
+        if proxy_id:
+            docker(["rm", "-f", proxy_id], timeout=60)
+        if network_name:
+            docker(["network", "rm", network_name], timeout=60)
+        if scratch:
+            self._remove_scratch(scratch)
+
+    def _remove_scratch(self, scratch: Path) -> None:
+        if scratch is None or not Path(scratch).exists():
+            return
+        scratch = Path(scratch)
+        try:
+            shutil.rmtree(scratch)
+            return
+        except OSError as exc:
+            log(f"scratch {scratch}: host removal failed ({exc}); trying helper container")
+        proc = docker(
+            [
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--user",
+                "10001:10001",
+                "--entrypoint",
+                "/usr/bin/rm",
+                "-v",
+                f"{scratch.parent}:/runs",
+                PROXY_IMAGE,
+                "-rf",
+                f"/runs/{scratch.name}",
+            ],
+            timeout=120,
+        )
+        if proc.returncode != 0 and scratch.exists():
+            log(f"scratch {scratch}: helper container could not remove it")
+            try:
+                shutil.rmtree(scratch)
+            except OSError as exc:
+                log(f"scratch {scratch}: still present: {exc}")
+
+    def _save_evidence(
+        self, run_id: str, harness_id: Optional[str], scratch: Optional[Path]
+    ) -> None:
+        evidence = self.evidence_dir / run_id
+        try:
+            evidence.mkdir(parents=True, exist_ok=True)
+            (evidence / "reason.txt").write_text("gone\n", encoding="utf-8")
+        except OSError as exc:
+            log(f"evidence {run_id}: cannot write reason: {exc}")
+            return
+        container_log = ""
+        if harness_id:
+            proc = docker(["logs", harness_id], timeout=60, quiet=True)
+            if proc.returncode == 0:
+                container_log = (proc.stdout or "") + (proc.stderr or "")
+        try:
+            (evidence / "container.log").write_text(container_log, encoding="utf-8")
+        except OSError as exc:
+            log(f"evidence {run_id}: cannot write container.log: {exc}")
+        if scratch:
+            work = Path(scratch) / "work"
+            if (work / ".git").is_dir():
+                try:
+                    patch = build_patch(work, Path(scratch) / "evidence.index")
+                    if patch:
+                        (evidence / "work.patch").write_bytes(
+                            patch[:MAX_EVIDENCE_PATCH_BYTES]
+                        )
+                except (ScopeError, OSError) as exc:
+                    log(f"evidence {run_id}: work.patch failed: {exc}")
+
+    # ------------------------------------------------------------ claim loop
+    def _claim_loop(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                self._maybe_claim()
+            except Exception as exc:
+                log(f"claim loop error: {type(exc).__name__}: {exc}")
+            self.stop_event.wait(self.cfg.claim_s)
+
+    def _maybe_claim(self) -> None:
+        with self.runs_lock:
+            active = list(self.runs.values())
+        if len(active) >= 4:
+            return
+        try:
+            available = read_mem_available_bytes("/proc/meminfo")
+        except (OSError, ValueError) as exc:
+            log(f"claim skipped: cannot read /proc/meminfo: {exc}")
+            return
+        young = young_limit_bytes(active, time.time())
+        allow_child, allow_lead = claim_allowance(
+            available, DEFAULT_LIMIT_BYTES, young
+        )
+        if not allow_child and not allow_lead:
+            return
+        try:
+            status, body = self.client.claim(self.runner_id, allow_child, allow_lead)
+        except NetworkError as exc:
+            log(f"claim unreachable: {exc}")
+            return
+        if status != 200 or not isinstance(body, dict):
+            log(f"claim answered {status}: {str(body)[:200]}")
+            return
+        meta = body.get("run")
+        if not meta:
+            return
+        run_id = meta["run_id"]
+        with self.runs_lock:
+            if run_id in self.runs:
+                return
+            run = Run(meta)
+            self.runs[run_id] = run
+        threading.Thread(
+            target=self._run_worker, args=(run,), daemon=True, name=f"run-{run_id}"
+        ).start()
+
+    def _pop_run(self, run_id: str) -> None:
+        with self.runs_lock:
+            self.runs.pop(run_id, None)
+
+    # ------------------------------------------------------------ worker
+    def _run_worker(self, run: Run) -> None:
+        try:
+            self._execute(run)
+        except Exception as exc:
+            if run.terminal_handled or run.forgotten:
+                log(f"run {run.run_id}: worker ended after terminal handling: {exc}")
+                return
+            log(f"run {run.run_id}: runner error: {type(exc).__name__}: {exc}")
+            self._copy_back_credential_safe(run)
+            try:
+                self._report(run, "failed", "runner_error", None, None, None)
+            except Exception as report_exc:
+                log(f"run {run.run_id}: failed to report runner error: {report_exc}")
+                self._pop_run(run.run_id)
+                self._teardown(run)
+
+    def _execute(self, run: Run) -> None:
+        module = load_module(self.cfg.modules_dir, run.harness)
+        run.module = module
+        run.limit_bytes = module.memory_bytes
+        self._prepare_scratch(run, module)
+        if run.terminal_handled:
+            return
+        cid = self._start_containers(run, module)
+        if not cid or run.terminal_handled:
+            return
+        exit_code = self._wait_for_exit(run, cid)
+        if run.terminal_handled or exit_code is None:
+            return
+        if not self._wait_events(run):
+            if run.events_stale and not run.terminal_handled:
+                self._drop_stale(run)
+            return
+        self._copy_back_credential_safe(run)
+        if run.terminal_handled:
+            return
+        outcome, code, reported_exit, patch, patch_sha = self._evaluate(run, exit_code)
+        if run.terminal_handled:
+            return
+        self._report(run, outcome, code, reported_exit, patch, patch_sha)
+
+    def _repo_source(self, repo: str) -> str:
+        base = self.cfg.repo_base
+        if "://" in base:
+            return base.rstrip("/") + "/" + repo
+        return os.path.join(base, repo)
+
+    def _prepare_scratch(self, run: Run, module: Module) -> None:
+        self.runs_dir.mkdir(parents=True, exist_ok=True)
+        scratch = self.runs_dir / run.run_id
+        if scratch.exists():
+            self._remove_scratch(scratch)
+        scratch.mkdir(parents=True)
+        os.chmod(scratch, 0o777)
+        run.scratch = scratch
+        work = scratch / "work"
+        home = scratch / "home"
+        veta = scratch / "veta"
+        empty_hooks = scratch / "empty-hooks"
+        for directory in (home, veta, empty_hooks):
+            directory.mkdir()
+        run.work, run.home, run.veta = work, home, veta
+
+        clone = subprocess.run(
+            ["git", "clone", "--no-hardlinks", "--quiet", self._repo_source(run.repo), str(work)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        if clone.returncode != 0:
+            detail = (clone.stderr or clone.stdout or "").strip()[:400]
+            log(f"run {run.run_id}: git clone failed: {detail}")
+            raise ScopeError(f"git clone failed: {detail}")
+        checkout = subprocess.run(
+            ["git", "-C", str(work), "checkout", "--detach", "--quiet", run.base_sha],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if checkout.returncode != 0:
+            detail = (checkout.stderr or checkout.stdout or "").strip()[:400]
+            log(f"run {run.run_id}: git checkout failed: {detail}")
+            raise ScopeError(f"git checkout failed: {detail}")
+        hooks = work / ".git" / "hooks"
+        if hooks.is_dir():
+            for child in hooks.iterdir():
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+        hooks_config = subprocess.run(
+            ["git", "-C", str(work), "config", "core.hooksPath", str(empty_hooks)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if hooks_config.returncode != 0:
+            detail = (hooks_config.stderr or "").strip()[:400]
+            log(f"run {run.run_id}: setting core.hooksPath failed: {detail}")
+            raise ScopeError(f"setting core.hooksPath failed: {detail}")
+
+        if module.credential_file:
+            relative = Path(module.credential_file)
+            if relative.is_absolute() or ".." in relative.parts:
+                raise ConfigError(f"invalid credential_file {module.credential_file!r}")
+            stored = self.state_dir / "creds" / run.harness / relative
+            home_cred = home / relative
+            run.stored_cred_path = stored
+            run.home_cred_path = home_cred
+            if stored.is_file():
+                home_cred.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(stored, home_cred)
+                run.cred_before = _file_sha256(home_cred)
+
+        task_path = veta / "task"
+        pass_path = veta / "pass"
+        task_path.write_text(run.task, encoding="utf-8")
+        pass_path.write_text(run.pass_text, encoding="utf-8")
+        for secret_path in (task_path, pass_path):
+            try:
+                os.chown(secret_path, 10001, 10001)
+                os.chmod(secret_path, 0o400)
+            except OSError:
+                os.chmod(secret_path, 0o444)
+        os.chmod(veta, 0o777)
+        _chmod_writable_tree(work)
+        _chmod_writable_tree(home)
+        run.snapshot_before = snapshot_tree(work / ".git")
+
+    def _start_containers(self, run: Run, module: Module) -> str:
+        if run.terminal_handled:
+            return ""
+        net_name = f"veta-{_sanitize_name(run.run_id)}-{uuid.uuid4().hex[:6]}"
+        docker_ok(
+            [
+                "network",
+                "create",
+                "--internal",
+                "--label",
+                f"vetaos.run_id={run.run_id}",
+                net_name,
+            ],
+            timeout=60,
+        )
+        run.network_name = net_name
+        proxy_name = f"veta-proxy-{uuid.uuid4().hex[:10]}"
+        proxy_id = docker_ok(
+            [
+                "run",
+                "-d",
+                "--name",
+                proxy_name,
+                "--label",
+                f"vetaos.run_id={run.run_id}",
+                "--label",
+                "vetaos.role=proxy",
+                "--cap-drop",
+                "ALL",
+                "--security-opt",
+                "no-new-privileges",
+                "--pids-limit",
+                "128",
+                "--memory",
+                "128m",
+                "--memory-swap",
+                "128m",
+                "--cpus",
+                "1",
+                "--user",
+                "10001:10001",
+                "--network",
+                "bridge",
+                "-v",
+                f"{self.proxy_dir}:/proxy:ro",
+                "-e",
+                f"PROXY_ALLOWED_HOSTS={','.join(module.hosts)}",
+                "-e",
+                f"PROXY_PORT={PROXY_PORT}",
+                "--entrypoint",
+                "python",
+                PROXY_IMAGE,
+                "/proxy/proxy.py",
+            ],
+            timeout=120,
+        ).strip().splitlines()[-1].strip()
+        run.proxy_id = proxy_id
+        docker_ok(
+            ["network", "connect", "--alias", "proxy", net_name, proxy_id],
+            timeout=60,
+        )
+        ready = False
+        for _attempt in range(100):
+            probe = docker(
+                [
+                    "exec",
+                    proxy_id,
+                    "python",
+                    "-c",
+                    "import socket;socket.create_connection(('127.0.0.1',3128),1).close()",
+                ],
+                timeout=10,
+                quiet=True,
+            )
+            if probe.returncode == 0:
+                ready = True
+                break
+            time.sleep(0.1)
+        if not ready:
+            log(f"run {run.run_id}: proxy container did not become ready")
+            raise DockerError("proxy did not become ready")
+        if run.terminal_handled:
+            docker(["rm", "-f", proxy_id], timeout=60, quiet=True)
+            docker(["network", "rm", net_name], timeout=60, quiet=True)
+            return ""
+        seconds = max(1, math.ceil(run.deadline - time.time()))
+        harness_name = f"veta-harness-{uuid.uuid4().hex[:10]}"
+        args = [
+            "run",
+            "-d",
+            "--name",
+            harness_name,
+            "--label",
+            f"vetaos.run_id={run.run_id}",
+            "--label",
+            "vetaos.role=harness",
+            "--label",
+            f"vetaos.deadline={int(run.deadline)}",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            "512",
+            "--memory",
+            module.memory,
+            "--memory-swap",
+            module.memory,
+            "--cpus",
+            "2",
+            "--user",
+            "10001:10001",
+            "--network",
+            net_name,
+            "--entrypoint",
+            "timeout",
+            "-v",
+            f"{run.work}:/work",
+            "-v",
+            f"{run.home}:/home/agent",
+            "-v",
+            f"{run.veta}:/run/veta:ro",
+            "--workdir",
+            "/work",
+            "-e",
+            "HOME=/home/agent",
+            "-e",
+            f"HTTPS_PROXY=http://proxy:{PROXY_PORT}",
+            "-e",
+            f"https_proxy=http://proxy:{PROXY_PORT}",
+            "-e",
+            f"HTTP_PROXY=http://proxy:{PROXY_PORT}",
+            "-e",
+            f"http_proxy=http://proxy:{PROXY_PORT}",
+            module.image,
+            "-s",
+            "KILL",
+            str(seconds),
+            *module.command,
+        ]
+        cid = docker_ok(args, timeout=120).strip().splitlines()[-1].strip()
+        with run.lock:
+            run.container_id = cid
+            run.container_state = "running"
+            run.container_started_at = time.time()
+        if run.terminal_handled:
+            log(f"run {run.run_id}: stop arrived while starting container")
+            docker(["rm", "-f", cid], timeout=60, quiet=True)
+            return ""
+        run.events_thread = threading.Thread(
+            target=self._event_sender, args=(run,), daemon=True, name=f"events-{run.run_id}"
+        )
+        run.events_thread.start()
+        run.events_q.put(("container_started", cid))
+        self._start_logs(run, cid)
+        return cid
+
+    def _start_logs(self, run: Run, cid: str) -> None:
+        proc = subprocess.Popen(
+            ["docker", "logs", "--follow", cid],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        run.logs_proc = proc
+
+        def pump(stream, event_type: str) -> None:
+            try:
+                for raw in iter(stream.readline, b""):
+                    if raw.endswith(b"\n"):
+                        raw = raw[:-1]
+                    if raw.endswith(b"\r"):
+                        raw = raw[:-1]
+                    text = raw.decode("utf-8", "replace")
+                    for chunk in split_event_data(text):
+                        run.events_q.put((event_type, chunk))
+            except (OSError, ValueError) as exc:
+                log(f"logs {event_type} for run {run.run_id} stopped: {exc}")
+            finally:
+                try:
+                    stream.close()
+                except OSError as close_exc:
+                    log(f"logs {event_type} close failed for run {run.run_id}: {close_exc}")
+
+        for stream, event_type in ((proc.stdout, "stdout"), (proc.stderr, "stderr")):
+            thread = threading.Thread(
+                target=pump, args=(stream, event_type), daemon=True
+            )
+            thread.start()
+            run.logs_threads.append(thread)
+
+    def _finish_logs(self, run: Run) -> None:
+        proc = run.logs_proc
+        if proc is not None:
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    log(f"run {run.run_id}: docker logs process did not exit")
+        for thread in run.logs_threads:
+            thread.join(timeout=5)
+        run.logs_threads = []
+
+    def _wait_for_exit(self, run: Run, cid: str) -> Optional[int]:
+        wait_timeout = max(60.0, run.deadline - time.time() + 120.0)
+        proc = docker(["wait", cid], timeout=wait_timeout)
+        if proc.returncode != 0:
+            if run.terminal_handled:
+                return None
+            raise DockerError(f"docker wait failed for run {run.run_id}")
+        exit_code = int(proc.stdout.strip().splitlines()[-1])
+        with run.lock:
+            run.container_state = "exited"
+        self._finish_logs(run)
+        if run.terminal_handled:
+            return None
+        run.events_q.put(("container_exited", str(exit_code)))
+        run.events_q.put(None)
+        return exit_code
+
+    def _event_sender(self, run: Run) -> None:
+        buffer: deque = deque()
+        seen_end = False
+        while True:
+            if buffer:
+                item = buffer.popleft()
+            elif seen_end:
+                run.events_done.set()
+                return
+            else:
+                item = run.events_q.get()
+            if item is None:
+                seen_end = True
+                continue
+            batch = [item]
+            size = len(item[1].encode("utf-8")) + 64
+            while len(batch) < 100:
+                if buffer:
+                    nxt = buffer.popleft()
+                else:
+                    try:
+                        nxt = run.events_q.get_nowait()
+                    except queue.Empty:
+                        break
+                if nxt is None:
+                    seen_end = True
+                    break
+                nxt_size = len(nxt[1].encode("utf-8")) + 64
+                if size + nxt_size > 180 * 1024:
+                    buffer.appendleft(nxt)
+                    break
+                batch.append(nxt)
+                size += nxt_size
+            while True:
+                if run.terminal_handled or run.forgotten:
+                    run.events_done.set()
+                    return
+                try:
+                    status, _body = self.client.events(run.run_id, self.runner_id, batch)
+                except NetworkError as exc:
+                    log(f"events {run.run_id} unreachable: {exc}; retrying")
+                    self.stop_event.wait(self.cfg.heartbeat_s)
+                    continue
+                if status == 200:
+                    break
+                if status in (403, 404, 409):
+                    log(f"events {run.run_id} refused with {status}; stopping stream")
+                    run.events_stale = True
+                    run.events_done.set()
+                    return
+                if status == 413:
+                    log(f"events {run.run_id} answered 413; dropping batch")
+                    break
+                log(f"events {run.run_id} answered {status}; retrying")
+                self.stop_event.wait(self.cfg.heartbeat_s)
+
+    def _wait_events(self, run: Run) -> bool:
+        while True:
+            if run.terminal_handled or run.forgotten:
+                return False
+            if run.events_done.wait(timeout=0.2):
+                return not run.events_stale
+
+    # ------------------------------------------------------------ credential copy-back
+    def _copy_back_credential_safe(self, run: Run) -> None:
+        try:
+            self._copy_back_credential(run)
+        except Exception as exc:
+            log(f"run {run.run_id}: credential copy-back failed: {exc}")
+
+    def _copy_back_credential(self, run: Run) -> None:
+        if run.home_cred_path is None or run.stored_cred_path is None:
+            return
+        after = _file_sha256(run.home_cred_path)
+        if after == run.cred_before:
+            return
+        if after is None:
+            log(f"run {run.run_id}: credential file is gone from the home; not copied back")
+            return
+        stored = run.stored_cred_path
+        stored.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = stored.with_name(stored.name + ".lock")
+        data = run.home_cred_path.read_bytes()
+        with open(lock_path, "a+", encoding="utf-8") as lock_handle:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+            try:
+                fd, temp_name = tempfile.mkstemp(
+                    prefix="." + stored.name + ".", dir=str(stored.parent)
+                )
+                try:
+                    with os.fdopen(fd, "wb") as temp_handle:
+                        temp_handle.write(data)
+                        temp_handle.flush()
+                        os.fsync(temp_handle.fileno())
+                    os.replace(temp_name, stored)
+                except OSError:
+                    try:
+                        os.unlink(temp_name)
+                    except OSError as cleanup_exc:
+                        log(f"run {run.run_id}: temp credential cleanup failed: {cleanup_exc}")
+                    raise
+            finally:
+                fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+
+    # ------------------------------------------------------------ result
+    def _evaluate(self, run: Run, exit_code: int):
+        try:
+            check_scope(run.work, run.paths, run.snapshot_before)
+        except ScopeViolation as exc:
+            log(f"run {run.run_id}: out_of_scope: {exc}")
+            return "failed", "out_of_scope", exit_code, None, None
+        except ScopeError as exc:
+            log(f"run {run.run_id}: scope check failed: {exc}")
+            return "failed", "runner_error", exit_code, None, None
+        if exit_code != 0:
+            if exit_code == 137 and time.time() >= run.deadline - 2:
+                code = "deadline_exceeded"
+            else:
+                code = "harness_exit"
+            return "failed", code, exit_code, None, None
+        try:
+            patch_bytes = build_patch(run.work, run.scratch / "patch.index")
+        except (ScopeError, OSError) as exc:
+            log(f"run {run.run_id}: patch build failed: {exc}")
+            return "failed", "runner_error", exit_code, None, None
+        if not patch_bytes:
+            return "succeeded", None, exit_code, None, None
+        patch_text = patch_bytes.decode("utf-8", "replace")
+        encoded = patch_text.encode("utf-8")
+        if len(patch_bytes) > MAX_PATCH_BYTES or len(encoded) > MAX_PATCH_BYTES:
+            log(f"run {run.run_id}: patch_too_large ({len(patch_bytes)} bytes)")
+            return "failed", "patch_too_large", exit_code, None, None
+        patch_sha = hashlib.sha256(encoded).hexdigest()
+        return "succeeded", None, exit_code, patch_text, patch_sha
+
+    def _finish_until_done(
+        self,
+        run: Run,
+        outcome: str,
+        code: Optional[str],
+        exit_code: Optional[int],
+        patch: Optional[str],
+        patch_sha256: Optional[str],
+        ignore_terminal: bool = False,
+    ) -> Optional[bool]:
+        payload = {
+            "runner_id": self.runner_id,
+            "outcome": outcome,
+            "code": code,
+            "exit_code": exit_code,
+            "patch": patch,
+            "patch_sha256": patch_sha256,
+        }
+        while True:
+            if run.forgotten:
+                return None
+            if not ignore_terminal and run.terminal_handled:
+                return None
+            try:
+                status, body = self.client.finish(run.run_id, payload)
+            except NetworkError as exc:
+                log(f"finish {run.run_id} unreachable: {exc}; retrying")
+                self.stop_event.wait(self.cfg.heartbeat_s)
+                continue
+            if status == 200:
+                log(f"run {run.run_id}: {outcome} {code or ''}".rstrip())
+                return True
+            if status in (403, 404, 409):
+                log(f"finish {run.run_id} refused with {status}; dropping run")
+                return False
+            log(f"finish {run.run_id} answered {status}: {str(body)[:200]}; retrying")
+            self.stop_event.wait(self.cfg.heartbeat_s)
+
+    def _report(
+        self,
+        run: Run,
+        outcome: str,
+        code: Optional[str],
+        exit_code: Optional[int],
+        patch: Optional[str],
+        patch_sha256: Optional[str],
+    ) -> None:
+        result = self._finish_until_done(
+            run, outcome, code, exit_code, patch, patch_sha256
+        )
+        if result is None:
+            return
+        with run.lock:
+            claimed = not run.terminal_handled
+            run.terminal_handled = True
+        self._pop_run(run.run_id)
+        run.forgotten = True
+        if result is False and claimed:
+            self._save_evidence(run.run_id, run.container_id, run.scratch)
+        if run.teardown_done:
+            return
+        self._teardown(run)
+
+    def _drop_stale(self, run: Run) -> None:
+        with run.lock:
+            if run.terminal_handled:
+                return
+            run.terminal_handled = True
+            run.forgotten = True
+        self._pop_run(run.run_id)
+        log(f"run {run.run_id}: engine no longer owns the run; keeping evidence")
+        self._save_evidence(run.run_id, run.container_id, run.scratch)
+        self._teardown(run)
