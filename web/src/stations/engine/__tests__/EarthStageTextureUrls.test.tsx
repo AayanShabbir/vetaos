@@ -42,7 +42,8 @@ function earthFactory() {
   return { default: {} };
 }
 
-async function fresh() {
+async function fresh(address = '/engine/map') {
+  window.history.pushState({}, '', address);
   vi.resetModules();
   vi.doMock('/vendor/three.module.min.js', threeFactory);
   vi.doMock('/js/earth.js', earthFactory);
@@ -88,6 +89,7 @@ async function textureLoaderClass() {
 describe('EarthStage texture URL fix', () => {
   afterEach(async () => {
     await vi.dynamicImportSettled();
+    window.history.pushState({}, '', '/');
   });
 
   it('loads the vendored library before earth.js and rewrites only ./assets/earth/ URLs', async () => {
@@ -158,6 +160,16 @@ describe('EarthStage texture URL fix', () => {
     expect(loader).toHaveBeenCalledTimes(1);
     expect(probe.threeRuns).toBe(0);
     expect(probe.earthRuns).toBe(0);
+    view.unmount();
+  });
+
+  it('leaves earth.js alone when ./assets/earth/ already resolves to /assets/earth/ at this address', async () => {
+    // earth.js loads its textures while it is evaluated, so the document address at that moment decides.
+    const { mount, flush } = await fresh('/');
+    const view = mount();
+    await flush();
+    expect(probe.threeRuns).toBe(0);
+    expect(probe.order).toEqual(['earth']);
     view.unmount();
   });
 });

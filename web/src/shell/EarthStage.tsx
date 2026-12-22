@@ -229,6 +229,14 @@ interface ThreeTextureModule {
 
 type TextureLoad = (this: unknown, url: unknown, ...rest: unknown[]) => unknown;
 
+function earthTextureUrlsNeedFix(): boolean {
+  try {
+    return new URL('./assets/earth/x', document.baseURI).pathname !== '/assets/earth/x';
+  } catch {
+    return true;
+  }
+}
+
 function installEarthTextureUrlFix(): Promise<void> {
   if (!earthTextureFixPromise) {
     earthTextureFixPromise = (async () => {
@@ -515,7 +523,7 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
         const recorded: RecordedEarthListener[] = [];
         earthInFlightImport = recordVetaWindowListeners(
           async () => {
-            await installEarthTextureUrlFix();
+            if (earthTextureUrlsNeedFix()) await installEarthTextureUrlFix();
             return import(/* @vite-ignore */ EARTH_SPECIFIER);
           },
           recorded,
