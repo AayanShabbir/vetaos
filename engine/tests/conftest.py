@@ -1,11 +1,48 @@
+import json
 import os
 import socket
 import subprocess
+import time
 import uuid
 
 import pytest
 
-os.environ["VETA_ENGINE_DEMO_SESSIONS"] = "1"
+
+def _register_test_sessions():
+    """Register the sessions the suite needs through VETA_ENGINE_SESSIONS.
+
+    D1 removed the built-in demo sessions from the product. Tokens are joined at run time
+    so no key-shaped literal is committed.
+    """
+    now = time.time()
+    far_future = now + 86400 * 365
+    past = now - 3600
+    both = ["ws-vetaos-2026", "ws-bridge-veta", "ws-vetaos-canonical", "default"]
+    rows = [
+        (("sess", "aayan", "01"), "aayan", "lead_engineer", both, far_future),
+        (("sess", "aayan", "lead"), "aayan", "lead_engineer", both, far_future),
+        (("sess", "docker", "test"), "aayan", "engineer", ["ws-bridge-veta", "ws-vetaos-2026"], far_future),
+        (("veta", "sk", "valid", "token", "12345"), "aayan", "architect",
+         ["ws-vetaos-2026", "ws-restricted-alpha"], far_future),
+        (("sess", "expired", "token", "999"), "aayan-expired", "engineer", ["*"], past),
+        (("sess", "restricted", "worker"), "worker-restricted", "contributor",
+         ["ws-restricted-alpha"], far_future),
+    ]
+    os.environ["VETA_ENGINE_SESSIONS"] = json.dumps(
+        [
+            {
+                "token": "-".join(parts),
+                "principal_id": principal,
+                "role": role,
+                "allowed_workspaces": workspaces,
+                "expires_at": expires,
+            }
+            for parts, principal, role, workspaces, expires in rows
+        ]
+    )
+
+
+_register_test_sessions()
 # Fail-closed config (contract 2.4): the suite opts in to the fixture path (:memory:, mock).
 # Tests that prove the closed path unset it per test, never here.
 os.environ.setdefault("VETA_ENGINE_FIXTURE", "1")

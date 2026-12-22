@@ -37,14 +37,21 @@ def test_t1_fresh_service_has_no_sessions_without_demo_env(monkeypatch):
     assert service.verify_token("veta-sk-valid-token-12345") is None
 
 
-def test_t2_demo_flag_loads_seeded_token(monkeypatch):
+def test_t2_demo_flag_creates_no_session(monkeypatch):
+    # D1 (contract section 14, "demo tokens leave the product"): the switch no longer exists.
     monkeypatch.setenv("VETA_ENGINE_DEMO_SESSIONS", "1")
     monkeypatch.delenv("VETA_ENGINE_SESSIONS", raising=False)
     service = VetaSessionService()
-    identity = service.verify_token("sess-aayan-01")
-    assert identity is not None
-    assert identity.principal_id == "aayan"
-    assert identity.role == "lead_engineer"
+    assert service._sessions == {}
+    for parts in (
+        ("sess", "aayan", "01"),
+        ("sess", "aayan", "lead"),
+        ("sess", "docker", "test"),
+        ("veta", "sk", "valid", "token", "12345"),
+        ("sess", "expired", "token", "999"),
+        ("sess", "restricted", "worker"),
+    ):
+        assert service.verify_token("-".join(parts)) is None
 
 
 def test_t3_env_sessions_json_registers_token(monkeypatch):

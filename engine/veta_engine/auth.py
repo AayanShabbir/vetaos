@@ -28,8 +28,6 @@ class VetaSessionService:
     """
     def __init__(self):
         self._sessions: Dict[str, SessionIdentity] = {}
-        if os.getenv("VETA_ENGINE_DEMO_SESSIONS") == "1":
-            self._seed_default_sessions()
         self._seed_env_sessions()
 
     def _seed_env_sessions(self):
@@ -44,60 +42,6 @@ class VetaSessionService:
                 allowed_workspaces=set(session["allowed_workspaces"]),
                 expires_at=session["expires_at"],
             )
-
-    def _seed_default_sessions(self):
-        # Principal canonical identity: Aayan (lead engineer / root)
-        now = time.time()
-        far_future = now + 86400 * 365 # 1 year
-        past = now - 3600 # Expired 1 hour ago
-
-        # Canonical active sessions
-        self.register_session(
-            token="sess-aayan-01",
-            principal_id="aayan",
-            role="lead_engineer",
-            allowed_workspaces={"ws-vetaos-2026", "ws-bridge-veta", "ws-vetaos-canonical", "default"},
-            expires_at=far_future
-        )
-        self.register_session(
-            token="sess-aayan-lead",
-            principal_id="aayan",
-            role="lead_engineer",
-            allowed_workspaces={"ws-vetaos-2026", "ws-bridge-veta", "ws-vetaos-canonical", "default"},
-            expires_at=far_future
-        )
-        self.register_session(
-            token="sess-docker-test",
-            principal_id="aayan",
-            role="engineer",
-            allowed_workspaces={"ws-bridge-veta", "ws-vetaos-2026"},
-            expires_at=far_future
-        )
-        self.register_session(
-            token="veta-sk-valid-token-12345",
-            principal_id="aayan",
-            role="architect",
-            allowed_workspaces={"ws-vetaos-2026", "ws-restricted-alpha"},
-            expires_at=far_future
-        )
-
-        # Expired session fixture
-        self.register_session(
-            token="sess-expired-token-999",
-            principal_id="aayan-expired",
-            role="engineer",
-            allowed_workspaces={"*"},
-            expires_at=past
-        )
-
-        # Restricted workspace session (only allowed ws-restricted-alpha, not ws-forbidden)
-        self.register_session(
-            token="sess-restricted-worker",
-            principal_id="worker-restricted",
-            role="contributor",
-            allowed_workspaces={"ws-restricted-alpha"},
-            expires_at=far_future
-        )
 
     def register_session(
         self,
