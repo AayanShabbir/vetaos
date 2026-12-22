@@ -1,5 +1,6 @@
 import hashlib
 import json
+import socket
 import sqlite3
 import threading
 import uuid
@@ -227,10 +228,17 @@ class ProtocolRecord:
     approval_digest: Optional[str] = None
 
 class EngineProtocol:
-    def __init__(self, store, catalog: Optional[WorkflowCatalog] = None, executor = None):
+    def __init__(
+        self,
+        store,
+        catalog: Optional[WorkflowCatalog] = None,
+        executor=None,
+        ledger=None,
+    ):
         self.store = store
         self.catalog = catalog or WorkflowCatalog.default()
         self.executor = executor
+        self.ledger = ledger
         # shortcut: single-process lock, move to a DB-level compare-and-set when Engine runs multi-process or multi-worker
         self._claim_lock = threading.Lock()
 
@@ -302,7 +310,11 @@ class EngineProtocol:
             self.store.save(record)
             return record
 
-    def execute_task(self, protocol_id: str, task_key: str) -> Dict[str, Any]:
+    def execute_task(
+        self, protocol_id: str, task_key: str, attempt=None
+    ) -> Dict[str, Any]:
+        from veta_engine.executor import AdapterUnknown, Attempt
+
         try:
             with self._claim_lock:
                 record = self.store.get(protocol_id)
@@ -335,29 +347,72 @@ class EngineProtocol:
         except STORE_ERRORS as exc:
             raise StoreUnavailable("the protocol store is unavailable") from exc
 
+        if attempt is None:
+            attempt = Attempt(
+                attempt_id=f"run-{uuid.uuid4().hex[:12]}",
+                host=socket.gethostname(),
+                adapter=self.executor.identity,
+            )
         try:
-            try:
-                receipt = self.executor.run_task(record, task)
-            except PreExecutionValidationError as exc:
-                # The executor ran; the marker may only originate before this call.
-                raise ProtocolValidationError(str(exc)) from exc
-        except Exception:
-            try:
-                with self._claim_lock:
-                    record = self.store.get(protocol_id)
-                    task = next(t for t in record.tasks if t.task_key == task_key)
-                    task.status = TaskStatus.PENDING
-                    self.store.save(record)
-            except Exception:
-                pass
-            raise
-        with self._claim_lock:
-            record = self.store.get(protocol_id)
-            task = next(t for t in record.tasks if t.task_key == task_key)
-            task.status = TaskStatus.SUCCEEDED if receipt.get("status") == "succeeded" else TaskStatus.FAILED
-            task.result = receipt
-            self.store.save(record)
+            receipt = self.executor.run_task(record, task, attempt)
+        except PreExecutionValidationError as exc:
+            # The executor ran; the marker may only originate before this call.
+            raise AdapterUnknown(
+                "the adapter raised a pre-execution marker after dispatch"
+            ) from exc
         return receipt
+
+    def project_task(
+        self, protocol_id: str, task_key: str, only_if_running: bool = False
+    ) -> None:
+        """Derive one task's state from the ledger's runs for it."""
+        with self._claim_lock:
+            if self.ledger is None:
+                return
+            runs = self.ledger.task_runs(protocol_id, task_key)
+            record = self.store.get(protocol_id)
+            if record is None:
+                return
+            task = next((t for t in record.tasks if t.task_key == task_key), None)
+            if task is None:
+                return
+            if only_if_running and task.status != TaskStatus.RUNNING:
+                return
+            if not runs:
+                return
+            for run in runs:
+                if run["state"] in ("running", "stopping", "unknown"):
+                    return
+            succeeded = next((r for r in runs if r["state"] == "succeeded"), None)
+            if succeeded is not None:
+                target_status = TaskStatus.SUCCEEDED
+                target_result = succeeded["receipt"]
+            else:
+                failed = next(
+                    (
+                        r
+                        for r in runs
+                        if r["state"] == "failed"
+                        and (
+                            r["receipt"] is not None
+                            or r["error_text"] == "reconciled_failed"
+                        )
+                    ),
+                    None,
+                )
+                if failed is not None:
+                    target_status = TaskStatus.FAILED
+                    target_result = None
+                else:
+                    target_status = TaskStatus.PENDING
+                    target_result = None
+            if task.status not in (TaskStatus.PENDING, TaskStatus.READY, TaskStatus.RUNNING):
+                return
+            if task.status == target_status and task.result == target_result:
+                return
+            task.status = target_status
+            task.result = target_result
+            self.store.save(record)
 
     def _compute_digest(self, intake: ProjectIntake) -> str:
         data = {

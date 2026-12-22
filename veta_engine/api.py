@@ -6,7 +6,7 @@ import sqlite3
 import threading
 import uuid
 import time
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Literal
 from urllib.request import pathname2url
 from fastapi import FastAPI, HTTPException, Header, Depends, Query, Path, status
 from fastapi.responses import JSONResponse
@@ -24,7 +24,15 @@ from veta_engine.protocol import (
     command_content_sha256,
 )
 from veta_engine.storage import SQLiteProtocolStore
-from veta_engine.executor import ExecutorDisabled, MockExecutor, Saturated
+from veta_engine.executor import (
+    AdapterIdentity,
+    AdapterRejected,
+    Attempt,
+    ExecutorDisabled,
+    MockExecutor,
+    Saturated,
+    normalize_receipt,
+)
 from veta_engine.router_client import VetaRouterClient
 from veta_engine.auth import VetaSessionService, SessionIdentity
 from veta_engine.ledger import SQLiteCommandLedger, LedgerConflict, MAX_LIST_LIMIT
@@ -199,7 +207,20 @@ else:
     uvicorn_logger.info(*rehydrate_args)
 
 executor = MockExecutor() if fixture else None
-engine_protocol = EngineProtocol(store=store, catalog=WorkflowCatalog.default(), executor=executor)
+engine_protocol = EngineProtocol(
+    store=store,
+    catalog=WorkflowCatalog.default(),
+    executor=executor,
+    ledger=command_ledger,
+)
+# P5 startup heal (R17): project every task that has ledger runs after rehydrate.
+for _protocol_id, _task_key in command_ledger.task_run_keys():
+    try:
+        engine_protocol.project_task(_protocol_id, _task_key, only_if_running=True)
+    except Exception:
+        logger.warning(
+            "task_projection_pending protocol_id=%s task_key=%s", _protocol_id, _task_key
+        )
 # P4/P5: four concurrent dispatches per process; no env knob.
 _dispatch_slots = threading.BoundedSemaphore(4)
 
@@ -335,6 +356,13 @@ def _owner_check() -> Dict[str, Any]:
     except Exception:
         pass
     return {"ok": False, "reason": "owner_lost"}
+
+
+def _executor_identity(executor_obj):
+    identity = getattr(executor_obj, "identity", None)
+    if identity is None:
+        return AdapterIdentity(type(executor_obj).__name__, "0")
+    return identity
 
 
 def _store_ready() -> bool:
@@ -640,22 +668,150 @@ def cancel_command(
     command_id: str = Path(..., max_length=128),
     auth: dict = Depends(verify_session_auth),
 ):
+    workspace_id = auth["workspace_id"]
     try:
         run = command_ledger.cancel_command(
             command_id=command_id,
-            workspace_id=auth["workspace_id"],
+            workspace_id=workspace_id,
         )
     except LedgerConflict as e:
         raise HTTPException(status_code=e.status_code, detail=str(e))
-    return {"status": "cancelled", "command_id": command_id, "run": run}
+    if run["state"] == "stopping":
+        cancel_result = "not_confirmed"
+        executor_obj = engine_protocol.executor
+        if executor_obj is not None:
+            try:
+                cancel_result = executor_obj.cancel(run["run_id"])
+            except Exception:
+                cancel_result = "not_confirmed"
+        if cancel_result == "stopped_no_effect":
+            try:
+                run = command_ledger.confirm_cancel(run["run_id"])
+            except LedgerConflict as e:
+                raise HTTPException(status_code=e.status_code, detail=str(e))
+            try:
+                engine_protocol.project_task(run["protocol_id"], run["task_key"])
+            except Exception:
+                logger.warning(
+                    "task_projection_pending protocol_id=%s task_key=%s",
+                    run["protocol_id"],
+                    run["task_key"],
+                )
+        else:
+            try:
+                run = command_ledger.cancel_command(
+                    command_id=command_id, workspace_id=workspace_id
+                )
+            except LedgerConflict as e:
+                raise HTTPException(status_code=e.status_code, detail=str(e))
+    if run["state"] == "cancelled":
+        return {"status": "cancelled", "command_id": command_id, "run": run}
+    if run["state"] == "stopping":
+        return JSONResponse(
+            status_code=202,
+            content={"status": "stopping", "command_id": command_id, "run": run},
+        )
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=str(
+            LedgerConflict(
+                "CommandNotCancellable",
+                f"command '{command_id}' could not be cancelled",
+            )
+        ),
+    )
 
-def _execute_with_executor(protocol_id: str, task_key: str) -> Dict[str, Any]:
+
+@app.get("/engine/v1/commands/{command_id}")
+def get_command(
+    command_id: str = Path(..., max_length=128),
+    auth: dict = Depends(verify_session_auth),
+):
+    run = command_ledger.get_run(command_id, auth["workspace_id"])
+    if run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(
+                LedgerConflict(
+                    "RunNotFound",
+                    f"command '{command_id}' not found",
+                    status_code=404,
+                )
+            ),
+        )
+    readback = None
+    if run["state"] in ("stopping", "unknown"):
+        executor_obj = engine_protocol.executor
+        if executor_obj is not None:
+            try:
+                value = executor_obj.readback(run["run_id"])
+            except Exception:
+                value = None
+            if isinstance(value, dict) and isinstance(value.get("status"), str):
+                readback = {"status": value["status"]}
+    return {"run": run, "readback": readback}
+
+
+class ReconcileRequest(BaseModel):
+    verdict: Literal["succeeded", "failed", "not_applied"]
+    evidence: str
+    expected_run_id: str
+
+
+@app.post("/engine/v1/commands/{command_id}/reconcile")
+def reconcile_command(
+    req: ReconcileRequest,
+    command_id: str = Path(..., max_length=128),
+    auth: dict = Depends(verify_session_auth),
+):
+    if auth["role"] not in ("lead_engineer", "architect"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Approval requires role lead_engineer or architect",
+        )
+    if not req.evidence.strip() or len(req.evidence.encode("utf-8")) > 4096:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="evidence must be non-blank and at most 4096 UTF-8 bytes",
+        )
+    if not req.expected_run_id.strip() or len(req.expected_run_id) > 128:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="expected_run_id must be non-blank and at most 128 characters",
+        )
+    try:
+        run = command_ledger.reconcile_command(
+            command_id=command_id,
+            workspace_id=auth["workspace_id"],
+            verdict=req.verdict,
+            evidence=req.evidence,
+            expected_run_id=req.expected_run_id,
+            actor=auth["principal_id"],
+        )
+    except LedgerConflict as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    try:
+        engine_protocol.project_task(run["protocol_id"], run["task_key"])
+    except Exception:
+        logger.warning(
+            "task_projection_pending protocol_id=%s task_key=%s",
+            run["protocol_id"],
+            run["task_key"],
+        )
+    return {"status": "reconciled", "command_id": command_id, "run": run}
+
+
+def _execute_with_executor(
+    protocol_id: str, task_key: str, attempt: Any = None
+) -> Dict[str, Any]:
     if engine_protocol.executor is None:
         raise ExecutorDisabled("No executor configured on Engine")
     if not _dispatch_slots.acquire(blocking=False):
         raise Saturated("dispatch cap reached; retry when a dispatch finishes")
     try:
-        return engine_protocol.execute_task(protocol_id=protocol_id, task_key=task_key)
+        return engine_protocol.execute_task(
+            protocol_id=protocol_id, task_key=task_key, attempt=attempt
+        )
     finally:
         _dispatch_slots.release()
 
@@ -767,10 +923,31 @@ def submit_direct_task(req: DirectTaskSubmissionRequest, auth: dict = Depends(ve
     try:
         execute_started = False
 
-        def execute_fn(_run_id: str) -> Dict[str, Any]:
+        def _project_task():
+            try:
+                engine_protocol.project_task(req.protocol_id, req.task_key)
+            except Exception:
+                logger.warning(
+                    "task_projection_pending protocol_id=%s task_key=%s",
+                    req.protocol_id,
+                    req.task_key,
+                )
+
+        def execute_fn(run_id: str) -> Dict[str, Any]:
             nonlocal execute_started
             execute_started = True
-            return _execute_with_executor(protocol_id=req.protocol_id, task_key=req.task_key)
+            executor_obj = engine_protocol.executor
+            if executor_obj is None:
+                raise ExecutorDisabled("No executor configured on Engine")
+            attempt = Attempt(
+                attempt_id=run_id,
+                host=socket.gethostname(),
+                adapter=_executor_identity(executor_obj),
+            )
+            receipt = _execute_with_executor(
+                protocol_id=req.protocol_id, task_key=req.task_key, attempt=attempt
+            )
+            return normalize_receipt(receipt, attempt)
 
         content_sha256 = command_content_sha256(
             task_key=req.task_key,
@@ -778,25 +955,51 @@ def submit_direct_task(req: DirectTaskSubmissionRequest, auth: dict = Depends(ve
             protocol_id=req.protocol_id,
             protocol_digest=req.protocol_digest,
         )
+        adapter_info = None
+        executor_obj = engine_protocol.executor
+        if executor_obj is not None:
+            identity = _executor_identity(executor_obj)
+            adapter_info = {
+                "name": identity.name,
+                "version": identity.version,
+                "host": socket.gethostname(),
+            }
         try:
-            run, receipt, _created = command_ledger.run_command(
-                command_id=req.command_id,
-                workspace_id=auth["workspace_id"],
-                content_sha256=content_sha256,
-                protocol_id=req.protocol_id,
-                task_key=req.task_key,
-                execute_fn=execute_fn,
-            )
-        except LedgerConflict as e:
-            raise HTTPException(status_code=e.status_code, detail=str(e))
-        except STORE_ERRORS:
+            try:
+                run, receipt, _created = command_ledger.run_command(
+                    command_id=req.command_id,
+                    workspace_id=auth["workspace_id"],
+                    content_sha256=content_sha256,
+                    protocol_id=req.protocol_id,
+                    task_key=req.task_key,
+                    execute_fn=execute_fn,
+                    adapter=adapter_info,
+                )
+            except LedgerConflict as e:
+                raise HTTPException(status_code=e.status_code, detail=str(e))
+            except STORE_ERRORS:
+                if execute_started:
+                    raise
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="store_unavailable: the command ledger is unavailable",
+                )
+        except PreExecutionValidationError:
+            raise
+        except Exception:
             if execute_started:
-                raise
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="store_unavailable: the command ledger is unavailable",
-            )
+                _project_task()
+            raise
+        _project_task()
         if receipt is None:
+            if run["state"] in ("running", "stopping"):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=str(LedgerConflict(
+                        "run_in_progress",
+                        f"command '{req.command_id}' is still running",
+                    )),
+                )
             if run["state"] == "unknown":
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -827,21 +1030,50 @@ def submit_direct_task(req: DirectTaskSubmissionRequest, auth: dict = Depends(ve
             "task_key": req.task_key,
             "receipt": receipt
         }
+    except Saturated as e:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"saturated: {e}",
+        )
     except ExecutorDisabled as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"executor_disabled: {e}",
         )
-    except Saturated as e:
+    except AdapterRejected:
         raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"saturated: {e}",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="adapter_rejected: the adapter refused the attempt before any effect",
         )
     except StoreUnavailable as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"store_unavailable: {e}",
         )
+    except HTTPException:
+        raise
     except ProtocolValidationError as e:
+        if execute_started and not isinstance(e, PreExecutionValidationError):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=str(
+                    LedgerConflict(
+                        "outcome_unknown",
+                        f"command '{req.command_id}' has unknown outcome and is not re-executed",
+                    )
+                ),
+            )
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        if execute_started:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=str(
+                    LedgerConflict(
+                        "outcome_unknown",
+                        f"command '{req.command_id}' has unknown outcome and is not re-executed",
+                    )
+                ),
+            )
+        raise
 

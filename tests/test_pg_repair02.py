@@ -37,10 +37,10 @@ def test_validation_error_after_executor_side_effect_never_reruns(pg_dsn):
 
     assert len(side_effects) == 1
     assert executed is False
-    assert run["state"] == "failed"
+    assert run["state"] == "unknown"
     assert receipt is None
     row = _fetch_run(pg_dsn, "cmd-val-after-side")
-    assert row is not None and row["state"] == "failed"
+    assert row is not None and row["state"] == "unknown"
 
 
 def test_fenced_outcome_write_returns_stored_state_not_success(pg_dsn):

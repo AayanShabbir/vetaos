@@ -217,11 +217,11 @@ def test_t9_concurrent_executes_run_executor_once(api_env):
             self.calls = 0
             self.lock = threading.Lock()
 
-        def run_task(self, protocol_record, task):
+        def run_task(self, protocol_record, task, attempt):
             with self.lock:
                 self.calls += 1
             time.sleep(0.2)
-            return super().run_task(protocol_record, task)
+            return super().run_task(protocol_record, task, attempt)
 
     executor = SlowCountingExecutor()
     original = api.engine_protocol.executor
@@ -272,11 +272,13 @@ def test_t10_executor_raise_resets_task_to_pending_and_retry_succeeds(api_env):
             super().__init__()
             self.calls = 0
 
-        def run_task(self, protocol_record, task):
+        def run_task(self, protocol_record, task, attempt):
             self.calls += 1
             if self.calls == 1:
-                raise RuntimeError("executor crashed")
-            return super().run_task(protocol_record, task)
+                from veta_engine.executor import AdapterRejected
+
+                raise AdapterRejected("executor rejected before any effect")
+            return super().run_task(protocol_record, task, attempt)
 
     executor = RaiseOnceExecutor()
     original = api.engine_protocol.executor
@@ -292,7 +294,8 @@ def test_t10_executor_raise_resets_task_to_pending_and_retry_succeeds(api_env):
         }
         approve_submit(client, command_id, payload, headers)
         first = crash_client.post("/engine/v1/tasks/submit", json=payload, headers=headers)
-        assert first.status_code == 500, first.text
+        assert first.status_code == 502, first.text
+        assert first.json()["detail"].startswith("adapter_rejected"), first.text
 
         after = client.get(f"/engine/v1/protocols/{protocol_id}", headers=headers)
         assert after.status_code == 200

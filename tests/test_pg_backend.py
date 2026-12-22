@@ -349,9 +349,9 @@ def test_e2e_recreation_terminal_unchanged_claimed_unknown_executor_not_recalled
     executor_calls = []
     real_run_task = MockExecutor.run_task
 
-    def counting_run_task(self, protocol_record, task):
+    def counting_run_task(self, protocol_record, task, attempt):
         executor_calls.append(task.task_key)
-        return real_run_task(self, protocol_record, task)
+        return real_run_task(self, protocol_record, task, attempt)
 
     monkeypatch.setattr(MockExecutor, "run_task", counting_run_task)
     try:

@@ -6,6 +6,7 @@ transaction (ADD COLUMN, CHECK constraint, dispatcher_owner, ledger_meta = '2').
 engine.schema_meta stays at 1.
 """
 import json
+import logging
 import math
 import os
 import threading
@@ -18,6 +19,7 @@ import psycopg
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import dict_row
 
+from veta_engine.executor import AdapterError, AdapterRejected
 from veta_engine.ledger import (
     MAX_LIST_LIMIT,
     RUN_STATES,
@@ -37,6 +39,7 @@ from veta_engine.storage import validate_record
 
 
 SCHEMA_VERSION = 2
+logger = logging.getLogger("veta_engine")
 
 
 _SCHEMA_STATEMENTS = [
@@ -728,6 +731,7 @@ class PgCommandLedger(_PgBase):
         content_sha256: str,
         protocol_id: Optional[str] = None,
         task_key: Optional[str] = None,
+        adapter: Optional[Dict[str, Any]] = None,
     ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]], bool]:
         """Idempotently record and execute one command.
 
@@ -781,6 +785,19 @@ class PgCommandLedger(_PgBase):
                 ),
             )
             if cur.rowcount == 1:
+                if protocol_id is not None and task_key is not None:
+                    other = conn.execute(
+                        "SELECT 1 FROM engine.engine_runs WHERE protocol_id = %s AND task_key = %s "
+                        "AND command_id <> %s AND state IN ('running','stopping','unknown') LIMIT 1",
+                        (protocol_id, task_key, command_id),
+                    ).fetchone()
+                    if other is not None:
+                        conn.rollback()
+                        raise LedgerConflict(
+                            "unresolved_attempt",
+                            f"task '{task_key}' of protocol '{protocol_id}' has an unresolved attempt",
+                            status_code=409,
+                        )
                 try:
                     self._consume_approval(
                         conn, command_id, workspace_id, content_sha256, self.clock()
@@ -788,6 +805,24 @@ class PgCommandLedger(_PgBase):
                 except Exception:
                     conn.rollback()
                     raise
+                if adapter is not None:
+                    conn.execute(
+                        "INSERT INTO engine.audit_events (run_id, sequence_no, epoch, event_type, "
+                        "state, recorded_at, payload_json) VALUES (%s, 1, 0, 'dispatched', "
+                        "'running', %s, %s)",
+                        (
+                            run_id,
+                            utc_now(),
+                            json.dumps(
+                                {
+                                    "adapter": adapter.get("name"),
+                                    "version": adapter.get("version"),
+                                    "host": adapter.get("host"),
+                                },
+                                sort_keys=True,
+                            ),
+                        ),
+                    )
                 # Never touch ledger_meta before the claim is kept; a rejected claim
                 # rolls back both the claim and the approval consumption.
                 conn.commit()
@@ -827,7 +862,7 @@ class PgCommandLedger(_PgBase):
                 if row["state"] == "unknown":
                     conn.commit()
                     return self._run_row(row), None, False
-                if row["state"] == "running" and row["receipt_json"] is None:
+                if row["state"] in ("running", "stopping") and row["receipt_json"] is None:
                     # Winner committed its claim before executing; wait for its outcome so
                     # an identical concurrent submit returns the same receipt as SQLite.
                     conn.rollback()
@@ -838,7 +873,7 @@ class PgCommandLedger(_PgBase):
                             row = poll_conn.execute(
                                 "SELECT * FROM engine.engine_runs WHERE command_id = %s", (command_id,)
                             ).fetchone()
-                        if row is None or row["state"] != "running" or row["receipt_json"]:
+                        if row is None or row["state"] not in ("running", "stopping") or row["receipt_json"]:
                             break
                     if row is None:
                         raise LedgerConflict(
@@ -855,52 +890,139 @@ class PgCommandLedger(_PgBase):
         try:
             receipt = execute_fn(run_id)
         except PreExecutionValidationError:
-            # Pre-execution validation rejection must not consume the command_id.
-            with self._connect() as conn:
-                cur = conn.execute(
-                    "DELETE FROM engine.engine_runs WHERE run_id = %s AND lease_epoch = 0 AND state = 'running'",
-                    (run_id,),
-                )
-                if cur.rowcount == 1:
-                    self._restore_approval(conn, command_id, workspace_id)
-                conn.commit()
+            # Pre-execution rejection: release the claim unless the run is stopping.
+            ended = utc_now()
+            try:
+                with self._connect() as conn:
+                    cur = conn.execute(
+                        "DELETE FROM engine.engine_runs WHERE run_id = %s AND lease_epoch = 0 AND state = 'running'",
+                        (run_id,),
+                    )
+                    if cur.rowcount == 1:
+                        self._restore_approval(conn, command_id, workspace_id)
+                        conn.commit()
+                        deleted = True
+                        row = None
+                    else:
+                        cur = conn.execute(
+                            "UPDATE engine.engine_runs SET state='cancelled', ended_at=%s, updated_at=%s "
+                            "WHERE run_id=%s AND lease_epoch = 0 AND state = 'stopping' "
+                            "AND (owner_epoch IS NULL OR owner_epoch = "
+                            "(SELECT epoch FROM engine.dispatcher_owner WHERE id = 1))",
+                            (ended, ended, run_id),
+                        )
+                        if cur.rowcount == 1:
+                            self._touch(conn, ended)
+                            self.write_count += 1
+                        conn.commit()
+                        deleted = False
+                        row = conn.execute(
+                            "SELECT * FROM engine.engine_runs WHERE run_id = %s", (run_id,)
+                        ).fetchone()
+            except Exception as db_exc:
+                raise LedgerConflict(
+                    "outcome_unknown",
+                    f"command '{command_id}' has unknown outcome and is not re-executed",
+                    status_code=409,
+                ) from db_exc
+            if deleted:
+                raise
+            stored = self._run_row(row)
+            if stored["state"] == "cancelled":
+                return stored, None, True
             raise
+        except AdapterRejected:
+            ended = utc_now()
+            try:
+                with self._connect() as conn:
+                    cur = conn.execute(
+                        "UPDATE engine.engine_runs SET state='failed', ended_at=%s, "
+                        "error_text='adapter_rejected', updated_at=%s "
+                        "WHERE run_id=%s AND lease_epoch = 0 AND state = 'running' "
+                        "AND (owner_epoch IS NULL OR owner_epoch = "
+                        "(SELECT epoch FROM engine.dispatcher_owner WHERE id = 1))",
+                        (ended, ended, run_id),
+                    )
+                    if cur.rowcount != 1:
+                        conn.execute(
+                            "UPDATE engine.engine_runs SET state='cancelled', ended_at=%s, updated_at=%s "
+                            "WHERE run_id=%s AND lease_epoch = 0 AND state = 'stopping' "
+                            "AND (owner_epoch IS NULL OR owner_epoch = "
+                            "(SELECT epoch FROM engine.dispatcher_owner WHERE id = 1))",
+                            (ended, ended, run_id),
+                        )
+                    self._touch(conn, ended)
+                    conn.commit()
+                    self.write_count += 1
+                    row = conn.execute(
+                        "SELECT * FROM engine.engine_runs WHERE run_id = %s", (run_id,)
+                    ).fetchone()
+            except Exception as db_exc:
+                raise LedgerConflict(
+                    "outcome_unknown",
+                    f"command '{command_id}' has unknown outcome and is not re-executed",
+                    status_code=409,
+                ) from db_exc
+            stored = self._run_row(row)
+            if stored["state"] == "failed":
+                raise
+            return stored, None, True
         except Exception as exc:
             ended = utc_now()
-            with self._connect() as conn:
-                conn.execute(
-                    "UPDATE engine.engine_runs SET state='failed', ended_at=%s, error_text=%s, updated_at=%s "
-                    "WHERE run_id=%s AND lease_epoch = 0 AND state = 'running'",
-                    (ended, str(exc), ended, run_id),
-                )
-                self._touch(conn, ended)
-                conn.commit()
-            self.write_count += 1
+            error_code = exc.code if isinstance(exc, AdapterError) else type(exc).__name__
+            try:
+                with self._connect() as conn:
+                    conn.execute(
+                        "UPDATE engine.engine_runs SET state='unknown', error_text=%s, updated_at=%s "
+                        "WHERE run_id=%s AND lease_epoch = 0 AND state IN ('running','stopping') "
+                        "AND (owner_epoch IS NULL OR owner_epoch = "
+                        "(SELECT epoch FROM engine.dispatcher_owner WHERE id = 1))",
+                        (error_code, ended, run_id),
+                    )
+                    self._touch(conn, ended)
+                    conn.commit()
+                    self.write_count += 1
+            except Exception as db_exc:
+                raise LedgerConflict(
+                    "outcome_unknown",
+                    f"command '{command_id}' has unknown outcome and is not re-executed",
+                    status_code=409,
+                ) from db_exc
             raise
         ended = utc_now()
         state = "succeeded" if receipt.get("status") == "succeeded" else "failed"
         receipt_ref = receipt.get("run_id") if isinstance(receipt.get("run_id"), str) else None
-        with self._connect() as conn:
-            cur = conn.execute(
-                "UPDATE engine.engine_runs SET state=%s, ended_at=%s, receipt_ref=%s, receipt_json=%s, updated_at=%s "
-                "WHERE run_id=%s AND lease_epoch = 0 AND state = 'running'",
-                (state, ended, receipt_ref, json.dumps(receipt, sort_keys=True), ended, run_id),
-            )
-            if cur.rowcount == 1:
-                self._touch(conn, ended)
-                conn.commit()
-                self.write_count += 1
+        try:
+            with self._connect() as conn:
+                cur = conn.execute(
+                    "UPDATE engine.engine_runs SET state=%s, ended_at=%s, receipt_ref=%s, "
+                    "receipt_json=%s, updated_at=%s WHERE run_id=%s AND lease_epoch = 0 "
+                    "AND state IN ('running','stopping') AND (owner_epoch IS NULL OR "
+                    "owner_epoch = (SELECT epoch FROM engine.dispatcher_owner WHERE id = 1))",
+                    (state, ended, receipt_ref, json.dumps(receipt, sort_keys=True), ended, run_id),
+                )
+                changed = cur.rowcount == 1
+                if changed:
+                    self._touch(conn, ended)
+                    conn.commit()
+                    self.write_count += 1
+                else:
+                    conn.rollback()
                 row = conn.execute(
                     "SELECT * FROM engine.engine_runs WHERE run_id = %s", (run_id,)
                 ).fetchone()
-                return self._run_row(row), receipt, True
-            # Fenced (superseded/cancelled): the outcome was not persisted; report stored state.
-            conn.rollback()
-            row = conn.execute(
-                "SELECT * FROM engine.engine_runs WHERE run_id = %s", (run_id,)
-            ).fetchone()
-            stored_receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
-            return self._run_row(row), stored_receipt, True
+        except Exception as db_exc:
+            raise LedgerConflict(
+                "outcome_unknown",
+                f"command '{command_id}' has unknown outcome and is not re-executed",
+                status_code=409,
+            ) from db_exc
+        stored = self._run_row(row)
+        if changed:
+            return stored, receipt, True
+        logger.info("late_result_rejected command_id=%s run_id=%s", command_id, run_id)
+        stored_receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+        return stored, stored_receipt, True
 
     def cancel_command(self, command_id: str, workspace_id: str) -> Dict[str, Any]:
         """Cancel a command: record it cancelled before claim, or fence the live
@@ -940,10 +1062,34 @@ class PgCommandLedger(_PgBase):
                     "CommandIdConflict",
                     f"command_id '{command_id}' is already bound to another workspace",
                 )
-            if row["state"] == "cancelled":
+            if row["state"] in ("cancelled", "stopping"):
                 conn.commit()
                 return self._run_row(row)
-            if row["state"] not in ("queued", "running"):
+            if row["state"] == "running":
+                cur = conn.execute(
+                    "UPDATE engine.engine_runs SET state = 'stopping', updated_at = %s "
+                    "WHERE command_id = %s AND state = 'running'",
+                    (now, command_id),
+                )
+                if cur.rowcount == 1:
+                    self._touch(conn, now)
+                    conn.commit()
+                    self.write_count += 1
+                    row = conn.execute(
+                        "SELECT * FROM engine.engine_runs WHERE command_id = %s", (command_id,)
+                    ).fetchone()
+                    return self._run_row(row)
+                conn.rollback()
+                row = conn.execute(
+                    "SELECT * FROM engine.engine_runs WHERE command_id = %s", (command_id,)
+                ).fetchone()
+                if row is not None and row["state"] in ("cancelled", "stopping"):
+                    return self._run_row(row)
+                raise LedgerConflict(
+                    "CommandNotCancellable",
+                    f"command '{command_id}' could not be cancelled",
+                )
+            if row["state"] != "queued":
                 conn.rollback()
                 raise LedgerConflict(
                     "CommandNotCancellable",
@@ -951,7 +1097,7 @@ class PgCommandLedger(_PgBase):
                 )
             cur = conn.execute(
                 "UPDATE engine.engine_runs SET state = 'cancelled', lease_epoch = lease_epoch + 1, "
-                "ended_at = %s, updated_at = %s WHERE command_id = %s AND state IN ('queued','running')",
+                "ended_at = %s, updated_at = %s WHERE command_id = %s AND state = 'queued'",
                 (now, now, command_id),
             )
             if cur.rowcount == 0:
@@ -1066,15 +1212,20 @@ class PgCommandLedger(_PgBase):
             if state is not None:
                 cur = conn.execute(
                     "UPDATE engine.engine_runs SET state = %s, updated_at = %s "
-                    "WHERE run_id = %s AND lease_epoch = %s",
+                    "WHERE run_id = %s AND lease_epoch = %s "
+                    "AND state IN ('queued','running','stopping')",
                     (state, now, run_id, epoch),
                 )
                 if cur.rowcount == 0:
-                    conn.rollback()
-                    raise LedgerConflict(
-                        "Superseded",
-                        f"event epoch {epoch} is stale; run state was not updated",
-                    )
+                    current = conn.execute(
+                        "SELECT lease_epoch FROM engine.engine_runs WHERE run_id = %s", (run_id,)
+                    ).fetchone()
+                    if current is None or current["lease_epoch"] != epoch:
+                        conn.rollback()
+                        raise LedgerConflict(
+                            "Superseded",
+                            f"event epoch {epoch} is stale; run state was not updated",
+                        )
             self._touch(conn, now)
             conn.commit()
             self.write_count += 1
@@ -1121,6 +1272,180 @@ class PgCommandLedger(_PgBase):
             ).fetchone()
             fetched_at = meta["value"] if meta else utc_now()
             return runs, fetched_at
+
+    def confirm_cancel(self, run_id: str) -> Dict[str, Any]:
+        with self._connect() as conn:
+            now = utc_now()
+            cur = conn.execute(
+                "UPDATE engine.engine_runs SET state = 'cancelled', "
+                "lease_epoch = lease_epoch + 1, ended_at = %s, updated_at = %s "
+                "WHERE run_id = %s AND state = 'stopping'",
+                (now, now, run_id),
+            )
+            changed = cur.rowcount == 1
+            if changed:
+                self._touch(conn, now)
+            row = conn.execute(
+                "SELECT * FROM engine.engine_runs WHERE run_id = %s", (run_id,)
+            ).fetchone()
+            if row is None:
+                conn.rollback()
+                raise LedgerConflict(
+                    "RunNotFound", f"run '{run_id}' not found", status_code=404
+                )
+            conn.commit()
+        if changed:
+            self.write_count += 1
+        return self._run_row(row)
+
+    def get_run(self, command_id: str, workspace_id: str) -> Optional[Dict[str, Any]]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT run_id, command_id, state, protocol_id, task_key, content_sha256, "
+                "started_at, ended_at, receipt_ref, error_text FROM engine.engine_runs "
+                "WHERE command_id = %s AND workspace_id = %s",
+                (command_id, workspace_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "run_id": row["run_id"],
+            "command_id": row["command_id"],
+            "state": row["state"],
+            "protocol_id": row["protocol_id"],
+            "task_key": row["task_key"],
+            "content_sha256": row["content_sha256"],
+            "started_at": row["started_at"],
+            "ended_at": row["ended_at"],
+            "receipt_ref": row["receipt_ref"],
+            "error_code": row["error_text"],
+        }
+
+    def task_runs(self, protocol_id: str, task_key: str) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT run_id, command_id, state, error_text, receipt_json "
+                "FROM engine.engine_runs WHERE protocol_id = %s AND task_key = %s "
+                "ORDER BY started_at ASC, run_id ASC",
+                (protocol_id, task_key),
+            ).fetchall()
+        return [
+            {
+                "run_id": row["run_id"],
+                "command_id": row["command_id"],
+                "state": row["state"],
+                "error_text": row["error_text"],
+                "receipt": json.loads(row["receipt_json"]) if row["receipt_json"] else None,
+            }
+            for row in rows
+        ]
+
+    def task_run_keys(self) -> List[Tuple[str, str]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT protocol_id, task_key FROM engine.engine_runs "
+                "WHERE protocol_id IS NOT NULL AND task_key IS NOT NULL"
+            ).fetchall()
+        return [(row["protocol_id"], row["task_key"]) for row in rows]
+
+    def reconcile_command(
+        self,
+        command_id: str,
+        workspace_id: str,
+        verdict: str,
+        evidence: str,
+        expected_run_id: str,
+        actor: str,
+    ) -> Dict[str, Any]:
+        if verdict not in ("succeeded", "failed", "not_applied"):
+            raise ValueError(f"invalid verdict: {verdict}")
+        with self._connect() as conn:
+            now = utc_now()
+            row = conn.execute(
+                "SELECT * FROM engine.engine_runs WHERE command_id = %s AND workspace_id = %s "
+                "FOR UPDATE",
+                (command_id, workspace_id),
+            ).fetchone()
+            if row is None:
+                conn.rollback()
+                raise LedgerConflict(
+                    "RunNotFound",
+                    f"command '{command_id}' has no run in workspace '{workspace_id}'",
+                    status_code=404,
+                )
+            run_id = row["run_id"]
+            if expected_run_id != run_id:
+                conn.rollback()
+                raise LedgerConflict(
+                    "RunIdMismatch",
+                    f"expected run_id '{expected_run_id}' does not match '{run_id}'",
+                    status_code=409,
+                )
+            if row["state"] in ("succeeded", "failed"):
+                latest = conn.execute(
+                    "SELECT payload_json FROM engine.audit_events WHERE run_id = %s "
+                    "AND event_type = 'reconciled' ORDER BY sequence_no DESC LIMIT 1",
+                    (run_id,),
+                ).fetchone()
+                if latest is not None:
+                    prior = json.loads(latest["payload_json"] or "{}").get("verdict")
+                    if prior == verdict:
+                        conn.commit()
+                        return self._run_row(row)
+                    conn.rollback()
+                    raise LedgerConflict(
+                        "VerdictConflict",
+                        f"run '{run_id}' was already reconciled as '{prior}'",
+                        status_code=409,
+                    )
+            if row["state"] != "unknown":
+                conn.rollback()
+                raise LedgerConflict(
+                    "CommandNotReconcilable",
+                    f"command '{command_id}' is in state '{row['state']}' and cannot be reconciled",
+                    status_code=409,
+                )
+            new_state = "succeeded" if verdict == "succeeded" else "failed"
+            if verdict == "succeeded":
+                error_text = None
+            elif verdict == "failed":
+                error_text = "reconciled_failed"
+            else:
+                error_text = "reconciled_not_applied"
+            new_epoch = row["lease_epoch"] + 1
+            conn.execute(
+                "UPDATE engine.engine_runs SET state = %s, error_text = %s, ended_at = %s, "
+                "lease_epoch = %s, updated_at = %s, receipt_ref = NULL, receipt_json = NULL "
+                "WHERE run_id = %s AND state = 'unknown'",
+                (new_state, error_text, now, new_epoch, now, run_id),
+            )
+            last = conn.execute(
+                "SELECT COALESCE(MAX(sequence_no), 0) AS last_seq FROM engine.audit_events "
+                "WHERE run_id = %s",
+                (run_id,),
+            ).fetchone()["last_seq"]
+            conn.execute(
+                "INSERT INTO engine.audit_events (run_id, sequence_no, epoch, event_type, "
+                "state, recorded_at, payload_json) VALUES (%s, %s, %s, 'reconciled', %s, %s, %s)",
+                (
+                    run_id,
+                    last + 1,
+                    new_epoch,
+                    new_state,
+                    now,
+                    json.dumps(
+                        {"verdict": verdict, "actor": actor, "evidence": evidence},
+                        sort_keys=True,
+                    ),
+                ),
+            )
+            self._touch(conn, now)
+            conn.commit()
+            row = conn.execute(
+                "SELECT * FROM engine.engine_runs WHERE run_id = %s", (run_id,)
+            ).fetchone()
+        self.write_count += 1
+        return self._run_row(row)
 
     def rehydrate(self, owner_epoch: Optional[int] = None) -> Dict[str, int]:
         """Startup recovery: unowned or stale-owner runs become unknown."""

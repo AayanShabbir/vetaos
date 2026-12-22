@@ -21,6 +21,10 @@ AUTH_HEADERS = {
 TASK = "context_repo_inventory"
 
 
+def run_rows_id(backend, command_id):
+    return backend.run_rows(command_id, ["run_id"])[0][0]
+
+
 def _content_digest(payload):
     """Independent implementation of the spec's canonical JSON digest."""
     content = {
@@ -278,8 +282,11 @@ def test_cancel_after_claim_fences_stale_outcome_and_final_state_cancelled(backe
     digest = "digest-cancel-after-claim"
     ledger.approve_command(command_id, digest, "aayan", WS)
 
-    def execute(_run_id):
-        ledger.cancel_command(command_id, WS)
+    def execute(run_id):
+        stopping = ledger.cancel_command(command_id, WS)
+        assert stopping["state"] == "stopping" and stopping["lease_epoch"] == 0
+        confirmed = ledger.confirm_cancel(run_id)
+        assert confirmed["state"] == "cancelled" and confirmed["lease_epoch"] == 1
         return {"run_id": "exec-stale", "status": "succeeded"}
 
     run, receipt, executed = ledger.run_command(
@@ -320,9 +327,9 @@ def test_reconnect_resubmit_returns_recorded_state_executor_count_stays_one(back
             super().__init__()
             self.calls = 0
 
-        def run_task(self, protocol_record, task):
+        def run_task(self, protocol_record, task, attempt):
             self.calls += 1
-            return super().run_task(protocol_record, task)
+            return super().run_task(protocol_record, task, attempt)
 
     executor = CountingExecutor()
     api.engine_protocol.executor = executor
@@ -361,11 +368,11 @@ def test_eight_concurrent_executes_run_once_and_consume_approval_once(backend, a
             self.calls = 0
             self.lock = threading.Lock()
 
-        def run_task(self, protocol_record, task):
+        def run_task(self, protocol_record, task, attempt):
             with self.lock:
                 self.calls += 1
             time.sleep(0.2)
-            return super().run_task(protocol_record, task)
+            return super().run_task(protocol_record, task, attempt)
 
     executor = SlowCountingExecutor()
     original = api.engine_protocol.executor
@@ -393,7 +400,7 @@ def test_eight_concurrent_executes_run_once_and_consume_approval_once(backend, a
     assert consumed[0][0] is not None
 
 
-def test_executor_exception_records_failed_never_reruns_and_new_command_needs_new_approval(
+def test_executor_exception_records_unknown_never_reruns_and_new_command_waits_for_reconcile(
     backend, api_env
 ):
     ledger = backend.make_ledger()
@@ -415,9 +422,9 @@ def test_executor_exception_records_failed_never_reruns_and_new_command_needs_ne
     )
     assert len(calls) == 1
     assert executed is False
-    assert run["state"] == "failed"
+    assert run["state"] == "unknown"
     assert receipt is None
-    assert backend.run_rows(command_id, ["state", "receipt_json"]) == [("failed", None)]
+    assert backend.run_rows(command_id, ["state", "receipt_json"]) == [("unknown", None)]
 
     new_command_id = f"cmd-retry-{uuid.uuid4().hex[:8]}"
     with pytest.raises(LedgerConflict) as exc:
@@ -429,9 +436,13 @@ def test_executor_exception_records_failed_never_reruns_and_new_command_needs_ne
             protocol_id="proto-f",
             task_key=TASK,
         )
-    assert exc.value.code == "approval_missing"
-    assert exc.value.status_code == 400
+    assert exc.value.code == "unresolved_attempt"
+    assert exc.value.status_code == 409
+    assert backend.run_rows(new_command_id, ["state"]) == []
 
+    ledger.reconcile_command(
+        command_id, WS, "not_applied", "operator checked: no effect", run_rows_id(backend, command_id), "aayan"
+    )
     ledger.approve_command(new_command_id, digest, "aayan", WS)
     retry_run, retry_receipt, retry_executed = ledger.run_command(
         new_command_id,

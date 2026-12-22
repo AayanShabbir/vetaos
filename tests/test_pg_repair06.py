@@ -41,7 +41,7 @@ class _CountingMarkerExecutor:
         self.side_effect_path = side_effect_path
         self.calls = 0
 
-    def run_task(self, protocol_record, task):
+    def run_task(self, protocol_record, task, attempt):
         self.calls += 1
         with open(self.side_effect_path, "a") as f:
             f.write("side-effect\n")
@@ -70,6 +70,10 @@ def test_executor_raised_pre_execution_marker_never_releases_claim(
     resubmit = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
 
     side_effects = side_effect_path.read_text().splitlines() if side_effect_path.exists() else []
-    assert first.status_code == 400, first.text
+    assert first.status_code == 409, first.text
+    assert first.json()["detail"].startswith("outcome_unknown"), first.text
+    assert "executor-raised marker" not in first.text
+    row = backend.run_rows(command_id, ["state", "error_text"])
+    assert row[0][0] == "unknown" and "executor-raised marker" not in (row[0][1] or ""), row
     assert len(side_effects) == 1, f"side effect ran {len(side_effects)} times (resubmit={resubmit.status_code})"
     assert executor.calls == 1, f"executor called {executor.calls} times (resubmit={resubmit.status_code})"

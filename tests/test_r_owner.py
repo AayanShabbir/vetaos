@@ -135,13 +135,13 @@ class _GateExecutor(MockExecutor):
         self.entered = threading.Event()
         self.release = threading.Event()
 
-    def run_task(self, protocol_record, task):
+    def run_task(self, protocol_record, task, attempt):
         with open(self.effects_file, "a") as handle:
             handle.write(task.task_key + "\n")
         self.entered.set()
         if self.block:
             assert self.release.wait(60), "test never released the executor"
-        return super().run_task(protocol_record, task)
+        return super().run_task(protocol_record, task, attempt)
 
 
 def _effects(path):

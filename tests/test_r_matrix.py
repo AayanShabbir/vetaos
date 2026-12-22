@@ -91,7 +91,7 @@ class _Counting(MockExecutor):
         self.entered = threading.Event()
         self.release = threading.Event()
 
-    def run_task(self, protocol_record, task, attempt=None):
+    def run_task(self, protocol_record, task, attempt):
         with open(self.effects_file, "a") as handle:
             handle.write(task.task_key + "\n")
         self.entered.set()
@@ -100,7 +100,7 @@ class _Counting(MockExecutor):
             self._blocked += 1 if hold else 0
         if hold:
             assert self.release.wait(60), "test never released the executor"
-        return super().run_task(protocol_record, task)
+        return super().run_task(protocol_record, task, attempt)
 
 
 def _protocol(client):
@@ -657,3 +657,691 @@ def test_p4_command_digest_matches_the_shared_vectors(vector):
         vector["task_key"], vector["command"], vector["protocol_id"], vector["protocol_digest"]
     )
     assert digest == vector["sha256"]
+
+
+# =========================================================================== P5
+# Phase 06 R slice P5: adapter contract, state machine, project_task, confirmed cancel, get and
+# reconcile routes. Contract sections 2, 3, 4 (R07-R11, R16-R18) and addendum A1, A3.
+# R12 and R13 live in their own files and are called from here under their own names.
+from test_r_config import reload_api, test_r13_fixture_off_refuses_new_dispatch_and_replays_finished_run  # noqa: E402,F401
+from test_r_owner import (  # noqa: E402,F401
+    pg_api,
+    test_r12_pg_lost_lock_connection_gives_503_owner_lost,
+    test_r12_second_process_cannot_take_over_a_running_row,
+)
+
+DEPENDENT = "architecture_spec_plan"  # successor of TASK in the default workflow
+RUN_KEYS = {
+    "run_id", "command_id", "state", "protocol_id", "task_key",
+    "content_sha256", "started_at", "ended_at", "receipt_ref", "error_code",
+}
+
+
+def _exc(name):
+    from veta_engine import executor
+
+    return getattr(executor, name)
+
+
+class _Step:
+    """Script for one adapter call, in call order."""
+
+    def __init__(self, hold_before=False, hold_after=False, raise_before=None, raise_after=None):
+        self.hold_before, self.hold_after = hold_before, hold_after
+        self.raise_before, self.raise_after = raise_before, raise_after
+        self.entered = threading.Event()
+        self.go_before = threading.Event()
+        self.effect = threading.Event()
+        self.go_after = threading.Event()
+
+
+class _Fault(MockExecutor):
+    """Counting adapter with scripted faults, a cancel hook and a read-back."""
+
+    def __init__(self, effects_file, steps=None, cancel_answer="not_confirmed"):
+        super().__init__()
+        self.effects_file = str(effects_file)
+        self.steps = list(steps or [])
+        self.cancel_answer = cancel_answer
+        self.cancel_calls = []
+        self.latched = set()
+        self.attempts = []
+        self.edit_receipt = None
+        self.readback_value = None
+        self._calls = 0
+        self._mutex = threading.Lock()
+
+    def run_task(self, protocol_record, task, attempt):
+        with self._mutex:
+            index, self._calls = self._calls, self._calls + 1
+            self.attempts.append(attempt)
+        step = self.steps[index] if index < len(self.steps) else _Step()
+        step.entered.set()
+        if step.hold_before:
+            assert step.go_before.wait(60), "test never released the adapter before the effect"
+        if attempt.attempt_id in self.latched:
+            raise _exc("AdapterRejected")("cancel latched before the effect")
+        if step.raise_before is not None:
+            raise step.raise_before
+        with open(self.effects_file, "a") as handle:
+            handle.write(task.task_key + "\n")
+        step.effect.set()
+        if step.hold_after:
+            assert step.go_after.wait(60), "test never released the adapter after the effect"
+        if step.raise_after is not None:
+            raise step.raise_after
+        receipt = super().run_task(protocol_record, task, attempt)
+        return self.edit_receipt(receipt) if self.edit_receipt else receipt
+
+    def cancel(self, attempt_id):
+        self.cancel_calls.append(attempt_id)
+        if self.cancel_answer == "stopped_no_effect":
+            self.latched.add(attempt_id)
+        return self.cancel_answer
+
+    def readback(self, attempt_id):
+        return self.readback_value
+
+
+def _use(env, **kwargs):
+    steps = kwargs.pop("steps", None)
+    fault = _Fault(env.effects, steps=steps, **kwargs)
+    env.api.engine_protocol.executor = fault
+    return fault
+
+
+def _restart(env, executor=None):
+    api = env.api
+    api.command_ledger.release_owner()
+    importlib.reload(api)
+    if executor is not None:
+        api.engine_protocol.executor = executor
+    return TestClient(api.app)
+
+
+def _approved(env, prefix, task_key=TASK, info=None):
+    command_id = _cid(prefix)
+    payload = {**_payload(info or env.info, command_id), "task_key": task_key}
+    approve_submit(env.client, command_id, payload)
+    return command_id, payload
+
+
+def _run_id(backend, command_id):
+    return _sql(backend, "SELECT run_id FROM {runs} WHERE command_id = ?", (command_id,), fetch=True)[0][0]
+
+
+def _error(backend, command_id):
+    return _sql(backend, "SELECT error_text FROM {runs} WHERE command_id = ?", (command_id,), fetch=True)[0][0]
+
+
+def _count_events(backend, command_id, event_type):
+    return _sql(
+        backend,
+        "SELECT COUNT(*) FROM {events} WHERE event_type = ? AND run_id IN "
+        "(SELECT run_id FROM {runs} WHERE command_id = ?)",
+        (event_type, command_id),
+        fetch=True,
+    )[0][0]
+
+
+def _task(client, info, task_key=TASK):
+    response = client.get(f"/engine/v1/protocols/{info['protocol_id']}", headers=AUTH_HEADERS)
+    assert response.status_code == 200, response.text
+    return next(t for t in response.json()["tasks"] if t["task_key"] == task_key)
+
+
+def _reconcile(client, command_id, run_id, verdict, evidence="checked the effect file", headers=AUTH_HEADERS):
+    return client.post(
+        f"/engine/v1/commands/{command_id}/reconcile",
+        json={"verdict": verdict, "evidence": evidence, "expected_run_id": run_id},
+        headers=headers,
+    )
+
+
+def _cancel(client, command_id, headers=AUTH_HEADERS):
+    return client.post(f"/engine/v1/commands/{command_id}/cancel", headers=headers)
+
+
+def _make_unknown(env, prefix="unk", info=None):
+    """A run that finished with an unknown outcome on a fresh task state."""
+    command_id, payload = _approved(env, prefix, info=info)
+    _use(env, steps=[_Step(raise_after=RuntimeError("lost the connection"))])
+    response = _submit(env.client, payload)
+    assert response.status_code == 409, response.text
+    return command_id, payload, _run_id(env.backend, command_id)
+
+
+# --------------------------------------------------------------------------- R16 (first failing)
+@pytest.mark.parametrize(
+    "fault, expected_error",
+    [
+        (lambda: RuntimeError("secret-internal-detail"), "RuntimeError"),
+        (lambda: _exc("AdapterTimeout")("deadline passed"), "adapter_timeout"),
+        (lambda: _exc("AdapterUnknown")("adapter lost track"), "adapter_unknown"),
+    ],
+    ids=["untyped", "timeout", "unknown"],
+)
+def test_r16a_error_after_the_effect_is_unknown_and_the_task_stays_running(env, fault, expected_error):
+    c1, p1 = _approved(env, "r16a")
+    c2, p2 = _approved(env, "r16a2")
+    _use(env, steps=[_Step(raise_after=fault())])
+
+    response = _submit(env.client, p1)
+    assert response.status_code == 409, response.text
+    assert _detail(response).startswith("outcome_unknown"), response.text
+    assert "secret-internal-detail" not in response.text
+    assert [r[0] for r in _runs(env.backend, c1)] == ["unknown"]
+    assert _error(env.backend, c1) == expected_error
+    assert _task(env.client, env.info)["status"] == "running"
+    assert _effects(env.effects) == 1
+
+    again = _submit(env.client, p1)
+    assert again.status_code == 409 and _detail(again).startswith("outcome_unknown"), again.text
+    other = _submit(env.client, p2)
+    assert other.status_code == 409 and _detail(other).startswith("unresolved_attempt"), other.text
+    assert _runs(env.backend, c2) == [] and _approval_live(env.backend, c2)
+    assert _effects(env.effects) == 1
+
+
+def test_r16b_adapter_rejected_fails_the_run_resets_the_task_and_a_new_command_runs(env):
+    c1, p1 = _approved(env, "r16b")
+    c2, p2 = _approved(env, "r16b2")
+    _use(env, steps=[_Step(raise_before=_exc("AdapterRejected")("refused before any effect"))])
+
+    response = _submit(env.client, p1)
+    assert response.status_code == 502, response.text
+    assert _detail(response).startswith("adapter_rejected"), response.text
+    assert [r[0] for r in _runs(env.backend, c1)] == ["failed"]
+    assert _error(env.backend, c1) == "adapter_rejected"
+    assert _task(env.client, env.info)["status"] == "pending"
+    assert _effects(env.effects) == 0
+
+    second = _submit(env.client, p2)
+    assert second.status_code == 200, second.text
+    assert [r[0] for r in _runs(env.backend, c2)] == ["succeeded"]
+    assert _effects(env.effects) == 1
+
+
+# --------------------------------------------------------------------------- R07
+def test_r07_crash_after_the_claim_before_the_effect_leaves_unknown_and_blocks_the_task(env):
+    c1, p1 = _approved(env, "r07a")
+    c2, p2 = _approved(env, "r07b")
+    _use(env, steps=[_Step(raise_before=_Crash("process died before the effect"))])
+    with pytest.raises(_Crash):
+        _submit(env.client, p1)
+    assert [r[0] for r in _runs(env.backend, c1)] == ["running"]
+
+    client = _restart(env, _Fault(env.effects))
+    assert [r[0] for r in _runs(env.backend, c1)] == ["unknown"]
+    assert _approval(env.backend, c1)[0] is not None  # consumed, never restored
+    first = _submit(client, p1)
+    assert first.status_code == 409 and _detail(first).startswith("outcome_unknown"), first.text
+    second = _submit(client, p2)
+    assert second.status_code == 409 and _detail(second).startswith("unresolved_attempt"), second.text
+    assert _runs(env.backend, c2) == [] and _approval_live(env.backend, c2)
+    assert _effects(env.effects) == 0
+
+
+# --------------------------------------------------------------------------- R08
+def test_r08_crash_after_the_effect_reconciles_once_and_moves_the_task(env):
+    c1, p1 = _approved(env, "r08")
+    _use(env, steps=[_Step(raise_after=_Crash("process died after the effect"))])
+    with pytest.raises(_Crash):
+        _submit(env.client, p1)
+    run_id = _run_id(env.backend, c1)
+
+    client = _restart(env, _Fault(env.effects))
+    assert [r[0] for r in _runs(env.backend, c1)] == ["unknown"]
+    before = _sql(env.backend, "SELECT lease_epoch FROM {runs} WHERE command_id = ?", (c1,), fetch=True)[0][0]
+    blocked = _submit(client, p1)
+    assert blocked.status_code == 409 and _detail(blocked).startswith("outcome_unknown"), blocked.text
+    assert _task(client, env.info)["status"] == "running"
+
+    first = _reconcile(client, c1, run_id, "succeeded")
+    second = _reconcile(client, c1, run_id, "succeeded")
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert first.json()["run"]["state"] == "succeeded"
+    row = _sql(
+        env.backend,
+        "SELECT state, lease_epoch, ended_at, receipt_ref, receipt_json FROM {runs} WHERE command_id = ?",
+        (c1,),
+        fetch=True,
+    )[0]
+    assert row[0] == "succeeded" and row[1] == before + 1 and row[2] is not None
+    assert row[3] is None and row[4] is None
+    assert _count_events(env.backend, c1, "reconciled") == 1
+    task = _task(client, env.info)
+    assert task["status"] == "succeeded" and task["result"] is None
+    assert _effects(env.effects) == 1
+
+
+# --------------------------------------------------------------------------- R09
+def test_r09_cancel_before_any_claim_is_a_tombstone_and_the_approval_survives(env):
+    c1, p1 = _approved(env, "r09")
+    _use(env)
+    cancel = _cancel(env.client, c1)
+    assert cancel.status_code == 200, cancel.text
+    assert cancel.json()["status"] == "cancelled"
+    response = _submit(env.client, p1)
+    assert response.status_code == 409 and _detail(response).startswith("command_cancelled"), response.text
+    assert [r[0] for r in _runs(env.backend, c1)] == ["cancelled"]
+    assert _approval_live(env.backend, c1)
+    assert _effects(env.effects) == 0
+
+
+# --------------------------------------------------------------------------- R10
+def test_r10a_cancel_not_confirmed_keeps_stopping_and_a_valid_receipt_wins(env):
+    c1, p1 = _approved(env, "r10a")
+    step = _Step(hold_before=True)
+    fault = _use(env, steps=[step], cancel_answer="not_confirmed")
+    thread, out = _start_submit(env.api, p1)
+    assert step.entered.wait(30)
+
+    cancel = _cancel(env.client, c1)
+    assert cancel.status_code == 202, cancel.text
+    assert cancel.json()["status"] == "stopping"
+    assert _sql(env.backend, "SELECT state, lease_epoch FROM {runs} WHERE command_id = ?", (c1,), fetch=True) == [
+        ("stopping", 0)
+    ]
+    assert _cancel(env.client, c1).status_code == 202  # repeat is idempotent
+    assert fault.cancel_calls and set(fault.cancel_calls) == {_run_id(env.backend, c1)}
+
+    step.go_before.set()
+    thread.join(60)
+    assert out["response"].status_code == 200, out["response"].text
+    assert [r[0] for r in _runs(env.backend, c1)] == ["succeeded"]
+    assert _task(env.client, env.info)["status"] == "succeeded"
+    assert _effects(env.effects) == 1
+    late = _cancel(env.client, c1)
+    assert late.status_code == 409 and _detail(late).startswith("CommandNotCancellable"), late.text
+
+
+def test_r10b_confirmed_cancel_ends_cancelled_and_resets_the_task(env):
+    c1, p1 = _approved(env, "r10b")
+    step = _Step(hold_before=True)
+    fault = _use(env, steps=[step], cancel_answer="stopped_no_effect")
+    thread, out = _start_submit(env.api, p1)
+    assert step.entered.wait(30)
+
+    cancel = _cancel(env.client, c1)
+    assert cancel.status_code == 200, cancel.text
+    assert cancel.json()["status"] == "cancelled"
+    assert _sql(env.backend, "SELECT state, lease_epoch FROM {runs} WHERE command_id = ?", (c1,), fetch=True) == [
+        ("cancelled", 1)
+    ]
+    assert fault.cancel_calls == [_run_id(env.backend, c1)]
+    assert _task(env.client, env.info)["status"] == "pending"
+
+    step.go_before.set()
+    thread.join(60)
+    assert out["response"].status_code == 409, out["response"].text
+    assert _detail(out["response"]).startswith("command_cancelled"), out["response"].text
+    assert [r[0] for r in _runs(env.backend, c1)] == ["cancelled"]
+    assert _task(env.client, env.info)["status"] == "pending"
+    assert _effects(env.effects) == 0
+
+
+# --------------------------------------------------------------------------- R11 (A1 defect)
+def test_r11_a_stale_owner_finishing_late_cannot_make_the_task_succeed(env):
+    c1, p1 = _approved(env, "r11")
+    c2, p2 = _approved(env, "r11dep", task_key=DEPENDENT)
+    step = _Step(hold_after=True)
+    _use(env, steps=[step])
+    thread, out = _start_submit(env.api, p1)
+    assert step.effect.wait(30)
+
+    env.api.command_ledger.release_owner()
+    ledger_b = env.backend.make_ledger()
+    try:
+        epoch = ledger_b.acquire_owner("owner-b")
+        ledger_b.rehydrate(owner_epoch=epoch)
+        assert [r[0] for r in _runs(env.backend, c1)] == ["unknown"]
+        step.go_after.set()
+        thread.join(60)
+    finally:
+        ledger_b.release_owner()
+
+    assert out["response"].status_code == 409, out["response"].text
+    assert _detail(out["response"]).startswith("outcome_unknown"), out["response"].text
+    row = _sql(env.backend, "SELECT state, receipt_json FROM {runs} WHERE command_id = ?", (c1,), fetch=True)
+    assert row == [("unknown", None)]
+    assert _task(env.client, env.info)["status"] == "running"
+    assert _effects(env.effects) == 1
+
+    dependent = _submit(env.client, p2)
+    assert dependent.status_code >= 400, dependent.text
+    assert _runs(env.backend, c2) == []
+    assert _effects(env.effects) == 1
+
+
+# --------------------------------------------------------------------------- R17 (A1)
+def test_r17_crash_after_the_outcome_before_the_task_update_heals_at_startup(env):
+    c1, p1 = _approved(env, "r17")
+    c2, p2 = _approved(env, "r17dep", task_key=DEPENDENT)
+    _use(env)
+
+    def die(*args, **kwargs):
+        raise _Crash("process died before the task projection")
+
+    env.api.engine_protocol.project_task = die
+    with pytest.raises(_Crash):
+        _submit(env.client, p1)
+    assert [r[0] for r in _runs(env.backend, c1)] == ["succeeded"]
+    assert _task(env.client, env.info)["status"] == "running"
+
+    client = _restart(env, _Fault(env.effects))
+    assert _task(client, env.info)["status"] == "succeeded"
+    dependent = _submit(client, p2)
+    assert dependent.status_code == 200, dependent.text
+    assert open(env.effects).read().split().count(TASK) == 1
+
+
+# --------------------------------------------------------------------------- R18 (A1)
+def test_r18_a_cancelled_attempt_returning_late_cannot_disturb_the_next_command(env):
+    c1, p1 = _approved(env, "r18a")
+    c2, p2 = _approved(env, "r18b")
+    c3, p3 = _approved(env, "r18c")
+    late, running = _Step(hold_before=True), _Step(hold_after=True)
+    _use(env, steps=[late, running], cancel_answer="stopped_no_effect")
+
+    t1, out1 = _start_submit(env.api, p1)
+    assert late.entered.wait(30)
+    assert _cancel(env.client, c1).status_code == 200
+    assert _task(env.client, env.info)["status"] == "pending"
+
+    t2, out2 = _start_submit(env.api, p2)
+    assert running.effect.wait(30)
+    late.go_before.set()  # c1's adapter thread returns late
+    t1.join(60)
+    assert out1["response"].status_code == 409, out1["response"].text
+    assert _task(env.client, env.info)["status"] == "running"
+
+    third = _submit(env.client, p3)
+    assert third.status_code == 409 and _detail(third).startswith("unresolved_attempt"), third.text
+    assert _runs(env.backend, c3) == [] and _approval_live(env.backend, c3)
+
+    running.go_after.set()
+    t2.join(60)
+    assert out2["response"].status_code == 200, out2["response"].text
+    assert [r[0] for r in _runs(env.backend, c1)] == ["cancelled"]
+    assert [r[0] for r in _runs(env.backend, c2)] == ["succeeded"]
+    assert _task(env.client, env.info)["status"] == "succeeded"
+    assert _effects(env.effects) == 1
+
+
+# --------------------------------------------------------------------------- race (Root, section 14)
+def test_p5_two_different_approved_commands_race_on_one_task_and_the_effect_happens_once(env):
+    c1, p1 = _approved(env, "race-a")
+    c2, p2 = _approved(env, "race-b")
+    step = _Step(hold_after=True)
+    _use(env, steps=[step])
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def hit(name, payload):
+        barrier.wait()
+        results[name] = TestClient(env.api.app).post(SUBMIT, json=payload, headers=AUTH_HEADERS)
+
+    threads = [threading.Thread(target=hit, args=(c, p)) for c, p in ((c1, p1), (c2, p2))]
+    for thread in threads:
+        thread.start()
+    deadline = time.monotonic() + 30
+    while len(results) < 1 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    step.go_after.set()  # the loser answered while the winner still held the task
+    for thread in threads:
+        thread.join(60)
+
+    codes = sorted(r.status_code for r in results.values())
+    assert codes == [200, 409], {k: v.text for k, v in results.items()}
+    loser = next(r for r in results.values() if r.status_code == 409)
+    assert _detail(loser).startswith("unresolved_attempt"), loser.text
+    assert _effects(env.effects) == 1
+    states = [r[0] for c in (c1, c2) for r in _runs(env.backend, c)]
+    assert states == ["succeeded"]
+
+
+# --------------------------------------------------------------------------- get route
+def test_p5_get_command_returns_the_run_and_a_readback_only_for_stopping_or_unknown(env):
+    c1, p1 = _approved(env, "get")
+    fault = _use(env)
+    fault.readback_value = {"status": "succeeded"}
+    assert _submit(env.client, p1).status_code == 200
+    got = env.client.get(f"/engine/v1/commands/{c1}", headers=AUTH_HEADERS)
+    assert got.status_code == 200, got.text
+    body = got.json()
+    assert set(body) == {"run", "readback"} and body["readback"] is None
+    run = body["run"]
+    assert set(run) == RUN_KEYS
+    assert run["state"] == "succeeded" and run["command_id"] == c1
+    assert run["protocol_id"] == env.info["protocol_id"] and run["task_key"] == TASK
+    assert run["content_sha256"] == content_digest(_payload(env.info, c1))
+    assert run["receipt_ref"] == run["run_id"] and run["error_code"] is None
+    assert run["started_at"] and run["ended_at"]
+
+    other = _protocol(env.client)
+    c2, p2 = _approved(env, "get2", info=other)
+    _use(env, steps=[_Step(raise_after=RuntimeError("lost"))]).readback_value = {"status": "succeeded"}
+    assert _submit(env.client, p2).status_code == 409
+    unknown = env.client.get(f"/engine/v1/commands/{c2}", headers=AUTH_HEADERS).json()
+    assert unknown["run"]["state"] == "unknown" and unknown["run"]["error_code"] == "RuntimeError"
+    assert unknown["readback"] == {"status": "succeeded"}
+
+    assert env.client.get("/engine/v1/commands/no-such-command", headers=AUTH_HEADERS).status_code == 404
+    assert env.client.get(f"/engine/v1/commands/{c1}", headers=WS_B_HEADERS).status_code == 404
+
+
+# --------------------------------------------------------------------------- reconcile route
+def test_p5_reconcile_rules(env):
+    c1, p1, run_id = _make_unknown(env, "rec")
+    before = _sql(env.backend, "SELECT lease_epoch FROM {runs} WHERE command_id = ?", (c1,), fetch=True)[0][0]
+
+    assert _reconcile(env.client, c1, run_id, "failed", headers=ENGINEER_HEADERS).status_code == 403
+    for bad in (
+        {"verdict": "succeeded", "evidence": "   ", "expected_run_id": run_id},
+        {"verdict": "succeeded", "evidence": "x" * 4097, "expected_run_id": run_id},
+        {"verdict": "maybe", "evidence": "looked", "expected_run_id": run_id},
+        {"verdict": "succeeded", "evidence": "looked"},
+    ):
+        response = env.client.post(f"/engine/v1/commands/{c1}/reconcile", json=bad, headers=AUTH_HEADERS)
+        assert response.status_code == 422, (bad, response.text)
+    assert _reconcile(env.client, c1, "run-stale", "failed").status_code == 409
+    assert _reconcile(env.client, c1, run_id, "failed", headers=WS_B_HEADERS).status_code == 404
+    assert [r[0] for r in _runs(env.backend, c1)] == ["unknown"]
+
+    evidence = "é" * 2048  # 4096 bytes: the limit is in bytes and this is exactly on it
+    first = _reconcile(env.client, c1, run_id, "failed", evidence)
+    assert first.status_code == 200, first.text
+    assert first.json()["run"]["state"] == "failed"
+    assert _reconcile(env.client, c1, run_id, "failed", evidence).status_code == 200
+    assert _reconcile(env.client, c1, run_id, "succeeded").status_code == 409
+    assert _reconcile(env.client, c1, run_id, "not_applied").status_code == 409
+
+    row = _sql(env.backend, "SELECT state, lease_epoch, ended_at, receipt_ref FROM {runs} WHERE command_id = ?", (c1,), fetch=True)[0]
+    assert row[0] == "failed" and row[1] == before + 1 and row[2] is not None and row[3] is None
+    events = _sql(
+        env.backend,
+        "SELECT sequence_no, payload_json FROM {events} WHERE run_id = ? ORDER BY sequence_no",
+        (run_id,),
+        fetch=True,
+    )
+    assert [e[0] for e in events] == list(range(1, len(events) + 1))
+    assert sum(1 for e in events if json.loads(e[1] or "{}").get("verdict") == "failed") == 1
+    last = json.loads(events[-1][1])
+    assert last["verdict"] == "failed" and last["evidence"] == evidence and last["actor"]
+    assert _task(env.client, env.info)["status"] == "failed"
+
+    c0, p0 = _approved(env, "rec-done", info=_protocol(env.client))
+    _use(env)
+    assert _submit(env.client, p0).status_code == 200
+    done = _reconcile(env.client, c0, _run_id(env.backend, c0), "succeeded")
+    assert done.status_code == 409, done.text
+
+
+def test_p5_reconcile_not_applied_stores_failed_resets_the_task_and_allows_a_retry(env):
+    c1, p1, run_id = _make_unknown(env, "recna")
+    c2, p2 = _approved(env, "recna2")
+    assert _submit(env.client, p2).status_code == 409  # blocked while unresolved
+    response = _reconcile(env.client, c1, run_id, "not_applied")
+    assert response.status_code == 200, response.text
+    assert _error(env.backend, c1) == "reconciled_not_applied"
+    assert [r[0] for r in _runs(env.backend, c1)] == ["failed"]
+    assert _task(env.client, env.info)["status"] == "pending"
+    _use(env)
+    retry = _submit(env.client, p2)
+    assert retry.status_code == 200, retry.text
+    assert _task(env.client, env.info)["status"] == "succeeded"
+
+
+def test_p5_repeating_a_reconcile_verdict_reapplies_the_task_step(env):
+    c1, p1, run_id = _make_unknown(env, "recheal")
+    real = env.api.engine_protocol.project_task
+
+    def die(*args, **kwargs):
+        raise _Crash("process died between the ledger and the task store")
+
+    env.api.engine_protocol.project_task = die
+    with pytest.raises(_Crash):
+        _reconcile(env.client, c1, run_id, "succeeded")
+    assert [r[0] for r in _runs(env.backend, c1)] == ["succeeded"]
+    assert _task(env.client, env.info)["status"] == "running"
+    env.api.engine_protocol.project_task = real
+    again = _reconcile(env.client, c1, run_id, "succeeded")
+    assert again.status_code == 200, again.text
+    assert _task(env.client, env.info)["status"] == "succeeded"
+    assert _count_events(env.backend, c1, "reconciled") == 1
+
+
+# --------------------------------------------------------------------------- project_task table
+def test_p5_a_failed_receipt_marks_the_run_and_the_task_failed(env):
+    c1, p1 = _approved(env, "failrec")
+    c2, p2 = _approved(env, "failrec2")
+    fault = _use(env)
+    fault.edit_receipt = lambda r: {**r, "status": "failed", "exit_code": 1}
+    response = _submit(env.client, p1)
+    assert response.status_code == 200, response.text
+    assert response.json()["receipt"]["status"] == "failed"
+    assert [r[0] for r in _runs(env.backend, c1)] == ["failed"]
+    assert _task(env.client, env.info)["status"] == "failed"
+    retry = _submit(env.client, p2)
+    assert retry.status_code == 400, retry.text
+    assert _effects(env.effects) == 1
+
+
+# --------------------------------------------------------------------------- A3 receipts
+_BAD_RECEIPTS = {
+    "missing_output": lambda r: {k: v for k, v in r.items() if k != "output"},
+    "missing_cost": lambda r: {k: v for k, v in r.items() if k != "cost_usd"},
+    "wrong_run_id": lambda r: {**r, "run_id": "someone-else"},
+    "bad_status": lambda r: {**r, "status": "done"},
+    "negative_cost": lambda r: {**r, "cost_usd": -1.0},
+    "infinite_cost": lambda r: {**r, "cost_usd": float("inf")},
+    "string_cost": lambda r: {**r, "cost_usd": "0.1"},
+    "bool_cost": lambda r: {**r, "cost_usd": True},
+    "non_string_output": lambda r: {**r, "output": 5},
+    "not_a_dict": lambda r: ["succeeded"],
+}
+
+
+@pytest.mark.parametrize("name", sorted(_BAD_RECEIPTS))
+def test_p5_a_malformed_receipt_is_unknown_and_stores_no_receipt(env, name):
+    c1, p1 = _approved(env, "bad")
+    fault = _use(env)
+    fault.edit_receipt = _BAD_RECEIPTS[name]
+    response = _submit(env.client, p1)
+    assert response.status_code == 409, response.text
+    assert _detail(response).startswith("outcome_unknown"), response.text
+    row = _sql(env.backend, "SELECT state, receipt_json, receipt_ref, error_text FROM {runs} WHERE command_id = ?", (c1,), fetch=True)
+    assert row == [("unknown", None, None, "malformed_receipt")]
+    assert _task(env.client, env.info)["status"] == "running"
+    assert _effects(env.effects) == 1
+
+
+def test_p5_an_extra_receipt_key_is_stored_and_changes_nothing(env):
+    c1, p1 = _approved(env, "extra")
+    _use(env).edit_receipt = lambda r: {**r, "vendor_trace": {"id": 7}, "cost_usd": None}
+    response = _submit(env.client, p1)
+    assert response.status_code == 200, response.text
+    receipt = response.json()["receipt"]
+    assert receipt["vendor_trace"] == {"id": 7} and receipt["cost_usd"] is None
+    assert [r[0] for r in _runs(env.backend, c1)] == ["succeeded"]
+    assert _task(env.client, env.info)["result"]["vendor_trace"] == {"id": 7}
+
+
+def test_p5_output_and_receipt_size_limits_and_the_cost_flag(env):
+    c1, p1 = _approved(env, "limits")
+    original = "€" * 30000  # 3 bytes each: the cut must land on a character boundary
+    _use(env).edit_receipt = lambda r: {**r, "output": original, "cost_usd": 0.5, "blob": "x" * 300000}
+    response = _submit(env.client, p1)
+    assert response.status_code == 200, response.text
+    receipt = response.json()["receipt"]
+    assert receipt["output_truncated"] is True and receipt["output"] == "€" * 21845
+    assert receipt["cost_cap_exceeded"] is True and receipt["cost_usd"] == 0.5
+    assert receipt["receipt_truncated"] is True and "blob" not in receipt
+    assert receipt["status"] == "succeeded" and receipt["run_id"] == _run_id(env.backend, c1)
+    stored = _sql(env.backend, "SELECT receipt_json FROM {runs} WHERE command_id = ?", (c1,), fetch=True)[0][0]
+    assert len(stored.encode("utf-8")) <= 262144
+    assert [r[0] for r in _runs(env.backend, c1)] == ["succeeded"]
+
+
+# --------------------------------------------------------------------------- attempt and dispatched event
+def test_p5_the_adapter_gets_an_attempt_and_the_claim_records_a_dispatched_event(env):
+    import socket
+
+    c1, p1 = _approved(env, "attempt")
+    fault = _use(env)
+    response = _submit(env.client, p1)
+    assert response.status_code == 200, response.text
+    run_id = _run_id(env.backend, c1)
+    (attempt,) = fault.attempts
+    assert attempt.attempt_id == run_id
+    assert attempt.host == socket.gethostname()
+    assert (attempt.adapter.name, attempt.adapter.version) == ("mock", "1")
+    assert (attempt.timeout_s, attempt.output_max_bytes, attempt.cost_max_usd) == (600.0, 65536, 0.0)
+    assert response.json()["receipt"]["run_id"] == run_id
+    events = _sql(
+        env.backend,
+        "SELECT sequence_no, payload_json FROM {events} WHERE run_id = ? AND event_type = 'dispatched'",
+        (run_id,),
+        fetch=True,
+    )
+    assert len(events) == 1 and events[0][0] == 1
+    assert json.loads(events[0][1]) == {"adapter": "mock", "version": "1", "host": socket.gethostname()}
+
+
+def test_p5_mock_cancel_latches_a_not_started_attempt_and_readback_is_empty():
+    from types import SimpleNamespace
+
+    mock = MockExecutor()
+    record = SimpleNamespace(protocol_id="p", protocol_digest="d", project_id="j")
+    task = SimpleNamespace(task_key="t", accountable_role="r")
+    attempt = _exc("Attempt")(attempt_id="a1", host="h", adapter=mock.identity)
+    assert mock.cancel("a1") == "stopped_no_effect"
+    with pytest.raises(_exc("AdapterRejected")):
+        mock.run_task(record, task, attempt)
+    assert mock.executed_runs == []
+    assert mock.readback("a1") is None
+    other = _exc("Attempt")(attempt_id="a2", host="h", adapter=mock.identity)
+    assert mock.run_task(record, task, other)["run_id"] == "a2"
+    assert issubclass(_exc("AdapterTimeout"), _exc("AdapterUnknown"))
+    assert not issubclass(_exc("AdapterError"), _exc("PreExecutionValidationError"))
+    assert issubclass(_exc("AdapterRejected"), _exc("AdapterError"))
+    assert issubclass(_exc("AdapterError"), Exception)
+
+
+# --------------------------------------------------------------------------- D15
+def test_p5_append_event_never_rewrites_a_terminal_state(backend):
+    ledger = backend.make_ledger()
+    ledger.approve_command("c-d15", "sha-d15", "aayan", WS)
+    run, receipt, _ = ledger.run_command(
+        "c-d15",
+        WS,
+        lambda run_id: {"run_id": run_id, "status": "succeeded"},
+        content_sha256="sha-d15",
+        protocol_id="proto-d15",
+        task_key=TASK,
+    )
+    assert run["state"] == "succeeded"
+    ledger.append_event(run["run_id"], 1, run["lease_epoch"], "late_note", state="running")
+    assert backend.run_rows("c-d15", ["state"]) == [("succeeded",)]
