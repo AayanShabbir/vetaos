@@ -230,6 +230,22 @@ def test_d02_stopping_run_keeps_its_place_among_the_four(dispatch_env):
     assert _claimed(claim(dispatch_env.client, "r1"))["run_id"] == "next"
 
 
+def test_d02_stopping_run_counts_even_while_its_wait_is_still_set(dispatch_env):
+    """Review finding (D1 review 1): a waiting parent that is told to stop still holds its container.
+
+    Stop does not clear waiting_at (D2). Ruling: a stopping run keeps its place until proven dead.
+    """
+    dsn = dispatch_env.dsn
+    _seed_working(dsn, 3)
+    seed_run(dsn, "stopper", request_id="req-s", state="stopping", runner_id="r0",
+             heartbeat_age=0, owner_epoch=0, waiting=True)
+    seed_run(dsn, "next", request_id="req-n")
+    assert _claimed(claim(dispatch_env.client, "r1")) is None
+    assert run_row(dsn, "next")[0] == "queued"
+    set_run(dsn, "stopper", state="cancelled", ended_at=iso(now()))
+    assert _claimed(claim(dispatch_env.client, "r1"))["run_id"] == "next"
+
+
 def test_d02_unknown_and_finished_runs_do_not_hold_a_place(dispatch_env):
     dsn = dispatch_env.dsn
     _seed_working(dsn, 2)
