@@ -96,7 +96,8 @@ jobs:
           else
             BASE_REF="$EVENT_BEFORE"
             if [ -z "$BASE_REF" ] || [ "$BASE_REF" = "0000000000000000000000000000000000000000" ]; then
-              BASE_REF="HEAD~1"
+              echo "::error::push has an empty or all-zero before SHA; cannot tell what changed, so protected files cannot be verified"
+              exit 1
             fi
           fi
           git diff --exit-code "$BASE_REF" HEAD -- \
