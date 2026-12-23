@@ -27,7 +27,7 @@ def test_e1_every_web_and_cli_test_file_is_put_back_by_the_old_tests_run():
              for path in (ROOT / folder).rglob("*") if ".test." in path.name]
     assert len(files) > 80
     assert [f for f in files if not check.matches_tests(f, CONFIG["tests"])] == []
-    for settings in ("web/vitest.config.ts", "web/src/test-setup.ts", "web/node_modules/x/index.js"):
+    for settings in ("web/vitest.config.ts", "web/src/test-setup.ts"):
         assert check.matches_tests(settings, CONFIG["tests"]), settings
 
 

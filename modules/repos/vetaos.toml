@@ -19,17 +19,32 @@ commands = [
   "python -m pytest -q -p no:cacheprovider --junitxml=/results/tests.xml tests",
   "node --test --test-reporter=junit --test-reporter-destination=/results/cli.xml cli/",
   "cd web && vitest run --reporter=junit --outputFile=/results/web.xml",
-  "cd web && tsc --noEmit && eslint . && stylelint 'src/**/*.css' && vite build",
+  # One result per tool, so the run with the base settings judges them too, by name.
+  '''
+cd web && {
+  rc=0 cases=
+  for tool in 'tsc --noEmit' 'eslint --config eslint.config.js .' \
+      'stylelint --config stylelint.config.mjs "src/**/*.css"' 'vite build'; do
+    if sh -c "$tool"; then result=; else rc=1 result='<failure/>'; fi
+    cases="$cases<testcase classname=\"web-static\" name=\"${tool%% *}\">$result</testcase>"
+  done
+  echo "<testsuite>$cases</testsuite>" > /results/web-static.xml
+  exit $rc
+}''',
 ]
 results = [
   "/results/runner-unit.xml", "/results/engine.xml", "/results/tests.xml", "/results/cli.xml", "/results/web.xml",
+  "/results/web-static.xml",
 ]
 # Test files and test settings. The second check run puts every one of them back to its base version.
 # A new web test outside these folders must be added here; runner/tests_unit/test_e1_check_image.py says so.
 tests = [
   "runner/tests_unit/", "runner/tests/", "engine/tests/", "tests/",
   "**/conftest.py", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/pyproject.toml",
-  "cli/veta.test.mjs", "web/vitest.config.ts", "web/src/test-setup.ts", "web/node_modules/",
+  "cli/veta.test.mjs", "web/vitest.config.ts", "web/src/test-setup.ts",
+  # Settings of the web tools. A package.json steers imports too: a package can import itself by name.
+  "web/eslint.config.js", "web/tsconfig.json", "web/stylelint.config.mjs", "web/.stylelintignore",
+  "web/vite.config.ts", "**/package.json",
   "web/src/components/__tests__/",
   "web/src/data/__tests__/",
   "web/src/hooks/__tests__/",
