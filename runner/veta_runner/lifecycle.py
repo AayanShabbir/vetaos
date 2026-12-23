@@ -63,6 +63,8 @@ MAX_CREDENTIAL_BYTES = 1024 * 1024
 MAX_CHANGED_FILE_BYTES = 16 * 1024 * 1024
 MAX_QUEUED_EVENT_CHUNKS = 2048
 NOT_VERIFIED = "not verified"
+# left in the state folder by rust/veta-stop; a person removes it to let runs start again
+STOP_MARKER = "STOP"
 
 
 def _sanitize_name(text: str) -> str:
@@ -599,7 +601,24 @@ class Runner:
                 log(f"claim loop error: {type(exc).__name__}: {exc}")
             self.stop_event.wait(self.cfg.claim_s)
 
+    def _stop_marked(self) -> bool:
+        try:
+            os.lstat(self.state_dir / STOP_MARKER)
+        except FileNotFoundError:
+            return False
+        except OSError as exc:
+            log(f"stop marker cannot be read, so nothing starts: {exc}")
+        return True
+
+    def _refuse_when_stopped(self) -> None:
+        """A run claimed just before the stop must not start a container after the sweep."""
+        if self._stop_marked():
+            raise DockerError("stop marker is set; no container starts")
+
     def _maybe_claim(self) -> None:
+        if self._stop_marked():
+            log(f"claim skipped: remove {self.state_dir / STOP_MARKER} to start runs again")
+            return
         with self.runs_lock:
             active = list(self.runs.values())
         try:
@@ -769,6 +788,7 @@ class Runner:
 
     def _run_check_container(self, run: Run, config: check.CheckConfig, work: Path,
                              results: Path, home: Path):
+        self._refuse_when_stopped()
         seconds = max(1, math.ceil(run.deadline - time.time()))
         name = f"veta-check-{uuid.uuid4().hex[:10]}"
         args = [
@@ -1078,6 +1098,7 @@ class Runner:
     def _start_containers(self, run: Run, module: Module) -> str:
         if run.terminal_handled:
             return ""
+        self._refuse_when_stopped()
         net_name = f"veta-{_sanitize_name(run.run_id)}-{uuid.uuid4().hex[:6]}"
         docker_ok(
             [
@@ -1181,6 +1202,7 @@ class Runner:
             docker(["rm", "-f", proxy_id], timeout=60, quiet=True)
             docker(["network", "rm", net_name], timeout=60, quiet=True)
             return ""
+        self._refuse_when_stopped()
         seconds = max(1, math.ceil(run.deadline - time.time()))
         harness_name = f"veta-harness-{uuid.uuid4().hex[:10]}"
         args = [

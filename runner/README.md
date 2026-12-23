@@ -38,6 +38,12 @@ container also has `vetaos.role=harness` and `vetaos.deadline=<epoch seconds>`; 
 proxy has `vetaos.role=proxy`; a check container has `vetaos.role=check` and its
 deadline. A check container uses `--network none`.
 
+## Stop everything
+
+`veta-stop` (`rust/veta-stop`) ends every run container without the engine. It first leaves the file `STOP`
+in `VETA_RUNNER_STATE_DIR`. While that file is there the runner claims nothing and starts no harness, proxy
+or check container. Only a person removes it: `rm "$VETA_RUNNER_STATE_DIR/STOP"`.
+
 ## Lifecycle
 
 1. Claim a run if memory allows (2 GiB + one limit, leads 2 GiB + two limits); claim is asked even when
