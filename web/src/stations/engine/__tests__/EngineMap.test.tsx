@@ -1,66 +1,78 @@
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { listActions, pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
+import { getMap, resetMap } from '../map/mapStore';
+
+function openMap() {
+  return render(
+    <MemoryRouter initialEntries={['/engine/map']}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+}
+
+const details = () => within(document.getElementById('harness-inspector')!);
 
 describe('Engine Map', () => {
-  it('renders the orbital dock, inspector, and comm dock with Antigravity selected', () => {
-    render(
-      <MemoryRouter initialEntries={['/engine/map']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-    expect(document.getElementById('panel-orbital')).toBeInTheDocument();
-    expect(document.getElementById('harness-dock')).toBeInTheDocument();
-    expect(document.querySelectorAll('#harness-dock-list .harness-row-btn')).toHaveLength(9);
-    expect(document.querySelector('#harness-dock-list [data-harness-id="antigravity"]')).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    expect(document.getElementById('inspector-name')).toHaveTextContent('Antigravity');
-    expect(document.getElementById('harness-comm-dock')).toBeInTheDocument();
-  });
+  beforeEach(() => resetMap());
 
-  it('selects Claude, filters the dock, and clears the filter', () => {
-    render(
-      <MemoryRouter initialEntries={['/engine/map']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-    fireEvent.click(document.querySelector('[data-harness-id="claude"]')!);
+  it('shows the three tools, marked as example data, with the open work picked', () => {
+    openMap();
+    expect(document.querySelectorAll('#harness-dock-list [role="option"]')).toHaveLength(3);
+    expect(screen.getByText('Example data')).toBeInTheDocument();
     expect(document.getElementById('inspector-name')).toHaveTextContent('Claude');
-    expect(document.getElementById('harness-comm-target-name')).toHaveTextContent('Claude');
-
-    fireEvent.change(document.getElementById('harness-search')!, { target: { value: 'Hangzhou' } });
-    expect(document.querySelectorAll('#harness-dock-list .harness-row-btn')).toHaveLength(1);
-    fireEvent.click(document.getElementById('dock-clear-filter')!);
-    expect(document.querySelectorAll('#harness-dock-list .harness-row-btn')).toHaveLength(9);
+    expect(details().getByText('Fix the login page')).toBeInTheDocument();
   });
 
-  it('updates the gate badge and appends a comm reply', () => {
-    render(
-      <MemoryRouter initialEntries={['/engine/map']}>
-        <AppRoutes />
-      </MemoryRouter>,
+  it('keeps list, details and timeline on the same run', () => {
+    openMap();
+    fireEvent.click(document.querySelector('#harness-dock-list [data-harness-id="deepseek"]')!);
+    expect(document.getElementById('inspector-name')).toHaveTextContent('DeepSeek');
+    fireEvent.click(document.querySelector('#map-timeline [data-action="map.selectRun"][aria-pressed="false"]')!);
+    expect(details().getByText('Tidy the build scripts')).toBeInTheDocument();
+    expect(document.querySelector('#harness-dock-list [aria-selected="true"]')).toHaveAttribute(
+      'data-harness-id',
+      'claude',
     );
-    fireEvent.click(document.getElementById('btn-orbital-reject')!);
-    expect(document.getElementById('inspector-gate-badge')).toHaveTextContent('BLOCKED');
-    fireEvent.change(document.getElementById('harness-comm-input')!, { target: { value: 'Hold the gate' } });
-    fireEvent.submit(document.getElementById('harness-comm-bar')!);
-    expect(document.getElementById('harness-comm-stream')).toHaveTextContent('Operator');
-    expect(document.getElementById('harness-comm-stream')).toHaveTextContent('Hold the gate');
   });
 
-  it('opens Fleet and clears search on Escape', () => {
-    render(
-      <MemoryRouter initialEntries={['/engine/map']}>
-        <AppRoutes />
-      </MemoryRouter>,
+  it('moves through the tools with the arrow keys', () => {
+    openMap();
+    const first = document.querySelector<HTMLElement>('#harness-dock-list [data-harness-id="claude"]')!;
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowUp' });
+    expect(document.activeElement).toHaveAttribute('data-harness-id', 'deepseek');
+    expect(document.activeElement).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('jumps to the run that needs you, then offers Review', () => {
+    openMap();
+    fireEvent.click(screen.getByRole('button', { name: /Needs you\s*1/ }));
+    expect(details().getByText('Check the login fix')).toBeInTheDocument();
+    fireEvent.click(details().getByRole('button', { name: 'Review' }));
+    expect(document.getElementById('panel-approval')).toBeInTheDocument();
+  });
+
+  it('asks before it stops a run and the work it handed over', () => {
+    openMap();
+    fireEvent.click(details().getByRole('button', { name: 'Stop' }));
+    expect(details().getByText('Stop this and 2 it handed over?')).toBeInTheDocument();
+    expect(getMap().runs.some((run) => run.state === 'stopped')).toBe(false);
+    fireEvent.click(details().getByRole('button', { name: 'Stop all 3' }));
+    expect(getMap().runs.filter((run) => run.state === 'stopped').map((run) => run.id)).toEqual(['fix', 'logs', 'check']);
+    expect(details().getByRole('button', { name: 'Stop' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Nothing needs you')).toBeInTheDocument();
+  });
+
+  it('makes every Map button a named action that works without the mouse', () => {
+    openMap();
+    const unnamed = [...document.querySelectorAll('#panel-orbital button')].filter((el) => !el.hasAttribute('data-action'));
+    expect(unnamed).toEqual([]);
+    expect(listActions()).toEqual(
+      expect.arrayContaining(['map.selectTool', 'map.selectRun', 'map.askStop', 'map.stopRun', 'map.openRun', 'look.setGlass']),
     );
-    const search = document.getElementById('harness-search') as HTMLInputElement;
-    fireEvent.change(search, { target: { value: 'Claude' } });
-    fireEvent.keyDown(search, { key: 'Escape' });
-    expect(search.value).toBe('');
-    fireEvent.click(document.getElementById('btn-orbital-to-fleet')!);
-    expect(document.getElementById('panel-fleet')).toBeInTheDocument();
+    expect(pressAction('map.stopRun', 'fix')).toEqual({ ok: false, reason: 'Needs a confirm first' });
+    expect(pressAction('map.nope')).toMatchObject({ ok: false });
   });
 });

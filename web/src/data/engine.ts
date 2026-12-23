@@ -1,13 +1,9 @@
-import { HARNESS_PROVENANCE } from './engineProvenance';
-
 export {
-  HARNESS_COMM_SEED,
   HARNESS_PROVENANCE,
   RECENT_RUNS,
   UNMAPPED_CLUSTER_IDS,
   buildSystemLoadSeries,
   gateBadge,
-  type CommMessage,
   type HarnessProvenance,
 } from './engineProvenance';
 
@@ -37,12 +33,6 @@ export const SYSTEM_STORAGE = {
   knowledgeNotes: '14 notes',
   savantSync: 'Not connected',
   nextSync: 'When the rig link is live',
-} as const;
-
-export const ENGINE_STATUSBAR_METRICS = {
-  totalHarnesses: HARNESS_PROVENANCE.length,
-  mappedHarnesses: HARNESS_PROVENANCE.filter((h) => h.mapped).length,
-  rigName: 'Rig thedon · linked',
 } as const;
 
 export const FLEET_DEMO_HISTORY = {

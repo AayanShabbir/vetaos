@@ -144,6 +144,17 @@ export function useOptics() {
     setOptics((prev) => ({ ...prev, glass }));
   }, []);
 
+  const setTilt = useCallback((tilt: TiltMode) => {
+    writeStorage('vetaos.h7.tiltMode', tilt);
+    setOptics((prev) => {
+      const next = { ...prev, tilt };
+      queueMicrotask(() => {
+        window.dispatchEvent(new CustomEvent('veta:optics-sync', { detail: next }));
+      });
+      return next;
+    });
+  }, []);
+
   const setReducedMotion = useCallback((reduced: boolean) => {
     writeStorage('vetaos.v3.reducedMotion', String(reduced));
     setOptics((prev) => {
@@ -208,6 +219,7 @@ export function useOptics() {
     optics,
     setTheme,
     setGlass,
+    setTilt,
     setReducedMotion,
     setReduceTransparency,
     setEarthBackdrop,

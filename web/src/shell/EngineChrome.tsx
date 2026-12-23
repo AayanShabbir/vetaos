@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ENGINE_STATUSBAR_METRICS } from '../data/engine';
 import { LEDGER_UNAVAILABLE_LABEL, type LedgerReadResult } from '../ledger/ledgerContract';
 import { useLedger, type LedgerReadStatus } from '../ledger/ledgerStore';
 import {
@@ -266,7 +265,7 @@ export function EngineChrome() {
         type="button"
         data-shell-chrome="engine"
         data-hud="on"
-        data-planet={activeDomain === 'life' ? 'earth' : undefined}
+        data-planet={isEngine || activeDomain === 'life' ? 'earth' : undefined}
         data-space={isEngine ? 'engine' : 'apple'}
         data-testid="engine-back"
         aria-label={`Back to ${prevLabel}`}
@@ -298,7 +297,7 @@ export function EngineChrome() {
         id="prism-dock-wrap"
         className={`prism-dock-wrap ${styles.prismDockWrap}`}
         data-hud="on"
-        data-planet={activeDomain === 'life' ? 'earth' : undefined}
+        data-planet={isEngine || activeDomain === 'life' ? 'earth' : undefined}
         data-space={isEngine ? 'engine' : 'apple'}
       >
         {isEngine ? (
@@ -329,13 +328,12 @@ export function EngineChrome() {
                   aria-selected={active}
                   aria-current={active ? 'page' : undefined}
                   aria-label={label}
-                  title={label}
                   tabIndex={active ? 0 : -1}
                   onClick={() => selectEngineTab(tab)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 >
                   <EngineTabIcon tab={tab} />
-                  <span className="sr-only">{label}</span>
+                  <span className={styles.dockLabel}>{tab === 'approval' ? 'Approval' : label}</span>
                 </button>
               );
             })}
@@ -376,7 +374,7 @@ export function EngineChrome() {
         id="engine-statusbar"
         className={`engine-statusbar v4-liquid-glass ${styles.engineStatusbar}`}
         data-hud="on"
-        data-planet={activeDomain === 'life' ? 'earth' : undefined}
+        data-planet={isEngine || activeDomain === 'life' ? 'earth' : undefined}
         data-space={isEngine ? 'engine' : 'apple'}
         role="contentinfo"
         aria-label="Engine status"
@@ -388,17 +386,6 @@ export function EngineChrome() {
           </span>
         </div>
         <div className={styles.statusZone}>
-          <span className={styles.zoneLabel}>Operations</span>
-        <span>
-          {ENGINE_STATUSBAR_METRICS.rigName}{' '}
-          <i className={`status-dot is-green ${styles.statusDot} ${styles.connectionDot}`} aria-hidden="true">
-            ●
-          </i>
-        </span>
-        <span id="status-harnesses">
-          Harnesses {ENGINE_STATUSBAR_METRICS.totalHarnesses} ·{' '}
-          {ENGINE_STATUSBAR_METRICS.mappedHarnesses} mapped
-        </span>
         <span className={styles.footerStation}>
           <span id="veta-station-name" className={styles.footerLabel}>
             {stationMeta.label}

@@ -379,6 +379,24 @@
   color: var(--hv-status-working);
 }
 
+/* The engine rail shows its words, so nobody has to guess an icon. */
+.prismDockWrap[data-space='engine'],
+.prismDockWrap[data-space='engine'] .prismDock {
+  width: 68px;
+}
+
+.prismDockWrap[data-space='engine'] .dockTab {
+  flex-direction: column;
+  gap: 4px;
+  width: 58px;
+  height: 56px;
+}
+
+.dockLabel {
+  font-size: 12px;
+  line-height: 16px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .footerBtn:active {
     transform: none;

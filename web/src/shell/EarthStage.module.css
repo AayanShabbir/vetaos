@@ -17,6 +17,12 @@
   pointer-events: auto;
 }
 
+/* The Map tab has its own Earth. */
+.earthStage[data-space='engine'][data-tab='orbital'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .earthStage[data-space='engine']:not([data-tab='orbital']) {
   filter: brightness(0.76);
 }
@@ -62,8 +68,7 @@
 }
 
 @media (width <= 720px) {
-  .earthStage .markersLayer,
-  .earthStage .unmappedCluster {
+  .earthStage .markersLayer {
     display: none;
   }
 }
@@ -116,42 +121,6 @@
 .fallbackSvg line {
   fill: none;
   stroke: color-mix(in srgb, var(--hv-accent) 35%, transparent);
-}
-
-.unmappedCluster {
-  z-index: 4;
-  position: absolute;
-  left: 30%;
-  bottom: 22%;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border: 1px solid color-mix(in srgb, var(--hv-accent-ice) 45%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--hv-surface-obsidian) 92%, transparent);
-  color: var(--text-secondary);
-  font-size: 11px;
-}
-
-.earthStage:not([data-tab='orbital']) .unmappedCluster,
-.earthStage[data-subview='workspace'] .unmappedCluster,
-.earthStage[data-space='apple'] .unmappedCluster {
-  display: none;
-}
-
-.tetherSvg {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.tetherSvg[data-space='apple'] {
-  opacity: 0;
-  visibility: hidden;
 }
 
 .tetherPath {

@@ -1,5 +1,5 @@
 import { resolveHarnessRecord, UNAVAILABLE_HARNESS_LABEL } from './harnesses';
-/* Verbatim port of js/shell.js HARNESS_PROVENANCE + HARNESS_COMM_SEED. Orb URLs are root-absolute so /engine/* does not 404. */
+/* Verbatim port of js/shell.js HARNESS_PROVENANCE. Orb URLs are root-absolute so /engine/* does not 404. */
 export interface HarnessProvenance {
   id: string;
   name: string;
@@ -47,13 +47,6 @@ export interface HarnessProvenance {
   brandSvg: string | null;
   modelAsset: string | null;
   mapped: boolean;
-}
-
-export interface CommMessage {
-  sender: string;
-  text: string;
-  time: string;
-  role: 'harness' | 'user';
 }
 
 export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
@@ -512,111 +505,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     mapped: false,
   }
 ] as const;
-
-export const HARNESS_COMM_SEED: Record<string, CommMessage[]> = {
-  antigravity: [
-    {
-      sender: "Antigravity",
-      text: "phase: Intake & Lock verified \u2014 6 mapped cloud harnesses tethered, 1 local runtime standby.",
-      time: "11:02",
-      role: "harness",
-    },
-    {
-      sender: "Operator",
-      text: "Verify builder != verifier pairing across all 7 lanes before release signoff.",
-      time: "11:03",
-      role: "user",
-    },
-    {
-      sender: "Antigravity",
-      text: "Confirmed: Claude -> Codex, Hermes -> Codex. Ready for next dispatch.",
-      time: "11:04",
-      role: "harness",
-    }
-  ],
-  claude: [
-    {
-      sender: "Claude",
-      text: "branch worktree active for core pipeline execution and DOM safety audit.",
-      time: "10:55",
-      role: "harness",
-    },
-    {
-      sender: "Operator",
-      text: "Hold merge until Codex finishes the independent verification pass.",
-      time: "10:57",
-      role: "user",
-    },
-    {
-      sender: "Claude",
-      text: "Acknowledged \u2014 gate set to AWAITING APPROVAL with 1/3 repair budget.",
-      time: "10:58",
-      role: "harness",
-    }
-  ],
-  codex: [
-    {
-      sender: "Codex",
-      text: "1:1 token contract and WCAG AA luminance matrix verified across Dark and Light.",
-      time: "10:40",
-      role: "harness",
-    },
-    {
-      sender: "Codex",
-      text: "Share worktree idle on standby for independent Red-Green SHA-256 verification.",
-      time: "10:42",
-      role: "harness",
-    }
-  ],
-  hermes: [
-    {
-      sender: "Hermes",
-      text: "Repair loop 2/3 flagged on Red-Green SHA gate \u2014 awaiting upstream DAG core lock.",
-      time: "10:24",
-      role: "harness",
-    },
-    {
-      sender: "Operator",
-      text: "Keep branch isolated until verification dependencies resolve.",
-      time: "10:26",
-      role: "user",
-    },
-    {
-      sender: "Hermes",
-      text: "Holding in BLOCKED state; ready to re-run suite on approval.",
-      time: "10:28",
-      role: "harness",
-    }
-  ],
-  gemini: [
-    {
-      sender: "Gemini",
-      text: "Multimodal inspection passed across 1440x900 and 1920x1080 with 0 console errors.",
-      time: "09:48",
-      role: "harness",
-    },
-    {
-      sender: "Gemini",
-      text: "All 7 --hv-harness-* spectral tokens calibrated against " + '#' + "0A141C" + ".",
-      time: "09:50",
-      role: "harness",
-    }
-  ],
-  ollama: [
-    {
-      sender: "OpenCode",
-      text: "Private local runtime unmapped from Earth overlay per coordinate safeguard.",
-      time: "09:30",
-      role: "harness",
-    },
-    {
-      sender: "OpenCode",
-      text: "Offline standby \u2014 ready for air-gapped local inference when toggled.",
-      time: "09:34",
-      role: "harness",
-    }
-  ],
-};
 
 export const RECENT_RUNS = [
   {
