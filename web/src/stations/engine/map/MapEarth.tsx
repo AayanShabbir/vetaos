@@ -325,12 +325,13 @@ function placeOverlay(root: HTMLElement, map: MapState, view: LatLon, frame: Glo
     const lx = Math.max(x, Math.min(x + w, at.x));
     pin.querySelector('path')?.setAttribute('d', `M${at.x} ${at.y}L${lx} ${y < at.y ? y + h : y}`);
     if (tool.id === selected && frame.width > 760) {
-      // Level with the pin where the panel allows it, so it stays clear of a handover line.
+      // Leaves the pin level and bends beside the panel, so it stays clear of a handover line.
       const ey = Math.max(120, Math.min(360, at.y));
-      const bend = Math.min(at.x + Math.abs(at.y - ey), area.right - 16);
+      const bend = area.right - 16;
+      const level = Math.max(at.x, bend - Math.abs(at.y - ey));
       const run = findRun(map, map.selectedRunId);
       const alone = frame.width >= 2200 && run && !relatedRun(map, run);
-      tether = `M${at.x} ${at.y}L${bend} ${ey}H${alone ? frame.width - 16 - 336 : area.right}`;
+      tether = `M${at.x} ${at.y}H${level}L${bend} ${ey}H${alone ? frame.width - 16 - 336 : area.right}`;
     }
   }
   root.querySelector('[data-tether]')?.setAttribute('d', tether);
