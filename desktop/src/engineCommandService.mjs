@@ -7,7 +7,7 @@ import {
   isPlainObject,
   isValidUtcInstant,
   ownValue,
-  parseLoopbackEngineUrl,
+  parseEngineUrl,
 } from './ledgerReadService.mjs';
 
 export const ENGINE_COMMAND_CHANNEL = 'vetaos:engine-command';
@@ -19,10 +19,10 @@ const KEYS = Object.freeze({
   approve: ['operation', 'commandId', 'protocolId', 'protocolDigest', 'taskKey', 'command'],
   reconcile: ['operation', 'commandId', 'runId', 'verdict', 'evidence'],
 });
-const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-const DIGEST_RE = /^[0-9a-f]{64}$/;
+export const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+export const DIGEST_RE = /^[0-9a-f]{64}$/;
 const VERDICTS = new Set(['succeeded', 'failed', 'not_applied']);
-const RUN_STATES = new Set(['queued', 'running', 'stopping', 'succeeded', 'failed', 'cancelled', 'unknown']);
+export const RUN_STATES = new Set(['queued', 'running', 'stopping', 'succeeded', 'failed', 'cancelled', 'unknown']);
 const RUN_KEYS = [
   'run_id',
   'command_id',
@@ -61,13 +61,13 @@ const ALLOWED_CODES = new Set([
   'payload_too_large',
   'length_required',
 ]);
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
+export const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
 const MAX_RESPONSE_BYTES = 65536;
 const MAX_COMMAND_CODE_POINTS = 4000;
 const MAX_EVIDENCE_BYTES = 4096;
 const MAX_ID_CHARS = 128;
 const MAX_TEXT_CHARS = 256;
-const HEADER_VALUE_RE = /^[\x21-\x7e]+$/;
+export const HEADER_VALUE_RE = /^[\x21-\x7e]+$/;
 const DENIED = Object.freeze({ state: 'denied' });
 const UNAVAILABLE = Object.freeze({ state: 'unavailable' });
 const ACCEPTED = Object.freeze({ state: 'accepted' });
@@ -84,7 +84,7 @@ export function commandDigest({ taskKey, command, protocolId, protocolDigest } =
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
-function escapeDialogValue(value) {
+export function escapeDialogValue(value) {
   return value
     .replace(/\\/g, '\\\\')
     .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (ch) => `\\u{${ch.codePointAt(0).toString(16).toUpperCase()}}`);
@@ -114,7 +114,17 @@ export function createDialogConfirm({ dialog, getWindow } = {}) {
   };
 }
 
-function requestEngine({ host, port, method, path, body, sessionToken, workspaceId, timeoutMs }) {
+export function requestEngine({
+  host,
+  port,
+  method,
+  path,
+  body,
+  sessionToken,
+  workspaceId,
+  timeoutMs,
+  maxBytes = MAX_RESPONSE_BYTES,
+}) {
   return new Promise((resolve, reject) => {
     let settled = false;
     let response = null;
@@ -158,7 +168,7 @@ function requestEngine({ host, port, method, path, body, sessionToken, workspace
       res.on('data', (chunk) => {
         if (settled) return;
         total += chunk.length;
-        if (total > MAX_RESPONSE_BYTES) {
+        if (total > maxBytes) {
           finish(reject, new Error('too_large'));
           return;
         }
@@ -174,7 +184,7 @@ function requestEngine({ host, port, method, path, body, sessionToken, workspace
   });
 }
 
-function detailCode(parsed) {
+export function detailCode(parsed, allowed = ALLOWED_CODES) {
   if (!isPlainObject(parsed)) return null;
   let detail;
   try {
@@ -184,11 +194,11 @@ function detailCode(parsed) {
   }
   if (typeof detail !== 'string') return null;
   const match = /^([A-Za-z_]+): /.exec(detail);
-  if (!match || !ALLOWED_CODES.has(match[1])) return null;
+  if (!match || !allowed.has(match[1])) return null;
   return match[1];
 }
 
-function tryParse(body) {
+export function tryParse(body) {
   try {
     return { ok: true, value: JSON.parse(body) };
   } catch {
@@ -315,7 +325,7 @@ export function createEngineCommandService({
     deniedSenders: 0,
     deniedOps: 0,
     calls: 0,
-    refusedConfig: parseLoopbackEngineUrl(engineUrl) === null,
+    refusedConfig: parseEngineUrl(engineUrl) === null,
   };
 
   const deny = (code, kind) => {
@@ -394,7 +404,7 @@ export function createEngineCommandService({
       return { state: 'rejected', code: 'content_too_long' };
     }
 
-    const target = parseLoopbackEngineUrl(engineUrl);
+    const target = parseEngineUrl(engineUrl);
     if (
       !target ||
       typeof sessionToken !== 'string' ||
