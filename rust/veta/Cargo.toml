@@ -4,9 +4,10 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.98"
 publish = false
-description = "The only way one tool in a run reaches another: dispatch, wait, result, stop, status"
+description = "The only way one tool in a run reaches another: dispatch, wait, result, stop, status, and the hook rules"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 ureq = { version = "3", default-features = false }
 

@@ -1,7 +1,9 @@
 //! `veta`: the only way one harness reaches another (dispatch contract section 6).
-//! It reads the pass of this run and calls only /agent/v1/* through the run's proxy.
+//! It reads the pass of this run and calls only /agent/v1/* through the run's proxy. `hook` calls nothing.
 //! Same behaviour as cli/veta.mjs, and cli/veta.test.mjs runs against both.
 //! VETA_PASS_FILE and VETA_URL exist for tests; a run can read its own pass anyway.
+
+mod hook;
 
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
@@ -22,6 +24,7 @@ const USAGE: &str = "usage:
   veta result <run> [--patch]
   veta stop <run>
   veta status
+  veta hook before|after < input.json
 ";
 
 /// Exit code and what stderr says.
@@ -355,6 +358,7 @@ fn run(words: &[String], out: &mut dyn Write) -> Res<u8> {
         "result" => result(rest, out),
         "stop" => stop(rest, out),
         "status" => status(rest, out),
+        "hook" => hook::run(rest, std::io::stdin().lock(), out),
         _ => Err(usage(format!("unknown command: {name}"))),
     }
 }
