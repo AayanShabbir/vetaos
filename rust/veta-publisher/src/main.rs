@@ -18,6 +18,9 @@ use std::time::Duration;
 const ASKPASS: &str = "VETA_PUBLISHER_ASKPASS_KEY_FILE";
 /// Protected in every repository: a workflow file would run with the repository's rights on push.
 const ALWAYS_PROTECTED: &str = ".github/";
+/// Version and rules of the `secret-scan` job in .github/workflows/ci.yml. A test compares them.
+const GITLEAKS_VERSION: &str = "8.30.1";
+const GITLEAKS_RULES: &str = include_str!("../gitleaks.toml");
 
 type Res<T> = Result<T, String>;
 
@@ -32,7 +35,9 @@ struct Config {
     remote: String,
     base_branch: String,
     key_file: PathBuf,
-    /// Same form as approved paths: "folder/" or an exact file.
+    /// Absolute path of the gitleaks program.
+    gitleaks: PathBuf,
+    /// Files or folders. Each entry also covers everything below it, with or without a final slash.
     protected: Vec<String>,
 }
 
@@ -100,6 +105,8 @@ fn publish(config: &OsStr, request: &OsStr, result: &OsStr) -> Res<String> {
 
     let git = Git::new(&config.key_file)?;
     let commit = build_commit(&git, &config, &request, patch)?;
+    // the repository is public: after the push it is too late
+    scan_for_secrets(&git, &config.gitleaks, &request.base_sha, &commit)?;
     let branch = format!("veta/{}", request.request_id);
     let api = Api::new(&config, &key);
     let pull = match api.find(&branch)? {
@@ -109,7 +116,29 @@ fn publish(config: &OsStr, request: &OsStr, result: &OsStr) -> Res<String> {
             api.open_draft(&branch, &request)?
         }
     };
-    Ok(json!({"branch": branch, "number": pull["number"], "url": pull["html_url"]}).to_string())
+    check_pull(&pull, &commit, &config.base_branch)?;
+    Ok(
+        json!({"branch": branch, "number": pull["number"], "url": pull["html_url"],
+        "state": pull["state"]})
+        .to_string(),
+    )
+}
+
+/// Every pull request passes here, found or new, so a retry cannot report what the first run refused.
+fn check_pull(pull: &Value, commit: &str, base_branch: &str) -> Res<()> {
+    let number = &pull["number"];
+    if pull["head"]["sha"] != commit || pull["base"]["ref"] != base_branch {
+        return Err(format!(
+            "pull_differs: pull request {number} does not hold the checked commit on {base_branch}"
+        ));
+    }
+    if pull["draft"] != true {
+        return Err(format!(
+            "not_a_draft: pull request {number} is not a draft (state {})",
+            pull["state"]
+        ));
+    }
+    Ok(())
 }
 
 fn read(path: &OsStr) -> Res<String> {
@@ -142,10 +171,28 @@ fn check_config(config: &Config) -> Res<()> {
     if !safe_url(&config.remote) && !config.remote.starts_with('/') {
         return Err("bad_config: remote must be https with no login in it, or a local path".into());
     }
+    if !config.gitleaks.is_absolute() {
+        return Err("bad_config: gitleaks must be an absolute path".into());
+    }
     if config.protected.is_empty() {
         return Err("bad_config: protected must list at least one path".into());
     }
+    if let Some(bad) = config.protected.iter().find(|e| !valid_path(e)) {
+        return Err(format!(
+            "bad_config: protected entry {bad:?} is not a plain relative path"
+        ));
+    }
     Ok(())
+}
+
+/// Same rule as `_valid_path` in engine/veta_engine/dispatch.py, and no `*`: entries are not patterns.
+fn valid_path(entry: &str) -> bool {
+    !entry.contains(['\\', '\0', '*'])
+        && entry
+            .strip_suffix('/')
+            .unwrap_or(entry)
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | ".."))
 }
 
 /// The key goes to this address, so it must be encrypted or stay on this machine.
@@ -341,7 +388,7 @@ fn check_paths(changes: &str, approved: &[String], protected: &[String]) -> Res<
             .next()
             .ok_or("git_failed: diff-tree gave half an entry")?;
         any = true;
-        if path.starts_with(ALWAYS_PROTECTED) || in_paths(path, protected) {
+        if path.starts_with(ALWAYS_PROTECTED) || is_protected(path, protected) {
             return Err(format!("protected_path: {path:?}"));
         }
         if !in_paths(path, approved) {
@@ -359,6 +406,13 @@ fn check_paths(changes: &str, approved: &[String], protected: &[String]) -> Res<
     }
 }
 
+fn is_protected(path: &str, entries: &[String]) -> bool {
+    entries.iter().any(|e| {
+        path.strip_prefix(e.trim_end_matches('/'))
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
+}
+
 /// Same rule as `path_in_scope` in runner/veta_runner/scope.py.
 fn in_paths(path: &str, entries: &[String]) -> bool {
     entries.iter().any(|e| {
@@ -368,6 +422,54 @@ fn in_paths(path: &str, entries: &[String]) -> bool {
             path == e
         }
     })
+}
+
+/// Runs the scan of CI on the one new commit. Anything but a clean, finished scan stops the push.
+/// shortcut: git shows no text for binary files, so they are not scanned (nor in CI),
+/// refuse binary files here if requests start to carry them.
+fn scan_for_secrets(git: &Git, gitleaks: &Path, base: &str, commit: &str) -> Res<()> {
+    let dir = git.home.path();
+    let rules = dir.join("gitleaks.toml");
+    std::fs::write(&rules, GITLEAKS_RULES).map_err(|e| format!("secret_scan: {e}"))?;
+    let run = |args: &[&OsStr]| {
+        Command::new(gitleaks)
+            .args(args)
+            .current_dir(dir)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", dir)
+            .env("GIT_DIR", dir)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("secret_scan: cannot run gitleaks: {e}"))
+    };
+    let version = run(&["version".as_ref()])?;
+    if !version.status.success() || version.stdout.trim_ascii() != GITLEAKS_VERSION.as_bytes() {
+        return Err(format!(
+            "secret_scan: gitleaks must be version {GITLEAKS_VERSION}"
+        ));
+    }
+    let range = format!("--log-opts=-m {base}..{commit}");
+    let scan = run(&[
+        "git".as_ref(),
+        range.as_ref(),
+        "--config".as_ref(),
+        rules.as_ref(),
+        "--ignore-gitleaks-allow".as_ref(),
+        "--redact".as_ref(),
+        "--no-banner".as_ref(),
+        "--exit-code".as_ref(),
+        "1".as_ref(),
+        ".".as_ref(),
+    ])?;
+    if !scan.status.success() {
+        return Err(
+            "secret_scan: gitleaks found a secret or could not finish, nothing was pushed".into(),
+        );
+    }
+    Ok(())
 }
 
 fn push_new_branch(git: &Git, remote: &str, branch: &str, commit: &str) -> Res<()> {
@@ -457,15 +559,11 @@ impl<'a> Api<'a> {
                 json!({"title": format!("veta: {}", request.request_id), "head": branch,
                 "base": self.config.base_branch, "body": body, "draft": true}),
             );
-        let pull = match json_of(answer, 201) {
-            Ok(pull) => pull,
+        match json_of(answer, 201) {
+            Ok(pull) => Ok(pull),
             // another run may have opened it in the meantime
-            Err(why) => return self.find(branch)?.ok_or(why),
-        };
-        if pull["draft"] != true {
-            return Err("not_a_draft: GitHub did not open the pull request as a draft".into());
+            Err(why) => self.find(branch)?.ok_or(why),
         }
-        Ok(pull)
     }
 }
 

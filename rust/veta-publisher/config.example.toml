@@ -9,11 +9,18 @@ base_branch = "main"
 # "Contents: write" and "Pull requests: write". GitHub has no narrower right: such a token could also
 # push to main, so main must have branch protection. This program itself never does.
 key_file = "/etc/veta/publisher.key"
-# "folder/" or an exact file. .github/ is always protected.
+# Absolute path of gitleaks 8.30.1, the version that CI pins by checksum. No scan, no push.
+gitleaks = "/usr/local/bin/gitleaks"
+# Files or folders. .github/ is always protected. The last three hold the loop's own rules: the check
+# commands, the harness roles and this program. The owner adds the sign-in, safety and test paths that
+# no request may ever change.
 protected = [
   "server.py",
   "web/public/js/earth.js",
   "web/src/tokens/tokens.css",
   "tests/test_bridge_host_static_security.py",
   "tests/test_capture_security.py",
+  "modules/repos/",
+  "modules/harnesses/",
+  "rust/veta-publisher/",
 ]

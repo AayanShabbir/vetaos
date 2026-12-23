@@ -16,13 +16,26 @@ const ID: &str = "req-0123456789abcdef";
 /// (method and target, authorization header, body) of every call.
 type Calls = Arc<Mutex<Vec<(String, String, String)>>>;
 
+/// Stands in for gitleaks: it reads the commits it is asked to scan and knows one kind of secret.
+const FAKE_GITLEAKS: &str = r#"#!/bin/sh
+if [ "$1" = version ]; then echo 8.30.1; exit 0; fi
+printf '%s\n' "$@" > "$0.args"
+env > "$0.env"
+for a in "$@"; do case "$a" in --log-opts=*) range="${a#--log-opts=}";; esac; done
+log=$(git log -p -U0 $range) || exit 1
+[ -n "$log" ] || exit 1
+case "$log" in *"PRIVATE KEY"*) exit 1;; esac
+"#;
+
 /// A fake GitHub: lists the pull requests it was given and answers `status` to a POST.
+/// With status 422 it keeps the pull request too, as if another run had opened it first.
 /// Any path below /git/ asks for a login first and then refuses it.
-fn fake_github(status: u16, draft: bool) -> (String, Calls) {
+fn fake_github(remote: &Path, status: u16, draft: bool) -> (String, Calls) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let calls: Calls = Arc::default();
     let seen = calls.clone();
+    let remote = remote.to_path_buf();
     std::thread::spawn(move || {
         let mut pulls: Vec<Value> = vec![];
         for stream in listener.incoming() {
@@ -51,12 +64,15 @@ fn fake_github(status: u16, draft: bool) -> (String, Calls) {
             } else if first.starts_with("POST") {
                 let asked: Value = serde_json::from_str(&body).unwrap();
                 let pull = json!({"number": 7, "html_url": "http://example.test/pull/7", "draft": draft,
-                    "head": {"ref": asked["head"]}, "base": {"ref": asked["base"]}});
-                if status == 201 {
+                    "state": "open", "head": {"ref": asked["head"], "sha": tip(&remote, &asked["head"])}, "base": {"ref": asked["base"]}});
+                if status == 201 || status == 422 {
                     pulls.push(pull.clone());
                 }
                 (status, pull)
             } else {
+                for pull in &mut pulls {
+                    pull["head"]["sha"] = tip(&remote, &pull["head"]["ref"]);
+                }
                 (200, json!(pulls))
             };
             seen.lock()
@@ -72,6 +88,11 @@ fn fake_github(status: u16, draft: bool) -> (String, Calls) {
         }
     });
     (url, calls)
+}
+
+/// GitHub shows the commit that the branch has now.
+fn tip(remote: &Path, branch: &Value) -> Value {
+    json!(git(remote, &["rev-parse", branch.as_str().unwrap()]).trim())
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -121,10 +142,13 @@ impl Setup {
             &["diff", "--cached", "--binary", "--full-index", "HEAD"],
         );
 
-        let (api, calls) = fake_github(status, draft);
+        let (api, calls) = fake_github(&remote, status, draft);
         let key = dir.path().join("key");
         fs::write(&key, format!("{KEY}\n")).unwrap();
         fs::set_permissions(&key, fs::Permissions::from_mode(0o600)).unwrap();
+        let scanner = dir.path().join("gitleaks");
+        fs::write(&scanner, FAKE_GITLEAKS).unwrap();
+        fs::set_permissions(&scanner, fs::Permissions::from_mode(0o700)).unwrap();
         let sha = format!("{:x}", Sha256::digest(&patch));
         let setup = Setup {
             request: json!({"request_id": ID, "kind": "change", "state": "done", "checked": true,
@@ -143,10 +167,27 @@ impl Setup {
         let key = self.dir.path().join("key");
         let text = format!(
             "repo = \"demo\"\nslug = \"owner/demo\"\napi = \"{api}\"\nremote = \"{remote}\"\n\
-             base_branch = \"main\"\nkey_file = \"{}\"\nprotected = [\"server.py\"]\n",
-            key.display()
+             base_branch = \"main\"\nkey_file = \"{}\"\ngitleaks = \"{}\"\n\
+             protected = [\"server.py\"]\n",
+            key.display(),
+            self.dir.path().join("gitleaks").display()
         );
         fs::write(self.dir.path().join("config.toml"), text).unwrap();
+    }
+
+    fn edit_config(&self, old: &str, new: &str) {
+        let path = self.dir.path().join("config.toml");
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains(old));
+        fs::write(path, text.replace(old, new)).unwrap();
+    }
+
+    /// The program fails with `code`, whatever was published before.
+    fn fails(&self, code: &str) {
+        let out = self.run();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.code(), Some(1), "{err}");
+        assert!(err.contains(code), "wanted {code}, got {err}");
     }
 
     fn run(&self) -> Output {
@@ -231,7 +272,7 @@ fn a_run_that_stopped_after_the_push_is_finished_by_the_next() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("github_refused"));
     let pushed = s.refs();
     assert!(pushed.contains(ID));
-    let (api, calls) = fake_github(201, true);
+    let (api, calls) = fake_github(&s.remote, 201, true);
     s.config(&api, s.remote.to_str().unwrap());
     s.calls = calls;
     let out = s.run();
@@ -253,12 +294,73 @@ fn a_branch_with_other_content_is_left_alone() {
 }
 
 #[test]
-fn an_answer_that_is_not_a_draft_is_an_error() {
-    let out = Setup::answering(good_edit, 201, false).run();
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("not_a_draft"),
-        "{out:?}"
-    );
+fn a_pull_request_that_is_not_a_draft_is_an_error_on_every_run() {
+    for status in [201, 422] {
+        let s = Setup::answering(good_edit, status, false);
+        s.fails("not_a_draft");
+        s.fails("not_a_draft");
+        assert_eq!(s.posts(), 1);
+    }
+    let raced = Setup::answering(good_edit, 422, true).run();
+    assert!(raced.status.success(), "{raced:?}");
+}
+
+#[test]
+fn a_found_pull_request_must_hold_the_checked_commit_and_base() {
+    let s = Setup::new(good_edit);
+    assert!(s.run().status.success());
+    git(&s.remote, &["branch", "other", "main"]);
+    s.edit_config("base_branch = \"main\"", "base_branch = \"other\"");
+    s.fails("pull_differs");
+    s.edit_config("base_branch = \"other\"", "base_branch = \"main\"");
+    assert!(s.run().status.success());
+    git(&s.remote, &["branch", "-f", &format!("veta/{ID}"), "main"]);
+    s.fails("pull_differs");
+    assert_eq!(s.posts(), 1);
+}
+
+#[test]
+fn a_secret_is_found_before_anything_is_public() {
+    let s = Setup::new(|w| {
+        // split, so that this file is not a hit itself
+        let key = format!("-----BEGIN RSA PRIVATE {}-----\nZmFrZQ==\n", "KEY");
+        fs::write(w.join("src/k.pem"), key).unwrap();
+    });
+    s.refused("secret_scan");
+}
+
+#[test]
+fn no_scan_means_no_push() {
+    let s = Setup::new(good_edit);
+    let scanner = s.dir.path().join("gitleaks");
+    let write = |text: &str| fs::write(&scanner, text).unwrap();
+    write("#!/bin/sh\necho 8.0.0\n");
+    s.refused("secret_scan");
+    write("#!/bin/sh\n[ \"$1\" = version ] && echo 8.30.1 && exit 0\nexit 126\n");
+    s.refused("secret_scan");
+    fs::remove_file(&scanner).unwrap();
+    s.refused("secret_scan");
+    s.edit_config(scanner.to_str().unwrap(), "gitleaks");
+    s.refused("bad_config");
+}
+
+#[test]
+fn the_scan_is_the_one_of_ci_and_does_not_get_the_key() {
+    let s = Setup::new(good_edit);
+    assert!(s.run().status.success());
+    let read = |name: &str| fs::read_to_string(s.dir.path().join(name)).unwrap();
+    let args = read("gitleaks.args");
+    let ci = include_str!("../../../.github/workflows/ci.yml");
+    let line = ci.lines().find(|l| l.contains("gitleaks git ")).unwrap();
+    for flag in line.split_whitespace().filter(|w| w.starts_with("--")) {
+        let name = flag.split('=').next().unwrap();
+        assert!(args.contains(name), "{name} is missing in {args}");
+    }
+    assert!(!read("gitleaks.env").contains("VETA_PUBLISHER"));
+    // the same rules and version as CI, so a push that passes here passes there
+    let ci: String = ci.lines().map(|l| format!("{}\n", l.trim())).collect();
+    assert!(ci.contains(include_str!("../gitleaks.toml")));
+    assert!(ci.contains("GITLEAKS_VERSION: 8.30.1\n"));
 }
 
 #[test]
@@ -311,6 +413,52 @@ fn refuses_paths_that_were_not_approved_or_are_protected() {
     })
     .refused("protected_path");
     Setup::new(|w| symlink("/etc/passwd", w.join("src/link")).unwrap()).refused("bad_file_mode");
+}
+
+#[test]
+fn a_protected_entry_without_a_slash_covers_the_folder_and_a_bad_one_is_refused() {
+    let s = Setup::new(good_edit);
+    s.edit_config("[\"server.py\"]", "[\"src\"]");
+    s.refused("protected_path");
+    for bad in [
+        "",
+        "/",
+        "/src/",
+        "./src/",
+        "src/../src/",
+        "src//",
+        ".",
+        "src\\\\",
+        "src/*",
+    ] {
+        let s = Setup::new(good_edit);
+        s.edit_config("[\"server.py\"]", &format!("[\"server.py\", \"{bad}\"]"));
+        s.refused("bad_config");
+    }
+    // approval stays exact: a name without a slash is one file, not a folder
+    let mut s = Setup::new(good_edit);
+    s.request["paths"] = json!(["src"]);
+    s.refused("out_of_scope");
+}
+
+#[test]
+fn the_example_protects_the_rules_of_the_loop() {
+    let example = include_str!("../config.example.toml");
+    let list = &example[example.find("protected = [").unwrap()..];
+    for path in [
+        "modules/repos/vetaos.toml",
+        "modules/harnesses/roles.toml",
+        "rust/veta-publisher/src/main.rs",
+    ] {
+        let mut s = Setup::new(|w| {
+            let file = w.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "x\n").unwrap();
+        });
+        s.edit_config("protected = [\"server.py\"]", list);
+        s.request["paths"] = json!([path]);
+        s.refused("protected_path");
+    }
 }
 
 #[test]
@@ -367,7 +515,7 @@ fn refuses_an_address_that_could_leak_the_key() {
 #[test]
 fn git_gets_the_key_as_a_login_and_not_in_the_address() {
     let s = Setup::new(good_edit);
-    let (url, calls) = fake_github(201, true);
+    let (url, calls) = fake_github(&s.remote, 201, true);
     s.config(&url, &format!("{url}/git/demo.git"));
     let out = s.run();
     assert!(
