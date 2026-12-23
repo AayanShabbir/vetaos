@@ -53,6 +53,11 @@ call http://localhost:8000/engine/v1/requests | grep -q '"goal":"smoke"' || { ec
 # The engine user may read modules/ but not change them: the approval digest covers them.
 docker exec "$name-engine" sh -c 'test -r "$VETA_MODULES_DIR/harnesses/roles.toml" && ! touch "$VETA_MODULES_DIR/x" 2>/dev/null' ||
   { echo "FAIL: modules/ is missing or writable"; exit 1; }
-[ -z "$(docker exec "$name-engine" find / -xdev -name "smoke-planted-*" 2>/dev/null)" ] ||
-  { echo "FAIL: a key file from the checkout is in the image"; exit 1; }
+# roles.toml must turn up too, so a search that did not run cannot pass.
+found=$(docker run --rm --user 0 --entrypoint find "$image" / -xdev -name 'smoke-planted-*' -o -xdev -name roles.toml)
+case "$found" in
+  *smoke-planted-*) echo "FAIL: a key file from the checkout is in the image"; exit 1 ;;
+  */roles.toml*) ;;
+  *) echo "FAIL: the image was not searched"; exit 1 ;;
+esac
 echo "PASS: the image starts with Postgres, reads modules/ and lists a request"
