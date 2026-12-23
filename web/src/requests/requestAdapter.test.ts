@@ -115,6 +115,16 @@ describe('request adapter', () => {
     expect(await adapter.list()).toMatchObject({ last: null });
   });
 
+  it.each(['watch', 'stopAll', 'create'] as const)('drops earlier data when %s is denied', async (operation) => {
+    const list = vi.fn().mockResolvedValueOnce(listReply()).mockResolvedValue({ state: 'unreachable' });
+    const { adapter } = setup({ list, [operation]: async () => ({ state: 'denied' }) });
+    await adapter.list();
+    if (operation === 'watch') await adapter.watch('req-1', () => {}, new AbortController().signal);
+    else if (operation === 'create') await adapter.create({} as never);
+    else await adapter.stopAll();
+    expect(await adapter.list()).toMatchObject({ state: 'unreachable', last: null });
+  });
+
   it('never reports an action as done without a valid answer', async () => {
     const { adapter } = setup({
       create: async () => ({ state: 'accepted' }),

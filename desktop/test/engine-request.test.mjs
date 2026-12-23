@@ -13,6 +13,7 @@ import {
   createEngineRequestService,
   parseStream,
 } from '../src/engineRequestService.mjs';
+import { escapeDialogValue } from '../src/engineCommandService.mjs';
 import { parseEngineUrl } from '../src/ledgerReadService.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -195,6 +196,7 @@ test('create, list and stops call the exact routes with the session in main', as
       if (method === 'POST' && url === '/engine/v1/requests') return [201, { request_id: 'req-1', state: 'draft' }];
       if (method === 'GET') return [200, { requests: [LIST_ROW], next: 'req-1' }];
       if (url === '/engine/v1/dispatch/stop-all') return [200, { stopped_requests: ['req-1'] }];
+      if (url.startsWith('/engine/v1/requests/')) return [200, { state: 'stopped', stopped: ['run-1'], cancelled: [] }];
       return [200, { stopped: ['run-1'], cancelled: [] }];
     },
     async ({ invoke, hits }) => {
@@ -228,6 +230,25 @@ test('create, list and stops call the exact routes with the session in main', as
   );
 });
 
+test('stopping a request is accepted only when the Engine says it is stopped', async () => {
+  const cases = [
+    ['stopped', { state: 'accepted' }],
+    ['draft', { state: 'rejected', code: 'not_stoppable' }],
+    ['done', { state: 'rejected', code: 'not_stoppable' }],
+    ['active', { state: 'indeterminate' }],
+    ['surprise', { state: 'indeterminate' }],
+    [undefined, { state: 'indeterminate' }],
+  ];
+  for (const [state, expected] of cases) {
+    await withEngine(
+      () => [200, { state, stopped: [], cancelled: [] }],
+      async ({ invoke }) => {
+        assert.deepEqual(await invoke({ operation: 'stopRequest', requestId: 'req-1' }), expected, String(state));
+      },
+    );
+  }
+});
+
 test('approve shows every hashed field, then sends that digest', async () => {
   for (const vector of vectors) {
     await withEngine(
@@ -236,11 +257,31 @@ test('approve shows every hashed field, then sends that digest', async () => {
       async ({ invoke, hits, confirms }) => {
         assert.deepEqual(await invoke({ operation: 'approve', requestId: 'req-1' }), { state: 'accepted' });
         const { detail } = confirms[0];
-        const { goal, paths, harnesses, accounts, ...scalars } = vector.terms;
-        for (const value of [...Object.values(scalars), ...paths, ...harnesses, ...Object.values(accounts), vector.digest]) {
-          assert.ok(detail.includes(String(value)), String(value));
-        }
-        if (vector.name === 'plain') assert.ok(detail.includes(`Goal: ${goal}`));
+        const t = vector.terms;
+        const show = escapeDialogValue;
+        // Whole labelled lines: a bare value such as "6" is also found inside a hash.
+        assert.deepEqual(detail.split('\n'), [
+          `Workspace: ${WORKSPACE}`,
+          'Request: req-1',
+          `Goal: ${show(t.goal)}`,
+          `Kind: ${t.kind}`,
+          `Repository: ${t.repo}`,
+          `Base commit: ${t.base_sha}`,
+          `Lead harness: ${t.lead_harness}`,
+          ...t.harnesses.map((name) => `Allowed harness: ${name}`),
+          ...t.paths.map((item) => `Path: ${show(item)}`),
+          `Max runs: ${t.max_runs}`,
+          `Max minutes: ${t.max_minutes}`,
+          `Host: ${show(t.host)}`,
+          ...Object.keys(t.accounts)
+            .sort()
+            .map((name) => `Account ${name}: ${show(t.accounts[name])}`),
+          `Roles hash: ${t.roles_sha256}`,
+          `Harness modules hash: ${t.harnesses_dir_sha256}`,
+          `Repository module hash: ${t.repo_sha256}`,
+          `Digest: ${vector.digest}`,
+        ]);
+        if (vector.name === 'plain') assert.ok(detail.includes(`Goal: ${t.goal}\n`));
         assert.doesNotMatch(detail.replaceAll('\n', ''), /[\p{Cc}\p{Cf}\u2028\u2029]/u);
         assert.deepEqual(JSON.parse(hits[1].body), { digest: vector.digest });
       },

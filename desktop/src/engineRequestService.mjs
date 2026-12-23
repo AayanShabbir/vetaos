@@ -78,22 +78,6 @@ const ALLOWED_CODES = new Set([
   'not_finished',
   'patch_mismatch',
 ]);
-const TERM_KEYS = [
-  'goal',
-  'kind',
-  'repo',
-  'base_sha',
-  'lead_harness',
-  'harnesses',
-  'paths',
-  'max_runs',
-  'max_minutes',
-  'host',
-  'accounts',
-  'roles_sha256',
-  'harnesses_dir_sha256',
-  'repo_sha256',
-];
 const DENIED = Object.freeze({ state: 'denied' });
 const UNAVAILABLE = Object.freeze({ state: 'unavailable' });
 const UNREACHABLE = Object.freeze({ state: 'unreachable' });
@@ -297,7 +281,7 @@ function approvalOf(request, workspaceId) {
     `Workspace: ${escapeDialogValue(workspaceId)}`,
     `Request: ${escapeDialogValue(request.request_id)}`,
   ];
-  for (const key of TERM_KEYS) {
+  for (const key of Object.keys(TERM_CHECKS)) {
     const value = shown[key];
     if (Array.isArray(value)) {
       for (const item of value) lines.push(`${labels[key]}: ${escapeDialogValue(item)}`);
@@ -438,7 +422,10 @@ function interpretMutation(operation, response, requestId) {
     return body.state === 'active' && body.request_id === requestId ? ACCEPTED : INDETERMINATE;
   }
   if (operation === 'stopAll') return isIdList(body.stopped_requests) ? ACCEPTED : INDETERMINATE;
-  return isIdList(body.stopped) && isIdList(body.cancelled) ? ACCEPTED : INDETERMINATE;
+  if (!isIdList(body.stopped) || !isIdList(body.cancelled)) return INDETERMINATE;
+  if (operation === 'stopBranch' || body.state === 'stopped') return ACCEPTED;
+  // The Engine answers 200 for a draft or a finished request too, and leaves its state as it was.
+  return ['draft', 'done'].includes(body.state) ? { state: 'rejected', code: 'not_stoppable' } : INDETERMINATE;
 }
 
 export function createEngineRequestService({

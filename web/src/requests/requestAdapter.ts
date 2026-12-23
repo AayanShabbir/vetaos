@@ -74,6 +74,12 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
   const lastRead = new Map<string, Snapshot<unknown>>();
   let unreachableSince: string | null = null;
 
+  // Without access, nothing read earlier may be shown either, whichever call was refused.
+  function dropIfDenied<R extends { state: string }>(reply: R): R {
+    if (reply.state === 'denied') lastRead.clear();
+    return reply;
+  }
+
   async function call<T>(invoke: () => Promise<unknown>, parse: (raw: unknown) => Reply<T>): Promise<Reply<T>> {
     let reply: Reply<T>;
     try {
@@ -84,7 +90,7 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
     if (reply.state === 'unreachable') unreachableSince ??= new Date(policy.now()).toISOString();
     // `unavailable` proves nothing about the link, so it does not end an outage.
     else if (reply.state !== 'unavailable') unreachableSince = null;
-    return reply;
+    return dropIfDenied(reply);
   }
 
   function failed<T>(reply: Exclude<Reply<T>, { state: 'live' }>, last: Snapshot<T> | null) {
@@ -112,8 +118,6 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
       lastRead.set(key, snapshot);
       return snapshot;
     }
-    // Without access, nothing read earlier may be shown either.
-    if (reply.state === 'denied') lastRead.clear();
     const last = lastRead.get(key) as Snapshot<T> | undefined;
     return failed(reply, last ? { ...last, state: 'old' } : null);
   }
@@ -124,7 +128,7 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
     parse: (raw: unknown) => T,
   ): Promise<T | { state: 'indeterminate' }> {
     try {
-      return parse(await invoke());
+      return dropIfDenied(parse(await invoke()));
     } catch {
       return { state: 'indeterminate' };
     }
