@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
+import { Btn, Meta, Panel, Segments } from '../../../../components/kit/kit';
 import { useEngine } from '../../../../data/engineStore';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
 import { HarnessSprite } from '../../../../components/HarnessSprite';
@@ -102,44 +103,67 @@ export function PipelineCanvas({
   const suppressNextNodeClickRef = useRef<string | null>(null);
   const activeDragCleanupRef = useRef<(() => void) | null>(null);
 
-  const getSafeCanvasRect = useCallback(() => {
-    const cw =
-      (typeof window !== 'undefined' && window.innerWidth) ||
-      1440;
-    const ch =
-      (typeof window !== 'undefined' && window.innerHeight) ||
-      900;
-
-    const inspWidth =
-      typeof window !== 'undefined' && (window.innerWidth < 1600 || inspectorCollapsed)
-        ? 0
-        : (typeof window !== 'undefined' && window.innerWidth >= 1920 ? 400 : 340) + 24;
-
-    const safeLeft = 384;
-    const safeRight = cw - inspWidth;
-    const safeTop = 66;
-    const safeBottom = ch - 48 - (layout.unlinkedTasks.length > 0 ? 118 : 94);
-
-    return {
-      cw,
-      ch,
-      left: safeLeft,
-      top: safeTop,
-      width: Math.max(320, safeRight - safeLeft),
-      height: Math.max(240, safeBottom - safeTop),
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const measure = () => {
+      const { width, height } = el.getBoundingClientRect();
+      setSize((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height },
+      );
     };
-  }, [inspectorCollapsed, layout.unlinkedTasks.length]);
+    measure();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [resizeTick]);
 
-  const autoFitViewport = useMemo(() => {
+  const getSafeCanvasRect = useCallback(
+    () => ({ width: size.width || 1000, height: size.height || 600 }),
+    [size],
+  );
+
+  // Fit the graph, then spread its columns and rows into what is left. 1.5 keeps text under 20px.
+  const fit = useMemo(() => {
     const safe = getSafeCanvasRect();
     const { width, height } = layout.bounds;
-    const scaleX = (safe.width - 64) / Math.max(1, width);
-    const scaleY = (safe.height - 64) / Math.max(1, height);
-    const scale = Math.max(0.42, Math.min(1.4, Math.min(scaleX, scaleY)));
-    const tx = safe.left + (safe.width - width * scale) / 2;
-    const ty = safe.top + Math.max(0, (safe.height - height * scale) / 2);
-    return { tx, ty, scale };
-  }, [getSafeCanvasRect, layout.bounds]);
+    const availW = safe.width - 32;
+    const availH = safe.height - 32;
+    const scale = Math.max(0.42, Math.min(1.5, availW / Math.max(1, width), availH / Math.max(1, height)));
+    const measured = size.width > 0;
+    const kx = measured ? Math.min(2.2, Math.max(1, availW / (width * scale))) : 1;
+    const ky = measured ? Math.min(1.6, Math.max(1, availH / (height * scale))) : 1;
+    return {
+      scale,
+      kx,
+      ky,
+      tx: (safe.width - width * kx * scale) / 2,
+      ty: Math.max(8, (safe.height - height * ky * scale) / 2),
+    };
+  }, [getSafeCanvasRect, layout.bounds, size.width]);
+
+  const { kx, ky } = fit;
+  const autoFitViewport = useMemo(
+    () => ({ tx: fit.tx, ty: fit.ty, scale: fit.scale }),
+    [fit],
+  );
+
+  const view = useMemo(() => {
+    const nodes = layout.nodes.map((n) => ({ ...n, x: n.x * kx, y: n.y * ky }));
+    const byId = new Map(nodes.map((n) => [String(n.task.task_id), n]));
+    return {
+      nodes,
+      colHeaders: layout.colHeaders.map((c) => ({ ...c, x: c.x * kx })),
+      edges: layout.edges.map((edge) => {
+        const from = byId.get(edge.sourceId);
+        const to = byId.get(edge.targetId);
+        return from && to ? { ...edge, d: computeEdgePath(from, to) } : edge;
+      }),
+      height: layout.bounds.height * ky,
+    };
+  }, [layout, kx, ky]);
 
   const viewport =
     manualViewport && manualViewport.key === fitKey ? manualViewport.vp : autoFitViewport;
@@ -151,8 +175,8 @@ export function PipelineCanvas({
   const zoomBy = useCallback(
     (factor: number) => {
       const safe = getSafeCanvasRect();
-      const cx = safe.left + safe.width / 2;
-      const cy = safe.top + safe.height / 2;
+      const cx = safe.width / 2;
+      const cy = safe.height / 2;
       setManualViewport((prev) => {
         const cur = prev && prev.key === fitKey ? prev.vp : autoFitViewport;
         const nextScale = Math.max(0.28, Math.min(2.2, cur.scale * factor));
@@ -286,7 +310,7 @@ export function PipelineCanvas({
     return () => {
       cancelled = true;
     };
-  }, [layout.nodes, viewport.scale]);
+  }, [view.nodes, viewport.scale]);
 
   // Overlay state calculation
   let overlayVisible = false;
@@ -418,7 +442,7 @@ export function PipelineCanvas({
     let curY = origY;
     const scale = viewport.scale || 1;
     let didDrag = false;
-    const nodeMap = new Map(layout.nodes.map((n) => [String(n.task.task_id), { ...n }]));
+    const nodeMap = new Map(view.nodes.map((n) => [String(n.task.task_id), { ...n }]));
 
     const onMove = (moveEvt: globalThis.PointerEvent) => {
       const dxScreen = moveEvt.clientX - startClientX;
@@ -460,7 +484,7 @@ export function PipelineCanvas({
       gEl.classList.remove('is-dragging');
       if (styles.isDragging) gEl.classList.remove(styles.isDragging);
       if (didDrag) {
-        setNodePosition(tid, curX, curY);
+        setNodePosition(tid, Math.round(curX / kx), Math.round(curY / ky));
         onSelectTaskWithExpand(tid);
       }
     };
@@ -488,7 +512,66 @@ export function PipelineCanvas({
         : '0 tasks · 0 edges';
 
   return (
-    <>
+    <Panel
+      id="pipeline-graph-panel"
+      className={styles.graphPanel}
+      bodyClassName={styles.graphBody}
+      aria-label="Pipeline graph"
+    >
+      <div id="pipeline-top-capsule" className={styles.toolbar} role="toolbar" aria-label="Pipeline canvas controls">
+        <Btn
+          id="btn-workspace-picker"
+          aria-expanded={popoverOpen}
+          aria-controls="pipeline-workspace-popover"
+          onClick={onTogglePopover}
+        >
+          <span id="pipeline-active-ws-name">{activeWsName}</span>
+          <Meta>
+            <span id="pipeline-active-ws-counts">{activeWsCounts}</span>
+          </Meta>
+        </Btn>
+        <div className={styles.modeSwitch}>
+          <Segments
+            kind="tab"
+            ariaLabel="Pipeline data source mode"
+            value={mode === 'demo' ? 'demo' : 'live'}
+            onSelect={(next) => next !== mode && setMode(next)}
+            options={[
+              { value: 'demo', label: 'Snapshot', id: 'btn-mode-demo', testId: 'pipeline-mode-demo', attrs: { 'data-pipeline-mode': 'demo' } },
+              { value: 'live', label: 'Live', id: 'btn-mode-live', testId: 'pipeline-mode-live', attrs: { 'data-pipeline-mode': 'live' } },
+            ]}
+          />
+        </div>
+        <Btn
+          id="btn-pipeline-fit"
+          data-graph-action="fit"
+          aria-label="Center and auto-frame workflow graph"
+          title="Center graph (0)"
+          hidden={overlayVisible}
+          onClick={fitView}
+        >
+          Center
+        </Btn>
+        <Btn icon aria-label="Zoom out" hidden={overlayVisible} onClick={() => zoomBy(1 / 1.15)}>
+          −
+        </Btn>
+        <Meta className={styles.zoom}>
+          <span id="pipeline-zoom-readout" aria-live="polite">{`${Math.round(viewport.scale * 100)}%`}</span>
+        </Meta>
+        <Btn icon aria-label="Zoom in" hidden={overlayVisible} onClick={() => zoomBy(1.15)}>
+          +
+        </Btn>
+        <span
+          className={styles.legend}
+          id="pipeline-stage-legend"
+          title="Drag tasks to reposition. Arrow keys pan. Plus and minus keys zoom. 0 centers."
+          hidden={overlayVisible}
+        >
+          <span className={`${styles.legendDot} ${styles.isAmber}`} aria-hidden="true" /> Critical
+          <span className={`${styles.legendDot} ${styles.isBlue}`} aria-hidden="true" /> Ready
+          <span className={`${styles.legendDot} ${styles.isGreen}`} aria-hidden="true" /> Done
+        </span>
+      </div>
       <div
         ref={canvasRef}
         id="pipeline-flow-canvas"
@@ -563,14 +646,14 @@ export function PipelineCanvas({
                 id="pipeline-svg-viewport"
                 transform={`translate(${viewport.tx.toFixed(2)}, ${viewport.ty.toFixed(2)}) scale(${viewport.scale.toFixed(4)})`}
               >
-                {layout.colHeaders.map((col, idx) => (
+                {view.colHeaders.map((col, idx) => (
                   <g key={`${col.depthIdx}-${col.label}`}>
                     {idx > 0 && (
                       <line
-                        x1={col.x - colDividerGap / 2}
+                        x1={col.x - ((NODE_W + colDividerGap) * kx - NODE_W) / 2}
                         y1={HEADER_Y}
-                        x2={col.x - colDividerGap / 2}
-                        y2={layout.bounds.height - WORLD_PAD}
+                        x2={col.x - ((NODE_W + colDividerGap) * kx - NODE_W) / 2}
+                        y2={view.height - WORLD_PAD}
                         className={`pipeline-depth-divider ${styles.pipelineDepthDivider}`}
                       />
                     )}
@@ -601,7 +684,7 @@ export function PipelineCanvas({
                 ))}
 
                 <g className="pipeline-edges-layer">
-                  {layout.edges.map(({ sourceId, targetId, d, edgeState }) => {
+                  {view.edges.map(({ sourceId, targetId, d, edgeState }) => {
                     const edgeSelected = Boolean(
                       selectedTaskId && (sourceId === selectedTaskId || targetId === selectedTaskId),
                     );
@@ -636,7 +719,7 @@ export function PipelineCanvas({
                 </g>
 
                 <g className="pipeline-nodes-layer">
-                  {layout.nodes.map((nodeLayout) => {
+                  {view.nodes.map((nodeLayout) => {
                     const { task, stageKey, x, y, w, h } = nodeLayout;
                     const tid = String(task.task_id);
                     const priority = String(task.priority || 'medium').toLowerCase();
@@ -859,69 +942,6 @@ export function PipelineCanvas({
         </div>
       </div>
 
-      {/* Floating Center Mode & Active Workspace Capsule */}
-      <div
-        id="pipeline-top-capsule"
-        className={`pipeline-top-capsule v4-liquid-glass ${styles.pipelineTopCapsule} ${styles.v4LiquidGlass}`}
-      >
-        <button
-          id="btn-workspace-picker"
-          className={`pipeline-ws-trigger ${styles.pipelineWsTrigger}`}
-          type="button"
-          aria-expanded={popoverOpen}
-          aria-controls="pipeline-workspace-popover"
-          onClick={onTogglePopover}
-        >
-          <span
-            className={`pipeline-ws-trigger-dot ${styles.pipelineWsTriggerDot}`}
-            aria-hidden="true"
-          />
-          <span
-            id="pipeline-active-ws-name"
-            className={`pipeline-ws-trigger-name ${styles.pipelineWsTriggerName}`}
-          >
-            {activeWsName}
-          </span>
-          <span
-            id="pipeline-active-ws-counts"
-            className={`pipeline-ws-trigger-counts ${styles.pipelineWsTriggerCounts}`}
-          >
-            {activeWsCounts}
-          </span>
-        </button>
-
-        <div
-          className={`mode-switch-group ${styles.modeSwitchGroup}`}
-          role="tablist"
-          aria-label="Pipeline data source mode"
-        >
-          <button
-            id="btn-mode-demo"
-            className={`obs-btn obs-btn-pill ${styles.obsBtn} ${styles.obsBtnPill} ${mode === 'demo' ? `is-active ${styles.isActive}` : ''}`}
-            type="button"
-            role="tab"
-            aria-selected={mode === 'demo'}
-            data-pipeline-mode="demo"
-            data-testid="pipeline-mode-demo"
-            onClick={() => mode !== 'demo' && setMode('demo')}
-          >
-            Snapshot
-          </button>
-          <button
-            id="btn-mode-live"
-            className={`obs-btn obs-btn-pill ${styles.obsBtn} ${styles.obsBtnPill} ${mode === 'live' ? `is-active ${styles.isActive}` : ''}`}
-            type="button"
-            role="tab"
-            aria-selected={mode === 'live'}
-            data-pipeline-mode="live"
-            data-testid="pipeline-mode-live"
-            onClick={() => mode !== 'live' && setMode('live')}
-          >
-            Live
-          </button>
-        </div>
-      </div>
-
       <div
         id="pipeline-status-indicator"
         className="sr-only"
@@ -1016,53 +1036,6 @@ export function PipelineCanvas({
         </div>
       </div>
 
-      <div
-        id="pipeline-utility-bar"
-        className={`pipeline-utility-bar v4-liquid-glass ${styles.pipelineUtilityBar} ${styles.v4LiquidGlass}`}
-        role="toolbar"
-        aria-label="Pipeline canvas controls"
-        hidden={overlayVisible}
-      >
-        <button
-          id="btn-pipeline-fit"
-          className={`obs-btn obs-btn-pill obs-btn-ghost ${styles.obsBtn} ${styles.obsBtnPill} ${styles.obsBtnGhost}`}
-          type="button"
-          data-graph-action="fit"
-          aria-label="Center and auto-frame workflow graph"
-          title="Center graph (0)"
-          onClick={fitView}
-        >
-          Center graph
-        </button>
-        <span
-          id="pipeline-zoom-readout"
-          className={`pipeline-zoom-readout ${styles.pipelineZoomReadout}`}
-          aria-live="polite"
-        >
-          {`${Math.round(viewport.scale * 100)}%`}
-        </span>
-        <button
-          id="btn-pipeline-scope"
-          className={`obs-btn obs-btn-pill ${styles.obsBtn} ${styles.obsBtnPill}`}
-          type="button"
-          hidden
-          onClick={toggleUnlinked}
-        >
-          {unlinkedExpanded ? 'Hide unlinked' : 'Show all'}
-        </button>
-        <span
-          className={`pipeline-utility-legend ${styles.pipelineUtilityLegend}`}
-          id="pipeline-stage-legend"
-          title="Drag tasks to reposition. Arrow keys pan. Plus and minus keys zoom. 0 centers."
-        >
-          <span className={`legend-dot is-amber ${styles.legendDot} ${styles.isAmber}`} aria-hidden="true" />{' '}
-          Critical{' '}
-          <span className={`legend-dot is-blue ${styles.legendDot} ${styles.isBlue}`} aria-hidden="true" />{' '}
-          Ready{' '}
-          <span className={`legend-dot is-green ${styles.legendDot} ${styles.isGreen}`} aria-hidden="true" />{' '}
-          Done
-        </span>
-      </div>
-    </>
+    </Panel>
   );
 }

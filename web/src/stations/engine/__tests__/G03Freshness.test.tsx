@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { EngineApprovalView } from '../approval/EngineApprovalView';
 import { OverviewRunStreamCard } from '../overview/parts/OverviewRunStreamCard';
-import { EngineOverviewView } from '../overview/EngineOverviewView';
+import { EngineStation } from '../EngineStation';
 import { AppRouteTree } from '../../../routes';
 import { EngineChrome } from '../../../shell/EngineChrome';
 import { LedgerProvider, useLedger } from '../../../ledger/ledgerStore';
@@ -430,7 +430,7 @@ function renderApp() {
         shell={
           <>
             <EngineChrome />
-            <EngineOverviewView />
+            <EngineStation />
           </>
         }
       />

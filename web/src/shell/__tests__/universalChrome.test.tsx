@@ -141,7 +141,9 @@ describe('universal Engine chrome', () => {
     const rail = document.getElementById('prism-dock')!;
     expect(rail).toHaveAttribute('role', 'tablist');
     expect(rail.contains(document.getElementById('engine-back'))).toBe(false);
-    fireEvent.keyDown(document.getElementById('tab-btn-orbital')!, { key: 'ArrowDown' });
+    fireEvent.click(document.getElementById('tab-btn-overview')!);
+    expect(document.getElementById('engine-statusbar')).toBeNull();
+    fireEvent.keyDown(document.getElementById('tab-btn-overview')!, { key: 'ArrowDown' });
     expect(document.getElementById('panel-pipelines')).toBeInTheDocument();
     expect(document.querySelector('[data-testid="engine-tab-pipelines"]')).toHaveAttribute(
       'aria-selected',

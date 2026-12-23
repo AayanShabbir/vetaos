@@ -1,18 +1,4 @@
-/* 1:1 port of #panel-pipelines + R18 Engine Pipelines + late-file engine.css overrides */
 
-.v4PipelinesStage {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  font-size: var(--text-cockpit-body);
-  line-height: 1.45;
-  color: var(--hv-text-primary);
-
-  --text-cockpit-micro: 12px;
-  --text-cockpit-body: 14px;
-  --text-cockpit-sub: 13px;
-}
 
 :where(.v4PipelinesStage) button {
   font-family: inherit;
@@ -22,7 +8,6 @@
   cursor: pointer;
 }
 
-/* Tier 1 Glass & Wings */
 .v4LiquidGlass {
   position: relative;
   isolation: isolate;
@@ -71,43 +56,8 @@
   box-shadow: var(--hv-glass-shadow);
 }
 
-.hvWingLeft {
-  transform: none;
-}
-
 .hvWingRight {
   transform: none;
-}
-
-/* Spatial Canvas */
-.pipelineStageCanvas {
-  position: absolute;
-  inset: 48px 0 0;
-  z-index: 0;
-  isolation: isolate;
-  background-image: var(--bg-pipeline-grid);
-  background-size: 24px 24px;
-  cursor: grab;
-  user-select: none;
-  overflow: hidden;
-}
-
-.pipelineStageCanvas::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 80px 368px 80px 384px;
-  background: var(--pipeline-backdrop-bg);
-  border: 1px solid var(--pipeline-backdrop-border);
-  clip-path: polygon(
-    16px 0,
-    100% 0,
-    100% calc(100% - 16px),
-    calc(100% - 16px) 100%,
-    0 100%,
-    0 16px
-  );
-  pointer-events: none;
 }
 
 .pipelineStageCanvas.isDragging {
@@ -118,23 +68,6 @@
   width: 100%;
   height: 100%;
   display: block;
-}
-
-/* Left Navigator Wing */
-.pipelineLeftNav {
-  position: absolute;
-  top: 64px;
-  bottom: 44px;
-  left: 88px;
-  width: var(--engine-roster);
-  height: auto;
-  max-height: none;
-  padding: var(--space-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  overflow: hidden;
-  z-index: 16;
 }
 
 .panelHeader {
@@ -175,153 +108,10 @@
   text-overflow: ellipsis;
 }
 
-.v4OrnamentIconBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--hit-target-min);
-  height: var(--hit-target-min);
-  min-width: var(--hit-target-min);
-  min-height: var(--hit-target-min);
-  padding: 0;
-  box-sizing: border-box;
-  border-radius: 0;
-  border: 1px solid var(--border-hairline);
-  background-color: var(--surface-control);
-  color: var(--text-secondary);
-  flex: none;
-  transition:
-    background-color var(--motion-fast) var(--ease-settle),
-    border-color var(--motion-fast) var(--ease-settle),
-    color var(--motion-fast) var(--ease-settle);
-}
 
-.v4OrnamentIconBtn:hover {
-  background-color: var(--surface-control-hover);
-  border-color: var(--border-hairline-strong);
-  color: var(--text-primary);
-}
 
-.pipelineNavSearch {
-  flex: none;
-}
 
-.dockSearchField {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--hit-target-min);
-  padding: 0 var(--space-1);
-  border-radius: 0;
-  background-color: var(--surface-recessed-bg);
-  border: 1px solid var(--border-hairline);
-  box-sizing: border-box;
-}
 
-.dockSearchField:focus-within {
-  border-color: var(--apple-blue-border);
-}
-
-.dockSearchIcon {
-  color: var(--text-tertiary);
-  flex: none;
-}
-
-.dockSearchInput {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--hit-target-min);
-  padding: 0;
-  box-sizing: border-box;
-  border: 0;
-  background: var(--bg-transparent);
-  font-family: inherit;
-  font-size: var(--text-cockpit-body);
-  line-height: inherit;
-  color: var(--text-primary);
-  outline: none;
-}
-
-.dockSearchInput::placeholder {
-  color: var(--text-tertiary);
-}
-
-/* Filter Bar & Segmented Chips */
-.pipelineFilterBar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding-bottom: var(--space-hairline);
-  border-bottom: 0;
-  flex: none;
-}
-
-.filterGroupLabel {
-  display: block;
-  font: 12px var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-tertiary);
-  opacity: 0.6;
-}
-
-.pipelineFilterGroup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-hairline);
-}
-
-.pipelineFilterRow,
-.pipelineFilterChips,
-.modeSwitchGroup {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0;
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-recessed-bg);
-  border-radius: 0;
-  clip-path: polygon(
-    var(--hv-chamfer-sm) 0,
-    100% 0,
-    100% calc(100% - var(--hv-chamfer-sm)),
-    calc(100% - var(--hv-chamfer-sm)) 100%,
-    0 100%,
-    0 var(--hv-chamfer-sm)
-  );
-}
-
-.pipelineFilterRow > button,
-.pipelineFilterChips > button,
-.modeSwitchGroup > button {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: var(--hit-target-min);
-  border: 0;
-  border-radius: 0;
-  clip-path: none;
-  background: transparent;
-  box-shadow: none;
-  white-space: nowrap;
-  padding: 4px 2px;
-  font: 12px var(--font-mono);
-  color: var(--text-secondary);
-}
-
-.pipelineFilterRow > button.isActive,
-.pipelineFilterChips > button.isActive,
-.modeSwitchGroup > button.isActive {
-  background: var(--pipeline-chip-active-bg);
-  color: var(--hv-accent);
-  outline: 1px solid var(--hv-selection-outline);
-  outline-offset: -1px;
-  box-shadow: none;
-}
-
-.modeSwitchGroup {
-  flex: 0 0 150px;
-}
-
-/* Buttons */
 .obsBtn {
   display: inline-flex;
   align-items: center;
@@ -377,174 +167,7 @@
   border-color: var(--border-hairline-strong);
 }
 
-/* Workspace List & Recent Runs */
-.pipelineNavScroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-}
 
-.pipelineProjectList {
-  flex: none;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pipelineWsBtn {
-  position: relative;
-  width: 100%;
-  height: auto;
-  min-height: 62px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  overflow: hidden;
-  border: 1px solid var(--border-hairline);
-  border-radius: 0;
-  background: var(--surface-content-regular);
-  box-shadow: none;
-  outline: none;
-  text-align: left;
-  transition:
-    background-color var(--motion-fast) var(--ease-settle),
-    border-color var(--motion-fast) var(--ease-settle);
-}
-
-.pipelineWsBtn::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: var(--hv-accent);
-  transform: scaleY(0);
-  transform-origin: center;
-  transition: transform 180ms var(--ease-settle);
-}
-
-.pipelineWsBtn[aria-selected='true'] {
-  background: var(--pipeline-ws-active-bg);
-  border-color: var(--border-hairline);
-  box-shadow: none;
-  outline: none;
-}
-
-.pipelineWsBtn[aria-selected='true']::before {
-  transform: scaleY(1);
-}
-
-.pipelineWsBtn:hover {
-  border-color: var(--hv-edge);
-}
-
-.pipelineWsBtn:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: -2px;
-}
-
-.pipelineWsTop {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.pipelineWsName {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 600 13px var(--font-ui);
-  color: var(--text-primary);
-}
-
-.pipelineWsStatus {
-  flex: none;
-  min-width: 48px;
-  text-align: center;
-  font: 500 12px/16px var(--font-ui);
-  letter-spacing: 0.04em;
-  position: relative;
-  top: 1px;
-  color: var(--text-secondary);
-  border: 1px solid var(--border-hairline);
-  border-radius: 0;
-  padding: 0 4px;
-}
-
-.pipelineWsMeta {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
-  white-space: nowrap;
-  font: 12px var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-tertiary);
-}
-
-.pipelineRecentRuns {
-  margin-top: 16px;
-}
-
-.pipelineRecentRuns h3 {
-  color: var(--text-secondary);
-  font: 600 12px var(--font-ui);
-  margin: 0 0 8px;
-}
-
-.pipelineRecentRuns ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pipelineRecentRuns li {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 8px 32px;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  border-bottom: 1px solid var(--border-hairline-subtle);
-  font: 12px var(--font-ui);
-}
-
-.pipelineRecentRuns li span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pipelineRecentRuns time {
-  font: 12px var(--font-mono);
-  color: var(--text-secondary);
-}
-
-.pipelineRecentRuns time:last-child {
-  text-align: right;
-}
-
-.runDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--apple-green);
-}
-
-.runDot.isAmber {
-  background: var(--apple-amber);
-}
 
 .pipelineListState {
   padding: var(--space-2);
@@ -563,88 +186,6 @@
   display: none;
 }
 
-/* Floating Top Capsule & Popover */
-.pipelineTopCapsule {
-  position: absolute;
-  top: var(--hv-safe-top);
-  left: calc(88px + var(--engine-roster) + 16px);
-  right: 432px;
-  max-width: none;
-  z-index: 16;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-hairline) var(--space-1);
-  clip-path: polygon(
-    var(--hv-chamfer-md) 0,
-    100% 0,
-    100% calc(100% - var(--hv-chamfer-md)),
-    calc(100% - var(--hv-chamfer-md)) 100%,
-    0 100%,
-    0 var(--hv-chamfer-md)
-  );
-}
-
-@media (width <= 1599px) {
-  .pipelineTopCapsule {
-    right: 40px;
-  }
-}
-
-.pipelineWsTrigger {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--hit-target-min);
-  padding: 2px var(--space-1);
-  border-radius: 0;
-  border: 1px solid var(--border-hairline);
-  background-color: var(--surface-recessed-bg);
-  color: inherit;
-  font-size: var(--text-cockpit-body);
-  line-height: 1.45;
-  min-width: 0;
-}
-
-.pipelineWsTriggerDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 0;
-  background-color: var(--apple-blue);
-  flex: none;
-}
-
-.pipelineWsTriggerName {
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pipelineWsTriggerCounts {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-.pipelineWorkspacePopover {
-  position: absolute;
-  top: calc(var(--hv-safe-top) + 48px);
-  left: calc(88px + var(--engine-roster) + 16px);
-  z-index: 24;
-  padding: var(--space-2);
-  border-radius: 0;
-}
-
-.pipelineWorkspacePopover[hidden] {
-  display: none;
-}
-
-/* Canvas Notice, Unlinked Ribbon, Utility Bar, Overlay */
 .pipelineCanvasNotice {
   position: absolute;
   top: calc(var(--hv-safe-top) + 48px);
@@ -723,67 +264,9 @@
   font-size: 12px;
 }
 
-.pipelineUtilityBar {
-  position: absolute;
-  bottom: 88px;
-  left: 392px;
-  transform: none;
-  max-width: none;
-  z-index: 16;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-hairline) var(--space-1);
-  clip-path: polygon(
-    var(--hv-chamfer-md) 0,
-    100% 0,
-    100% calc(100% - var(--hv-chamfer-md)),
-    calc(100% - var(--hv-chamfer-md)) 100%,
-    0 100%,
-    0 var(--hv-chamfer-md)
-  );
-}
 
-.pipelineUtilityBar[hidden] {
-  display: none;
-}
 
-.pipelineZoomReadout {
-  min-width: 48px;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
 
-.pipelineUtilityLegend {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-1);
-  font-family: var(--font-ui);
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.legendDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 0;
-  display: inline-block;
-}
-
-.legendDot.isAmber {
-  background-color: var(--apple-amber);
-}
-
-.legendDot.isBlue {
-  background-color: var(--apple-blue);
-}
-
-.legendDot.isGreen {
-  background-color: var(--apple-green);
-}
 
 .pipelineCanvasOverlay {
   position: absolute;
@@ -833,7 +316,6 @@
   display: none;
 }
 
-/* SVG Graph Styling */
 .pipelineDepthDivider {
   stroke: var(--pipeline-depth-divider);
   stroke-width: 1;
@@ -1112,37 +594,6 @@
   fill: var(--apple-amber);
 }
 
-/* Right Task Inspector Wing */
-.pipelineInspectorPanel {
-  position: absolute;
-  top: calc(clamp(48px, 3.6vh, 58px) + var(--space-2));
-  right: clamp(16px, 1.8vw, 32px);
-  bottom: auto;
-  max-height: calc(100dvh - clamp(48px, 3.6vh, 58px) - var(--space-2) - var(--hv-safe-bottom));
-  width: 328px;
-  padding: var(--space-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  overflow: hidden;
-  pointer-events: auto;
-  z-index: 15;
-  transition:
-    width var(--motion-settle) var(--hv-ease-boot),
-    transform var(--hv-motion-open) var(--hv-ease-boot),
-    border-color var(--hv-motion-rise) var(--hv-ease-boot),
-    opacity var(--motion-fast) var(--hv-ease-boot);
-}
-
-.pipelineInspectorPanel:not([data-collapsed='true']) {
-  top: 64px;
-  bottom: 44px;
-  right: 16px;
-  width: var(--engine-inspector);
-  height: auto;
-  max-height: none;
-}
-
 .panelBody {
   position: relative;
   display: flex;
@@ -1153,30 +604,12 @@
   overflow: hidden;
 }
 
-.pipelineInspectorPanel[data-collapsed='true'] {
-  bottom: auto;
-  width: auto;
-  padding: var(--space-1);
-  border-radius: 0;
-}
-
 .pipelineInspectorPanel[data-collapsed='true'] .panelBody,
 .pipelineInspectorPanel[data-collapsed='true'] .panelMeta {
   display: none;
 }
 
 @media (width <= 1599px) {
-  .pipelineStageCanvas::before {
-    right: 16px;
-  }
-
-  .pipelineInspectorPanel[data-collapsed='true'] {
-    top: 64px;
-    right: 0;
-    padding: 0;
-    border-radius: 0;
-  }
-
   .pipelineInspectorPanel[data-collapsed='true'] .panelHeader {
     border-bottom: 0;
     padding-bottom: 0;
@@ -1185,6 +618,8 @@
   .pipelineInspectorPanel[data-collapsed='true'] .panelHeadingGroup {
     display: none;
   }
+
+
 }
 
 .panelToggleBtn {
@@ -1576,11 +1011,233 @@
     animation: none;
   }
 
-  .pipelineWsBtn::before {
-    transition: none;
-  }
-
   .v4PipelinesStage button:active:not(:disabled) {
     transform: none;
+  }
+
+
+}
+
+/* Layout: list, work area, details. Every column runs to the bottom edge. */
+.v4PipelinesStage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--hv-text-primary);
+
+  --text-cockpit-micro: 11px;
+  --text-cockpit-body: 12px;
+  --text-cockpit-sub: 13px;
+}
+
+.listPanel {
+  min-height: 0;
+}
+
+.filters {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.runs {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.runs li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 8px 32px;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  border-bottom: 1px solid var(--border-hairline-subtle);
+}
+
+.runs li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runs time {
+  font: 11px/16px var(--font-mono);
+  color: var(--hv-text-secondary);
+}
+
+.runs time:last-child {
+  text-align: right;
+}
+
+.runDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hv-status-working);
+}
+
+.runDot.isAmber {
+  background: var(--hv-status-idle);
+}
+
+.facts {
+  flex: none;
+  margin-top: auto;
+}
+
+.popover {
+  position: absolute;
+  top: 48px;
+  left: 296px;
+  z-index: 24;
+  padding: 8px 12px;
+  background: var(--hv-surface);
+  border: 1px solid var(--hv-edge-dim);
+}
+
+.popover[hidden] {
+  display: none;
+}
+
+.work {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.graphPanel {
+  flex: 1;
+  min-height: 240px;
+}
+
+.graphBody {
+  position: relative;
+  overflow: hidden;
+}
+
+.tablePanel {
+  flex: none;
+  max-height: 40%;
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-right: 40px;
+}
+
+.modeSwitch {
+  width: 148px;
+}
+
+.zoom {
+  min-width: 36px;
+  text-align: center;
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--hv-text-secondary);
+}
+
+.legend[hidden] {
+  display: none;
+}
+
+.legendDot {
+  width: 6px;
+  height: 6px;
+}
+
+.legendDot.isAmber {
+  background: var(--hv-status-idle);
+}
+
+.legendDot.isBlue {
+  background: var(--hv-accent);
+}
+
+.legendDot.isGreen {
+  background: var(--hv-status-working);
+}
+
+.pipelineStageCanvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background-image: var(--bg-pipeline-grid);
+  background-size: 24px 24px;
+  cursor: grab;
+  user-select: none;
+}
+
+.pipelineInspectorPanel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  padding: 12px;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.pipelineInspectorPanel[data-collapsed='true'] {
+  top: 6px;
+  right: 6px;
+  bottom: auto;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.pipelineInspectorPanel[data-collapsed='true'] .panelBody,
+.pipelineInspectorPanel[data-collapsed='true'] .panelHeadingGroup {
+  display: none;
+}
+
+.pipelineInspectorPanel[data-collapsed='true'] .panelHeader {
+  padding: 0;
+}
+
+@media (width >= 1600px) {
+  .v4PipelinesStage[data-inspector='open'] {
+    grid-template-columns: 288px minmax(0, 1fr) 300px;
+  }
+
+  .v4PipelinesStage[data-inspector='open'] .pipelineInspectorPanel {
+    position: relative;
+    width: auto;
+    min-height: 0;
+  }
+
+  .v4PipelinesStage[data-inspector='open'] .toolbar {
+    padding-right: 0;
   }
 }

@@ -120,7 +120,7 @@ describe('Engine Map', () => {
     openMap();
     const unnamed = [...document.querySelectorAll('#panel-orbital button')].filter((el) => !el.hasAttribute('data-action'));
     expect(unnamed).toEqual([]);
-    const frame = '#engine-back, #prism-dock button, #engine-statusbar button';
+    const frame = '#engine-back, #prism-dock-wrap button';
     expect([...document.querySelectorAll(frame)].filter((el) => !el.hasAttribute('data-action'))).toEqual([]);
     expect(pressAction('engine.openTab', 'nope')).toMatchObject({ ok: false });
     expect(listActions()).toEqual(

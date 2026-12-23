@@ -145,7 +145,7 @@ describe('P5a Engine ledger binding', () => {
     expect(screen.getByTestId('status-ledger')).toHaveTextContent(
       '1 active run · Queue 1 · as of 2026-12-13 00:00 UTC',
     );
-    expect(document.getElementById('engine-statusbar')).not.toHaveTextContent('Spend today');
+    expect(screen.getByTestId('page-heading')).not.toHaveTextContent('Spend today');
   });
 
   it('marks stale reader results Cached with age, never Live', async () => {

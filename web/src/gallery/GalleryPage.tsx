@@ -15,6 +15,7 @@ import { V5Charts } from '../components/V5Charts';
 import { HARNESS_TOTAL_COUNT } from '../data/engineProvenance';
 import { HARNESS_SPECS } from '../data/harnesses';
 import styles from './Gallery.module.css';
+import { KitShowcase } from './KitShowcase';
 
 declare global {
   interface Window {
@@ -57,6 +58,11 @@ export function GalleryPage() {
             the Pencil HUD.
           </p>
         </header>
+
+        <section id="engine-kit" className={styles.section}>
+          <h2>Engine design system</h2>
+          <KitShowcase />
+        </section>
 
         <section id="layers" className={styles.section}>
           <h2 className={styles.sectionTitle}>Two layers</h2>

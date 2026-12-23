@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActionButton } from '../actions/ActionButton';
-import { pressAction, registerActions, type NamedAction } from '../actions/namedActions';
-import { LEDGER_UNAVAILABLE_LABEL, type LedgerReadResult } from '../ledger/ledgerContract';
-import { useLedger, type LedgerReadStatus } from '../ledger/ledgerStore';
+import { registerActions, type NamedAction } from '../actions/namedActions';
+import { useLedger } from '../ledger/ledgerStore';
+import { EngineSidebar } from './EngineSidebar';
+import { formatLedgerFooter } from './ledgerStatusLine';
 import {
   ENGINE_TAB_LABELS,
   ENGINE_TAB_ORDER,
@@ -12,15 +13,6 @@ import {
 } from '../data/shell';
 import { useStation } from './useStation';
 import styles from './EngineChrome.module.css';
-
-function formatEngineClock(now: Date): string {
-  return now.toLocaleTimeString('en-GB', {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
 
 function formatMenuClock(now: Date) {
   return {
@@ -37,55 +29,7 @@ function formatMenuClock(now: Date) {
   };
 }
 
-function formatLedgerStamp(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return iso;
-  const d = new Date(ms);
-  const yyyy = d.getUTCFullYear();
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const min = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd} ${hh}:${min} UTC`;
-}
-
-function formatLedgerAge(now: Date, iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return 'unknown age';
-  const diffSec = Math.max(0, Math.floor((now.getTime() - ms) / 1000));
-  if (diffSec < 60) return `${diffSec}s ago`;
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 48) return `${diffHours}h ago`;
-  return `${Math.floor(diffHours / 24)}d ago`;
-}
-
-function formatLedgerFooter(
-  status: LedgerReadStatus,
-  result: LedgerReadResult | null,
-  now: Date,
-): string {
-  if (
-    (status === 'live' || status === 'cached') &&
-    result &&
-    (result.state === 'live' || result.state === 'cached')
-  ) {
-    const active = result.runs.filter((run) => run.state === 'running').length;
-    const queued = result.runs.filter((run) => run.state === 'queued').length;
-    const prefix = status === 'cached' ? 'Cached' : 'Live';
-    const activeLabel = active === 1 ? '1 active run' : `${active} active runs`;
-    return `${prefix} · ${activeLabel} · Queue ${queued} · as of ${formatLedgerStamp(
-      result.fetched_at,
-    )} · ${formatLedgerAge(now, result.fetched_at)}`;
-  }
-  if (status === 'loading') return 'Checking · Engine ledger';
-  if (status === 'idle') return 'Unprobed · Engine ledger';
-  if (status === 'denied') return 'Access denied';
-  return LEDGER_UNAVAILABLE_LABEL;
-}
-
-function EngineTabIcon({ tab }: { tab: EngineTabId }) {
+export function EngineTabIcon({ tab }: { tab: EngineTabId }) {
   if (tab === 'orbital') {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -201,6 +145,8 @@ const stationById = (id: string) => STATIONS.find((station) => station.id === id
 const tabById = (id: string) => ENGINE_TAB_ORDER.find((tab) => tab === id);
 
 /** The frame's buttons by name, so Veta can press what a person can press. */
+export type FrameActions = ReturnType<typeof useFrameActions>;
+
 function useFrameActions() {
   const { activeDomain, previousStation, selectEngineTab, selectStation, leaveEngine, toggleAthena, openCommandPalette } =
     useStation();
@@ -239,17 +185,13 @@ export function EngineChrome() {
   const actions = useFrameActions();
   const {
     activeDomain,
-    activeEngineTab,
     athenaOpen,
-    previousStation,
   } = useStation();
   const isEngine = activeDomain === 'engine';
-  const prevLabel = STATIONS.find((s) => s.id === previousStation)?.label ?? 'Life';
   const stationMeta = STATIONS.find((s) => s.id === activeDomain) ?? STATIONS[0]!;
-  const activeTabLabel = isEngine ? ENGINE_TAB_LABELS[activeEngineTab] : stationMeta.label;
+  const activeTabLabel = stationMeta.label;
 
   const [clock, setClock] = useState(() => new Date());
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
 
   useEffect(() => {
@@ -266,151 +208,57 @@ export function EngineChrome() {
   }, [isEngine, ledgerReadStatus, refreshLedger]);
 
   const menuClock = formatMenuClock(clock);
-  const engineClock = formatEngineClock(clock);
+  const engineClock = clock.toLocaleTimeString('en-GB', { hour12: false });
 
-  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    let nextIdx: number | null = null;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-      nextIdx = (idx + 1) % ENGINE_TAB_ORDER.length;
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-      nextIdx = (idx - 1 + ENGINE_TAB_ORDER.length) % ENGINE_TAB_ORDER.length;
-    } else if (e.key === 'Home') {
-      nextIdx = 0;
-    } else if (e.key === 'End') {
-      nextIdx = ENGINE_TAB_ORDER.length - 1;
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      const currentTab = ENGINE_TAB_ORDER[idx];
-      if (currentTab) pressAction(actions.openTab.name, currentTab);
-      return;
-    }
-
-    if (nextIdx !== null) {
-      e.preventDefault();
-      const targetTab = ENGINE_TAB_ORDER[nextIdx];
-      if (targetTab) pressAction(actions.openTab.name, targetTab);
-      tabRefs.current[nextIdx]?.focus();
-    }
-  };
+  if (isEngine) {
+    return <EngineSidebar actions={actions} />;
+  }
 
   return (
     <>
-      <ActionButton
-        id="engine-back"
-        className={`chamfer ch-sm ${styles.engineBack}`}
-        data-shell-chrome="engine"
-        data-hud="on"
-        data-planet={isEngine || activeDomain === 'life' ? 'earth' : undefined}
-        data-space={isEngine ? 'engine' : 'apple'}
-        data-testid="engine-back"
-        aria-label={`Back to ${prevLabel}`}
-        action={actions.back}
-      >
-        <svg
-          className={`engine-back-arrow ${styles.engineBackArrow}`}
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
-          aria-hidden="true"
-        >
-          <path
-            d="M7.5 2.5 L3.5 6 L7.5 9.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <span id="engine-back-label" className={styles.engineBackLabel}>
-          {prevLabel}
-        </span>
-        <kbd className={`engine-back-esc ${styles.engineBackEsc}`}>Esc</kbd>
-      </ActionButton>
-
       <div
         id="prism-dock-wrap"
         className={`prism-dock-wrap ${styles.prismDockWrap}`}
         data-hud="on"
-        data-planet={isEngine || activeDomain === 'life' ? 'earth' : undefined}
-        data-space={isEngine ? 'engine' : 'apple'}
+        data-planet={activeDomain === 'life' ? 'earth' : undefined}
+        data-space="apple"
       >
-        {isEngine ? (
-          <nav
-            id="prism-dock"
-            className={`prism-dock v4-liquid-glass ${styles.prismDock}`}
-            role="tablist"
-            aria-label="VetaOS Engine Sectors"
-            aria-orientation="vertical"
-          >
-            {ENGINE_TAB_ORDER.map((tab, idx) => {
-              const active = activeEngineTab === tab;
-              const label = ENGINE_TAB_LABELS[tab];
-              return (
-                <ActionButton
-                  key={tab}
-                  ref={(el) => {
-                    tabRefs.current[idx] = el;
-                  }}
-                  id={`tab-btn-${tab}`}
-                  className={`dock-tab ${active ? `is-active ${styles.dockTabActive}` : ''} ${styles.dockTab}`}
-                  role="tab"
-                  data-v4-tab={tab}
-                  data-tab={tab}
-                  data-testid={`engine-tab-${tab}`}
-                  aria-controls={`panel-${tab}`}
-                  aria-selected={active}
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={label}
-                  tabIndex={active ? 0 : -1}
-                  action={actions.openTab}
-                  arg={tab}
-                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                >
-                  <EngineTabIcon tab={tab} />
-                  <span className={styles.dockLabel}>{tab === 'approval' ? 'Approval' : label}</span>
-                </ActionButton>
-              );
-            })}
-          </nav>
-        ) : (
-          <nav
-            id="prism-dock"
-            className={`prism-dock v4-liquid-glass ${styles.prismDock}`}
-            role="navigation"
-            aria-label="Stations"
-          >
-            {STATIONS.map((station) => {
-              const active = activeDomain === station.id;
-              return (
-                <ActionButton
-                  key={station.id}
-                  id={`domain-btn-${station.id}`}
-                  className={`dock-tab ${active ? `is-active ${styles.dockTabActive}` : ''} ${styles.dockTab}`}
-                  data-veta-domain={station.id}
-                  data-testid={`dock-${station.id}`}
-                  data-label={station.label}
-                  aria-label={station.label}
-                  aria-current={active ? 'page' : 'false'}
-                  title={station.label}
-                  action={actions.openStation}
-                  arg={station.id}
-                >
-                  <StationRailIcon id={station.id} />
-                  <span className="sr-only">{station.label}</span>
-                </ActionButton>
-              );
-            })}
-          </nav>
-        )}
+        <nav
+          id="prism-dock"
+          className={`prism-dock v4-liquid-glass ${styles.prismDock}`}
+          role="navigation"
+          aria-label="Stations"
+        >
+          {STATIONS.map((station) => {
+            const active = activeDomain === station.id;
+            return (
+              <ActionButton
+                key={station.id}
+                id={`domain-btn-${station.id}`}
+                className={`dock-tab ${active ? `is-active ${styles.dockTabActive}` : ''} ${styles.dockTab}`}
+                data-veta-domain={station.id}
+                data-testid={`dock-${station.id}`}
+                data-label={station.label}
+                aria-label={station.label}
+                aria-current={active ? 'page' : 'false'}
+                title={station.label}
+                action={actions.openStation}
+                arg={station.id}
+              >
+                <StationRailIcon id={station.id} />
+                <span className="sr-only">{station.label}</span>
+              </ActionButton>
+            );
+          })}
+        </nav>
       </div>
 
       <footer
         id="engine-statusbar"
         className={`engine-statusbar v4-liquid-glass ${styles.engineStatusbar}`}
         data-hud="on"
-        data-planet={isEngine || activeDomain === 'life' ? 'earth' : undefined}
-        data-space={isEngine ? 'engine' : 'apple'}
+        data-planet={activeDomain === 'life' ? 'earth' : undefined}
+        data-space="apple"
         role="contentinfo"
         aria-label="Engine status"
       >

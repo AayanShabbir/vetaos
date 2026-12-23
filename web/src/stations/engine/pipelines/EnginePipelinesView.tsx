@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useEngine } from '../../../data/engineStore';
+import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
 import { EngineWorkspacesView } from '../workspaces/EngineWorkspacesView';
 import { PipelineCanvas } from './parts/PipelineCanvas';
 import { PipelineTaskInspector } from './parts/PipelineTaskInspector';
+import { PipelineTaskTable } from './parts/PipelineTaskTable';
 import styles from './EnginePipelinesView.module.css';
 
 export function EnginePipelinesView() {
   const { subView } = useStation();
-  const { selectTask } = useEngine();
+  const { selectTask, mode, activeWorkspace } = useEngine();
 
   const [inspectorCollapsed, setInspectorCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 1600,
@@ -66,29 +68,51 @@ export function EnginePipelinesView() {
     });
   }, []);
 
+  const facts =
+    mode !== 'demo'
+      ? 'Live read is off in this build'
+      : activeWorkspace
+        ? `${activeWorkspace.name || activeWorkspace.workspace_id} · ${activeWorkspace.taskCount} tasks · ${activeWorkspace.edgeCount} edges · Example data`
+        : 'No matching workspace';
+
   return (
-    <div
-      id="v4-pipelines-stage"
-      className={`v4-pipelines-stage spatial-pipeline-stage ${styles.v4PipelinesStage}`}
-    >
-      <EngineWorkspacesView
-        popoverOpen={popoverOpen}
-        onClosePopover={() => setPopoverOpen(false)}
-        autoFocusSearch={subView === 'workspaces'}
+    <>
+      <EnginePageHeading
+        title="Pipelines"
+        facts={facts}
+        sources={[
+          mode === 'demo'
+            ? { id: 'pipelines', name: 'Pipelines', tone: 'idle', state: 'Example data', detail: 'A fixed sample. Nothing is read from a live source.' }
+            : { id: 'pipelines', name: 'Pipelines', tone: 'wait', state: 'Offline preview', detail: 'This build makes no network calls.' },
+        ]}
       />
+      <div
+        id="v4-pipelines-stage"
+        className={`v4-pipelines-stage spatial-pipeline-stage ${styles.v4PipelinesStage}`}
+        data-inspector={inspectorCollapsed ? 'closed' : 'open'}
+      >
+        <EngineWorkspacesView
+          popoverOpen={popoverOpen}
+          onClosePopover={() => setPopoverOpen(false)}
+          autoFocusSearch={subView === 'workspaces'}
+        />
 
-      <PipelineCanvas
-        inspectorCollapsed={inspectorCollapsed}
-        popoverOpen={popoverOpen}
-        onTogglePopover={() => setPopoverOpen((p) => !p)}
-        onSelectTaskWithExpand={handleSelectTaskWithExpand}
-      />
+        <div className={styles.work}>
+          <PipelineCanvas
+            inspectorCollapsed={inspectorCollapsed}
+            popoverOpen={popoverOpen}
+            onTogglePopover={() => setPopoverOpen((p) => !p)}
+            onSelectTaskWithExpand={handleSelectTaskWithExpand}
+          />
+          <PipelineTaskTable onSelect={handleSelectTaskWithExpand} />
+        </div>
 
-      <PipelineTaskInspector
-        collapsed={inspectorCollapsed}
-        onToggleCollapse={handleToggleInspector}
-        onSelectDepTask={handleSelectTaskWithExpand}
-      />
-    </div>
+        <PipelineTaskInspector
+          collapsed={inspectorCollapsed}
+          onToggleCollapse={handleToggleInspector}
+          onSelectDepTask={handleSelectTaskWithExpand}
+        />
+      </div>
+    </>
   );
 }

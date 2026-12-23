@@ -1,0 +1,19 @@
+/* The frame's body: beside the sidebar, heading on top, the tab below down to the bottom edge. */
+.frame {
+  position: absolute;
+  inset: 0 0 0 var(--engine-side);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}

@@ -21,7 +21,7 @@ describe('P5a Engine ledger panel honesty', () => {
       </MemoryRouter>,
     );
 
-    const footer = document.getElementById('engine-statusbar');
+    const footer = document.querySelector('[data-testid="page-heading"]');
     expect(footer).not.toBeNull();
     expect(footer).not.toHaveTextContent('5 active runs');
     expect(footer).not.toHaveTextContent('Queue 12');
@@ -41,7 +41,7 @@ describe('P5a Engine ledger panel honesty', () => {
     );
     fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
-    const footer = document.getElementById('engine-statusbar');
+    const footer = document.querySelector('[data-testid="page-heading"]');
     await waitFor(() => expect(footer).toHaveTextContent(UNAVAILABLE));
     expect(footer).not.toHaveTextContent('5 active runs');
 
