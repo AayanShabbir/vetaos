@@ -13,6 +13,9 @@ Startup is fail closed. `VETA_ENGINE_FIXTURE=1` is the only switch for the volat
 ## Postgres Backend
 Set `VETA_ENGINE_DSN=postgresql://...` to run both the protocol store and the command ledger in schema `engine` of that Postgres database. When `VETA_ENGINE_DSN` is set, `VETA_ENGINE_DB` and `VETA_ENGINE_LEDGER_DB` must be unset; setting either fails startup with a configuration error. Startup bootstraps schema `engine` idempotently (`CREATE ... IF NOT EXISTS`, `engine.schema_version = 1`) and rehydrates the ledger: terminal runs are kept as recorded, `queued` runs stay claimable, and runs left `running` without an outcome are fenced (`lease_epoch + 1`) and set to `unknown`, never re-executed. Startup logs one line `REHYDRATE pending=<a> unknown=<b> terminal=<c>`. Rig deployment, override file and rollback (`docker compose -p veta-engine-p4b down`; the `vetaos` database is kept and dropping it is owner-gated) are documented in `deploy/rig/README.md`.
 
+## Requests
+User-session routes, Postgres only. `GET /engine/v1/requests?limit=50&before=<request id>` lists the requests of the workspace, newest first; `next` is the `before` of the next page. `GET /engine/v1/requests/{id}/result` returns the patch or report of the last lead run, and every run with its parent, once the request is `done`, `needs_owner` or `stopped`, and `409 not_finished` before that. `checked` is true only for a `change` that passed its check and its review. A patch whose text does not match its hash is never returned (`409 patch_mismatch`).
+
 ## Execution and Health
 Without `VETA_ENGINE_FIXTURE=1` there is no executor. Dispatch answers `503 executor_disabled`, while read, approve and cancel keep working, and finished commands still replay from the ledger. `GET /health/ready` returns 200, or 503 with status `not_ready` when the store is unreachable, and reports `checks.store` and `adapters`; adapter state is reported and does not gate readiness. `docker-compose.yml` binds `127.0.0.1` and sets both DB variables with no fixture flag.
 
@@ -24,7 +27,8 @@ Command submissions with a `command_id` require a live, single-use approval of t
 # Local testing (the suite also sets VETA_ENGINE_FIXTURE=1 itself in tests/conftest.py)
 VETA_ENGINE_FIXTURE=1 PYTHONPATH=. pytest -v tests/
 
-# Docker build and container test
+# Docker: the image is built from the repository root, because it holds modules/
+deploy/image-smoke.sh   # builds the image, starts it with Postgres, creates and lists a request
 docker compose build
 docker compose up -d veta-router veta-engine
 docker compose run --rm integration-test

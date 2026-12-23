@@ -317,9 +317,10 @@ def test_d2x_a_check_container_has_no_network_and_no_harness(d2stack):
     def sample():
         listing = _docker("ps", "-a", "--filter", f"label=vetaos.run_id={check_id}", "--format", "{{.ID}}")
         for cid in listing.stdout.split():
-            info = json.loads(_docker("inspect", cid).stdout)[0]
-            seen.append((info["HostConfig"]["NetworkMode"], info["Config"]["Labels"].get("vetaos.role"),
-                         info["HostConfig"]["CapDrop"], info["Config"]["User"]))
+            # a container that is removed after the listing inspects as []; `seen` must still catch a live one
+            for info in json.loads(_docker("inspect", cid).stdout or "[]"):
+                seen.append((info["HostConfig"]["NetworkMode"], info["Config"]["Labels"].get("vetaos.role"),
+                             info["HostConfig"]["CapDrop"], info["Config"]["User"]))
         return stack.state(check_id) in ("succeeded", "failed")
 
     wait_for(sample, "the check run to finish", 240, every=0.2)
