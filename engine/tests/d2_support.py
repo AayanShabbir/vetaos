@@ -182,7 +182,8 @@ def make_d2_env(pg_dsn, monkeypatch, tmp_path):
     import veta_engine.api as api
 
     modules = tmp_path / "modules"
-    shutil.copytree(REAL_MODULES, modules)
+    # without the real tools: a row that needs facts of a tool writes them with write_module
+    shutil.copytree(REAL_MODULES, modules, ignore=shutil.ignore_patterns("module.toml"))
     monkeypatch.setenv("VETA_ENGINE_DSN", pg_dsn)
     monkeypatch.delenv("VETA_ENGINE_DB", raising=False)
     monkeypatch.delenv("VETA_ENGINE_LEDGER_DB", raising=False)

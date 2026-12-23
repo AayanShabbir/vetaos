@@ -125,12 +125,27 @@ def has_digest(image: str) -> bool:
     return re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", image) is not None
 
 
+# Every host a run may reach, on port 443. A new tool adds its host here, in review. Never a host for mail,
+# posting or code writes, and never mcp-proxy.anthropic.com: it carries the connectors of a Claude account.
+ALLOWED_HOSTS = {
+    "api.anthropic.com", "platform.claude.com", "chatgpt.com", "auth.openai.com", "api.deepseek.com",
+    "registry.example.test",  # reserved name that never resolves, used by the runner's own tests
+}
+
+
+def check_host(host: str) -> None:
+    if host not in ALLOWED_HOSTS:
+        raise ConfigError(f"network host {host!r} is not on the allow list ALLOWED_HOSTS")
+
+
 def parse_module(path: str) -> Module:
     try:
         with open(path, "rb") as handle:
             data = tomllib.load(handle)
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f"cannot read module config {path}: {exc}") from exc
+    if data.get("enabled", True) is not True:
+        raise ConfigError(f"module config {path}: module is disabled: {data.get('disabled_reason')}")
     image = data.get("image")
     command = data.get("command")
     if not isinstance(image, str) or not image:
@@ -154,6 +169,11 @@ def parse_module(path: str) -> Module:
     hosts = network.get("hosts", []) if isinstance(network, dict) else []
     if not isinstance(hosts, list) or not all(isinstance(host, str) for host in hosts):
         raise ConfigError(f"module config {path}: network.hosts must be a string array")
+    try:
+        for host in hosts:
+            check_host(host)
+    except ConfigError as exc:
+        raise ConfigError(f"module config {path}: {exc}") from exc
     return Module(
         image=image,
         command=list(command),
