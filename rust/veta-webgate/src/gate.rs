@@ -1,6 +1,7 @@
 use std::{future::Future, io, net::IpAddr, net::SocketAddr, path::Path, path::PathBuf};
 use std::{pin::Pin, sync::Arc, time::Duration, time::SystemTime, time::UNIX_EPOCH};
 
+use axum::body::{Body, Bytes};
 use axum::extract::{FromRequestParts, Query, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
 use axum::response::{IntoResponse, Response};
@@ -11,9 +12,10 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use tokio::io::AsyncWriteExt;
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use crate::address::is_public;
+use crate::serve::MAX_OPEN_PER_PEER;
 
 const MAX_REDIRECTS: usize = 5;
 const MAX_URL: usize = 4096;
@@ -23,13 +25,15 @@ type Lookup = Pin<Box<dyn Future<Output = io::Result<Vec<SocketAddr>>> + Send>>;
 pub struct Gate {
     passes: PathBuf,
     log: Mutex<tokio::fs::File>,
-    // shortcut: one limit for all runs together, make it per run when several runs read at once.
-    slots: Semaphore,
+    /// How many pages may be in memory at once, from the fetch until the reply is sent.
+    pub(crate) slots: Arc<Semaphore>,
     // Private, and set to the real rules in `open`. Only the tests module replaces these.
     pub(crate) resolve: Box<dyn Fn(String, u16) -> Lookup + Send + Sync>,
     pub(crate) allowed: fn(IpAddr) -> bool,
     pub(crate) max_bytes: usize,
     pub(crate) max_time: Duration,
+    pub(crate) header_time: Duration,
+    pub(crate) send_time: Duration,
 }
 
 impl Gate {
@@ -39,13 +43,15 @@ impl Gate {
         let gate = Self {
             passes,
             log: Mutex::new(log.await?),
-            slots: Semaphore::new(8),
+            slots: Arc::new(Semaphore::new(2 * MAX_OPEN_PER_PEER)),
             resolve: Box::new(|host, port| {
                 Box::pin(async move { Ok(tokio::net::lookup_host((host, port)).await?.collect()) })
             }),
             allowed: is_public,
             max_bytes: 5 * 1024 * 1024,
             max_time: Duration::from_secs(20),
+            header_time: Duration::from_secs(10),
+            send_time: Duration::from_secs(30),
         };
         gate.read_passes().await?;
         Ok(gate)
@@ -69,10 +75,20 @@ impl Gate {
             .collect()
     }
 
-    async fn append(&self, entry: &serde_json::Value) -> io::Result<()> {
+    /// Whoever calls this stops when it fails: nothing happens that is not in the log.
+    async fn append(&self, mut entry: serde_json::Value) -> Result<(), Refusal> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        entry["time"] = now.unwrap_or_default().as_secs().into();
         let mut log = self.log.lock().await;
-        log.write_all(format!("{entry}\n").as_bytes()).await?;
-        log.flush().await
+        let line = format!("{entry}\n");
+        let written = match log.write_all(line.as_bytes()).await {
+            Ok(()) => log.flush().await,
+            error => error,
+        };
+        written.map_err(|error| {
+            eprintln!("cannot write the page log: {error}");
+            Refusal(StatusCode::INTERNAL_SERVER_ERROR, "log_failed")
+        })
     }
 }
 
@@ -147,6 +163,15 @@ struct Page {
     status: StatusCode,
     content_type: Option<HeaderValue>,
     body: Vec<u8>,
+    _slot: OwnedSemaphorePermit,
+}
+
+/// Lets the reply's bytes own the page. The HTTP server drops a body once its bytes are
+/// queued, so only the bytes themselves can hold the slot until they are sent.
+impl AsRef<[u8]> for Page {
+    fn as_ref(&self) -> &[u8] {
+        &self.body
+    }
 }
 
 impl Gate {
@@ -168,11 +193,20 @@ impl Gate {
         Ok(addresses)
     }
 
-    async fn read(&self, method: &Method, mut url: Url) -> Result<Page, Refusal> {
+    async fn read(&self, run: &str, method: &Method, mut url: Url) -> Result<Page, Refusal> {
         let failed = |_| Refusal(StatusCode::BAD_GATEWAY, "fetch_failed");
-        let _slot = self.slots.acquire().await;
+        let slot = self.slots.clone().acquire_owned().await;
+        let slot = slot.map_err(|_| Refusal(StatusCode::SERVICE_UNAVAILABLE, "closed"))?;
         for _ in 0..=MAX_REDIRECTS {
             check_url(&url)?;
+            // Before the DNS lookup, because a host name alone can carry data out.
+            self.append(json!({
+                "event": "attempt",
+                "run_id": run,
+                "method": method.as_str(),
+                "url": url.as_str(),
+            }))
+            .await?;
             let addresses = self.checked_addresses(&url).await?;
             // A new client per hop: no cookies, no proxy, no reused connection, no own redirects.
             let client = reqwest::Client::builder()
@@ -206,6 +240,7 @@ impl Gate {
                 status,
                 content_type,
                 body,
+                _slot: slot,
             });
         }
         Err(Refusal(StatusCode::BAD_GATEWAY, "too_many_redirects"))
@@ -227,35 +262,35 @@ async fn fetch(
     let mut url =
         Url::parse(&target.url).map_err(|_| Refusal(StatusCode::BAD_REQUEST, "bad_url"))?;
     url.set_fragment(None);
-    let page = tokio::time::timeout(gate.max_time, gate.read(&method, url.clone()))
+    let page = tokio::time::timeout(gate.max_time, gate.read(&run, &method, url.clone()))
         .await
         .map_err(|_| Refusal(StatusCode::GATEWAY_TIMEOUT, "timed_out"))??;
 
     let sha256 = format!("{:x}", Sha256::digest(&page.body));
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let entry = json!({
+    // Written first: a page that is not in the log is never handed over.
+    gate.append(json!({
+        "event": "opened",
         "run_id": run,
+        "method": method.as_str(),
         "url": url.as_str(),
         "final_url": page.url.as_str(),
         "status": page.status.as_u16(),
         "bytes": page.body.len(),
         "sha256": sha256,
-        "time": now.unwrap_or_default().as_secs(),
-    });
-    // Written first: a page that is not in the log is never handed over.
-    gate.append(&entry).await.map_err(|error| {
-        eprintln!("cannot write the page log: {error}");
-        Refusal(StatusCode::INTERNAL_SERVER_ERROR, "log_failed")
-    })?;
+    }))
+    .await?;
 
     let mut headers = HeaderMap::new();
     let plain = HeaderValue::from_static("application/octet-stream");
-    headers.insert(header::CONTENT_TYPE, page.content_type.unwrap_or(plain));
+    headers.insert(
+        header::CONTENT_TYPE,
+        page.content_type.clone().unwrap_or(plain),
+    );
     headers.insert("x-veta-status", page.status.as_u16().into());
     if let Ok(final_url) = HeaderValue::from_str(page.url.as_str()) {
         headers.insert("x-veta-final-url", final_url);
     }
-    Ok((headers, page.body).into_response())
+    Ok((headers, Body::from(Bytes::from_owner(page))).into_response())
 }
 
 /// The endpoint is fixed now; the owner has not chosen a search provider yet.

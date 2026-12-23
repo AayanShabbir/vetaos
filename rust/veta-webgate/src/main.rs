@@ -5,10 +5,13 @@
 //! Settings, all required:
 //! - `VETA_WEBGATE_LISTEN`: address and port to listen on.
 //! - `VETA_WEBGATE_PASSES`: file with one `<run id> <sha256 hex of the pass>` per line.
-//! - `VETA_WEBGATE_LOG`: file that gets one JSON line per opened page.
+//! - `VETA_WEBGATE_LOG`: file that gets JSON lines. `"event":"attempt"` is written before each
+//!   address is looked up or contacted, `"event":"opened"` once a page was read in full.
+//!   Only an `opened` line with `"method":"GET"` shows that a page's text was read.
 
 mod address;
 mod gate;
+mod serve;
 #[cfg(test)]
 mod tests;
 
@@ -28,6 +31,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     .await?;
     let listener = tokio::net::TcpListener::bind(listen).await?;
     println!("veta-webgate listening on {}", listener.local_addr()?);
-    axum::serve(listener, gate::router(gate)).await?;
+    serve::serve(listener, gate).await;
     Ok(())
 }

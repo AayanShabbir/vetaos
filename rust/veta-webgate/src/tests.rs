@@ -2,10 +2,12 @@ use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::{net::TcpListener, sync::Mutex};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{Mutex, Semaphore};
 
 use crate::address::is_public;
-use crate::gate::{Gate, router};
+use crate::gate::Gate;
+use crate::serve::{MAX_OPEN_PER_PEER, serve};
 
 const PASS: &str = "fake-pass-for-tests";
 
@@ -30,11 +32,16 @@ fn reply(path: &str) -> String {
         "/to-file" => to("file:///etc/hosts"),
         // No content-length, so only counting the bytes can catch it.
         "/big" => format!("HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n{}", "x".repeat(2000)),
+        "/huge" => format!("HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n{}", "x".repeat(20_000_000)),
         _ => "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n".into(),
     }
 }
 
 async fn world(name: &str) -> World {
+    world_with(name, |_| ()).await
+}
+
+async fn world_with(name: &str, change: fn(&mut Gate)) -> World {
     let web = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let web_address = web.local_addr().unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
@@ -78,9 +85,10 @@ async fn world(name: &str) -> World {
         };
         Box::pin(async { Ok(addresses) })
     });
+    change(&mut gate);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(async { axum::serve(listener, router(gate)).await });
+    tokio::spawn(serve(listener, gate));
     World {
         gate: address,
         dir,
@@ -104,6 +112,20 @@ impl World {
         let body: serde_json::Value =
             serde_json::from_slice(&reply.bytes().await.unwrap()).unwrap();
         body["error"].as_str().unwrap().to_owned()
+    }
+
+    /// A connection that sends this text and then does nothing more.
+    async fn raw(&self, text: &str) -> TcpStream {
+        let mut socket = TcpStream::connect(self.gate).await.unwrap();
+        socket.write_all(text.as_bytes()).await.unwrap();
+        socket
+    }
+
+    /// The URLs logged for one event, in order.
+    fn logged(&self, event: &str) -> Vec<String> {
+        let log = self.log().into_iter().filter(|line| line["event"] == event);
+        log.map(|line| line["url"].as_str().unwrap().to_owned())
+            .collect()
     }
 
     fn log(&self) -> Vec<serde_json::Value> {
@@ -189,8 +211,16 @@ async fn reads_a_page_and_writes_it_down() {
     assert!(!reply.headers().contains_key("set-cookie"));
     assert_eq!(reply.text().await.unwrap(), "hello");
 
-    let log = world.log();
-    assert_eq!(log.len(), 1);
+    let hops = ["http://site.test/hop", "http://site.test/page"];
+    assert_eq!(world.logged("attempt"), hops);
+    let mut log = world.log();
+    assert_eq!(log.len(), 3);
+    assert_eq!(log[0]["run_id"], "run-1");
+    assert_eq!(log[0]["method"], "GET");
+    assert!(log[0]["time"].as_u64().unwrap() > 1_700_000_000);
+    log.drain(..2);
+    assert_eq!(log[0]["event"], "opened");
+    assert_eq!(log[0]["method"], "GET");
     assert_eq!(log[0]["run_id"], "run-1");
     assert_eq!(log[0]["url"], "http://site.test/hop");
     assert_eq!(log[0]["final_url"], "http://site.test/page");
@@ -216,6 +246,9 @@ async fn head_stays_head_and_other_methods_are_refused() {
         .unwrap();
     assert_eq!(head.headers()["x-veta-status"], "200");
     assert!(world.seen.lock().await[0].starts_with("HEAD /page"));
+    for line in world.log() {
+        assert_eq!(line["method"], "HEAD");
+    }
     for method in ["POST", "PUT", "DELETE", "PATCH"] {
         let reply = world
             .ask(method, "/v1/fetch", "http://site.test/page")
@@ -250,7 +283,7 @@ async fn refuses_bad_targets_before_any_connection() {
     let long = format!("http://site.test/{}", "a".repeat(5000));
     assert_eq!(world.error(&long).await, "url_too_long");
     assert!(world.seen.lock().await.is_empty());
-    assert!(world.log().is_empty());
+    assert!(world.logged("opened").is_empty());
 }
 
 #[tokio::test]
@@ -272,7 +305,13 @@ async fn checks_every_redirect_and_caps_hops_size_and_time() {
         "too_many_redirects"
     );
     assert_eq!(world.seen.lock().await.len() - before, 6);
-    assert!(world.log().is_empty());
+    assert!(world.logged("opened").is_empty());
+    // Every request the sites received is in the log, also when the fetch was refused later.
+    let attempts = world.logged("attempt");
+    for request in world.seen.lock().await.iter() {
+        let path = request.split(' ').nth(1).unwrap();
+        assert!(attempts.contains(&format!("http://site.test{path}")));
+    }
 }
 
 #[tokio::test]
@@ -304,4 +343,106 @@ async fn needs_a_live_pass_and_search_says_it_is_not_set_up() {
         "passes_unreadable"
     );
     assert!(world.seen.lock().await.is_empty());
+}
+
+/// Nothing is replaced here: these are the rules the shipped gate runs with.
+#[tokio::test]
+async fn the_shipped_gate_keeps_its_rules() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut world = world("shipped").await;
+    let log = world.dir.join("shipped-log");
+    let gate = Gate::open(world.dir.join("passes"), &log).await.unwrap();
+    assert_eq!(gate.max_bytes, 5 * 1024 * 1024);
+    assert_eq!(gate.max_time, Duration::from_secs(20));
+    assert_eq!(gate.header_time, Duration::from_secs(10));
+    assert_eq!(gate.send_time, Duration::from_secs(30));
+    assert_eq!(gate.slots.available_permits(), 16);
+    let mode = std::fs::metadata(&log).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    world.gate = listener.local_addr().unwrap();
+    tokio::spawn(serve(listener, gate));
+    for url in [
+        "http://127.0.0.1/",
+        "http://169.254.169.254/",
+        "http://localhost/",
+    ] {
+        assert_eq!(world.error(url).await, "address_blocked", "{url}");
+    }
+}
+
+/// A proxy would do its own DNS lookup, past the checked address.
+#[test]
+fn ignores_proxy_settings_of_the_machine() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "tests::reads_a_page_and_writes_it_down"])
+        .env("http_proxy", "http://127.0.0.1:1")
+        .env("NO_PROXY", "")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && text.contains("1 passed"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn a_caller_that_hangs_up_is_still_in_the_log() {
+    let world = world("hangup").await;
+    let request = world.ask("GET", "/v1/fetch", "http://site.test/slow");
+    let sent = request.timeout(Duration::from_millis(300)).send().await;
+    assert!(sent.is_err());
+    assert_eq!(world.logged("attempt"), ["http://site.test/slow"]);
+}
+
+#[tokio::test]
+async fn an_unread_reply_keeps_its_slot_until_its_time_is_up() {
+    let world = world_with("unread", |gate| {
+        gate.max_bytes = 30_000_000;
+        gate.slots = Arc::new(Semaphore::new(1));
+        gate.header_time = Duration::from_millis(500);
+        gate.send_time = Duration::from_secs(4);
+    })
+    .await;
+    let _unread = world
+        .raw(&format!(
+            "GET /v1/fetch?url=http://site.test/huge HTTP/1.1\r\nhost: gate\r\nauthorization: Bearer {PASS}\r\n\r\n"
+        ))
+        .await;
+    while world.logged("opened").is_empty() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(world.error("http://site.test/page").await, "timed_out");
+    let again = async {
+        loop {
+            let request = world.ask("GET", "/v1/fetch", "http://site.test/page");
+            if request.send().await.unwrap().status() == 200 {
+                break;
+            }
+        }
+    };
+    let freed = tokio::time::timeout(Duration::from_secs(10), again).await;
+    freed.expect("the slot never came back");
+}
+
+#[tokio::test]
+async fn idle_connections_are_capped_per_client_and_dropped() {
+    let world = world_with("idle", |gate| gate.header_time = Duration::from_secs(2)).await;
+    let mut idle = Vec::new();
+    for _ in 0..MAX_OPEN_PER_PEER {
+        idle.push(world.raw("GET /v1").await);
+    }
+    // One too many is closed at once, long before the header time is up.
+    let mut extra = TcpStream::connect(world.gate).await.unwrap();
+    let closed = tokio::time::timeout(Duration::from_secs(1), extra.read(&mut [0; 9])).await;
+    assert!(matches!(closed, Ok(Ok(0) | Err(_))), "{closed:?}");
+    for mut socket in idle {
+        let mut rest = Vec::new();
+        let closed = tokio::time::timeout(Duration::from_secs(5), socket.read_to_end(&mut rest));
+        let _ = closed.await.expect("an idle connection stayed open");
+    }
+    let reply = world.ask("GET", "/v1/fetch", "http://site.test/page");
+    assert_eq!(reply.send().await.unwrap().status(), 200);
 }
