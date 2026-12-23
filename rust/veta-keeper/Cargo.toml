@@ -8,6 +8,7 @@ description = "Hands runs a copy of a tool's sign-in and stores a renewed one on
 
 [dependencies]
 rustix = { version = "1.1", features = ["fs", "process"] }
+serde_json = "1"
 sha2 = "0.10"
 
 [lints.rust]

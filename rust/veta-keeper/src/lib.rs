@@ -104,12 +104,18 @@ pub fn renew(
     let _lock = lock(&dir, name)?;
     // shortcut: a program that ignores the lock (a vendor's own login command) can still write
     // between this check and the rename, sign in through the keeper when that becomes real.
-    let current = hash(&read(&dir, name, me(), true)?);
+    let stored = read(&dir, name, me(), true)?;
+    let current = hash(&stored);
     if current == new {
         return Ok(Renewed::Unchanged);
     }
     if current != expected {
         return Err(Error::Changed);
+    }
+    // A tool killed while rewriting its sign-in in place leaves a cut-off file behind.
+    // shortcut: a cut-off sign-in that is not JSON is not noticed, add a check per format when a tool uses one.
+    if is_json(&stored) && !is_json(&data) {
+        return Err(Error::BadContent("cut off or no longer JSON"));
     }
 
     // One fixed name is enough under the lock, and it clears what a crash left behind.
@@ -133,6 +139,10 @@ fn me() -> u32 {
 
 fn hash(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
+}
+
+fn is_json(data: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(data).is_ok()
 }
 
 fn with_affixes(before: &str, name: &OsStr, after: &str) -> OsString {

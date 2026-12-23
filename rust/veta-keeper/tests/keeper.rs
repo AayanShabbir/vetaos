@@ -184,6 +184,50 @@ fn unsafe_renewals_leave_the_store_alone() {
     assert!(!root.join(FILE).exists());
 }
 
+#[test]
+fn a_cut_off_json_sign_in_is_refused() {
+    let good = br#"{"fake":"v1","refresh":"fake-r1"}"#;
+    let (base, root) = setup("cut-off", good);
+    let home = new_home(&base, "home");
+    let got = copy(&root, FILE.as_ref(), &home).unwrap();
+    let me = uid(&home);
+    let attempt = |data: &[u8]| {
+        put(&home.join(FILE), data);
+        renew(&root, FILE.as_ref(), &home, me, &got)
+    };
+
+    // The tool was killed while rewriting in place: cut short, zero filled, or old bytes left behind.
+    let renewed = br#"{"fake":"v2","refresh":"fake-r2"}"#;
+    for cut in 1..renewed.len() {
+        assert!(matches!(
+            attempt(&renewed[..cut]),
+            Err(Error::BadContent(_))
+        ));
+    }
+    for bad in [&b"\0"[..], br#"{"fake":"v2"}resh":"fake-r1"}"#] {
+        assert!(matches!(attempt(bad), Err(Error::BadContent(_))));
+    }
+    assert_eq!(fs::read(root.join(FILE)).unwrap(), good);
+    assert!(!root.join(".tool/.auth.json.new").exists());
+
+    put(&home.join(FILE), &renewed[..20]);
+    let out = keeper(&[
+        "renew",
+        root.to_str().unwrap(),
+        FILE,
+        home.to_str().unwrap(),
+        &me.to_string(),
+        &got,
+    ])
+    .output()
+    .unwrap();
+    quiet(&out);
+    assert_eq!(out.status.code(), Some(6));
+
+    assert_eq!(attempt(renewed).unwrap(), Renewed::Stored);
+    assert_eq!(fs::read(root.join(FILE)).unwrap(), renewed);
+}
+
 /// Version `n` with a tail that shows any cut or mix of two versions.
 fn version(n: u32) -> Vec<u8> {
     format!("{n}:{}", format!("fake-{n};").repeat(4000)).into_bytes()
