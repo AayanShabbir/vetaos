@@ -58,6 +58,8 @@ deadline. A check container uses `--network none`.
    file only, no link on the way, at most 1 MiB), report receipt. A harness run gets a fresh writable
    `/out`; after a succeeded exit its `report.json` is sent as `report` on finish only if it is a
    regular file, reached without a link, of at most 256 KiB (262144 bytes).
+   `/out/usage.json` (`tokens_in`, `tokens_out`, `tokens_cached`, `cost_usd` with `cost_source`) is sent as
+   `usage` whatever the outcome; a missing or wrong value is left out, which the engine stores as unknown.
 7. On `stop`: kill, prove dead, tear down, report `cancelled`.
 8. On `gone` or restart recovery: kill, save evidence (`container.log` capped at 1 MiB; `work.patch`
    only when `git-host` exists), tear down, never report.

@@ -8,6 +8,7 @@ Route shapes. Errors are `{"detail": "<code>: <text>"}`.
                                                          409 not_finished until the request has ended
 """
 import importlib
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -28,6 +29,8 @@ from d2_support import (
     make_d2_env,
     restore_api,
     review_report,
+    sourced_report,
+    verdicts,
 )
 from dispatch_support import connect, seed_request
 
@@ -154,6 +157,7 @@ def test_result_of_a_checked_change_is_the_lead_patch(env):
     assert response.status_code == 200, response.text
     body = response.json()
     runs = body.pop("runs")
+    assert body.pop("usage")["cost_usd"] == {"known": None, "unknown_runs": 2}  # the lead and the review
     assert [(r["parent_run_id"], r["kind"], r["state"]) for r in runs] == [
         (None, "lead", "succeeded"), (lead.run_id, "check", "succeeded"), (lead.run_id, "review", "succeeded")]
     assert body == {
@@ -164,15 +168,18 @@ def test_result_of_a_checked_change_is_the_lead_patch(env):
 
 
 @pytest.mark.parametrize("harness", HARNESSES)
-def test_a_report_comes_back_from_every_harness_and_is_never_called_checked(env, harness):
+def test_a_checked_report_comes_back_from_every_harness(env, harness):
     lead = env.start(kind="report", lead_harness=harness, harnesses=[harness])
-    env.finish(lead.run_id, report="the answer")
+    env.finish(lead.run_id, report=sourced_report("a"))
+    run_gate(env, lead.request_id, "review", report=verdicts("supported"))
     body = result(env, lead.request_id).json()
-    assert (body["state"], body["checked"], body["report"], body["patch"]) == ("done", False, "the answer", None)
+    assert (body["state"], body["checked"], body["patch"]) == ("done", True, None)
+    assert json.loads(body["report"]) == sourced_report("a")
+    assert body["runs"][-1]["harness"] != harness  # another harness reviewed it
     assert (body["kind"], body["harness"], body["run_kind"]) == ("report", harness, ROLES[harness]["kinds"][0])
     item = env.client.get(LIST, headers=SESSION).json()["requests"][0]
     assert (item["kind"], item["lead_harness"], item["harnesses"]) == ("report", harness, [harness])
-    assert (item["state"], item["checked"]) == ("done", False)
+    assert (item["state"], item["checked"]) == ("done", True)
 
 
 @pytest.mark.parametrize("harness", HARNESSES)
@@ -191,13 +198,17 @@ def test_the_result_names_every_run_and_the_run_that_started_it(env):
     child = env.dispatch(lead.pass_text, harness="deepseek", files=("docs/a/",)).json()["run_id"]
     env.claim_all()
     env.finish(child, report="facts")
-    env.finish(lead.run_id, report="joined")
+    env.finish(lead.run_id, report=sourced_report("a"))
+    run_gate(env, lead.request_id, "review", report=verdicts("supported"))
     body = result(env, lead.request_id).json()
-    assert (body["run_id"], body["report"]) == (lead.run_id, "joined")
-    assert body["runs"] == [
+    assert (body["run_id"], json.loads(body["report"])) == (lead.run_id, sourced_report("a"))
+    review_id = body["runs"][-1]["run_id"]
+    assert [{key: value for key, value in run.items() if key != "usage"} for run in body["runs"]] == [
         {"run_id": lead.run_id, "parent_run_id": None, "harness": "claude", "kind": "lead",
          "state": "succeeded", "retry_of": None},
         {"run_id": child, "parent_run_id": lead.run_id, "harness": "deepseek", "kind": "research",
+         "state": "succeeded", "retry_of": None},
+        {"run_id": review_id, "parent_run_id": lead.run_id, "harness": "codex", "kind": "review",
          "state": "succeeded", "retry_of": None},
     ]
 

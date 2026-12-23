@@ -1375,12 +1375,12 @@ def test_d2x_a_lead_without_a_patch_or_a_failed_lead_needs_the_owner(d2):
     assert d2.gate_runs(other.request_id, "check") == []
 
 
-def test_d2x_a_report_request_ends_done_and_is_not_checked(d2):
+def test_d2x_a_report_without_sources_needs_the_owner_and_is_not_checked(d2):
     lead = d2.start(kind="report")
     assert d2.finish(lead.run_id, "succeeded", report={"answer": "text"}).status_code == 200
-    assert d2.request_row(lead.request_id, "state")[0] == "done"
+    assert d2.request_row(lead.request_id, "state, reason") == ("needs_owner", "no_sources")
     body = d2.client.get(f"/engine/v1/requests/{lead.request_id}", headers=SESSION).json()
-    assert body["state"] == "done" and body["checked"] is False
+    assert body["state"] == "needs_owner" and body["checked"] is False
     assert d2.gate_runs(lead.request_id, "check") == [] and d2.run_count(lead.request_id) == 1
 
 
@@ -1645,10 +1645,10 @@ def _children_cut_off(d2, lead, a, b):
     assert run_row(d2.dsn, a)[0] == "cancelled"
 
 
-def test_d2x_a_report_that_is_done_leaves_no_child_running_or_queued(d2):
+def test_d2x_a_report_that_is_refused_leaves_no_child_running_or_queued(d2):
     lead, a, b = _lead_with_children(d2, kind="report")
     assert d2.finish(lead.run_id, "succeeded", report={"a": 1}).status_code == 200
-    assert d2.request_row(lead.request_id, "state")[0] == "done"
+    assert d2.request_row(lead.request_id, "state")[0] == "needs_owner"
     _children_cut_off(d2, lead, a, b)
 
 
