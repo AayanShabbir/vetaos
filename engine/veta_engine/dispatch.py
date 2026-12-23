@@ -1,4 +1,5 @@
-"""D1 runner routes, D2 dispatch contract routes and D3 agent and stream routes (Postgres only)."""
+"""D1 runner routes, D2 dispatch contract routes, D3 agent and stream routes and the request list and
+result for a user session (Postgres only)."""
 import asyncio
 import atexit
 import hashlib
@@ -42,6 +43,7 @@ PASS_CHARS = 43  # secrets.token_urlsafe(32)
 STREAM_POLL_SECONDS = 0.5
 STREAM_KEEPALIVE_SECONDS = 15.0
 STREAM_BATCH = 200
+MAX_REQUEST_PAGE = 100
 CURSOR_ITEM = re.compile(r"([A-Za-z0-9_-]{1,64}):([0-9]{1,9})")
 
 
@@ -1517,6 +1519,101 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             "state": "draft",
             "digest": digest,
             "terms": terms,
+        }
+
+    @router.get("/engine/v1/requests")
+    def list_requests(
+        limit: int = 50, before: Optional[str] = None, auth: dict = Depends(session_auth)
+    ):
+        """The requests of the workspace, newest first. `next` is the `before` of the next page."""
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: request routes need Postgres"
+            )
+        if not 1 <= limit <= MAX_REQUEST_PAGE:
+            raise HTTPException(400, f"bad_limit: limit must be 1..{MAX_REQUEST_PAGE}")
+        workspace_id = auth["workspace_id"]
+        with _connect(dsn) as conn:
+            if before is not None and (
+                not _storable(before)
+                or conn.execute(
+                    "SELECT 1 FROM engine.requests WHERE request_id = %s AND workspace_id = %s",
+                    (before, workspace_id),
+                ).fetchone() is None
+            ):
+                raise HTTPException(400, "bad_cursor: 'before' is not a request of this workspace")
+            rows = conn.execute(
+                "SELECT request_id, state, reason, kind, goal, repo, lead_harness, runs_used, "
+                "max_runs, created_at, deadline_at FROM engine.requests "
+                "WHERE workspace_id = %s AND (%s::text IS NULL OR (created_at, request_id) < "
+                "(SELECT created_at, request_id FROM engine.requests WHERE request_id = %s)) "
+                "ORDER BY created_at DESC, request_id DESC LIMIT %s",
+                (workspace_id, before, before, limit + 1),
+            ).fetchall()
+        page = rows[:limit]
+        return {
+            "requests": [
+                {
+                    **row,
+                    "checked": row["kind"] == "change" and row["state"] == "done",
+                    "created_at": _iso(row["created_at"]),
+                    "deadline_at": _iso(row["deadline_at"]),
+                }
+                for row in page
+            ],
+            "next": page[-1]["request_id"] if len(rows) > limit else None,
+        }
+
+    @router.get("/engine/v1/requests/{request_id}/result")
+    def request_result(request_id: str, auth: dict = Depends(session_auth)):
+        """What the last lead run delivered, once the request has ended."""
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: request routes need Postgres"
+            )
+        if not _storable(request_id):
+            raise HTTPException(404, "request_not_found: request not found")
+        with _connect(dsn) as conn:
+            conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ  # one picture for both reads
+            req = conn.execute(
+                "SELECT kind, state, reason, patch_sha256 FROM engine.requests "
+                "WHERE request_id = %s AND workspace_id = %s",
+                (request_id, auth["workspace_id"]),
+            ).fetchone()
+            if req is None:
+                raise HTTPException(
+                    404, f"request_not_found: request '{request_id}' not found"
+                )
+            if req["state"] not in ENDED_REQUEST_STATES:
+                raise HTTPException(409, f"not_finished: request is {req['state']}")
+            lead = conn.execute(
+                "SELECT run_id, harness, state, error_text, receipt_json FROM engine.engine_runs "
+                "WHERE request_id = %s AND parent_run_id IS NULL "
+                "ORDER BY started_at DESC, run_id DESC LIMIT 1",
+                (request_id,),
+            ).fetchone()
+        receipt = _receipt_of(lead) if lead else {}
+        # only a run that succeeded delivered a patch
+        patch = receipt.get("patch") if lead and lead["state"] == "succeeded" else None
+        patch_sha256 = _sha256_text(patch) if patch else None
+        checked = req["kind"] == "change" and req["state"] == "done"
+        if patch and (
+            patch_sha256 != receipt.get("patch_sha256")
+            or req["patch_sha256"] not in ((patch_sha256,) if checked else (patch_sha256, None))
+        ):
+            raise HTTPException(409, "patch_mismatch: the stored patch does not match its hash")
+        return {
+            "request_id": request_id,
+            "kind": req["kind"],
+            "state": req["state"],
+            "reason": req["reason"],
+            "checked": checked,
+            "run_id": lead["run_id"] if lead else None,
+            "harness": lead["harness"] if lead else None,
+            "code": (receipt.get("code") or lead["error_text"]) if lead else None,
+            "report": receipt.get("report"),
+            "patch": patch,
+            "patch_sha256": patch_sha256,
         }
 
     @router.get("/engine/v1/requests/{request_id}")

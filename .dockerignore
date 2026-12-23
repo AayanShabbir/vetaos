@@ -1,0 +1,10 @@
+*
+!engine
+!modules
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+**/__pycache__
+**/.pytest_cache
+engine/data

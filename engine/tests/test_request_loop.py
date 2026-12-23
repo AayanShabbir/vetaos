@@ -7,7 +7,6 @@ Route shapes. Errors are `{"detail": "<code>: <text>"}`.
                                                          409 not_finished until the request has ended
 """
 import importlib
-import json
 import re
 from pathlib import Path
 

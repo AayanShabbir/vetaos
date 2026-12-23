@@ -29,7 +29,7 @@ schema bootstrap is idempotent at startup (`CREATE SCHEMA IF NOT EXISTS engine`,
 
 ## Deploy
 
-From the repo root on the rig:
+From `engine/` in a checkout of the `vetaos` repo on the rig (the image also needs `modules/`, one level up):
 
 ```bash
 export VETA_ENGINE_PORT=<loopback port>

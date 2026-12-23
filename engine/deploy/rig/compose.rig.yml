@@ -1,4 +1,4 @@
-# Rig deployment for veta-engine (P4b). Run from the repo root on the rig:
+# Rig deployment for veta-engine (P4b). Run from engine/ in a checkout of the vetaos repo on the rig:
 #   docker compose -f deploy/rig/compose.rig.yml up -d --build
 # Rollback: docker compose -p veta-engine-p4b down (the vetaos database is kept; dropping it is owner-gated).
 name: veta-engine-p4b
@@ -6,8 +6,8 @@ name: veta-engine-p4b
 services:
   veta-engine-p4b:
     build:
-      context: ../..
-      dockerfile: Dockerfile
+      context: ../../..
+      dockerfile: engine/Dockerfile
     container_name: veta-engine-p4b
     restart: unless-stopped
     env_file:

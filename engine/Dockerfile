@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# Build from the repository root, because the engine reads modules/:
+#   docker build -f engine/Dockerfile .
 FROM python:3.11-slim as base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -16,14 +18,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install python dependencies
-COPY pyproject.toml requirements.txt ./
+COPY engine/pyproject.toml engine/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy source
-COPY . .
+COPY engine/ ./
 
 # Non-root user for security
 RUN mkdir -p /app/data && useradd -m -u 1000 veta && chown -R veta:veta /app
+
+# Roles and repo settings, owned by root: the engine reads them and cannot change them
+COPY modules/ /opt/veta/modules/
+ENV VETA_MODULES_DIR=/opt/veta/modules
+
 USER veta
 
 EXPOSE 8000
