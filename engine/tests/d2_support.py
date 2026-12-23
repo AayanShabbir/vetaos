@@ -167,6 +167,15 @@ def review_report(verdict="PASS", patch_sha256=PATCH_SHA, findings=()):
     return {"verdict": verdict, "patch_sha256": patch_sha256, "findings": list(findings)}
 
 
+def sourced_report(*names):
+    return {"text": "the answer", "claims": [
+        {"claim": f"claim {name}", "source": f"https://example.invalid/{name}"} for name in names]}
+
+
+def verdicts(*values):
+    return {"claims": [{"n": n, "verdict": value} for n, value in enumerate(values, 1)]}
+
+
 def make_d2_env(pg_dsn, monkeypatch, tmp_path):
     import importlib
 

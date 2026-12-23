@@ -690,7 +690,8 @@ class Runner:
         report = None
         if outcome == "succeeded":
             report = check.read_report_text(run.out)
-        self._report(run, outcome, code, reported_exit, patch, patch_sha, report)
+        usage = check.read_usage(run.out)  # a failed run cost something too
+        self._report(run, outcome, code, reported_exit, patch, patch_sha, report, usage)
 
     def _clone_checkout(self, repo: str, base_sha: str, dest: Path) -> Path:
         dest = Path(dest)
@@ -1496,6 +1497,7 @@ class Runner:
         patch_sha256: Optional[str],
         ignore_terminal: bool = False,
         report: Optional[str] = None,
+        usage: Optional[dict] = None,
     ) -> Optional[bool]:
         payload = {
             "runner_id": self.runner_id,
@@ -1507,6 +1509,8 @@ class Runner:
         }
         if report is not None:
             payload["report"] = _redact(report, _run_secrets(run))
+        if usage is not None:
+            payload["usage"] = usage
         if len(encode_body(payload)) > MAX_BODY_BYTES:
             without_report = {key: value for key, value in payload.items() if key != "report"}
             too_big = (
@@ -1522,6 +1526,7 @@ class Runner:
                 "exit_code": exit_code,
                 "patch": None,
                 "patch_sha256": None,
+                **({"usage": usage} if usage is not None else {}),
             }
         while True:
             if run.forgotten:
@@ -1567,9 +1572,10 @@ class Runner:
         patch: Optional[str],
         patch_sha256: Optional[str],
         report: Optional[str] = None,
+        usage: Optional[dict] = None,
     ) -> None:
         result = self._finish_until_done(
-            run, outcome, code, exit_code, patch, patch_sha256, report=report
+            run, outcome, code, exit_code, patch, patch_sha256, report=report, usage=usage
         )
         if result is None:
             return

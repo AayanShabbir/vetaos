@@ -471,7 +471,29 @@ def test_d2x_finish_payload_carries_report_only_when_given(tmp_path):
     assert seen[-1][1]["report"] == '{"ok": 1}'
     run.terminal_handled = False
     assert runner._finish_until_done(run, "succeeded", None, 0, None, None)
-    assert "report" not in seen[-1][1]
+    assert "report" not in seen[-1][1] and "usage" not in seen[-1][1]
+    run.terminal_handled = False
+    big = "r" * lifecycle.MAX_BODY_BYTES
+    assert runner._finish_until_done(run, "succeeded", None, 0, None, None, report=big, usage={"tokens_in": 5})
+    assert (seen[-1][1]["code"], seen[-1][1]["usage"]) == ("report_too_large", {"tokens_in": 5})
+
+
+def test_e2_usage_file_is_read_and_what_is_not_known_is_left_out(tmp_path):
+    def read(value):
+        (tmp_path / "usage.json").write_text(value if isinstance(value, str) else json.dumps(value))
+        return check.read_usage(tmp_path)
+
+    assert check.read_usage(tmp_path) is None
+    full = {"tokens_in": 9, "tokens_out": 2, "tokens_cached": 0, "cost_usd": 0.5, "cost_source": "tool"}
+    assert read({**full, "extra": "x"}) == full
+    assert read({"tokens_in": 9, "tokens_out": None, "cost_usd": 1.0}) == {"tokens_in": 9}  # a cost without a source
+    for bad in ("", "[]", "{", "[" * 4000, {"tokens_in": -1}, {"tokens_in": True}, {"tokens_in": "9"},
+                '{"cost_usd": NaN, "cost_source": "tool"}', {"cost_usd": 1, "cost_source": "A b"}, " " * 5000):
+        assert read(bad) is None, bad
+    (tmp_path / "usage.json").unlink()
+    (tmp_path / "real").write_text(json.dumps(full))
+    (tmp_path / "usage.json").symlink_to(tmp_path / "real")
+    assert check.read_usage(tmp_path) is None
 
 
 def test_d2x_check_runner_error_cases_with_faked_docker(tmp_path, monkeypatch):
