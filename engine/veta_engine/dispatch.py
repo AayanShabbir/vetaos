@@ -1,4 +1,6 @@
-"""D1 runner routes and D2 dispatch contract routes (Postgres only)."""
+"""D1 runner routes, D2 dispatch contract routes and D3 agent and stream routes (Postgres only)."""
+import asyncio
+import atexit
 import hashlib
 import hmac
 import json
@@ -10,15 +12,17 @@ import socket
 import threading
 import time
 import tomllib
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, List, Optional, Literal
 
 import psycopg
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from veta_engine.ledger import utc_now
 
@@ -31,6 +35,14 @@ LATEST_ACCOUNTS: dict = {}
 ROLES: dict = {}
 REVIEW_ORDER: List[str] = []
 MODULES_DIR: Optional[Path] = None
+FINISHED_STATES = ("succeeded", "failed", "cancelled", "unknown")
+ENDED_REQUEST_STATES = ("done", "needs_owner", "stopped")
+WAITING_GRACE_SECONDS = 30
+PASS_CHARS = 43  # secrets.token_urlsafe(32)
+STREAM_POLL_SECONDS = 0.5
+STREAM_KEEPALIVE_SECONDS = 15.0
+STREAM_BATCH = 200
+CURSOR_ITEM = re.compile(r"([A-Za-z0-9_-]{1,64}):([0-9]{1,9})")
 
 
 def _connect(dsn: str) -> psycopg.Connection:
@@ -308,8 +320,193 @@ def _digest(terms: dict) -> str:
     return _sha256_text(canonical)
 
 
+def _storable(text: str) -> bool:
+    """Postgres TEXT holds neither NUL nor a lone surrogate."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return "\x00" not in text
+
+
+def _task_needles(tasks) -> list:
+    """Every form in which task text may be printed: whole, by line, and JSON escaped. Longest first."""
+    needles = set()
+    for task in tasks:
+        parts = [(task.strip(), 6)] + [(line.strip(), 16) for line in task.splitlines()]
+        for part, shortest in parts:
+            if len(part) >= shortest:
+                needles.add(part)
+                needles.add(json.dumps(part)[1:-1])
+                needles.add(json.dumps(part, ensure_ascii=False)[1:-1])
+    return sorted(needles, key=len, reverse=True)
+
+
+def _redact(text: str, needles) -> str:
+    """Take task text and the runner token out of text that is stored or streamed."""
+    for needle in needles:
+        text = text.replace(needle, "[task]")
+    token = os.getenv("VETA_RUNNER_TOKEN", "").strip()
+    if len(token) >= 8:
+        text = text.replace(token, "[token]")
+    return text
+
+
+def _live_pass_hashes(conn) -> set:
+    """The passes that could still be used, of any run: none of them may be stored from run text."""
+    rows = conn.execute(
+        "SELECT pass_sha256 FROM engine.engine_runs "
+        "WHERE state IN ('running','stopping') AND pass_sha256 IS NOT NULL"
+    ).fetchall()
+    return {row["pass_sha256"] for row in rows}
+
+
+def _redact_pass(text: str, pass_hashes) -> str:
+    """Take passes out of text a run sent. Only hashes are stored, so compare every window."""
+    if not pass_hashes:
+        return text
+    found = set()
+    for match in re.finditer(r"[A-Za-z0-9_-]{%d,}" % PASS_CHARS, text):
+        word = match.group(0)
+        for start in range(len(word) - PASS_CHARS + 1):
+            window = word[start:start + PASS_CHARS]
+            if _sha256_text(window) in pass_hashes:
+                found.add(window)
+    for window in found:
+        text = text.replace(window, "[pass]")
+    return text
+
+
+class _AgentPathLogFilter(logging.Filter):
+    """A run chooses its URL and can disguise the prefix, so no long token from any path is logged."""
+
+    def filter(self, record):
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:
+            path = re.sub(r"[A-Za-z0-9_%%-]{%d,}" % PASS_CHARS, "[redacted]", str(args[2]))
+            record.args = (*args[:2], path, *args[3:])
+        return True
+
+
+def _request_tasks(conn, request_id: str) -> list:
+    rows = conn.execute(
+        "SELECT s.task FROM engine.run_specs s JOIN engine.engine_runs e ON e.run_id = s.run_id "
+        "WHERE e.request_id = %s",
+        (request_id,),
+    ).fetchall()
+    return [row["task"] for row in rows]
+
+
+def _bearer_pass_hash(authorization: Optional[str]) -> str:
+    if not authorization or authorization[:7].lower() != "bearer ":
+        raise HTTPException(401, "pass_invalid: missing or malformed bearer pass")
+    pass_text = authorization[7:].strip()
+    if not pass_text:
+        raise HTTPException(401, "pass_invalid: empty pass")
+    return _sha256_text(pass_text)
+
+
+def _caller_run(conn, pass_hash: str):
+    """The run that owns this pass. A pass dies when its run leaves `running`."""
+    run = conn.execute(
+        "SELECT e.run_id, e.request_id, e.parent_run_id, e.harness, e.kind, "
+        "e.paths, e.dispatch_key, e.deadline_at "
+        "FROM engine.engine_runs e WHERE e.pass_sha256 = %s AND e.state = 'running' "
+        "LIMIT 1",
+        (pass_hash,),
+    ).fetchone()
+    if run is None:
+        raise HTTPException(401, "pass_invalid: no running run owns this pass")
+    return run
+
+
+def _tree_rows(conn, run_id: str, request_id: str):
+    """A run and everything below it, oldest first."""
+    return conn.execute(
+        "WITH RECURSIVE tree(run_id) AS ("
+        "SELECT run_id FROM engine.engine_runs WHERE run_id = %s AND request_id = %s "
+        "UNION SELECT e.run_id FROM engine.engine_runs e "
+        "JOIN tree t ON e.parent_run_id = t.run_id WHERE e.request_id = %s"
+        ") SELECT e.run_id, e.parent_run_id, e.harness, e.kind, e.state, e.lease_epoch "
+        "FROM engine.engine_runs e JOIN tree t ON e.run_id = t.run_id "
+        "ORDER BY e.started_at, e.run_id",
+        (run_id, request_id, request_id),
+    ).fetchall()
+
+
+def _descendants(conn, caller) -> dict:
+    rows = _tree_rows(conn, caller["run_id"], caller["request_id"])
+    return {row["run_id"]: row for row in rows if row["run_id"] != caller["run_id"]}
+
+
+def _not_descendant(run_id: str) -> HTTPException:
+    # one answer for "not yours" and "does not exist": a pass learns nothing about other runs
+    return HTTPException(403, f"not_descendant: run '{run_id[:64]}' is not below this run")
+
+
+def _parse_cursor(after: Optional[str]) -> dict:
+    """The event id of the stream: the last sequence number sent for each run of the request."""
+    cursor: dict = {}
+    if not after:
+        return cursor
+    items = after.split(",") if len(after) <= 4000 else [""]
+    for item in items:
+        match = CURSOR_ITEM.fullmatch(item)
+        if match is None:
+            raise HTTPException(400, "bad_cursor: 'after' is not an event id of this stream")
+        cursor[match.group(1)] = int(match.group(2))
+    return cursor
+
+
+def _stream_read(dsn: str, request_id: str, cursor: dict):
+    """One short read-only look: (messages, request ended). Takes no dispatch lock."""
+    with _connect(dsn) as conn:
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ  # one picture for both reads
+        state = conn.execute(
+            "SELECT r.state, (SELECT count(*) FROM engine.engine_runs e WHERE e.request_id = r.request_id "
+            "AND e.state IN ('queued','running','stopping')) AS unfinished "
+            "FROM engine.requests r WHERE r.request_id = %s",
+            (request_id,),
+        ).fetchone()
+        if state is None:
+            return [], True
+        # Order by time, but never put a later event of one run before an earlier one.
+        rows = conn.execute(
+            "SELECT * FROM (SELECT a.run_id, a.sequence_no, a.event_type, a.state, a.payload_json, "
+            "a.recorded_at::timestamptz AS at, MAX(a.recorded_at::timestamptz) OVER "
+            "(PARTITION BY a.run_id ORDER BY a.sequence_no) AS place "
+            "FROM engine.audit_events a JOIN engine.engine_runs e ON e.run_id = a.run_id "
+            "LEFT JOIN unnest(%s::text[], %s::int[]) AS c(run_id, seq) ON c.run_id = a.run_id "
+            "WHERE e.request_id = %s AND a.sequence_no > COALESCE(c.seq, 0)) AS fresh "
+            "ORDER BY place, run_id, sequence_no LIMIT %s",
+            (list(cursor), list(cursor.values()), request_id, STREAM_BATCH),
+        ).fetchall()
+        needles = _task_needles(_request_tasks(conn, request_id)) if rows else []
+    messages = []
+    for row in rows:
+        payload = _parse_json(row["payload_json"])
+        if isinstance(payload, dict):
+            payload = {
+                key: _redact(value, needles) if isinstance(value, str) else value
+                for key, value in payload.items()
+            }
+        cursor[row["run_id"]] = row["sequence_no"]
+        event_id = ",".join(f"{run_id}:{seq}" for run_id, seq in sorted(cursor.items()))
+        data = {
+            "run_id": row["run_id"], "seq": row["sequence_no"], "type": row["event_type"],
+            "state": row["state"], "at": _iso(row["at"]), "payload": payload,
+        }
+        messages.append(f"id: {event_id}\nevent: event\ndata: {json.dumps(data)}\n\n")
+    ended = (
+        state["state"] in ENDED_REQUEST_STATES
+        and state["unfinished"] == 0
+        and len(rows) < STREAM_BATCH
+    )
+    return messages, ended
+
+
 def _valid_path(value) -> bool:
-    if not isinstance(value, str) or not (1 <= len(value) <= 200):
+    if not isinstance(value, str) or not (1 <= len(value) <= 200) or not _storable(value):
         return False
     if value.startswith("/") or "\\" in value or "\x00" in value or value == ".":
         return False
@@ -331,7 +528,7 @@ def _validate_request(body, roles, modules_dir) -> dict:
     if not isinstance(body, dict):
         raise HTTPException(400, "bad_request: body must be an object")
     goal = body.get("goal")
-    if not isinstance(goal, str) or not goal:
+    if not isinstance(goal, str) or not goal or not _storable(goal):
         raise HTTPException(400, "bad_goal: goal must be a non-empty string")
     if len(goal) > 2000:
         raise HTTPException(413, "goal_too_long: goal exceeds 2000 characters")
@@ -860,11 +1057,14 @@ def _advance(conn, request_id: str):
     return _after_review(conn, req, run)
 
 
-def _sweep_loop(dsn: str) -> None:
-    while True:
-        time.sleep(5)
+_SWEEPERS: list = []  # (thread, stop event)
+
+
+def _sweep_loop(dsn: str, stop: threading.Event) -> None:
+    while not stop.wait(5):
         try:
             with _connect(dsn) as conn:
+                conn.execute("SET LOCAL lock_timeout = '5s'")  # so that stopping never waits for long
                 conn.execute(DISPATCH_LOCK)
                 _sweep_and_advance(conn, utc_now())
         except Exception as exc:
@@ -876,9 +1076,24 @@ def _sweep_loop(dsn: str) -> None:
 def start_sweeper(dsn: Optional[str]) -> None:
     if not dsn:
         return
-    threading.Thread(
-        target=_sweep_loop, args=(dsn,), daemon=True, name="veta-dispatch-sweep"
-    ).start()
+    stop = threading.Event()
+    thread = threading.Thread(
+        target=_sweep_loop, args=(dsn, stop), daemon=True, name="veta-dispatch-sweep"
+    )
+    thread.start()
+    _SWEEPERS.append((thread, stop))
+
+
+def stop_sweeper() -> None:
+    """End every sweeper. A thread that still logs while the interpreter finalizes aborts the process."""
+    sweepers, _SWEEPERS[:] = list(_SWEEPERS), []
+    for _, stop in sweepers:
+        stop.set()
+    for thread, _ in sweepers:
+        thread.join(timeout=20)  # over the 10 s connect and 5 s lock limits of one sweep
+
+
+atexit.register(stop_sweeper)
 
 
 class ClaimRequest(BaseModel):
@@ -920,6 +1135,9 @@ class FinishRequest(BaseModel):
 
 def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
     global ROLES, REVIEW_ORDER, MODULES_DIR
+    access_log = logging.getLogger("uvicorn.access")
+    if not any(type(f).__name__ == "_AgentPathLogFilter" for f in access_log.filters):
+        access_log.addFilter(_AgentPathLogFilter())
     MODULES_DIR = _modules_dir()
     if dsn:
         ROLES, REVIEW_ORDER = _load_roles(MODULES_DIR)
@@ -1102,7 +1320,22 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
 
     @router.post("/runner/v1/runs/{run_id}/events")
     def events(run_id: str, req: EventsRequest, _auth: None = Depends(_authorize)):
+        if not all(_storable(event.data.replace("\x00", "")) for event in req.events):
+            raise HTTPException(400, "bad_event: event data is not valid UTF-8 text")
         with _connect(dsn) as conn:
+            # before the lock: hashing many windows must not hold up every dispatch
+            owner = conn.execute(
+                "SELECT request_id FROM engine.engine_runs WHERE run_id = %s", (run_id,)
+            ).fetchone()
+            needles = (
+                _task_needles(_request_tasks(conn, owner["request_id"]))
+                if owner and owner["request_id"] else []
+            )
+            live = _live_pass_hashes(conn)
+            clean = [
+                _redact_pass(_redact(event.data, needles), live)
+                for event in req.events
+            ]
             conn.execute(DISPATCH_LOCK)
             now = utc_now()
             _sweep_and_advance(conn, now)
@@ -1125,7 +1358,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 raise HTTPException(
                     413, "event_too_large: event data exceeds 8192 UTF-8 bytes"
                 )
-            payloads = [{"data": event.data} for event in req.events]
+            payloads = [{"data": data} for data in clean]
             batch_bytes = sum(
                 len(json.dumps(payload, sort_keys=True).encode("utf-8"))
                 for payload in payloads
@@ -1150,6 +1383,17 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
         if req.report is not None and len(req.report) > 262144:
             raise HTTPException(413, "report_too_large: report exceeds 262144 characters")
         with _connect(dsn) as conn:
+            # The run made this text. Take every live pass out before anything is stored, so that
+            # every reader of the receipt and the check and review parsing get clean text.
+            live = _live_pass_hashes(conn)
+            for field in ("report", "code", "patch_sha256"):
+                value = getattr(req, field)
+                if value is not None:
+                    setattr(req, field, _redact_pass(value, live))
+            # a patch is not changed, because its hash binds the review: it is not stored at all
+            if req.patch is not None and _redact_pass(req.patch, live) != req.patch:
+                req.outcome, req.code = "failed", "pass_in_patch"
+                req.patch = req.patch_sha256 = None
             conn.execute(DISPATCH_LOCK)
             now = utc_now()
             _sweep_and_advance(conn, now)
@@ -1423,15 +1667,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             if row is None or row["workspace_id"] != auth["workspace_id"]:
                 raise HTTPException(404, f"run_not_found: run '{run_id}' not found")
             request_id = row["request_id"]
-            rows = conn.execute(
-                "WITH RECURSIVE tree(run_id) AS ("
-                "SELECT run_id FROM engine.engine_runs WHERE run_id = %s AND request_id = %s "
-                "UNION SELECT e.run_id FROM engine.engine_runs e "
-                "JOIN tree t ON e.parent_run_id = t.run_id WHERE e.request_id = %s"
-                ") SELECT e.run_id, e.state, e.lease_epoch FROM engine.engine_runs e "
-                "JOIN tree t ON e.run_id = t.run_id ORDER BY e.started_at, e.run_id",
-                (run_id, request_id, request_id),
-            ).fetchall()
+            rows = _tree_rows(conn, run_id, request_id)
             stopped, cancelled = _apply_stop(conn, rows, now)
             _advance(conn, request_id)
         return {"stopped": stopped, "cancelled": cancelled}
@@ -1501,23 +1737,10 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             raise HTTPException(
                 503, "dispatch_requires_postgres: dispatch needs Postgres"
             )
-        if not authorization or authorization[:7].lower() != "bearer ":
-            raise HTTPException(401, "pass_invalid: missing or malformed bearer pass")
-        pass_text = authorization[7:].strip()
-        if not pass_text:
-            raise HTTPException(401, "pass_invalid: empty pass")
-        pass_hash = _sha256_text(pass_text)
+        pass_hash = _bearer_pass_hash(authorization)
         with _connect(dsn) as conn:
             conn.execute(DISPATCH_LOCK)
-            parent = conn.execute(
-                "SELECT e.run_id, e.request_id, e.parent_run_id, e.harness, e.kind, "
-                "e.paths, e.dispatch_key, e.deadline_at "
-                "FROM engine.engine_runs e WHERE e.pass_sha256 = %s AND e.state = 'running' "
-                "LIMIT 1",
-                (pass_hash,),
-            ).fetchone()
-            if parent is None:
-                raise HTTPException(401, "pass_invalid: no running run owns this pass")
+            parent = _caller_run(conn, pass_hash)
             req = conn.execute(
                 "SELECT *, (deadline_at > now()) AS live FROM engine.requests "
                 "WHERE request_id = %s FOR UPDATE",
@@ -1531,13 +1754,17 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 )
             if not isinstance(body, dict):
                 raise HTTPException(400, "bad_request: body must be an object")
+            # every key and value, including fields that no rule below reads
+            sent = json.dumps(body, ensure_ascii=False)
+            if _redact_pass(sent, _live_pass_hashes(conn) | {pass_hash}) != sent:
+                raise HTTPException(400, "pass_in_body: the request contains the pass of a run")
             harness = body.get("harness")
             kind = body.get("kind")
             files = body.get("files")
             task = body.get("task")
             minutes = body.get("minutes")
             retry_of = body.get("retry_of")
-            if not isinstance(task, str) or not task or len(task) > 100000:
+            if not isinstance(task, str) or not task or len(task) > 100000 or not _storable(task):
                 raise HTTPException(
                     400, "bad_task: task must be a non-empty string of at most 100000 chars"
                 )
@@ -1554,6 +1781,10 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 or not (1 <= minutes <= 480)
             ):
                 raise HTTPException(400, "bad_minutes: minutes must be 1..480")
+            if retry_of is not None and (
+                not isinstance(retry_of, str) or len(retry_of) > 64 or not _storable(retry_of)
+            ):
+                raise HTTPException(400, "bad_retry: retry_of must be a run id")
             if not isinstance(harness, str) or harness not in ROLES:
                 raise HTTPException(
                     403, "harness_not_allowed: harness is not defined in roles.toml"
@@ -1738,5 +1969,150 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 (req["request_id"],),
             )
         return {"run_id": run_id, "state": "queued", "existing": False}
+
+    # ------------------------------------------------------------ D3 the run's own view
+
+    @contextmanager
+    def _agent(authorization: Optional[str]):
+        """A transaction under the dispatch lock, for the run that owns the pass."""
+        if not dsn:
+            raise HTTPException(503, "dispatch_requires_postgres: agent routes need Postgres")
+        pass_hash = _bearer_pass_hash(authorization)
+        with _connect(dsn) as conn:
+            conn.execute(DISPATCH_LOCK)
+            yield conn, _caller_run(conn, pass_hash)
+
+    @router.get("/agent/v1/status")
+    def agent_status(authorization: Optional[str] = Header(None, alias="Authorization")):
+        with _agent(authorization) as (conn, caller):
+            req = conn.execute(
+                "SELECT runs_used, max_runs, deadline_at FROM engine.requests WHERE request_id = %s",
+                (caller["request_id"],),
+            ).fetchone()
+            runs = _descendants(conn, caller).values()
+            return {
+                "run_id": caller["run_id"],
+                "request_id": caller["request_id"],
+                "deadline_at": _iso(caller["deadline_at"] or req["deadline_at"]),
+                "runs_used": req["runs_used"],
+                "max_runs": req["max_runs"],
+                "runs": [
+                    {key: run[key] for key in ("run_id", "parent_run_id", "harness", "kind", "state")}
+                    for run in runs
+                ],
+            }
+
+    @router.post("/agent/v1/wait")
+    def agent_wait(
+        body: dict = Body(...),
+        authorization: Optional[str] = Header(None, alias="Authorization"),
+    ):
+        """One look at the awaited runs; `veta wait` calls it again. Never holds a request open."""
+        with _agent(authorization) as (conn, caller):
+            wanted = body.get("runs", [])
+            if (
+                set(body) - {"runs"}
+                or not isinstance(wanted, list)
+                or len(wanted) > 50
+                or not all(isinstance(item, str) for item in wanted)
+            ):
+                raise HTTPException(400, "bad_request: body is {runs: [run id, ...]}")
+            below = _descendants(conn, caller)
+            for run_id in wanted:
+                if run_id not in below:
+                    raise _not_descendant(run_id)
+            targets = [below[run_id] for run_id in dict.fromkeys(wanted)] or [
+                run for run in below.values() if run["parent_run_id"] == caller["run_id"]
+            ]
+            if targets:  # a run with nothing to wait on keeps its place among the working runs
+                conn.execute(
+                    "UPDATE engine.engine_runs SET waiting_at = now() + make_interval(secs => %s) "
+                    "WHERE run_id = %s",
+                    (WAITING_GRACE_SECONDS, caller["run_id"]),
+                )
+            return {
+                "finished": all(run["state"] in FINISHED_STATES for run in targets),
+                "runs": [{"run_id": run["run_id"], "state": run["state"]} for run in targets],
+            }
+
+    @router.get("/agent/v1/runs/{run_id}/result")
+    def agent_result(
+        run_id: str, authorization: Optional[str] = Header(None, alias="Authorization")
+    ):
+        with _agent(authorization) as (conn, caller):
+            if run_id not in _descendants(conn, caller):
+                raise _not_descendant(run_id)
+            run = conn.execute(
+                "SELECT state, error_text, receipt_json FROM engine.engine_runs WHERE run_id = %s",
+                (run_id,),
+            ).fetchone()
+            receipt = _receipt_of(run) if run["state"] in FINISHED_STATES else {}
+            return {
+                "run_id": run_id,
+                "state": run["state"],
+                "code": receipt.get("code") or run["error_text"],
+                "report": receipt.get("report"),
+                "patch": receipt.get("patch"),
+                "patch_sha256": receipt.get("patch_sha256"),
+            }
+
+    @router.post("/agent/v1/runs/{run_id}/stop")
+    def agent_stop(
+        run_id: str, authorization: Optional[str] = Header(None, alias="Authorization")
+    ):
+        with _agent(authorization) as (conn, caller):
+            if run_id not in _descendants(conn, caller):
+                raise _not_descendant(run_id)
+            rows = _tree_rows(conn, run_id, caller["request_id"])
+            stopped, cancelled = _apply_stop(conn, rows, _now_iso())
+            _advance(conn, caller["request_id"])
+            return {"stopped": stopped, "cancelled": cancelled}
+
+    # ------------------------------------------------------------ D3 live event stream
+
+    @router.get("/engine/v1/requests/{request_id}/stream")
+    async def stream_request(
+        request_id: str, after: Optional[str] = None, auth: dict = Depends(session_auth)
+    ):
+        if not dsn:
+            raise HTTPException(503, "dispatch_requires_postgres: the stream needs Postgres")
+        cursor = _parse_cursor(after)
+
+        def _exists() -> bool:
+            with _connect(dsn) as conn:
+                return conn.execute(
+                    "SELECT 1 FROM engine.requests WHERE request_id = %s AND workspace_id = %s",
+                    (request_id, auth["workspace_id"]),
+                ).fetchone() is not None
+
+        if "\x00" in request_id or not await run_in_threadpool(_exists):
+            raise HTTPException(404, "request_not_found: request not found")
+        identity = auth["identity"]
+
+        async def messages():
+            quiet_since = time.monotonic()
+            while identity.can_access_workspace(auth["workspace_id"]):  # false once the session dies
+                try:
+                    batch, ended = await run_in_threadpool(_stream_read, dsn, request_id, cursor)
+                except psycopg.Error as exc:  # the client reconnects with its last id
+                    logging.getLogger("veta_engine").warning("stream read failed: %s", type(exc).__name__)
+                    return
+                for message in batch:
+                    yield message
+                if ended:
+                    yield "event: end\ndata: {}\n\n"
+                    return
+                if batch:
+                    quiet_since = time.monotonic()
+                    if len(batch) == STREAM_BATCH:
+                        continue
+                elif time.monotonic() - quiet_since >= STREAM_KEEPALIVE_SECONDS:
+                    quiet_since = time.monotonic()
+                    yield ": keepalive\n\n"
+                await asyncio.sleep(STREAM_POLL_SECONDS)
+
+        return StreamingResponse(
+            messages(), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
+        )
 
     return router
