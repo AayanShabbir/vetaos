@@ -312,4 +312,4 @@ def test_the_build_context_lets_only_engine_and_modules_in():
     lines = (ROOT / ".dockerignore").read_text(encoding="utf-8").split()
     assert lines[0] == "*"
     assert [line for line in lines if line.startswith("!")] == ["!engine", "!modules"]
-    assert "**/.env" in lines and "**/*.db" in lines
+    assert {"**/.env", "**/*.db", "**/*.pem", "**/*.key"} <= set(lines)

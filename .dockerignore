@@ -3,6 +3,9 @@
 !modules
 **/.env
 **/.env.*
+**/*.pem
+**/*.key
+**/*.log
 **/*.db
 **/*.db-*
 **/__pycache__

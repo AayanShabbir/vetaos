@@ -6,10 +6,12 @@ cd "$(dirname "$0")/.."
 
 name="veta-image-smoke-$$"
 image="$name-veta-engine"
+planted=("smoke-planted-$$.pem" "../modules/harnesses/smoke-planted-$$.key")
 token=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
 
 cleanup() {
   status=$?
+  rm -f "${planted[@]}"
   if [ "$status" -ne 0 ]; then docker logs "$name-engine" 2>&1 | tail -40 || true; fi
   docker rm -f "$name-engine" "$name-pg" >/dev/null 2>&1 || true
   docker network rm "$name" >/dev/null 2>&1 || true
@@ -18,6 +20,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Untracked secrets in the checkout must stay out of the image.
+touch "${planted[@]}"
 docker compose -p "$name" -f docker-compose.yml build veta-engine
 docker network create "$name" >/dev/null
 docker run -d --name "$name-pg" --network "$name" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
@@ -49,4 +53,6 @@ call http://localhost:8000/engine/v1/requests | grep -q '"goal":"smoke"' || { ec
 # The engine user may read modules/ but not change them: the approval digest covers them.
 docker exec "$name-engine" sh -c 'test -r "$VETA_MODULES_DIR/harnesses/roles.toml" && ! touch "$VETA_MODULES_DIR/x" 2>/dev/null' ||
   { echo "FAIL: modules/ is missing or writable"; exit 1; }
+[ -z "$(docker exec "$name-engine" find / -xdev -name "smoke-planted-*" 2>/dev/null)" ] ||
+  { echo "FAIL: a key file from the checkout is in the image"; exit 1; }
 echo "PASS: the image starts with Postgres, reads modules/ and lists a request"
