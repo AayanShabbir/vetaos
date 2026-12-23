@@ -46,6 +46,7 @@ class JUnitSummary:
     passing: Set[str] = field(default_factory=set)
     failing: List[str] = field(default_factory=list)
     total: int = 0
+    missing: List[str] = field(default_factory=list)  # result files that were absent or not usable
 
 
 # ------------------------------------------------------------------ config
@@ -109,6 +110,18 @@ def parse_check_config(raw: bytes) -> CheckConfig:
     return CheckConfig(image=image, commands=list(commands), results=list(results), tests=list(tests))
 
 
+def join_commands(commands: List[str]) -> str:
+    """One `sh -c` text: every command runs, each from /work, and one failure fails the check.
+
+    With `&&` a failing first suite would hide the names of all later suites, also in the first run,
+    and then the old tests of those suites would guard nothing.
+    """
+    if len(commands) == 1:
+        return commands[0]
+    runs = "".join(f"(\n{command}\n) || rc=1\n" for command in commands)
+    return f"rc=0\n{runs}exit $rc"
+
+
 def read_base_config(repo: str, base_sha: str, git_host, work_dir):
     """Read modules/repos/<repo>.toml as it reads at the base SHA. Return (config, sha256 of bytes)."""
     if not isinstance(repo, str) or not repo or "/" in repo or "\\" in repo or repo in (".", ".."):
@@ -141,6 +154,12 @@ def matches_tests(rel: str, tests: List[str]) -> bool:
         elif rel == entry:
             return True
     return False
+
+
+def installed_package_paths(changed: List[str]) -> List[str]:
+    """Changed paths in a node_modules folder at any depth. Node takes those before the packages of the image,
+    so they would run inside the test tools and could forge every result."""
+    return [rel for rel in changed if "node_modules" in rel.split("/")]
 
 
 def _safe_parts(rel: str) -> List[str]:
@@ -403,10 +422,12 @@ def read_junit_results(results_dir, result_paths: List[str]) -> JUnitSummary:
             data = read_regular_file(results_dir, relative, MAX_JUNIT_BYTES)
         except UnsafeFileError as exc:
             log(f"result {result_path} not read: {exc}")
+            summary.missing.append(result_path)
             continue
         parsed = parse_junit_document(data)
         if parsed is None:
             log(f"result {result_path} is empty or not usable")
+            summary.missing.append(result_path)
             continue
         summary.passing |= parsed.passing
         summary.failing.extend(parsed.failing)

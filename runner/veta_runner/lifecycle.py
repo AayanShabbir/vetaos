@@ -845,7 +845,7 @@ class Runner:
             str(seconds),
             "sh",
             "-c",
-            " && ".join(config.commands),
+            check.join_commands(config.commands),
         ]
         cid = docker_ok(args, timeout=120).strip().splitlines()[-1].strip()
         with run.lock:
@@ -899,6 +899,10 @@ class Runner:
             if not junit1.passing:
                 log(f"run {run.run_id}: base SHA gives no passing test name")
                 return "failed", "runner_error", None, None
+            # A red base is allowed, a patch may repair it. A suite that died is not: its tests would guard nothing.
+            if junit1.missing or (exit1 != 0 and not junit1.failing):
+                log(f"run {run.run_id}: base run incomplete, exit {exit1}, no results from {junit1.missing}")
+                return "failed", "runner_error", None, None
             base_names = sorted(junit1.passing)
             self.check_cache[key] = base_names
         else:
@@ -907,6 +911,11 @@ class Runner:
         if run.terminal_handled:
             return None
         work2, results2, home2 = self._prepare_check_workspace(run, 2, patch_text)
+        changed = check.changed_files(pristine, work2)
+        changed_tests = [rel for rel in changed if check.matches_tests(rel, config.tests)]
+        refused = check.installed_package_paths(changed)
+        if refused:
+            return "failed", "check_failed", None, check.build_report("old_tests", refused, changed, changed_tests)
         restored = check.restore_tests(work2, git_host, run.base_sha, config.tests)
         tests_changed = bool(restored["modified"] or restored["deleted"])
         self._open_check_workspace(work2, results2, home2)
@@ -914,8 +923,6 @@ class Runner:
         if exit2 is None or run.terminal_handled:
             return None
         work3, results3, home3 = self._prepare_check_workspace(run, 3, patch_text)
-        changed = check.changed_files(pristine, work3)
-        changed_tests = [rel for rel in changed if check.matches_tests(rel, config.tests)]
         self._open_check_workspace(work3, results3, home3)
         exit3, junit3 = self._run_check_container(run, config, work3, results3, home3)
         if exit3 is None or run.terminal_handled:

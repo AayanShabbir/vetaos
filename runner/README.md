@@ -82,7 +82,9 @@ exact path, or `**/<name>` for a file name in every folder (test settings such a
 `pytest.ini`). No decision reads the patch text: three fresh copies of the base code run in
 `--network none` containers: base, patch with everything matching `tests` removed and the base tree
 version of all matches put back, then the full patch. Run 1 names are cached in memory per repo, base
-SHA and config hash. Passing requires name-by-name in run 2 and exit 0, at least one testcase and no
+SHA and config hash. A base run with a missing result file, or a failure that no result names, is
+`runner_error` and is not cached. A patch with a path in a `node_modules` folder is `check_failed` before
+run 2. Passing requires name-by-name in run 2 and exit 0, at least one testcase and no
 non-passing testcase in run 3. The changed lists come from comparing the pristine base tree with run 3's
 tree (`git ls-tree -r -z` from host git for base matches, tree comparison for the report); a file's
 executable bit is part of the compared signature and restore puts the base mode back.
@@ -103,8 +105,11 @@ task names the changed test files and changed files from the check report; witho
 says the list is missing, and it tells the reviewer to look for code that forges a test result or the
 result file on purpose (product code runs in the same process as the tests).
 
-Known limit: the check image of `modules/repos/vetaos.toml` carries no test dependencies yet; until D6
-builds one a check of vetaos fails closed.
+Known limit: `modules/repos/vetaos.toml` still names the plain Python image, so a check of vetaos fails
+closed. `check_image/` holds the image with the test tools. To switch it on, on the Rig, from the root of a
+clean clone: `docker build --iidfile /tmp/check.iid -f runner/check_image/Dockerfile .`, then
+`python3 runner/check_image/prove.py --image "$(cat /tmp/check.iid)"`. When it prints `PROVED`, put that
+image id in `vetaos.toml`.
 
 ## Tool folders
 
