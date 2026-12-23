@@ -816,7 +816,7 @@ class Runner:
             str(seconds),
             "sh",
             "-c",
-            " && ".join(config.commands),
+            check.join_commands(config.commands),
         ]
         cid = docker_ok(args, timeout=120).strip().splitlines()[-1].strip()
         with run.lock:

@@ -106,6 +106,18 @@ def parse_check_config(raw: bytes) -> CheckConfig:
     return CheckConfig(image=image, commands=list(commands), results=list(results), tests=list(tests))
 
 
+def join_commands(commands: List[str]) -> str:
+    """One `sh -c` text: every command runs, each from /work, and one failure fails the check.
+
+    With `&&` a failing first suite would hide the names of all later suites, also in the first run,
+    and then the old tests of those suites would guard nothing.
+    """
+    if len(commands) == 1:
+        return commands[0]
+    runs = "".join(f"(\n{command}\n) || rc=1\n" for command in commands)
+    return f"rc=0\n{runs}exit $rc"
+
+
 def read_base_config(repo: str, base_sha: str, git_host, work_dir):
     """Read modules/repos/<repo>.toml as it reads at the base SHA. Return (config, sha256 of bytes)."""
     if not isinstance(repo, str) or not repo or "/" in repo or "\\" in repo or repo in (".", ".."):
