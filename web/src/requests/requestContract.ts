@@ -45,7 +45,8 @@ type RequestSummary = {
   max_runs: number;
 };
 
-export type RequestRow = RequestSummary & { created_at: string; deadline_at: string | null };
+/** `run_states` are the states of the runs that may still be alive. */
+export type RequestRow = RequestSummary & { created_at: string; deadline_at: string | null; run_states: string[] };
 
 export type RequestDetail = RequestSummary & {
   base_sha: string;
@@ -244,7 +245,12 @@ export function parseCreateReply(raw: unknown): CreateReply {
 export function parseListReply(raw: unknown): Reply<RequestPage> {
   return parseReply(raw, { requests: Array.isArray, next: orNull(isText) }, (body) => {
     const requests = (body.requests as unknown[]).map((row) =>
-      parseChecked<RequestRow>(row, { ...SUMMARY, created_at: isUtcInstant, deadline_at: orNull(isUtcInstant) }),
+      parseChecked<RequestRow>(row, {
+        ...SUMMARY,
+        created_at: isUtcInstant,
+        deadline_at: orNull(isUtcInstant),
+        run_states: (states) => Array.isArray(states) && states.every(oneOf(RUN_STATES)),
+      }),
     );
     if (new Set(requests.map((row) => row.request_id)).size !== requests.length) invalid();
     return { requests, next: body.next as string | null };

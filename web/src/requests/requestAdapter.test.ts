@@ -30,7 +30,7 @@ const SUMMARY = {
   runs_used: 1,
   max_runs: 6,
 };
-const ROW = { ...SUMMARY, created_at: FETCHED, deadline_at: null };
+const ROW = { ...SUMMARY, created_at: FETCHED, deadline_at: null, run_states: [] };
 const DETAIL = {
   ...SUMMARY,
   base_sha: 'a'.repeat(40),

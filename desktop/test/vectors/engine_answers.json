@@ -2,7 +2,7 @@
  "list": {
   "requests": [
    {
-    "request_id": "req-2e557b6211869e48",
+    "request_id": "req-b5c4ae084c69b382",
     "state": "done",
     "reason": null,
     "kind": "report",
@@ -17,12 +17,13 @@
     ],
     "runs_used": 2,
     "max_runs": 10,
-    "created_at": "2026-12-23T17:51:40.707Z",
-    "deadline_at": "2026-12-23T18:51:40.710Z",
-    "checked": true
+    "created_at": "2026-12-23T18:15:34.443Z",
+    "deadline_at": "2026-12-23T19:15:34.452Z",
+    "checked": true,
+    "run_states": []
    },
    {
-    "request_id": "req-4982b316177c4bad",
+    "request_id": "req-f15621d5491ea449",
     "state": "done",
     "reason": null,
     "kind": "change",
@@ -37,12 +38,13 @@
     ],
     "runs_used": 3,
     "max_runs": 10,
-    "created_at": "2026-12-23T17:51:40.638Z",
-    "deadline_at": "2026-12-23T18:51:40.642Z",
-    "checked": true
+    "created_at": "2026-12-23T18:15:34.303Z",
+    "deadline_at": "2026-12-23T19:15:34.312Z",
+    "checked": true,
+    "run_states": []
    },
    {
-    "request_id": "req-f8408d1080738035",
+    "request_id": "req-f0870cfd88812d6c",
     "state": "draft",
     "reason": null,
     "kind": "change",
@@ -57,15 +59,16 @@
     ],
     "runs_used": 0,
     "max_runs": 10,
-    "created_at": "2026-12-23T17:51:40.632Z",
+    "created_at": "2026-12-23T18:15:34.295Z",
     "deadline_at": null,
-    "checked": false
+    "checked": false,
+    "run_states": []
    }
   ],
   "next": null
  },
  "draft": {
-  "request_id": "req-f8408d1080738035",
+  "request_id": "req-f0870cfd88812d6c",
   "state": "draft",
   "reason": null,
   "checked": false,
@@ -89,7 +92,7 @@
   "runs_used": 0,
   "repair_rounds": 0,
   "patch_sha256": null,
-  "digest": "012f94147f2c61ec7eb2cac0abeeefe4f566a3170a0190754830d5b4f3d2c76c",
+  "digest": "d409c11b9019814b9eee662c33cdafd1a5e15e0008b672877cb1f72e615588bc",
   "terms": {
    "goal": "fix the thing",
    "kind": "change",
@@ -117,7 +120,7 @@
    },
    "roles_sha256": "3abf3c6c3c26bd8ee6734c28ba15a2b07c282176642b9a8448858fa2c5035b4c",
    "harnesses_dir_sha256": "fc7440b7dbb746f91c0a561f1602d249e1a3dd0e5fe42b7eea450eefb1105930",
-   "repo_sha256": "79149e14ece5dc052fe3df1d150b3060584b1250fd3ea8b24afb40c73edfada2"
+   "repo_sha256": "6abb4fb433187407724feb2468ef21b26c8cfc0498558a894e73aea1271b659c"
   },
   "runs": [],
   "usage": {
@@ -142,7 +145,7 @@
  },
  "change": {
   "read": {
-   "request_id": "req-4982b316177c4bad",
+   "request_id": "req-f15621d5491ea449",
    "state": "done",
    "reason": null,
    "checked": true,
@@ -166,7 +169,7 @@
    "runs_used": 3,
    "repair_rounds": 0,
    "patch_sha256": "bf368dcf57b9f3d7aecb5fa9eabcf7b1022aa8d31ef9d2d62a4d89c3d51cf6fd",
-   "digest": "012f94147f2c61ec7eb2cac0abeeefe4f566a3170a0190754830d5b4f3d2c76c",
+   "digest": "d409c11b9019814b9eee662c33cdafd1a5e15e0008b672877cb1f72e615588bc",
    "terms": {
     "goal": "fix the thing",
     "kind": "change",
@@ -194,11 +197,11 @@
     },
     "roles_sha256": "3abf3c6c3c26bd8ee6734c28ba15a2b07c282176642b9a8448858fa2c5035b4c",
     "harnesses_dir_sha256": "fc7440b7dbb746f91c0a561f1602d249e1a3dd0e5fe42b7eea450eefb1105930",
-    "repo_sha256": "79149e14ece5dc052fe3df1d150b3060584b1250fd3ea8b24afb40c73edfada2"
+    "repo_sha256": "6abb4fb433187407724feb2468ef21b26c8cfc0498558a894e73aea1271b659c"
    },
    "runs": [
     {
-     "run_id": "run-2a883a0950703129",
+     "run_id": "run-237d349d6f3c024f",
      "parent_run_id": null,
      "harness": "claude",
      "kind": "lead",
@@ -213,8 +216,8 @@
      }
     },
     {
-     "run_id": "run-c5390d86f88ab4ef",
-     "parent_run_id": "run-2a883a0950703129",
+     "run_id": "run-567ee5a883caefc1",
+     "parent_run_id": "run-237d349d6f3c024f",
      "harness": "check",
      "kind": "check",
      "state": "succeeded",
@@ -228,8 +231,8 @@
      }
     },
     {
-     "run_id": "run-5c25b49cdb057cc0",
-     "parent_run_id": "run-2a883a0950703129",
+     "run_id": "run-ab7e6719aed5580e",
+     "parent_run_id": "run-237d349d6f3c024f",
      "harness": "codex",
      "kind": "review",
      "state": "succeeded",
@@ -266,12 +269,12 @@
    }
   },
   "result": {
-   "request_id": "req-4982b316177c4bad",
+   "request_id": "req-f15621d5491ea449",
    "kind": "change",
    "state": "done",
    "reason": null,
    "checked": true,
-   "run_id": "run-2a883a0950703129",
+   "run_id": "run-237d349d6f3c024f",
    "harness": "claude",
    "run_kind": "lead",
    "code": null,
@@ -280,7 +283,7 @@
    "patch_sha256": "bf368dcf57b9f3d7aecb5fa9eabcf7b1022aa8d31ef9d2d62a4d89c3d51cf6fd",
    "runs": [
     {
-     "run_id": "run-2a883a0950703129",
+     "run_id": "run-237d349d6f3c024f",
      "parent_run_id": null,
      "harness": "claude",
      "kind": "lead",
@@ -295,8 +298,8 @@
      }
     },
     {
-     "run_id": "run-c5390d86f88ab4ef",
-     "parent_run_id": "run-2a883a0950703129",
+     "run_id": "run-567ee5a883caefc1",
+     "parent_run_id": "run-237d349d6f3c024f",
      "harness": "check",
      "kind": "check",
      "state": "succeeded",
@@ -310,8 +313,8 @@
      }
     },
     {
-     "run_id": "run-5c25b49cdb057cc0",
-     "parent_run_id": "run-2a883a0950703129",
+     "run_id": "run-ab7e6719aed5580e",
+     "parent_run_id": "run-237d349d6f3c024f",
      "harness": "codex",
      "kind": "review",
      "state": "succeeded",
@@ -350,7 +353,7 @@
  },
  "report": {
   "read": {
-   "request_id": "req-2e557b6211869e48",
+   "request_id": "req-b5c4ae084c69b382",
    "state": "done",
    "reason": null,
    "checked": true,
@@ -374,7 +377,7 @@
    "runs_used": 2,
    "repair_rounds": 0,
    "patch_sha256": null,
-   "digest": "d6ac69ce312287e72d937fe623caf63a3c4bd24a524cbecdb705ea46d3449c48",
+   "digest": "f9af775c267268743d6de7c124b4708e508b79b7f12b55197afef9702070191b",
    "terms": {
     "goal": "fix the thing",
     "kind": "report",
@@ -402,11 +405,11 @@
     },
     "roles_sha256": "3abf3c6c3c26bd8ee6734c28ba15a2b07c282176642b9a8448858fa2c5035b4c",
     "harnesses_dir_sha256": "fc7440b7dbb746f91c0a561f1602d249e1a3dd0e5fe42b7eea450eefb1105930",
-    "repo_sha256": "79149e14ece5dc052fe3df1d150b3060584b1250fd3ea8b24afb40c73edfada2"
+    "repo_sha256": "6abb4fb433187407724feb2468ef21b26c8cfc0498558a894e73aea1271b659c"
    },
    "runs": [
     {
-     "run_id": "run-4b7e4235d95fcd3b",
+     "run_id": "run-1bfaed6ec0efb8b6",
      "parent_run_id": null,
      "harness": "claude",
      "kind": "lead",
@@ -421,8 +424,8 @@
      }
     },
     {
-     "run_id": "run-3b44c0b1907fb963",
-     "parent_run_id": "run-4b7e4235d95fcd3b",
+     "run_id": "run-e19ae58e1f131a9d",
+     "parent_run_id": "run-1bfaed6ec0efb8b6",
      "harness": "codex",
      "kind": "review",
      "state": "succeeded",
@@ -459,12 +462,12 @@
    }
   },
   "result": {
-   "request_id": "req-2e557b6211869e48",
+   "request_id": "req-b5c4ae084c69b382",
    "kind": "report",
    "state": "done",
    "reason": null,
    "checked": true,
-   "run_id": "run-4b7e4235d95fcd3b",
+   "run_id": "run-1bfaed6ec0efb8b6",
    "harness": "claude",
    "run_kind": "lead",
    "code": null,
@@ -473,7 +476,7 @@
    "patch_sha256": null,
    "runs": [
     {
-     "run_id": "run-4b7e4235d95fcd3b",
+     "run_id": "run-1bfaed6ec0efb8b6",
      "parent_run_id": null,
      "harness": "claude",
      "kind": "lead",
@@ -488,8 +491,8 @@
      }
     },
     {
-     "run_id": "run-3b44c0b1907fb963",
-     "parent_run_id": "run-4b7e4235d95fcd3b",
+     "run_id": "run-e19ae58e1f131a9d",
+     "parent_run_id": "run-1bfaed6ec0efb8b6",
      "harness": "codex",
      "kind": "review",
      "state": "succeeded",

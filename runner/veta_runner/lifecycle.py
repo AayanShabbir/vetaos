@@ -919,7 +919,7 @@ class Runner:
         untested = [rel for rel in changed if check.matches_tests(rel, config.untested)]
         if untested:
             log(f"run {run.run_id}: no command of the check covers {untested[:5]}")
-            return "failed", "runner_error", None, check.build_report("untested", untested, changed, changed_tests)
+            return "failed", "untested_code", None, check.build_report("untested", untested, changed, changed_tests)
         restored = check.restore_tests(work2, git_host, run.base_sha, config.tests)
         tests_changed = bool(restored["modified"] or restored["deleted"])
         self._open_check_workspace(work2, results2, home2)

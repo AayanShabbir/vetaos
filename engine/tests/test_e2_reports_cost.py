@@ -290,6 +290,22 @@ def test_a_usage_that_makes_no_sense_is_refused_and_the_run_stays_open(env, bad)
 ANSWERS = Path(__file__).parent / "vectors" / "engine_answers.json"
 
 
+def test_the_list_says_which_runs_may_still_be_alive(env):
+    module = env.modules / "harnesses" / "claude" / "module.toml"
+    env.write_module("claude", "external_write = true\n" + module.read_text().replace("external_write = false\n", ""))
+    lead = env.start()
+
+    def alive():
+        return env.client.get(REQUESTS, headers=SESSION).json()["requests"][0]["run_states"]
+
+    assert alive() == ["running"]
+    assert env.client.post(f"{REQUESTS}/{lead.request_id}/stop", headers=SESSION).status_code == 200
+    assert alive() == ["stopping"]
+    assert env.finish(lead.run_id, "cancelled").status_code == 200
+    assert env.runs(lead.request_id, "state, error_text")[0] == ("unknown", "effects_unknown")
+    assert alive() == []
+
+
 def shape(value):
     """Every key and every type, so that a new, missing or renamed field is seen and an id or a time is not."""
     if isinstance(value, dict):

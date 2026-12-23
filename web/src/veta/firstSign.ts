@@ -1,13 +1,14 @@
 /* M0 "first sign of life": three true lines from the Engine's request records. Plain rules, no model. */
 
-/** The part of a GET /engine/v1/requests row used here. `runs` exists only on GET /engine/v1/requests/{id}. */
+/** The part of a GET /engine/v1/requests row used here. */
 export interface EngineRequest {
   request_id: string;
   state: string;
   reason: string | null;
   goal: string;
   created_at: string;
-  runs?: { state: string }[];
+  /** States of the runs that may still be alive. A run that is proven dead is not in it. */
+  run_states: string[];
 }
 
 export interface Source {
@@ -58,6 +59,7 @@ const REASONS = new Map([
   ['check_patch_mismatch', 'the checked change is not the delivered one'],
   ['no_reviewer', 'no reviewer was available'],
   ['tests_changed', 'the change touched the tests'],
+  ['untested_code', 'the change touched code that no check runs'],
   ['review_error', 'the review itself broke'],
   ['review_invalid', 'the review answer could not be read'],
   ['review_patch_mismatch', 'the reviewed change is not the delivered one'],
@@ -185,9 +187,9 @@ function changedLine(records: EngineRequest[], look: Look | null, now: number, s
  * How a request shows in the running line, or null when nothing in its record says work goes on.
  * "active" only means approved, and an ended request can still have a run that is stopping: runs decide.
  */
-function progressKey({ state, reason, runs = [] }: EngineRequest): string | null {
+function progressKey({ state, reason, run_states }: EngineRequest): string | null {
   if (state === 'checking') return state;
-  const has = (runState: string) => runs.some((run) => run.state === runState);
+  const has = (runState: string) => run_states.includes(runState);
   if (has('running')) return 'running';
   if (has('stopping')) return 'stopping';
   if (state === 'active') return has('queued') ? 'queued' : 'active';
@@ -202,10 +204,6 @@ function stateLine(items: Item[], odd: EngineRequest[], text: string): Line {
   };
 }
 
-/**
- * shortcut: the list has no runs, so a run still stopping under an ended request is only told when the
- * caller adds `runs` from the detail read; hence "in progress", not "running". Drop when the list has runs.
- */
 function runningLine(records: EngineRequest[], odd: EngineRequest[]): Line {
   const items = records.flatMap((r): Item[] => {
     const key = progressKey(r);
@@ -279,11 +277,12 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 function readRequest(row: unknown): EngineRequest | null {
   if (!isObject(row)) return null;
-  const { request_id, state, reason, goal, created_at } = row;
+  const { request_id, state, reason, goal, created_at, run_states } = row;
   if (typeof request_id !== 'string' || typeof state !== 'string' || typeof goal !== 'string') return null;
   if (typeof created_at !== 'string' || Number.isNaN(Date.parse(created_at))) return null;
   if (reason !== null && typeof reason !== 'string') return null;
-  return { request_id, state, reason, goal, created_at };
+  if (!Array.isArray(run_states) || !run_states.every((s): s is string => typeof s === 'string')) return null;
+  return { request_id, state, reason, goal, created_at, run_states };
 }
 
 /** Checks a GET /engine/v1/requests answer. Null means: treat the Engine as not readable. */

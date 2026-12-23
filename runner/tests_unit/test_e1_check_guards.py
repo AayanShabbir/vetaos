@@ -63,7 +63,7 @@ def test_e1_a_patch_to_code_that_no_command_runs_is_never_called_checked(tmp_pat
     patch = _make_patch(repo, tmp_path, {"rust/a.rs": "b\n", "src/a.txt": "b\n"})
     runner, calls, _exits, _meta = _run_check_with_fake_docker(
         tmp_path, monkeypatch, lambda i, a: (0, _junit(("e", "a", None))), patch_text=patch, existing_repo=(repo, sha))
-    assert _finish(runner) == ("failed", "runner_error")
+    assert _finish(runner) == ("failed", "untested_code")
     assert json.loads(runner.client.finished[0][1]["report"])["failed"] == ["rust/a.rs"]
     assert len([c for c in calls if c[0] == "run"]) == 1, "only the base run may start"
 

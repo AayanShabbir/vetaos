@@ -210,6 +210,7 @@ const LIST_ROW_CHECKS = Object.freeze({
   ...SUMMARY_CHECKS,
   created_at: isValidUtcInstant,
   deadline_at: orNull(isValidUtcInstant),
+  run_states: (value) => Array.isArray(value) && value.every(isOneOf(RUN_STATES)),
 });
 
 const REQUEST_CHECKS = Object.freeze({

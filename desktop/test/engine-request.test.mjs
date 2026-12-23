@@ -79,6 +79,7 @@ const LIST_ROW = {
   max_runs: 6,
   created_at: '2026-12-23T09:00:00.000Z',
   deadline_at: null,
+  run_states: [],
 };
 
 const CREATE = {

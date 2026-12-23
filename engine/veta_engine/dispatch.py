@@ -62,6 +62,13 @@ CHECKED = (
     "WHERE e.request_id = requests.request_id AND e.dispatch_key LIKE 'gate:review:%%' "
     "AND e.state = 'succeeded'))) AS checked"
 )
+# The states of the runs that may still be alive. A stopped run of a tool that writes outside is stored as
+# `unknown`, but its runner has proven it dead, so it is not one of them.
+RUN_STATES_NOW = (
+    "ARRAY(SELECT DISTINCT r.state FROM engine.engine_runs r WHERE r.request_id = requests.request_id "
+    "AND r.state IN ('queued','running','stopping','unknown') "
+    "AND r.error_text IS DISTINCT FROM 'effects_unknown' ORDER BY r.state) AS run_states"
+)
 CURSOR_ITEM = re.compile(r"([A-Za-z0-9_-]{1,64}):([0-9]{1,9})")
 
 
@@ -1141,6 +1148,9 @@ def _after_check(conn, req, run):
     if run["state"] == "failed" and code == "tests_changed":
         _needs_owner(conn, req["request_id"], "tests_changed")
         return None
+    if run["state"] == "failed" and code == "untested_code":
+        _needs_owner(conn, req["request_id"], "untested_code")
+        return None
     if run["state"] == "failed" and code == "check_failed":
         report = _parse_json(receipt.get("report"))
         fingerprint = report.get("fingerprint") if isinstance(report, dict) else None
@@ -1730,7 +1740,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 raise HTTPException(400, "bad_cursor: 'before' is not a request of this workspace")
             rows = conn.execute(
                 "SELECT request_id, state, reason, kind, goal, repo, lead_harness, harnesses, "
-                "runs_used, max_runs, created_at, deadline_at, " + CHECKED + " FROM engine.requests "
+                "runs_used, max_runs, created_at, deadline_at, " + CHECKED + ", " + RUN_STATES_NOW + " FROM engine.requests "
                 "WHERE workspace_id = %s AND (%s::text IS NULL OR (created_at, request_id) < "
                 "(SELECT created_at, request_id FROM engine.requests WHERE request_id = %s)) "
                 "ORDER BY created_at DESC, request_id DESC LIMIT %s",

@@ -25,13 +25,14 @@ function req(id: string, state: string, extra: Partial<EngineRequest> = {}): Eng
     reason: null,
     goal: `Goal ${id}`,
     created_at: '2026-03-02T09:00:00.000Z',
+    run_states: [],
     ...extra,
   };
 }
 function look(states: [string, string][], extra: Partial<Look> = {}): Look {
   return { at: NOW - HOUR, cutoff: null, states, ...extra };
 }
-const run = (...states: string[]) => ({ runs: states.map((state) => ({ state })) });
+const run = (...states: string[]) => ({ run_states: states });
 
 const SAME = 'Every request is where it was when you last looked.';
 const IDLE = 'No request is in progress.';
@@ -122,7 +123,7 @@ describe('firstSign', () => {
       const said = firstSign(records, look(before), NOW, LIVE);
       const count = (list: EngineRequest[], test: (r: EngineRequest) => boolean) => list.filter(test).length;
       const has = (state: string) => (r: EngineRequest) => r.state === state;
-      const runIs = (state: string) => (r: EngineRequest) => r.state !== 'checking' && r.runs?.[0]?.state === state;
+      const runIs = (state: string) => (r: EngineRequest) => r.state !== 'checking' && r.run_states[0] === state;
       const live = (r: EngineRequest) => runIs('running')(r) || runIs('stopping')(r);
       const queued = (r: EngineRequest) => has('active')(r) && runIs('queued')(r);
       const inProgress = (r: EngineRequest) => has('active')(r) || has('checking')(r) || live(r);
@@ -179,7 +180,7 @@ describe('readRequests', () => {
       more: true,
     });
   });
-  it.each([null, 'x', {}, { requests: {} }, { requests: [null] }, { requests: [{ ...req('a', 'done'), state: 3 }] }, { requests: [{ ...req('a', 'done'), created_at: 'soon' }] }])(
+  it.each([null, 'x', {}, { requests: {} }, { requests: [null] }, { requests: [{ ...req('a', 'done'), state: 3 }] }, { requests: [{ ...req('a', 'done'), created_at: 'soon' }] }, { requests: [{ ...req('a', 'done'), run_states: undefined }] }, { requests: [{ ...req('a', 'done'), run_states: [1] }] }])(
     'refuses a wrong shape %#',
     (body) => expect(readRequests(body)).toBeNull(),
   );
