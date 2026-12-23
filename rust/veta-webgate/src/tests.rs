@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use sha2::{Digest, Sha256};
@@ -395,6 +396,40 @@ async fn a_caller_that_hangs_up_is_still_in_the_log() {
     let sent = request.timeout(Duration::from_millis(300)).send().await;
     assert!(sent.is_err());
     assert_eq!(world.logged("attempt"), ["http://site.test/slow"]);
+}
+
+/// The system's lookup runs on a thread that nothing can stop, so a caller that left still pays for it.
+#[tokio::test]
+async fn abandoned_lookups_still_count_against_their_caller() {
+    static RUNNING: AtomicUsize = AtomicUsize::new(0);
+    let world = world_with("lookups", |gate| {
+        gate.resolve = Box::new(|_, _| {
+            Box::pin(async {
+                let lookup = tokio::task::spawn_blocking(|| {
+                    RUNNING.fetch_add(1, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_secs(3));
+                    RUNNING.fetch_sub(1, Ordering::SeqCst);
+                });
+                lookup.await.unwrap();
+                Err(std::io::Error::other("no answer"))
+            })
+        });
+    })
+    .await;
+    for _ in 0..3 * MAX_OPEN_PER_PEER {
+        let request = world.ask("GET", "/v1/fetch", "http://slow.test/");
+        let sent = request.timeout(Duration::from_millis(50)).send().await;
+        assert!(sent.is_err());
+    }
+    assert_eq!(RUNNING.load(Ordering::SeqCst), MAX_OPEN_PER_PEER);
+    let again = async {
+        let ask = || world.ask("GET", "/v1/search", "").send();
+        while ask().await.is_err() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let freed = tokio::time::timeout(Duration::from_secs(10), again).await;
+    freed.expect("the places never came back");
 }
 
 #[tokio::test]

@@ -345,6 +345,23 @@ fn no_scan_means_no_push() {
 }
 
 #[test]
+fn a_file_that_the_scan_cannot_read_is_refused_and_may_still_be_deleted() {
+    let hidden = |work: &Path| fs::write(work.join("src/k.txt"), "\0PRIVATE KEY fake\n").unwrap();
+    Setup::new(hidden).refused("binary_file");
+    let mut s = Setup::new(|work| {
+        hidden(work);
+        git(work, &["add", "-A"]);
+        git(work, &["commit", "-q", "-m", "a binary file"]);
+        fs::remove_file(work.join("src/k.txt")).unwrap();
+    });
+    let work = s.dir.path().join("work");
+    git(&work, &["push", "-q", s.remote.to_str().unwrap(), "main"]);
+    s.request["base_sha"] = json!(git(&work, &["rev-parse", "HEAD"]).trim());
+    let out = s.run();
+    assert!(out.status.success(), "{out:?}");
+}
+
+#[test]
 fn the_scan_is_the_one_of_ci_and_does_not_get_the_key() {
     let s = Setup::new(good_edit);
     assert!(s.run().status.success());

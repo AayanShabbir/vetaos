@@ -39,6 +39,8 @@ export default defineConfig({
     },
   },
   css: {
+    // Given here so that Vite never looks for a PostCSS config file.
+    postcss: {},
     modules: {
       localsConvention: 'camelCaseOnly',
     },

@@ -12,12 +12,13 @@ hosts = []
 image = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
 # Each runs in /work with `sh`, in order, also after a failure; one failure fails the check.
 # Suites write a JUnit result file, one result per test. A skipped test counts as failed, so the one test
-# that needs a Docker bridge is left out; runner/tests and desktop need Docker or Electron and run in CI only.
+# that needs a Docker bridge is left out; runner/tests needs Docker and runs in CI only.
+# -P keeps the current folder off the import path until pytest has started, so no file there can replace pytest.
 commands = [
-  "cd runner && python -m pytest -q -p no:cacheprovider --junitxml=/results/runner-unit.xml tests_unit",
-  "cd engine && python -m pytest -q -p no:cacheprovider --junitxml=/results/engine.xml --ignore=tests/test_compose_bridge_e2e.py tests",
-  "python -m pytest -q -p no:cacheprovider --junitxml=/results/tests.xml tests",
-  "node --test --test-reporter=junit --test-reporter-destination=/results/cli.xml cli/",
+  "cd runner && python -P -m pytest -o pythonpath=. -q -p no:cacheprovider --junitxml=/results/runner-unit.xml tests_unit",
+  "cd engine && python -P -m pytest -o pythonpath=. -q -p no:cacheprovider --junitxml=/results/engine.xml --ignore=tests/test_compose_bridge_e2e.py tests",
+  "python -P -m pytest -o pythonpath=. -q -p no:cacheprovider --junitxml=/results/tests.xml tests",
+  "node --test --test-reporter=junit --test-reporter-destination=/results/cli.xml cli/veta.test.mjs",
   "cd web && vitest run --reporter=junit --outputFile=/results/web.xml",
   # One result per tool, so the run with the base settings judges them too, by name.
   '''
@@ -36,15 +37,20 @@ results = [
   "/results/runner-unit.xml", "/results/engine.xml", "/results/tests.xml", "/results/cli.xml", "/results/web.xml",
   "/results/web-static.xml",
 ]
+# Code that no command above runs. A patch that touches it is not judged here: the owner decides.
+# shortcut: the image has no cargo and no Electron, take a folder out when a command runs its tests.
+untested = ["rust/", "desktop/"]
 # Test files and test settings. The second check run puts every one of them back to its base version.
 # A new web test outside these folders must be added here; runner/tests_unit/test_e1_check_image.py says so.
 tests = [
   "runner/tests_unit/", "runner/tests/", "engine/tests/", "tests/",
-  "**/conftest.py", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/pyproject.toml",
-  "cli/veta.test.mjs", "web/vitest.config.ts", "web/src/test-setup.ts",
+  "**/conftest.py", "**/pytest.toml", "**/.pytest.toml", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/pyproject.toml",
+  "cli/veta.test.mjs", "cli/index.js", "web/vitest.config.ts", "web/src/test-setup.ts",
   # Settings of the web tools. A package.json steers imports too: a package can import itself by name.
   "web/eslint.config.js", "web/tsconfig.json", "web/stylelint.config.mjs", "web/.stylelintignore",
-  "web/vite.config.ts", "**/package.json",
+  "**/package.json",
+  # Vite takes the first of these names that exists. None of them searches for a PostCSS config, which is code too.
+  "web/vite.config.js", "web/vite.config.mjs", "web/vite.config.ts",
   "web/src/components/__tests__/",
   "web/src/data/__tests__/",
   "web/src/hooks/__tests__/",

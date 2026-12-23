@@ -1,6 +1,26 @@
 export type RequestKind = 'change' | 'report';
 export type RequestState = 'draft' | 'active' | 'checking' | 'done' | 'needs_owner' | 'stopped';
 
+/** Null means unknown, never zero. */
+export type RunUsage = {
+  tokens_in: number | null;
+  tokens_out: number | null;
+  tokens_cached: number | null;
+  cost_usd: number | null;
+  cost_source: string | null;
+};
+
+/** The sum of the runs that said what they used, and how many did not. */
+type UsageTotal = { known: number | null; unknown_runs: number };
+
+export type RequestUsage = {
+  tokens_in: UsageTotal;
+  tokens_out: UsageTotal;
+  tokens_cached: UsageTotal;
+  cost_usd: UsageTotal;
+  cost_sources: string[];
+};
+
 export type RequestRun = {
   run_id: string;
   parent_run_id: string | null;
@@ -8,6 +28,7 @@ export type RequestRun = {
   kind: string;
   state: string;
   retry_of: string | null;
+  usage: RunUsage;
 };
 
 type RequestSummary = {
@@ -34,6 +55,7 @@ export type RequestDetail = RequestSummary & {
   patch_sha256: string | null;
   digest: string;
   runs: RequestRun[];
+  usage: RequestUsage;
 };
 
 export type RequestResult = {
@@ -50,6 +72,7 @@ export type RequestResult = {
   patch: string | null;
   patch_sha256: string | null;
   runs: RequestRun[];
+  usage: RequestUsage;
 };
 
 export type RequestEvent = {
@@ -94,6 +117,7 @@ const isText: Check = (value) => typeof value === 'string' && value.trim().lengt
 const isString: Check = (value) => typeof value === 'string';
 const isBoolean: Check = (value) => typeof value === 'boolean';
 const isCount: Check = (value) => Number.isSafeInteger(value) && (value as number) >= 0;
+const isAmount: Check = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const isDigest: Check = (value) => typeof value === 'string' && DIGEST_RE.test(value);
 const isTextList: Check = (value) => Array.isArray(value) && value.length > 0 && value.every(isText);
 const orNull =
@@ -123,6 +147,31 @@ function parse<T>(raw: unknown, checks: Checks): T {
   return raw as T;
 }
 
+const isRunUsage: Check = (value) =>
+  Boolean(
+    parse<RunUsage>(value, {
+      tokens_in: orNull(isCount),
+      tokens_out: orNull(isCount),
+      tokens_cached: orNull(isCount),
+      cost_usd: orNull(isAmount),
+      cost_source: orNull(isText),
+    }),
+  );
+const totalOf =
+  (check: Check): Check =>
+  (value) =>
+    Boolean(parse<UsageTotal>(value, { known: orNull(check), unknown_runs: isCount }));
+const isUsage: Check = (value) =>
+  Boolean(
+    parse<RequestUsage>(value, {
+      tokens_in: totalOf(isCount),
+      tokens_out: totalOf(isCount),
+      tokens_cached: totalOf(isCount),
+      cost_usd: totalOf(isAmount),
+      cost_sources: (sources) => Array.isArray(sources) && sources.every(isText),
+    }),
+  );
+
 const isRun: Check = (value) =>
   Boolean(
     parse<RequestRun>(value, {
@@ -132,6 +181,7 @@ const isRun: Check = (value) =>
       kind: isText,
       state: oneOf(RUN_STATES),
       retry_of: orNull(isText),
+      usage: isRunUsage,
     }),
   );
 const isRuns: Check = (value) => Array.isArray(value) && value.every(isRun);
@@ -152,7 +202,9 @@ const SUMMARY: Checks = {
 
 function parseChecked<T extends { checked: boolean; kind: string; state: string }>(raw: unknown, checks: Checks): T {
   const item = parse<T>(raw, checks);
-  if (item.checked !== (item.kind === 'change' && item.state === 'done')) invalid();
+  const done = item.state === 'done';
+  // Nothing unfinished is checked, and a finished change always is. A finished report can be either.
+  if (item.checked ? !done : done && item.kind === 'change') invalid();
   return item;
 }
 
@@ -210,6 +262,7 @@ export function parseRequestReply(raw: unknown, requestId: string): Reply<Reques
       patch_sha256: orNull(isDigest),
       digest: isDigest,
       runs: isRuns,
+      usage: isUsage,
     });
     return request.request_id === requestId ? request : invalid();
   });
@@ -231,6 +284,7 @@ export function parseResultReply(raw: unknown, requestId: string): Reply<Request
       patch: orNull(isString),
       patch_sha256: orNull(isDigest),
       runs: isRuns,
+      usage: isUsage,
     });
     return result.request_id === requestId ? result : invalid();
   });

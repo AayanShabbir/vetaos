@@ -1,10 +1,22 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createRequestAdapter, type DesktopRequestBridge, type WatchUpdate } from './requestAdapter';
 import { parseListReply, parseRequestReply, parseResultReply, parseWatchReply } from './requestContract';
 
 const T0 = Date.parse('2026-12-23T10:00:00.000Z');
 const FETCHED = '2026-12-23T10:00:00.000Z';
-const RUN = { run_id: 'run-1', parent_run_id: null, harness: 'claude', kind: 'lead', state: 'running', retry_of: null };
+// Given by the real Engine; engine/tests/test_e2_reports_cost.py fails when it answers something else.
+const ANSWERS = JSON.parse(readFileSync(resolve(process.cwd(), '../desktop/test/vectors/engine_answers.json'), 'utf8'));
+const RUN = {
+  run_id: 'run-1',
+  parent_run_id: null,
+  harness: 'claude',
+  kind: 'lead',
+  state: 'running',
+  retry_of: null,
+  usage: { tokens_in: null, tokens_out: null, tokens_cached: null, cost_usd: null, cost_source: null },
+};
 const SUMMARY = {
   request_id: 'req-1',
   state: 'active',
@@ -28,6 +40,7 @@ const DETAIL = {
   patch_sha256: null,
   digest: 'b'.repeat(64),
   runs: [RUN],
+  usage: ANSWERS.draft.usage,
 };
 const EVENT = { run_id: 'run-1', seq: 1, type: 'output', state: null, at: FETCHED, payload: { data: 'hi' } };
 const listReply = (rows: unknown[] = [ROW]) => ({ state: 'live', fetched_at: FETCHED, requests: rows, next: null });
@@ -52,7 +65,8 @@ describe('request contract', () => {
     ['an unknown state', listReply([{ ...ROW, state: 'merged' }])],
     ['a missing key', listReply([{ ...ROW, goal: undefined }])],
     ['an extra key', listReply([{ ...ROW, token: 'x' }])],
-    ['checked without a finished change', listReply([{ ...ROW, checked: true }])],
+    ['checked before the end', listReply([{ ...ROW, checked: true }])],
+    ['a finished change that is not checked', listReply([{ ...ROW, state: 'done' }])],
     ['a duplicate request', listReply([ROW, ROW])],
     ['an impossible date', listReply([{ ...ROW, created_at: '2026-02-30T00:00:00Z' }])],
     ['no receipt time', { ...listReply(), fetched_at: 'now' }],
@@ -60,6 +74,17 @@ describe('request contract', () => {
     ['nothing', null],
   ])('rejects %s', (_name, raw) => {
     expect(() => parseListReply(raw)).toThrow(TypeError);
+  });
+
+  it('reads every answer of the real Engine', () => {
+    const live = (key: string, value: unknown) => ({ state: 'live', fetched_at: FETCHED, [key]: value });
+    expect(parseListReply({ state: 'live', fetched_at: FETCHED, ...ANSWERS.list })).toMatchObject({ data: ANSWERS.list });
+    for (const { read, result } of [ANSWERS.change, ANSWERS.report]) {
+      const request = { ...read };
+      delete request.terms; // the desktop keeps the terms to itself
+      expect(parseRequestReply(live('request', request), read.request_id)).toMatchObject({ data: request });
+      expect(parseResultReply(live('result', result), read.request_id)).toMatchObject({ data: result });
+    }
   });
 
   it('rejects another request, a bad run and a bad event', () => {

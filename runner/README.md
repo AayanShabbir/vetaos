@@ -62,11 +62,13 @@ without a verdict or a patch. Only a person removes it: `rm "$VETA_RUNNER_STATE_
    the proxy: connected or refused means the host answers, so the run fails with `runner_error`.
 5. Stream logs to the engine as events (bounded queue); heartbeat tracks container state.
 6. On exit: scope check, 16 MiB changed-file check, patch on the host, credential copy-back (regular
-   file only, no link on the way, at most 1 MiB), report receipt. A harness run gets a fresh writable
+   file only, no link on the way, at most 1 MiB, and only while the stored login is still the one this run
+   was given), report receipt. A harness run gets a fresh writable
    `/out`; after a succeeded exit its `report.json` is sent as `report` on finish only if it is a
    regular file, reached without a link, of at most 256 KiB (262144 bytes).
    `/out/usage.json` (`tokens_in`, `tokens_out`, `tokens_cached`, `cost_usd` with `cost_source`) is sent as
    `usage` whatever the outcome; a missing or wrong value is left out, which the engine stores as unknown.
+   Known limit: no tool folder writes `usage.json` yet, so every cost is unknown today.
 7. On `stop`: kill, prove dead, tear down, report `cancelled`.
 8. On `gone` or restart recovery: kill, save evidence (`container.log` capped at 1 MiB; `work.patch`
    only when `git-host` exists), tear down, never report.
@@ -77,14 +79,15 @@ without a verdict or a patch. Only a person removes it: `rm "$VETA_RUNNER_STATE_
 A claim with `harness: "check"` (kind `check`, paths `[]`, approved account null) carries `patch` and
 `patch_sha256`. The check config is read at the base SHA with host git from the private `git-host`
 folder (`git show <base_sha>:modules/repos/<repo>.toml`): `[check]` `image` (digest or local image id),
-`commands`, `results` under `/results`, and `tests`. A `tests` entry is a folder prefix (`tests/`), an
+`commands`, `results` under `/results`, `tests`, and optionally `untested`. A `tests` entry is a folder prefix (`tests/`), an
 exact path, or `**/<name>` for a file name in every folder (test settings such as `conftest.py` or
 `pytest.ini`). No decision reads the patch text: three fresh copies of the base code run in
 `--network none` containers: base, patch with everything matching `tests` removed and the base tree
 version of all matches put back, then the full patch. Run 1 names are cached in memory per repo, base
 SHA and config hash. A base run with a missing result file, or a failure that no result names, is
 `runner_error` and is not cached. A patch with a path in a `node_modules` folder is `check_failed` before
-run 2. Passing requires name-by-name in run 2 and exit 0, at least one testcase and no
+run 2. A patch that touches an `untested` path (code that no command runs) is `runner_error` before run 2, so the
+owner decides and it is never called checked. Passing requires name-by-name in run 2 and exit 0, at least one testcase and no
 non-passing testcase in run 3. The changed lists come from comparing the pristine base tree with run 3's
 tree (`git ls-tree -r -z` from host git for base matches, tree comparison for the report); a file's
 executable bit is part of the compared signature and restore puts the base mode back.
@@ -117,7 +120,7 @@ image id in `vetaos.toml`.
 validates every folder (`tests_unit/test_modules.py`). The runner itself refuses a module with
 `enabled = false`, an image without a digest, and a host that is not in `ALLOWED_HOSTS` (`config.py`).
 To switch a tool on: build its image, put the digest in `image`, run `tests_tools/` with `VETA_TOOL_CREDS`, then
-set the proven features and `enabled` to true. The validator refuses an enabled tool without all four safety rows.
+set the proven features and `enabled` to true. The validator refuses an enabled tool without all five safety rows.
 Each passing row writes `proof/<feature>.json`. Commit only that file, never raw pytest output: it holds the host
 name and home paths. After a change of version, image, command or hosts, set the features and `enabled` to false,
 delete `proof/` and run the rows again. Use a sign-in made only for this test: a renewed login is copied back to

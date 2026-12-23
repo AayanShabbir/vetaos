@@ -916,6 +916,10 @@ class Runner:
         refused = check.installed_package_paths(changed)
         if refused:
             return "failed", "check_failed", None, check.build_report("old_tests", refused, changed, changed_tests)
+        untested = [rel for rel in changed if check.matches_tests(rel, config.untested)]
+        if untested:
+            log(f"run {run.run_id}: no command of the check covers {untested[:5]}")
+            return "failed", "runner_error", None, check.build_report("untested", untested, changed, changed_tests)
         restored = check.restore_tests(work2, git_host, run.base_sha, config.tests)
         tests_changed = bool(restored["modified"] or restored["deleted"])
         self._open_check_workspace(work2, results2, home2)
@@ -1467,6 +1471,11 @@ class Runner:
         with open(lock_path, "a+", encoding="utf-8") as lock_handle:
             fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
             try:
+                # Same rule as rust/veta-keeper: a login that another run renewed meanwhile is kept.
+                current = hashlib.sha256(stored.read_bytes()).hexdigest() if stored.exists() else None
+                if current != run.cred_before:
+                    log(f"run {run.run_id}: credential copy-back skipped: the stored login changed meanwhile")
+                    return
                 fd, temp_name = tempfile.mkstemp(
                     prefix="." + stored.name + ".", dir=str(stored.parent)
                 )

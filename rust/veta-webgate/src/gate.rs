@@ -5,7 +5,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::{FromRequestParts, Query, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing::get};
+use axum::{Extension, Json, Router, routing::get};
 use reqwest::{Url, dns};
 use serde::Deserialize;
 use serde_json::json;
@@ -19,6 +19,9 @@ use crate::serve::MAX_OPEN_PER_PEER;
 
 const MAX_REDIRECTS: usize = 5;
 const MAX_URL: usize = 4096;
+
+/// The place of one connection: one of all, and one of its caller. Free when the last copy is dropped.
+pub type Place = Arc<(OwnedSemaphorePermit, OwnedSemaphorePermit)>;
 
 type Lookup = Pin<Box<dyn Future<Output = io::Result<Vec<SocketAddr>>> + Send>>;
 
@@ -175,15 +178,27 @@ impl AsRef<[u8]> for Page {
 }
 
 impl Gate {
-    async fn checked_addresses(&self, url: &Url) -> Result<Vec<SocketAddr>, Refusal> {
+    async fn checked_addresses(
+        &self,
+        url: &Url,
+        place: &Place,
+    ) -> Result<Vec<SocketAddr>, Refusal> {
         let host = url.host_str().unwrap_or_default();
         let port = url.port_or_known_default().unwrap_or_default();
         let literal = host.trim_start_matches('[').trim_end_matches(']').parse();
         let mut addresses = match literal {
             Ok(ip) => vec![SocketAddr::new(ip, port)],
-            Err(_) => (self.resolve)(host.to_owned(), port)
-                .await
-                .map_err(|_| Refusal(StatusCode::BAD_GATEWAY, "dns_failed"))?,
+            Err(_) => {
+                // The system's lookup runs on a thread that cannot be stopped. A task of its own keeps
+                // the place until it ends, so a caller that hangs up cannot start lookups without end.
+                let (lookup, place) = ((self.resolve)(host.to_owned(), port), place.clone());
+                let lookup = tokio::spawn(async move {
+                    let _place = place;
+                    lookup.await
+                });
+                let found = lookup.await.map_err(io::Error::other).flatten();
+                found.map_err(|_| Refusal(StatusCode::BAD_GATEWAY, "dns_failed"))?
+            }
         };
         addresses.retain(SocketAddr::is_ipv4);
         // One bad address refuses the whole name.
@@ -193,7 +208,13 @@ impl Gate {
         Ok(addresses)
     }
 
-    async fn read(&self, run: &str, method: &Method, mut url: Url) -> Result<Page, Refusal> {
+    async fn read(
+        &self,
+        run: &str,
+        method: &Method,
+        mut url: Url,
+        place: &Place,
+    ) -> Result<Page, Refusal> {
         let failed = |_| Refusal(StatusCode::BAD_GATEWAY, "fetch_failed");
         let slot = self.slots.clone().acquire_owned().await;
         let slot = slot.map_err(|_| Refusal(StatusCode::SERVICE_UNAVAILABLE, "closed"))?;
@@ -207,7 +228,7 @@ impl Gate {
                 "url": url.as_str(),
             }))
             .await?;
-            let addresses = self.checked_addresses(&url).await?;
+            let addresses = self.checked_addresses(&url, place).await?;
             // A new client per hop: no cookies, no proxy, no reused connection, no own redirects.
             let client = reqwest::Client::builder()
                 .dns_resolver(Arc::new(Pinned(addresses)))
@@ -255,6 +276,7 @@ struct Target {
 /// The page comes back as it was read. Its own status is in `x-veta-status`.
 async fn fetch(
     State(gate): State<Arc<Gate>>,
+    Extension(place): Extension<Place>,
     Run(run): Run,
     method: Method,
     Query(target): Query<Target>,
@@ -262,7 +284,8 @@ async fn fetch(
     let mut url =
         Url::parse(&target.url).map_err(|_| Refusal(StatusCode::BAD_REQUEST, "bad_url"))?;
     url.set_fragment(None);
-    let page = tokio::time::timeout(gate.max_time, gate.read(&run, &method, url.clone()))
+    let read = gate.read(&run, &method, url.clone(), &place);
+    let page = tokio::time::timeout(gate.max_time, read)
         .await
         .map_err(|_| Refusal(StatusCode::GATEWAY_TIMEOUT, "timed_out"))??;
 

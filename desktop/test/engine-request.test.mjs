@@ -25,7 +25,18 @@ const NOW = Date.parse('2026-12-23T10:00:00.000Z');
 const { vectors } = JSON.parse(fs.readFileSync(path.join(TEST_DIR, 'vectors', 'request_digest.json'), 'utf8'));
 const sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
-const RUN = { run_id: 'run-1', parent_run_id: null, harness: 'claude', kind: 'lead', state: 'running', retry_of: null };
+// Given by the real Engine; engine/tests/test_e2_reports_cost.py fails when it answers something else.
+const ANSWERS = JSON.parse(fs.readFileSync(path.join(TEST_DIR, 'vectors', 'engine_answers.json'), 'utf8'));
+const USAGE = ANSWERS.draft.usage;
+const RUN = {
+  run_id: 'run-1',
+  parent_run_id: null,
+  harness: 'claude',
+  kind: 'lead',
+  state: 'running',
+  retry_of: null,
+  usage: { tokens_in: null, tokens_out: null, tokens_cached: null, cost_usd: null, cost_source: null },
+};
 
 function requestBody(vector = vectors[0], overrides = {}) {
   const t = vector.terms;
@@ -49,6 +60,7 @@ function requestBody(vector = vectors[0], overrides = {}) {
     digest: vector.digest,
     terms: t,
     runs: [],
+    usage: USAGE,
     ...overrides,
   };
 }
@@ -338,6 +350,7 @@ test('read and result are checked field by field; the patch must match its hash'
     patch,
     patch_sha256: sha(patch),
     runs: [{ ...RUN, state: 'succeeded' }],
+    usage: USAGE,
   };
   let body = requestBody(vectors[0], { state: 'active', runs: [RUN] });
   await withEngine(
@@ -351,7 +364,9 @@ test('read and result are checked field by field; the patch must match its hash'
       assert.deepEqual((await invoke({ operation: 'result', requestId: 'req-1' })).result, result);
       for (const bad of [
         { ...result, patch: 'other' },
-        { ...result, kind: 'report' },
+        { ...result, state: 'needs_owner' },
+        { ...result, checked: false },
+        { ...result, usage: { ...USAGE, cost_usd: 1 } },
         { ...result, extra: 1 },
         { ...result, report: `x ${TOKEN}` },
         'not json',
@@ -360,6 +375,47 @@ test('read and result are checked field by field; the patch must match its hash'
         assert.deepEqual(await invoke({ operation: 'result', requestId: 'req-1' }), { state: 'unavailable' });
       }
     },
+  );
+});
+
+test('every answer of the real Engine is read, and its draft can be approved', async () => {
+  const routes = { '/engine/v1/requests': ANSWERS.list, [`/engine/v1/requests/${ANSWERS.draft.request_id}`]: ANSWERS.draft };
+  for (const { read, result } of [ANSWERS.change, ANSWERS.report]) {
+    routes[`/engine/v1/requests/${read.request_id}`] = read;
+    routes[`/engine/v1/requests/${read.request_id}/result`] = result;
+  }
+  await withEngine(
+    ({ method, url }) =>
+      method === 'GET' ? [200, routes[url]] : [200, { request_id: ANSWERS.draft.request_id, state: 'active', lead_run_id: 'run-1' }],
+    async ({ invoke }) => {
+      assert.deepEqual((await invoke({ operation: 'list', before: null })).requests, ANSWERS.list.requests);
+      for (const { read, result } of [ANSWERS.change, ANSWERS.report]) {
+        const requestId = read.request_id;
+        assert.deepEqual((await invoke({ operation: 'read', requestId })).request.usage, read.usage);
+        assert.deepEqual((await invoke({ operation: 'result', requestId })).result, result);
+      }
+      assert.deepEqual(await invoke({ operation: 'approve', requestId: ANSWERS.draft.request_id }), { state: 'accepted' });
+    },
+  );
+});
+
+test('an action that never got a connection says so', async () => {
+  const closed = http.createServer();
+  await new Promise((resolve) => closed.listen(0, '127.0.0.1', resolve));
+  const { port } = closed.address();
+  await new Promise((resolve) => closed.close(resolve));
+  await withEngine(
+    () => null,
+    async ({ invoke }) => {
+      assert.deepEqual(await invoke({ operation: 'stopAll' }), { state: 'unreachable' });
+      assert.deepEqual(await invoke(CREATE), { state: 'unreachable' });
+    },
+    { engineUrl: `http://127.0.0.1:${port}` },
+  );
+  await withEngine(
+    () => null,
+    async ({ invoke }) => assert.deepEqual(await invoke({ operation: 'stopAll' }), { state: 'indeterminate' }),
+    { timeoutMs: 100 },
   );
 });
 

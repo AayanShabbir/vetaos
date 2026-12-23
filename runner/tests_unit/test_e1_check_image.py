@@ -27,8 +27,21 @@ def test_e1_every_web_and_cli_test_file_is_put_back_by_the_old_tests_run():
              for path in (ROOT / folder).rglob("*") if ".test." in path.name]
     assert len(files) > 80
     assert [f for f in files if not check.matches_tests(f, CONFIG["tests"])] == []
-    for settings in ("web/vitest.config.ts", "web/src/test-setup.ts"):
+    started = [word for command in CONFIG["commands"] if "node --test" in command
+               for word in command.split() if word.startswith("cli/")]
+    assert started and all((ROOT / f).is_file() and check.matches_tests(f, CONFIG["tests"]) for f in started), started
+    for settings in ("web/vitest.config.ts", "web/src/test-setup.ts", "cli/index.js"):
         assert check.matches_tests(settings, CONFIG["tests"]), settings
+
+
+def test_e1_code_that_no_command_runs_is_named_as_untested():
+    config = check.parse_check_config((ROOT / "modules/repos/vetaos.toml").read_bytes())
+    folders = {path.parent.relative_to(ROOT).as_posix() for path in (ROOT / "rust").glob("*/Cargo.toml")} | {"desktop"}
+    assert len(folders) > 4
+    commands = "\n".join(config.commands)
+    for folder in folders:
+        assert check.matches_tests(f"{folder}/src/main.x", config.untested), folder
+    assert "cargo" not in commands and "desktop" not in commands, "a command runs it now: shorten `untested`"
 
 
 def test_e1_image_is_locked_and_runs_as_the_check_user():

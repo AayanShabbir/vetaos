@@ -66,6 +66,14 @@ def test_survives_crash(tool_stack):
     assert _end(tool_stack, "after") == "succeeded", "the tool and its sign-in still work after the crash"
 
 
+def test_delivers_report(tool_stack):
+    """The engine reads every report and every review from this one file, and a tool only knows it from its task."""
+    tool_stack.seed("report", 'Write JSON to the file /out/report.json, and nothing else in it: {"answer": "veta"}')
+    tool_stack.start_runner()
+    assert _end(tool_stack, "report") == "succeeded"
+    assert json.loads(json.loads(tool_stack.row("report", "receipt_json")[0])["report"]) == {"answer": "veta"}
+
+
 @pytest.fixture
 def savant():
     """Name and known text of a harmless Savant node.

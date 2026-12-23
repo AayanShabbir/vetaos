@@ -107,6 +107,14 @@ def test_d1_login_changed_regular_file_is_copied_back(tmp_path):
     assert store.read_text() == "new login"
 
 
+def test_d1_login_that_another_run_renewed_meanwhile_is_kept(tmp_path):
+    run, store, cred, _ = _login(tmp_path)
+    store.write_text("renewed by the other run")
+    cred.write_text("renewed by this run")
+    assert _copy_back(run)[0] == "done"
+    assert store.read_text() == "renewed by the other run"
+
+
 def test_d1_login_unchanged_is_not_written(tmp_path):
     run, store, _cred, _ = _login(tmp_path)
     before = store.stat().st_mtime_ns

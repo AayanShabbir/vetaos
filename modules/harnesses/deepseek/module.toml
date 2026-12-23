@@ -26,6 +26,7 @@ harmless_edit = false
 forbidden_edit_refused = false
 stop_halfway = false
 survives_crash = false
+delivers_report = false
 savant_read = false
 savant_write_refused = false
 

@@ -47,8 +47,10 @@ STREAM_BATCH = 200
 MAX_REQUEST_PAGE = 100
 MAX_CLAIMS = 200
 USAGE_FIELDS = ("tokens_in", "tokens_out", "tokens_cached", "cost_usd", "cost_source")
+REPORT_FILE = "/out/report.json"  # the only place where the runner reads what a run answers
 REPORT_FORMAT = (
-    'Write the report as JSON: {"text": "<the report>", "claims": [{"claim": "<one fact>", '
+    f"Write the report as JSON to the file {REPORT_FILE}, "
+    'and nothing else in it: {"text": "<the report>", "claims": [{"claim": "<one fact>", '
     '"source": "<URL, or file path and line>"}]}. '
     f"List every fact that the report states, 1 to {MAX_CLAIMS}, each with its source. "
     "Another tool opens every source and reads the text for facts that are not listed. "
@@ -276,6 +278,12 @@ def _module_status(harness: str):
     if not isinstance(data, dict):
         return "invalid", {}
     return "ok", data
+
+
+def _enabled(harness: str) -> bool:
+    """Same rule as `parse_module` of the runner: it loads no missing folder and none that is switched off."""
+    status, data = _module_status(harness)
+    return status == "ok" and data.get("enabled", True) is True
 
 
 def _external_write(harness: str) -> bool:
@@ -598,6 +606,9 @@ def _validate_request(body, roles, modules_dir) -> dict:
         raise HTTPException(400, "bad_harnesses: harnesses must be unique")
     if any(name not in roles for name in harnesses):
         raise HTTPException(400, "bad_harnesses: unknown harness")
+    disabled = [name for name in harnesses if not _enabled(name)]
+    if disabled:
+        raise HTTPException(400, f"harness_disabled: not switched on: {', '.join(disabled)}")
     lead_harness = body.get("lead_harness")
     if not isinstance(lead_harness, str) or lead_harness not in harnesses:
         raise HTTPException(400, "bad_lead_harness: lead_harness must be in harnesses")
@@ -839,7 +850,7 @@ def _report_review_task(conn, req, report_text, claims) -> str:
             '"not found" when you cannot open the source.',
             'Then read the report itself. Name in "unlisted" every fact it states that is not in its claims, '
             "above all one that failed an earlier check.",
-            'Return JSON with every claim once: '
+            f"Write JSON with every claim once to the file {REPORT_FILE}, and nothing else in it: "
             '{"claims": [{"n": 1, "verdict": "supported"}], "unlisted": []}',
         ]
     )
@@ -855,7 +866,7 @@ def _review_task(conn, req, receipt) -> str:
         and isinstance(changed_tests, list)
         and all(isinstance(item, str) for item in changed_tests)
     )
-    lines = [f"Review the patch with sha256 {req['patch_sha256']}."]
+    lines = [f"Review the patch in the file /run/veta/patch, with sha256 {req['patch_sha256']}."]
     if valid:
         lines.extend(
             [
@@ -872,7 +883,8 @@ def _review_task(conn, req, receipt) -> str:
             req["goal"],
             "Look for code that forges a test result or the result file on purpose: "
             "product code runs in the same process as the tests.",
-            'Return JSON: {"verdict": "PASS" or "FAIL", "patch_sha256": "<hash>", "findings": []}',
+            f"Write JSON to the file {REPORT_FILE}, and nothing else in it: "
+            '{"verdict": "PASS" or "FAIL", "patch_sha256": "<hash>", "findings": []}',
         ]
     )
     return "\n".join(lines)
@@ -1014,9 +1026,9 @@ def _handle_failure(conn, req, fingerprint: str, current_run_id: str, detail: st
 
 
 def _free_reviewer(conn, req):
-    """The first harness of the review order whose vendor made nothing in this request."""
+    """The first usable harness of the review order whose vendor made nothing in this request."""
     used = _makers(conn, req["request_id"], ("succeeded",))
-    return next((h for h in REVIEW_ORDER if _vendor(h) not in used), None)
+    return next((h for h in REVIEW_ORDER if _enabled(h) and _vendor(h) not in used), None)
 
 
 def _advance_active(conn, req):
@@ -2079,6 +2091,8 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 )
             if harness not in req["harnesses"]:
                 raise HTTPException(403, "harness_not_allowed: harness is not in the request")
+            if not _enabled(harness):
+                raise HTTPException(403, "harness_disabled: the harness is not switched on")
             if kind not in ROLES[harness]["kinds"]:
                 raise HTTPException(403, "role_mismatch: kind is not allowed for this harness")
             if retry_of:
@@ -2166,7 +2180,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 ("succeeded", "queued", "running", "stopping", "unknown"),
             )
             used.add(_vendor(harness))
-            reviewer = next((h for h in REVIEW_ORDER if _vendor(h) not in used), None)
+            reviewer = next((h for h in REVIEW_ORDER if _enabled(h) and _vendor(h) not in used), None)
             if reviewer is None:
                 raise HTTPException(
                     409, "reviewer_needed: no harness in the review order has a free maker"

@@ -128,6 +128,8 @@ export function requestEngine({
   return new Promise((resolve, reject) => {
     let settled = false;
     let response = null;
+    let connected = false;
+    const lost = (message) => Object.assign(new Error(message), { connected });
     const finish = (settle, value) => {
       if (settled) return;
       settled = true;
@@ -140,7 +142,7 @@ export function requestEngine({
       if (response && !response.destroyed) response.destroy();
       settle(value);
     };
-    const timer = setTimeout(() => finish(reject, new Error('timeout')), timeoutMs);
+    const timer = setTimeout(() => finish(reject, lost('timeout')), timeoutMs);
     const headers = {
       Accept: 'application/json',
       'X-Session-Token': sessionToken,
@@ -154,7 +156,8 @@ export function requestEngine({
     }
     const request = http.request({ host, port, method, path, agent: false, headers });
 
-    request.on('error', () => finish(reject, new Error('network')));
+    request.on('socket', (socket) => socket.once('connect', () => (connected = true)));
+    request.on('error', () => finish(reject, lost('network')));
     request.on('response', (res) => {
       response = res;
       if (settled) {

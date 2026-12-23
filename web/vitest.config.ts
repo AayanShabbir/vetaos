@@ -9,6 +9,8 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  // Given here so that Vite never looks for a PostCSS config file.
+  css: { postcss: {} },
   test: {
     environment: 'jsdom',
     globals: true,

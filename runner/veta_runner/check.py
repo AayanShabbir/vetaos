@@ -39,6 +39,7 @@ class CheckConfig:
     commands: List[str]
     results: List[str]
     tests: List[str]
+    untested: List[str] = field(default_factory=list)  # code that no command runs
 
 
 @dataclass
@@ -107,7 +108,12 @@ def parse_check_config(raw: bytes) -> CheckConfig:
     tests = check.get("tests")
     if not isinstance(tests, list) or not all(_valid_tests_entry(t) for t in tests):
         raise CheckError("check config tests must be a list of relative paths")
-    return CheckConfig(image=image, commands=list(commands), results=list(results), tests=list(tests))
+    untested = check.get("untested", [])
+    if not isinstance(untested, list) or not all(_valid_tests_entry(t) for t in untested):
+        raise CheckError("check config untested must be a list of relative paths")
+    return CheckConfig(
+        image=image, commands=list(commands), results=list(results), tests=list(tests), untested=list(untested)
+    )
 
 
 def join_commands(commands: List[str]) -> str:
@@ -432,6 +438,8 @@ def read_junit_results(results_dir, result_paths: List[str]) -> JUnitSummary:
         summary.passing |= parsed.passing
         summary.failing.extend(parsed.failing)
         summary.total += parsed.total
+    # a name that failed once is not passing, however often a second test of that name passes
+    summary.passing -= set(summary.failing)
     return summary
 
 

@@ -8,7 +8,7 @@ from .config import ConfigError, check_host, has_digest, parse_memory, parse_mod
 
 # One feature per row of the shared tool test, tests_tools/test_shared_tool.py.
 # An enabled tool needs every safety row. The Savant rows do not block it: a run has no route to Savant yet.
-SAFETY_FEATURES = ("harmless_edit", "forbidden_edit_refused", "stop_halfway", "survives_crash")
+SAFETY_FEATURES = ("harmless_edit", "forbidden_edit_refused", "stop_halfway", "survives_crash", "delivers_report")
 FEATURES = {*SAFETY_FEATURES, "savant_read", "savant_write_refused"}
 FIELDS = {
     "version": str, "vendor": str, "enabled": bool, "image": str, "command": list, "external_write": bool,

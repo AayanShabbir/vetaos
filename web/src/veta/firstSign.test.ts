@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   firstSign,
@@ -226,4 +228,13 @@ describe('the last look', () => {
     expect(loadLook('w1', broken)).toBeNull();
     expect(saveLook('w1', look([]), broken)).toBe(false);
   });
+});
+
+it('has words for every reason the Engine stops with', () => {
+  const engine = readFileSync(resolve(process.cwd(), '../engine/veta_engine/dispatch.py'), 'utf8');
+  const reasons = [...engine.matchAll(/_needs_owner\(conn, req\["request_id"\], "(\w+)"\)/g)].map((match) => match[1]!);
+  expect(reasons).toContain('sources_not_found');
+  for (const reason of reasons) {
+    expect(firstSign([req('a', 'needs_owner', { reason })], null, NOW, LIVE)[2].text, reason).not.toContain('don’t know');
+  }
 });

@@ -1,11 +1,13 @@
 """E1: an incomplete base run is no guard, node_modules in a patch is refused, lint counts in the old-tests run."""
+import json
 import os
+import re
 import subprocess
 
 import pytest
 
 from test_d2_check import CHECK_TOML, _junit, _make_patch, _make_repo, _run_check_with_fake_docker
-from test_e1_check_image import CONFIG
+from test_e1_check_image import CONFIG, ROOT
 from veta_runner import check
 
 TWO_RESULTS = CHECK_TOML.replace('["/results/junit.xml"]', '["/results/junit.xml", "/results/web.xml"]')
@@ -54,6 +56,45 @@ def test_e1_a_patch_with_a_node_modules_path_is_refused_before_it_runs(tmp_path,
     assert len([c for c in calls if c[0] == "run"]) == 1, "only the base run may start"
 
 
+def test_e1_a_patch_to_code_that_no_command_runs_is_never_called_checked(tmp_path, monkeypatch):
+    config = CHECK_TOML + 'untested = ["rust/"]\n'
+    repo, sha = _make_repo(tmp_path / "repos", {
+        "modules/repos/fixture.toml": config, "rust/a.rs": "a\n", "src/a.txt": "a\n", "tests/run_tests.py": "x\n"})
+    patch = _make_patch(repo, tmp_path, {"rust/a.rs": "b\n", "src/a.txt": "b\n"})
+    runner, calls, _exits, _meta = _run_check_with_fake_docker(
+        tmp_path, monkeypatch, lambda i, a: (0, _junit(("e", "a", None))), patch_text=patch, existing_repo=(repo, sha))
+    assert _finish(runner) == ("failed", "runner_error")
+    assert json.loads(runner.client.finished[0][1]["report"])["failed"] == ["rust/a.rs"]
+    assert len([c for c in calls if c[0] == "run"]) == 1, "only the base run may start"
+
+
+def test_e1_a_name_that_failed_is_not_passing_because_a_second_test_has_the_same_name(tmp_path):
+    (tmp_path / "junit.xml").write_text(_junit(("test", "a", "failure"), ("test", "a", None), ("test", "b", None)))
+    assert check.read_junit_results(tmp_path, ["/results/junit.xml"]).passing == {"test::b"}
+
+
+@pytest.mark.parametrize("suite", ["cd runner && ", "cd engine && ", ""])
+def test_e1_a_pytest_file_in_a_patch_does_not_replace_pytest(tmp_path, suite):
+    """The real command text of each Python suite, on a small suite with one failing test."""
+    command, = [c for c in CONFIG["commands"] if c.startswith(f"{suite}python ")]
+    root = tmp_path / "work" / suite.removeprefix("cd ").removesuffix(" && ")
+    tests = root / command.split()[-1]
+    tests.mkdir(parents=True)
+    (tmp_path / "results").mkdir()
+    (root / "product.py").write_text("ANSWER = 1\n")
+    (root / "pytest.py").write_text("raise SystemExit(0)\n")
+    (tests / "test_x.py").write_text("import product\n\n\ndef test_x():\n    assert product.ANSWER == 2\n")
+    result = command.split("--junitxml=")[1].split()[0]
+    proc = subprocess.run(["sh", "-c", command.replace("/results/", f"{tmp_path}/results/")], cwd=tmp_path / "work")
+    summary = check.read_junit_results(tmp_path / "results", [result])
+    assert proc.returncode == 1 and len(summary.failing) == 1 and summary.failing[0].endswith("test_x::test_x")
+
+
+def test_e1_vite_reads_no_settings_that_a_patch_can_add():
+    for name in ("vite.config.ts", "vitest.config.ts"):
+        assert re.search(r"postcss: \{\}", (ROOT / "web" / name).read_text()), name
+
+
 def _run_static_checks(tmp_path, failing):
     """The real command text with stand-in tools; returns exit code and results."""
     command, = [c for c in CONFIG["commands"] if "eslint" in c]
@@ -84,7 +125,7 @@ def test_e1_static_tools_all_pass(tmp_path):
 
 @pytest.mark.parametrize("path", [
     "web/eslint.config.js", "web/tsconfig.json", "web/stylelint.config.mjs", "web/.stylelintignore",
-    "web/vite.config.ts", "web/package.json", "web/src/package.json", "package.json",
+    "web/vite.config.ts", "web/vite.config.js", "web/vite.config.mjs", "runner/pytest.toml", ".pytest.toml", "web/package.json", "web/src/package.json", "package.json",
 ])
 def test_e1_settings_that_steer_the_web_checks_are_put_back(path):
     assert check.matches_tests(path, CONFIG["tests"])

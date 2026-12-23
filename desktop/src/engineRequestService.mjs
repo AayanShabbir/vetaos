@@ -66,6 +66,7 @@ const ALLOWED_CODES = new Set([
   'repo_unknown',
   'bad_base_sha',
   'bad_harnesses',
+  'harness_disabled',
   'bad_lead_harness',
   'bad_path',
   'bad_max_runs',
@@ -156,6 +157,29 @@ const TERM_CHECKS = Object.freeze({
   repo_sha256: isDigest,
 });
 
+const isAmount = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const isTokens = (value) => Number.isSafeInteger(value) && value >= 0;
+const isSource = (value) => typeof value === 'string' && /^[a-z_]{1,32}$/.test(value);
+const nested = (checks) => (value) => Boolean(project(value, checks));
+
+// What a run used. Null means unknown, never zero.
+const RUN_USAGE_CHECKS = Object.freeze({
+  tokens_in: orNull(isTokens),
+  tokens_out: orNull(isTokens),
+  tokens_cached: orNull(isTokens),
+  cost_usd: orNull(isAmount),
+  cost_source: orNull(isSource),
+});
+
+const totalOf = (check) => nested({ known: orNull(check), unknown_runs: isTokens });
+const TOTAL_USAGE_CHECKS = Object.freeze({
+  tokens_in: totalOf(isTokens),
+  tokens_out: totalOf(isTokens),
+  tokens_cached: totalOf(isTokens),
+  cost_usd: totalOf(isAmount),
+  cost_sources: (value) => Array.isArray(value) && value.every(isSource),
+});
+
 const RUN_CHECKS = Object.freeze({
   run_id: isId,
   parent_run_id: orNull(isId),
@@ -163,14 +187,10 @@ const RUN_CHECKS = Object.freeze({
   kind: isNonBlankString,
   state: isOneOf(RUN_STATES),
   retry_of: orNull(isId),
+  usage: nested(RUN_USAGE_CHECKS),
 });
 
-const isRuns = (value) =>
-  Array.isArray(value) &&
-  value.every((run) => {
-    project(run, RUN_CHECKS);
-    return true;
-  });
+const isRuns = (value) => Array.isArray(value) && value.every(nested(RUN_CHECKS));
 
 const SUMMARY_CHECKS = Object.freeze({
   request_id: isId,
@@ -202,6 +222,7 @@ const REQUEST_CHECKS = Object.freeze({
   digest: isDigest,
   terms: isPlainObject,
   runs: isRuns,
+  usage: nested(TOTAL_USAGE_CHECKS),
 });
 
 const RESULT_CHECKS = Object.freeze({
@@ -218,6 +239,7 @@ const RESULT_CHECKS = Object.freeze({
   patch: orNull(isString),
   patch_sha256: orNull(isDigest),
   runs: isRuns,
+  usage: nested(TOTAL_USAGE_CHECKS),
 });
 
 const EVENT_CHECKS = Object.freeze({
@@ -229,9 +251,11 @@ const EVENT_CHECKS = Object.freeze({
   payload: orNull(isPlainObject),
 });
 
-// "Checked" is only ever true for a finished change; a reply that says otherwise is not believed.
+// Nothing unfinished is checked, and a change is finished only by its check and review. A finished report can
+// be unchecked: it ended before reports were checked. A reply that says otherwise is not believed.
 function assertChecked(item) {
-  if (item.checked !== (item.kind === 'change' && item.state === 'done')) throw new Error('malformed');
+  const done = item.state === 'done';
+  if (item.checked ? !done : done && item.kind === 'change') throw new Error('malformed');
   return item;
 }
 
@@ -630,8 +654,9 @@ export function createEngineRequestService({
 
     try {
       return interpretMutation(operation, await send('POST', path, payload), requestId);
-    } catch {
-      return INDETERMINATE;
+    } catch (error) {
+      // Without a connection nothing was sent, so nothing can have happened.
+      return error.connected === false ? UNREACHABLE : INDETERMINATE;
     }
   };
 

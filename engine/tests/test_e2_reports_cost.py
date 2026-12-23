@@ -4,13 +4,15 @@ A report is JSON {"text": ..., "claims": [{"claim", "source"}, ...]}. The review
 {"claims": [{"n": 1, "verdict": "supported" | "not supported" | "not found"}, ...], "unlisted": [<fact>, ...]}.
 """
 import json
+import os
+from pathlib import Path
 
 import pytest
 
 from veta_engine import dispatch as dispatch_module
 
 from d2_support import (
-    AUTH, OTHER_PATCH_SHA, PATCH, PATCH_SHA, RUNNER, SESSION, make_d2_env, restore_api, review_report,
+    AUTH, OTHER_PATCH_SHA, PATCH, PATCH_SHA, RUNNER, SESSION, detail_code, make_d2_env, restore_api, review_report,
     sourced_report, verdicts,
 )
 from dispatch_support import connect, seed_request, seed_run
@@ -191,6 +193,33 @@ def test_a_report_with_no_reviewer_or_no_run_left_needs_the_owner(env):
     assert state(env, lead.request_id)[:2] == ("needs_owner", "review_error")
 
 
+def test_every_task_names_the_files_that_the_runner_reads_and_mounts(env):
+    lead = deliver(env)
+    assert "/out/report.json" in env.task_of(lead.run_id)
+    assert "/out/report.json" in env.task_of(env.gate_runs(lead.request_id, "review")[0][0])
+    change = env.start()
+    env.finish(change.run_id, patch=PATCH)
+    env.claim_all()
+    env.finish(env.gate_runs(change.request_id, "check")[0][0], patch_sha256=PATCH_SHA)
+    task = env.task_of(env.gate_runs(change.request_id, "review")[0][0])
+    assert "/out/report.json" in task and "/run/veta/patch" in task
+
+
+def test_a_tool_that_is_not_switched_on_is_never_started_and_never_picked_as_reviewer(env):
+    change = env.start(harnesses=["antigravity", "claude"])
+    report = env.start(kind="report", lead_harness="codex", harnesses=["codex"])
+    env.write_module("opencode", "enabled = false\n")  # it is before claude in the review order
+    env.write_module("antigravity", 'enabled = "yes"\n')
+    for refused, status in (
+        (env.create(harnesses=["claude", "opencode"]), 400), (env.dispatch(change.pass_text, "antigravity"), 403),
+    ):
+        assert (refused.status_code, detail_code(refused)) == (status, "harness_disabled")
+    env.finish(report.run_id, report=sourced_report("a"))
+    assert env.gate_runs(report.request_id, "review")[0][2] == "claude"
+    (env.modules / "harnesses" / "claude" / "module.toml").unlink()
+    assert detail_code(env.create(harnesses=["claude"])) == "harness_disabled"
+
+
 def test_children_end_before_the_report_is_reviewed(env):
     lead = env.start(kind="report")
     child = env.dispatch(lead.pass_text).json()["run_id"]
@@ -254,3 +283,42 @@ def test_a_usage_that_makes_no_sense_is_refused_and_the_run_stays_open(env, bad)
     lead = env.start(kind="report")
     assert finish_with(env, lead.run_id, {**USAGE, **bad}).status_code == 422
     assert env.runs(lead.request_id, "state") == [("running",)]
+
+
+# --------------------------------------------------------------------------- the answers the app must accept
+
+ANSWERS = Path(__file__).parent / "vectors" / "engine_answers.json"
+
+
+def shape(value):
+    """Every key and every type, so that a new, missing or renamed field is seen and an id or a time is not."""
+    if isinstance(value, dict):
+        return {key: shape(item) for key, item in value.items()}
+    return [shape(item) for item in value] if isinstance(value, list) else type(value).__name__
+
+
+def test_the_saved_answers_that_the_app_is_tested_with_are_the_ones_the_engine_gives(env, monkeypatch):
+    """After a wanted change of an answer: VETA_SAVE_VECTORS=1, then copy the file to desktop/test/vectors/."""
+    monkeypatch.setenv("VETA_ENGINE_HOST", "test-host")
+    draft = env.create().json()["request_id"]
+    change = env.start()
+    finish_with(env, change.run_id, USAGE, patch=PATCH, patch_sha256=PATCH_SHA)
+    env.claim_all()
+    env.finish(env.gate_runs(change.request_id, "check")[0][0], patch_sha256=PATCH_SHA)
+    review(env, change.request_id, review_report())
+    report = env.start(kind="report")
+    finish_with(env, report.run_id, USAGE, report=json.dumps(sourced_report("a")))
+    review(env, report.request_id, verdicts("supported"))
+    answers = {
+        "list": env.client.get(REQUESTS, headers=SESSION).json(),
+        "draft": get(env, draft),
+        **{name: {"read": get(env, lead.request_id), "result": get(env, lead.request_id, "/result")}
+           for name, lead in (("change", change), ("report", report))},
+    }
+    assert [row["checked"] for row in answers["list"]["requests"]] == [True, True, False]
+    if os.getenv("VETA_SAVE_VECTORS"):
+        ANSWERS.write_text(json.dumps(answers, indent=1) + "\n")
+    assert shape(answers) == shape(json.loads(ANSWERS.read_text()))
+    app_copy = Path(__file__).resolve().parents[2] / "desktop" / "test" / "vectors" / ANSWERS.name
+    if app_copy.parent.exists():  # absent when the engine is checked out without the app
+        assert app_copy.read_bytes() == ANSWERS.read_bytes()

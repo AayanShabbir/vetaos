@@ -370,6 +370,28 @@ fn build_commit(git: &Git, config: &Config, request: &Request, patch: &str) -> R
     // names come from git's own comparison of the two trees, never from the patch text
     let changes = git.run(&["diff-tree", "-r", "-z", "--no-renames", base, tree], "")?;
     check_paths(&changes, &request.paths, &config.protected)?;
+    // git shows no text for a binary file, so the scan below cannot see what is in it
+    let sizes = git.run(
+        &[
+            "diff-tree",
+            "-r",
+            "-z",
+            "--no-renames",
+            "--numstat",
+            "--diff-filter=d",
+            base,
+            tree,
+        ],
+        "",
+    )?;
+    if let Some(path) = sizes
+        .split_terminator('\0')
+        .find_map(|l| l.strip_prefix("-\t-\t"))
+    {
+        return Err(format!(
+            "binary_file: {path:?} cannot be scanned for secrets"
+        ));
+    }
     let message = format!(
         "veta: {}\n\nPatch-SHA256: {:x}\n",
         request.request_id,
@@ -425,8 +447,7 @@ fn in_paths(path: &str, entries: &[String]) -> bool {
 }
 
 /// Runs the scan of CI on the one new commit. Anything but a clean, finished scan stops the push.
-/// shortcut: git shows no text for binary files, so they are not scanned (nor in CI),
-/// refuse binary files here if requests start to carry them.
+/// shortcut: `build_commit` refuses every new or changed binary file, allow named types when one is needed.
 fn scan_for_secrets(git: &Git, gitleaks: &Path, base: &str, commit: &str) -> Res<()> {
     let dir = git.home.path();
     let rules = dir.join("gitleaks.toml");

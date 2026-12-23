@@ -49,6 +49,8 @@ const REASONS = new Map([
   ['repair_limit', 'it used up its repair rounds'],
   ['no_runs_left', 'it has no runs left'],
   ['lead_harness_unknown', 'the Engine no longer knows its lead agent'],
+  ['no_sources', 'its report did not name a source for every fact'],
+  ['sources_not_found', 'the reviewer could not open some of its sources'],
   ['lead_failed', 'its lead run did not succeed'],
   ['unknown_run', 'the Engine lost track of one of its runs'],
   ['no_patch', 'its run delivered no change'],
