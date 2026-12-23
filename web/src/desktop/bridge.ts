@@ -7,6 +7,7 @@ import {
 } from '../workspace/readContract';
 import { parseLedgerReadRequest, parseLedgerReadResult } from '../ledger/ledgerContract';
 import type { LedgerTransport } from '../ledger/ledgerReader';
+import type { DesktopRequestBridge } from '../requests/requestAdapter';
 
 export const OWNER_ACCOUNT_ID = 'owner';
 
@@ -58,6 +59,7 @@ type DesktopWorkspaceBridge = {
   listWorkspaces: (request: WorkspaceReadRequest) => Promise<unknown>;
   store?: DesktopLocalStoreBridge;
   listRuns?: (request: { operation: 'listRuns'; limit: number }) => Promise<unknown>;
+  dispatch?: DesktopRequestBridge;
 };
 
 declare global {
