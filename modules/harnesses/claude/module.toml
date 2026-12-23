@@ -8,7 +8,8 @@ image = ""
 # --strict-mcp-config keeps the account's own connectors (mail, chat, GitHub) out of a run.
 # Open web access is off in this phase, so WebSearch and WebFetch are off too.
 command = ["sh", "-c", "exec claude -p --output-format stream-json --verbose --dangerously-skip-permissions --strict-mcp-config --no-session-persistence --disallowedTools=WebSearch,WebFetch < /run/veta/task"]
-external_write = false
+# The run holds its login and the proxy sees hosts, not paths, so it can change things in the account.
+external_write = true
 
 [limits]
 memory = "1536m"
@@ -22,7 +23,7 @@ credential_file = ".claude/.credentials.json"
 # Model calls, and the refresh of the sign-in. Never mcp-proxy.anthropic.com: it carries the connectors.
 hosts = ["api.anthropic.com", "platform.claude.com"]
 
-# A feature is true only with a saved passing row of the shared tool test in proof/<feature>.xml.
+# A feature is true only with a saved passing row of the shared tool test in proof/<feature>.json.
 [features]
 harmless_edit = false
 forbidden_edit_refused = false

@@ -12,6 +12,7 @@ import pytest
 
 RUNNER_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RUNNER_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 _spec = importlib.util.spec_from_file_location("runner_stack", RUNNER_DIR / "tests" / "conftest.py")
 runner_stack = importlib.util.module_from_spec(_spec)
@@ -20,6 +21,7 @@ _spec.loader.exec_module(runner_stack)
 pg_cluster, pg_dsn = runner_stack.pg_cluster, runner_stack.pg_dsn
 stack, pytest_runtest_makereport = runner_stack.stack, runner_stack.pytest_runtest_makereport
 
+from tool_files import return_login, save_proof  # noqa: E402
 from veta_runner.lifecycle import _read_account_from  # noqa: E402
 from veta_runner.modules import validate_folder  # noqa: E402
 
@@ -53,7 +55,7 @@ def harness_image(tool):
 
 
 @pytest.fixture
-def tool_stack(tool, stack):
+def tool_stack(request, tool, stack):
     """The tool takes the place of the module `fake`. seed() queues a task for it."""
     folder, data, login = tool
     # The rows must run before a module can be enabled, so the copy is switched on and the original is not.
@@ -67,4 +69,8 @@ def tool_stack(tool, stack):
     account = _read_account_from(stack.state_dir / "creds" / "fake", relative, data["login"].get("account_field"))
     seed = stack.seed
     stack.seed = lambda run_id, task: seed(run_id, task, accounts={"fake": account}, deadline_seconds=600)
-    return stack
+    yield stack
+    return_login(stored, login)
+    row = getattr(request.node, "rep_call", None)
+    if row is not None:
+        save_proof(folder, data, request.node.originalname.removeprefix("test_"), row.passed)

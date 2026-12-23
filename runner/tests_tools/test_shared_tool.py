@@ -1,8 +1,8 @@
 """The one shared tool test (Engine Plan, section 4). A tool is ready when every row passes for it.
 
 It needs Docker, a built image in module.toml and a real sign-in, and it spends model usage. By hand:
-  VETA_TOOL_CREDS=<folder> python -m pytest -rs --junitxml=<file> tests_tools
-A saved passing row goes to modules/harnesses/<tool>/proof/<feature>.xml. Only then may the feature be true.
+  VETA_TOOL_CREDS=<folder> python -m pytest -rs tests_tools
+A passing row writes modules/harnesses/<tool>/proof/<feature>.json. Only then may the feature be true.
 """
 import json
 import os

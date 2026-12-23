@@ -1,4 +1,5 @@
 """Validator of the tool folders modules/harnesses/<name>/ (dispatch contract V3, section 11)."""
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -6,9 +7,9 @@ from pathlib import Path
 from .config import ConfigError, check_host, has_digest, parse_memory, parse_module
 
 # One feature per row of the shared tool test, tests_tools/test_shared_tool.py.
-FEATURES = {
-    "harmless_edit", "forbidden_edit_refused", "stop_halfway", "survives_crash", "savant_read", "savant_write_refused",
-}
+# An enabled tool needs every safety row. The Savant rows do not block it: a run has no route to Savant yet.
+SAFETY_FEATURES = ("harmless_edit", "forbidden_edit_refused", "stop_halfway", "survives_crash")
+FEATURES = {*SAFETY_FEATURES, "savant_read", "savant_write_refused"}
 FIELDS = {
     "version": str, "vendor": str, "enabled": bool, "image": str, "command": list, "external_write": bool,
     "limits.memory": str, "login.command": list, "login.credential_file": str, "network.hosts": list,
@@ -22,6 +23,31 @@ def _field(data: dict, dotted: str):
             raise ConfigError(f"{dotted} is missing")
         data = data[part]
     return data
+
+
+def proof_text(tool: str, data: dict, feature: str) -> str:
+    """The only content a proof may have. It names what was tested and nothing about the machine."""
+    return json.dumps({
+        "feature": feature, "tool": tool, "result": "passed", "version": data["version"], "image": data["image"],
+        "command": data["command"], "hosts": data["network"]["hosts"],
+    }, indent=2) + "\n"
+
+
+def _check_proofs(folder: Path, data: dict) -> None:
+    saved = {path.name for path in (folder / "proof").glob("*")}
+    for name, on in data["features"].items():
+        if type(on) is not bool:
+            raise ConfigError(f"feature {name} must be true or false")
+        if on and f"{name}.json" not in saved:
+            raise ConfigError(f"feature {name} is on without its saved test proof/{name}.json")
+        if data["enabled"] and name in SAFETY_FEATURES and not on:
+            raise ConfigError(f"feature {name} is off, so the module cannot be enabled")
+    for name in sorted(saved):
+        feature = name.removesuffix(".json")
+        if feature not in FEATURES or not data["image"] or (
+            (folder / "proof" / name).read_text(encoding="utf-8") != proof_text(folder.name, data, feature)
+        ):
+            raise ConfigError(f"proof/{name} is not the saved test of this version, image, command and hosts")
 
 
 def _check(folder: Path) -> dict:
@@ -56,11 +82,7 @@ def _check(folder: Path) -> dict:
 
     if set(data["features"]) != FEATURES:
         raise ConfigError(f"features must be exactly {sorted(FEATURES)}")
-    for name, on in data["features"].items():
-        if type(on) is not bool:
-            raise ConfigError(f"feature {name} must be true or false")
-        if on and not (folder / "proof" / f"{name}.xml").is_file():
-            raise ConfigError(f"feature {name} is on without its saved test proof/{name}.xml")
+    _check_proofs(folder, data)
 
     dockerfile = (folder / "Dockerfile").read_text(encoding="utf-8")
     bases = re.findall(r"^\s*FROM\s+(?:--\S+\s+)*(\S+)", dockerfile, re.MULTILINE | re.IGNORECASE)

@@ -125,30 +125,17 @@ def has_digest(image: str) -> bool:
     return re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", image) is not None
 
 
-# Mail, posting and code hosts that take writes. A run may reach none of them.
-# shortcut: a deny list knows only the big sites; the exact hosts of our own modules are fixed in
-# tests_unit/test_modules.py. Move to one allow list when modules come from outside this repository.
-WRITE_SITES = (
-    "github.com", "githubcopilot.com", "gitlab.com", "bitbucket.org",
-    "gmail.com", "mail.google.com", "gmail.googleapis.com", "www.googleapis.com", "outlook.com", "live.com",
-    "office.com", "office365.com", "graph.microsoft.com", "mail.yahoo.com", "proton.me", "fastmail.com",
-    "sendgrid.com", "sendgrid.net", "mailgun.net", "mailgun.org", "postmarkapp.com", "resend.com", "mailchimp.com",
-    "slack.com", "discord.com", "discordapp.com", "telegram.org", "x.com", "twitter.com", "reddit.com",
-    "facebook.com", "instagram.com", "linkedin.com", "bsky.social", "threads.net", "tiktok.com", "medium.com",
-    "mcp-proxy.anthropic.com",  # carries the mail, chat and GitHub connectors of a Claude account
-)
-MAIL_LABELS = {"smtp", "imap", "pop", "pop3", "mail", "email", "webmail"}
+# Every host a run may reach, on port 443. A new tool adds its host here, in review. Never a host for mail,
+# posting or code writes, and never mcp-proxy.anthropic.com: it carries the connectors of a Claude account.
+ALLOWED_HOSTS = {
+    "api.anthropic.com", "platform.claude.com", "chatgpt.com", "auth.openai.com", "api.deepseek.com",
+    "registry.example.test",  # reserved name that never resolves, used by the runner's own tests
+}
 
 
 def check_host(host: str) -> None:
-    """A full lowercase name on port 443: no wildcard, address, port or path, and no site that takes writes."""
-    label = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
-    if not re.fullmatch(rf"({label}\.)+[a-z][a-z0-9-]*[a-z0-9]", host):
-        raise ConfigError(f"network host {host!r} must be one full lowercase host name")
-    if any(host == site or host.endswith("." + site) for site in WRITE_SITES) or (
-        MAIL_LABELS & set(host.split("."))
-    ):
-        raise ConfigError(f"network host {host!r} is a mail, posting or code-write site")
+    if host not in ALLOWED_HOSTS:
+        raise ConfigError(f"network host {host!r} is not on the allow list ALLOWED_HOSTS")
 
 
 def parse_module(path: str) -> Module:
