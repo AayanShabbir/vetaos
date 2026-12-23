@@ -20,7 +20,8 @@ const FORMAT: &str =
 const GRACE_SECONDS: &str = "5";
 const LIST_TIMEOUT: Duration = Duration::from_secs(5);
 const END_TIMEOUT: Duration = Duration::from_secs(15);
-// shortcut: a `docker run` already on its way for more than two gaps is missed, upgrade when the runner holds a start lock
+// shortcut: a `docker run` whose container appears after the last look (one gap when nothing runs) is not seen here.
+// The runner removes it as soon as `docker run` returns; upgrade when the runner holds a start lock.
 const GAP: Duration = Duration::from_secs(2);
 const CLEAN_LOOKS: u32 = 2;
 const MAX_LOOKS: u32 = 6;

@@ -42,7 +42,8 @@ deadline. A check container uses `--network none`.
 
 `veta-stop` (`rust/veta-stop`) ends every run container without the engine. It first leaves the file `STOP`
 in `VETA_RUNNER_STATE_DIR`. While that file is there the runner claims nothing and starts no harness, proxy
-or check container. Only a person removes it: `rm "$VETA_RUNNER_STATE_DIR/STOP"`.
+or check container, removes one that was just starting, and reports the ended runs as `failed` / `runner_error`
+without a verdict or a patch. Only a person removes it: `rm "$VETA_RUNNER_STATE_DIR/STOP"`.
 
 ## Lifecycle
 

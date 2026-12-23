@@ -610,10 +610,17 @@ class Runner:
             log(f"stop marker cannot be read, so nothing starts: {exc}")
         return True
 
-    def _refuse_when_stopped(self) -> None:
-        """A run claimed just before the stop must not start a container after the sweep."""
+    def _refuse_when_stopped(self, started: str = "") -> None:
+        """Ends the run when the stop marker is set: nothing starts and nothing is judged.
+
+        `started` is a container whose `docker run` was on its way while veta-stop looked. It is removed
+        here, because the teardown waits for the engine, which may be down.
+        """
+        # shortcut: a `docker run` that gives no id within its timeout is not removed, upgrade when seen
         if self._stop_marked():
-            raise DockerError("stop marker is set; no container starts")
+            if started:
+                docker(["rm", "-f", started], timeout=60)
+            raise DockerError("stop marker is set; the run ends here")
 
     def _maybe_claim(self) -> None:
         if self._stop_marked():
@@ -694,6 +701,7 @@ class Runner:
         exit_code = self._wait_for_exit(run, cid)
         if run.terminal_handled or exit_code is None:
             return
+        self._refuse_when_stopped()
         if not self._wait_events(run):
             if run.events_stale and not run.terminal_handled:
                 self._drop_stale(run)
@@ -847,11 +855,13 @@ class Runner:
         if run.terminal_handled:
             docker(["rm", "-f", cid], timeout=60, quiet=True)
             return None, None
+        self._refuse_when_stopped(cid)
         run.events_q.put(("container_started", cid))
         self._start_logs(run, cid)
         exit_code = self._wait_check_container(run, cid)
         if exit_code is None or run.terminal_handled:
             return None, None
+        self._refuse_when_stopped()
         return exit_code, check.read_junit_results(results, config.results)
 
     def _wait_check_container(self, run: Run, cid: str) -> Optional[int]:
@@ -1173,6 +1183,7 @@ class Runner:
             timeout=120,
         ).strip().splitlines()[-1].strip()
         run.proxy_id = proxy_id
+        self._refuse_when_stopped(proxy_id)
         docker_ok(
             ["network", "connect", "--alias", "proxy", net_name, proxy_id],
             timeout=60,
@@ -1269,6 +1280,7 @@ class Runner:
             log(f"run {run.run_id}: stop arrived while starting container")
             docker(["rm", "-f", cid], timeout=60, quiet=True)
             return ""
+        self._refuse_when_stopped(cid)
         run.events_thread = threading.Thread(
             target=self._event_sender, args=(run,), daemon=True, name=f"events-{run.run_id}"
         )
