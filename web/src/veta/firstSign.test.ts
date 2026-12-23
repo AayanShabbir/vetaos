@@ -32,7 +32,8 @@ function look(states: [string, string][], extra: Partial<Look> = {}): Look {
 const run = (...states: string[]) => ({ runs: states.map((state) => ({ state })) });
 
 const SAME = 'Every request is where it was when you last looked.';
-const IDLE = 'No request is running.';
+const IDLE = 'No request is in progress.';
+const UNSURE = 'I can’t tell if this is newer than your last look, so I don’t know what changed.';
 const CALM = 'No request needs you.';
 
 type Row = [
@@ -57,7 +58,15 @@ const TABLE: Row[] = [
   ['approved, no run detail', [req('a', 'active')], look([['a', 'draft']]), {}, ['Since you last looked, “Goal a” became active.', '“Goal a” is active, but I can’t see a run working on it.', CALM], [['a'], ['a'], []]],
   ['active with a live run', [req('a', 'active', run('succeeded', 'running'))], look([['a', 'active']]), {}, [SAME, '“Goal a” is running.', CALM], [[], ['a'], []]],
   ['active, run only queued', [req('a', 'active', run('queued'))], look([['a', 'active']]), {}, [SAME, '“Goal a” is waiting to start.', CALM]],
-  ['a stopping run is still running', [req('a', 'active', run('stopping'))], look([['a', 'active']]), {}, [SAME, '“Goal a” is running.', CALM]],
+  ['active, its run is stopping', [req('a', 'active', run('stopping'))], look([['a', 'active']]), {}, [SAME, '“Goal a” is still stopping.', CALM]],
+  ['stopped by the owner, its run is still stopping', [req('a', 'stopped', run('stopping'))], look([['a', 'active']]), {}, ['Since you last looked, “Goal a” was stopped.', '“Goal a” is still stopping.', CALM], [['a'], ['a'], []]],
+  ['needs you while a run is still stopping', [req('a', 'needs_owner', { reason: 'no_patch', ...run('succeeded', 'stopping') })], look([['a', 'needs_owner']]), {}, [SAME, '“Goal a” is still stopping.', '“Goal a” is stuck and needs you: its run delivered no change.'], [[], ['a'], ['a']]],
+  ['needs you, the Engine lost a run', [req('a', 'needs_owner', { reason: 'unknown_run' })], look([['a', 'needs_owner']]), {}, [SAME, '“Goal a” has a run the Engine lost track of, so it may still be running.', '“Goal a” is stuck and needs you: the Engine lost track of one of its runs.'], [[], ['a'], ['a']]],
+  ['stopped, but its stop was never proven', [req('a', 'stopped', run('unknown')), req('b', 'active', run('running'))], look([['a', 'stopped'], ['b', 'active']]), {}, [SAME, '“Goal b” is running. “Goal a” has a run the Engine lost track of, so it may still be running.', CALM], [[], ['b', 'a'], []]],
+  ['a state from a newer Engine with a live run', [req('a', 'paused', run('running'))], look([['a', 'paused']]), {}, [SAME, '“Goal a” is running. 1 request has a state I don’t know.', `${CALM} 1 request has a state I don’t know.`], [[], ['a'], ['a']]],
+  ['another window already showed a newer copy', [req('a', 'active')], look([['a', 'done']], { at: NOW - 10_000 }), { fetchedAt: NOW - 30_000 }, [UNSURE, '“Goal a” is active, but I can’t see a run working on it.', CALM], [[], ['a'], []]],
+  ['another window saved a look just after this one read the clock', [req('a', 'active', run('running'))], look([['a', 'done']], { at: NOW + 5 }), {}, [UNSURE, '“Goal a” is running.', CALM]],
+  ['the same copy shown again', [req('a', 'done')], look([['a', 'done']], { at: NOW }), {}, [SAME, IDLE, CALM]],
   ['moved to checks', [req('a', 'checking')], look([['a', 'active']]), {}, ['Since you last looked, “Goal a” moved to its checks.', '“Goal a” is at its checks.', CALM]],
   ['a mix in progress', [req('a', 'active', run('running')), req('b', 'active', run('running')), req('c', 'active', run('queued')), req('d', 'checking')], look([['a', 'active'], ['b', 'active'], ['c', 'active'], ['d', 'checking']]), {}, [SAME, '4 requests are in progress: 2 are running, 1 is waiting to start and 1 is at its checks.', CALM], [[], ['a', 'b', 'c', 'd'], []]],
   ['stopped by the owner', [req('a', 'stopped')], look([['a', 'active']]), {}, ['Since you last looked, “Goal a” was stopped.', IDLE, CALM]],
@@ -76,7 +85,7 @@ const TABLE: Row[] = [
   ['no answer yet', [], null, { fetchedAt: null }, ['I have nothing from the Engine yet, so I don’t know what changed.', 'I don’t know what is running.', 'I don’t know if anything needs you.']],
   ['never reached', [], look([['a', 'active']]), { readable: false, fetchedAt: null }, ['I can’t read the Engine, so I don’t know what changed.', 'I don’t know what is running.', 'I don’t know if anything needs you.']],
   ['unreachable, copy from two hours ago', [req('a', 'active', run('running'))], look([['a', 'draft']], { at: NOW - DAY }), { readable: false, fetchedAt: NOW - 2 * HOUR }, ['I can’t read the Engine; this is 2 hours old: Since you last looked, “Goal a” became active.', 'I can’t read the Engine; this is 2 hours old: “Goal a” is running.', `I can’t read the Engine; this is 2 hours old: ${CALM}`]],
-  ['unreachable, copy older than the last look', [req('a', 'active')], look([['a', 'done']]), { readable: false, fetchedAt: NOW - 3 * DAY }, ['I can’t read the Engine; this is 3 days old: I can’t tell if this is newer than your last look, so I don’t know what changed.', 'I can’t read the Engine; this is 3 days old: “Goal a” is active, but I can’t see a run working on it.', `I can’t read the Engine; this is 3 days old: ${CALM}`]],
+  ['unreachable, copy older than the last look', [req('a', 'active')], look([['a', 'done']]), { readable: false, fetchedAt: NOW - 3 * DAY }, ['I can’t read the Engine; this is 3 days old: ' + UNSURE, 'I can’t read the Engine; this is 3 days old: “Goal a” is active, but I can’t see a run working on it.', `I can’t read the Engine; this is 3 days old: ${CALM}`]],
   ['just lost', [], look([]), { readable: false, fetchedAt: NOW - 5_000 }, ['I can’t read the Engine; this is under a minute old: There are still no requests.', `I can’t read the Engine; this is under a minute old: ${IDLE}`, `I can’t read the Engine; this is under a minute old: ${CALM}`]],
   ['readable but stale', [], look([]), { fetchedAt: NOW - MIN - 1 }, ['This is 1 minute old: There are still no requests.', `This is 1 minute old: ${IDLE}`, `This is 1 minute old: ${CALM}`]],
   ['copy dated in the future', [], look([]), { fetchedAt: NOW + HOUR }, ['This is old, and I can’t tell how old: There are still no requests.', `This is old, and I can’t tell how old: ${IDLE}`, `This is old, and I can’t tell how old: ${CALM}`]],
@@ -101,7 +110,7 @@ describe('firstSign', () => {
     const states = ['draft', 'active', 'checking', 'done', 'needs_owner', 'stopped', 'paused'];
     for (let round = 0; round < 500; round += 1) {
       const records = Array.from({ length: pick(9) }, (_, i) =>
-        req(`r${i}`, states[pick(7)]!, { goal: `Fix 99 bugs ${i}`, ...(pick(2) ? run(['queued', 'running', 'failed'][pick(3)]!) : {}) }),
+        req(`r${i}`, states[pick(7)]!, { goal: `Fix 99 bugs ${i}`, ...(pick(2) ? run(['queued', 'running', 'failed', 'stopping', 'unknown'][pick(5)]!) : {}) }),
       );
       const before = Array.from({ length: pick(9) }, (_, i): [string, string] => [`r${i}`, states[pick(7)]!]);
       const old = new Map(before);
@@ -111,8 +120,11 @@ describe('firstSign', () => {
       const said = firstSign(records, look(before), NOW, LIVE);
       const count = (list: EngineRequest[], test: (r: EngineRequest) => boolean) => list.filter(test).length;
       const has = (state: string) => (r: EngineRequest) => r.state === state;
-      const runIs = (state: string) => (r: EngineRequest) => r.state === 'active' && r.runs?.[0]?.state === state;
-      const open = count(records, has('active')) + count(records, has('checking'));
+      const runIs = (state: string) => (r: EngineRequest) => r.state !== 'checking' && r.runs?.[0]?.state === state;
+      const live = (r: EngineRequest) => runIs('running')(r) || runIs('stopping')(r);
+      const queued = (r: EngineRequest) => has('active')(r) && runIs('queued')(r);
+      const inProgress = (r: EngineRequest) => has('active')(r) || has('checking')(r) || live(r);
+      const lost = (r: EngineRequest) => !inProgress(r) && runIs('unknown')(r);
       const waiting = count(records, has('draft')) + count(records, has('needs_owner'));
       // each number is tied to the words that follow it, so a right number on a wrong claim fails
       const truth: [RegExp, number][][] = [
@@ -128,10 +140,12 @@ describe('firstSign', () => {
           [/(\d+)(?: requests?)? (?:is|are) no longer/, gone.length],
         ],
         [
-          [/(\d+) requests are in progress/, open],
+          [/(\d+) requests are in progress/, count(records, inProgress)],
           [/(\d+)(?: requests)? (?:is|are) running/, count(records, runIs('running'))],
-          [/(\d+)(?: requests)? (?:is|are) waiting to start/, count(records, runIs('queued'))],
-          [/(\d+)(?: requests)? (?:is|are) active/, count(records, has('active')) - count(records, runIs('running')) - count(records, runIs('queued'))],
+          [/(\d+)(?: requests)? (?:is|are) still stopping/, count(records, runIs('stopping'))],
+          [/(\d+)(?: requests)? (?:is|are) waiting to start/, count(records, queued)],
+          [/(\d+)(?: requests)? (?:is|are) active/, count(records, (r) => has('active')(r) && !live(r) && !queued(r))],
+          [/(\d+) requests have runs the Engine lost/, count(records, lost)],
           [/(\d+)(?: requests)? (?:is|are) at/, count(records, has('checking'))],
           [/(\d+) requests? (?:has|have) a state/, count(records, has('paused'))],
         ],
@@ -150,7 +164,7 @@ describe('firstSign', () => {
         expect(line.ids.every((id) => now.has(id) || old.has(id))).toBe(true);
       });
       expect(said[0].ids).toHaveLength(changed.length + gone.length);
-      expect(said[1].ids).toHaveLength(open + count(records, has('paused')));
+      expect([...said[1].ids].sort()).toEqual(records.filter((r) => inProgress(r) || lost(r) || has('paused')(r)).map((r) => r.request_id));
       expect(said[2].ids).toHaveLength(waiting + count(records, has('paused')));
     }
   });
@@ -173,7 +187,7 @@ describe('the last look', () => {
   beforeEach(() => localStorage.clear());
 
   it('round-trips per workspace and never stores request text', () => {
-    const seen = lookOf([req('a', 'active', { goal: 'private words' })], NOW, LIVE)!;
+    const seen = lookOf([req('a', 'active', { goal: 'private words' })], null, NOW, LIVE)!;
     expect(saveLook('w1', seen)).toBe(true);
     expect(loadLook('w1')).toEqual(seen);
     expect(loadLook('w2')).toBeNull();
@@ -182,13 +196,20 @@ describe('the last look', () => {
 
   it('is not taken from old, unreadable or future-dated data', () => {
     for (const source of [{ readable: false }, { fetchedAt: null }, { fetchedAt: NOW - HOUR }, { fetchedAt: NOW + HOUR }]) {
-      expect(lookOf([], NOW, { ...LIVE, ...source })).toBeNull();
+      expect(lookOf([], null, NOW, { ...LIVE, ...source })).toBeNull();
     }
+  });
+
+  it('is dated by its copy and never replaced by an older one, unless the clock was set back', () => {
+    const late: Source = { ...LIVE, fetchedAt: NOW - 30_000 };
+    expect(lookOf([], null, NOW, late)!.at).toBe(NOW - 30_000);
+    expect(lookOf([], look([], { at: NOW - 10_000 }), NOW, late)).toBeNull();
+    expect(lookOf([], look([], { at: NOW + DAY }), NOW, late)).not.toBeNull();
   });
 
   it('remembers how far back a partial page went', () => {
     const page = [req('b', 'done', { created_at: '2026-03-02T10:00:00.000Z' }), req('a', 'done')];
-    expect(lookOf(page, NOW, { ...LIVE, more: true })!.cutoff).toBe(Date.parse(page[1]!.created_at));
+    expect(lookOf(page, null, NOW, { ...LIVE, more: true })!.cutoff).toBe(Date.parse(page[1]!.created_at));
   });
 
   it.each(['', '{', 'null', '[]', '{"at":"x","cutoff":null,"states":[]}', '{"at":1,"cutoff":null,"states":[["a"]]}', '{"at":1,"cutoff":"x","states":[]}'])(

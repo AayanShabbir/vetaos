@@ -13,7 +13,10 @@ export interface EngineRequest {
 export interface Source {
   /** Did the latest read of the Engine succeed? */
   readable: boolean;
-  /** Local time (ms) the records were received, or null when none ever were. */
+  /**
+   * Local time (ms) the read that brought these records was sent, or null when none ever succeeded.
+   * Not the arrival time: a slow answer can arrive last and still be the older one.
+   */
   fetchedAt: number | null;
   /** The Engine has older requests that are not in the records (`next` was set). */
   more: boolean;
@@ -25,6 +28,7 @@ export interface Source {
  * shortcut: a request that moved and came back between two looks is not noticed, use the event log in M1.
  */
 export interface Look {
+  /** The `fetchedAt` of the copy that was shown. */
   at: number;
   /** Creation time of the oldest request seen when that look was only a partial page, else null. */
   cutoff: number | null;
@@ -75,9 +79,16 @@ const CHANGED: Wording = {
 };
 const RUNNING: Wording = {
   running: ['is running', 'are running'],
+  stopping: ['is still stopping', 'are still stopping'],
   queued: ['is waiting to start', 'are waiting to start'],
   active: ['is active, but I can’t see a run working on it', 'are active, but I can’t see a run working on them'],
   checking: ['is at its checks', 'are at their checks'],
+};
+const LOST: Wording = {
+  lost: [
+    'has a run the Engine lost track of, so it may still be running',
+    'have runs the Engine lost track of, so they may still be running',
+  ],
 };
 const NEEDS: Wording = {
   needs_owner: ['is stuck and needs you', 'are stuck and need you'],
@@ -121,7 +132,18 @@ function tell(items: Item[], wording: Wording, summary: string): string {
   return `${requests(items.length)} ${summary}: ${said.slice(0, -1).join(', ')} and ${said.at(-1)}`;
 }
 
-function changedLine(records: EngineRequest[], look: Look | null, source: Source, fresh: boolean): Line {
+/**
+ * Is this copy older than the one the last look was based on (another window, a late answer)?
+ * A look from well after `now` means the clock was set back, so a fresh copy is still the newer one.
+ * shortcut: a clock set back by under a minute reads as an older copy until that time has passed,
+ * use the Engine's own event number in M1.
+ */
+function isOlderCopy(look: Look, now: number, source: Source): boolean {
+  if (source.fetchedAt === null || source.fetchedAt >= look.at) return false;
+  return !(isFresh(source, now) && look.at - now > FRESH_MS);
+}
+
+function changedLine(records: EngineRequest[], look: Look | null, now: number, source: Source): Line {
   if (!look) {
     const listed = records.length ? requests(records.length) : 'no requests';
     return {
@@ -129,7 +151,7 @@ function changedLine(records: EngineRequest[], look: Look | null, source: Source
       ids: records.map((r) => r.request_id),
     };
   }
-  if (!fresh && source.fetchedAt! <= look.at) {
+  if (isOlderCopy(look, now, source)) {
     return { text: 'I can’t tell if this is newer than your last look, so I don’t know what changed.', ids: [] };
   }
   const before = new Map(look.states);
@@ -157,26 +179,40 @@ function changedLine(records: EngineRequest[], look: Look | null, source: Source
   };
 }
 
-/** "active" only means approved; a request is called running when one of its runs is. */
-function progressKey({ state, runs = [] }: EngineRequest): string {
-  if (state !== 'active') return state;
-  if (runs.some((run) => run.state === 'running' || run.state === 'stopping')) return 'running';
-  return runs.some((run) => run.state === 'queued') ? 'queued' : 'active';
+/**
+ * How a request shows in the running line, or null when nothing in its record says work goes on.
+ * "active" only means approved, and an ended request can still have a run that is stopping: runs decide.
+ */
+function progressKey({ state, reason, runs = [] }: EngineRequest): string | null {
+  if (state === 'checking') return state;
+  const has = (runState: string) => runs.some((run) => run.state === runState);
+  if (has('running')) return 'running';
+  if (has('stopping')) return 'stopping';
+  if (state === 'active') return has('queued') ? 'queued' : 'active';
+  return has('unknown') || reason === 'unknown_run' ? 'lost' : null;
 }
 
 function stateLine(items: Item[], odd: EngineRequest[], text: string): Line {
   const oddText = ` ${requests(odd.length)} ${odd.length === 1 ? 'has' : 'have'} a state I don’t know.`;
   return {
     text: odd.length ? text + oddText : text,
-    ids: [...items.map((item) => item.id), ...odd.map((r) => r.request_id)],
+    ids: [...new Set([...items.map((item) => item.id), ...odd.map((r) => r.request_id)])],
   };
 }
 
+/**
+ * shortcut: the list has no runs, so a run still stopping under an ended request is only told when the
+ * caller adds `runs` from the detail read; hence "in progress", not "running". Drop when the list has runs.
+ */
 function runningLine(records: EngineRequest[], odd: EngineRequest[]): Line {
-  const items = records
-    .filter((r) => r.state === 'active' || r.state === 'checking')
-    .map((r) => ({ key: progressKey(r), id: r.request_id, goal: r.goal }));
-  return stateLine(items, odd, `${tell(items, RUNNING, 'are in progress') || 'No request is running'}.`);
+  const items = records.flatMap((r): Item[] => {
+    const key = progressKey(r);
+    return key ? [{ key, id: r.request_id, goal: r.goal }] : [];
+  });
+  const lost = items.filter((item) => item.key === 'lost');
+  const going = items.filter((item) => item.key !== 'lost');
+  const said = [tell(going, RUNNING, 'are in progress'), tell(lost, LOST, '')].filter(Boolean);
+  return stateLine([...going, ...lost], odd, `${said.join('. ') || 'No request is in progress'}.`);
 }
 
 function needsLine(records: EngineRequest[], odd: EngineRequest[]): Line {
@@ -231,7 +267,7 @@ export function firstSign(
   if (source.more) prefix += `Newest ${requests(unique.length)} only: `;
   const say = (line: Line): Line => ({ ...line, text: prefix + line.text });
   return [
-    say(changedLine(unique, lastLook, source, fresh)),
+    say(changedLine(unique, lastLook, now, source)),
     say(runningLine(unique, odd)),
     say(needsLine(unique, odd)),
   ];
@@ -257,11 +293,15 @@ export function readRequests(body: unknown): { records: EngineRequest[]; more: b
   return { records, more: typeof body.next === 'string' };
 }
 
-/** The look to save after the lines were shown. Null when the data was not fresh: keep the earlier look. */
-export function lookOf(records: EngineRequest[], now: number, source: Source): Look | null {
-  if (!isFresh(source, now)) return null;
+/**
+ * The look to save after the lines were shown. Null means keep the earlier look: the data was not fresh,
+ * or `lastLook` (load it again just before saving, another window may have written) came from a newer copy.
+ */
+export function lookOf(records: EngineRequest[], lastLook: Look | null, now: number, source: Source): Look | null {
+  if (source.fetchedAt === null || !isFresh(source, now)) return null;
+  if (lastLook && isOlderCopy(lastLook, now, source)) return null;
   return {
-    at: now,
+    at: source.fetchedAt,
     cutoff: source.more && records.length ? Math.min(...records.map((r) => Date.parse(r.created_at))) : null,
     states: records.map((r) => [r.request_id, r.state]),
   };
