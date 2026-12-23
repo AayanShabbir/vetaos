@@ -9,6 +9,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'veta.mjs');
+// Set to the Rust program to run the same tests against it.
+const BIN = process.env.VETA_BIN;
 const PASS = ['fake', 'run', 'pass', 'for', 'tests'].join('-');
 
 function fakeEngine(t, handler) {
@@ -47,7 +49,7 @@ function scratch() {
 
 function veta(args, { url, dir = scratch(), passFile } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [CLI, ...args], {
+    const child = spawn(BIN ?? process.execPath, BIN ? args : [CLI, ...args], {
       env: { PATH: process.env.PATH, VETA_URL: url, VETA_PASS_FILE: passFile ?? path.join(dir, 'pass') },
     });
     let stdout = '';
