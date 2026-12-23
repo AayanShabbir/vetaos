@@ -97,5 +97,14 @@ result file on purpose (product code runs in the same process as the tests).
 Known limit: the check image of `modules/repos/vetaos.toml` carries no test dependencies yet; until D6
 builds one a check of vetaos fails closed.
 
+## Tool folders
+
+`modules/harnesses/<tool>/` holds `module.toml`, a `Dockerfile` and the package lock. `veta_runner/modules.py`
+validates every folder (`tests_unit/test_modules.py`). The runner itself refuses a module with
+`enabled = false`, an image without a digest, a wildcard host, and a mail, posting or code-write host.
+To switch a tool on: build its image, put the digest in `image`, run `tests_tools/` with `VETA_TOOL_CREDS`,
+save each passing row as `proof/<feature>.xml`, then set the feature and `enabled` to true. Any change below
+`modules/harnesses/` changes the approval digest, so a draft made before it is refused with `digest_mismatch`.
+
 A module `image` must be a digest: `sha256:<64 lowercase hex>` or `<name>@sha256:<64 lowercase hex>`.
 Special files and nested `.git` entries anywhere in `/work` are `out_of_scope`.

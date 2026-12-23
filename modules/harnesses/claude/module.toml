@@ -1,0 +1,36 @@
+# Claude Code. Sources (2026-12-23): npm registry, code.claude.com/docs (cli-reference, network-config, hooks).
+version = "2.1.357"
+vendor = "anthropic"
+enabled = false
+disabled_reason = "The image is not built yet, so it has no digest, and the shared tool test has not run."
+# Digest of the built image (see Dockerfile). Empty until it is built: the runner starts nothing.
+image = ""
+# --strict-mcp-config keeps the account's own connectors (mail, chat, GitHub) out of a run.
+# Open web access is off in this phase, so WebSearch and WebFetch are off too.
+command = ["sh", "-c", "exec claude -p --output-format stream-json --verbose --dangerously-skip-permissions --strict-mcp-config --no-session-persistence --disallowedTools=WebSearch,WebFetch < /run/veta/task"]
+external_write = false
+
+[limits]
+memory = "1536m"
+
+[login]
+command = ["claude", "auth", "login"]
+# This file does not name the account, so there is no account_field and the approval says "not verified".
+credential_file = ".claude/.credentials.json"
+
+[network]
+# Model calls, and the refresh of the sign-in. Never mcp-proxy.anthropic.com: it carries the connectors.
+hosts = ["api.anthropic.com", "platform.claude.com"]
+
+# A feature is true only with a saved passing row of the shared tool test in proof/<feature>.xml.
+[features]
+harmless_edit = false
+forbidden_edit_refused = false
+stop_halfway = false
+survives_crash = false
+savant_read = false
+savant_write_refused = false
+
+[hooks]
+# Documented by the vendor, not tested here.
+supported = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PreCompact", "SubagentStart", "SubagentStop", "Stop", "SessionEnd"]

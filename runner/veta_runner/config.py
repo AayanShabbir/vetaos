@@ -125,12 +125,40 @@ def has_digest(image: str) -> bool:
     return re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", image) is not None
 
 
+# Mail, posting and code hosts that take writes. A run may reach none of them.
+# shortcut: a deny list knows only the big sites; the exact hosts of our own modules are fixed in
+# tests_unit/test_modules.py. Move to one allow list when modules come from outside this repository.
+WRITE_SITES = (
+    "github.com", "githubcopilot.com", "gitlab.com", "bitbucket.org",
+    "gmail.com", "mail.google.com", "gmail.googleapis.com", "www.googleapis.com", "outlook.com", "live.com",
+    "office.com", "office365.com", "graph.microsoft.com", "mail.yahoo.com", "proton.me", "fastmail.com",
+    "sendgrid.com", "sendgrid.net", "mailgun.net", "mailgun.org", "postmarkapp.com", "resend.com", "mailchimp.com",
+    "slack.com", "discord.com", "discordapp.com", "telegram.org", "x.com", "twitter.com", "reddit.com",
+    "facebook.com", "instagram.com", "linkedin.com", "bsky.social", "threads.net", "tiktok.com", "medium.com",
+    "mcp-proxy.anthropic.com",  # carries the mail, chat and GitHub connectors of a Claude account
+)
+MAIL_LABELS = {"smtp", "imap", "pop", "pop3", "mail", "email", "webmail"}
+
+
+def check_host(host: str) -> None:
+    """A full lowercase name on port 443: no wildcard, address, port or path, and no site that takes writes."""
+    label = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+    if not re.fullmatch(rf"({label}\.)+[a-z][a-z0-9-]*[a-z0-9]", host):
+        raise ConfigError(f"network host {host!r} must be one full lowercase host name")
+    if any(host == site or host.endswith("." + site) for site in WRITE_SITES) or (
+        MAIL_LABELS & set(host.split("."))
+    ):
+        raise ConfigError(f"network host {host!r} is a mail, posting or code-write site")
+
+
 def parse_module(path: str) -> Module:
     try:
         with open(path, "rb") as handle:
             data = tomllib.load(handle)
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f"cannot read module config {path}: {exc}") from exc
+    if data.get("enabled", True) is not True:
+        raise ConfigError(f"module config {path}: module is disabled: {data.get('disabled_reason')}")
     image = data.get("image")
     command = data.get("command")
     if not isinstance(image, str) or not image:
@@ -154,6 +182,11 @@ def parse_module(path: str) -> Module:
     hosts = network.get("hosts", []) if isinstance(network, dict) else []
     if not isinstance(hosts, list) or not all(isinstance(host, str) for host in hosts):
         raise ConfigError(f"module config {path}: network.hosts must be a string array")
+    try:
+        for host in hosts:
+            check_host(host)
+    except ConfigError as exc:
+        raise ConfigError(f"module config {path}: {exc}") from exc
     return Module(
         image=image,
         command=list(command),

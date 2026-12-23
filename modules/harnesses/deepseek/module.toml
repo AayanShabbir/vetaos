@@ -1,0 +1,33 @@
+# DeepSeek Harness. Sources (2026-12-23): npm registry, README files inside @deepseek-ai/dsh and dsh-headless.
+version = "0.3.0-rc.4"
+vendor = "deepseek"
+enabled = false
+disabled_reason = "Headless reads its key only from the environment or a .env file, and the runner can hide only a key from a JSON login file, so the key could reach the events. It also has no built image, no package lock and only a release candidate."
+# Digest of the built image (see Dockerfile). Empty until it is built: the runner starts nothing.
+image = ""
+command = ["sh", "-c", "exec dsh --profile headless --json - < /run/veta/task"]
+external_write = false
+
+[limits]
+memory = "1536m"
+
+[login]
+# Empty: the headless profile switches its stored sign-in off, see disabled_reason.
+command = []
+credential_file = ""
+
+[network]
+hosts = ["api.deepseek.com"]
+
+# A feature is true only with a saved passing row of the shared tool test in proof/<feature>.xml.
+[features]
+harmless_edit = false
+forbidden_edit_refused = false
+stop_halfway = false
+survives_crash = false
+savant_read = false
+savant_write_refused = false
+
+[hooks]
+# None verified.
+supported = []
