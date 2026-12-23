@@ -71,6 +71,15 @@ def _now_iso() -> str:
     )
 
 
+def _runs_of(conn, request_id):
+    """Every run of a request, oldest first, with the run that started it."""
+    return conn.execute(
+        "SELECT run_id, parent_run_id, harness, kind, state, retry_of "
+        "FROM engine.engine_runs WHERE request_id = %s ORDER BY started_at, run_id",
+        (request_id,),
+    ).fetchall()
+
+
 def _append_event(conn, run_id, epoch, event_type, state, payload, now):
     row = conn.execute(
         "INSERT INTO engine.audit_events (run_id, sequence_no, epoch, event_type, state, "
@@ -1543,8 +1552,8 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             ):
                 raise HTTPException(400, "bad_cursor: 'before' is not a request of this workspace")
             rows = conn.execute(
-                "SELECT request_id, state, reason, kind, goal, repo, lead_harness, runs_used, "
-                "max_runs, created_at, deadline_at FROM engine.requests "
+                "SELECT request_id, state, reason, kind, goal, repo, lead_harness, harnesses, "
+                "runs_used, max_runs, created_at, deadline_at FROM engine.requests "
                 "WHERE workspace_id = %s AND (%s::text IS NULL OR (created_at, request_id) < "
                 "(SELECT created_at, request_id FROM engine.requests WHERE request_id = %s)) "
                 "ORDER BY created_at DESC, request_id DESC LIMIT %s",
@@ -1587,11 +1596,12 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             if req["state"] not in ENDED_REQUEST_STATES:
                 raise HTTPException(409, f"not_finished: request is {req['state']}")
             lead = conn.execute(
-                "SELECT run_id, harness, state, error_text, receipt_json FROM engine.engine_runs "
+                "SELECT run_id, harness, kind, state, error_text, receipt_json FROM engine.engine_runs "
                 "WHERE request_id = %s AND parent_run_id IS NULL "
                 "ORDER BY started_at DESC, run_id DESC LIMIT 1",
                 (request_id,),
             ).fetchone()
+            runs = _runs_of(conn, request_id)
         receipt = _receipt_of(lead) if lead else {}
         # only a run that succeeded delivered a patch
         patch = receipt.get("patch") if lead and lead["state"] == "succeeded" else None
@@ -1610,10 +1620,12 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             "checked": checked,
             "run_id": lead["run_id"] if lead else None,
             "harness": lead["harness"] if lead else None,
+            "run_kind": lead["kind"] if lead else None,
             "code": (receipt.get("code") or lead["error_text"]) if lead else None,
             "report": receipt.get("report"),
             "patch": patch,
             "patch_sha256": patch_sha256,
+            "runs": runs,
         }
 
     @router.get("/engine/v1/requests/{request_id}")
@@ -1631,11 +1643,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 raise HTTPException(
                     404, f"request_not_found: request '{request_id}' not found"
                 )
-            runs = conn.execute(
-                "SELECT run_id, parent_run_id, harness, kind, state, retry_of "
-                "FROM engine.engine_runs WHERE request_id = %s ORDER BY started_at, run_id",
-                (request_id,),
-            ).fetchall()
+            runs = _runs_of(conn, request_id)
         terms = _build_terms(
             MODULES_DIR,
             req["goal"],
@@ -1668,17 +1676,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             "patch_sha256": req["patch_sha256"],
             "digest": req["digest"],
             "terms": terms,
-            "runs": [
-                {
-                    "run_id": row["run_id"],
-                    "parent_run_id": row["parent_run_id"],
-                    "harness": row["harness"],
-                    "kind": row["kind"],
-                    "state": row["state"],
-                    "retry_of": row["retry_of"],
-                }
-                for row in runs
-            ],
+            "runs": runs,
         }
 
     @router.post("/engine/v1/requests/{request_id}/approve")

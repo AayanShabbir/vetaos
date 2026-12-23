@@ -3,11 +3,13 @@
 Route shapes. Errors are `{"detail": "<code>: <text>"}`.
   GET /engine/v1/requests?limit=50&before=<request id>   session -> 200 {requests: [...newest first], next}
   GET /engine/v1/requests/{id}/result                    session -> 200 {request_id, kind, state, reason, checked,
-                                                         run_id, harness, code, report, patch, patch_sha256}
+                                                         run_id, harness, run_kind, code, report, patch, patch_sha256,
+                                                         runs: [{run_id, parent_run_id, harness, kind, state, retry_of}]}
                                                          409 not_finished until the request has ended
 """
 import importlib
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -31,6 +33,8 @@ from dispatch_support import connect, seed_request
 
 ROOT = Path(__file__).resolve().parents[2]
 LIST = "/engine/v1/requests"
+ROLES = tomllib.loads((ROOT / "modules" / "harnesses" / "roles.toml").read_text(encoding="utf-8"))
+HARNESSES = sorted(set(ROLES) - {"review"})
 
 
 @pytest.fixture
@@ -87,7 +91,8 @@ def test_list_shows_each_request_with_its_state(env):
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", created)
     assert items[draft] == {
         "request_id": draft, "state": "draft", "reason": None, "checked": False, "kind": "change",
-        "goal": "second", "repo": "vetaos", "lead_harness": "claude", "runs_used": 0, "max_runs": 10,
+        "goal": "second", "repo": "vetaos", "lead_harness": "claude",
+        "harnesses": ["antigravity", "claude", "codex", "opencode"], "runs_used": 0, "max_runs": 10,
         "deadline_at": None,
     }
     assert items[lead.request_id]["state"] == "active"
@@ -147,18 +152,54 @@ def test_result_of_a_checked_change_is_the_lead_patch(env):
     run_gate(env, lead.request_id, "review", report=review_report())
     response = result(env, lead.request_id)
     assert response.status_code == 200, response.text
-    assert response.json() == {
+    body = response.json()
+    runs = body.pop("runs")
+    assert [(r["parent_run_id"], r["kind"], r["state"]) for r in runs] == [
+        (None, "lead", "succeeded"), (lead.run_id, "check", "succeeded"), (lead.run_id, "review", "succeeded")]
+    assert body == {
         "request_id": lead.request_id, "kind": "change", "state": "done", "reason": None, "checked": True,
-        "run_id": lead.run_id, "harness": "claude", "code": None, "report": "what I did",
+        "run_id": lead.run_id, "harness": "claude", "run_kind": "lead", "code": None, "report": "what I did",
         "patch": PATCH, "patch_sha256": PATCH_SHA,
     }
 
 
-def test_result_of_a_report_is_not_checked(env):
-    lead = env.start(kind="report")
+@pytest.mark.parametrize("harness", HARNESSES)
+def test_a_report_comes_back_from_every_harness_and_is_never_called_checked(env, harness):
+    lead = env.start(kind="report", lead_harness=harness, harnesses=[harness])
     env.finish(lead.run_id, report="the answer")
     body = result(env, lead.request_id).json()
     assert (body["state"], body["checked"], body["report"], body["patch"]) == ("done", False, "the answer", None)
+    assert (body["kind"], body["harness"], body["run_kind"]) == ("report", harness, ROLES[harness]["kinds"][0])
+    item = env.client.get(LIST, headers=SESSION).json()["requests"][0]
+    assert (item["kind"], item["lead_harness"], item["harnesses"]) == ("report", harness, [harness])
+    assert (item["state"], item["checked"]) == ("done", False)
+
+
+@pytest.mark.parametrize("harness", HARNESSES)
+def test_a_checked_change_comes_back_from_every_harness(env, harness):
+    lead = env.start(lead_harness=harness, harnesses=[harness])
+    env.finish(lead.run_id, patch=PATCH)
+    run_gate(env, lead.request_id, "check", patch_sha256=PATCH_SHA, report={"stage": "delivered"})
+    run_gate(env, lead.request_id, "review", report=review_report())
+    body = result(env, lead.request_id).json()
+    assert (body["state"], body["checked"], body["patch"], body["harness"]) == ("done", True, PATCH, harness)
+    assert body["runs"][-1]["harness"] != harness  # another harness reviewed it
+
+
+def test_the_result_names_every_run_and_the_run_that_started_it(env):
+    lead = env.start(kind="report", harnesses=["claude", "deepseek"])
+    child = env.dispatch(lead.pass_text, harness="deepseek", files=("docs/a/",)).json()["run_id"]
+    env.claim_all()
+    env.finish(child, report="facts")
+    env.finish(lead.run_id, report="joined")
+    body = result(env, lead.request_id).json()
+    assert (body["run_id"], body["report"]) == (lead.run_id, "joined")
+    assert body["runs"] == [
+        {"run_id": lead.run_id, "parent_run_id": None, "harness": "claude", "kind": "lead",
+         "state": "succeeded", "retry_of": None},
+        {"run_id": child, "parent_run_id": lead.run_id, "harness": "deepseek", "kind": "research",
+         "state": "succeeded", "retry_of": None},
+    ]
 
 
 def test_result_after_a_repair_is_the_repaired_patch(env):
