@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../../actions/ActionButton';
 import { useEngineMap } from '../../../data/engineMapStore';
 import { useOptics } from '../../../hooks/useOptics';
@@ -6,7 +6,7 @@ import { useStation } from '../../../shell/useStation';
 import { EngineWorkspacePanel } from '../workspaces/EngineWorkspacePanel';
 import { MapEarth } from './MapEarth';
 import { selectRunAction, showAllAction, useMapActions } from './mapActions';
-import { findRun, useMap } from './mapStore';
+import { askStop, findRun, useMap } from './mapStore';
 import { DayStrip } from './parts/DayStrip';
 import { RunDetails } from './parts/RunDetails';
 import { ToolList } from './parts/ToolList';
@@ -30,14 +30,33 @@ export function EngineMapView() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Fleet opens on the tool that was picked here.
+  // Fleet opens on the tool that was picked here. Only a new pick counts: coming back must not undo a pick made in Fleet.
+  const syncedTurn = useRef(map.turn);
   useEffect(() => {
+    if (map.turn === syncedTurn.current) return;
+    syncedTurn.current = map.turn;
     if (map.focused && tool) selectHarness(tool);
-  }, [map.focused, selectHarness, tool]);
+  }, [map.focused, map.turn, selectHarness, tool]);
+
+  // An open stop question does not outlive the screen that shows it.
+  useEffect(() => () => askStop(null), [workspace]);
+
+  // Show all removes itself when pressed; the keyboard moves on to the picked tool.
+  const canShowAll = map.focused || map.moved;
+  const couldShowAll = useRef(canShowAll);
+  useLayoutEffect(() => {
+    if (couldShowAll.current && !canShowAll && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>('#harness-dock-list [aria-selected="true"]')?.focus({ preventScroll: true });
+    }
+    couldShowAll.current = canShowAll;
+  }, [canShowAll]);
 
   return (
-    <div className={styles.map} data-planet="earth" data-hud="on">
+    <div className={styles.map} data-workspace={workspace || undefined} data-planet="earth" data-hud="on">
       <MapEarth workspace={workspace} reduced={optics.reducedMotion} />
+      <p className="sr-only" role="status">
+        {map.news}
+      </p>
       {workspace ? (
         <div className={styles.workspace}>
           <EngineWorkspacePanel />
@@ -67,8 +86,8 @@ export function EngineMapView() {
             )}
           </header>
           <ToolList openWorkspace={actions.openWorkspace} />
-          <RunDetails now={now} openRun={actions.openRun} />
-          {map.focused ? (
+          <RunDetails now={now} />
+          {canShowAll ? (
             <ActionButton action={showAllAction} className={`${styles.button} ${styles.showAll}`}>
               Show all
             </ActionButton>

@@ -587,14 +587,6 @@ export const HARNESS_MAPPED_COUNT = HARNESS_PROVENANCE.filter((h) => h.mapped).l
 export const HARNESS_UNMAPPED_COUNT = HARNESS_PROVENANCE.filter((h) => !h.mapped).length;
 export const HARNESS_TOTAL_COUNT = HARNESS_PROVENANCE.length;
 
-export function gateBadge(gateState: string): { cls: string; glyph: string; label: string } {
-  const normalized = String(gateState || 'UNVERIFIED').toUpperCase();
-  if (normalized === 'VERIFIED') return { cls: 'is-green', glyph: '✓', label: 'VERIFIED' };
-  if (normalized === 'AWAITING APPROVAL') return { cls: 'is-amber', glyph: '◆', label: 'AWAITING APPROVAL' };
-  if (normalized === 'BLOCKED') return { cls: 'is-red', glyph: '▲', label: 'BLOCKED' };
-  return { cls: 'is-neutral', glyph: '○', label: 'UNVERIFIED' };
-}
-
 export function buildSystemLoadSeries(seed: number, end: number): string {
   const pts: string[] = [];
   for (let i = 0; i <= 24; i++) {

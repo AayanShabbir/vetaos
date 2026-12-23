@@ -5,12 +5,13 @@ import type { ThreeModuleLike } from '../../../shell/solar/solarScene';
 import { createEarthScene, type EarthScene } from './earthScene';
 import { arcPath, blendView, midpoint, project, toVector, type GlobeFrame, type LatLon } from './globe';
 import { selectToolAction } from './mapActions';
-import { findRun, isOpen, MAP_TOOLS, relatedRun, TOOL_WORD, toolOf, toolState, useMap, type MapState, type ToolId } from './mapStore';
+import { findRun, isOpen, MAP_TOOLS, markMoved, relatedRun, toolOf, toolState, toolWord, useMap, type MapState, type ToolId } from './mapStore';
 import styles from './EngineMapView.module.css';
 
 const THREE_SPECIFIER = '/vendor/three.module.min.js';
 const TURN_MS = 800;
-const CALM_FRAME_MS = 32;
+/** Only the clouds move while nothing is touched, under one pixel a second. */
+const CALM_FRAME_MS = 100;
 const LABEL_GAP = 28;
 /** Label offset below (+) or above (-) its pin. Claude and Codex share a city, so they fan out. */
 const LABEL_DY: Record<ToolId, number> = { claude: -72, codex: 20, deepseek: 24 };
@@ -24,11 +25,13 @@ export interface ClearArea {
 
 /** The part of the screen the panels leave open. Matches the sizes in EngineMapView.module.css. */
 export function clearArea(width: number, height: number, workspace: boolean): ClearArea {
+  // Small screens stack the panels and give the planet its own short box. No full-size one is under 400 px tall.
+  if (height < 400) return { left: 0, right: width, top: 16, bottom: height - 16 };
   if (width <= 760) return { left: 84, right: width, top: 48, bottom: height * 0.42 };
-  if (workspace) return { left: width * 0.5, right: width, top: 48, bottom: height - 60 };
+  if (workspace) return { left: width * 0.5, right: width, top: 48, bottom: height - 56 };
   const [list, details] = width <= 1100 ? [232, 280] : [288, 336];
   const second = width >= 2200 ? details + 16 : 0;
-  return { left: 96 + list, right: width - 16 - details - second, top: 56, bottom: height - 60 - 152 };
+  return { left: 96 + list, right: width - 16 - details - second, top: 56, bottom: height - 56 - 152 };
 }
 
 export function frameFor(width: number, height: number, area: ClearArea): GlobeFrame {
@@ -61,14 +64,24 @@ export function viewFor(map: MapState): LatLon {
     // The true middle sits far north; looking from lower down keeps both cities off the edge.
     return { lat: middle.lat * 0.55, lon: middle.lon };
   }
-  const run = findRun(map, map.selectedRunId);
+  const picked = findRun(map, map.selectedRunId);
+  const run = map.focused || (picked && isOpen(picked)) ? picked : (map.runs.find(isOpen) ?? picked);
   const place = toolOf(run?.tool ?? 'claude').place;
   return { lat: place.lat * 0.8, lon: place.lon };
 }
 
-export function MapEarth({ workspace, reduced }: { workspace: boolean; reduced: boolean }) {
+const loadVendoredThree = (): Promise<unknown> => import(/* @vite-ignore */ THREE_SPECIFIER);
+
+export interface MapEarthProps {
+  workspace: boolean;
+  reduced: boolean;
+  loadThree?: () => Promise<unknown>;
+}
+
+export function MapEarth({ workspace, reduced, loadThree = loadVendoredThree }: MapEarthProps) {
   const map = useMap();
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, setAttempt] = useState(0);
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -78,7 +91,7 @@ export function MapEarth({ workspace, reduced }: { workspace: boolean; reduced: 
     reduced,
     view: viewFor(map),
     turn: null as { from: LatLon; to: LatLon; start: number } | null,
-    drag: null as { x: number; y: number } | null,
+    drag: null as { x: number; y: number; at: number } | null,
     spin: { lat: 0, lon: 0 },
     radius: 300,
     dirty: true,
@@ -103,7 +116,7 @@ export function MapEarth({ workspace, reduced }: { workspace: boolean; reduced: 
     if (now.reduced) now.view = to;
     else now.turn = { from: now.view, to, start: performance.now() };
     now.dirty = true;
-  }, [target.lat, target.lon, map.selectedRunId, map.focused]);
+  }, [target.lat, target.lon, map.turn]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -115,21 +128,34 @@ export function MapEarth({ workspace, reduced }: { workspace: boolean; reduced: 
     let scene: EarthScene | null = null;
     let raf = 0;
     let last = 0;
+    let drawn = '';
     let cloudMs = 0;
     let gone = false;
     const fail = () => {
       if (!gone) setPhase('failed');
     };
+    // A new scene rather than a patched one: its pictures were freed with the old context.
+    const rebuild = () => {
+      setPhase('loading');
+      setAttempt((n) => n + 1);
+    };
     canvas.addEventListener('webglcontextlost', fail);
+    canvas.addEventListener('webglcontextrestored', rebuild);
 
     const tick = (time: number) => {
       raf = requestAnimationFrame(tick);
       const s = live.current;
+      const width = host.clientWidth;
+      const height = host.clientHeight;
+      if (!width || !height) return;
+      const size = `${width}x${height}@${window.devicePixelRatio}`;
       const moving = Boolean(s.turn || s.drag || Math.abs(s.spin.lon) + Math.abs(s.spin.lat) > 0.01);
       const wait = s.reduced ? 60_000 : CALM_FRAME_MS;
-      if (!moving && !s.dirty && time - last < wait) return;
-      if (!s.reduced && last) cloudMs += Math.min(time - last, 100);
+      if (!moving && !s.dirty && size === drawn && time - last < wait) return;
+      const elapsed = Math.min(time - last, 250);
+      if (!s.reduced && last) cloudMs += elapsed;
       last = time;
+      drawn = size;
       s.dirty = false;
 
       if (s.turn) {
@@ -137,13 +163,13 @@ export function MapEarth({ workspace, reduced }: { workspace: boolean; reduced: 
         s.view = blendView(s.turn.from, s.turn.to, t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
         if (t === 1) s.turn = null;
       } else if (!s.drag && moving) {
-        s.view = { lat: Math.max(-70, Math.min(70, s.view.lat + s.spin.lat)), lon: s.view.lon + s.spin.lon };
-        s.spin = { lat: s.spin.lat * 0.93, lon: s.spin.lon * 0.93 };
+        // In sixtieths of a second, so a fast screen does not spin faster.
+        const f = elapsed / 16.7;
+        const slow = 0.93 ** f;
+        s.view = { lat: Math.max(-70, Math.min(70, s.view.lat + s.spin.lat * f)), lon: s.view.lon + s.spin.lon * f };
+        s.spin = { lat: s.spin.lat * slow, lon: s.spin.lon * slow };
       }
 
-      const width = host.clientWidth;
-      const height = host.clientHeight;
-      if (!width || !height) return;
       const area = clearArea(width, height, s.workspace);
       const frame = frameFor(width, height, area);
       s.radius = frame.radius;
@@ -156,12 +182,13 @@ export function MapEarth({ workspace, reduced }: { workspace: boolean; reduced: 
       fail();
     } else {
       probe.getExtension('WEBGL_lose_context')?.loseContext();
-      import(/* @vite-ignore */ THREE_SPECIFIER)
+      loadThree()
         .then((three) => {
           if (gone) return;
-          scene = createEarthScene(three as ThreeModuleLike, canvas, (ready) => {
+          scene = createEarthScene(three as ThreeModuleLike, canvas, (state) => {
             live.current.dirty = true;
-            if (ready && !gone) setPhase('ready');
+            if (state === 'failed') fail();
+            else if (state === 'ready') setPhase((now) => (now === 'failed' ? now : 'ready'));
           });
         })
         .catch(fail);
@@ -171,27 +198,37 @@ export function MapEarth({ workspace, reduced }: { workspace: boolean; reduced: 
       gone = true;
       cancelAnimationFrame(raf);
       canvas.removeEventListener('webglcontextlost', fail);
+      canvas.removeEventListener('webglcontextrestored', rebuild);
       scene?.dispose();
       canvas.remove();
     };
-  }, []);
+  }, [attempt, loadThree]);
 
   const onDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+    // A second finger would fight the first for the same drag.
+    if (event.button !== 0 || !event.isPrimary) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    Object.assign(live.current, { drag: { x: event.clientX, y: event.clientY }, turn: null, spin: { lat: 0, lon: 0 } });
+    Object.assign(live.current, {
+      drag: { x: event.clientX, y: event.clientY, at: event.timeStamp },
+      turn: null,
+      spin: { lat: 0, lon: 0 },
+    });
   };
   const onMove = (event: PointerEvent<HTMLDivElement>) => {
     const s = live.current;
-    if (!s.drag) return;
+    if (!s.drag || !event.isPrimary) return;
     const k = 57.3 / s.radius;
     s.spin = { lat: (event.clientY - s.drag.y) * k, lon: -(event.clientX - s.drag.x) * k };
     s.view = { lat: Math.max(-70, Math.min(70, s.view.lat + s.spin.lat)), lon: s.view.lon + s.spin.lon };
-    s.drag = { x: event.clientX, y: event.clientY };
+    s.drag = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+    markMoved();
   };
-  const onUp = () => {
-    live.current.drag = null;
-    if (live.current.reduced) live.current.spin = { lat: 0, lon: 0 };
+  const onUp = (event: PointerEvent<HTMLDivElement>) => {
+    const s = live.current;
+    if (!s.drag || !event.isPrimary) return;
+    // Held still before letting go: that is placing the planet, not throwing it.
+    if (s.reduced || event.timeStamp - s.drag.at > 50) s.spin = { lat: 0, lon: 0 };
+    s.drag = null;
   };
 
   return (
@@ -246,7 +283,7 @@ export function MapEarth({ workspace, reduced }: { workspace: boolean; reduced: 
                 data-label={tool.id}
                 data-state={state}
                 aria-pressed={tool.id === selectedTool}
-                aria-label={`${tool.name}, ${tool.city}, ${TOOL_WORD[state]}`}
+                aria-label={`${tool.name}, ${tool.city}, ${toolWord(map, tool.id)}`}
               >
                 <span className={styles.pinCharacter}>
                   <HarnessSprite harnessId={tool.id} state={state} size={32} />
@@ -288,7 +325,8 @@ function placeOverlay(root: HTMLElement, map: MapState, view: LatLon, frame: Glo
     const lx = Math.max(x, Math.min(x + w, at.x));
     pin.querySelector('path')?.setAttribute('d', `M${at.x} ${at.y}L${lx} ${y < at.y ? y + h : y}`);
     if (tool.id === selected && frame.width > 760) {
-      const ey = 120;
+      // Level with the pin where the panel allows it, so it stays clear of a handover line.
+      const ey = Math.max(120, Math.min(360, at.y));
       const bend = Math.min(at.x + Math.abs(at.y - ey), area.right - 16);
       const run = findRun(map, map.selectedRunId);
       const alone = frame.width >= 2200 && run && !relatedRun(map, run);

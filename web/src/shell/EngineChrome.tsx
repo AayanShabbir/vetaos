@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { ActionButton } from '../actions/ActionButton';
+import { pressAction, registerActions, type NamedAction } from '../actions/namedActions';
 import { LEDGER_UNAVAILABLE_LABEL, type LedgerReadResult } from '../ledger/ledgerContract';
 import { useLedger, type LedgerReadStatus } from '../ledger/ledgerStore';
 import {
@@ -195,17 +197,51 @@ function StationRailIcon({ id }: { id: StationId }) {
   );
 }
 
+const stationById = (id: string) => STATIONS.find((station) => station.id === id);
+const tabById = (id: string) => ENGINE_TAB_ORDER.find((tab) => tab === id);
+
+/** The frame's buttons by name, so Veta can press what a person can press. */
+function useFrameActions() {
+  const { activeDomain, previousStation, selectEngineTab, selectStation, leaveEngine, toggleAthena, openCommandPalette } =
+    useStation();
+  const isEngine = activeDomain === 'engine';
+  const actions = useMemo(() => {
+    const openTab: NamedAction = {
+      name: 'engine.openTab',
+      label: (id) => `Open ${ENGINE_TAB_LABELS[id as EngineTabId] ?? 'this tab'}`,
+      blocked: (id) => (tabById(id) ? null : 'There is no such tab'),
+      run: (id) => selectEngineTab(id as EngineTabId),
+    };
+    const openStation: NamedAction = {
+      name: 'station.open',
+      label: (id) => `Open ${stationById(id)?.label ?? 'this station'}`,
+      blocked: (id) => (stationById(id) ? null : 'There is no such station'),
+      run: (id) => selectStation(id as StationId),
+    };
+    const back: NamedAction = {
+      name: 'shell.back',
+      label: () => `Back to ${stationById(previousStation)?.label ?? 'Life'}`,
+      run: leaveEngine,
+    };
+    const veta: NamedAction = { name: 'veta.toggle', label: () => 'Open or close Veta', run: toggleAthena };
+    const search: NamedAction = { name: 'shell.search', label: () => 'Search', run: openCommandPalette };
+    return { openTab, openStation, back, veta, search };
+  }, [leaveEngine, openCommandPalette, previousStation, selectEngineTab, selectStation, toggleAthena]);
+
+  useEffect(() => {
+    const { openTab, openStation, ...always } = actions;
+    return registerActions([isEngine ? openTab : openStation, ...Object.values(always)]);
+  }, [actions, isEngine]);
+  return actions;
+}
+
 export function EngineChrome() {
+  const actions = useFrameActions();
   const {
     activeDomain,
     activeEngineTab,
     athenaOpen,
     previousStation,
-    selectEngineTab,
-    selectStation,
-    leaveEngine,
-    toggleAthena,
-    openCommandPalette,
   } = useStation();
   const isEngine = activeDomain === 'engine';
   const prevLabel = STATIONS.find((s) => s.id === previousStation)?.label ?? 'Life';
@@ -245,31 +281,30 @@ export function EngineChrome() {
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       const currentTab = ENGINE_TAB_ORDER[idx];
-      if (currentTab) selectEngineTab(currentTab);
+      if (currentTab) pressAction(actions.openTab.name, currentTab);
       return;
     }
 
     if (nextIdx !== null) {
       e.preventDefault();
       const targetTab = ENGINE_TAB_ORDER[nextIdx];
-      if (targetTab) selectEngineTab(targetTab);
+      if (targetTab) pressAction(actions.openTab.name, targetTab);
       tabRefs.current[nextIdx]?.focus();
     }
   };
 
   return (
     <>
-      <button
+      <ActionButton
         id="engine-back"
         className={`chamfer ch-sm ${styles.engineBack}`}
-        type="button"
         data-shell-chrome="engine"
         data-hud="on"
         data-planet={isEngine || activeDomain === 'life' ? 'earth' : undefined}
         data-space={isEngine ? 'engine' : 'apple'}
         data-testid="engine-back"
         aria-label={`Back to ${prevLabel}`}
-        onClick={leaveEngine}
+        action={actions.back}
       >
         <svg
           className={`engine-back-arrow ${styles.engineBackArrow}`}
@@ -291,7 +326,7 @@ export function EngineChrome() {
           {prevLabel}
         </span>
         <kbd className={`engine-back-esc ${styles.engineBackEsc}`}>Esc</kbd>
-      </button>
+      </ActionButton>
 
       <div
         id="prism-dock-wrap"
@@ -312,14 +347,13 @@ export function EngineChrome() {
               const active = activeEngineTab === tab;
               const label = ENGINE_TAB_LABELS[tab];
               return (
-                <button
+                <ActionButton
                   key={tab}
                   ref={(el) => {
                     tabRefs.current[idx] = el;
                   }}
                   id={`tab-btn-${tab}`}
                   className={`dock-tab ${active ? `is-active ${styles.dockTabActive}` : ''} ${styles.dockTab}`}
-                  type="button"
                   role="tab"
                   data-v4-tab={tab}
                   data-tab={tab}
@@ -329,12 +363,13 @@ export function EngineChrome() {
                   aria-current={active ? 'page' : undefined}
                   aria-label={label}
                   tabIndex={active ? 0 : -1}
-                  onClick={() => selectEngineTab(tab)}
+                  action={actions.openTab}
+                  arg={tab}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 >
                   <EngineTabIcon tab={tab} />
                   <span className={styles.dockLabel}>{tab === 'approval' ? 'Approval' : label}</span>
-                </button>
+                </ActionButton>
               );
             })}
           </nav>
@@ -348,22 +383,22 @@ export function EngineChrome() {
             {STATIONS.map((station) => {
               const active = activeDomain === station.id;
               return (
-                <button
+                <ActionButton
                   key={station.id}
                   id={`domain-btn-${station.id}`}
                   className={`dock-tab ${active ? `is-active ${styles.dockTabActive}` : ''} ${styles.dockTab}`}
-                  type="button"
                   data-veta-domain={station.id}
                   data-testid={`dock-${station.id}`}
                   data-label={station.label}
                   aria-label={station.label}
                   aria-current={active ? 'page' : 'false'}
                   title={station.label}
-                  onClick={() => selectStation(station.id)}
+                  action={actions.openStation}
+                  arg={station.id}
                 >
                   <StationRailIcon id={station.id} />
                   <span className="sr-only">{station.label}</span>
-                </button>
+                </ActionButton>
               );
             })}
           </nav>
@@ -390,9 +425,6 @@ export function EngineChrome() {
           <span id="veta-station-name" className={styles.footerLabel}>
             {stationMeta.label}
           </span>
-          <span id="veta-status" className={styles.statusDot} title="Ready" aria-label="Ready">
-            ●
-          </span>
         </span>
         </div>
         <div className={`${styles.statusZone} ${styles.statusZoneRight}`}>
@@ -406,15 +438,14 @@ export function EngineChrome() {
             </time>
           </span>
         <span className={styles.footerActions}>
-          <button
+          <ActionButton
             id="btn-veta-ai-toggle"
             className={styles.footerBtn}
-            type="button"
             aria-expanded={athenaOpen}
             aria-controls="veta-ai-drawer"
             aria-label="Veta"
             data-testid="menubar-athena"
-            onClick={toggleAthena}
+            action={actions.veta}
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path
@@ -424,22 +455,21 @@ export function EngineChrome() {
                 strokeLinejoin="round"
               />
             </svg>
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             id="command-palette-trigger"
             className={styles.footerBtn}
-            type="button"
             aria-haspopup="dialog"
             aria-controls="command-palette"
             aria-label="Search"
             data-testid="menubar-search"
-            onClick={openCommandPalette}
+            action={actions.search}
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <circle cx="7" cy="7" r="4.5" />
               <path d="m10.5 10.5 3.5 3.5" />
             </svg>
-          </button>
+          </ActionButton>
         </span>
         </div>
         <span id="v4-active-tab-name" className="sr-only">

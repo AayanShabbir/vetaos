@@ -36,8 +36,14 @@ export interface MapState {
   selectedRunId: string;
   /** False until something is picked: the planet then frames all open work. */
   focused: boolean;
+  /** Goes up on every pick, so picking the same thing again still turns the planet back to it. */
+  turn: number;
+  /** The planet was dragged since the last pick. */
+  moved: boolean;
   /** Run waiting for the second press that really stops it. */
   confirmStop: string | null;
+  /** Last change, in one sentence, for screen readers. */
+  news: string;
 }
 
 // City of each maker's public head office. It is not where the model runs.
@@ -62,7 +68,10 @@ export function exampleState(now: number): MapState {
   return {
     selectedRunId: 'fix',
     focused: false,
+    turn: 0,
+    moved: false,
     confirmStop: null,
+    news: '',
     runs: [
       { id: 'tidy', tool: 'claude', title: 'Tidy the build scripts', state: 'done', startedAt: at(212), endedAt: at(158), note: '4 files changed' },
       { id: 'compare', tool: 'deepseek', title: 'Compare two log tools', state: 'done', startedAt: at(186), endedAt: at(131), note: 'Summary ready' },
@@ -118,6 +127,10 @@ export const TOOL_WORD: Record<SpriteState, string> = {
   offline: 'Stopped',
 };
 
+/** The word for a tool. A failed run must not hide behind "Idle". */
+export const toolWord = (map: MapState, tool: ToolId) =>
+  currentRun(map, tool)?.state === 'failed' ? RUN_WORD.failed : TOOL_WORD[toolState(map, tool)];
+
 /** The run and everything it handed over, at any depth. */
 export function branchOf(map: MapState, id: string): MapRun[] {
   const run = findRun(map, id);
@@ -129,15 +142,23 @@ export function branchOf(map: MapState, id: string): MapRun[] {
 export const relatedRun = (map: MapState, run: MapRun) =>
   map.runs.find((item) => item.id === run.parent) ?? map.runs.find((item) => item.parent === run.id);
 
-export const selectRun = (id: string) => set({ ...state, selectedRunId: id, focused: true, confirmStop: null });
-export const askStop = (id: string | null) => set({ ...state, confirmStop: id });
-export const showAll = () => set({ ...state, focused: false });
+export const selectRun = (id: string) =>
+  set({ ...state, selectedRunId: id, focused: true, turn: state.turn + 1, moved: false, confirmStop: null });
+/** Shows the run too, so the confirm is never armed out of sight. */
+export const askStop = (id: string | null) =>
+  set({ ...state, selectedRunId: id ?? state.selectedRunId, confirmStop: id });
+export const showAll = () => set({ ...state, focused: false, turn: state.turn + 1, moved: false });
+export const markMoved = () => {
+  if (!state.moved) set({ ...state, moved: true });
+};
 
 export function stopBranch(id: string, now = Date.now()) {
   const ids = new Set(branchOf(state, id).filter(isOpen).map((run) => run.id));
+  const title = findRun(state, id)?.title;
   set({
     ...state,
     confirmStop: null,
+    news: ids.size > 1 ? `Stopped ${title} and ${ids.size - 1} more` : `Stopped ${title}`,
     runs: state.runs.map((run) =>
       ids.has(run.id) ? { ...run, state: 'stopped', endedAt: now, note: 'You stopped it' } : run,
     ),

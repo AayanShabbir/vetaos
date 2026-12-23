@@ -1,7 +1,7 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
 import { pressAction, type NamedAction } from './namedActions';
 
-export interface ActionButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
+export interface ActionButtonProps extends Omit<ComponentProps<'button'>, 'onClick'> {
   action: NamedAction;
   arg?: string;
 }

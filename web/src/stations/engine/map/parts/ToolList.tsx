@@ -3,7 +3,7 @@ import { ActionButton } from '../../../../actions/ActionButton';
 import { pressAction, type NamedAction } from '../../../../actions/namedActions';
 import { HarnessSprite } from '../../../../components/HarnessSprite';
 import { selectToolAction } from '../mapActions';
-import { currentRun, findRun, MAP_TOOLS, TOOL_WORD, toolState, useMap } from '../mapStore';
+import { currentRun, findRun, MAP_TOOLS, toolState, toolWord, useMap } from '../mapStore';
 import styles from '../EngineMapView.module.css';
 
 export function ToolList({ openWorkspace }: { openWorkspace: NamedAction }) {
@@ -27,6 +27,7 @@ export function ToolList({ openWorkspace }: { openWorkspace: NamedAction }) {
       <ul ref={listRef} id="harness-dock-list" className={styles.toolList} role="listbox" aria-label="Tools">
         {MAP_TOOLS.map((tool, index) => {
           const state = toolState(map, tool.id);
+          const run = currentRun(map, tool.id);
           const isSelected = tool.id === selected;
           return (
             <li key={tool.id} role="presentation">
@@ -48,10 +49,10 @@ export function ToolList({ openWorkspace }: { openWorkspace: NamedAction }) {
                     {tool.name}
                     <img src={`/assets/harness-logos/${tool.id}.svg`} alt="" width={14} height={14} />
                   </span>
-                  <span className={styles.status} data-state={state}>
-                    {TOOL_WORD[state]}
+                  <span className={styles.status} data-state={run?.state === 'failed' ? 'failed' : state}>
+                    {toolWord(map, tool.id)}
                   </span>
-                  <span className={styles.quiet}>{currentRun(map, tool.id)?.title ?? 'Nothing yet'}</span>
+                  <span className={styles.quiet}>{run?.title ?? 'Nothing yet'}</span>
                 </span>
               </ActionButton>
             </li>

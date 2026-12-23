@@ -1,7 +1,8 @@
+import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { ActionButton } from '../../../../actions/ActionButton';
-import type { NamedAction } from '../../../../actions/namedActions';
+import { pressAction } from '../../../../actions/namedActions';
 import { HarnessSprite } from '../../../../components/HarnessSprite';
-import { askStopAction, keepAction, selectRunAction, stopRunAction } from '../mapActions';
+import { askStopAction, keepAction, openRunAction, selectRunAction, stopRunAction } from '../mapActions';
 import {
   branchOf,
   findRun,
@@ -31,7 +32,7 @@ function RunLink({ run }: { run: MapRun }) {
   );
 }
 
-function RunPanel({ run, now, openRun, extra }: { run: MapRun; now: number; openRun: NamedAction; extra?: boolean }) {
+function RunPanel({ run, now, extra }: { run: MapRun; now: number; extra?: boolean }) {
   const map = useMap();
   const tool = toolOf(run.tool);
   const state = toolState(map, run.tool);
@@ -39,9 +40,30 @@ function RunPanel({ run, now, openRun, extra }: { run: MapRun; now: number; open
   const children = map.runs.filter((item) => item.parent === run.id);
   const alsoStops = branchOf(map, run.id).filter(isOpen).length - 1;
   const time = new Date(now).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tool.timeZone });
+  const cannotOpen = openRunAction.blocked?.(run.id);
+
+  // The confirm buttons remove themselves when pressed; keep the keyboard in this panel.
+  const confirming = map.confirmStop === run.id && !extra;
+  const panel = useRef<HTMLElement>(null);
+  const wasConfirming = useRef(false);
+  useLayoutEffect(() => {
+    if (wasConfirming.current && !confirming && document.activeElement === document.body) {
+      panel.current?.querySelector<HTMLElement>(isOpen(run) ? `[data-action="${askStopAction.name}"]` : 'h3')?.focus();
+    }
+    wasConfirming.current = confirming;
+  }, [confirming, run]);
+
+  const onConfirmKey = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    // Otherwise the shell takes Escape as "leave Engine".
+    event.preventDefault();
+    event.stopPropagation();
+    pressAction(keepAction.name);
+  };
 
   return (
     <aside
+      ref={panel}
       id={extra ? undefined : 'harness-inspector'}
       className={`${styles.panel} ${styles.details} ${extra ? styles.second : ''}`}
       data-side="right"
@@ -65,7 +87,7 @@ function RunPanel({ run, now, openRun, extra }: { run: MapRun; now: number; open
           <span className={styles.status} data-state={run.state}>
             {`${RUN_WORD[run.state]} · ${sinceLabel(run.startedAt, run.endedAt ?? now)}`}
           </span>
-          <h3>{run.title}</h3>
+          <h3 tabIndex={-1}>{run.title}</h3>
           <p>{run.note}</p>
           {run.step && isOpen(run) ? (
             <div className={styles.steps} role="img" aria-label={`Step ${run.step[0]} of ${run.step[1]}`}>
@@ -91,8 +113,8 @@ function RunPanel({ run, now, openRun, extra }: { run: MapRun; now: number; open
           </section>
         ) : null}
 
-        {map.confirmStop === run.id && !extra ? (
-          <footer className={styles.confirm} role="group" aria-label="Confirm stop">
+        {confirming ? (
+          <footer className={styles.confirm} role="group" aria-label="Confirm stop" onKeyDown={onConfirmKey}>
             <p>{alsoStops ? `Stop this and ${alsoStops} it handed over?` : 'Stop this run?'}</p>
             <ActionButton action={keepAction} arg={run.id} className={styles.button} autoFocus>
               Keep going
@@ -103,7 +125,7 @@ function RunPanel({ run, now, openRun, extra }: { run: MapRun; now: number; open
           </footer>
         ) : (
           <footer className={styles.buttons}>
-            <ActionButton action={openRun} arg={run.id} className={styles.button} data-kind="main">
+            <ActionButton action={openRunAction} arg={run.id} className={styles.button} data-kind="main">
               {run.state === 'needs' ? 'Review' : 'Open'}
             </ActionButton>
             {!extra ? (
@@ -111,6 +133,7 @@ function RunPanel({ run, now, openRun, extra }: { run: MapRun; now: number; open
                 Stop
               </ActionButton>
             ) : null}
+            {cannotOpen ? <p className={styles.quiet}>{cannotOpen}</p> : null}
           </footer>
         )}
       </div>
@@ -118,16 +141,16 @@ function RunPanel({ run, now, openRun, extra }: { run: MapRun; now: number; open
   );
 }
 
-export function RunDetails({ now, openRun }: { now: number; openRun: NamedAction }) {
+export function RunDetails({ now }: { now: number }) {
   const map = useMap();
   const run = findRun(map, map.selectedRunId);
   if (!run) return null;
   const related = relatedRun(map, run);
   return (
     <>
-      <RunPanel run={run} now={now} openRun={openRun} />
+      <RunPanel run={run} now={now} />
       {/* Only the wide Rig screen has room for this one. */}
-      {related ? <RunPanel run={related} now={now} openRun={openRun} extra /> : null}
+      {related ? <RunPanel run={related} now={now} extra /> : null}
     </>
   );
 }

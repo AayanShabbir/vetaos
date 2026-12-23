@@ -42,7 +42,7 @@ export const selectRunAction: NamedAction = {
 export const showAllAction: NamedAction = {
   name: 'map.showAll',
   label: () => 'Show all open work',
-  blocked: () => (getMap().focused ? null : 'Already showing everything'),
+  blocked: () => (getMap().focused || getMap().moved ? null : 'Already showing everything'),
   run: showAll,
 };
 
@@ -66,16 +66,18 @@ export const stopRunAction: NamedAction = {
   run: (id) => stopBranch(id),
 };
 
-/** Actions that also need the shell: moving to another screen, or changing how glass looks. */
+/** Blocked until the Run screen exists: no other screen can show this run. */
+export const openRunAction: NamedAction = {
+  name: 'map.openRun',
+  label: (id) => `Open ${titleOf(id)}`,
+  blocked: (id) => unknownRun(id) ?? 'The run screen is not built yet',
+  run: () => undefined,
+};
+
+/** Actions that also need the shell: opening the workspace, or changing how glass looks. */
 export function useMapActions(setTilt: (tilt: 'flat' | '3d') => void) {
-  const { selectEngineTab, openEngineWorkspace } = useStation();
+  const { openEngineWorkspace } = useStation();
   const shell = useMemo(() => {
-    const openRun: NamedAction = {
-      name: 'map.openRun',
-      label: (id) => `Open ${titleOf(id)}`,
-      blocked: unknownRun,
-      run: () => selectEngineTab('approval'),
-    };
     const openWorkspace: NamedAction = {
       name: 'engine.openWorkspace',
       label: () => 'Open the workspace',
@@ -86,8 +88,8 @@ export function useMapActions(setTilt: (tilt: 'flat' | '3d') => void) {
       label: (look) => (look === 'angled' ? 'Angle the glass' : 'Lay the glass flat'),
       run: (look) => setTilt(look === 'angled' ? '3d' : 'flat'),
     };
-    return { openRun, openWorkspace, setGlass };
-  }, [openEngineWorkspace, selectEngineTab, setTilt]);
+    return { openWorkspace, setGlass };
+  }, [openEngineWorkspace, setTilt]);
 
   useEffect(
     () =>
@@ -98,6 +100,7 @@ export function useMapActions(setTilt: (tilt: 'flat' | '3d') => void) {
         askStopAction,
         keepAction,
         stopRunAction,
+        openRunAction,
         ...Object.values(shell),
       ]),
     [shell],

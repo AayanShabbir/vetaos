@@ -331,11 +331,6 @@
   outline-offset: 1px;
 }
 
-.statusDot {
-  font-style: normal;
-  color: var(--hv-status-working);
-}
-
 :root[data-motion='reduced'] .footerBtn:active {
   transform: none;
 }
@@ -369,14 +364,6 @@
 
 .statusZone .footerClock {
   margin-left: 0;
-}
-
-.statusZone .statusDot {
-  color: var(--hv-text-secondary);
-}
-
-.statusZone .connectionDot {
-  color: var(--hv-status-working);
 }
 
 /* The engine rail shows its words, so nobody has to guess an icon. */
@@ -419,10 +406,6 @@
 }
 
 @media (width <= 1000px) {
-  .engineStatusbar {
-    font-size: 11px;
-  }
-
   .statusZone {
     padding: 0 8px;
     gap: 4px;

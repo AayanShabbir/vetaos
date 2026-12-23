@@ -99,7 +99,7 @@ describe('EarthStage', () => {
     expect(window.VetaV3Shell).toBeUndefined();
   });
 
-  it('syncs marker labels and cancels pending rAF and observers on unmount', async () => {
+  it('syncs fallback pin labels and cancels pending rAF and observers on unmount', async () => {
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 42);
     const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame');
     const { unmount } = render(
@@ -111,18 +111,9 @@ describe('EarthStage', () => {
         </EngineProvider>
       </MemoryRouter>,
     );
-    const layer = document.getElementById('earth-markers-layer')!;
-    const btn = document.createElement('button');
-    btn.className = 'earth-marker-btn';
-    btn.setAttribute('data-marker-id', 'xai');
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'earth-marker-name';
-    nameSpan.textContent = 'xAI';
-    const citySpan = document.createElement('span');
-    citySpan.className = 'earth-marker-city';
-    citySpan.textContent = 'Memphis · illustrative';
-    btn.append(nameSpan, citySpan);
-    layer.appendChild(btn);
+    const pin = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    pin.setAttribute('data-fallback-pin', 'xai');
+    document.getElementById('earth-fallback-pins')!.appendChild(pin);
 
     await act(async () => {
       await Promise.resolve();

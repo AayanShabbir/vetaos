@@ -18,6 +18,7 @@ export function DayStrip({ now }: { now: number }) {
   const percent = (time: number) => (Math.min(1, Math.max(0, (time - start) / total)) * 100);
   const hours: number[] = [];
   for (let t = Math.ceil(start / HOUR) * HOUR; t < now - HOUR / 2; t += HOUR) hours.push(t);
+  const shown = map.runs.filter((run) => (run.endedAt ?? now) > start);
   const lane = (tool: string) => MAP_TOOLS.findIndex((item) => item.id === tool);
 
   return (
@@ -41,9 +42,10 @@ export function DayStrip({ now }: { now: number }) {
         <span className={styles.nowLine} style={{ left: `${percent(now)}%` }}>
           Now
         </span>
-        {map.runs.map((run) => {
+        {shown.map((run) => {
+          // From the edge of one bar to the edge of the other, so no line runs through a title.
           const parent = run.parent ? findRun(map, run.parent) : undefined;
-          if (!parent) return null;
+          if (!parent || run.startedAt < start) return null;
           const a = lane(parent.tool);
           const b = lane(run.tool);
           return (
@@ -52,13 +54,13 @@ export function DayStrip({ now }: { now: number }) {
               className={styles.link}
               style={{
                 left: `${percent(run.startedAt)}%`,
-                top: `calc(${Math.min(a, b)} * var(--lane) + var(--lane) / 2)`,
-                height: `calc(${Math.abs(a - b)} * var(--lane))`,
+                top: `calc(${Math.min(a, b)} * var(--lane) + var(--lane) / 2 + 13px)`,
+                height: `calc(${Math.abs(a - b)} * var(--lane) - 26px)`,
               }}
             />
           );
         })}
-        {map.runs.map((run) => {
+        {shown.map((run) => {
           const end = run.endedAt ?? now;
           return (
             <ActionButton

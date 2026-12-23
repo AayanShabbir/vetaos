@@ -3,7 +3,6 @@ export {
   RECENT_RUNS,
   UNMAPPED_CLUSTER_IDS,
   buildSystemLoadSeries,
-  gateBadge,
   type HarnessProvenance,
 } from './engineProvenance';
 

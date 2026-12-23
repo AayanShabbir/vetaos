@@ -39,6 +39,13 @@ describe('globe math', () => {
     expect(arcPath(SF, SF, view, frame)).toBe('');
   });
 
+  it('keeps a line to a hidden place on the planet', () => {
+    const points = [...arcPath(SF, HANGZHOU, SF, frame).matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)];
+    const reach = points.map(([, x, y]) => Math.hypot(Number(x) - frame.cx, Number(y) - frame.cy));
+    expect(points.length).toBeGreaterThan(3);
+    expect(Math.max(...reach)).toBeLessThanOrEqual(frame.radius + 1);
+  });
+
   it('puts the Sun over the right place', () => {
     const june = sunPosition(new Date('2026-06-21T12:00:00Z'));
     expect(june.lat).toBeCloseTo(23.4, 0);

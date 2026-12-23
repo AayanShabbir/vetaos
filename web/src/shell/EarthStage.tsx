@@ -1,5 +1,4 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { canonicalHarnessName } from '../data/harnesses';
 import { useEngineMap } from '../data/engineMapStore';
 import { HARNESS_PROVENANCE } from '../data/engineProvenance';
 import { useOptics } from '../hooks/useOptics';
@@ -275,23 +274,6 @@ function syncEarthMarkerLabels() {
     HARNESS_PROVENANCE.filter((h) => h.mapped && h.earthAnchorId).map((h) => [h.earthAnchorId as string, h]),
   );
 
-  const markersLayer = document.getElementById('earth-markers-layer');
-  if (markersLayer) {
-    markersLayer.querySelectorAll('.earth-marker-btn[data-marker-id]').forEach((btn) => {
-      const anchorId = btn.getAttribute('data-marker-id');
-      if (!anchorId) return;
-      const h = mappedByAnchor.get(anchorId);
-      if (!h) return;
-      btn.setAttribute('data-harness', h.id);
-      const displayName = canonicalHarnessName(h.name);
-      btn.setAttribute('aria-label', `${displayName} — ${h.locationChip}`);
-      const nameSpan = btn.querySelector('.earth-marker-name');
-      if (nameSpan && nameSpan.textContent !== displayName) nameSpan.textContent = displayName;
-      const citySpan = btn.querySelector('.earth-marker-city');
-      if (citySpan && citySpan.textContent !== h.locationChip) citySpan.textContent = h.locationChip;
-    });
-  }
-
   const fallbackPins = document.getElementById('earth-fallback-pins');
   if (fallbackPins) {
     fallbackPins.querySelectorAll('[data-fallback-pin]').forEach((pinEl) => {
@@ -532,7 +514,6 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
 
   useEffect(() => {
     if (typeof MutationObserver !== 'function') return;
-    const markersLayer = document.getElementById('earth-markers-layer');
     const fallbackPins = document.getElementById('earth-fallback-pins');
     let syncRaf = 0;
 
@@ -543,7 +524,6 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
         syncEarthMarkerLabels();
       });
     });
-    if (markersLayer) labelObs.observe(markersLayer, { childList: true });
     if (fallbackPins) labelObs.observe(fallbackPins, { childList: true });
 
     return () => {

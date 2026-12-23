@@ -82,7 +82,10 @@ export function arcPath(from: LatLon, to: LatLon, view: LatLon, frame: GlobeFram
   const b = toVector(to);
   const angle = Math.acos(Math.min(1, Math.max(-1, dot(a, b))));
   if (angle < 0.02) return '';
-  const peak = Math.min(0.32, angle * 0.16);
+  // A raised line to a hidden place would end in the air, so it sinks to the ground as either end nears the edge.
+  const camera = toVector(view);
+  const inside = (Math.min(dot(a, camera), dot(b, camera)) - 1 / cameraDistance(frame)) / 0.25;
+  const peak = Math.min(0.32, angle * 0.16) * Math.min(1, Math.max(0, inside));
   let path = '';
   let pen = false;
   for (let i = 0; i <= steps; i += 1) {

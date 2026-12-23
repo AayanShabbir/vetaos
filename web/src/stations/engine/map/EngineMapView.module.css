@@ -5,7 +5,7 @@
   --list: 288px;
   --details: 336px;
   --strip: 136px;
-  --foot: 60px;
+  --foot: 56px;
   --cut: 16px;
   --ink: var(--hv-text-primary);
   --ink-2: var(--hv-text-secondary);
@@ -270,23 +270,23 @@ g[data-state='attention'] .pinRing {
   background: linear-gradient(to bottom, var(--lit), var(--line) 38%);
 }
 
-/* The side near the planet comes forward, so the glass only ever grows past its text. */
+/* The side near the planet stays put and the far side leans back, so the glass never leaves its box. */
 :root[data-tilt='3d'] .panel[data-side='left']::before,
 :root[data-tilt='3d'] .panel[data-side='left']::after {
-  transform: perspective(900px) rotateY(-8deg);
-  transform-origin: 0 50%;
+  transform: perspective(900px) rotateY(-4deg);
+  transform-origin: 100% 50%;
 }
 
 :root[data-tilt='3d'] .panel[data-side='right']::before,
 :root[data-tilt='3d'] .panel[data-side='right']::after {
-  transform: perspective(900px) rotateY(8deg);
-  transform-origin: 100% 50%;
+  transform: perspective(900px) rotateY(4deg);
+  transform-origin: 0 50%;
 }
 
 :root[data-tilt='3d'] .panel[data-side='bottom']::before,
 :root[data-tilt='3d'] .panel[data-side='bottom']::after {
   transform: perspective(900px) rotateX(-5deg);
-  transform-origin: 50% 100%;
+  transform-origin: 50% 0;
 }
 
 /* ---- top line ---- */
@@ -295,7 +295,7 @@ g[data-state='attention'] .pinRing {
   position: absolute;
   top: var(--edge);
   right: var(--edge);
-  left: calc(var(--rail) + 80px); /* Clears the longest back button. */
+  left: calc(var(--rail) + 88px); /* Clears the longest back button. */
   display: flex;
   align-items: center;
   gap: 16px;
@@ -321,6 +321,7 @@ g[data-state='attention'] .pinRing {
   padding: 2px 10px;
   border: 1px dashed color-mix(in srgb, var(--edge-light) 50%, transparent);
   border-radius: 999px;
+  background: color-mix(in srgb, var(--night) 74%, transparent);
   color: var(--ink-2);
   font-size: 12px;
 }
@@ -370,7 +371,7 @@ g[data-state='attention'] .pinRing {
 /* ---- tools ---- */
 
 .tools {
-  top: 64px;
+  top: 56px;
   left: var(--rail);
   width: var(--list);
   padding: 8px;
@@ -432,6 +433,7 @@ g[data-state='attention'] .pinRing {
 
 .status {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   color: var(--ink-2);
@@ -491,7 +493,7 @@ g[data-state='attention'] .pinRing {
 /* ---- details ---- */
 
 .details {
-  top: 64px;
+  top: 56px;
   right: var(--edge);
   width: var(--details);
 }
@@ -499,11 +501,13 @@ g[data-state='attention'] .pinRing {
 /* The scroll lives inside, so it cannot clip angled glass. */
 .detailsBody {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
-  max-height: calc(100vh - 64px - var(--foot) - var(--strip) - 16px);
+  max-height: calc(100vh - 56px - var(--foot) - var(--strip) - 16px);
   padding: 20px;
   overflow: hidden auto;
-  scrollbar-width: none;
+  scrollbar-color: color-mix(in srgb, var(--edge-light) 40%, transparent) transparent;
+  scrollbar-width: thin;
 }
 
 .second {
@@ -514,6 +518,10 @@ g[data-state='attention'] .pinRing {
   display: flex;
   align-items: center;
   gap: 16px;
+}
+
+.identity > div {
+  min-width: 0;
 }
 
 .identity h2 {
@@ -606,6 +614,7 @@ g[data-state='attention'] .pinRing {
   gap: 8px;
 }
 
+.buttons p,
 .confirm p {
   grid-column: 1 / -1;
 }
@@ -650,6 +659,10 @@ g[data-state='attention'] .pinRing {
   height: 32px;
   background: color-mix(in srgb, var(--night) 74%, transparent);
   transform: translateX(-50%);
+}
+
+.showAll:hover {
+  background: color-mix(in srgb, var(--tint) 12%, var(--night));
 }
 
 .showAll:active {
@@ -772,6 +785,12 @@ g[data-state='attention'] .pinRing {
   outline-offset: -2px;
 }
 
+/* A light ring would vanish on the light main button. */
+.map .button[data-kind='main']:focus-visible {
+  outline-color: var(--night);
+  outline-offset: -4px;
+}
+
 .map button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
@@ -811,6 +830,11 @@ g[data-state='attention'] .pinRing {
     height: 40px;
   }
 
+  .bigCharacter {
+    width: 56px;
+    height: 56px;
+  }
+
   .toolRow {
     padding: 0 8px;
   }
@@ -825,53 +849,111 @@ g[data-state='attention'] .pinRing {
   }
 }
 
-@media (width <= 760px) {
+/* Too small for panels around a planet, as at 200% zoom: one column that scrolls between the back button and the status line. */
+@media (width <= 760px), (height <= 600px) {
+  .map:not([data-workspace]) {
+    inset: 56px 0 var(--foot);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 0 var(--edge) 8px var(--rail);
+    overflow: hidden auto;
+    background: var(--map-space);
+    box-shadow: 0 0 0 100vmax var(--map-space);
+  }
+
+  .map:not([data-workspace]) > * {
+    flex: none;
+  }
+
+  .map:not([data-workspace]) .globe {
+    position: relative;
+    inset: auto;
+    order: -2;
+    height: 240px;
+    overflow: clip;
+  }
+
+  .globeCanvas {
+    touch-action: pan-y;
+  }
+
+  .top {
+    position: relative;
+    inset: auto;
+    order: -3;
+    flex-wrap: wrap;
+    height: auto;
+  }
+
   .tools,
-  .details {
-    inset: auto var(--edge) calc(50% - 64px) var(--rail);
+  .details,
+  .strip {
+    position: relative;
+    inset: auto;
     width: auto;
   }
 
   .toolList {
-    display: flex;
-  }
-
-  .toolText,
-  .workspaceLink svg,
-  .strip,
-  .top .quiet,
-  .choice {
-    display: none;
-  }
-
-  .details {
-    top: 50%;
-    bottom: var(--foot);
-    margin-top: 72px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
   }
 
   .detailsBody {
-    max-height: 100%;
-  }
-
-  .tools {
-    display: flex;
-    align-items: center;
-    height: 56px;
-  }
-
-  .toolRow {
-    height: 40px;
+    max-height: none;
   }
 
   .showAll {
-    display: none;
+    position: static;
+    order: -1;
+    align-self: center;
+    transform: none;
+  }
+
+  .showAll:active {
+    transform: scale(0.98);
   }
 }
 
-:root[data-transparency='reduced'] .panel::before {
+:root[data-transparency='reduced'] .panel::before,
+:root[data-transparency='reduced'] .example,
+:root[data-transparency='reduced'] .needs,
+:root[data-transparency='reduced'] .showAll,
+:root[data-transparency='reduced'] .choice,
+:root[data-transparency='reduced'] .pinLabel {
   background: color-mix(in srgb, var(--night) 96%, transparent);
   backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-transparency='full']) .panel::before,
+  :root:not([data-transparency='full']) .example,
+  :root:not([data-transparency='full']) .needs,
+  :root:not([data-transparency='full']) .showAll,
+  :root:not([data-transparency='full']) .choice,
+  :root:not([data-transparency='full']) .pinLabel {
+    background: color-mix(in srgb, var(--night) 96%, transparent);
+    backdrop-filter: none;
+  }
+}
+
+/* Forced colors drop tints and shadows, so what is picked gets an outline. Focus stays thicker and dashed. */
+@media (forced-colors: active) {
+  .panel::before {
+    background: Canvas;
+  }
+
+  .toolRow[aria-selected='true'],
+  .bar[aria-pressed='true'],
+  .pinLabel[aria-pressed='true'],
+  .choice button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .map button:focus-visible {
+    outline: 4px dashed CanvasText;
+  }
 }
 
 @keyframes map-flow {

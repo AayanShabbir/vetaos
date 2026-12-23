@@ -41,46 +41,9 @@
   display: block;
 }
 
+/* earth.js looks this layer up, but no screen shows its markers. */
 .markersLayer {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.earthStage:not([data-tab='orbital']) .markersLayer,
-.earthStage[data-subview='workspace'] .markersLayer,
-.earthStage[data-space='apple'] .markersLayer {
   display: none;
-  pointer-events: none;
-}
-
-.earthStage[data-space='engine'][data-subview='workspace'] {
-  transition: transform var(--hv-motion-open) cubic-bezier(0.22, 1, 0.36, 1);
-  transform: translateX(14%);
-}
-
-@media (width <= 900px) {
-  .earthStage[data-space='engine'][data-subview='workspace'] {
-    transform: none;
-  }
-}
-
-@media (width <= 720px) {
-  .earthStage .markersLayer {
-    display: none;
-  }
-}
-
-:root[data-motion='reduced'] .earthStage[data-space='engine'][data-subview='workspace'] {
-  transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .earthStage[data-space='engine'][data-subview='workspace'] {
-    transition: none;
-  }
 }
 
 .fallback {
@@ -131,43 +94,9 @@
   stroke-linecap: round;
 }
 
-.tetherLeft {
-  stroke-width: 1.5;
-  stroke-opacity: 0.72;
-}
-
-.tetherPath[data-harness-id='antigravity'] {
-  stroke: var(--hv-harness-antigravity);
-}
-
-.tetherPath[data-harness-id='claude'] {
-  stroke: var(--hv-harness-claude);
-}
-
-.tetherPath[data-harness-id='codex'] {
-  stroke: var(--hv-harness-codex);
-}
-
-.tetherPath[data-harness-id='hermes'] {
-  stroke: var(--hv-harness-hermes);
-}
-
-
-.tetherPath[data-harness-id='gemini'] {
-  stroke: var(--hv-harness-gemini);
-}
-
 .tetherFringe {
   fill: none;
   stroke: var(--hv-fringe-magenta);
   stroke-width: 1;
   stroke-opacity: 0.45;
-}
-
-.tetherPulse {
-  fill: var(--hv-accent);
-}
-
-.tetherPulse[data-harness-id='antigravity'] {
-  fill: var(--hv-harness-antigravity);
 }

@@ -461,15 +461,7 @@ describe('P6a journey visual contracts', () => {
       'a compact rule covering 900px should hide secondary zone labels to fit the ledger',
     ).toBe(true);
 
-    expect(
-      blocks.some(
-        (block) =>
-          block.maxWidth <= 1000 &&
-          block.maxWidth >= 900 &&
-          /font-size:\s*11px/.test(block.body),
-      ),
-      'a 900px rule should shrink status bar text so the bar does not scroll horizontally',
-    ).toBe(true);
+    expect(chrome, 'no text under 12 px').not.toMatch(/font-size:\s*(\d|1[01])px/);
   });
 
   it('keeps the workspace panel inside a 900x700 viewport with no clipped Back control', () => {
@@ -482,7 +474,6 @@ describe('P6a journey visual contracts', () => {
 
   it('disables journey transitions under both reduced-motion mechanisms', () => {
     const files = [
-      'shell/EarthStage.module.css',
       'shell/StationWindow.module.css',
       'components/Segmented.module.css',
       'stations/engine/workspaces/EngineWorkspacePanel.module.css',
