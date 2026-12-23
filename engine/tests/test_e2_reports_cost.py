@@ -1,7 +1,7 @@
 """E2: a report is checked claim by claim by a harness of another vendor, and each run reports what it cost.
 
 A report is JSON {"text": ..., "claims": [{"claim", "source"}, ...]}. The review answers JSON
-{"claims": [{"n": 1, "verdict": "supported" | "not supported" | "not found"}, ...]}.
+{"claims": [{"n": 1, "verdict": "supported" | "not supported" | "not found"}, ...], "unlisted": [<fact>, ...]}.
 """
 import json
 
@@ -90,20 +90,73 @@ def test_a_report_is_reviewed_by_another_vendor_and_done_when_every_claim_is_sup
     assert env.client.get(REQUESTS, headers=SESSION).json()["requests"][0]["checked"] is True
 
 
-@pytest.mark.parametrize("bad", ["not supported", "not found"])
-def test_a_claim_that_is_not_supported_gives_a_repair_round_and_then_done(env, bad):
+def test_a_claim_that_is_not_supported_gives_a_repair_round_and_then_done(env):
     lead = deliver(env)
-    review(env, lead.request_id, verdicts("supported", bad))
+    review(env, lead.request_id, verdicts("supported", "not supported"))
     assert state(env, lead.request_id) == ("active", None, 1)
     env.claim_all()
     repair = [r for r in env.runs(lead.request_id) if r[2] is None][-1][0]
     task = env.task_of(repair)
     assert repair != lead.run_id and '"claims"' in task and "previous report" in task
-    assert "claim b" in task and bad in task and "claim a" not in task
+    assert "claim b" in task and "not supported" in task and "claim a" not in task
     env.finish(repair, report=sourced_report("a", "c"))
     review(env, lead.request_id, verdicts("supported", "supported"))
     assert state(env, lead.request_id) == ("done", None, 1)
     assert get(env, lead.request_id, "/result")["run_id"] == repair
+
+
+def test_a_source_that_the_reviewer_cannot_open_goes_to_the_owner_and_costs_no_repair(env):
+    lead = deliver(env)
+    review(env, lead.request_id, verdicts("supported", "not found"))
+    assert state(env, lead.request_id) == ("needs_owner", "sources_not_found", 0)
+    lead = deliver(env)  # a refuted claim beside it is still worth a repair
+    review(env, lead.request_id, verdicts("not supported", "not found"))
+    assert state(env, lead.request_id) == ("active", None, 1)
+
+
+def test_a_refuted_claim_cannot_pass_by_leaving_the_list_and_staying_in_the_text(env):
+    lead = env.start(kind="report")
+    report = {**sourced_report("a", "b"), "text": "A is true. B is true."}
+    env.finish(lead.run_id, report=report)
+    review(env, lead.request_id, verdicts("supported", "not supported"))
+    env.claim_all()
+    repair = [r for r in env.runs(lead.request_id) if r[2] is None][-1][0]
+    env.finish(repair, report={**sourced_report("a"), "text": report["text"]})
+    task = env.task_of(env.gate_runs(lead.request_id, "review")[-1][0])
+    assert "A is true. B is true." in task and "claim b" in task and '"unlisted"' in task
+    review(env, lead.request_id, verdicts("supported", unlisted=["B is true"]))
+    assert state(env, lead.request_id) == ("active", None, 2)
+    assert get(env, lead.request_id)["checked"] is False
+    repair = [r for r in env.runs(lead.request_id) if r[2] is None][-1][0]
+    assert "B is true" in env.task_of(repair) and "not listed" in env.task_of(repair)
+
+
+@pytest.mark.parametrize("bad", ["\ud800", "\x00"])
+def test_text_that_postgres_cannot_store_never_blocks_a_finish(env, bad):
+    report = {"text": f"text {bad}", "claims": [{"claim": f"bad {bad}", "source": f"s {bad}"}]}
+    lead = env.start(kind="report")
+    assert env.finish(lead.run_id, report=report).status_code == 200
+    assert state(env, lead.request_id)[0] == "checking"
+    review(env, lead.request_id, verdicts("not supported", unlisted=[f"fact {bad}"]))
+    assert state(env, lead.request_id) == ("active", None, 1)
+
+
+def test_the_reviewer_gets_the_report_as_it_was_sent(env):
+    deep = "[" * 900 + "]" * 900
+    report = '{"text": "B is true", "text": %s, "claims": [{"claim": "a", "source": "s"}]}' % deep
+    lead = env.start(kind="report")
+    assert env.finish(lead.run_id, report=report).status_code == 200
+    assert report in env.task_of(env.gate_runs(lead.request_id, "review")[-1][0])
+
+
+def test_a_check_with_a_test_name_that_postgres_cannot_store_still_finishes(env):
+    lead = env.start()
+    env.finish(lead.run_id, patch=PATCH)
+    env.claim_all()
+    check = env.gate_runs(lead.request_id, "check")[-1][0]
+    report = {"stage": "delivered", "failed": ["test_x[\ud800\x00]"], "fingerprint": "a" * 64}
+    assert env.finish(check, outcome="failed", code="check_failed", report=report).status_code == 200
+    assert state(env, lead.request_id) == ("active", None, 1)
 
 
 def test_repairs_of_a_report_stop_at_the_same_failure_and_at_the_limit(env):
@@ -113,15 +166,17 @@ def test_repairs_of_a_report_stop_at_the_same_failure_and_at_the_limit(env):
             env.claim_all()
             maker = [r for r in env.runs(lead.request_id) if r[2] is None][-1][0]
             env.finish(maker, report=sourced_report(name))
-            review(env, lead.request_id, verdicts("not found"))
+            review(env, lead.request_id, verdicts("not supported"))
         assert state(env, lead.request_id) == ("needs_owner", reason, len(names) - 1)
 
 
 @pytest.mark.parametrize("answer", [
     None, "fine", {"claims": []}, verdicts("supported"), verdicts("supported", "supported", "supported"),
-    verdicts("supported", "maybe"), {"claims": [{"n": 1, "verdict": "supported"}] * 2},
-    {"claims": [{"n": True, "verdict": "supported"}, {"n": 2, "verdict": "supported"}]},
-    {"claims": [{"n": 1, "verdict": []}, {"n": 2, "verdict": "supported"}]}, review_report(),
+    verdicts("supported", "maybe"), {**verdicts(), "claims": [{"n": 1, "verdict": "supported"}] * 2},
+    {**verdicts(), "claims": [{"n": True, "verdict": "supported"}, {"n": 2, "verdict": "supported"}]},
+    verdicts([], "supported"), review_report(),
+    {"claims": verdicts("supported", "supported")["claims"]}, verdicts("supported", "supported", unlisted=[" "]),
+    verdicts("supported", "supported", unlisted=[1]), {**verdicts("supported", "supported"), "unlisted": "none"},
 ])
 def test_a_review_that_does_not_judge_every_claim_once_never_ends_done(env, answer):
     lead = deliver(env)

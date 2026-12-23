@@ -172,8 +172,8 @@ def sourced_report(*names):
         {"claim": f"claim {name}", "source": f"https://example.invalid/{name}"} for name in names]}
 
 
-def verdicts(*values):
-    return {"claims": [{"n": n, "verdict": value} for n, value in enumerate(values, 1)]}
+def verdicts(*values, unlisted=()):
+    return {"claims": [{"n": n, "verdict": value} for n, value in enumerate(values, 1)], "unlisted": list(unlisted)}
 
 
 def make_d2_env(pg_dsn, monkeypatch, tmp_path):
