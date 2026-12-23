@@ -63,6 +63,8 @@ MAX_CREDENTIAL_BYTES = 1024 * 1024
 MAX_CHANGED_FILE_BYTES = 16 * 1024 * 1024
 MAX_QUEUED_EVENT_CHUNKS = 2048
 NOT_VERIFIED = "not verified"
+# left in the state folder by rust/veta-stop; a person removes it to let runs start again
+STOP_MARKER = "STOP"
 
 
 def _sanitize_name(text: str) -> str:
@@ -599,7 +601,31 @@ class Runner:
                 log(f"claim loop error: {type(exc).__name__}: {exc}")
             self.stop_event.wait(self.cfg.claim_s)
 
+    def _stop_marked(self) -> bool:
+        try:
+            os.lstat(self.state_dir / STOP_MARKER)
+        except FileNotFoundError:
+            return False
+        except OSError as exc:
+            log(f"stop marker cannot be read, so nothing starts: {exc}")
+        return True
+
+    def _refuse_when_stopped(self, started: str = "") -> None:
+        """Ends the run when the stop marker is set: nothing starts and nothing is judged.
+
+        `started` is a container whose `docker run` was on its way while veta-stop looked. It is removed
+        here, because the teardown waits for the engine, which may be down.
+        """
+        # shortcut: a `docker run` that gives no id within its timeout is not removed, upgrade when seen
+        if self._stop_marked():
+            if started:
+                docker(["rm", "-f", started], timeout=60)
+            raise DockerError("stop marker is set; the run ends here")
+
     def _maybe_claim(self) -> None:
+        if self._stop_marked():
+            log(f"claim skipped: remove {self.state_dir / STOP_MARKER} to start runs again")
+            return
         with self.runs_lock:
             active = list(self.runs.values())
         try:
@@ -675,6 +701,7 @@ class Runner:
         exit_code = self._wait_for_exit(run, cid)
         if run.terminal_handled or exit_code is None:
             return
+        self._refuse_when_stopped()
         if not self._wait_events(run):
             if run.events_stale and not run.terminal_handled:
                 self._drop_stale(run)
@@ -770,6 +797,7 @@ class Runner:
 
     def _run_check_container(self, run: Run, config: check.CheckConfig, work: Path,
                              results: Path, home: Path):
+        self._refuse_when_stopped()
         seconds = max(1, math.ceil(run.deadline - time.time()))
         name = f"veta-check-{uuid.uuid4().hex[:10]}"
         args = [
@@ -828,11 +856,13 @@ class Runner:
         if run.terminal_handled:
             docker(["rm", "-f", cid], timeout=60, quiet=True)
             return None, None
+        self._refuse_when_stopped(cid)
         run.events_q.put(("container_started", cid))
         self._start_logs(run, cid)
         exit_code = self._wait_check_container(run, cid)
         if exit_code is None or run.terminal_handled:
             return None, None
+        self._refuse_when_stopped()
         return exit_code, check.read_junit_results(results, config.results)
 
     def _wait_check_container(self, run: Run, cid: str) -> Optional[int]:
@@ -1079,6 +1109,7 @@ class Runner:
     def _start_containers(self, run: Run, module: Module) -> str:
         if run.terminal_handled:
             return ""
+        self._refuse_when_stopped()
         net_name = f"veta-{_sanitize_name(run.run_id)}-{uuid.uuid4().hex[:6]}"
         docker_ok(
             [
@@ -1153,6 +1184,7 @@ class Runner:
             timeout=120,
         ).strip().splitlines()[-1].strip()
         run.proxy_id = proxy_id
+        self._refuse_when_stopped(proxy_id)
         docker_ok(
             ["network", "connect", "--alias", "proxy", net_name, proxy_id],
             timeout=60,
@@ -1182,6 +1214,7 @@ class Runner:
             docker(["rm", "-f", proxy_id], timeout=60, quiet=True)
             docker(["network", "rm", net_name], timeout=60, quiet=True)
             return ""
+        self._refuse_when_stopped()
         seconds = max(1, math.ceil(run.deadline - time.time()))
         harness_name = f"veta-harness-{uuid.uuid4().hex[:10]}"
         args = [
@@ -1248,6 +1281,7 @@ class Runner:
             log(f"run {run.run_id}: stop arrived while starting container")
             docker(["rm", "-f", cid], timeout=60, quiet=True)
             return ""
+        self._refuse_when_stopped(cid)
         run.events_thread = threading.Thread(
             target=self._event_sender, args=(run,), daemon=True, name=f"events-{run.run_id}"
         )
