@@ -604,6 +604,29 @@
   column-gap: 8px;
 }
 
+/* No room for all four: keep symbol, value and change. Shares and the chart are in the side panel. */
+@container (width < 290px) {
+  .lifeStockRow {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 4px;
+  }
+
+  .lifeStockRow svg,
+  .lifeStockShares {
+    display: none;
+  }
+
+  .lifeStockRow .lifeRowMeta {
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+  }
+
+  .lifeStockRow .lifeStockChange {
+    padding: 0;
+  }
+}
+
 .lifeRings div {
   min-height: 0;
 }

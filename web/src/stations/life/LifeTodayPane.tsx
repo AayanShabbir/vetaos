@@ -252,7 +252,10 @@ export function LifeTodayStrip() {
           return (
             <LifeOption key={symbol} id={`stock-${symbol}`} label={symbol} className={`${styles.lifeStockRow} life-stock-row`}>
               <strong>{symbol}</strong>
-              <span className={`${styles.lifeRowMeta} life-muted`}>{`${holding.shares} sh · ${moneyUsd(holding.shares * latest)}`}</span>
+              <span className={`${styles.lifeRowMeta} life-muted`}>
+                <span className={styles.lifeStockShares}>{`${holding.shares} sh · `}</span>
+                {moneyUsd(holding.shares * latest)}
+              </span>
               <svg viewBox="0 0 56 24" width="44" height="20" aria-hidden="true">
                 <polyline points={sparklinePoints(series.values)} className={`${styles.lifeStockSparkPath} ${isUp ? 'is-up' : 'is-down'} life-stock-spark-path`} />
               </svg>
