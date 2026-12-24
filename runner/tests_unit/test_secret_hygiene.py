@@ -84,3 +84,51 @@ def test_evidence_notes_an_unreadable_login_and_does_not_crash(tmp_path, monkeyp
     assert host_token not in reason and stored_token not in reason
     logged = (ev / "container.log").read_text()
     assert stored_token not in logged and "[secret]" in logged
+
+
+def _evaluate_with_login(tmp_path, token):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "src").mkdir()
+    (repo / "src" / "a.txt").write_text("a\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "base")
+    work = tmp_path / "work"
+    subprocess.run([*GIT, "clone", "-q", str(repo), str(work)], check=True)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    shutil.copytree(work / ".git", scratch / "git-host")
+    before = snapshot_tree(work / ".git")
+    home = tmp_path / "home"
+    (home / ".tool").mkdir(parents=True)
+    home_token = "-".join(("home", "token")) + "-" + "h" * 20
+    stored_token = "-".join(("stored", "token")) + "-" + "s" * 20
+    (home / ".tool" / "creds.json").write_text(json.dumps({"access_token": home_token}))
+    store = tmp_path / "state" / "creds" / "claude" / ".tool" / "creds.json"
+    store.parent.mkdir(parents=True)
+    store.write_text(json.dumps({"access_token": stored_token}))
+    (work / "src" / "a.txt").write_text(f"leak {token}\n")
+    runner = _runner(tmp_path)
+    run = lifecycle.Run({
+        "run_id": "r-patch", "harness": "claude", "repo": "r", "base_sha": "a" * 40,
+        "deadline_at": "2999-01-01T00:00:00Z", "pass": "",
+    })
+    run.work, run.scratch = work, scratch
+    run.paths, run.snapshot_before = ["src/"], before
+    run.home = home
+    run.home_cred_path = home / ".tool" / "creds.json"
+    run.stored_cred_path = store
+    return runner._evaluate(run, 0)
+
+
+def test_a_patch_holding_a_home_login_token_fails_with_secret_in_patch(tmp_path):
+    token = "-".join(("home", "token")) + "-" + "h" * 20
+    result = _evaluate_with_login(tmp_path, token)
+    assert result == ("failed", "secret_in_patch", 0, None, None)
+
+
+def test_a_patch_holding_a_stored_login_token_fails_with_secret_in_patch(tmp_path):
+    token = "-".join(("stored", "token")) + "-" + "s" * 20
+    result = _evaluate_with_login(tmp_path, token)
+    assert result == ("failed", "secret_in_patch", 0, None, None)

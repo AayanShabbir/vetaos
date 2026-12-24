@@ -1806,6 +1806,9 @@ class Runner:
         except UnicodeDecodeError:
             log(f"run {run.run_id}: patch_not_utf8")
             return "failed", "patch_not_utf8", exit_code, None, None
+        if any(secret in patch_text for secret in _fresh_run_secrets(run) if secret):
+            log(f"run {run.run_id}: secret_in_patch")
+            return "failed", "secret_in_patch", exit_code, None, None
         patch_sha = hashlib.sha256(patch_bytes).hexdigest()
         return "succeeded", None, exit_code, patch_text, patch_sha
 
