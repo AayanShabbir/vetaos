@@ -1793,8 +1793,12 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             ).fetchone()
             runs, usage = _runs_of(conn, request_id)
         receipt = _receipt_of(lead) if lead else {}
-        # only a run that succeeded delivered a patch
-        patch = receipt.get("patch") if lead and lead["state"] == "succeeded" else None
+        # only a succeeded change run delivered a patch; a report never delivers one
+        patch = (
+            receipt.get("patch")
+            if lead and lead["state"] == "succeeded" and req["kind"] == "change"
+            else None
+        )
         patch_sha256 = _sha256_text(patch) if patch else None
         checked = req["checked"]
         if patch and (

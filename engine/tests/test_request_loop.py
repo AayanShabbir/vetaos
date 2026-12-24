@@ -182,6 +182,17 @@ def test_a_checked_report_comes_back_from_every_harness(env, harness):
     assert (item["state"], item["checked"]) == ("done", True)
 
 
+def test_a_report_that_changed_files_never_returns_its_patch(env):
+    lead = env.start(kind="report")
+    env.finish(lead.run_id, patch=PATCH, report=sourced_report("a"))
+    run_gate(env, lead.request_id, "review", report=verdicts("supported"))
+    response = result(env, lead.request_id)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["state"], body["checked"], body["patch"], body["patch_sha256"]) == ("done", True, None, None)
+    assert "diff --git" not in response.text
+
+
 @pytest.mark.parametrize("harness", HARNESSES)
 def test_a_checked_change_comes_back_from_every_harness(env, harness):
     lead = env.start(lead_harness=harness, harnesses=[harness])
