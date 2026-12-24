@@ -8,10 +8,11 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
-import { Btn, Meta, Panel, Segments } from '../../../../components/kit/kit';
+import { Btn, hueProps, Meta, Panel, Segments } from '../../../../components/kit/kit';
 import { useEngine } from '../../../../data/engineStore';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
 import { HarnessSprite } from '../../../../components/HarnessSprite';
+import { HARNESS_SAMPLE } from '../../overview/overviewSample';
 import { toSpriteState } from '../../../../components/HarnessOrb';
 import {
   COL_GAP,
@@ -29,7 +30,6 @@ import {
 import styles from '../EnginePipelinesView.module.css';
 
 interface PipelineCanvasProps {
-  inspectorCollapsed: boolean;
   popoverOpen: boolean;
   onTogglePopover: () => void;
   onSelectTaskWithExpand: (taskId: string) => void;
@@ -64,7 +64,6 @@ function applyTextFloor(group: SVGGElement | null, scale: number) {
 }
 
 export function PipelineCanvas({
-  inspectorCollapsed,
   popoverOpen,
   onTogglePopover,
   onSelectTaskWithExpand,
@@ -88,7 +87,7 @@ export function PipelineCanvas({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const viewportRef = useRef<SVGGElement | null>(null);
   const [resizeTick, setResizeTick] = useState(0);
-  const fitKey = `${mode}|${activeWorkspace?.workspace_id ?? ''}|${layout.nodes.length}|${inspectorCollapsed}|${refreshTick}|${resizeTick}`;
+  const fitKey = `${mode}|${activeWorkspace?.workspace_id ?? ''}|${layout.nodes.length}|${refreshTick}|${resizeTick}`;
   const [manualViewport, setManualViewport] = useState<{
     key: string;
     vp: { tx: number; ty: number; scale: number };
@@ -293,7 +292,7 @@ export function PipelineCanvas({
         if (lines[1]) {
           const second = document.createElementNS(SVG_NS, 'text');
           second.setAttribute('x', '10');
-          second.setAttribute('y', '59');
+          second.setAttribute('y', '51');
           second.setAttribute('class', `pipeline-node-title pipeline-node-title-line2 ${styles.pipelineNodeTitle}`);
           second.textContent = lines[1];
           parent.appendChild(second);
@@ -728,6 +727,10 @@ export function PipelineCanvas({
                     const hSpec = HARNESS_SPECS.find((sp) => sp.name === hLabel);
                     const hSlug = hSpec?.id || 'antigravity';
                     const harnessCls = HARNESS_ACCENT_MAP[hSlug] || '';
+                    const model = hSpec?.model ?? '—';
+                    const machine = HARNESS_SAMPLE[hSlug]?.machine ?? '—';
+                    const depCount = Array.isArray(task.depends_on) ? task.depends_on.length : 0;
+                    const hue = hueProps(hSlug);
                     const titleText = cardNumber
                       ? `#${cardNumber} ${task.title || tid}`
                       : task.title || tid;
@@ -746,12 +749,12 @@ export function PipelineCanvas({
                     return (
                       <g
                         key={tid}
-                        className={`pipeline-node ${styles.pipelineNode}${isSelected ? ` is-selected ${styles.isSelected}` : ''}${isConnected ? ' is-connected' : ''}`}
+                        className={`pipeline-node ${styles.pipelineNode} ${hue.className}${isSelected ? ` is-selected ${styles.isSelected}` : ''}${isConnected ? ' is-connected' : ''}`}
                         transform={`translate(${x}, ${y})`}
                         data-task-node={tid}
                         data-stage={stageKey}
                         data-priority={priority}
-                        data-harness={hSlug}
+                        data-harness={hue['data-harness']}
                         tabIndex={0}
                         role="button"
                         aria-pressed={isSelected}
@@ -849,11 +852,18 @@ export function PipelineCanvas({
                         />
                         <text
                           x={10}
-                          y={43}
+                          y={38}
                           className={`pipeline-node-title ${styles.pipelineNodeTitle}`}
                           data-full-title={titleText}
                         >
                           {titleText}
+                        </text>
+                        <text
+                          x={10}
+                          y={64}
+                          className={`pipeline-node-info ${styles.pipelineNodeInfo}`}
+                        >
+                          {`${model} · ${machine}`}
                         </text>
                         <rect
                           x={12}
@@ -885,7 +895,7 @@ export function PipelineCanvas({
                           textAnchor="middle"
                           className={`pipeline-node-dep-text ${styles.pipelineNodeDepText}`}
                         >
-                          {task.elapsed || '—'}
+                          {`${depCount} dep${depCount === 1 ? '' : 's'}`}
                         </text>
                       </g>
                     );

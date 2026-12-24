@@ -148,8 +148,8 @@ describe('EnginePipelines (T1–T8)', () => {
     expect(readout.textContent).toBe(initialZoom);
   });
 
-  it('T7: inspector auto-collapses when innerWidth < 1600 and toggles via button', () => {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1440 });
+  it('T7: choosing a task slides in the inspector, and Escape closes it', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1920 });
     render(
       <MemoryRouter initialEntries={['/engine/pipelines']}>
         <AppRoutes />
@@ -157,13 +157,55 @@ describe('EnginePipelines (T1–T8)', () => {
     );
 
     const inspector = document.getElementById('pipeline-task-inspector')!;
-    const toggle = document.getElementById('btn-toggle-pipeline-inspector')!;
-    expect(inspector).toHaveAttribute('data-collapsed', 'true');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(inspector).toHaveAttribute('hidden');
 
-    fireEvent.click(toggle);
-    expect(inspector).toHaveAttribute('data-collapsed', 'false');
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const node = document.querySelector('.pipeline-node[data-task-node="demo-t03"]')!;
+    fireEvent.click(node);
+    expect(inspector).not.toHaveAttribute('hidden');
+    expect(inspector).toHaveAttribute('data-harness', 'claude');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(inspector).toHaveAttribute('hidden');
+
+    fireEvent.click(node);
+    expect(inspector).not.toHaveAttribute('hidden');
+  });
+
+  it('T12: cards show harness, model, machine and dependency count; details show gates and no stage timeline', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1920 });
+    render(
+      <MemoryRouter initialEntries={['/engine/pipelines']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const node = document.querySelector('.pipeline-node[data-task-node="demo-t05"]')!;
+    expect(node).toHaveAttribute('data-harness', 'hermes');
+    expect(node.textContent).toContain('Hermes');
+    expect(node.textContent).toContain('Hermes Agent');
+    expect(node.textContent).toContain('Rig');
+    expect(node.textContent).toContain('2 deps');
+
+    fireEvent.click(node);
+    const panel = document.getElementById('pipeline-task-inspector')!;
+    expect(panel).toHaveAttribute('data-harness', 'hermes');
+    expect(document.getElementById('pipeline-task-harness-note')).toHaveTextContent('Hermes');
+    expect(document.getElementById('pipeline-task-model')).toHaveTextContent('Hermes Agent');
+    expect(document.getElementById('pipeline-task-machine')).toHaveTextContent('Rig');
+    const deps = document.getElementById('pipeline-task-deps');
+    expect(deps).toHaveTextContent('parallel: Tokens + Shell UI');
+    expect(deps).toHaveTextContent('pipeline: Worker Execution (Core)');
+
+    const ladder = panel.querySelector('[aria-label="Gate ladder"]')!;
+    const labels = Array.from(ladder.querySelectorAll('li > span:first-child')).map(
+      (el) => el.textContent?.split(' ·')[0],
+    );
+    expect(labels).toEqual(['Planned', 'Built', 'Verifying', 'Signoff']);
+    expect(Array.from(ladder.querySelectorAll('li')).map((el) => el.getAttribute('data-state'))).toEqual(
+      ['done', 'done', 'now', 'next'],
+    );
+    expect(document.getElementById('pipeline-timeline')).toBeNull();
+    expect(document.getElementById('pipeline-time-axis')).toBeNull();
   });
 
   it('T8: cleanly unmounts #v4-pipelines-stage when switching to /life', () => {
@@ -292,6 +334,9 @@ describe('EnginePipelines (T1–T8)', () => {
       );
 
       expect(winAdded.some(([t]) => t === 'resize')).toBe(true);
+
+      // Choosing a task opens the slide-in inspector, which registers its Escape key listener
+      fireEvent.click(document.querySelector('.pipeline-node[data-task-node="demo-t02"]')!);
       expect(docAdded.some(([t]) => t === 'keydown')).toBe(true);
 
       // Open workspace picker popover so EngineWorkspacesView also registers its document click listener
@@ -304,7 +349,7 @@ describe('EnginePipelines (T1–T8)', () => {
       const componentWinListeners = winAdded.filter(
         ([, fn]) => typeof fn === 'function' && fn.name === 'onResize',
       );
-      expect(componentWinListeners).toHaveLength(2);
+      expect(componentWinListeners).toHaveLength(1);
       for (const [type, listener] of componentWinListeners) {
         expect(winRemSpy).toHaveBeenCalledWith(type, listener);
       }
