@@ -7,7 +7,7 @@ existing Postgres instance. Nothing here runs on the Mac.
 ## Files
 
 - `compose.rig.yml` — compose project `veta-engine-p4b`, container `veta-engine-p4b`, port published
-  on `127.0.0.1` only (`127.0.0.1:${VETA_ENGINE_PORT}:8000`), `env_file` `${HOME}/veta-ops/engine.env`,
+  on `127.0.0.1` and on Docker's default bridge `172.17.0.1`, never `0.0.0.0`, `env_file` `${HOME}/veta-ops/engine.env`,
   `host.docker.internal:host-gateway` so the container can reach the host-published Postgres port.
 - `backup-drill.sh` — dump `vetaos`, restore into `vetaos_restore_drill`, compare per-table row counts
   and an ordered content checksum for every table in schema `engine`, drop the scratch database,
@@ -39,6 +39,13 @@ curl -fsS "http://127.0.0.1:${VETA_ENGINE_PORT}/health/ready"
 
 The engine needs no `veta-router` to become ready; `/engine/v1/projects/intake-routed` is the only route
 that calls the router. `/health/ready` returns 503 `not_ready` when the store is unreachable.
+
+## The runner's address for run containers
+
+A run's proxy cannot use the loopback port. Start the runner with
+`VETA_RUNNER_PROXY_ENGINE_URL=http://172.17.0.1:${VETA_ENGINE_PORT}`. The Rig firewall allows port `18100`
+from `172.16.0.0/12` to `172.17.0.1`, so `VETA_ENGINE_PORT=18100`.
+`runner/tests/test_engine_bridge_docker.py` proves the path.
 
 ## Startup rehydration
 
