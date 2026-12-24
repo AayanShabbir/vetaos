@@ -69,7 +69,9 @@ describe('request screen', () => {
 
   it('reads back a finished report', async () => {
     render(<Screen id="example-3" />);
-    expect(await screen.findByText(/Sample report/)).toBeInTheDocument();
+    const claims = await screen.findByRole('list', { name: 'Claims and sources' });
+    expect(claims).toHaveTextContent('a nightly dump is simpler to run.');
+    expect(claims).toHaveTextContent('Source: Example source 2');
     expect(screen.queryByTestId('request-approve')).toBeNull();
     expect(screen.getAllByText('Unknown')).toHaveLength(3);
   });

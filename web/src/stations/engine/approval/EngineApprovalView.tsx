@@ -25,6 +25,8 @@ import type { CheckState, Pull } from '../github/githubContract';
 import { useGitHub } from '../github/useGitHub';
 import { StripGraph } from '../shared/FlowGraph';
 import { useWide } from '../shared/useWide';
+import { DiffView } from './DiffView';
+import { EXAMPLE_PATCHES } from './examplePatch';
 import { AskPane, RequestPane, RequestQueue, useRequests } from './Requests';
 import styles from './EngineApprovalView.module.css';
 
@@ -415,10 +417,13 @@ function EvidenceSections({
   task,
   tasks,
   pull,
+  sample,
 }: {
   task: SavantTask;
   tasks: readonly SavantTask[];
   pull: Pull | undefined;
+  /** The pull request is the marked sample, not one read from GitHub. */
+  sample: boolean;
 }) {
   const view = gateView(task.gateState);
   const after = tasks.filter((t) => t.depends_on.includes(task.task_id));
@@ -439,21 +444,35 @@ function EvidenceSections({
 
   return (
     <>
-      <section className={styles.section} aria-label="Files changed">
+      <section className={`${styles.section} ${styles.changes}`} aria-label="Files changed">
         <SectionTitle>Files changed</SectionTitle>
         {pull ? (
           <>
             <Meta>{`#${pull.number} ${pull.title} · ${pull.branch} → ${pull.base}`}</Meta>
-            <ul className={styles.files} aria-label={`Files changed in #${pull.number}`}>
-              {files.map((file) => (
-                <li key={file.path} className={styles.file}>
-                  <span className={styles.filePath}>{file.path}</span>
-                  <span className={styles.add}>+{file.additions}</span>
-                  <span className={styles.del}>−{file.deletions}</span>
-                </li>
-              ))}
-            </ul>
             <Meta>{`${files.length} files · +${additions} added · −${deletions} removed`}</Meta>
+            {sample ? (
+              <>
+                <Meta>Example diff: a few made-up lines of each file.</Meta>
+                <DiffView
+                  key={pull.number}
+                  label={`Files changed in #${pull.number}`}
+                  files={files.map((file) => ({ ...file, lines: EXAMPLE_PATCHES[file.path]?.split('\n') ?? null }))}
+                />
+              </>
+            ) : (
+              <>
+                <ul className={styles.files} aria-label={`Files changed in #${pull.number}`}>
+                  {files.map((file) => (
+                    <li key={file.path} className={styles.file}>
+                      <span className={styles.filePath}>{file.path}</span>
+                      <span className={styles.add}>+{file.additions}</span>
+                      <span className={styles.del}>−{file.deletions}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Meta>GitHub gives only file counts here. Open the pull request for the code.</Meta>
+              </>
+            )}
           </>
         ) : (
           <p>No files are attached to this sample request.</p>
@@ -513,10 +532,12 @@ function TaskDecision({
   nowMs,
   wide,
   onPick,
+  sample,
 }: {
   task: SavantTask;
   tasks: readonly SavantTask[];
   pull: Pull | undefined;
+  sample: boolean;
   githubBridge: ApproveBridge | null;
   snapshot: { state: 'live' | 'cached'; fetched_at: string } | null;
   nowMs: number;
@@ -580,7 +601,7 @@ function TaskDecision({
     <Panel
       data-testid="g03-detail"
       aria-label="Request decision"
-      className={styles.pane}
+      className={[styles.pane, sample && pull ? styles.full : ''].join(' ')}
       bodyClassName={styles.decisionBody}
     >
       <header className={styles.cardHead}>
@@ -609,15 +630,15 @@ function TaskDecision({
             <SectionTitle>Where this sits</SectionTitle>
             <StripGraph tasks={sitsTasks(tasks)} selectedId={task.task_id} onPick={onPick} />
           </section>
-          <section className={styles.section} aria-label="Evidence" data-testid="g03-evidence">
+          <section className={`${styles.section} ${styles.evidence}`} aria-label="Evidence" data-testid="g03-evidence">
             <SectionTitle>Evidence</SectionTitle>
             <div className={styles.evidenceGrid}>
-              <EvidenceSections task={task} tasks={tasks} pull={pull} />
+              <EvidenceSections task={task} tasks={tasks} pull={pull} sample={sample} />
             </div>
           </section>
         </>
       ) : (
-        <EvidenceSections task={task} tasks={tasks} pull={pull} />
+        <EvidenceSections task={task} tasks={tasks} pull={pull} sample={sample} />
       )}
 
       <p className={styles.warning} data-testid="g03-warning">
@@ -999,7 +1020,10 @@ export function EngineApprovalView() {
           </Btn>
         }
       />
-      <TabBody data-testid="g03-approval" className={styles.bodyLayout}>
+      <TabBody
+        data-testid="g03-approval"
+        className={[styles.bodyLayout, selected?.kind === 'request' ? styles.requesting : ''].join(' ')}
+      >
         <Panel aria-label="Queue" title="Queue" className={styles.pane}>
           <RequestQueue
             requests={requests}
@@ -1094,6 +1118,7 @@ export function EngineApprovalView() {
               task={effectiveTask}
               tasks={allWorkspaceTasks}
               pull={taskPull}
+              sample={github.source === 'sample'}
               githubBridge={github.bridge}
               snapshot={snapshot}
               nowMs={nowMs}

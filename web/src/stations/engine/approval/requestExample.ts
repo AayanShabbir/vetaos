@@ -100,7 +100,12 @@ export const exampleRequestBridge: DesktopRequestBridge = {
         harness: 'claude',
         run_kind: 'lead',
         code: null,
-        report: 'Sample report. A nightly dump is simpler; streaming replicas lose less.',
+        report: JSON.stringify({
+          claims: [
+            { claim: 'Sample report: a nightly dump is simpler to run.', source: 'Example source 1' },
+            { claim: 'Sample report: a streaming replica loses less data.', source: 'Example source 2' },
+          ],
+        }),
         patch: null,
         patch_sha256: null,
         runs: request.runs,

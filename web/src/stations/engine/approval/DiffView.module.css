@@ -1,0 +1,124 @@
+/* File list and diff: side by side when there is room, stacked in a narrow column. */
+.diff {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+
+.files {
+  max-height: 200px;
+  overflow: auto;
+}
+
+.counts {
+  display: inline-flex;
+  gap: 8px;
+  font: var(--type-label-size)/16px var(--font-mono);
+}
+
+.plus {
+  color: var(--hv-status-working);
+}
+
+.minus {
+  color: var(--hv-status-offline);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cut {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.code {
+  flex: 1;
+  min-height: 0;
+  max-height: 50vh;
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
+  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
+  font: var(--type-label-size)/18px var(--font-mono);
+  color: var(--hv-text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code > span {
+  display: block;
+}
+
+.code > .add {
+  color: var(--hv-status-working);
+  background: var(--hud-status-up-bg);
+}
+
+.code > .del {
+  color: var(--hv-status-offline);
+  background: var(--hud-status-down-bg);
+}
+
+.code > .hunk {
+  color: var(--hv-accent);
+}
+
+.code > .meta {
+  color: var(--hv-text-secondary);
+}
+
+.claims {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.claims p {
+  margin: 0 0 2px;
+  overflow-wrap: anywhere;
+}
+
+@container (width >= 760px) {
+  .split {
+    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .files {
+    max-height: none;
+  }
+}
+
+@media (width >= 2400px) {
+  .code {
+    max-height: none;
+    font-size: var(--type-body-size);
+    line-height: 20px;
+  }
+}

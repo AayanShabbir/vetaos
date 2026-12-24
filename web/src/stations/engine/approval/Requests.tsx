@@ -30,6 +30,7 @@ import type {
 import { latest } from '../../../requests/useEngineData';
 import { firstSign, loadLook, lookOf, saveLook } from '../../../veta/firstSign';
 import { exampleRequestBridge } from './requestExample';
+import { PatchView, ReportView } from './DiffView';
 import approval from './EngineApprovalView.module.css';
 import styles from './Requests.module.css';
 
@@ -398,17 +399,19 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
 
       <Panel
         aria-label="Result"
-        title="Result"
+        title={request.kind === 'report' ? 'Report' : 'Files changed'}
+        meta={example ? 'Example data' : undefined}
         data-testid="request-result"
-        className={`${approval.pane} ${styles.result}`}
+        className={[approval.pane, styles.result, output?.patch ? approval.full : ''].join(' ')}
+        bodyClassName={approval.decisionBody}
       >
         {output ? (
           <>
             <StateChip tone={output.checked ? 'ok' : 'wait'}>
               {output.checked ? 'Checked' : 'Not checked'}
             </StateChip>
-            {output.report ? <pre className={styles.output}>{output.report}</pre> : null}
-            {output.patch ? <pre className={styles.output}>{output.patch}</pre> : null}
+            {output.report ? <ReportView key={request.request_id} report={output.report} /> : null}
+            {output.patch ? <PatchView key={request.request_id} label="Files changed" patch={output.patch} /> : null}
             {output.report || output.patch ? null : <Meta>Nothing was returned.</Meta>}
           </>
         ) : result && readProblem(result) ? (
@@ -417,7 +420,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
             <Btn onClick={() => void adapter.result(requestId).then(setResult)}>Read again</Btn>
           </div>
         ) : (
-          <Meta>The result appears here when the request ends.</Meta>
+          <Meta>{`No ${request.kind === 'report' ? 'report' : 'code change'} yet. It appears here when the request ends.`}</Meta>
         )}
       </Panel>
     </>
