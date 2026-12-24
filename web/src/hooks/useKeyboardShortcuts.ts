@@ -113,7 +113,7 @@ export function useKeyboardShortcuts(): void {
         !commandPaletteOpen &&
         !spotlightOpen
       ) {
-        if (event.key >= '1' && event.key <= '6') {
+        if (event.key >= '1' && event.key <= '7') {
           const idx = Math.min(Number(event.key) - 1, ENGINE_TAB_ORDER.length - 1);
           const targetTab = ENGINE_TAB_ORDER[idx];
           if (targetTab) {

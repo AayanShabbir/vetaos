@@ -26,13 +26,13 @@ export const DOMAIN_ORDER: readonly StationId[] = [
 ];
 
 export const ENGINE_TAB_ORDER: readonly EngineTabId[] = [
-  'orbital',
+  'overview',
   'pipelines',
   'plan',
-  'fleet',
-  'overview',
-  'system',
   'approval',
+  'orbital',
+  'fleet',
+  'system',
 ];
 
 export const PILLAR_DOMAINS: readonly StationId[] = ['life', 'school', 'fitness', 'money'];

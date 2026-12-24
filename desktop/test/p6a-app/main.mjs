@@ -318,7 +318,18 @@ if (scenario) {
     );
 
     await waitFor(win, 'live ledger on Earth', ledgerLive, [], 12000);
+    // The ledger line is in the Diagnostics drawer. A scripted click leaves focus where it is.
+    const toggleDiagnostics = () => document.querySelector('[data-testid="diagnostics-button"]').click();
+    await evalIn(win, toggleDiagnostics);
+    await waitFor(
+      win,
+      'Diagnostics drawer open',
+      () => !!document.querySelector('[data-testid="status-ledger"]')?.getClientRects().length,
+      [],
+      3000,
+    );
     const ledger = await evalIn(win, ledgerValue);
+    await evalIn(win, toggleDiagnostics);
     assert(ledger && ledger.visible, 'status-ledger must be visible on Earth');
     assert(ledger.state === 'live', `ledger state must be live, got ${ledger.state}`);
     assert(/\bLive\b/.test(ledger.text), `ledger label must read Live, got "${ledger.text}"`);
@@ -565,29 +576,17 @@ if (scenario) {
       };
       const back = rectOf('[data-testid="workspace-back-to-earth"]');
       const panel = rectOf('[data-testid="engine-workspace-panel"]');
-      const ledger = rectOf('[data-testid="status-ledger"]');
-      const statusbar = rectOf('#engine-statusbar');
       const ledgerEl = document.querySelector('[data-testid="status-ledger"]');
-      const overlaps = (a, b) =>
-        !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       return {
         width: window.innerWidth,
         height: window.innerHeight,
         back,
         panel,
-        ledger,
-        statusbar,
-        ledgerPanelOverlap: overlaps(ledger, panel),
         ledgerText: ledgerEl ? (ledgerEl.textContent || '').replace(/\s+/g, ' ').trim() : null,
       };
     });
     const [w, h] = name.split('x').map(Number);
     assert(geo.width === w && geo.height === h, `viewport must be ${name}, got ${geo.width}x${geo.height}`);
-    assert(geo.statusbar && geo.statusbar.width > 0, `status bar missing at ${name}`);
-    assert(
-      geo.statusbar.left >= 0 && geo.statusbar.right <= geo.width + 0.5,
-      `status bar clipped at ${name}: ${JSON.stringify(geo.statusbar)}`,
-    );
     assert(geo.back && geo.back.width > 0 && geo.back.height > 0, `Back control missing at ${name}`);
     assert(
       geo.back.left >= 0 &&
@@ -612,22 +611,6 @@ if (scenario) {
         geo.panel.bottom <= geo.height + 0.5,
       `workspace panel clipped at ${name}: ${JSON.stringify(geo.panel)}`,
     );
-    assert(geo.ledger && geo.ledger.width > 0 && geo.ledger.height > 0, `ledger missing at ${name}`);
-    assert(
-      geo.ledger.left >= 0 &&
-        geo.ledger.right <= geo.width + 0.5 &&
-        geo.ledger.top >= 0 &&
-        geo.ledger.bottom <= geo.height + 0.5,
-      `ledger clipped at ${name}: ${JSON.stringify(geo.ledger)}`,
-    );
-    assert(
-      geo.ledger.left >= geo.statusbar.left - 0.5 &&
-        geo.ledger.right <= geo.statusbar.right + 0.5 &&
-        geo.ledger.top >= geo.statusbar.top - 0.5 &&
-        geo.ledger.bottom <= geo.statusbar.bottom + 0.5,
-      `ledger outside status bar at ${name}: ledger=${JSON.stringify(geo.ledger)} bar=${JSON.stringify(geo.statusbar)}`,
-    );
-    assert(geo.ledgerPanelOverlap === false, `ledger overlaps workspace panel at ${name}`);
     assert(/\bLive\b/.test(geo.ledgerText || ''), `ledger label missing at ${name}: ${geo.ledgerText}`);
     return geo;
   }

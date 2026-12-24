@@ -37,7 +37,7 @@ describe('Global keyboard shortcuts', () => {
     expect(document.getElementById('command-palette')).toHaveAttribute('open');
   });
 
-  it('switches Engine tabs with bare 1..6 when not typing in an input', () => {
+  it('switches Engine tabs with bare 1..7 when not typing in an input', () => {
     render(
       <MemoryRouter initialEntries={['/engine/map']}>
         <AppRoutes />
@@ -47,7 +47,7 @@ describe('Global keyboard shortcuts', () => {
     fireEvent.keyDown(window, { key: '2' });
     expect(document.getElementById('panel-pipelines')).toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: '6' });
+    fireEvent.keyDown(window, { key: '7' });
     expect(document.getElementById('panel-system')).toBeInTheDocument();
 
     const input = document.createElement('input');
