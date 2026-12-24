@@ -181,6 +181,7 @@ fn brief(input: &[u8]) -> Res<String> {
     Ok(head)
 }
 
+// shortcut: scans `allowed` per file, which the caller writes and keeps short. Index it if that changes.
 fn covered(path: &str, allowed: &[String]) -> bool {
     let climbs = path.split('/').any(|part| part == "..");
     !climbs
