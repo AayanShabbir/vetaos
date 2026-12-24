@@ -162,6 +162,19 @@ def test_d01_two_runners_two_runs_each_gets_a_different_run(dispatch_env):
     assert sorted(r["run_id"] for r in results.values()) == ["d01-x", "d01-y"]
 
 
+def test_d01_claim_tells_the_runner_the_request_kind(dispatch_env):
+    seed_run(dispatch_env.dsn, "r-report", request_id="req-report", queued_ago=10)
+    seed_run(dispatch_env.dsn, "r-change", request_id="req-change", queued_ago=5)
+    with connect(dispatch_env.dsn) as conn:
+        conn.execute(
+            "UPDATE engine.requests SET kind = 'report' WHERE request_id = 'req-report'"
+        )
+    report = _claimed(claim(dispatch_env.client, "r1"))
+    change = _claimed(claim(dispatch_env.client, "r2"))
+    assert (report["run_id"], report["request_kind"]) == ("r-report", "report")
+    assert (change["run_id"], change["request_kind"]) == ("r-change", "change")
+
+
 def test_d01_claim_takes_children_before_new_requests_then_oldest(dispatch_env):
     dsn = dispatch_env.dsn
     seed_run(dsn, "lead-old", request_id="req-old", queued_ago=100)
