@@ -67,6 +67,15 @@ describe('EarthGlobe', () => {
     expect(screen.getByText(/3D is off here/)).toBeInTheDocument();
   });
 
+  it('leaves plain scrolling to the page and zooms only on a pinch', () => {
+    withWebgl();
+    render(globe());
+    const surface = canvas().parentElement!;
+    // fireEvent returns false when the handler took the event away from the page.
+    expect(fireEvent.wheel(surface, { deltaY: 100 })).toBe(true);
+    expect(fireEvent.wheel(surface, { deltaY: 100, ctrlKey: true })).toBe(false);
+  });
+
   it('stops its frames and frees the scene when it leaves', async () => {
     withWebgl();
     const cancel = vi.spyOn(window, 'cancelAnimationFrame');

@@ -499,7 +499,6 @@ function TaskDecision({
   pull,
   githubBridge,
   snapshot,
-  unread,
   nowMs,
   wide,
   onPick,
@@ -509,7 +508,6 @@ function TaskDecision({
   pull: Pull | undefined;
   githubBridge: ApproveBridge | null;
   snapshot: { state: 'live' | 'cached'; fetched_at: string } | null;
-  unread: string;
   nowMs: number;
   wide: boolean;
   onPick: (id: string) => void;
@@ -620,44 +618,43 @@ function TaskDecision({
 
       <div className={styles.decisions}>
         {snapshot ? (
-          <div className={styles.decisionActions}>
-            <Btn
-              className={styles.bigBtn}
-              variant="chosen"
-              data-testid="g03-approve"
-              disabled={busy || !live}
-              aria-describedby={live ? undefined : reasonId}
-              onClick={() => {
-                void approve();
-              }}
-            >
-              Approve
-            </Btn>
-            <Btn
-              className={styles.bigBtn}
-              data-testid="g03-hold"
-              disabled={busy || !live}
-              aria-describedby={live ? undefined : reasonId}
-              onClick={hold}
-            >
-              Hold
-            </Btn>
-          </div>
+          <>
+            <div className={styles.decisionActions}>
+              <Btn
+                className={styles.bigBtn}
+                variant="chosen"
+                data-testid="g03-approve"
+                disabled={busy || !live}
+                aria-describedby={live ? undefined : reasonId}
+                onClick={() => {
+                  void approve();
+                }}
+              >
+                Approve
+              </Btn>
+              <Btn
+                className={styles.bigBtn}
+                data-testid="g03-hold"
+                disabled={busy || !live}
+                aria-describedby={live ? undefined : reasonId}
+                onClick={hold}
+              >
+                Hold
+              </Btn>
+            </div>
+            {result ? (
+              <p className={TONE_CLASS[result.tone]} role="status" data-testid="g03-choice-result">
+                {result.text}
+              </p>
+            ) : (
+              <Meta>
+                Approve sends a linked pull request approval to GitHub when the desktop bridge is present.
+                Without it, the choice is recorded locally as an example and nothing is sent.
+              </Meta>
+            )}
+          </>
         ) : (
-          <Empty title="No decision yet">
-            <p>{unread}</p>
-            <Meta>Approve and Hold appear here once the run ledger is read, in the desktop app.</Meta>
-          </Empty>
-        )}
-        {result ? (
-          <p className={TONE_CLASS[result.tone]} role="status" data-testid="g03-choice-result">
-            {result.text}
-          </p>
-        ) : (
-          <Meta>
-            Approve sends a linked pull request approval to GitHub when the desktop bridge is present.
-            Without it, the choice is recorded locally as an example and nothing is sent.
-          </Meta>
+          <Meta>Approve and Hold work in the desktop app, once it reads the run record.</Meta>
         )}
       </div>
     </Panel>
@@ -1065,7 +1062,6 @@ export function EngineApprovalView() {
             pull={taskPull}
             githubBridge={github.bridge}
             snapshot={snapshot}
-            unread={approvalState}
             nowMs={nowMs}
             wide={wide}
             onPick={(id) => setSelected({ kind: 'task', id })}

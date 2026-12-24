@@ -70,7 +70,7 @@ export interface EarthGlobeProps {
   loadThree?: () => Promise<unknown>;
 }
 
-/** The whole Earth: drag to turn, wheel to zoom, harnesses on the ground, machines and live work in orbit. */
+/** The whole Earth: drag to turn, pinch to zoom, harnesses on the ground, machines and live work in orbit. */
 export function EarthGlobe({
   agents,
   tasks,
@@ -116,8 +116,9 @@ export function EarthGlobe({
     const host = hostRef.current;
     const slot = canvasRef.current;
     if (!host || !slot) return;
-    // Not passive: the wheel zooms the planet and must not also scroll the page.
+    // Plain scrolling stays with the page. Pinch arrives as ctrl+wheel; not passive so it does not zoom the page.
     const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       zoomBy(Math.exp(-event.deltaY * 0.0012));
     };
@@ -312,7 +313,7 @@ export function EarthGlobe({
         </Btn>
         <Btn onClick={reset}>Reset</Btn>
       </div>
-      <Meta className={styles.note}>Drag to turn · scroll to zoom · pins are maker head-office cities</Meta>
+      <Meta className={styles.note}>Drag to turn · pinch to zoom · pins are maker head-office cities</Meta>
     </div>
   );
 }

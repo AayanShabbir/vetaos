@@ -123,13 +123,13 @@ export function PipelineCanvas({
     [size],
   );
 
-  // Fit the graph, then spread its columns and rows into what is left. 1.5 keeps text under 20px.
+  // Fit the graph, then spread its columns and rows into what is left. Never past 1: text stays the size of the screen's.
   const fit = useMemo(() => {
     const safe = getSafeCanvasRect();
     const { width, height } = layout.bounds;
     const availW = safe.width - 32;
     const availH = safe.height - 32;
-    const scale = Math.max(0.42, Math.min(1.5, availW / Math.max(1, width), availH / Math.max(1, height)));
+    const scale = Math.max(0.42, Math.min(1, availW / Math.max(1, width), availH / Math.max(1, height)));
     const measured = size.width > 0;
     const kx = measured ? Math.min(2.2, Math.max(1, availW / (width * scale))) : 1;
     const ky = measured ? Math.min(1.6, Math.max(1, availH / (height * scale))) : 1;
