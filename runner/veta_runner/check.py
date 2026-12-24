@@ -24,6 +24,8 @@ MAX_REPORT_BYTES = 262144
 REPORT_NAME = "report.json"
 USAGE_NAME = "usage.json"
 MAX_USAGE_BYTES = 4096
+MAX_RESULT_LINE_BYTES = 65536
+USAGE_MODEL = re.compile(r"[A-Za-z0-9._:\[\]-]{1,64}")
 MAX_REPORT_NAMES = 200
 MAX_REPORT_NAME_CHARS = 300
 COMPARE_CHUNK = 65536
@@ -459,19 +461,16 @@ def read_report_text(root) -> Optional[str]:
         return None
 
 
-def read_usage(root) -> Optional[dict]:
-    """What the run used, from usage.json below root. A wrong file means unknown: it never fails the run."""
-    try:
-        data = json.loads(read_regular_file(root, USAGE_NAME, MAX_USAGE_BYTES))
-    except (UnsafeFileError, ValueError, RecursionError) as exc:
-        log(f"usage file not used: {type(exc).__name__}")
-        return None
-    if not isinstance(data, dict):
-        return None
+def _valid_count(value) -> bool:
+    return type(value) is int and 0 <= value <= 10**12
+
+
+def _clean_usage(data) -> dict:
+    """Keep only the usage fields that are known and make sense. A wrong value is left out, never 0."""
     usage = {}
     for name in ("tokens_in", "tokens_out", "tokens_cached"):
         value = data.get(name)
-        if type(value) is int and 0 <= value <= 10**12:
+        if _valid_count(value):
             usage[name] = value
     cost, source = data.get("cost_usd"), data.get("cost_source")
     if (
@@ -481,6 +480,83 @@ def read_usage(root) -> Optional[dict]:
         and re.fullmatch(r"[a-z_]{1,32}", source)
     ):
         usage["cost_usd"], usage["cost_source"] = cost, source
+    model = data.get("model")
+    if isinstance(model, str) and USAGE_MODEL.fullmatch(model):
+        usage["model"] = model
+    return usage
+
+
+def read_usage(root) -> Optional[dict]:
+    """What the run used, from usage.json below root. A wrong file means unknown: it never fails the run."""
+    try:
+        data = json.loads(read_regular_file(root, USAGE_NAME, MAX_USAGE_BYTES))
+    except (UnsafeFileError, ValueError, RecursionError) as exc:
+        log(f"usage file not used: {type(exc).__name__}")
+        return None
+    return (_clean_usage(data) or None) if isinstance(data, dict) else None
+
+
+def has_usage_file(root) -> bool:
+    """Whether the run left anything named usage.json; a present file wins, even when it is wrong."""
+    return os.path.lexists(os.path.join(root, USAGE_NAME))
+
+
+def as_result_line(raw: bytes) -> Optional[str]:
+    """The text when raw is one bounded Claude stream-json result message, else None."""
+    if len(raw) > MAX_RESULT_LINE_BYTES or b'"result"' not in raw:
+        return None
+    try:
+        text = raw.decode("utf-8")
+        data = json.loads(text)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or data.get("type") != "result":
+        return None
+    return text
+
+
+def read_result_usage(text) -> Optional[dict]:
+    """What a claude run used, from its last stream-json {"type":"result"} line.
+
+    Claude Code documents this shape (code.claude.com/docs, cost tracking); the real stream has not
+    been seen on this machine yet, so this stays unproven until a real run.
+    shortcut: one model per run, the modelUsage key with the highest costUSD; upgrade to per-model rows if needed.
+    """
+    if not isinstance(text, str) or len(text) > MAX_RESULT_LINE_BYTES:
+        return None
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or data.get("type") != "result":
+        return None
+    usage = {}
+    counts = data.get("usage")
+    if isinstance(counts, dict):
+        fresh, created = counts.get("input_tokens"), counts.get("cache_creation_input_tokens")
+        if _valid_count(fresh) and _valid_count(created) and fresh + created <= 10**12:
+            usage["tokens_in"] = fresh + created
+        out, cached = counts.get("output_tokens"), counts.get("cache_read_input_tokens")
+        if _valid_count(out):
+            usage["tokens_out"] = out
+        if _valid_count(cached):
+            usage["tokens_cached"] = cached
+    cost = data.get("total_cost_usd")
+    if type(cost) in (int, float) and 0 <= cost <= 10**6:
+        usage["cost_usd"], usage["cost_source"] = cost, "claude_result"
+    models = data.get("modelUsage")
+    if isinstance(models, dict):
+        best = None
+        for name, entry in models.items():
+            if not isinstance(name, str) or not USAGE_MODEL.fullmatch(name) or not isinstance(entry, dict):
+                continue
+            price = entry.get("costUSD")
+            if type(price) not in (int, float) or not (0 <= price <= 10**6):
+                continue
+            if best is None or price > best[1]:
+                best = (name, price)
+        if best is not None:
+            usage["model"] = best[0]
     return usage or None
 
 

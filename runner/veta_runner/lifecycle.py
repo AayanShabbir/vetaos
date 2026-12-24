@@ -308,6 +308,7 @@ class Run:
         self.check_containers: List[str] = []
         self.logs_proc = None
         self.logs_threads: List[threading.Thread] = []
+        self.claude_result_line: Optional[str] = None
 
 
 def owner_label(state_dir) -> str:
@@ -832,6 +833,9 @@ class Runner:
         if outcome == "succeeded":
             report = check.read_report_text(run.out)
         usage = check.read_usage(run.out)  # a failed run cost something too
+        if usage is None and run.harness == "claude" and not check.has_usage_file(run.out):
+            # unproven until a real Claude run: stream-json result line when no usage.json was written
+            usage = check.read_result_usage(run.claude_result_line)
         self._report(run, outcome, code, reported_exit, patch, patch_sha, report, usage)
 
     def _clone_checkout(self, repo: str, base_sha: str, dest: Path) -> Path:
@@ -1453,6 +1457,10 @@ class Runner:
                         raw = raw[:-1]
                     if raw.endswith(b"\r"):
                         raw = raw[:-1]
+                    if event_type == "stdout" and run.harness == "claude":
+                        line = check.as_result_line(raw)
+                        if line is not None:
+                            run.claude_result_line = line
                     # before the split, so that no secret lies across two events
                     text = _redact(raw.decode("utf-8", "replace"), secrets)
                     for chunk in split_event_data(text):
