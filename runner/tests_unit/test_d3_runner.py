@@ -68,6 +68,9 @@ def test_the_proxy_container_gets_the_address_from_the_settings_never_from_the_r
     assert "PROXY_ENGINE_URL=http://10.1.2.3:8000" in proxy
     assert not any("evil" in part for part in proxy)
     assert not any("10.1.2.3" in part or "engine.internal" in part for part in harness)
+    assert proxy[-1] == lifecycle.PROXY_IMAGE
+    assert not any(":/proxy" in part or "proxy.py" in part for part in proxy)
+    assert "--entrypoint" not in proxy
 
 
 def _login_run(tmp_path, run_pass=PASS):

@@ -50,12 +50,9 @@ from veta_runner.scope import (
     snapshot_tree,
 )
 
-# Digest read from registry-1.docker.io library/python manifest for 3.12-slim-bookworm
-# via the registry API (tag resolved 2026-12-22); used as the proxy container image.
-PROXY_IMAGE = (
-    "python:3.12-slim-bookworm@"
-    "sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
-)
+# The Rust proxy image built from runner/proxy/Dockerfile on the host (CI or the Rig):
+#   docker build -f runner/proxy/Dockerfile -t veta-proxy:local .
+PROXY_IMAGE = "veta-proxy:local"
 PROXY_PORT = 3128
 MAX_PATCH_BYTES = 200 * 1024
 MAX_EVIDENCE_PATCH_BYTES = 1024 * 1024
@@ -332,7 +329,6 @@ class Runner:
         self.owner_label = owner_label(self.state_dir)
         self.runs_dir = self.state_dir / "runs"
         self.evidence_dir = self.state_dir / "evidence"
-        self.proxy_dir = Path(__file__).resolve().parent.parent / "proxy"
         for directory in (self.state_dir, self.runs_dir, self.evidence_dir):
             directory.mkdir(parents=True, exist_ok=True)
         try:
@@ -1315,8 +1311,6 @@ class Runner:
                 "10001:10001",
                 "--network",
                 "bridge",
-                "-v",
-                f"{self.proxy_dir}:/proxy:ro",
                 "-e",
                 f"PROXY_ALLOWED_HOSTS={','.join(module.hosts)}",
                 "-e",
@@ -1324,10 +1318,7 @@ class Runner:
                 "-e",
                 f"PROXY_ENGINE_URL={self.cfg.proxy_engine_url or self.cfg.engine_url}",
                 *webgate_env,
-                "--entrypoint",
-                "python",
                 PROXY_IMAGE,
-                "/proxy/proxy.py",
             ],
             timeout=120,
         ).strip().splitlines()[-1].strip()

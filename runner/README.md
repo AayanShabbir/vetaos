@@ -26,8 +26,12 @@ the receipt. Run it from `runner/` with `python -m veta_runner` (Python 3.11+).
 A run reaches the engine only through its own proxy (`http://proxy:3128`), and there only `GET`/`POST` on
 `/agent/v1/...` with a plain path: no `%`, dot, backslash, empty segment or query. One request per
 connection. The engine address is never taken from the run, and `CONNECT` to the engine is refused. The
-engine checks the run pass itself. The `veta` command (`cli/veta.mjs`) is the client; harness images take
-it in slice D4.
+engine checks the run pass itself. The `veta` command is the Rust `rust/veta` binary, built in a build
+stage of each harness image and installed at `/opt/veta/veta` (`/usr/local/bin/veta`); `cli/veta.mjs`
+stays in the repository as the reference client. The per-run proxy container runs the Rust `veta-proxy`
+from the image built by `runner/proxy/Dockerfile`; build it from the repository root before starting the
+runner: `docker build -f runner/proxy/Dockerfile -t veta-proxy:local .` (`PROXY_IMAGE` in
+`runner/veta_runner/lifecycle.py`). `runner/proxy/proxy.py` stays in the repository as the reference guard.
 
 The pass and the login tokens of a run are replaced by `[secret]` in its events, its evidence log and its
 report.

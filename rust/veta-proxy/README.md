@@ -10,5 +10,7 @@ cargo build && VETA_PROXY_BIN=$PWD/target/debug/veta-proxy pytest ../../runner/t
 One difference: a name is reached over its public IPv4 addresses only, as in `veta-webgate`, whose
 address list it shares.
 
-Not used by any run yet. The runner still starts `proxy.py` (E3 step 4 switches it). A tunnel to a real
-public host has no automated test here or in Python: E3 step 3 adds it on the Rig.
+The runner starts this binary in the per-run proxy container from the image built by
+`runner/proxy/Dockerfile` (tag `veta-proxy:local`). `runner/proxy/proxy.py` stays in the repository as the
+reference guard. `runner/tests/test_proxy_docker.py` checks a tunnel to a listed public host and a 403 for
+an unlisted one; it skips only when the host has no public internet.
