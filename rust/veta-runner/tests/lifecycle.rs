@@ -197,6 +197,14 @@ impl World {
         let creds = state_dir.join("creds/fake/.fake/creds.json");
         fs::create_dir_all(creds.parent().unwrap()).unwrap();
         fs::write(&creds, r#"{"account": "account@example.com", "n": 0}"#).unwrap();
+        // The keeper only hands out a sign-in from a private store.
+        for (path, mode) in [
+            (state_dir.join("creds/fake"), 0o700),
+            (state_dir.join("creds/fake/.fake"), 0o700),
+            (creds.clone(), 0o600),
+        ] {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        }
         let base_sha = make_repo(&repo_base);
         World {
             tmp,
@@ -776,6 +784,30 @@ async fn test_credential_is_copied_back_and_logs_are_redacted() {
     )
     .unwrap();
     assert_eq!(stored["n"], 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_sign_in_renewed_by_another_run_is_not_replaced_by_an_older_one() {
+    let world = World::new();
+    world.config(json!({
+        "harness_files": {"src/new.txt": "inside\n"},
+        "home_files": {".fake/creds.json": r#"{"account": "account@example.com", "n": 1}"#},
+        "harness_delay_s": 2,
+    }));
+    let runner = Arc::new(world.runner(None));
+    let meta = world.meta("older", json!({}));
+    let stored = world.state_dir.join("creds/fake/.fake/creds.json");
+    let home_copy = world.state_dir.join("runs/older/home/.fake/creds.json");
+    let another_run = async {
+        wait_until("the run to renew its copy", 20.0, || {
+            fs::read_to_string(&home_copy).is_ok_and(|text| text.contains("\"n\": 1"))
+        })
+        .await;
+        fs::write(&stored, r#"{"account": "account@example.com", "n": 9}"#).unwrap();
+    };
+    let (payload, ()) = tokio::join!(claim_and_wait(&runner, &world.engine, meta), another_run);
+    assert_eq!(payload["outcome"], "succeeded");
+    assert!(fs::read_to_string(&stored).unwrap().contains("\"n\": 9"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -14,6 +14,7 @@ sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 toml = "0.9"
+veta-keeper = { path = "../veta-keeper" }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [lints.rust]

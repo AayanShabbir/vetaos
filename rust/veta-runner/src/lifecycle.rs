@@ -531,7 +531,6 @@ pub struct RunFields {
     out: Option<PathBuf>,
     snapshot_before: Option<String>,
     home_cred_path: Option<PathBuf>,
-    stored_cred_path: Option<PathBuf>,
     cred_before: Option<String>,
     secrets: Option<Vec<String>>,
     network_name: Option<String>,
@@ -1874,34 +1873,21 @@ impl Runner {
                 ))
                 .into());
             }
-            let stored = self
-                .state_dir
-                .join("creds")
-                .join(&run.harness)
-                .join(relative);
-            let home_cred = home.join(relative);
-            {
-                let mut fields = run.fields.lock().await;
-                fields.stored_cred_path = Some(stored);
-                fields.home_cred_path = Some(home_cred.clone());
-            }
-            let relative_string = relative.to_string_lossy().into_owned();
-            let stored_relative = format!("creds/{}/{}", run.harness, relative_string);
-            match check::read_regular_file(&self.state_dir, &stored_relative, MAX_CREDENTIAL_BYTES)
-            {
-                Ok(bytes) => {
-                    if let Some(parent) = home_cred.parent() {
-                        fs::create_dir_all(parent)?;
-                    }
-                    fs::write(&home_cred, &bytes)?;
-                    run.fields.lock().await.cred_before = Some(sha256_hex(&bytes));
-                }
-                Err(exc) => {
-                    log(&format!(
-                        "run {}: stored credential not copied: {exc}",
-                        run.run_id
-                    ));
-                }
+            // The keeper takes plain names only, so "./x" is written as "x".
+            let relative: PathBuf = relative
+                .components()
+                .filter(|part| !matches!(part, Component::CurDir))
+                .collect();
+            run.fields.lock().await.home_cred_path = Some(home.join(&relative));
+            // The keeper wants a private home. The container gets its rights further down.
+            fs::set_permissions(&home, fs::Permissions::from_mode(0o700))?;
+            let stored = self.state_dir.join("creds").join(&run.harness);
+            match veta_keeper::copy(&stored, &relative, &home) {
+                Ok(hash) => run.fields.lock().await.cred_before = Some(hash),
+                Err(exc) => log(&format!(
+                    "run {}: stored credential not copied: {exc}",
+                    run.run_id
+                )),
             }
         }
         if self.uses_webgate(run) {
@@ -2522,100 +2508,55 @@ impl Runner {
     }
 
     pub async fn copy_back_credential(&self, run: &Arc<Run>) -> Result<(), RunnerError> {
-        let (home_cred_path, stored_cred_path, cred_before, home) = {
+        let (home_cred_path, cred_before, home) = {
             let fields = run.fields.lock().await;
             (
                 fields.home_cred_path.clone(),
-                fields.stored_cred_path.clone(),
                 fields.cred_before.clone(),
                 fields.home.clone(),
             )
         };
-        let (Some(home_cred_path), Some(stored_cred_path)) = (home_cred_path, stored_cred_path)
-        else {
+        // Without a sign-in that was handed out there is nothing to renew.
+        let (Some(home_cred_path), Some(expected)) = (home_cred_path, cred_before) else {
             return Ok(());
         };
-        let Some(home) = home else {
+        let skipped = |why: &dyn std::fmt::Display| {
             log(&format!(
-                "run {}: credential copy-back skipped: no home folder",
+                "run {}: credential copy-back skipped: {why}",
                 run.run_id
             ));
+        };
+        let Some(home) = home else {
+            skipped(&"no home folder");
             return Ok(());
         };
         let relative = match home_cred_path.strip_prefix(&home) {
-            Ok(relative) => relative.to_string_lossy().into_owned(),
+            Ok(relative) => relative.to_path_buf(),
             Err(exc) => {
-                log(&format!(
-                    "run {}: credential copy-back skipped: {exc}",
-                    run.run_id
-                ));
+                skipped(&exc);
                 return Ok(());
             }
         };
-        let data = match check::read_regular_file(&home, &relative, MAX_CREDENTIAL_BYTES) {
-            Ok(data) => data,
+        // The tool may have left the file in place (ours) or replaced it (the container's user,
+        // whatever number that is here), so ask the keeper for the owner the file has.
+        let owner = match fs::symlink_metadata(&home_cred_path) {
+            Ok(info) => info.uid(),
             Err(exc) => {
-                log(&format!(
-                    "run {}: credential copy-back skipped: {exc}",
-                    run.run_id
-                ));
+                skipped(&exc);
                 return Ok(());
             }
         };
-        if Some(sha256_hex(&data)) == cred_before {
-            return Ok(());
+        let stored = self.state_dir.join("creds").join(&run.harness);
+        // The keeper waits for a file lock, so it runs off the async workers.
+        let renewed = tokio::task::spawn_blocking(move || {
+            veta_keeper::renew(&stored, &relative, &home, owner, &expected)
+        })
+        .await
+        .map_err(|exc| RunnerError::Other(exc.to_string()))?;
+        if let Err(exc) = renewed {
+            skipped(&exc);
         }
-        if let Some(parent) = stored_cred_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let lock_name = format!(
-            "{}.lock",
-            stored_cred_path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        );
-        let lock_path = stored_cred_path.with_file_name(lock_name);
-        let lock_file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .append(true)
-            .open(&lock_path)?;
-        flock(&lock_file, FlockOperation::LockExclusive)
-            .map_err(|exc| RunnerError::Other(exc.to_string()))?;
-        let outcome = (|| -> Result<(), RunnerError> {
-            let current = if stored_cred_path.exists() {
-                Some(sha256_hex(&fs::read(&stored_cred_path)?))
-            } else {
-                None
-            };
-            if current != cred_before {
-                log(&format!(
-                    "run {}: credential copy-back skipped: the stored login changed meanwhile",
-                    run.run_id
-                ));
-                return Ok(());
-            }
-            let parent = stored_cred_path
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| PathBuf::from("."));
-            let name = stored_cred_path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let mut temp = tempfile::Builder::new()
-                .prefix(&format!(".{name}."))
-                .tempfile_in(&parent)?;
-            temp.write_all(&data)?;
-            temp.as_file_mut().flush()?;
-            temp.as_file().sync_all()?;
-            temp.persist(&stored_cred_path)
-                .map_err(|exc| RunnerError::Other(exc.error.to_string()))?;
-            Ok(())
-        })();
-        let _ = flock(&lock_file, FlockOperation::Unlock);
-        outcome
+        Ok(())
     }
 
     // ------------------------------------------------------------ result
