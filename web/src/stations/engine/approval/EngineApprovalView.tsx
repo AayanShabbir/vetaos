@@ -1023,7 +1023,6 @@ export function EngineApprovalView() {
             {ledgerState ? (
               <Empty title="Run ledger" data-testid="g03-state">
                 <p>{ledgerState}</p>
-                <Meta>{approvalState}</Meta>
               </Empty>
             ) : (
               <RowList>

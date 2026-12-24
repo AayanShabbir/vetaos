@@ -83,6 +83,10 @@ const CARD_MAX = 300;
 const COLUMN_GAP = 32;
 const STACK_GAP = 12;
 const LANE_PAD = 16;
+/** Tighter cards with the lane name on top, for panels too narrow for the full layout. */
+const COMPACT_MIN = 144;
+const COMPACT_GAP = 16;
+const COMPACT_HEAD = 20;
 
 /** The panel's size in pixels, so the graph fills it without ever scaling its text. */
 function useSize() {
@@ -107,17 +111,22 @@ export function LaneGraph({ tasks, label: name = 'Task dependency graph', select
   const depth = depths(tasks);
   const columns = Math.max(1, ...[...depth.values()].map((d) => d + 1));
   const lanes = [...new Set(tasks.map((task) => task.role ?? 'Task'))];
-  // Scrolls sideways rather than squeezing cards below a readable size.
-  const width = Math.max(room, LANE_LABEL + columns * (CARD_MIN + COLUMN_GAP));
-  const column = (width - LANE_LABEL) / columns;
-  const card = Math.min(CARD_MAX, column - COLUMN_GAP);
+  // A graph never runs off its panel: tighter cards first, then the rail.
+  const compact = room < LANE_LABEL + columns * (CARD_MIN + COLUMN_GAP);
+  const fits = room >= columns * (COMPACT_MIN + COMPACT_GAP);
+  const lead = compact ? 0 : LANE_LABEL;
+  const gap = compact ? COMPACT_GAP : COLUMN_GAP;
+  const head = compact ? COMPACT_HEAD : 0;
+  const width = room;
+  const column = (width - lead) / columns;
+  const card = Math.min(CARD_MAX, column - gap);
   const stack = (role: string) => {
     const counts = new Map<number, number>();
     for (const task of tasks)
       if ((task.role ?? 'Task') === role) counts.set(depth.get(task.id)!, (counts.get(depth.get(task.id)!) ?? 0) + 1);
     return Math.max(1, ...counts.values());
   };
-  const need = lanes.map((role) => stack(role) * (CARD_H + STACK_GAP) - STACK_GAP + LANE_PAD * 2);
+  const need = lanes.map((role) => head + stack(role) * (CARD_H + STACK_GAP) - STACK_GAP + LANE_PAD * 2);
   const used = need.reduce((a, b) => a + b, 0);
   // The lanes share any spare height, so the graph fills its panel.
   const extra = Math.max(0, tall - used - 8) / Math.max(1, lanes.length);
@@ -131,8 +140,8 @@ export function LaneGraph({ tasks, label: name = 'Task dependency graph', select
       const same = own.filter((other) => depth.get(other.id) === depth.get(task.id));
       const block = same.length * (CARD_H + STACK_GAP) - STACK_GAP;
       spot.set(task.id, {
-        x: LANE_LABEL + depth.get(task.id)! * column + (column - card) / 2,
-        y: laneTop[lane]! + (need[lane]! + extra - block) / 2 + same.indexOf(task) * (CARD_H + STACK_GAP),
+        x: lead + depth.get(task.id)! * column + (column - card) / 2,
+        y: laneTop[lane]! + head + (need[lane]! + extra - head - block) / 2 + same.indexOf(task) * (CARD_H + STACK_GAP),
       });
     }
   });
@@ -154,8 +163,15 @@ export function LaneGraph({ tasks, label: name = 'Task dependency graph', select
       : `M${x1} ${y1}H${x2}`;
   };
 
+  if (!fits)
+    return (
+      <div ref={ref} className={styles.lanes}>
+        <RailGraph tasks={tasks} label={name} selectedId={selectedId} onPick={onPick} />
+      </div>
+    );
+
   return (
-    <div ref={ref} className={styles.lanes}>
+    <div ref={ref} className={styles.lanes} data-compact={compact || undefined}>
       <div className={styles.field} role="group" aria-label={name} data-testid="flow-graph" style={{ width, height }}>
         {lanes.map((role, i) => (
           <div key={role} className={styles.lane} data-role={role} style={{ top: laneTop[i], height: need[i]! + extra }}>

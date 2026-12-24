@@ -39,6 +39,16 @@
   background: var(--role);
 }
 
+[data-compact] .laneName {
+  width: auto;
+  height: 20px;
+  margin-top: 4px;
+}
+
+[data-compact] .laneName::before {
+  height: 12px;
+}
+
 [data-role='Architect'] {
   --role: var(--hv-role-architect);
 }

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PLAN_SAMPLE } from '../../../data/enginePlan';
 import { depths, LaneGraph, RailGraph } from '../shared/FlowGraph';
@@ -31,6 +31,22 @@ describe('plan graphs', () => {
     expect(node).toHaveTextContent('0/2');
     fireEvent.click(node);
     expect(onPick).toHaveBeenCalledWith('P-05');
+  });
+
+  it('never runs off a narrow panel: it switches to the rail', () => {
+    let resize!: ResizeObserverCallback;
+    vi.stubGlobal('ResizeObserver', function (callback: ResizeObserverCallback) {
+      resize = callback;
+      return { observe: vi.fn(), disconnect: vi.fn() };
+    });
+    render(<LaneGraph tasks={PLAN_SAMPLE.tasks} />);
+    const size = (width: number) =>
+      act(() => resize([{ contentRect: { width, height: 600 } } as ResizeObserverEntry], {} as ResizeObserver));
+    size(1000);
+    expect(parseFloat(screen.getByTestId('flow-graph').style.width)).toBe(1000);
+    size(600);
+    expect(screen.getByTestId('flow-graph').querySelector('ul')).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it('lists the plan in order beside its rail for narrow panels', () => {
