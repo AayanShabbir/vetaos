@@ -331,11 +331,6 @@
   outline-offset: 1px;
 }
 
-.statusDot {
-  font-style: normal;
-  color: var(--hv-status-working);
-}
-
 :root[data-motion='reduced'] .footerBtn:active {
   transform: none;
 }
@@ -371,12 +366,22 @@
   margin-left: 0;
 }
 
-.statusZone .statusDot {
-  color: var(--hv-text-secondary);
+/* The engine rail shows its words, so nobody has to guess an icon. */
+.prismDockWrap[data-space='engine'],
+.prismDockWrap[data-space='engine'] .prismDock {
+  width: 68px;
 }
 
-.statusZone .connectionDot {
-  color: var(--hv-status-working);
+.prismDockWrap[data-space='engine'] .dockTab {
+  flex-direction: column;
+  gap: 4px;
+  width: 58px;
+  height: 56px;
+}
+
+.dockLabel {
+  font-size: 12px;
+  line-height: 16px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -401,10 +406,6 @@
 }
 
 @media (width <= 1000px) {
-  .engineStatusbar {
-    font-size: 11px;
-  }
-
   .statusZone {
     padding: 0 8px;
     gap: 4px;

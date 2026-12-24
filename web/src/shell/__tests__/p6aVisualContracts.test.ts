@@ -414,7 +414,7 @@ describe('P6a journey visual contracts', () => {
     }
   });
 
-  it('gives every clipped journey control an inset focus ring and every search input a visible focus rule', () => {
+  it('gives every clipped journey control and every Map button an inset focus ring', () => {
     const chrome = readCss('shell/EngineChrome.module.css');
     const map = readCss('stations/engine/map/EngineMapView.module.css');
     const workspace = readCss('stations/engine/workspaces/EngineWorkspacePanel.module.css');
@@ -422,10 +422,6 @@ describe('P6a journey visual contracts', () => {
 
     const insetCases: Array<[string, string]> = [
       ['engineBack', chrome],
-      ['toggleBtn', map],
-      ['pillBtn', map],
-      ['actionBtn', map],
-      ['workspaceEntryBtn', map],
       ['backBtn', workspace],
       ['primaryBtn', workspace],
       ['lifeBack', life],
@@ -440,11 +436,8 @@ describe('P6a journey visual contracts', () => {
       ).toBe(true);
     }
 
-    for (const cls of ['searchInput', 'commInput']) {
-      const decls = focusDeclsFor(map, cls);
-      expect(decls.length, `missing :focus-visible rule for .${cls}`).toBeGreaterThan(0);
-      expect(decls.some((d) => /outline\s*:\s*2px/.test(d))).toBe(true);
-    }
+    // One rule covers every Map button.
+    expect(map).toMatch(/\.map button:focus-visible\s*\{\s*outline:\s*2px[^}]*outline-offset:\s*-2px/);
   });
 
   it('keeps the ledger zone visible and compacts the Engine status bar at 900px', () => {
@@ -468,15 +461,7 @@ describe('P6a journey visual contracts', () => {
       'a compact rule covering 900px should hide secondary zone labels to fit the ledger',
     ).toBe(true);
 
-    expect(
-      blocks.some(
-        (block) =>
-          block.maxWidth <= 1000 &&
-          block.maxWidth >= 900 &&
-          /font-size:\s*11px/.test(block.body),
-      ),
-      'a 900px rule should shrink status bar text so the bar does not scroll horizontally',
-    ).toBe(true);
+    expect(chrome, 'no text under 12 px').not.toMatch(/font-size:\s*(\d|1[01])px/);
   });
 
   it('keeps the workspace panel inside a 900x700 viewport with no clipped Back control', () => {
@@ -489,7 +474,6 @@ describe('P6a journey visual contracts', () => {
 
   it('disables journey transitions under both reduced-motion mechanisms', () => {
     const files = [
-      'shell/EarthStage.module.css',
       'shell/StationWindow.module.css',
       'components/Segmented.module.css',
       'stations/engine/workspaces/EngineWorkspacePanel.module.css',

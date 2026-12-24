@@ -32,6 +32,9 @@ class Config:
     claim_s: float = 1.0
     # the engine as the proxy container of a run reaches it; None means engine_url
     proxy_engine_url: Optional[str] = None
+    # the web gate address the container reaches through its proxy, and its passes file
+    webgate_url: Optional[str] = None
+    webgate_passes: Optional[str] = None
 
 
 REQUIRED = (
@@ -76,10 +79,38 @@ def _engine_address(url: str) -> str:
     return url.rstrip("/")
 
 
+def _webgate_address(url: str) -> str:
+    try:
+        parts = urlsplit(url)
+        parts.port  # raises on a port that is not a number
+    except ValueError as exc:
+        raise ConfigError(f"the web gate address is invalid: {exc}") from exc
+    if (
+        parts.scheme != "http"
+        or not parts.hostname
+        or "@" in parts.netloc
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+        or not re.fullmatch(r"[\x21-\x7e]+", url)
+    ):
+        raise ConfigError(
+            "the web gate address must be http://host[:port] "
+            "(VETA_RUNNER_WEBGATE_URL, with VETA_RUNNER_WEBGATE_PASSES)"
+        )
+    return url.rstrip("/")
+
+
 def load_config(env) -> Config:
     for name in REQUIRED:
         if not env.get(name):
             raise ConfigError(f"missing required environment variable {name}")
+    webgate_url = (env.get("VETA_RUNNER_WEBGATE_URL") or "").strip()
+    webgate_passes = (env.get("VETA_RUNNER_WEBGATE_PASSES") or "").strip()
+    if bool(webgate_url) != bool(webgate_passes):
+        raise ConfigError(
+            "VETA_RUNNER_WEBGATE_URL and VETA_RUNNER_WEBGATE_PASSES must be set together"
+        )
     return Config(
         engine_url=env["VETA_ENGINE_URL"].rstrip("/"),
         token=env["VETA_RUNNER_TOKEN"],
@@ -91,6 +122,8 @@ def load_config(env) -> Config:
         proxy_engine_url=_engine_address(
             env.get("VETA_RUNNER_PROXY_ENGINE_URL") or env["VETA_ENGINE_URL"]
         ),
+        webgate_url=_webgate_address(webgate_url) if webgate_url else None,
+        webgate_passes=webgate_passes or None,
     )
 
 
@@ -125,12 +158,27 @@ def has_digest(image: str) -> bool:
     return re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", image) is not None
 
 
+# Every host a run may reach, on port 443. A new tool adds its host here, in review. Never a host for mail,
+# posting or code writes, and never mcp-proxy.anthropic.com: it carries the connectors of a Claude account.
+ALLOWED_HOSTS = {
+    "api.anthropic.com", "platform.claude.com", "chatgpt.com", "auth.openai.com", "api.deepseek.com",
+    "registry.example.test",  # reserved name that never resolves, used by the runner's own tests
+}
+
+
+def check_host(host: str) -> None:
+    if host not in ALLOWED_HOSTS:
+        raise ConfigError(f"network host {host!r} is not on the allow list ALLOWED_HOSTS")
+
+
 def parse_module(path: str) -> Module:
     try:
         with open(path, "rb") as handle:
             data = tomllib.load(handle)
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f"cannot read module config {path}: {exc}") from exc
+    if data.get("enabled", True) is not True:
+        raise ConfigError(f"module config {path}: module is disabled: {data.get('disabled_reason')}")
     image = data.get("image")
     command = data.get("command")
     if not isinstance(image, str) or not image:
@@ -154,6 +202,11 @@ def parse_module(path: str) -> Module:
     hosts = network.get("hosts", []) if isinstance(network, dict) else []
     if not isinstance(hosts, list) or not all(isinstance(host, str) for host in hosts):
         raise ConfigError(f"module config {path}: network.hosts must be a string array")
+    try:
+        for host in hosts:
+            check_host(host)
+    except ConfigError as exc:
+        raise ConfigError(f"module config {path}: {exc}") from exc
     return Module(
         image=image,
         command=list(command),

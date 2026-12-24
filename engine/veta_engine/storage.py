@@ -64,14 +64,14 @@ class SQLiteProtocolStore:
 
     def _create_connection(self, path: str, create: bool = False) -> sqlite3.Connection:
         memory = path == ":memory:" or "mode=memory" in path
-        is_file_uri = path.startswith("file:")
-        if create and not memory and not is_file_uri:
+        if create and not memory:
             dirname = os.path.dirname(os.path.abspath(path))
             if dirname:
                 os.makedirs(dirname, exist_ok=True)
         if create or memory:
             conn = sqlite3.connect(
-                path,
+                # A full path, so a SQLite that reads "file:..." as a URI (Debian) opens that very file.
+                path if memory else os.path.abspath(path),
                 timeout=30.0,
                 check_same_thread=False,
                 isolation_level=None,  # Autocommit mode; explicit BEGIN/COMMIT managed

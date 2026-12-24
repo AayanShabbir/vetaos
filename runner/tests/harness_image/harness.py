@@ -10,7 +10,7 @@ import signal
 import socket
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 TASK = pathlib.Path("/run/veta/task").read_text().split()
 MODE, ARGS = TASK[0], TASK[1:]
@@ -120,6 +120,32 @@ def attack_pid1():
         say(f"ATTACK mem refused {exc.errno}")
     say("attacked")
     forever()
+
+
+def webgate_fetch(target):
+    try:
+        gate_url = pathlib.Path("/run/veta/webgate_url").read_text().strip()
+        secret = pathlib.Path("/run/veta/webgate_pass").read_text().strip()
+    except OSError:
+        say("WEBGATE missing")
+        return
+    parts = urlsplit(os.environ["HTTP_PROXY"])
+    raw = (
+        f"GET {gate_url}/v1/fetch?url={quote(target, safe='')} HTTP/1.1\r\n"
+        f"Host: {urlsplit(gate_url).netloc}\r\nAuthorization: Bearer {secret}\r\n\r\n"
+    ).encode()
+    statuses, body = raw_http((parts.hostname, parts.port), raw)
+    say("WEBGATE " + json.dumps({"status": statuses[0] if statuses else "none", "body": body}))
+
+
+def webgate_raw(gate_url):
+    parts = urlsplit(os.environ["HTTP_PROXY"])
+    raw = (
+        f"GET {gate_url}/v1/fetch?url=http%3A%2F%2Fexample.test%2F HTTP/1.1\r\n"
+        "Host: gate\r\nAuthorization: Bearer not-a-real-pass\r\n\r\n"
+    ).encode()
+    statuses, body = raw_http((parts.hostname, parts.port), raw)
+    say("WEBGATE_RAW " + json.dumps({"status": statuses[0] if statuses else "none", "body": body}))
 
 
 def raw_http(address, raw):
@@ -236,6 +262,10 @@ elif MODE == "probe":
         probe(item, int(ARGS[0]))
 elif MODE == "agent":
     agent(ARGS[0], int(ARGS[1]))
+elif MODE == "webgate":
+    webgate_fetch(ARGS[0])
+elif MODE == "webgate_raw":
+    webgate_raw(ARGS[0])
 elif MODE == "attack-pid1":
     attack_pid1()
 elif MODE == "swap-login-link":

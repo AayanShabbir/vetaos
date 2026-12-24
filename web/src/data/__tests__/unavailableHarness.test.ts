@@ -7,7 +7,7 @@ import {
 } from '../engineProvenance';
 import { resolveHarness } from '../engineMapStore';
 import { HARNESS_SPECS, UNAVAILABLE_HARNESS_LABEL } from '../harnesses';
-import { ENGINE_STATUSBAR_METRICS } from '../engine';
+import { HARNESS_MAPPED_COUNT, HARNESS_TOTAL_COUNT } from '../engineProvenance';
 
 // Recorded incoming payload: one live task still attributed to the retired Cursor harness.
 const RECORDED_PAYLOAD = [
@@ -25,9 +25,9 @@ describe('harness counts derive from the roster (G4)', () => {
     expect(HARNESS_PROVENANCE.filter((h) => h.cluster === 'local')).toHaveLength(1);
   });
 
-  it('statusbar metrics come from the roster, not a hardcoded 10', () => {
-    expect(ENGINE_STATUSBAR_METRICS.totalHarnesses).toBe(9);
-    expect(ENGINE_STATUSBAR_METRICS.mappedHarnesses).toBe(6);
+  it('roster counts come from the roster, not a hardcoded 10', () => {
+    expect(HARNESS_TOTAL_COUNT).toBe(9);
+    expect(HARNESS_MAPPED_COUNT).toBe(6);
   });
 });
 

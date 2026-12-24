@@ -13,8 +13,10 @@ Runner configuration (decided in the D1 brief, binding for the builder). The run
   VETA_RUNNER_CLAIM_S        seconds between claim calls when idle (default 1)
 The runner id is new at every process start. Containers and networks carry the label
 vetaos.run_id=<run id>; the harness container also has vetaos.role=harness, the proxy vetaos.role=proxy.
-The task text and the pass are files in /run/veta/ inside the container (task, pass).
+The task text and the pass are files in /run/veta/ inside the container (task, pass). A report run
+with the gate configured also has webgate_url and webgate_pass there, and its proxy can reach the gate.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -119,6 +121,11 @@ def wait_for(check, what, timeout=90, every=0.5):
     raise AssertionError(f"timed out after {timeout}s waiting for {what}; last value: {last!r}")
 
 
+def runner_label(state_dir):
+    """Written out, not imported: the Rust runner must label what it creates the same way."""
+    return "vetaos.runner=" + hashlib.sha256(str(state_dir.resolve()).encode()).hexdigest()[:16]
+
+
 class Stack:
     """Postgres + engine process + runner process + a git repo + a module folder."""
 
@@ -200,19 +207,21 @@ class Stack:
         self.engine.kill()
         self.engine.wait(timeout=10)
 
-    def start_runner(self):
+    def start_runner(self, env=None):
+        runner_env = {
+            "VETA_ENGINE_URL": self.url,
+            "VETA_RUNNER_TOKEN": ds.RUNNER_TOKEN,
+            "VETA_RUNNER_MODULES_DIR": str(self.modules),
+            "VETA_RUNNER_STATE_DIR": str(self.state_dir),
+            "VETA_RUNNER_REPO_BASE": str(self.repo_base),
+            "VETA_RUNNER_HEARTBEAT_S": "1",
+            "VETA_RUNNER_CLAIM_S": "0.5",
+        }
+        runner_env.update(env or {})
         self.runner = subprocess.Popen(
             [sys.executable, "-m", "veta_runner"],
             cwd=RUNNER_DIR,
-            env=self._env({
-                "VETA_ENGINE_URL": self.url,
-                "VETA_RUNNER_TOKEN": ds.RUNNER_TOKEN,
-                "VETA_RUNNER_MODULES_DIR": str(self.modules),
-                "VETA_RUNNER_STATE_DIR": str(self.state_dir),
-                "VETA_RUNNER_REPO_BASE": str(self.repo_base),
-                "VETA_RUNNER_HEARTBEAT_S": "1",
-                "VETA_RUNNER_CLAIM_S": "0.5",
-            }),
+            env=self._env(runner_env),
             stdout=open(self.tmp / "runner.log", "ab"), stderr=subprocess.STDOUT,
         )
         self.procs.append(self.runner)
@@ -263,10 +272,11 @@ class Stack:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait(timeout=10)
-        ids = _docker("ps", "-aq", "--filter", "label=vetaos.run_id").stdout.split()
+        own = f"label={runner_label(self.state_dir)}"
+        ids = _docker("ps", "-aq", "--filter", own).stdout.split()
         if ids:
             _docker("rm", "-f", *ids)
-        nets = _docker("network", "ls", "-q", "--filter", "label=vetaos.run_id").stdout.split()
+        nets = _docker("network", "ls", "-q", "--filter", own).stdout.split()
         if nets:
             _docker("network", "rm", *nets)
 
