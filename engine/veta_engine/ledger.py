@@ -109,7 +109,8 @@ class SQLiteCommandLedger:
         memory = path == ":memory:" or "mode=memory" in path
         if create or memory:
             conn = sqlite3.connect(
-                path, timeout=30.0, check_same_thread=False, isolation_level=None
+                # A full path, so a SQLite that reads "file:..." as a URI (Debian) opens that very file.
+                path if memory else os.path.abspath(path), timeout=30.0, check_same_thread=False, isolation_level=None
             )
         else:
             uri = "file:" + pathname2url(os.path.abspath(path)) + "?mode=rw"
