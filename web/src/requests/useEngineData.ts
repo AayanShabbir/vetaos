@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createRequestAdapter, type RequestRead } from './requestAdapter';
+import { createRequestAdapter, type RequestRead, type Snapshot } from './requestAdapter';
 
 type Adapter = ReturnType<typeof createRequestAdapter>;
 
@@ -16,6 +16,13 @@ export function useEngineData<T>(pick: (adapter: Adapter) => Promise<RequestRead
     if (adapter) void pick(adapter).then(setRead);
   }, [adapter, pick]);
   return { desktop: adapter !== null, read };
+}
+
+/** The newest data there is. A copy kept through a failed read comes back marked old. */
+export function latest<T>(read: RequestRead<T> | null): Snapshot<T> | null {
+  if (!read) return null;
+  if (read.state === 'live' || read.state === 'old') return read;
+  return 'last' in read ? read.last : null;
 }
 
 /** Why there is no data to show. */

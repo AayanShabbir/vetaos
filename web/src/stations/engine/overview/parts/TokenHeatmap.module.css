@@ -188,3 +188,8 @@
   height: 100%;
   background: var(--hue, var(--hv-accent));
 }
+
+/* A day with runs whose tokens were not reported is not an empty day. */
+.cell[data-unknown] {
+  border: 1px dashed var(--hv-text-secondary);
+}

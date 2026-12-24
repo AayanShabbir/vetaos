@@ -1,7 +1,7 @@
 import { Empty, Meta, Panel, StateChip } from '../../../../components/kit/kit';
 import { HARNESS_SPECS } from '../../../../data/harnesses';
 import type { createRequestAdapter } from '../../../../requests/requestAdapter';
-import { noDataReason, useEngineData } from '../../../../requests/useEngineData';
+import { latest, noDataReason, useEngineData } from '../../../../requests/useEngineData';
 import styles from '../EngineFleetView.module.css';
 import { formatUtcStamp } from '../fleetOverview';
 
@@ -11,12 +11,13 @@ const readTools = (adapter: ReturnType<typeof createRequestAdapter>) => adapter.
 export function FleetTools() {
   const { desktop, read } = useEngineData(readTools);
   if (!desktop) return null;
-  const data = read?.state === 'live' || read?.state === 'old' ? read.data : (read && 'last' in read ? (read.last?.data ?? null) : null);
+  const snapshot = latest(read);
+  const data = snapshot?.data ?? null;
   return (
     <Panel
       className={styles.knowledge}
       title="Tools on the Rig"
-      meta={read?.state === 'old' ? `Old copy from ${read.fetched_at}` : data ? 'From the Engine' : 'Not known'}
+      meta={!snapshot ? 'Not known' : snapshot.state === 'live' ? 'From the Engine' : `Old copy from ${snapshot.fetched_at}`}
     >
       {data ? (
         <ul className={`${styles.serviceList} ${styles.toolList}`} aria-label="Tools on the Rig">
@@ -28,8 +29,11 @@ export function FleetTools() {
                   tool.last_run_at ? `last run ${formatUtcStamp(tool.last_run_at) ?? tool.last_run_at}` : 'no run yet'
                 }${tool.last_error ? ` · ${tool.last_error}` : ''}`}
               </Meta>
-              <StateChip tone={!tool.enabled ? 'idle' : tool.last_run_ok === false ? 'fail' : 'ok'}>
-                {!tool.enabled ? 'Off' : tool.last_run_ok === false ? 'Last run failed' : 'On'}
+              {/* Not ok also covers a run the owner stopped, so it is not called a failure. */}
+              <StateChip
+                tone={!tool.enabled ? 'idle' : tool.last_run_ok === false ? (tool.last_error ? 'fail' : 'wait') : 'ok'}
+              >
+                {!tool.enabled ? 'Off' : tool.last_run_ok === false ? 'Last run did not succeed' : 'On'}
               </StateChip>
             </li>
           ))}

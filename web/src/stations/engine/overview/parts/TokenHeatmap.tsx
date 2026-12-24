@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from
 import { Btn, Empty, Meta, Panel, Segments } from '../../../../components/kit/kit';
 import { HARNESS_SPECS } from '../../../../data/harnesses';
 import { DEMO_SNAPSHOT } from '../../../../data/savant';
-import { noDataReason, useEngineData } from '../../../../requests/useEngineData';
+import { latest, noDataReason, useEngineData } from '../../../../requests/useEngineData';
 import type { UsageDaily } from '../../../../requests/requestContract';
 import type { createRequestAdapter } from '../../../../requests/requestAdapter';
 import { HISTORY_DAYS, historyDate, tokenHistory } from '../overviewSample';
@@ -16,6 +16,9 @@ interface Group {
   name: string;
   harness: string;
   days: number[];
+  /** Engine data only: day indexes with a run, and with a run whose count is missing. */
+  ran?: Set<number>;
+  missing?: Set<number>;
 }
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
@@ -45,8 +48,12 @@ function engineGroups(data: UsageDaily, by: By): Group[] {
       name,
       harness: total.harness,
       days: Array.from({ length: HISTORY_DAYS }, () => 0),
+      ran: new Set<number>(),
+      missing: new Set<number>(),
     };
     group.days[index]! += ((total.tokens_in.known ?? 0) + (total.tokens_out.known ?? 0)) / 1000;
+    if (total.runs > 0) group.ran!.add(index);
+    if (total.tokens_in.unknown_runs || total.tokens_out.unknown_runs) group.missing!.add(index);
     groups.set(name, group);
   }
   return [...groups.values()].sort((a, b) => sum(b.days) - sum(a.days));
@@ -107,7 +114,8 @@ export function TokenHeatmap({
 
   // In the desktop app only the Engine's numbers are shown, never the sample.
   const { desktop, read } = useEngineData(readUsage);
-  const usage = read?.state === 'live' || read?.state === 'old' ? read.data : (read && 'last' in read ? (read.last?.data ?? null) : null);
+  const snapshot = latest(read);
+  const usage = snapshot?.data ?? null;
   const groups = useMemo(() => (desktop ? (usage ? engineGroups(usage, by) : []) : groupsBy(by)), [desktop, usage, by]);
   const end = usage ? Date.parse(`${usage.to}T00:00:00Z`) : undefined;
   const dayOf = (index: number) => historyDate(index, end);
@@ -117,7 +125,13 @@ export function TokenHeatmap({
     [chosen, groups],
   );
   const levels = useMemo(() => cellValues(series, mode), [series, mode]);
-  const streak = streaks(series);
+  const shown = chosen ? [chosen] : groups;
+  const missing = (i: number) => shown.some((g) => g.missing?.has(i));
+  // An amount with a missing count is a floor, and a day with only missing counts is not zero.
+  const dayText = (i: number) =>
+    !missing(i) ? tokens(series[i]!) : series[i] ? `at least ${tokens(series[i]!)}` : 'not known';
+  // With Engine data a day counts toward a streak when it had a run, reported or not.
+  const streak = streaks(desktop ? series.map((_, i) => Number(shown.some((g) => g.ran?.has(i)))) : series);
   const longestTask = DEMO_SNAPSHOT.tasks.reduce((a, b) => (seconds(b.elapsed) > seconds(a.elapsed) ? b : a));
   const unreported = usage
     ? usage.totals.reduce((count, t) => count + Math.max(t.tokens_in.unknown_runs, t.tokens_out.unknown_runs), 0)
@@ -125,21 +139,21 @@ export function TokenHeatmap({
   // Runs exist but none reported a count: nothing below may read as zero.
   const noCounts =
     !!usage?.totals.length && usage.totals.every((t) => t.tokens_in.known === null && t.tokens_out.known === null);
-  const counted = (value: string) => (noCounts ? 'Not known' : value);
-  const longestRun = usage?.longest_run_seconds;
+  const counted = (value: string) => (noCounts ? 'Not known' : unreported ? `At least ${value}` : value);
+  const longestRun = usage?.longest_run_seconds == null ? null : Math.round(usage.longest_run_seconds);
   const stats = [
     [desktop ? `Tokens, ${HISTORY_DAYS} days` : 'Lifetime tokens', counted(tokens(sum(series)))],
     ['Peak tokens', counted(tokens(Math.max(0, ...series)))],
     [
       desktop ? 'Longest run' : 'Longest task',
       desktop
-        ? longestRun == null
+        ? longestRun === null
           ? 'Not known'
-          : `${Math.floor(longestRun / 60)}m ${Math.round(longestRun % 60)}s`
+          : `${Math.floor(longestRun / 60)}m ${longestRun % 60}s`
         : longestTask.elapsed,
     ],
-    ['Longest streak', counted(`${streak.longest} days`)],
-    ['Current streak', counted(`${streak.current} days`)],
+    ['Longest streak', `${streak.longest} days`],
+    ['Current streak', `${streak.current} days`],
   ] as const;
   // A month is named over the week that holds its first day: the week whose last day is in it.
   const monthEnding = (week: number) => dayOf(Math.min(week * 7 + 6, HISTORY_DAYS - 1)).month;
@@ -212,9 +226,9 @@ export function TokenHeatmap({
         </div>
       }
     >
-      {desktop && read ? (
+      {snapshot ? (
         <Meta>
-          {`${read.state === 'live' ? 'From the Engine' : `Old copy from ${read.state === 'old' ? read.fetched_at : 'an earlier read'}`}${unreported ? ` · ${unreported} runs without a count` : ''}`}
+          {`${snapshot.state === 'live' ? 'From the Engine' : `Old copy from ${snapshot.fetched_at}`}${unreported ? ` · counts missing for at least ${unreported} runs` : ''}`}
         </Meta>
       ) : null}
       <dl className={styles.stats}>
@@ -262,9 +276,10 @@ export function TokenHeatmap({
               className={styles.cell}
               data-level={level}
               data-day={i}
+              data-unknown={missing(i) && !series[i] ? true : undefined}
               tabIndex={i === (day ?? HISTORY_DAYS - 1) ? 0 : -1}
-              aria-label={`${dayOf(i).label}: ${tokens(series[i]!)} tokens`}
-              title={`${dayOf(i).label} · ${tokens(series[i]!)}`}
+              aria-label={`${dayOf(i).label}: ${dayText(i)} tokens`}
+              title={`${dayOf(i).label} · ${dayText(i)}`}
               onClick={() => setDay(i)}
             />
           ))}
@@ -291,7 +306,7 @@ export function TokenHeatmap({
                 </g>
               ))}
               <text x="42" y="47" textAnchor="middle">
-                {tokens(total)}
+                {day !== null && missing(day) && !total ? '?' : tokens(total)}
               </text>
             </svg>
             <div>
@@ -303,7 +318,8 @@ export function TokenHeatmap({
                     {s.name} <b>{tokens(s.value)}</b>
                   </li>
                 ))}
-                {split.length === 0 ? <li>Nothing this day.</li> : null}
+                {day !== null && missing(day) ? <li>Some counts were not reported.</li> : null}
+                {split.length === 0 && !(day !== null && missing(day)) ? <li>Nothing this day.</li> : null}
               </ul>
             </div>
             <Btn variant="quiet" onClick={() => setDay(null)}>

@@ -50,8 +50,20 @@ describe('Engine numbers on screen', () => {
   it('says not known where no run reported a count', async () => {
     desktop(usageReply(null), refused);
     render(<TokenHeatmap />);
-    const panel = await screen.findByText('From the Engine · 2 runs without a count');
+    const panel = await screen.findByText('From the Engine · counts missing for at least 2 runs');
     expect(panel.closest('section')).toHaveTextContent('Not knownTokens, 368 days');
+    expect(screen.getByRole('button', { name: 'Dec 24 2026: not known tokens' })).toBeInTheDocument();
+    expect(panel.closest('section')).toHaveTextContent('1 daysCurrent streak');
+  });
+
+  it('marks totals as a floor when some runs did not report', async () => {
+    const reply = usageReply(1500);
+    reply.totals[0]!.tokens_in = total(1500, 1);
+    desktop({ ...reply, longest_run_seconds: 119.6 }, refused);
+    render(<TokenHeatmap />);
+    const panel = await screen.findByText('From the Engine · counts missing for at least 1 runs');
+    expect(panel.closest('section')).toHaveTextContent('At least 2KTokens, 368 days');
+    expect(panel.closest('section')).toHaveTextContent('2m 0sLongest run');
   });
 
   it('shows no sample number when the Engine cannot be read', async () => {
@@ -83,6 +95,6 @@ describe('Engine numbers on screen', () => {
     render(<FleetTools />);
     const list = await screen.findByRole('list', { name: 'Tools on the Rig' });
     expect(list).toHaveTextContent('version not known · 1 queued · no run yet · sign-in expired');
-    expect(list).toHaveTextContent('Last run failed');
+    expect(list).toHaveTextContent('Last run did not succeed');
   });
 });
