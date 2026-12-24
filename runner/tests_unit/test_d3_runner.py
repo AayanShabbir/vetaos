@@ -1,5 +1,6 @@
 """Slice D3: the runner gives the proxy the engine address from its own settings, and keeps the pass and
 the login out of events, evidence logs and reports. No Docker."""
+import hashlib
 import io
 import json
 import subprocess
@@ -120,3 +121,30 @@ def test_evidence_logs_and_reports_lose_the_pass(tmp_path, monkeypatch):
     run = _login_run(tmp_path)
     runner._finish_until_done(run, "succeeded", None, 0, None, None, report=f"{PASS} and {LOGIN}")
     assert sent[0]["report"] == "[secret] and [secret]"
+
+
+def test_a_renewed_login_the_container_user_left_private_is_opened_and_stored(tmp_path, monkeypatch):
+    runner = _runner(tmp_path)
+    run = _login_run(tmp_path)
+    run.home = run.home_cred_path.parent
+    (run.home / ".tool").mkdir()
+    run.home_cred_path = run.home_cred_path.rename(run.home / ".tool" / "creds.json")
+    run.stored_cred_path = tmp_path / "stored.json"
+    run.stored_cred_path.write_text("old")
+    run.cred_before = hashlib.sha256(b"old").hexdigest()
+    run.home_cred_path.chmod(0)  # to a runner that is not root: the same as another user's 0600 file
+    (run.home / ".tool").chmod(0)  # and a folder the tool made anew, private to it
+    calls = []
+
+    def fake_docker(args, timeout=120, quiet=False):
+        calls.append(list(args))
+        run.home_cred_path.parent.chmod(0o755)
+        run.home_cred_path.chmod(0o644)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(lifecycle, "docker", fake_docker)
+    runner._copy_back_credential(run)
+    assert run.stored_cred_path.read_text() == run.home_cred_path.read_text()
+    assert len(calls) == 1
+    assert calls[0][calls[0].index("--user") + 1] == "10001:10001"
+    assert calls[0][-3:] == ["a+rX", "/run-home/.tool", "/run-home/.tool/creds.json"]

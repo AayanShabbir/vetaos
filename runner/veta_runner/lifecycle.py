@@ -1580,6 +1580,20 @@ class Runner:
         except Exception as exc:
             log(f"run {run.run_id}: credential copy-back failed: {exc}")
 
+    def _open_login_to_runner(self, home: Path, relative: str) -> None:
+        """The tool replaced the file and kept it private: only the container's user can open it to us."""
+        parts = Path(relative).parts
+        # a+rX on the file and each folder above it, for a tool that made its folder anew
+        paths = ["/run-home/" + "/".join(parts[: end + 1]) for end in range(len(parts))]
+        proc = docker(
+            ["run", "--rm", "--label", self.owner_label, "--network", "none", "--user", "10001:10001",
+             "--entrypoint", "/usr/bin/chmod", "-v", f"{home}:/run-home", PROXY_IMAGE, "a+rX", *paths],
+            timeout=60,
+        )
+        if proc.returncode != 0:
+            # chmod also fails on a folder the runner made itself; the read after this decides.
+            log(f"sign-in helper exited {proc.returncode}: {proc.stderr.strip()[:200]}")
+
     def _copy_back_credential(self, run: Run) -> None:
         if run.home_cred_path is None or run.stored_cred_path is None:
             return
@@ -1589,7 +1603,13 @@ class Runner:
             return
         try:
             relative = os.path.relpath(str(run.home_cred_path), str(home))
-            data = read_regular_file(home, relative, MAX_CREDENTIAL_BYTES)
+            try:
+                data = read_regular_file(home, relative, MAX_CREDENTIAL_BYTES)
+            except UnsafeFileError as exc:
+                if not isinstance(exc.__cause__, PermissionError):
+                    raise
+                self._open_login_to_runner(home, relative)
+                data = read_regular_file(home, relative, MAX_CREDENTIAL_BYTES)
         except (UnsafeFileError, ValueError) as exc:
             log(f"run {run.run_id}: credential copy-back skipped: {exc}")
             return
