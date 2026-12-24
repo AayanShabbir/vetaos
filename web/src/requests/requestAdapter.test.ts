@@ -221,7 +221,7 @@ describe('request adapter', () => {
     const slow = adapter.list();
     await adapter.create({} as never);
     release(listReply());
-    expect(await slow).toMatchObject({ state: 'live' });
+    expect(await slow).toEqual({ state: 'denied' });
     expect(await adapter.list()).toMatchObject({ state: 'unreachable', last: null });
   });
 

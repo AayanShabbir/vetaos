@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Btn, Empty, Meta, Panel, Segments } from '../../../../components/kit/kit';
-import { HARNESS_SPECS } from '../../../../data/harnesses';
+import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
 import { DEMO_SNAPSHOT } from '../../../../data/savant';
 import { latest, noDataReason, useEngineData } from '../../../../requests/useEngineData';
 import type { UsageDaily } from '../../../../requests/requestContract';
@@ -19,6 +19,9 @@ interface Group {
   /** Engine data only: day indexes with a run, and with a run whose count is missing. */
   ran?: Set<number>;
   missing?: Set<number>;
+  /** Engine data only: did any run report a count, and how many runs did not. */
+  counted?: boolean;
+  unreported?: number;
 }
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
@@ -42,18 +45,22 @@ function engineGroups(data: UsageDaily, by: By): Group[] {
   for (const total of data.totals) {
     const index = HISTORY_DAYS - 1 - Math.round((end - Date.parse(`${total.day}T00:00:00Z`)) / 86_400_000);
     if (!(index >= 0 && index < HISTORY_DAYS)) continue;
-    const spec = HARNESS_SPECS.find((s) => s.id === total.harness);
+    const spec = HARNESS_SPECS.find((s) => s.name === canonicalHarnessName(total.harness));
     const name = by === 'harness' ? (spec?.name ?? total.harness) : (total.model ?? 'Model not known');
     const group = groups.get(name) ?? {
       name,
-      harness: total.harness,
+      harness: spec?.id ?? total.harness,
       days: Array.from({ length: HISTORY_DAYS }, () => 0),
       ran: new Set<number>(),
       missing: new Set<number>(),
+      counted: false,
+      unreported: 0,
     };
     group.days[index]! += ((total.tokens_in.known ?? 0) + (total.tokens_out.known ?? 0)) / 1000;
     if (total.runs > 0) group.ran!.add(index);
     if (total.tokens_in.unknown_runs || total.tokens_out.unknown_runs) group.missing!.add(index);
+    group.counted ||= total.tokens_in.known !== null || total.tokens_out.known !== null;
+    group.unreported! += Math.max(total.tokens_in.unknown_runs, total.tokens_out.unknown_runs);
     groups.set(name, group);
   }
   return [...groups.values()].sort((a, b) => sum(b.days) - sum(a.days));
@@ -133,12 +140,9 @@ export function TokenHeatmap({
   // With Engine data a day counts toward a streak when it had a run, reported or not.
   const streak = streaks(desktop ? series.map((_, i) => Number(shown.some((g) => g.ran?.has(i)))) : series);
   const longestTask = DEMO_SNAPSHOT.tasks.reduce((a, b) => (seconds(b.elapsed) > seconds(a.elapsed) ? b : a));
-  const unreported = usage
-    ? usage.totals.reduce((count, t) => count + Math.max(t.tokens_in.unknown_runs, t.tokens_out.unknown_runs), 0)
-    : 0;
-  // Runs exist but none reported a count: nothing below may read as zero.
-  const noCounts =
-    !!usage?.totals.length && usage.totals.every((t) => t.tokens_in.known === null && t.tokens_out.known === null);
+  const unreported = sum(shown.map((g) => g.unreported ?? 0));
+  // Runs exist but none reported a count: nothing below may read as zero. Both follow the filter.
+  const noCounts = !!usage && shown.length > 0 && shown.every((g) => !g.counted);
   const counted = (value: string) => (noCounts ? 'Not known' : unreported ? `At least ${value}` : value);
   const longestRun = usage?.longest_run_seconds == null ? null : Math.round(usage.longest_run_seconds);
   const stats = [

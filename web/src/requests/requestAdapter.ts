@@ -126,7 +126,9 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
         fetched_at: reply.fetched_at,
         data: reply.data,
       };
-      if (started === accessGeneration) lastRead.set(key, snapshot);
+      // Access was lost while this was on its way, so it may not reach the screen either.
+      if (started !== accessGeneration) return { state: 'denied' };
+      lastRead.set(key, snapshot);
       return snapshot;
     }
     const last = lastRead.get(key) as Snapshot<T> | undefined;

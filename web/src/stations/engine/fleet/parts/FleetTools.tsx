@@ -1,5 +1,5 @@
 import { Empty, Meta, Panel, StateChip } from '../../../../components/kit/kit';
-import { HARNESS_SPECS } from '../../../../data/harnesses';
+import { canonicalHarnessName } from '../../../../data/harnesses';
 import type { createRequestAdapter } from '../../../../requests/requestAdapter';
 import { latest, noDataReason, useEngineData } from '../../../../requests/useEngineData';
 import styles from '../EngineFleetView.module.css';
@@ -23,7 +23,7 @@ export function FleetTools() {
         <ul className={`${styles.serviceList} ${styles.toolList}`} aria-label="Tools on the Rig">
           {data.tools.map((tool) => (
             <li key={tool.harness}>
-              <strong>{HARNESS_SPECS.find((s) => s.id === tool.harness)?.name ?? tool.harness}</strong>
+              <strong>{canonicalHarnessName(tool.harness)}</strong>
               <Meta>
                 {`${tool.version ?? 'version not known'} · ${tool.queued} queued · ${
                   tool.last_run_at ? `last run ${formatUtcStamp(tool.last_run_at) ?? tool.last_run_at}` : 'no run yet'

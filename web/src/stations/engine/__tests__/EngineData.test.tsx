@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FleetTools } from '../fleet/parts/FleetTools';
 import { TokenHeatmap } from '../overview/parts/TokenHeatmap';
@@ -64,6 +64,19 @@ describe('Engine numbers on screen', () => {
     const panel = await screen.findByText('From the Engine · counts missing for at least 1 runs');
     expect(panel.closest('section')).toHaveTextContent('At least 2KTokens, 368 days');
     expect(panel.closest('section')).toHaveTextContent('2m 0sLongest run');
+  });
+
+  it('judges missing counts on what the filter shows, not on every tool', async () => {
+    const reply = usageReply(1500);
+    reply.totals.push({ ...usageReply(null).totals[0]!, harness: 'claude' });
+    desktop(reply, refused);
+    render(<TokenHeatmap />);
+    const panel = (await screen.findByText(/^From the Engine/)).closest('section');
+    fireEvent.click(screen.getByRole('button', { name: /^Claude/ }));
+    expect(panel).toHaveTextContent('Not knownTokens, 368 days');
+    fireEvent.click(screen.getByRole('button', { name: /^Codex/ }));
+    expect(panel).toHaveTextContent('2KTokens, 368 days');
+    expect(panel).not.toHaveTextContent('At least');
   });
 
   it('shows no sample number when the Engine cannot be read', async () => {
