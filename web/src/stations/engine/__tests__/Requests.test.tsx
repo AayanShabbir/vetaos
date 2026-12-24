@@ -39,6 +39,9 @@ describe('request screen', () => {
       { paths: [] },
       { paths: ['/etc'] },
       { paths: ['a/../b'] },
+      { paths: ['src//a.ts'] },
+      { paths: ['./src/a.ts'] },
+      { paths: ['a'.repeat(201)] },
       { maxRuns: 21 },
       { maxMinutes: 4 },
     ])
@@ -66,6 +69,27 @@ describe('request screen', () => {
     fireEvent.click(await screen.findByTestId('request-approve'));
     expect(approve).toHaveBeenCalledWith('example-1');
     expect(await screen.findByTestId('request-note')).toHaveTextContent('Cancelled. Nothing was changed.');
+  });
+
+  it('offers Stop only while something can be stopped', async () => {
+    render(<Screen id="example-1" />);
+    await screen.findByTestId('request-approve');
+    expect(screen.queryByTestId('request-stop')).toBeNull();
+  });
+
+  it('says when a running request can no longer be watched', async () => {
+    const watch = vi.fn().mockResolvedValue({ state: 'rejected', code: 'request_not_found' });
+    window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, watch } } as never;
+    render(<Screen id="example-2" />);
+    expect(await screen.findByText(/request not found/)).toBeInTheDocument();
+  });
+
+  it('can read again after the Rig was away', async () => {
+    const list = vi.fn().mockResolvedValueOnce({ state: 'unreachable' }).mockImplementation(exampleRequestBridge.list);
+    window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, list } } as never;
+    render(<Screen id={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Read again' }));
+    expect(await screen.findByTestId('request-row-example-1')).toBeInTheDocument();
   });
 
   it('creates a draft only from a complete form', async () => {

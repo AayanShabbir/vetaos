@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Btn,
   Empty,
@@ -24,6 +24,7 @@ import type {
   RequestKind,
   RequestPage,
   RequestResult,
+  RequestRow,
   RequestState,
 } from '../../../requests/requestContract';
 import { exampleRequestBridge } from './requestExample';
@@ -85,14 +86,29 @@ export function useRequests() {
     };
   });
   const [list, setList] = useState<RequestRead<RequestPage> | null>(null);
+  const [older, setOlder] = useState<{ rows: RequestRow[]; next: string | null } | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const refresh = useCallback(() => void adapter.list().then(setList), [adapter]);
+  const refresh = useCallback(
+    () =>
+      void adapter.list().then((read) => {
+        setList(read);
+        setOlder(null);
+      }),
+    [adapter],
+  );
   useEffect(refresh, [refresh]);
+  const next = older ? older.next : (dataOf(list)?.next ?? null);
+  const loadOlder = async () => {
+    const read = await adapter.list(next);
+    const page = dataOf(read);
+    if (page) setOlder((now) => ({ rows: [...(now?.rows ?? []), ...page.requests], next: page.next }));
+    else setNote(readProblem(read));
+  };
   const stopAll = async () => {
     setNote(replyText(await adapter.stopAll()));
     refresh();
   };
-  return { adapter, example, list, refresh, stopAll, note };
+  return { adapter, example, list, older, next, loadOlder, refresh, stopAll, note };
 }
 
 type Requests = ReturnType<typeof useRequests>;
@@ -108,8 +124,8 @@ export function RequestQueue({
   onPick: (requestId: string) => void;
   onAsk: () => void;
 }) {
-  const { list, example, stopAll, note } = requests;
-  const rows = dataOf(list)?.requests ?? [];
+  const { list, older, next, loadOlder, refresh, example, stopAll, note } = requests;
+  const rows = [...(dataOf(list)?.requests ?? []), ...(older?.rows ?? [])];
   const problem = list ? readProblem(list) : null;
   return (
     <section className={approval.section} aria-label="Requests">
@@ -129,7 +145,12 @@ export function RequestQueue({
         </Btn>
       </div>
       {note ? <p role="status">{note}</p> : null}
-      {problem ? <Meta>{problem}</Meta> : null}
+      {problem ? (
+        <div className={styles.actions}>
+          <Meta>{problem}</Meta>
+          <Btn onClick={refresh}>Read again</Btn>
+        </div>
+      ) : null}
       <RowList>
         {rows.map((row) => (
           <li key={row.request_id}>
@@ -144,6 +165,7 @@ export function RequestQueue({
           </li>
         ))}
       </RowList>
+      {next ? <Btn onClick={() => void loadOlder()}>Older requests</Btn> : null}
     </section>
   );
 }
@@ -160,6 +182,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
   const [read, setRead] = useState<RequestRead<RequestDetail> | null>(null);
   const [result, setResult] = useState<RequestRead<RequestResult> | null>(null);
   const [events, setEvents] = useState<RequestEvent[]>([]);
+  const [watchProblem, setWatchProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const request = dataOf(read);
@@ -178,7 +201,13 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
     void adapter.watch(
       requestId,
       (update) => {
-        if (update.state !== 'live') return;
+        if (update.state !== 'live') {
+          setWatchProblem(readProblem(update));
+          // Refused: read again, so nothing read earlier stays on screen.
+          if (update.state === 'denied' || update.state === 'rejected') load();
+          return;
+        }
+        setWatchProblem(null);
         if (update.events.length) setEvents((now) => [...now, ...update.events].slice(-100));
         if (update.events.length || update.ended) load();
       },
@@ -201,6 +230,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
       <Panel aria-label="Request" title="Request" className={approval.pane}>
         <Empty title={problem ? 'Not read' : 'Reading'} loading={!read}>
           {problem ? <p>{problem}</p> : null}
+          {problem ? <Btn onClick={load}>Read again</Btn> : null}
         </Empty>
       </Panel>
     );
@@ -224,7 +254,12 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
           </div>
           <StateChip tone={view.tone}>{view.word}</StateChip>
         </header>
-        {stale ? <Meta>{stale}</Meta> : null}
+        {stale || watchProblem ? (
+          <div className={styles.actions}>
+            <Meta>{watchProblem ?? stale}</Meta>
+            <Btn onClick={load}>Read again</Btn>
+          </div>
+        ) : null}
         {request.reason ? <p>{request.reason}</p> : null}
         <section className={approval.section} aria-label="What you approve">
           <SectionTitle>What you approve</SectionTitle>
@@ -249,7 +284,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
               Approve
             </Btn>
           ) : null}
-          {finished ? null : (
+          {running ? (
             <Btn
               variant="danger"
               data-testid="request-stop"
@@ -258,7 +293,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
             >
               Stop request
             </Btn>
-          )}
+          ) : null}
         </div>
         {example && !finished ? <Meta>{DESKTOP_ONLY}</Meta> : null}
         {note ? (
@@ -327,8 +362,13 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
             {output.patch ? <pre className={styles.output}>{output.patch}</pre> : null}
             {output.report || output.patch ? null : <Meta>Nothing was returned.</Meta>}
           </>
+        ) : result && readProblem(result) ? (
+          <div className={styles.actions}>
+            <Meta>{readProblem(result)}</Meta>
+            <Btn onClick={() => void adapter.result(requestId).then(setResult)}>Read again</Btn>
+          </div>
         ) : (
-          <Meta>{(result && readProblem(result)) || 'The result appears here when the request ends.'}</Meta>
+          <Meta>The result appears here when the request ends.</Meta>
         )}
       </Panel>
     </>
@@ -338,6 +378,15 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
 const BASE_SHA = /^[0-9a-f]{40}$/;
 const REPO = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
+/** The same rule as `isPath` in desktop/src/engineRequestService.mjs. */
+const isRepoPath = (path: string) =>
+  [...path].length <= 200 &&
+  !path.includes('\\') &&
+  path
+    .replace(/\/$/, '')
+    .split('/')
+    .every((part) => part !== '' && part !== '.' && part !== '..');
+
 /** The first thing the desktop bridge would refuse, in plain words, or null when the form can be sent. */
 export function formProblem(form: NewRequest): string | null {
   if (!form.goal.trim()) return 'Say what you want.';
@@ -345,8 +394,8 @@ export function formProblem(form: NewRequest): string | null {
   if (!REPO.test(form.repo)) return 'Name the repository.';
   if (!BASE_SHA.test(form.baseSha)) return 'Paste the full 40-character base commit.';
   if (!form.paths.length || form.paths.length > 50) return 'List 1 to 50 paths it may touch, one per line.';
-  if (form.paths.some((p) => p.startsWith('/') || p.includes('\\') || p.split('/').includes('..')))
-    return 'Paths are inside the repository: no leading slash and no "..".';
+  if (!form.paths.every(isRepoPath))
+    return 'Paths are inside the repository, at most 200 characters: no leading slash, ".", ".." or "//".';
   if (!Number.isInteger(form.maxRuns) || form.maxRuns < 1 || form.maxRuns > 20) return 'Runs: 1 to 20.';
   if (!Number.isInteger(form.maxMinutes) || form.maxMinutes < 5 || form.maxMinutes > 480)
     return 'Minutes: 5 to 480.';
@@ -366,6 +415,14 @@ export function AskPane({ requests, onCreated }: { requests: Requests; onCreated
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+
   const form: NewRequest = {
     goal: goal.trim(),
     kind,
@@ -384,6 +441,8 @@ export function AskPane({ requests, onCreated }: { requests: Requests; onCreated
     const reply = await adapter.create(form);
     setBusy(false);
     refresh();
+    // The person may have picked something else while this was being sent.
+    if (!open.current) return;
     if (reply.state === 'accepted' && 'request_id' in reply) onCreated(reply.request_id);
     else setNote(replyText(reply));
   };
