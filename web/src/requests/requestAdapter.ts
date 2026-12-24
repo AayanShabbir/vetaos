@@ -79,10 +79,14 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 export function createRequestAdapter(bridge: DesktopRequestBridge, policy: RequestPolicy) {
   const lastRead = new Map<string, Snapshot<unknown>>();
   let unreachableSince: string | null = null;
+  let accessGeneration = 0;
 
   // Without access, nothing read earlier may be shown either, whichever call was refused.
   function dropIfDenied<R extends { state: string }>(reply: R): R {
-    if (reply.state === 'denied') lastRead.clear();
+    if (reply.state === 'denied') {
+      lastRead.clear();
+      accessGeneration += 1;
+    }
     return reply;
   }
 
@@ -113,6 +117,7 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
     invoke: () => Promise<unknown>,
     parse: (raw: unknown) => Reply<T>,
   ): Promise<RequestRead<T>> {
+    const started = accessGeneration;
     const reply = await call(invoke, parse);
     if (reply.state === 'live') {
       const age = policy.now() - Date.parse(reply.fetched_at);
@@ -121,7 +126,7 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
         fetched_at: reply.fetched_at,
         data: reply.data,
       };
-      lastRead.set(key, snapshot);
+      if (started === accessGeneration) lastRead.set(key, snapshot);
       return snapshot;
     }
     const last = lastRead.get(key) as Snapshot<T> | undefined;

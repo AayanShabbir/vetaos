@@ -205,6 +205,26 @@ describe('request adapter', () => {
     expect(await adapter.read('req-1')).toMatchObject({ state: 'old', fetched_at: FETCHED });
   });
 
+  it('does not refill lastRead from a read started before access was denied', async () => {
+    let release!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce(listReply())
+      .mockReturnValueOnce(pending)
+      .mockResolvedValue({ state: 'unreachable' });
+    const create = vi.fn().mockResolvedValue({ state: 'denied' });
+    const { adapter } = setup({ list, create });
+    await adapter.list();
+    const slow = adapter.list();
+    await adapter.create({} as never);
+    release(listReply());
+    expect(await slow).toMatchObject({ state: 'live' });
+    expect(await adapter.list()).toMatchObject({ state: 'unreachable', last: null });
+  });
+
   it('drops earlier data when access is denied', async () => {
     const list = vi.fn().mockResolvedValueOnce(listReply()).mockResolvedValueOnce({ state: 'denied' });
     list.mockResolvedValue({ state: 'unreachable' });
