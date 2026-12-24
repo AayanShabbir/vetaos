@@ -21,6 +21,7 @@ import { DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
 import { MACHINE_FACTS } from '../fleet/fleetOverview';
+import { useMacStatus } from '../shared/useMacStatus';
 import { useWide } from '../shared/useWide';
 import { EngineWorkspacePanel } from '../workspaces/EngineWorkspacePanel';
 import {
@@ -76,6 +77,7 @@ function PlaceCard({
   const outgoing = links.filter((link) => link.from === place).length;
   const placeTasks = tasksOnPlace(tasks, agents, place);
   const machine = MACHINE_FACTS.find((fact) => fact.id === place);
+  const mac = useMacStatus(place === 'Mac');
   return (
     <Panel
       className={styles.place}
@@ -168,7 +170,7 @@ function PlaceCard({
               <SectionTitle>Services</SectionTitle>
               <KeyValue
                 rows={[
-                  ['Known', machine.known],
+                  ['Known', mac ?? machine.known],
                   ['Services', machine.services],
                   ...(machine.note ? ([['Note', machine.note]] as const) : []),
                 ]}

@@ -1,11 +1,13 @@
 import { Meta, Panel, StateChip } from '../../../../components/kit/kit';
 import { type HarnessProvenance } from '../../../../data/engineProvenance';
 import { canonicalHarnessName } from '../../../../data/harnesses';
+import { useMacStatus } from '../../shared/useMacStatus';
 import styles from '../EngineFleetView.module.css';
 import { harnessesOnMachine, MACHINE_FACTS } from '../fleetOverview';
 import { statusTone } from './harnessBits';
 
 export function FleetMachines({ harnesses }: { harnesses: readonly HarnessProvenance[] }) {
+  const mac = useMacStatus();
   return (
     <div className={styles.machines} aria-label="Machines">
       {MACHINE_FACTS.map((machine) => {
@@ -20,7 +22,7 @@ export function FleetMachines({ harnesses }: { harnesses: readonly HarnessProven
           >
             <dl className={styles.machineFacts}>
               <dt>Known</dt>
-              <dd>{machine.known}</dd>
+              <dd>{machine.id === 'Mac' && mac ? mac : machine.known}</dd>
               <dt>Services</dt>
               <dd>{machine.services}</dd>
             </dl>

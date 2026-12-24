@@ -247,4 +247,26 @@ describe('Engine Fleet overview', () => {
     expect(screen.queryByTestId('g09-state')).not.toHaveTextContent('not reachable');
     expect(document.getElementById('fleet-table-wrap')).toBeNull();
   });
+
+  it('shows what the desktop app read about this Mac, and only that', async () => {
+    window.vetaosDesktop = {
+      machine: async () => ({
+        reachable: true,
+        checkedAt: '2026-01-02T03:04:05.000Z',
+        host: 'test-host',
+        os: { name: 'TestOS', release: '1.0' },
+        cpu: null,
+        ramTotalGB: 16,
+        uptimeSeconds: 90_000,
+      }),
+    } as unknown as typeof window.vetaosDesktop;
+    try {
+      renderFleet();
+      expect(
+        await screen.findByText(/test-host · TestOS 1\.0 · processor not read · 16 GB memory · up 1d 1h/),
+      ).toBeInTheDocument();
+    } finally {
+      delete window.vetaosDesktop;
+    }
+  });
 });
