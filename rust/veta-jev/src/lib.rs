@@ -91,7 +91,7 @@ pub fn append(path: &Path, choice: &Choice) -> io::Result<()> {
     append_line(path, &line)
 }
 
-// One write per line, so two writers cannot interleave pieces.
+// The whole line in one call: short lines from two writers do not interleave.
 fn append_line(path: &Path, line: &serde_json::Value) -> io::Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     file.write_all(format!("{line}\n").as_bytes())
@@ -99,6 +99,19 @@ fn append_line(path: &Path, line: &serde_json::Value) -> io::Result<()> {
 
 /// The right answer is only known later, so it is a second line.
 pub fn grade(path: &Path, id: &str, job: &str, right_label: &str) -> io::Result<()> {
+    // A grade with no matching choice would be dropped by `score` without a word.
+    let found = fs::read_to_string(path)?
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .any(|v| {
+            str_field(&v, "used").is_some()
+                && str_field(&v, "id") == Some(id)
+                && str_field(&v, "job") == Some(job)
+        });
+    if !found {
+        let missing = format!("no {job} choice for id {id}");
+        return Err(io::Error::new(io::ErrorKind::NotFound, missing));
+    }
     append_line(
         path,
         &serde_json::json!({"id": id, "job": job, "right": right_label}),
@@ -285,6 +298,8 @@ mod tests {
             let mut file = OpenOptions::new().append(true).open(&path).unwrap();
             file.write_all(b"{broken\n{\"id\":\"1\"\n").unwrap();
         }
+        let typo = grade(&path, "1", "jbo", "engine").unwrap_err();
+        assert_eq!(typo.kind(), io::ErrorKind::NotFound);
         grade(&path, "1", "job", "engine").unwrap();
         let scores = score(&path).unwrap();
         let entry = &scores["job"];
