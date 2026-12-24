@@ -52,7 +52,7 @@ def test_tools_lists_each_harness_with_version_queue_and_last_ended_run(env):
     seed(env, "r-claude-failed-check", harness="claude", state="failed", kind="check",
          started_at=started, ended_at=fail_end, error_text="check_failed")
     seed(env, "r-codex-failed", harness="codex", state="failed", started_at=started,
-         ended_at=fail_end, error_text="no_memory")
+         ended_at=fail_end, error_text="no_memory " + "x" * 500)
     seed(env, "r-codex-other-ws", harness="codex", state="failed", workspace="ws-vetaos-2026",
          started_at=started, ended_at=fail_end + timedelta(minutes=5), error_text="other")
     seed(env, "r-opencode-queued", harness="opencode", state="queued", started_at=now)
@@ -73,7 +73,7 @@ def test_tools_lists_each_harness_with_version_queue_and_last_ended_run(env):
     }
     assert tools["codex"] == {
         "harness": "codex", "enabled": False, "version": "0.180.0", "queued": 0,
-        "last_run_at": iso(fail_end), "last_run_ok": False, "last_error": "no_memory",
+        "last_run_at": iso(fail_end), "last_run_ok": False, "last_error": "no_memory " + "x" * 118,
     }
     assert tools["opencode"] == {
         "harness": "opencode", "enabled": True, "version": None, "queued": 1,

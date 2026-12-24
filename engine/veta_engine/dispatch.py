@@ -1965,8 +1965,8 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
         for harness in harnesses:
             status, data = _module_status(harness)
             version = data.get("version") if status == "ok" else None
-            if not isinstance(version, str):
-                version = None
+            # The app refuses long text (256 UTF-16 units), so cut it here.
+            version = (version.strip()[:128] or None) if isinstance(version, str) else None
             run = last.get(harness)
             ok = None if run is None else run["state"] == "succeeded"
             tools.append({
@@ -1976,7 +1976,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 "queued": queued.get(harness, 0),
                 "last_run_at": None if run is None else run["ended_at"],
                 "last_run_ok": ok,
-                "last_error": None if run is None or ok else run["error_text"],
+                "last_error": None if run is None or ok else (run["error_text"] or "").strip()[:128] or None,
             })
         return {"tools": tools}
 
