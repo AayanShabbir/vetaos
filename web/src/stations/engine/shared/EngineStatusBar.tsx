@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useEngine } from '../../../data/engineStore';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
 import { useLedger } from '../../../ledger/ledgerStore';
@@ -10,6 +11,12 @@ export function EngineStatusBar() {
   const { activeWorkspace } = useEngine();
   const { selectEngineTab } = useStation();
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
+  // The ledger's age is part of the line, so it has to keep counting.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
   const tasks = activeWorkspace
     ? DEMO_SNAPSHOT.tasks.filter((task) => task.workspace_id === activeWorkspace.workspace_id)
     : [];
@@ -28,8 +35,7 @@ export function EngineStatusBar() {
       </span>
       <button type="button" className={`${styles.item} ${styles.end}`} onClick={() => void refreshLedger()}>
         <span className={styles.label}>Ledger</span>
-        {/* Age is left out on purpose: it would need a ticking clock in a second place. */}
-        {formatLedgerFooter(ledgerReadStatus, ledgerResult, new Date())}
+        {formatLedgerFooter(ledgerReadStatus, ledgerResult, now)}
       </button>
     </footer>
   );

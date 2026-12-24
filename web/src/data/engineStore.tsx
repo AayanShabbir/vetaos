@@ -53,6 +53,8 @@ export interface EngineContextValue {
   searchQuery: string;
   selectedWorkspaceId: string | null;
   selectedTaskId: string | null;
+  /** The task someone picked or jumped to; null while the selection is only a default. */
+  chosenTaskId: string | null;
   unlinkedExpanded: boolean;
   customPositions: Record<string, Record<string, { x: number; y: number }>>;
   workspaces: WorkspaceStats[];
@@ -171,6 +173,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     'demo-ws-observatory',
   );
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>('demo-t06');
+  const [chosenTaskId, setChosenTaskId] = useState<string | null>(null);
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
   const [customPositions, setCustomPositions] = useState<
     Record<string, Record<string, { x: number; y: number }>>
@@ -364,6 +367,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
 
   const selectTask = useCallback((taskId: string) => {
     setSelectedTaskId(String(taskId));
+    setChosenTaskId(String(taskId));
   }, []);
 
   const jumpToPipelineWorkspace = useCallback(
@@ -378,6 +382,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         setSelectedWorkspaceId(targetId);
       }
       setSelectedTaskId(taskId ? String(taskId) : null);
+      setChosenTaskId(taskId ? String(taskId) : null);
       setUnlinkedExpanded(false);
     },
     [],
@@ -485,6 +490,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
       searchQuery,
       selectedWorkspaceId: effectiveWorkspaceId,
       selectedTaskId: effectiveTaskId,
+      chosenTaskId,
       unlinkedExpanded,
       customPositions,
       workspaces,
@@ -527,6 +533,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
       priorityFilters,
       searchQuery,
       effectiveWorkspaceId,
+      chosenTaskId,
       effectiveTaskId,
       unlinkedExpanded,
       customPositions,

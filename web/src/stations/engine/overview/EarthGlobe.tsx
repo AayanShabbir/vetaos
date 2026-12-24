@@ -139,7 +139,12 @@ export function EarthGlobe({
       setPhase('loading');
       setAttempt((n) => n + 1);
     };
-    canvas.addEventListener('webglcontextlost', fail);
+    // Without preventDefault the browser never restores a lost context.
+    const lost = (event: Event) => {
+      event.preventDefault();
+      fail();
+    };
+    canvas.addEventListener('webglcontextlost', lost);
     canvas.addEventListener('webglcontextrestored', rebuild);
 
     const tick = (time: number) => {
@@ -188,7 +193,7 @@ export function EarthGlobe({
       gone = true;
       cancelAnimationFrame(raf);
       slot.removeEventListener('wheel', onWheel);
-      canvas.removeEventListener('webglcontextlost', fail);
+      canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', rebuild);
       scene?.dispose();
       canvas.remove();

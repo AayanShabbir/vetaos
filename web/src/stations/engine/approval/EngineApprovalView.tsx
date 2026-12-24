@@ -130,7 +130,7 @@ function sitsTasks(tasks: readonly SavantTask[]) {
     title: task.title,
     // Lanes by role, read from the "Engineer: …" title the same way Pipelines names its columns.
     role: task.title.includes(':') ? task.title.split(':')[0]! : 'Task',
-    status: mapTaskStage(task.status) === 'done' ? 'complete' : task.status,
+    status: mapTaskStage(task.status) === 'done' ? 'complete' : task.gateState === AWAITING ? 'approval' : task.status,
     harness: task.harness,
     dependsOn: task.depends_on,
   }));

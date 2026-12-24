@@ -98,11 +98,19 @@ export function useRequests() {
   );
   useEffect(refresh, [refresh]);
   const next = older ? older.next : (dataOf(list)?.next ?? null);
+  const loading = useRef(false);
   const loadOlder = async () => {
+    if (loading.current) return;
+    loading.current = true;
     const read = await adapter.list(next);
+    loading.current = false;
     const page = dataOf(read);
     if (page) setOlder((now) => ({ rows: [...(now?.rows ?? []), ...page.requests], next: page.next }));
-    else setNote(readProblem(read));
+    else if (read.state === 'denied') {
+      // Access is gone, so what was read earlier leaves the screen too.
+      setList(read);
+      setOlder(null);
+    } else setNote(readProblem(read));
   };
   const stopAll = async () => {
     setNote(replyText(await adapter.stopAll()));

@@ -16,6 +16,9 @@ const STATUS: Record<string, { label: string; tone: Tone; glyph: string }> = {
   complete: { label: 'Done', tone: 'ok', glyph: '✓' },
   ready: { label: 'Ready', tone: 'wait', glyph: '◆' },
   waiting: { label: 'Waiting', tone: 'idle', glyph: '○' },
+  'in-progress': { label: 'Running', tone: 'ok', glyph: '●' },
+  blocked: { label: 'Blocked', tone: 'fail', glyph: '▲' },
+  approval: { label: 'Needs you', tone: 'wait', glyph: '◆' },
 };
 
 const statusOf = (status: string) =>

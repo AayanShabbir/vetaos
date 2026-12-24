@@ -14,14 +14,12 @@ import styles from './EnginePipelinesView.module.css';
 
 export function EnginePipelinesView() {
   const { subView } = useStation();
-  const { selectTask, mode, activeWorkspace, filteredTasks, selectedTaskId } = useEngine();
+  const { selectTask, mode, activeWorkspace, filteredTasks, selectedTaskId, chosenTaskId } = useEngine();
   const [lower, setLower] = useState<'timeline' | 'table'>('timeline');
   const wide = useWide();
 
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const workspaceKey = activeWorkspace?.workspace_id ?? '';
-  const [picked, setPicked] = useState<{ workspace: string; taskId: string } | null>(null);
 
   // Docked inspector: prefer the task waiting for approval, else the first running task.
   const preferredTask = useMemo(() => {
@@ -41,19 +39,17 @@ export function EnginePipelinesView() {
 
   useEffect(() => {
     if (!wide || !preferredTask) return;
-    if (picked && picked.workspace === workspaceKey && picked.taskId === selectedTaskId) return;
-    if (String(preferredTask.task_id) !== selectedTaskId) {
-      selectTask(String(preferredTask.task_id));
-    }
-  }, [wide, preferredTask, workspaceKey, picked, selectedTaskId, selectTask]);
+    // A task already chosen here, or jumped to from another tab, stays chosen.
+    if (filteredTasks.some((task) => String(task.task_id) === chosenTaskId)) return;
+    selectTask(String(preferredTask.task_id));
+  }, [wide, preferredTask, filteredTasks, chosenTaskId, selectTask]);
 
   const handleSelectTaskWithExpand = useCallback(
     (taskId: string) => {
       selectTask(taskId);
-      setPicked({ workspace: workspaceKey, taskId });
       setInspectorOpen(true);
     },
-    [selectTask, workspaceKey],
+    [selectTask],
   );
 
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
