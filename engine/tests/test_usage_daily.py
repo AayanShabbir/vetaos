@@ -145,3 +145,41 @@ def test_daily_totals_need_session_auth_and_show_another_workspace_only_its_own_
     assert sum(row["tokens_in"]["known"] for row in _daily(env)["totals"]) == 1
     other = _daily(env, headers=OTHER_WORKSPACE)
     assert sum(row["tokens_in"]["known"] for row in other["totals"]) == 2
+
+
+def test_daily_days_window_and_longest_finished_non_check_run(env):
+    now = datetime.now(timezone.utc)
+    today = datetime.combine(now.date(), datetime.min.time(), tzinfo=timezone.utc)
+    assert _daily(env)["longest_run_seconds"] is None
+    for bad in ("0", "401", "-1", "1.5", "abc", "", " 5"):
+        response = env.client.get(DAILY, params={"days": bad}, headers=SESSION)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "bad_days: days must be 1..400"
+    today_1h = today + timedelta(hours=1)
+    old_40d = today - timedelta(days=40) + timedelta(hours=1)
+    seed(env, "r-long", started_at=today_1h, model="claude-sonnet", tokens_in=1)
+    seed(env, "r-check-long", kind="check", started_at=today_1h, model="claude-sonnet", tokens_in=1)
+    seed(env, "r-old", started_at=old_40d, model="claude-sonnet", tokens_in=1)
+    seed(env, "r-other", workspace="ws-vetaos-2026", started_at=today_1h, model="claude-sonnet", tokens_in=1)
+    seed(env, "r-running", state="running", started_at=today_1h, model="claude-sonnet", tokens_in=1)
+    with connect(env.dsn) as conn:
+        for run_id, started, seconds in (
+            ("r-long", today_1h, 120), ("r-check-long", today_1h, 999),
+            ("r-old", old_40d, 500), ("r-other", today_1h, 800), ("r-running", today_1h, 700),
+        ):
+            ended = None if run_id == "r-running" else iso(started + timedelta(seconds=seconds))
+            conn.execute(
+                "UPDATE engine.engine_runs SET started_at = %s, ended_at = %s WHERE run_id = %s",
+                (iso(started), ended, run_id),
+            )
+    body = _daily(env)
+    assert (body["days"], body["longest_run_seconds"]) == (30, 120)
+    body = env.client.get(DAILY, params={"days": 60}, headers=SESSION).json()
+    assert (body["days"], body["longest_run_seconds"]) == (60, 500)
+    assert (body["from"], body["to"]) == (
+        (today.date() - timedelta(days=59)).isoformat(), today.date().isoformat()
+    )
+    body = env.client.get(DAILY, params={"days": 1}, headers=SESSION).json()
+    assert (body["days"], body["longest_run_seconds"]) == (1, 120)
+    assert env.client.get(DAILY, params={"days": 400}, headers=SESSION).status_code == 200
+    assert _daily(env, headers=OTHER_WORKSPACE)["longest_run_seconds"] == 800

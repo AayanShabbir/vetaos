@@ -1873,17 +1873,30 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
         }
 
     @router.get("/engine/v1/usage/daily")
-    def usage_daily(auth: dict = Depends(session_auth)):
+    def usage_daily(days: Optional[str] = None, auth: dict = Depends(session_auth)):
         """Token use of the last 30 UTC days, grouped by day, harness and model."""
         if not dsn:
             raise HTTPException(
                 503, "dispatch_requires_postgres: request routes need Postgres"
             )
+        if days is None:
+            days = 30
+        elif re.fullmatch(r"\d+", days) and 1 <= int(days) <= 400:
+            days = int(days)
+        else:
+            raise HTTPException(400, "bad_days: days must be 1..400")
         today = datetime.now(timezone.utc).date()
-        start = today - timedelta(days=29)
+        start = today - timedelta(days=days - 1)
         start_at = datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc)
         end_at = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
         with _connect(dsn) as conn:
+            longest = conn.execute(
+                "SELECT MAX(EXTRACT(EPOCH FROM (ended_at::timestamptz - started_at::timestamptz)))::float8 "
+                "AS longest FROM engine.engine_runs WHERE workspace_id = %s "
+                "AND kind IS DISTINCT FROM 'check' AND ended_at IS NOT NULL AND state = ANY(%s) "
+                "AND started_at::timestamptz >= %s AND started_at::timestamptz < %s",
+                (auth["workspace_id"], list(FINISHED_STATES), start_at, end_at),
+            ).fetchone()["longest"]
             rows = conn.execute(
                 "SELECT (started_at::timestamptz AT TIME ZONE 'UTC')::date AS day, harness, model, "
                 "COUNT(*) AS runs, "
@@ -1916,11 +1929,56 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             item["cost_sources"] = sorted(row["cost_sources"] or [])
             totals.append(item)
         return {
-            "days": 30,
+            "days": days,
             "from": start.isoformat(),
             "to": today.isoformat(),
+            "longest_run_seconds": longest,
             "totals": totals,
         }
+
+    @router.get("/engine/v1/tools")
+    def list_tools(auth: dict = Depends(session_auth)):
+        """One entry per harness in the roles file: on/off, version, queue and its last ended run."""
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: request routes need Postgres"
+            )
+        harnesses = list(ROLES)
+        with _connect(dsn) as conn:
+            counts = conn.execute(
+                "SELECT harness, COUNT(*) FILTER (WHERE state = 'queued') AS queued "
+                "FROM engine.engine_runs WHERE workspace_id = %s "
+                "AND kind IS DISTINCT FROM 'check' AND harness = ANY(%s) GROUP BY harness",
+                (auth["workspace_id"], harnesses),
+            ).fetchall()
+            ended = conn.execute(
+                "SELECT DISTINCT ON (harness) harness, state, ended_at, error_text "
+                "FROM engine.engine_runs WHERE workspace_id = %s "
+                "AND kind IS DISTINCT FROM 'check' AND harness = ANY(%s) "
+                "AND ended_at IS NOT NULL AND state = ANY(%s) "
+                "ORDER BY harness, ended_at::timestamptz DESC, run_id DESC",
+                (auth["workspace_id"], harnesses, list(FINISHED_STATES)),
+            ).fetchall()
+        queued = {row["harness"]: row["queued"] for row in counts}
+        last = {row["harness"]: row for row in ended}
+        tools = []
+        for harness in harnesses:
+            status, data = _module_status(harness)
+            version = data.get("version") if status == "ok" else None
+            if not isinstance(version, str):
+                version = None
+            run = last.get(harness)
+            ok = None if run is None else run["state"] == "succeeded"
+            tools.append({
+                "harness": harness,
+                "enabled": _enabled(harness),
+                "version": version,
+                "queued": queued.get(harness, 0),
+                "last_run_at": None if run is None else run["ended_at"],
+                "last_run_ok": ok,
+                "last_error": None if run is None or ok else run["error_text"],
+            })
+        return {"tools": tools}
 
     @router.post("/engine/v1/requests/{request_id}/approve")
     def approve_request(
