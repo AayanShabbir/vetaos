@@ -939,22 +939,19 @@ export function PipelineCanvas({
               className={`pipeline-truth-actions ${styles.pipelineTruthActions}`}
               hidden={!overlayActionsVisible}
             >
-              <button
+              <Btn
                 id="btn-overlay-retry"
-                className={`obs-btn obs-btn-pill is-primary ${styles.obsBtn} ${styles.obsBtnPill} ${styles.isPrimary}`}
-                type="button"
+              variant="chosen"
                 onClick={refresh}
               >
                 Retry snapshot
-              </button>
-              <button
+              </Btn>
+              <Btn
                 id="btn-overlay-demo"
-                className={`obs-btn obs-btn-ghost obs-btn-pill ${styles.obsBtn} ${styles.obsBtnGhost} ${styles.obsBtnPill}`}
-                type="button"
                 onClick={() => setMode('demo')}
               >
                 Switch to Simulated Demo
-              </button>
+              </Btn>
             </div>
           </div>
         </div>

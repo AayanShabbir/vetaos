@@ -97,7 +97,9 @@ Spacing steps are 4, 8, 12, 16, 24, 32, 48, 64; the rhythm is 8. Panels are cut 
 | Fleet | harness load panel |
 | System | checked-in config files |
 
-**Dependency graphs** (`shared/FlowGraph.tsx`): `LaneGraph` (one lane per role, left to right by prerequisite) where there is room, `RailGraph` (branching rail rows) in a narrow panel. Pipelines keeps its stage-column canvas.
+**Dependency graphs** (`shared/FlowGraph.tsx`): `LaneGraph` (one lane per role, left to right by prerequisite) where there is room; it tightens its cards, then falls back to `RailGraph` (branching rail rows), so it never runs off its panel. Pipelines keeps its stage-column canvas. Text in a graph is never larger than the screen's.
+
+**Guard** (`stations/engine/__tests__/kitGuard.test.ts`): a tab may not add its own button or panel frame. Use `Btn` and `Panel`; rows, chips, graph nodes and markers are listed there as exceptions.
 
 ---
 

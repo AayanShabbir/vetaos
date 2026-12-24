@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { GateLadder, KeyValue, SlideIn, type GateStep } from '../../../../components/kit/kit';
+import { Btn, GateLadder, KeyValue, SlideIn, type GateStep } from '../../../../components/kit/kit';
 import { useEngine } from '../../../../data/engineStore';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
 import {
@@ -336,28 +336,25 @@ export function PipelineTaskInspector({
           className={`inspector-well inspector-footer ${styles.inspectorWell} ${styles.inspectorFooter}`}
         >
           <div className={`inspector-action-row ${styles.inspectorActionRow}`}>
-            <button
+            <Btn
               id="btn-pipeline-approve"
-              className={`obs-btn obs-btn-pill is-primary ${styles.obsBtn} ${styles.obsBtnPill} ${styles.isPrimary}`}
-              type="button"
+              variant="chosen"
               title="Approve or unblock selected task"
               onClick={() => {
                 approveSelectedTask();
               }}
             >
               <span>Approve / Unblock</span>
-            </button>
-            <button
+            </Btn>
+            <Btn
               id="btn-pipeline-reassign"
-              className={`obs-btn obs-btn-pill ${styles.obsBtn} ${styles.obsBtnPill}`}
-              type="button"
               title="Reassign task to next harness"
               onClick={() => {
                 reassignSelectedTask();
               }}
             >
               <span>Reassign</span>
-            </button>
+            </Btn>
           </div>
         </footer>
       </div>
