@@ -41,7 +41,8 @@ def test_e1_code_that_no_command_runs_is_named_as_untested():
     commands = "\n".join(config.commands)
     for folder in folders:
         assert check.matches_tests(f"{folder}/src/main.x", config.untested), folder
-    for rel in ("start.sh", "scripts/x.py", "engine/deploy/rig/backup-drill.sh", "runner/check_image/prove.py", "engine/Dockerfile"):
+    for rel in ("start.sh", "scripts/x.py", "engine/deploy/rig/backup-drill.sh", "runner/check_image/prove.py", "engine/Dockerfile",
+                "runner/tests_tools/conftest.py", "web/scripts/test-headed.sh", "design/figma/a/App.tsx"):
         assert check.matches_tests(rel, config.untested), rel
     assert "cargo" not in commands and "desktop" not in commands, "a command runs it now: shorten `untested`"
 
