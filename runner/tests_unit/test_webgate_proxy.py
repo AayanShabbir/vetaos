@@ -23,7 +23,7 @@ def _load_proxy():
 
 class _Gate(http.server.BaseHTTPRequestHandler):
     def _answer(self):
-        self.server.seen.append((self.command, self.path, dict(self.headers)))
+        self.server.seen.append((self.command, self.path, self.headers))  # names match in any case
         body = self.server.body
         self.send_response(self.server.status)
         self.send_header("Content-Type", "application/json")
