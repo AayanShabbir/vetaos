@@ -7,6 +7,7 @@
 //! cannot read is `not_checked`, never `accept`. `accept` says the claims match the facts, not that a code
 //! change is done: the tests and the second model still decide that.
 
+use std::collections::HashSet;
 use std::io::{Read, Write};
 
 use serde::Deserialize;
@@ -197,6 +198,8 @@ fn proof(a: &After) -> (&'static str, Vec<String>) {
     }
     match (&a.claims.changed_files, &a.facts.changed_files) {
         (Some(said), Some(real)) => {
+            // sets: an input of 1 MiB holds lists long enough to make a nested scan hang
+            let real: HashSet<&String> = real.iter().collect();
             for file in said.iter().filter(|f| !real.contains(f)) {
                 gaps.push(format!(
                     "You say you changed {file}, but it did not change."
@@ -211,17 +214,19 @@ fn proof(a: &After) -> (&'static str, Vec<String>) {
             gaps.push(format!("{file} changed, but the task does not allow it."));
         }
     }
-    if a.claims.tests_passed == Some(true) {
-        match a.facts.test_exit {
-            Some(0) => {}
-            Some(code) => gaps.push(format!(
-                "You say the tests pass, but they ended with exit {code}."
-            )),
-            None => unknown.push("whether the tests ran"),
+    match (a.claims.tests_passed, a.facts.test_exit) {
+        (Some(true), Some(code)) if code != 0 => gaps.push(format!(
+            "You say the tests pass, but they ended with exit {code}."
+        )),
+        (Some(false), Some(0)) => {
+            gaps.push("You say the tests fail, but they ended with exit 0.".to_owned());
         }
+        (Some(_), None) => unknown.push("whether the tests ran"),
+        _ => {}
     }
     match &a.facts.opened_sources {
         Some(opened) => {
+            let opened: HashSet<&String> = opened.iter().collect();
             for source in a.claims.sources.iter().filter(|s| !opened.contains(s)) {
                 gaps.push(format!("You cite {source}, but it was never opened."));
             }
@@ -235,6 +240,10 @@ fn proof(a: &After) -> (&'static str, Vec<String>) {
             Some(false) => gaps.push("You say done, but the finish line is not met.".to_owned()),
             None => unknown.push("whether the finish line is met"),
         }
+    }
+    // a gap quotes file and source names, and those come from the model too
+    for gap in gaps.iter_mut().filter(|g| holds_secret(g)) {
+        *gap = "A name in your claims or changes holds a key, so it is not shown.".to_owned();
     }
     let stuck = a.failure.is_some() && a.failure == a.earlier_failure;
     let decision = if a.question.is_some() || (stuck && !gaps.is_empty()) {
@@ -407,6 +416,28 @@ mod tests {
                 "not_checked",
                 "{field}"
             );
+        }
+        // `after` also asserts that no key comes back in a gap
+        for claim in [
+            json!({"sources": [key()]}),
+            json!({"changed_files": [key()]}),
+        ] {
+            assert_eq!(
+                after(claim, facts.clone(), json!({}))["decision"],
+                "send_back"
+            );
+        }
+        for (exit, decision) in [
+            (json!(0), "send_back"),
+            (json!(1), "accept"),
+            (Value::Null, "not_checked"),
+        ] {
+            let got = after(
+                json!({"tests_passed": false}),
+                json!({"test_exit": exit}),
+                json!({}),
+            );
+            assert_eq!(got["decision"], decision, "{exit}");
         }
         assert_eq!(
             after(json!({}), json!({}), json!({"text": key()}))["decision"],
