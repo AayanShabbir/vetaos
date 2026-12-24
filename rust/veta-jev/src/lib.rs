@@ -80,22 +80,14 @@ pub fn append(path: &Path, choice: &Choice) -> io::Result<()> {
     append_line(path, &line)
 }
 
+// One write per line, so two writers cannot interleave pieces.
 fn append_line(path: &Path, line: &serde_json::Value) -> io::Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
-    serde_json::to_writer(&mut file, line).map_err(io::Error::other)?;
-    file.write_all(b"\n")
+    file.write_all(format!("{line}\n").as_bytes())
 }
 
 /// The right answer is only known later, so it is a second line.
-pub fn grade(path: &Path, id: &str, right_label: &str) -> io::Result<()> {
-    let text = fs::read_to_string(path)?;
-    let job = text
-        .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .filter(|value| str_field(value, "id") == Some(id) && value.get("used").is_some())
-        .filter_map(|value| str_field(&value, "job").map(str::to_owned))
-        .next_back()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no choice for id {id}")))?;
+pub fn grade(path: &Path, id: &str, job: &str, right_label: &str) -> io::Result<()> {
     append_line(
         path,
         &serde_json::json!({"id": id, "job": job, "right": right_label}),
@@ -177,8 +169,6 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Instant;
-
-    const LABELS: &[&str] = &["engine", "runner", "desktop", "web"];
 
     fn temp_path(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("veta-jev-{}-{name}", std::process::id()))
@@ -280,7 +270,7 @@ mod tests {
             let mut file = OpenOptions::new().append(true).open(&path).unwrap();
             file.write_all(b"{broken\n{\"id\":\"1\"\n").unwrap();
         }
-        grade(&path, "1", "engine").unwrap();
+        grade(&path, "1", "job", "engine").unwrap();
         let scores = score(&path).unwrap();
         let entry = &scores["job"];
         assert_eq!(entry.graded, 1);

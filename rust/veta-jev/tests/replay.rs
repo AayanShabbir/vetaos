@@ -21,7 +21,7 @@ fn parse_tasks(markdown: &str) -> Vec<Task> {
             if let Some((n, area, text)) = section.take() {
                 tasks.push(Task {
                     id: format!("task-{n}"),
-                    job: format!("job-{n}"),
+                    job: "task_type".to_owned(),
                     area,
                     text,
                 });
@@ -62,7 +62,7 @@ fn parse_tasks(markdown: &str) -> Vec<Task> {
     if let Some((n, area, text)) = section.take() {
         tasks.push(Task {
             id: format!("task-{n}"),
-            job: format!("job-{n}"),
+            job: "task_type".to_owned(),
             area,
             text,
         });
@@ -126,16 +126,10 @@ fn replay_test_tasks() {
             assert_eq!(choice.used, rule);
             used.push(choice.used.clone());
             append(&path, &choice).unwrap();
-            grade(&path, &task.id, area).unwrap();
+            grade(&path, &task.id, &task.job, area).unwrap();
         }
         let scores = score(&path).unwrap();
-        let mut total = Score::default();
-        for entry in scores.values() {
-            total.graded += entry.graded;
-            total.jev_right += entry.jev_right;
-            total.rule_right += entry.rule_right;
-            total.jev_silent_count += entry.jev_silent_count;
-        }
+        let total: Score = scores["task_type"].clone();
         println!(
             "{label}: graded={} rule_right={} jev_right={} jev_silent={}",
             total.graded, total.rule_right, total.jev_right, total.jev_silent_count
