@@ -78,6 +78,7 @@ tests = [
   "web/server/serve.test.mjs",
   "web/src/App.test.tsx",
   "web/src/desktop/bridge.test.ts",
+  "web/src/desktop/machineAdapter.test.ts",
   "web/src/gallery/GalleryPage.test.tsx",
   "web/src/ledger/ledgerContract.test.ts",
   "web/src/ledger/ledgerReader.test.ts",
