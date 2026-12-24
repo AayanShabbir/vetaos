@@ -182,6 +182,11 @@ def test_a_checked_report_comes_back_from_every_harness(env, harness):
     assert (item["state"], item["checked"]) == ("done", True)
 
 
+def test_claims_of_does_not_accept_a_report_without_text():
+    claims = [{"claim": "claim a", "source": "https://example.invalid/a"}]
+    assert dispatch_module._claims_of(json.dumps({"claims": claims})) is None
+
+
 def test_a_report_that_changed_files_never_returns_its_patch(env):
     lead = env.start(kind="report")
     env.finish(lead.run_id, patch=PATCH, report=sourced_report("a"))

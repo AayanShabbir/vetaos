@@ -794,7 +794,9 @@ def _needs_owner(conn, request_id: str, reason: str) -> None:
 def _claims_of(report_text):
     """The claims of a report as [{claim, source}], or None unless every claim names a source."""
     report = _parse_json(report_text)
-    claims = report.get("claims") if isinstance(report, dict) else None
+    if not isinstance(report, dict) or not isinstance(report.get("text"), str) or not report["text"].strip():
+        return None
+    claims = report.get("claims")
     if not isinstance(claims, list) or not 1 <= len(claims) <= MAX_CLAIMS:
         return None
     if not all(
