@@ -250,6 +250,12 @@ class Run:
         self.logs_threads: List[threading.Thread] = []
 
 
+def owner_label(state_dir) -> str:
+    """The label on everything one runner creates: the same after a restart, new for a new state folder."""
+    digest = hashlib.sha256(str(Path(state_dir).resolve()).encode("utf-8")).hexdigest()
+    return f"vetaos.runner={digest[:16]}"
+
+
 class Runner:
     def __init__(self, config: Config):
         self.cfg = config
@@ -260,6 +266,7 @@ class Runner:
         self.check_cache: Dict[tuple, List[str]] = {}
         self.stop_event = threading.Event()
         self.state_dir = Path(config.state_dir)
+        self.owner_label = owner_label(self.state_dir)
         self.runs_dir = self.state_dir / "runs"
         self.evidence_dir = self.state_dir / "evidence"
         self.proxy_dir = Path(__file__).resolve().parent.parent / "proxy"
@@ -284,7 +291,7 @@ class Runner:
                 "ps",
                 "-a",
                 "--filter",
-                "label=vetaos.run_id",
+                f"label={self.owner_label}",
                 "--format",
                 '{{.ID}}|{{.Label "vetaos.run_id"}}|{{.Label "vetaos.role"}}|'
                 '{{.Label "vetaos.deadline"}}|{{.State}}',
@@ -370,14 +377,19 @@ class Runner:
 
     def _remove_labelled_networks(self, run_id: str) -> None:
         proc = docker(
-            ["network", "ls", "-q", "--filter", f"label=vetaos.run_id={run_id}"],
+            # One filter, the owner; the run id is matched here.
+            ["network", "ls", "--filter", f"label={self.owner_label}",
+             "--format", '{{.ID}}|{{.Label "vetaos.run_id"}}'],
             timeout=60,
             quiet=True,
         )
         if proc.returncode != 0:
             log(f"network lookup failed for run {run_id}")
             return
-        for network_id in proc.stdout.split():
+        for line in proc.stdout.splitlines():
+            network_id, _, network_run = line.strip().partition("|")
+            if network_run != run_id:
+                continue
             result = docker(["network", "rm", network_id], timeout=60)
             if result.returncode != 0:
                 log(f"could not remove network {network_id} for run {run_id}")
@@ -533,6 +545,8 @@ class Runner:
             [
                 "run",
                 "--rm",
+                "--label",
+                self.owner_label,
                 "--network",
                 "none",
                 "--user",
@@ -807,6 +821,8 @@ class Runner:
             name,
             "--label",
             f"vetaos.run_id={run.run_id}",
+            "--label",
+            self.owner_label,
             "--label",
             "vetaos.role=check",
             "--label",
@@ -1131,6 +1147,8 @@ class Runner:
                 "com.docker.network.bridge.inhibit_ipv4=true",
                 "--label",
                 f"vetaos.run_id={run.run_id}",
+                "--label",
+                self.owner_label,
                 net_name,
             ],
             timeout=60,
@@ -1161,6 +1179,8 @@ class Runner:
                 proxy_name,
                 "--label",
                 f"vetaos.run_id={run.run_id}",
+                "--label",
+                self.owner_label,
                 "--label",
                 "vetaos.role=proxy",
                 "--cap-drop",
@@ -1235,6 +1255,8 @@ class Runner:
             harness_name,
             "--label",
             f"vetaos.run_id={run.run_id}",
+            "--label",
+            self.owner_label,
             "--label",
             "vetaos.role=harness",
             "--label",

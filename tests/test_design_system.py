@@ -34,6 +34,8 @@ VAULT_DOC = pathlib.Path(
         str(pathlib.Path.home() / "Documents/VetaVault/Knowledge/vetaos-design-system.md"),
     )
 )
+# The vault moved to TriliumNext. CI names a fixture copy; elsewhere a missing old copy is skipped.
+VAULT_GONE = "VETA_VAULT_DESIGN_DOC" not in os.environ and not VAULT_DOC.exists()
 TOKENS_JSON = REPO / "tokens.json"
 TOKENS_CSS = REPO / "web/src/tokens/tokens.css"
 HUBBLE_BACKDROP = REPO / "web/public/assets/hubble-backdrop.jpg"
@@ -496,6 +498,9 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
         ("tokens_json_exists", TOKENS_JSON),
         ("tokens_css_exists", TOKENS_CSS),
     ]:
+        if path == VAULT_DOC and VAULT_GONE:
+            record(label, True, "skipped: no old vault copy")
+            continue
         record(
             label,
             path.exists() and path.stat().st_size > 200,
@@ -504,7 +509,7 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
 
     # 2. Repo doc is v7. The vault mirror is frozen and must not be edited from this repo.
     repo_is_v7 = "7.0.0" in design_text and "styles/apple.css" in design_text and "styles/hud.css" in design_text
-    vault_untouched = VAULT_DOC.exists() and DESIGN_DOC.read_bytes() != VAULT_DOC.read_bytes()
+    vault_untouched = VAULT_GONE or VAULT_DOC.exists() and DESIGN_DOC.read_bytes() != VAULT_DOC.read_bytes()
     record(
         "docs_byte_identical",
         bool(design_text) and repo_is_v7 and vault_untouched,
