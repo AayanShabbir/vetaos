@@ -1450,6 +1450,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 "parent_run_id": picked["parent_run_id"],
                 "harness": picked["harness"],
                 "kind": kind,
+                "request_kind": picked["request_kind"],
                 "paths": picked["paths"],
                 "task": picked["task"],
                 "repo": picked["repo"],
