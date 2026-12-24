@@ -184,6 +184,7 @@ export function EngineOverviewView() {
                 { value: 'dashboard', label: 'Dashboard', testId: 'overview-view-dashboard' },
               ]}
             />
+            {view === 'dashboard' ? (
             <Btn
               ref={sideToggle}
               className={styles.sideToggle}
@@ -194,6 +195,7 @@ export function EngineOverviewView() {
             >
               Fleet and limits
             </Btn>
+            ) : null}
           </>
         }
       />
@@ -201,7 +203,7 @@ export function EngineOverviewView() {
         {view === 'dashboard' ? (
           <DashboardOverview sideOpen={sideOpen} />
         ) : (
-          <TaskFirstOverview sideOpen={sideOpen} onInspect={() => setSideOpen(false)} />
+          <TaskFirstOverview onInspect={() => setSideOpen(false)} />
         )}
       </div>
     </>

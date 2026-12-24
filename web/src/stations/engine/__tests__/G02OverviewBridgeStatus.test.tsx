@@ -63,13 +63,7 @@ describe('Engine overview control-plane pill truthfulness', () => {
 
       // Genuine ledger status stays visible alongside the unknown pill.
       await waitFor(() =>
-        expect(screen.getByTestId('engine-ledger-panel')).toHaveAttribute(
-          'data-ledger-state',
-          'unavailable',
-        ),
-      );
-      expect(screen.getByTestId('ledger-state')).toHaveTextContent(
-        'Unavailable · Engine ledger could not be read',
+        expect(screen.getByTestId('status-ledger')).toHaveAttribute('data-ledger-state', 'unavailable'),
       );
 
       fireEvent.click(screen.getByTestId('overview-view-dashboard'));

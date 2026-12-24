@@ -367,7 +367,7 @@ describe('G12 Phone approvals read-only example slice', () => {
 
     tab.focus();
     fireEvent.keyDown(tab, { key: 'ArrowLeft' });
-    expect(screen.getByTestId('engine-tab-plan')).toHaveFocus();
+    expect(screen.getByTestId('engine-tab-pipelines')).toHaveFocus();
     expect(listRuns).toHaveBeenCalledTimes(1);
   });
 });

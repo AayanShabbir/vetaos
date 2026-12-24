@@ -1,6 +1,5 @@
 // The panels both Overview views share, and the columns that hold them.
 import { useMemo, type ReactNode } from 'react';
-import { Chart } from '../../../../components/Chart';
 import { DataTable, Meter, Panel, StateChip, type Tone } from '../../../../components/kit/kit';
 import { useEngineMap, resolveHarness } from '../../../../data/engineMapStore';
 import { planFixture, type PlanTaskStatus } from '../../../../data/enginePlan';
@@ -8,13 +7,14 @@ import { harnessRecords } from '../../../../data/engineProvenance';
 import { useEngine } from '../../../../data/engineStore';
 import { EVIDENCE_CHARTS_EXAMPLE } from '../../../../data/evidenceCharts';
 import { canonicalHarnessName } from '../../../../data/harnesses';
-import { DEMO_SNAPSHOT, RECENT_RUNS } from '../../../../data/savant';
+import { RECENT_RUNS } from '../../../../data/savant';
 import { useStation } from '../../../../shell/useStation';
-import { CHART_PALETTE } from '../../../../tokens/palette';
 import styles from '../EngineOverviewView.module.css';
 import { OverviewHarnessMatrixCard } from './OverviewHarnessMatrixCard';
 import { OverviewRunStreamCard } from './OverviewRunStreamCard';
 import { OverviewSignalCard } from './OverviewSignalCard';
+import { StepTimeline } from './StepTimeline';
+import { TokenChart } from './TokenChart';
 
 const PLAN_STATE: Record<PlanTaskStatus, [Tone, string]> = {
   complete: ['ok', 'Complete'],
@@ -28,21 +28,6 @@ const LANE_TONE: Record<string, Tone> = {
   unknown: 'wait',
   queued: 'idle',
 };
-
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-// Snapshot step logs carry a clock time only; the task's update date orders them.
-const STEPS = DEMO_SNAPSHOT.tasks
-  .flatMap((task) =>
-    task.stepLog.map((line) => ({
-      id: `${task.task_id} ${line}`,
-      time: line.slice(0, 8),
-      text: line.slice(9),
-      harness: task.harness,
-      order: `${task.updated_at.slice(0, 10)} ${line.slice(0, 8)}`,
-    })),
-  )
-  .sort((a, b) => b.order.localeCompare(a.order));
 
 function RunsPanel() {
   return (
@@ -70,34 +55,6 @@ function RunsPanel() {
               ),
             },
             { key: 'dur', label: 'Took', render: (run) => run.duration },
-          ]}
-        />
-      </div>
-    </Panel>
-  );
-}
-
-function StepLogPanel() {
-  return (
-    <Panel
-      className={styles.grow}
-      aria-label="Step log"
-      title="Step log"
-      meta={`${STEPS.length} steps, newest first`}
-    >
-      <div className={styles.clipSecond}>
-        <DataTable
-          label="Step log"
-          rows={STEPS}
-          rowKey={(step) => step.id}
-          columns={[
-            { key: 'time', label: 'Time', render: (step) => step.time },
-            {
-              key: 'step',
-              label: 'Step',
-              render: (step) => <span title={step.text}>{step.text}</span>,
-            },
-            { key: 'who', label: 'Harness', render: (step) => step.harness },
           ]}
         />
       </div>
@@ -175,68 +132,6 @@ function EvidencePanel() {
   );
 }
 
-function LatencyPanel() {
-  const data = EVIDENCE_CHARTS_EXAMPLE;
-  return (
-    <Panel
-      className={styles.grow}
-      aria-label="Latency"
-      title="Latency p95"
-      meta={`ms · 00:00–15:00 UTC · ${data.slo.label} · a gap is a missing hour`}
-    >
-      {/* Bars: a zero floor, and missing hours read "no data" instead of joining a line. */}
-      <div className={styles.chartBox}>
-        <Chart
-          spec={{
-            kind: 'bar',
-            label: 'Latency p95',
-            unit: 'ms',
-            labels: data.latency_throughput.map((point) => point.ts.slice(0, 2)),
-            values: data.latency_throughput.map((point) => point.p95_ms),
-            nice: true,
-            fill: true,
-            accent: CHART_PALETTE.fleetLatencyActive,
-          }}
-          hideSummary
-          classNames={{ frame: styles.chart }}
-          testId="overview-latency-chart"
-        />
-      </div>
-    </Panel>
-  );
-}
-
-function CalendarPanel() {
-  const cells = EVIDENCE_CHARTS_EXAMPLE.calendar_7x4;
-  const peak = Math.max(1, ...cells.map((cell) => cell.count ?? 0));
-  return (
-    <Panel
-      className={styles.grow}
-      aria-label="Activity calendar"
-      title="Activity"
-      meta={`Events per day · ${EVIDENCE_CHARTS_EXAMPLE.calendar_window}`}
-    >
-      <ol className={styles.calendar}>
-        {WEEKDAYS.map((day) => (
-          <li key={day} data-head="" aria-hidden="true">
-            {day}
-          </li>
-        ))}
-        {cells.map((cell) => (
-          <li
-            key={cell.date}
-            data-level={cell.count === null ? 'gap' : Math.ceil((cell.count / peak) * 3)}
-            aria-label={`${cell.date}: ${cell.count === null ? 'no reading' : `${cell.count} events`}`}
-          >
-            <span>{cell.date.slice(8)}</span>
-            <span>{cell.count ?? 'gap'}</span>
-          </li>
-        ))}
-      </ol>
-    </Panel>
-  );
-}
-
 /**
  * One work column below 1920, two from 1920 (four on screen), three on ultrawide.
  * `primary` is the view's "Pipelines in progress"; Recent runs always follows it.
@@ -257,18 +152,17 @@ export function WorkColumns({
         <div className={styles.colA}>
           {primary}
           {extra}
-          <StepLogPanel />
+          <StepTimeline />
         </div>
         <div className={styles.rest}>
           <div className={styles.colB}>
             <RunsPanel />
             <OverviewRunStreamCard />
-            <LatencyPanel />
+            <TokenChart />
           </div>
           <div className={styles.colC}>
             <PlanPanel />
             <EvidencePanel />
-            <CalendarPanel />
           </div>
         </div>
       </div>

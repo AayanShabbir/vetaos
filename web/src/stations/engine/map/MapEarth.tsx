@@ -78,10 +78,12 @@ export interface MapEarthProps {
   /** The run details are asked for; under 1600 px they slide over the planet. */
   details?: boolean;
   reduced: boolean;
+  /** The line from the picked run to its details; off where there is no details column. */
+  tether?: boolean;
   loadThree?: () => Promise<unknown>;
 }
 
-export function MapEarth({ workspace, details = false, reduced, loadThree = loadVendoredThree }: MapEarthProps) {
+export function MapEarth({ workspace, details = false, reduced, tether = true, loadThree = loadVendoredThree }: MapEarthProps) {
   const map = useMap();
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -93,6 +95,7 @@ export function MapEarth({ workspace, details = false, reduced, loadThree = load
     workspace,
     details,
     reduced,
+    tether,
     view: viewFor(map),
     turn: null as { from: LatLon; to: LatLon; start: number } | null,
     drag: null as { x: number; y: number; at: number } | null,
@@ -181,7 +184,7 @@ export function MapEarth({ workspace, details = false, reduced, loadThree = load
       const frame = frameFor(width, height, area);
       s.radius = frame.radius;
       scene?.render(s.view, frame, new Date(), cloudMs);
-      if (overlayRef.current) placeOverlay(overlayRef.current, s.map, s.view, frame, area, wide || covered);
+      if (overlayRef.current) placeOverlay(overlayRef.current, s.map, s.view, frame, area, s.tether && (wide || covered));
     };
 
     const probe = document.createElement('canvas').getContext('webgl2');

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Btn,
-  DataTable,
   KeyValue,
   Meta,
   Panel,
   Row,
   RowList,
   SectionTitle,
+  SlideIn,
   StateChip,
   type Tone,
 } from '../../../components/kit/kit';
@@ -15,9 +15,17 @@ import { planFixture } from '../../../data/enginePlan';
 import { useEngine } from '../../../data/engineStore';
 import { DEMO_SNAPSHOT, formatStatusLabel, gateBadgeInfo } from '../../../data/savant';
 import type { EngineTabId } from '../../../data/shell';
+import { useLedger } from '../../../ledger/ledgerStore';
 import { useStation } from '../../../shell/useStation';
-import styles from './EngineOverviewView.module.css';
-import { SideColumn, WorkColumns } from './parts/OverviewColumns';
+import { useOptics } from '../../../hooks/useOptics';
+import { MapEarth } from '../map/MapEarth';
+import mapStyles from '../map/EngineMapView.module.css';
+import { FleetHealth } from './parts/FleetHealth';
+import { OverviewRunStreamCard } from './parts/OverviewRunStreamCard';
+import { OverviewSignalCard } from './parts/OverviewSignalCard';
+import { StepTimeline } from './parts/StepTimeline';
+import { TokenChart } from './parts/TokenChart';
+import styles from './TaskFirst.module.css';
 import { gateTone } from './parts/tones';
 
 const TAB_LABELS: Record<EngineTabId, string> = {
@@ -122,15 +130,23 @@ const ALERTS: readonly OverviewAlert[] = [
   },
 ];
 
+/** With no runs the ledger's state lives in Diagnostics; once it has shown runs the box stays, whatever happens next. */
+function LiveLedger() {
+  const { ledgerResult } = useLedger();
+  const [seen, setSeen] = useState(false);
+  const has = ledgerResult?.state === 'live' || ledgerResult?.state === 'cached';
+  if (has && !seen) setSeen(true);
+  return has || seen ? <OverviewRunStreamCard /> : null;
+}
+
 export function TaskFirstOverview({
-  sideOpen,
   onInspect,
 }: {
-  sideOpen: boolean;
   onInspect: () => void;
 }) {
   const { selectEngineTab } = useStation();
   const { workspaces, jumpToPipelineWorkspace } = useEngine();
+  const { optics } = useOptics();
   const [selectedId, setSelectedId] = useState<string>(ALERTS[0]!.id);
   const [inspectedId, setInspectedId] = useState<string | null>(null);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -202,8 +218,9 @@ export function TaskFirstOverview({
 
   return (
     <>
-      <div className={styles.list} data-testid="g02-task-first">
-        <Panel aria-label="Alerts" title="Needs you" meta={`${ALERTS.length} alerts`}>
+      <div className={styles.overview} data-testid="g02-task-first">
+        <div className={styles.column}>
+        <Panel className={styles.half} aria-label="Alerts" title="Needs you" meta={`${ALERTS.length} alerts`}>
           <RowList>
             {ALERTS.map((alert, index) => {
               const selected = alert.id === selectedId;
@@ -282,10 +299,39 @@ export function TaskFirstOverview({
           </RowList>
           <Meta>Start blocked · no live dispatch target. Approval stays in Plan.</Meta>
         </Panel>
-      </div>
+        <LiveLedger />
+        <Panel
+          className={styles.half}
+          aria-label="Pipelines in progress"
+          title="Pipelines in progress"
+          meta={`${inProgress.length} open pipelines with tasks`}
+        >
+          {inProgress.map((ws) => (
+            <div key={ws.workspace_id}>
+              <SectionTitle>{`${ws.name} · ${ws.taskCount} tasks · ${ws.edgeCount} edges`}</SectionTitle>
+              <RowList aria-label={ws.name}>
+                {DEMO_SNAPSHOT.tasks
+                  .filter((task) => task.workspace_id === ws.workspace_id)
+                  .map((task) => {
+                    const gate = gateBadgeInfo(task.gateState);
+                    return (
+                      <li key={task.task_id}>
+                        <Row
+                          title={task.title}
+                          meta={`${task.harness} · ${task.elapsed}`}
+                          trailing={<StateChip tone={gateTone(gate.label)}>{gate.label}</StateChip>}
+                          onClick={() => jump(ws.workspace_id, task.task_id)}
+                        />
+                      </li>
+                    );
+                  })}
+              </RowList>
+            </div>
+          ))}
+        </Panel>
+        </div>
 
-      <WorkColumns
-        toolbar={
+        <div className={styles.column}>
           <div className={styles.toolbar} role="group" aria-label="Task-first actions">
             <Btn data-testid="g02-new-task" disabled>
               New task
@@ -302,68 +348,62 @@ export function TaskFirstOverview({
             <Btn data-testid="g02-review-plan" onClick={() => selectEngineTab('plan')}>
               Review plan
             </Btn>
-            <Meta>
-              <span data-testid="g02-disabled-note">
+            <Meta className={styles.note}>
+              <span data-testid="g02-disabled-note" title="New task and Grooming disabled · no task creation or grooming transport. All tools disabled · no tool inventory is connected.">
                 New task and Grooming disabled · no task creation or grooming transport. All tools
                 disabled · no tool inventory is connected.
               </span>
             </Meta>
           </div>
-        }
-        primary={
-          <Panel
-            className={styles.primary}
-            aria-label="Pipelines in progress"
-            title="Pipelines in progress"
-            meta={`${inProgress.length} open pipelines with tasks`}
-          >
-            {inProgress.map((ws) => (
-              <div key={ws.workspace_id} className={styles.clipFirst}>
-                <SectionTitle>{`${ws.name} · ${ws.taskCount} tasks · ${ws.edgeCount} edges`}</SectionTitle>
-                <DataTable
-                  label={ws.name}
-                  rows={DEMO_SNAPSHOT.tasks.filter((task) => task.workspace_id === ws.workspace_id)}
-                  rowKey={(task) => task.task_id}
-                  onSelect={(taskId) => jump(ws.workspace_id, taskId)}
-                  columns={[
-                    { key: 'task', label: 'Task', render: (task) => task.title },
-                    { key: 'who', label: 'Harness', width: '96px', render: (task) => task.harness },
-                    {
-                      key: 'gate',
-                      label: 'Gate',
-                      width: '148px',
-                      render: (task) => {
-                        const gate = gateBadgeInfo(task.gateState);
-                        return <StateChip tone={gateTone(gate.label)}>{gate.label}</StateChip>;
-                      },
-                    },
-                    {
-                      key: 'elapsed',
-                      label: 'Elapsed',
-                      width: '72px',
-                      render: (task) => task.elapsed,
-                    },
-                  ]}
-                />
-              </div>
-            ))}
+          <Panel className={styles.earthPanel} bodyClassName={mapStyles.earth} aria-label="Earth" data-planet="earth" data-hud="on">
+            <MapEarth workspace={false} reduced={optics.reducedMotion} tether={false} />
           </Panel>
-        }
-      />
+          <div className={styles.under}>
+            <TokenChart />
+            <StepTimeline />
+          </div>
+        </div>
 
-      <SideColumn open={sideOpen}>
-        {inspectedId ? (
+        <div className={styles.column}>
+          <FleetHealth className={styles.fleet} />
           <Panel
+            className={styles.fixed}
+            aria-label="Plan in progress"
+            title={`Plan · ${plan.project.name}`}
+            meta={`Revision ${plan.project.revision} · ${plan.tasks.filter((t) => t.status === 'complete').length} of ${plan.tasks.length} complete`}
+          >
+            <RowList aria-label="Plan tasks">
+              {plan.tasks.map((task) => (
+                <li key={task.id}>
+                  <Row
+                    title={`${task.id} · ${task.title}`}
+                    aria-description={task.role}
+                    trailing={
+                      <StateChip tone={task.status === 'complete' ? 'ok' : task.status === 'ready' ? 'wait' : 'idle'}>
+                        {task.status === 'complete' ? 'Complete' : task.status === 'ready' ? 'Ready' : 'Waiting'}
+                      </StateChip>
+                    }
+                    onClick={() => selectEngineTab('plan')}
+                  />
+                </li>
+              ))}
+            </RowList>
+          </Panel>
+          <div className={styles.rest}>
+            <OverviewSignalCard />
+          </div>
+        </div>
+      </div>
+
+        {inspectedId ? (
+          <SlideIn
+            open
+            onClose={closeInspector}
             id="g02-alert-detail"
             aria-label="Alert detail"
             data-testid="g02-alert-detail"
             title={selectedAlert.title}
             meta={`Alert ${selectedAlert.number} of ${String(ALERTS.length).padStart(2, '0')}`}
-            actions={
-              <Btn variant="quiet" data-testid="g02-alert-close" onClick={closeInspector}>
-                Close
-              </Btn>
-            }
           >
             <StateChip tone={TONES[selectedAlert.tone]}>{selectedAlert.state}</StateChip>
             <KeyValue
@@ -397,9 +437,11 @@ export function TaskFirstOverview({
             <Meta>Disabled · no live dispatch target.</Meta>
             <Meta>{`Scope · ${selectedAlert.disabledReason ?? selectedAlert.scope}`}</Meta>
             <Meta>Read only · nothing submits</Meta>
-          </Panel>
+            <Btn variant="quiet" data-testid="g02-alert-close" onClick={closeInspector}>
+              Back to the list
+            </Btn>
+          </SlideIn>
         ) : null}
-      </SideColumn>
     </>
   );
 }

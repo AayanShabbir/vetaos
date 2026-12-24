@@ -90,10 +90,8 @@ describe('G02 task-first Engine overview', () => {
     expect(pill).toHaveAttribute('aria-live', 'polite');
     expect(pill).toHaveTextContent('Control Plane · Status unknown');
 
-    const ledger = screen.getByTestId('engine-ledger-panel');
-    await waitFor(() => expect(ledger).toHaveAttribute('data-ledger-state', 'unavailable'));
-    expect(screen.getByTestId('ledger-state')).toHaveTextContent(
-      'Unavailable · Engine ledger could not be read',
+    await waitFor(() =>
+      expect(screen.getByTestId('status-ledger')).toHaveAttribute('data-ledger-state', 'unavailable'),
     );
   });
 
