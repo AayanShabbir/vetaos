@@ -1,4 +1,4 @@
-import { Meta, Panel } from '../../../../components/kit/kit';
+import { Meta, Meter, Panel } from '../../../../components/kit/kit';
 import { type HarnessProvenance } from '../../../../data/engineProvenance';
 import { canonicalHarnessName } from '../../../../data/harnesses';
 import styles from '../EngineFleetView.module.css';
@@ -22,8 +22,17 @@ export function FleetSample({ harnesses }: { harnesses: readonly HarnessProvenan
                 {canonicalHarnessName(h.name)}
               </span>
               <span className={styles.sampleMetrics}>
-                Load {h.sampleLoadPct}% · Latency {h.sampleLatency} · Queue {h.sampleQueue} · Context{' '}
-                {h.sampleContextPct}
+                Latency {h.sampleLatency} · Queue {h.sampleQueue}
+              </span>
+            </div>
+            <div className={styles.sampleMeters}>
+              <span>
+                <Meta>Load {h.sampleLoadPct}%</Meta>
+                <Meter label={`${h.name} sample load`} value={h.sampleLoadPct} />
+              </span>
+              <span>
+                <Meta>Context {h.sampleContextPct}</Meta>
+                <Meter label={`${h.name} sample context used`} value={Number.parseInt(h.sampleContextPct, 10) || 0} />
               </span>
             </div>
             <Meta className={styles.sampleTools}>Tools: {h.sampleTools}</Meta>
