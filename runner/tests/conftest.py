@@ -218,8 +218,10 @@ class Stack:
             "VETA_RUNNER_CLAIM_S": "0.5",
         }
         runner_env.update(env or {})
+        binary = os.environ.get("VETA_RUNNER_BIN")
+        command = [binary] if binary else [sys.executable, "-m", "veta_runner"]
         self.runner = subprocess.Popen(
-            [sys.executable, "-m", "veta_runner"],
+            command,
             cwd=RUNNER_DIR,
             env=self._env(runner_env),
             stdout=open(self.tmp / "runner.log", "ab"), stderr=subprocess.STDOUT,
