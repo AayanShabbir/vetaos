@@ -961,6 +961,29 @@
   min-height: 0;
 }
 
+/* Left column: workspace list, then the GitHub panel under its Recent runs on wide screens. */
+.leftCol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.leftCol > .listPanel {
+  flex: 1;
+}
+
+.leftPulls {
+  flex: none;
+}
+
+@media (width >= 2400px) {
+  .leftCol > .listPanel {
+    flex: 0 1 auto;
+  }
+}
+
 .filters {
   display: flex;
   flex: none;

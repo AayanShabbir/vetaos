@@ -110,11 +110,11 @@ describe('Engine Map', () => {
 
       const claude = agent('claude');
       expect(claude).toHaveTextContent('Context 42% · Queue 2');
-      expect(claude).toHaveTextContent('11:04:12 Verified tokens.json 1:1 sync');
-      expect(claude).toHaveTextContent('11:04:41 Awaiting Codex independent gate approval');
+      const activity = screen.getByRole('list', { name: 'Activity across machines' });
+      expect(activity).toHaveTextContent('11:04:12');
+      expect(activity).toHaveTextContent('Awaiting Codex independent gate approval');
       const panel = inspector();
       expect(within(panel).getByText('read_file · write_file · edit_file · run_command')).toBeInTheDocument();
-      expect(within(panel).getByText('11:04:12 Verified tokens.json 1:1 sync')).toBeInTheDocument();
 
       fireEvent.click(within(place('Mac')).getByRole('button', { name: /Plan: lock goal and scope/ }));
       expect(document.getElementById('panel-pipelines')).toBeInTheDocument();

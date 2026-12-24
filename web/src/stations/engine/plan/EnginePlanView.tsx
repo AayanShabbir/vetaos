@@ -132,7 +132,12 @@ function FindingBlock({
   );
 }
 
-function Evidence({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
+/** With the plan record beside the graph, the detail panel names a finding instead of repeating it. */
+function FindingRef({ finding }: { finding: PlanFinding }) {
+  return <Meta>{`${finding.id} · ${finding.title} · in Plan record`}</Meta>;
+}
+
+function Evidence({ plan, task, wide }: { plan: PlanDataset; task: PlanTask; wide: boolean }) {
   const findings = plan.findings.filter((finding) => finding.linkedTaskId === task.id);
   const openQuestions = plan.questions.filter(
     (question) => question.linkedTaskId === task.id && question.status === 'open',
@@ -140,13 +145,17 @@ function Evidence({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
   if (!findings.length && !openQuestions.length) return <NoSource />;
   return (
     <>
-      {findings.map((finding) => (
-        <FindingBlock
-          key={finding.id}
-          finding={finding}
-          sources={plan.sources.filter((source) => finding.sourceIds.includes(source.id))}
-        />
-      ))}
+      {findings.map((finding) =>
+        wide ? (
+          <FindingRef key={finding.id} finding={finding} />
+        ) : (
+          <FindingBlock
+            key={finding.id}
+            finding={finding}
+            sources={plan.sources.filter((source) => finding.sourceIds.includes(source.id))}
+          />
+        ),
+      )}
       {openQuestions.map((question) => (
         <Meta key={question.id}>{`${question.id} · Open question · ${question.question}`}</Meta>
       ))}
@@ -154,7 +163,7 @@ function Evidence({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
   );
 }
 
-function RoleDetail({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
+function RoleDetail({ plan, task, wide }: { plan: PlanDataset; task: PlanTask; wide: boolean }) {
   if (task.role === 'Architect') {
     return (
       <>
@@ -170,6 +179,16 @@ function RoleDetail({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
         ) : (
           <NoSource />
         )}
+      </>
+    );
+  }
+
+  if (task.role === 'Researcher' && wide) {
+    const ids = task.questionIds ?? [];
+    return (
+      <>
+        <SectionTitle>Answers</SectionTitle>
+        {ids.length ? <Meta>{`${ids.join(' · ')} · in Plan record`}</Meta> : <NoSource />}
       </>
     );
   }
@@ -271,11 +290,32 @@ function PlanEvidence({ plan, onPick }: { plan: PlanDataset; onPick: (id: string
           sources={plan.sources.filter((source) => finding.sourceIds.includes(source.id))}
         />
       ))}
+      <SectionTitle>Verification checks</SectionTitle>
+      <ul className={styles.checks}>
+        {plan.tasks.flatMap((task) =>
+          (task.checks ?? []).map((check) => (
+            <li key={check.id}>
+              <strong>{`${check.id} · ${check.text}`}</strong>
+              <Meta>{`${task.id} · ${check.result ?? 'Not run yet'}`}</Meta>
+            </li>
+          )),
+        )}
+      </ul>
+      <SectionTitle>Dispatch</SectionTitle>
+      <KeyValue
+        rows={[
+          ['State', 'Not dispatched'],
+          ['Next task', plan.dispatch.scopeTaskIds.join(' · ')],
+          ['Role', plan.dispatch.assignedRole],
+          ['Harness', plan.dispatch.harness],
+        ]}
+      />
+      <p>{plan.dispatch.nextStep}</p>
     </div>
   );
 }
 
-function Inspector({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
+function Inspector({ plan, task, wide }: { plan: PlanDataset; task: PlanTask; wide: boolean }) {
   const met = task.acceptance.filter((criterion) => criterion.met).length;
   const unlocks = plan.tasks.filter((item) => item.dependsOn.includes(task.id));
   return (
@@ -315,7 +355,7 @@ function Inspector({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
         <NoSource />
       )}
       <SectionTitle>Evidence</SectionTitle>
-      <Evidence plan={plan} task={task} />
+      <Evidence plan={plan} task={task} wide={wide} />
       <SectionTitle>Plan edits</SectionTitle>
       {task.latestEdit ? (
         <Meta>
@@ -325,7 +365,7 @@ function Inspector({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
         <NoSource />
       )}
       <SectionTitle>{task.role}</SectionTitle>
-      <RoleDetail plan={plan} task={task} />
+      <RoleDetail plan={plan} task={task} wide={wide} />
       <SectionTitle>Dependencies</SectionTitle>
       <KeyValue
         rows={[
@@ -400,7 +440,11 @@ export function EnginePlanView() {
           meta="One lane per role · left to right by prerequisite · bars = pass conditions met"
           className={styles.graphPanel}
         >
-          <LaneGraph tasks={plan.tasks} selectedId={selected?.id ?? null} onPick={pickTask} />
+          <LaneGraph
+            tasks={plan.tasks.map((task) => ({ ...task, note: task.scope }))}
+            selectedId={selected?.id ?? null}
+            onPick={pickTask}
+          />
         </Panel>
         <Panel
           aria-label="Task inspector"
@@ -409,7 +453,7 @@ export function EnginePlanView() {
           className={styles.inspector}
         >
           {selected ? (
-            <Inspector plan={plan} task={selected} />
+            <Inspector plan={plan} task={selected} wide={wide} />
           ) : (
             <Empty title="No task selected">
               <p>Pick a task on the left.</p>
@@ -418,9 +462,9 @@ export function EnginePlanView() {
         </Panel>
         {wide ? (
           <Panel
-            aria-label="Plan evidence"
-            title="Evidence"
-            meta={`${plan.findings.length} findings · ${plan.sources.length} sources`}
+            aria-label="Plan record"
+            title="Plan record"
+            meta={`${plan.questions.length} questions · ${plan.findings.length} findings · ${plan.sources.length} sources`}
             className={styles.sources}
           >
             <PlanEvidence plan={plan} onPick={pickTask} />

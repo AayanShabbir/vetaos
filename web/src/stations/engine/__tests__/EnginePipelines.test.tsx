@@ -414,6 +414,36 @@ describe('EnginePipelines (T1–T8)', () => {
     }
   });
 
+  it('T15: at 2400px both timeline and table show, GitHub moves under the left nav, and the detail panel lists the task record', () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('2400px'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      render(
+        <MemoryRouter initialEntries={['/engine/pipelines']}>
+          <AppRoutes />
+        </MemoryRouter>,
+      );
+
+      expect(document.querySelector('[aria-label="Run timeline"]')).not.toBeNull();
+      expect(document.querySelector('[aria-label="Pipeline tasks"]')).not.toBeNull();
+      expect(screen.queryByTestId('pipelines-lower-timeline')).toBeNull();
+      const leftNav = document.getElementById('pipeline-left-nav')!;
+      expect(leftNav.parentElement?.querySelector('[aria-label="GitHub"]')).not.toBeNull();
+      expect(document.getElementById('pipeline-task-id')).toHaveTextContent('demo-t06');
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
+
   it('T11: active node drag unmount removes window pointermove, pointerup, and pointercancel', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1920 });
     const winAdded: Array<[string, EventListenerOrEventListenerObject]> = [];

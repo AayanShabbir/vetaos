@@ -330,6 +330,23 @@ export function PipelineTaskInspector({
               {logLines.length ? logLines.join('\n') : 'No sample log entries available.'}
             </pre>
           </section>
+
+          <section className={`inspector-well ${styles.inspectorWell}`} aria-label="Task record">
+            <h4 className={`inspector-section-label ${styles.inspectorSectionLabel}`}>Task record</h4>
+            <KeyValue
+              rows={[
+                ['Task ID', <span id="pipeline-task-id">{tid || '—'}</span>],
+                [
+                  'Workspace ID',
+                  <span id="pipeline-task-workspace-id">
+                    {task?.workspace_id || activeWorkspace?.workspace_id || '—'}
+                  </span>,
+                ],
+                ['Sequence', task?.seq ? `#${task.seq}` : '—'],
+                ['Created', formatTimestamp(task?.created_at)],
+              ]}
+            />
+          </section>
         </div>
 
         <footer

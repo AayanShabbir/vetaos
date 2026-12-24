@@ -280,11 +280,13 @@ function RunDecision({
   snapshot,
   nowMs,
   engineCancel,
+  wide,
 }: {
   run: LedgerRun;
   snapshot: { state: 'live' | 'cached'; fetched_at: string };
   nowMs: number;
   engineCancel: ((commandId: string) => Promise<unknown>) | null;
+  wide: boolean;
 }) {
   const view = runStateView(run);
   const notice = runNotice(run);
@@ -372,6 +374,14 @@ function RunDecision({
         <p role="status" data-testid="g03-stop-result" className={TONE_CLASS[stopStatus.tone]}>
           {stopStatus.text}
         </p>
+      ) : null}
+      {wide ? (
+        <section className={styles.section} aria-label="Evidence" data-testid="g03-evidence">
+          <SectionTitle>Evidence</SectionTitle>
+          <Empty title="No request evidence">
+            <p>Run records have no files, checks or verdict.</p>
+          </Empty>
+        </section>
       ) : null}
       <div className={styles.decisionActions}>
         <Btn
@@ -590,14 +600,22 @@ function TaskDecision({
       </section>
 
       {wide ? (
-        <section
-          className={`${styles.section} ${styles.sits}`}
-          aria-label="Where this sits"
-          data-testid="g03-where"
-        >
-          <SectionTitle>Where this sits</SectionTitle>
-          <LaneGraph tasks={sitsTasks(tasks)} selectedId={task.task_id} onPick={onPick} />
-        </section>
+        <>
+          <section
+            className={`${styles.section} ${styles.sits}`}
+            aria-label="Where this sits"
+            data-testid="g03-where"
+          >
+            <SectionTitle>Where this sits</SectionTitle>
+            <LaneGraph tasks={sitsTasks(tasks)} selectedId={task.task_id} onPick={onPick} />
+          </section>
+          <section className={styles.section} aria-label="Evidence" data-testid="g03-evidence">
+            <SectionTitle>Evidence</SectionTitle>
+            <div className={styles.evidenceGrid}>
+              <EvidenceSections task={task} tasks={tasks} pull={pull} />
+            </div>
+          </section>
+        </>
       ) : (
         <EvidenceSections task={task} tasks={tasks} pull={pull} />
       )}
@@ -1089,6 +1107,7 @@ export function EngineApprovalView() {
               snapshot={snapshot}
               nowMs={nowMs}
               engineCancel={engineCancel}
+              wide={wide}
             />
           ) : (
             <Panel
@@ -1100,28 +1119,18 @@ export function EngineApprovalView() {
               <Empty title={status === 'denied' ? 'Denied' : 'No request'}>
                 <p>{approvalState}</p>
               </Empty>
+              {wide ? (
+                <section className={styles.section} aria-label="Evidence" data-testid="g03-evidence">
+                  <SectionTitle>Evidence</SectionTitle>
+                  <Empty title="No request evidence">
+                    <p>Run records have no files, checks or verdict.</p>
+                  </Empty>
+                </section>
+              ) : null}
             </Panel>
           )}
 
           <ProofPane task={proofTask} pull={proofPull} wide={wide} />
-
-          {wide ? (
-            <Panel
-              aria-label="Evidence"
-              title="Evidence"
-              meta={effectiveTask ? `Selected request · ${effectiveTask.task_id}` : 'No request selected'}
-              className={styles.pane}
-              data-testid="g03-evidence"
-            >
-              {effectiveTask ? (
-                <EvidenceSections task={effectiveTask} tasks={allWorkspaceTasks} pull={taskPull} />
-              ) : (
-                <Empty title="No request evidence">
-                  <p>Run records have no files, checks or verdict.</p>
-                </Empty>
-              )}
-            </Panel>
-          ) : null}
           </>
         )}
       </TabBody>

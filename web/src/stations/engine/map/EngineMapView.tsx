@@ -137,14 +137,7 @@ function PlaceCard({
                   </span>
                 </span>
                 {wide ? (
-                  <>
-                    <Meta>{`Context ${agent.contextPct === null ? '—' : `${agent.contextPct}%`} · Queue ${agent.queue}`}</Meta>
-                    <span className={styles.agentLog} aria-label={`${agent.name} last three log lines`}>
-                      {agent.trace.slice(-3).map((line, index) => (
-                        <Meta key={`${index}-${line}`}>{line}</Meta>
-                      ))}
-                    </span>
-                  </>
+                  <Meta>{`Context ${agent.contextPct === null ? '—' : `${agent.contextPct}%`} · Queue ${agent.queue}`}</Meta>
                 ) : null}
               </button>
             </li>
@@ -227,6 +220,26 @@ function LinkLane({ links }: { links: readonly LinkView[] }) {
   );
 }
 
+/** Every agent's log lines in one place, newest first. Each line starts with its time. */
+function Activity({ agents, pickedId }: { agents: readonly AgentView[]; pickedId: string | null }) {
+  const lines = agents
+    .flatMap((agent) => agent.trace.map((line) => ({ agent, line })))
+    .sort((a, b) => b.line.localeCompare(a.line));
+  return (
+    <Panel className={styles.activity} title="Activity across machines" meta={`${lines.length} log lines · newest first`}>
+      <ul className={styles.activityList} aria-label="Activity across machines">
+        {lines.map(({ agent, line }, index) => (
+          <li key={`${index}-${agent.id}`} data-picked={agent.id === pickedId || undefined}>
+            <span>{line.slice(0, 8)}</span>
+            <span>{`${agent.name} · ${agent.place}`}</span>
+            <span>{line.slice(9)}</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function AgentPanel({
   agent,
   wide,
@@ -273,16 +286,6 @@ function AgentPanel({
         <Meter label={`${agent.name} task progress`} value={agent.taskPct} />
       ) : null}
       {agent.latestStep ? <p className={styles.step}>{agent.latestStep}</p> : null}
-      {wide && agent.trace.length ? (
-        <>
-          <SectionTitle>Trace</SectionTitle>
-          <ul className={styles.trace} aria-label={`${agent.name} full trace`}>
-            {agent.trace.map((line, index) => (
-              <li key={`${index}-${line}`}>{line}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
       <div className={styles.actions}>
         {task ? (
           <Btn variant="chosen" onClick={() => onPipelines(task)}>
@@ -465,6 +468,7 @@ export function EngineMapView() {
                   />
                 ))}
               </div>
+              {wide ? <Activity agents={agents} pickedId={pickedAgent?.id ?? null} /> : null}
             </div>
             {pickedAgent ? (
               <AgentPanel agent={pickedAgent} wide={wide} onPipelines={openPipelines} onFleet={openFleet} />

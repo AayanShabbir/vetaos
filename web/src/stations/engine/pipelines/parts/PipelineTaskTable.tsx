@@ -5,6 +5,7 @@ import { canonicalHarnessName } from '../../../../data/harnesses';
 import {
   formatPriorityLabel,
   formatStatusLabel,
+  formatTimestamp,
   gateBadgeInfo,
   type SavantTask,
 } from '../../../../data/savant';
@@ -13,7 +14,15 @@ import styles from '../EnginePipelinesView.module.css';
 const GATE_TONE: Record<string, Tone> = { 'is-green': 'ok', 'is-amber': 'wait', 'is-red': 'fail', 'is-neutral': 'idle' };
 
 /** The graph's tasks as rows: the same selection, readable at a glance. */
-export function PipelineTaskTable({ onSelect, actions }: { onSelect: (taskId: string) => void; actions?: ReactNode }) {
+export function PipelineTaskTable({
+  onSelect,
+  actions,
+  wide = false,
+}: {
+  onSelect: (taskId: string) => void;
+  actions?: ReactNode;
+  wide?: boolean;
+}) {
   const { mode, filteredTasks, selectedTaskId } = useEngine();
   if (mode !== 'demo' || filteredTasks.length === 0) return null;
   const titleOf = new Map(filteredTasks.map((t) => [String(t.task_id), t.title]));
@@ -53,6 +62,22 @@ export function PipelineTaskTable({ onSelect, actions }: { onSelect: (taskId: st
               </span>
             ),
           },
+          ...(wide
+            ? [
+                {
+                  key: 'verifier',
+                  label: 'Verifier',
+                  render: (t: SavantTask) =>
+                    t.verifier ? canonicalHarnessName(String(t.verifier)) : '—',
+                },
+                { key: 'mode', label: 'Mode', render: (t: SavantTask) => t.workspaceMode || '—' },
+                {
+                  key: 'updated',
+                  label: 'Updated',
+                  render: (t: SavantTask) => formatTimestamp(t.updated_at),
+                },
+              ]
+            : []),
         ]}
       />
     </Panel>

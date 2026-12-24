@@ -86,7 +86,7 @@ const CARD_H = 96;
 const CARD_MIN = 184;
 const CARD_MAX = 300;
 /** Wide panels: a taller, wider card that also says what the task is for. */
-const ROOMY_H = 188;
+const ROOMY_H = 168;
 const ROOMY_MIN = 232;
 const ROOMY_MAX = 380;
 const COLUMN_GAP = 32;

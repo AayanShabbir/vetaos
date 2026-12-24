@@ -132,7 +132,7 @@ export function PipelineCanvas({
     const scale = Math.max(0.42, Math.min(1, availW / Math.max(1, width), availH / Math.max(1, height)));
     const measured = size.width > 0;
     const kx = measured ? Math.min(2.2, Math.max(1, availW / (width * scale))) : 1;
-    const ky = measured ? Math.min(1.6, Math.max(1, availH / (height * scale))) : 1;
+    const ky = measured ? Math.min(2.4, Math.max(1, availH / (height * scale))) : 1;
     return {
       scale,
       kx,

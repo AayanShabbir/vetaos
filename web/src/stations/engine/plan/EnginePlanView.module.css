@@ -275,6 +275,13 @@
 @media (width >= 2400px) {
   .body {
     grid-template-columns: var(--screen-list) minmax(0, 1fr) 420px var(--screen-rail);
+
+    /* Each panel is as tall as what it holds. */
+    align-items: start;
+  }
+
+  .body > * {
+    max-height: 100%;
   }
 }
 

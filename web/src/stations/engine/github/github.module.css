@@ -53,7 +53,7 @@
 
 @media (width >= 2400px) {
   .commits {
-    flex: 1;
+    flex: 1 0 56px;
   }
 }
 

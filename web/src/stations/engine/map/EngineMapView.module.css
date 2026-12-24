@@ -396,11 +396,71 @@
 /* Ultrawide: cards keep their natural height so the machine's work follows straight after them. */
 @media (width >= 2400px) {
   .map:not([data-workspace]) {
-    grid-template-columns: minmax(0, 1fr) var(--screen-rail);
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+
+  .inspector {
+    align-self: start;
+    max-height: 100%;
+  }
+
+  .field {
+    gap: 12px;
   }
 
   .agents {
     flex: none;
+  }
+
+  /* Width follows content: the machine with the most agents gets two across. */
+  .places {
+    flex: 0 1 auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr) minmax(0, 0.8fr);
+    align-items: start;
+  }
+
+  .place {
+    max-height: 100%;
+  }
+
+  .place[data-place='Rig'] .agents,
+  .place[data-place='Rig'] ul[aria-label^='Work on'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .activity {
+    position: relative;
+    z-index: 1;
+    flex: 0 1 auto;
+    min-height: 160px;
+    overflow: auto;
+  }
+
+  .activityList {
+    columns: 2;
+    column-gap: 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-mono);
+  }
+
+  .activityList li {
+    display: grid;
+    grid-template-columns: 8ch 18ch minmax(0, 1fr);
+    gap: 12px;
+    padding: 2px 4px;
+    break-inside: avoid;
+    color: var(--hv-text-secondary);
+  }
+
+  .activityList li > :last-child {
+    color: var(--hv-text-primary);
+  }
+
+  .activityList li[data-picked] {
+    background: color-mix(in srgb, var(--hv-accent) 14%, transparent);
   }
 
   .agents > li {

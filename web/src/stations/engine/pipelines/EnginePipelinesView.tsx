@@ -88,11 +88,14 @@ export function EnginePipelinesView() {
         id="v4-pipelines-stage"
         className={`v4-pipelines-stage spatial-pipeline-stage ${styles.v4PipelinesStage}`}
       >
-        <EngineWorkspacesView
-          popoverOpen={popoverOpen}
-          onClosePopover={() => setPopoverOpen(false)}
-          autoFocusSearch={subView === 'workspaces'}
-        />
+        <div className={styles.leftCol}>
+          <EngineWorkspacesView
+            popoverOpen={popoverOpen}
+            onClosePopover={() => setPopoverOpen(false)}
+            autoFocusSearch={subView === 'workspaces'}
+          />
+          {wide ? <GitHubPanel className={styles.leftPulls} /> : null}
+        </div>
 
         <div className={styles.work}>
           <PipelineCanvas
@@ -101,14 +104,23 @@ export function EnginePipelinesView() {
             onSelectTaskWithExpand={handleSelectTaskWithExpand}
           />
           <div className={styles.lowerRow}>
-          {lower === 'table' ? (
+          {wide ? (
+            <>
+              {mode === 'demo' && filteredTasks.length > 0 ? (
+                <Panel className={styles.tablePanel} title="Run timeline" aria-label="Run timeline">
+                  <RunTimeline tasks={filteredTasks} selectedId={selectedTaskId} onSelect={handleSelectTaskWithExpand} />
+                </Panel>
+              ) : null}
+              <PipelineTaskTable onSelect={handleSelectTaskWithExpand} wide />
+            </>
+          ) : lower === 'table' ? (
             <PipelineTaskTable onSelect={handleSelectTaskWithExpand} actions={lowerSwitch} />
           ) : mode === 'demo' && filteredTasks.length > 0 ? (
             <Panel className={styles.tablePanel} title="Run timeline" aria-label="Run timeline" actions={lowerSwitch}>
               <RunTimeline tasks={filteredTasks} selectedId={selectedTaskId} onSelect={handleSelectTaskWithExpand} />
             </Panel>
           ) : null}
-          <GitHubPanel className={styles.pulls} />
+          {!wide ? <GitHubPanel className={styles.pulls} /> : null}
           </div>
         </div>
 

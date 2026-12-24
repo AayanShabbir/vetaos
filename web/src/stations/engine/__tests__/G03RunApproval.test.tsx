@@ -166,7 +166,7 @@ describe('G03 Run and approval slice', () => {
     expect(hold.className).toContain('bigBtn');
   });
 
-  it('moves files, checks, verdict and unlocks into a fourth evidence rail at 2400px and up', async () => {
+  it('keeps files, checks, verdict and unlocks below the graph in the middle column at 2400px and up', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(width >= 2400px)',
       media: query,
@@ -180,8 +180,11 @@ describe('G03 Run and approval slice', () => {
     await screen.findByTestId('g03-run-run-a');
 
     const detail = screen.getByTestId('g03-detail');
+    const where = screen.getByTestId('g03-where');
     const evidence = screen.getByTestId('g03-evidence');
-    expect(detail).not.toHaveTextContent('Files changed');
+    expect(detail).toContainElement(where);
+    expect(detail).toContainElement(evidence);
+    expect(where.compareDocumentPosition(evidence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(evidence).toHaveTextContent('Files changed');
     expect(evidence).toHaveTextContent('engine/sort.py');
     expect(evidence).toHaveTextContent('+142');
