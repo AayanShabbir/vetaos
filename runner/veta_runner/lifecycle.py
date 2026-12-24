@@ -811,7 +811,9 @@ class Runner:
                 if note and note not in notes:
                     notes.append(note)
         secrets_found = sorted(set(redact_words), key=len, reverse=True)
-        if secrets_found:
+        if notes:
+            container_log = "container.log not saved: a login file could not be read\n"
+        elif secrets_found:
             container_log = _redact(container_log, secrets_found)
         reason = "gone\n" + "".join(f"{note}\n" for note in notes)
         if secrets_found:
@@ -827,7 +829,11 @@ class Runner:
         if scratch:
             work = scratch / "work"
             git_host = scratch / "git-host"
-            if git_host.is_dir() and not git_host.is_symlink():
+            if notes:
+                (evidence / "work.patch").write_bytes(
+                    b"work.patch not saved: a login file could not be read\n"
+                )
+            elif git_host.is_dir() and not git_host.is_symlink():
                 try:
                     patch = build_patch(work, scratch / "evidence.index", git_dir=git_host)
                     if patch:

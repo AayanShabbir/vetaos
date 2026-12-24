@@ -1671,7 +1671,10 @@ impl Runner {
         redact_words.sort();
         redact_words.dedup();
         redact_words.sort_by_key(|word| std::cmp::Reverse(word.chars().count()));
-        if !redact_words.is_empty() {
+        if !notes.is_empty() {
+            container_log =
+                String::from("container.log not saved: a login file could not be read\n");
+        } else if !redact_words.is_empty() {
             container_log = redact(&container_log, &redact_words);
         }
         let mut reason = String::from("gone\n");
@@ -1696,7 +1699,14 @@ impl Runner {
             let git_ok = fs::symlink_metadata(&git_host)
                 .map(|info| info.file_type().is_dir() && !info.file_type().is_symlink())
                 .unwrap_or(false);
-            if git_ok {
+            if !notes.is_empty() {
+                if let Err(exc) = fs::write(
+                    evidence.join("work.patch"),
+                    b"work.patch not saved: a login file could not be read\n",
+                ) {
+                    log(&format!("evidence {run_id}: work.patch failed: {exc}"));
+                }
+            } else if git_ok {
                 let work_clone = work.clone();
                 let host_clone = git_host.clone();
                 let index = scratch.join("evidence.index");

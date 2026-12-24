@@ -1398,9 +1398,58 @@ async fn test_evidence_notes_an_unreadable_login_and_does_not_crash() {
     assert!(!reason.contains(&host_token) && !reason.contains(&stored_token));
     let logged = fs::read_to_string(ev.join("container.log")).unwrap();
     assert!(
-        !logged.contains(&stored_token) && logged.contains("[secret]"),
+        logged.to_lowercase().contains("not saved")
+            && logged.to_lowercase().contains("login")
+            && !logged.contains(&stored_token),
         "{logged}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_unreadable_login_leaves_no_container_log_or_patch() {
+    let world = World::new();
+    let runner = world.runner(None);
+    let scratch = world.state_dir.join("runs/r-unreadable-work");
+    let home = scratch.join("home/.fake");
+    fs::create_dir_all(&home).unwrap();
+    let host_secret = world.tmp.path().join("host-secret");
+    let host_token = format!("{}-{}", ["host", "token"].join("-"), "h".repeat(20));
+    fs::write(
+        &host_secret,
+        json!({"access_token": host_token}).to_string(),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&host_secret, home.join("creds.json")).unwrap();
+    let stored_token = format!("{}-{}", ["stored", "token"].join("-"), "s".repeat(20));
+    fs::write(
+        world.state_dir.join("creds/fake/.fake/creds.json"),
+        json!({"access_token": stored_token}).to_string(),
+    )
+    .unwrap();
+    clone_work(&scratch, &world.repo_base.join("fixture"));
+    fs::write(scratch.join("work/src/a.txt"), "changed\n").unwrap();
+    world.config(json!({"log_lines": [format!("leak {stored_token}")]}));
+    runner
+        .save_evidence("r-unreadable-work", Some("cid"), Some(&scratch))
+        .await;
+    let ev = world.state_dir.join("evidence/r-unreadable-work");
+    let logged = fs::read_to_string(ev.join("container.log")).unwrap();
+    assert_eq!(
+        logged,
+        "container.log not saved: a login file could not be read\n"
+    );
+    let patch = fs::read_to_string(ev.join("work.patch")).unwrap();
+    assert_eq!(
+        patch,
+        "work.patch not saved: a login file could not be read\n"
+    );
+    for name in ["reason.txt", "container.log", "work.patch"] {
+        let text = fs::read_to_string(ev.join(name)).unwrap();
+        assert!(
+            !text.contains(&stored_token) && !text.contains(&host_token),
+            "{name}: {text}"
+        );
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

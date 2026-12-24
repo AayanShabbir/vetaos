@@ -84,7 +84,36 @@ def test_evidence_notes_an_unreadable_login_and_does_not_crash(tmp_path, monkeyp
     assert "login" in reason.lower() and "not read" in reason.lower()
     assert host_token not in reason and stored_token not in reason
     logged = (ev / "container.log").read_text()
-    assert stored_token not in logged and "[secret]" in logged
+    assert "not saved" in logged and "login" in logged.lower()
+    assert stored_token not in logged
+
+
+def test_unreadable_login_leaves_no_container_log_or_patch(tmp_path, monkeypatch):
+    runner = _runner(tmp_path)
+    scratch, work, _ = _work_repo(tmp_path)
+    home = scratch / "home"
+    (home / ".tool").mkdir(parents=True)
+    host_secret = tmp_path / "host-secret"
+    host_token = "-".join(("host", "token")) + "-" + "h" * 20
+    host_secret.write_text(json.dumps({"access_token": host_token}))
+    (home / ".tool" / "creds.json").symlink_to(host_secret)
+    stored_token = "-".join(("stored", "token")) + "-" + "s" * 20
+    store = runner.state_dir / "creds" / "claude" / ".tool" / "creds.json"
+    store.parent.mkdir(parents=True)
+    store.write_text(json.dumps({"access_token": stored_token}))
+    (work / "src" / "a.txt").write_text("changed\n")
+    monkeypatch.setattr(lifecycle, "_docker_logs_capped", lambda *a: f"leak {stored_token}\n")
+    runner._save_evidence("r-unreadable-work", "cid", scratch)
+    ev = runner.evidence_dir / "r-unreadable-work"
+    assert (ev / "container.log").read_text() == (
+        "container.log not saved: a login file could not be read\n"
+    )
+    assert (ev / "work.patch").read_text() == (
+        "work.patch not saved: a login file could not be read\n"
+    )
+    for name in ("reason.txt", "container.log", "work.patch"):
+        text = (ev / name).read_text(encoding="utf-8", errors="replace")
+        assert stored_token not in text and host_token not in text
 
 
 def _evaluate_with_login(tmp_path, token):
