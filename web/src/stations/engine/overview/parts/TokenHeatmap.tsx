@@ -85,10 +85,11 @@ export function TokenHeatmap({ className }: { className?: string }) {
     ['Longest streak', `${streak.longest} days`],
     ['Current streak', `${streak.current} days`],
   ] as const;
-  const months = Array.from({ length: Math.ceil(HISTORY_DAYS / 7) }, (_, week) => {
-    const month = historyDate(week * 7).month;
-    return week > 0 && historyDate((week - 1) * 7).month !== month ? month : '';
-  });
+  // A month is named over the week that holds its first day: the week whose last day is in it.
+  const monthEnding = (week: number) => historyDate(Math.min(week * 7 + 6, HISTORY_DAYS - 1)).month;
+  const months = Array.from({ length: Math.ceil(HISTORY_DAYS / 7) }, (_, week) =>
+    week > 0 && monthEnding(week - 1) !== monthEnding(week) ? monthEnding(week) : '',
+  );
 
   useEffect(() => {
     if (day === null) return;

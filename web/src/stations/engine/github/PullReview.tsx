@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Btn, Meta, Panel, StateChip } from '../../../components/kit/kit';
 import type { Pull, PullFile, PullTarget } from './githubContract';
-import { isTestFile, pullPick, pullStatus } from './pullStatus';
+import { isTestFile, pullKey, pullPick, pullStatus } from './pullStatus';
 import styles from './PullReview.module.css';
 import { treemap } from './treemap';
 import { useGitHub } from './useGitHub';
@@ -21,16 +21,20 @@ function blocked(act: Act, pull: Pull): string | null {
 /** A check grid over the open pull requests, and the chosen one's patch as a map. */
 export function PullReview({ className }: { className?: string }) {
   const github = useGitHub();
-  const [chosen, setChosen] = useState(pullPick.number);
+  const [chosen, setChosen] = useState(pullPick.key);
   const [confirm, setConfirm] = useState<{ act: Act; target: PullTarget } | null>(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  // What GitHub already accepted, so a slow or cached re-read cannot offer it twice.
+  const [done, setDone] = useState<readonly string[]>([]);
   const open = github.pulls.filter((p) => p.state === 'open' || p.state === 'draft');
-  const pull = open.find((p) => p.number === chosen) ?? open[0];
+  const pull = open.find((p) => pullKey(p) === chosen) ?? open[0];
   const names = [...new Set(open.flatMap((p) => p.checks.map((c) => c.name)))];
   const failed = github.source === 'denied' || github.source === 'unavailable';
   // A confirmation is only good for the commit it was opened on.
-  const asking = confirm && pull && confirm.target.number === pull.number && confirm.target.headSha === pull.headSha ? confirm : null;
+  const asking =
+    confirm && pull && pullKey(confirm.target) === pullKey(pull) && confirm.target.headSha === pull.headSha ? confirm : null;
+  const sent = (act: Act, target: PullTarget) => `${act} ${pullKey(target)} ${target.headSha}`;
 
   const run = async ({ act, target }: { act: Act; target: PullTarget }) => {
     setConfirm(null);
@@ -38,6 +42,7 @@ export function PullReview({ className }: { className?: string }) {
     setNotice('Sending to GitHub…');
     try {
       const result = await github.bridge![act](target);
+      if (result.ok) setDone((keys) => [...keys, sent(act, target)]);
       setNotice(result.ok ? `#${target.number} ${act === 'merge' ? 'merged' : 'approved'}.` : result.reason);
     } catch {
       setNotice('GitHub did not answer. Check the pull request before trying again.');
@@ -71,14 +76,15 @@ export function PullReview({ className }: { className?: string }) {
               {open.map((p) => {
                 const status = pullStatus(p);
                 return (
-                  <tr key={`${p.repo}#${p.number}`} data-chosen={p === pull}>
+                  <tr key={pullKey(p)} data-chosen={p === pull}>
                     <th scope="row">
                       <Btn
                         variant={p === pull ? 'chosen' : 'quiet'}
                         aria-pressed={p === pull}
                         data-testid={`pull-pick-${p.number}`}
                         onClick={() => {
-                          setChosen(p.number);
+                          setChosen(pullKey(p));
+                          setConfirm(null);
                           setNotice('');
                         }}
                       >
@@ -144,7 +150,11 @@ export function PullReview({ className }: { className?: string }) {
           ) : (
             <div className={styles.actions}>
               {(['approve', 'merge'] as const).map((act) => {
-                const reason = github.bridge ? blocked(act, pull) : 'Needs the desktop app';
+                const reason = !github.bridge
+                  ? 'Needs the desktop app'
+                  : done.includes(sent(act, pull))
+                    ? 'Already sent'
+                    : blocked(act, pull);
                 return (
                   <Btn
                     key={act}

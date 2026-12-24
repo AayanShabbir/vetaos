@@ -34,6 +34,35 @@ describe('GitHub review', () => {
     fireEvent.click(screen.getByTestId('pull-confirm'));
     expect(merge).toHaveBeenCalledWith({ repo: 'example/vetaos', number: 39, headSha: 'sample39' });
     expect(await screen.findByText('#39 merged.')).toBeInTheDocument();
+    expect(screen.getByTestId('pull-merge')).toBeDisabled();
+  });
+
+  it('keeps two repositories apart and forgets a confirm when another is picked', async () => {
+    const approve = vi.fn().mockResolvedValue({ ok: true });
+    const twin = { ...GITHUB_SAMPLE.pulls[0]!, repo: 'example/other', headSha: 'other41' };
+    host.vetaosDesktop = {
+      github: {
+        read: () =>
+          Promise.resolve({
+            state: 'live',
+            fetchedAt: '2026-12-23T11:00:00Z',
+            ...GITHUB_SAMPLE,
+            pulls: [GITHUB_SAMPLE.pulls[0]!, twin],
+          }),
+        approve,
+        merge: vi.fn(),
+      },
+    };
+    render(<PullReview />);
+    const [first, second] = await screen.findAllByTestId('pull-pick-41');
+    fireEvent.click(screen.getByTestId('pull-approve'));
+    fireEvent.click(second!);
+    fireEvent.click(first!);
+    expect(screen.queryByTestId('pull-confirm')).toBeNull();
+    fireEvent.click(second!);
+    fireEvent.click(screen.getByTestId('pull-approve'));
+    fireEvent.click(screen.getByTestId('pull-confirm'));
+    expect(approve).toHaveBeenCalledWith({ repo: 'example/other', number: 41, headSha: 'other41' });
   });
 
   it('keeps merge off while a check still runs', async () => {

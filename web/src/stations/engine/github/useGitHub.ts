@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GitHubBridge, GitHubData, GitHubRead } from './githubContract';
 import { GITHUB_SAMPLE } from './githubSample';
 
@@ -15,8 +15,14 @@ const NONE: GitHubData = { pulls: [], commitsPerDay: [] };
 export function useGitHub(): GitHubView & { refresh: () => void } {
   const [bridge] = useState(bridgeOf);
   const [read, setRead] = useState<GitHubRead | null>(null);
+  // Only the newest read may land: an older one that answers late is stale.
+  const latest = useRef(0);
   const refresh = useCallback(() => {
-    void bridge?.read().then(setRead, () => setRead({ state: 'unavailable', reason: 'GitHub could not be read.' }));
+    const turn = ++latest.current;
+    const land = (next: GitHubRead) => {
+      if (turn === latest.current) setRead(next);
+    };
+    void bridge?.read().then(land, () => land({ state: 'unavailable', reason: 'GitHub could not be read.' }));
   }, [bridge]);
   useEffect(refresh, [refresh]);
 

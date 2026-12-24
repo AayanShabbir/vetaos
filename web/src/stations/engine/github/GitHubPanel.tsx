@@ -2,7 +2,7 @@ import { Meta, Panel, Row, RowList, StateChip } from '../../../components/kit/ki
 import { useStation } from '../../../shell/useStation';
 import { CheckDots } from './CheckDots';
 import styles from './github.module.css';
-import { pullPick, pullStatus } from './pullStatus';
+import { pullKey, pullPick, pullStatus } from './pullStatus';
 import { useGitHub } from './useGitHub';
 
 /** Open pull requests with their checks, and the last two weeks of commits. */
@@ -24,7 +24,7 @@ export function GitHubPanel({ className }: { className?: string }) {
         {open.map((pull) => {
           const status = pullStatus(pull);
           return (
-            <li key={`${pull.repo}#${pull.number}`}>
+            <li key={pullKey(pull)}>
               <Row
                 title={`#${pull.number} ${pull.title}`}
                 meta={
@@ -35,7 +35,7 @@ export function GitHubPanel({ className }: { className?: string }) {
                 }
                 trailing={<StateChip tone={status.tone}>{status.label}</StateChip>}
                 onClick={() => {
-                  pullPick.number = pull.number;
+                  pullPick.key = pullKey(pull);
                   selectEngineTab('approval');
                 }}
               />

@@ -14,6 +14,9 @@ export function pullStatus(pull: Pull): { label: string; tone: Tone } {
 }
 
 /** The pull request last chosen elsewhere, so Approval opens on it. */
-export const pullPick = { number: 0 };
+export const pullPick = { key: '' };
+
+/** Two repositories can both have a #1. */
+export const pullKey = (pull: { repo: string; number: number }) => `${pull.repo}#${pull.number}`;
 
 export const isTestFile = (path: string) => /(^|\/)tests?\/|\.test\.|\.spec\.|(^|\/)test_/.test(path);
