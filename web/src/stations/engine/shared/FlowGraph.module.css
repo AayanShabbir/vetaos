@@ -1,91 +1,261 @@
-.graph {
-  display: block;
+/* Plan graphs: lane cards on wide screens, a branching rail in narrow panels. Text never scales. */
+.lanes {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.field {
+  position: relative;
+}
+
+.lane {
+  --role: var(--hv-accent);
+
+  position: absolute;
+  left: 0;
   width: 100%;
-  min-height: 340px;
-  overflow: visible;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.laneName {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100px;
+  height: 100%;
+  color: var(--hv-text-secondary);
+  font: 600 var(--type-label-size)/16px var(--font-ui);
+}
+
+.laneName::before {
+  content: '';
+  width: 3px;
+  height: 24px;
+  background: var(--role);
+}
+
+[data-role='Architect'] {
+  --role: var(--hv-role-architect);
+}
+
+[data-role='Researcher'] {
+  --role: var(--hv-harness-cursor);
+}
+
+[data-role='Engineer'] {
+  --role: var(--hv-role-engineer);
+}
+
+[data-role='Verifier'] {
+  --role: var(--hv-role-verifier);
+}
+
+[data-tone] {
+  --tone: var(--hv-text-secondary);
+}
+
+[data-tone='ok'] {
+  --tone: var(--hv-status-working);
+}
+
+[data-tone='wait'] {
+  --tone: var(--hv-status-idle);
+}
+
+[data-tone='fail'] {
+  --tone: var(--hv-status-offline);
+}
+
+.edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
 }
 
 .edge {
   fill: none;
-  stroke: color-mix(in srgb, var(--hv-text-primary) 38%, transparent);
+  stroke: color-mix(in srgb, var(--hv-text-primary) 22%, transparent);
   stroke-width: 1.5;
 }
 
-.arrowhead {
-  fill: var(--hv-text-secondary);
+.head {
+  fill: color-mix(in srgb, var(--hv-text-primary) 36%, transparent);
 }
 
-.edgeChip rect {
-  fill: var(--hv-surface);
+[data-done='true'] .edge,
+.edge[data-done='true'] {
   stroke: color-mix(in srgb, var(--hv-accent) 55%, transparent);
 }
 
-.edgeChip text {
-  fill: var(--hv-text-primary);
-  font: 600 var(--type-body-size) var(--font-mono);
+[data-done='true'] .head {
+  fill: var(--hv-accent);
 }
 
-.node {
+[data-picked='true'] .edge {
+  stroke: var(--hv-accent);
+  stroke-width: 2;
+}
+
+.card {
+  --role: var(--hv-accent);
+
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  overflow: hidden;
+  color: var(--hv-text-primary);
+  font: var(--type-label-size)/16px var(--font-ui);
+  text-align: left;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--hv-accent) 6%, transparent), transparent 60%),
+    color-mix(in srgb, var(--hv-surface) 92%, transparent);
+  border: 1px solid var(--hv-edge-dim);
+  border-left: 3px solid var(--role);
+  border-radius: var(--cut-panel) 0;
+  corner-shape: bevel;
+  box-shadow: var(--hv-glass-shadow);
   cursor: pointer;
-  outline: none;
 }
 
-.box {
-  fill: color-mix(in srgb, var(--hv-surface) 86%, transparent);
-  stroke: color-mix(in srgb, var(--hv-text-primary) 28%, transparent);
-  stroke-width: 1.5;
-  transition:
-    stroke 120ms ease,
-    fill 120ms ease;
+.card:hover {
+  border-color: var(--hv-edge);
 }
 
-.node:hover .box {
-  stroke: var(--hv-accent);
+.card[data-selected='true'] {
+  border-color: var(--hv-accent);
+  background: color-mix(in srgb, var(--hv-accent) 14%, var(--hv-surface));
+  box-shadow: 0 0 0 1px var(--hv-accent), var(--hv-glass-shadow);
 }
 
-.node:focus-visible .box {
-  stroke: var(--hv-focus-ring);
-  stroke-width: 2.5;
+.card:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 1px;
 }
 
-.node[data-selected='true'] .box {
-  stroke: var(--hv-accent);
-  fill: color-mix(in srgb, var(--hv-accent) 14%, var(--hv-surface));
+.cardHead,
+.cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--hv-text-secondary);
+  font-family: var(--font-mono);
 }
 
-.node[data-tone='ok'] .box {
-  stroke: color-mix(in srgb, var(--hv-status-working) 70%, var(--hv-edge-dim));
-}
-
-.node[data-tone='wait'] .box {
-  stroke: color-mix(in srgb, var(--hv-status-idle) 75%, var(--hv-edge-dim));
-}
-
-.node[data-tone='idle'] .box {
-  stroke-dasharray: 3 2;
+.state {
+  color: var(--tone);
+  white-space: nowrap;
 }
 
 .title {
-  fill: var(--hv-text-primary);
-  font: 600 var(--type-body-size) var(--font-ui);
+  overflow: hidden;
+  font: 600 var(--type-body-size)/18px var(--font-ui);
 }
 
-.status {
-  font: var(--type-body-size) var(--font-mono);
-  fill: var(--hv-text-secondary);
+.conditions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  color: var(--hv-text-secondary);
 }
 
-.node[data-tone='ok'] .status {
-  fill: var(--hv-status-working);
+.bars {
+  display: inline-flex;
+  gap: 2px;
 }
 
-.node[data-tone='wait'] .status {
-  fill: var(--hv-status-idle);
+.bars > span {
+  width: 14px;
+  height: 4px;
+  background: color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .box {
-    transition: none;
-  }
+.bars > span[data-met='true'] {
+  background: var(--hv-status-working);
+}
+
+.rail {
+  position: relative;
+  flex: none;
+}
+
+.dot {
+  fill: var(--hv-surface);
+  stroke: var(--tone);
+  stroke-width: 2;
+}
+
+.dot[data-tone='ok'] {
+  fill: var(--tone);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 48px;
+  padding: 0 8px 0 0;
+  color: var(--hv-text-primary);
+  font: var(--type-label-size)/16px var(--font-ui);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--hv-text-primary) 8%, transparent);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: color-mix(in srgb, var(--hv-accent) 8%, transparent);
+}
+
+.row[data-selected='true'] {
+  background: color-mix(in srgb, var(--hv-accent) 14%, transparent);
+}
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowText .title {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  color: var(--hv-text-secondary);
+  font-family: var(--font-mono);
+}
+
+.rowEnd {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: -2px;
 }

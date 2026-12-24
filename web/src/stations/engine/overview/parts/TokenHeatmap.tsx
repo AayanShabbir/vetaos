@@ -63,7 +63,16 @@ function cellValues(days: readonly number[], mode: Mode): number[] {
   });
 }
 
-export function TokenHeatmap({ className, switcher }: { className?: string; switcher?: ReactNode }) {
+export function TokenHeatmap({
+  className,
+  switcher,
+  detail,
+}: {
+  className?: string;
+  switcher?: ReactNode;
+  /** Adds each row's year total where the panel has the height for it. */
+  detail?: boolean;
+}) {
   const [mode, setMode] = useState<Mode>('daily');
   const [by, setBy] = useState<By>('harness');
   const [picked, setPicked] = useState<string | null>(null);
@@ -241,6 +250,22 @@ export function TokenHeatmap({ className, switcher }: { className?: string; swit
           </div>
         ) : null}
       </div>
+      {detail ? (
+        <ul className={styles.totals} aria-label={`Tokens in the last year by ${by}`}>
+          {groups.map((g) => {
+            const share = (sum(g.days) / sum(groups.map((other) => sum(other.days)))) * 100;
+            return (
+              <li key={g.name} {...hued(g.harness, styles.total)}>
+                <span>{g.name}</span>
+                <span className={styles.totalTrack} aria-hidden="true">
+                  <span style={{ width: `${share}%` }} />
+                </span>
+                <span>{`${tokens(sum(g.days))} · ${Math.round(share)}%`}</span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </Panel>
   );
 }

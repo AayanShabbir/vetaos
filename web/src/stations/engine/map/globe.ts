@@ -113,3 +113,22 @@ export function blendView(from: LatLon, to: LatLon, t: number): LatLon {
   const turn = ((((to.lon - from.lon + 180) % 360) + 360) % 360) - 180;
   return { lat: from.lat + (to.lat - from.lat) * t, lon: from.lon + turn * t };
 }
+
+/**
+ * A satellite on a tilted ring around the planet, held still against the screen so the ground spins under it.
+ * `orbit` is in planet radii; hidden only while it is behind the planet.
+ */
+export function orbitPoint(
+  theta: number,
+  orbit: number,
+  incline: number,
+  roll: number,
+  frame: Pick<GlobeFrame, 'cx' | 'cy' | 'radius'>,
+): ScreenPoint {
+  const x = orbit * Math.cos(theta);
+  const y = orbit * Math.sin(theta) * Math.sin(incline);
+  const z = orbit * Math.sin(theta) * Math.cos(incline);
+  const X = x * Math.cos(roll) - y * Math.sin(roll);
+  const Y = x * Math.sin(roll) + y * Math.cos(roll);
+  return { x: frame.cx + X * frame.radius, y: frame.cy - Y * frame.radius, visible: z >= 0 || Math.hypot(X, Y) >= 1 };
+}

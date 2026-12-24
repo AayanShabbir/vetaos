@@ -21,7 +21,8 @@ import {
   type PlanTaskStatus,
 } from '../../../data/enginePlan';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
-import { FlowGraph } from '../shared/FlowGraph';
+import { useWide } from '../shared/useWide';
+import { LaneGraph } from '../shared/FlowGraph';
 import styles from './EnginePlanView.module.css';
 
 const STATUS: Record<PlanTaskStatus, { word: string; tone: Tone }> = {
@@ -244,6 +245,36 @@ function RoleDetail({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
   );
 }
 
+/** Everything the plan rests on, for windows wide enough to keep it beside the graph. */
+function PlanEvidence({ plan, onPick }: { plan: PlanDataset; onPick: (id: string) => void }) {
+  return (
+    <div className={styles.evidence}>
+      <SectionTitle>Questions</SectionTitle>
+      {plan.questions.map((question) => (
+        <Row
+          key={question.id}
+          title={question.question}
+          meta={`${question.id} · task ${question.linkedTaskId}`}
+          trailing={
+            <StateChip tone={question.status === 'open' ? 'wait' : 'ok'}>
+              {question.status === 'open' ? 'Open' : 'Answered'}
+            </StateChip>
+          }
+          onClick={() => onPick(question.linkedTaskId)}
+        />
+      ))}
+      <SectionTitle>Findings and sources</SectionTitle>
+      {plan.findings.map((finding) => (
+        <FindingBlock
+          key={finding.id}
+          finding={finding}
+          sources={plan.sources.filter((source) => finding.sourceIds.includes(source.id))}
+        />
+      ))}
+    </div>
+  );
+}
+
 function Inspector({ plan, task }: { plan: PlanDataset; task: PlanTask }) {
   const met = task.acceptance.filter((criterion) => criterion.met).length;
   const unlocks = plan.tasks.filter((item) => item.dependsOn.includes(task.id));
@@ -318,6 +349,7 @@ export function EnginePlanView() {
     plan.tasks.find((task) => task.status === 'ready')?.id ?? plan.tasks[0]?.id ?? null,
   );
   const selected = plan.tasks.find((task) => task.id === selectedId) ?? null;
+  const wide = useWide();
 
   const pickTask = (id: string) => {
     const task = plan.tasks.find((item) => item.id === id);
@@ -365,12 +397,10 @@ export function EnginePlanView() {
         <Panel
           aria-label="Plan flow"
           title="Plan flow"
-          meta="Arrow = prerequisite · chip = pass conditions met / total"
+          meta="One lane per role · left to right by prerequisite · bars = pass conditions met"
           className={styles.graphPanel}
         >
-          <div className={styles.graphWrap}>
-            <FlowGraph tasks={plan.tasks} selectedId={selected?.id ?? null} onPick={pickTask} />
-          </div>
+          <LaneGraph tasks={plan.tasks} selectedId={selected?.id ?? null} onPick={pickTask} />
         </Panel>
         <Panel
           aria-label="Task inspector"
@@ -386,6 +416,16 @@ export function EnginePlanView() {
             </Empty>
           )}
         </Panel>
+        {wide ? (
+          <Panel
+            aria-label="Plan evidence"
+            title="Evidence"
+            meta={`${plan.findings.length} findings · ${plan.sources.length} sources`}
+            className={styles.sources}
+          >
+            <PlanEvidence plan={plan} onPick={pickTask} />
+          </Panel>
+        ) : null}
       </div>
     </>
   );

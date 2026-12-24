@@ -16,17 +16,19 @@ import { useEngine } from '../../../data/engineStore';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
 import type { EngineTabId } from '../../../data/shell';
 import { useStation } from '../../../shell/useStation';
+import { useEngineMap } from '../../../data/engineMapStore';
 import { useOptics } from '../../../hooks/useOptics';
 import { useLedger } from '../../../ledger/ledgerStore';
 import { useGitHub } from '../github/useGitHub';
-import { MapEarth } from '../map/MapEarth';
-import mapStyles from '../map/EngineMapView.module.css';
+import { buildAgents } from '../map/mapModel';
+import { EarthGlobe } from './EarthGlobe';
 import { AskVeta } from './parts/AskVeta';
 import { FleetHealth } from './parts/FleetHealth';
 import { GitHubActivity } from './parts/GitHubActivity';
 import { OverviewRunStreamCard } from './parts/OverviewRunStreamCard';
 import { RunningNow } from './parts/RunningNow';
 import { TokenHeatmap } from './parts/TokenHeatmap';
+import { useWide } from '../shared/useWide';
 import styles from './TaskFirst.module.css';
 
 const TAB_LABELS: Record<EngineTabId, string> = {
@@ -131,6 +133,8 @@ const RANKED_ALERTS = [...ALERTS].sort((a, b) => URGENCY[a.tone] - URGENCY[b.ton
 
 type CenterTab = 'github' | 'tokens';
 
+const AGENTS = buildAgents();
+
 /** With no runs the ledger's state lives in Diagnostics; once it has shown runs the box stays, whatever happens next. */
 function LiveLedger() {
   const { ledgerResult } = useLedger();
@@ -148,6 +152,8 @@ export function TaskFirstOverview({
   const { selectEngineTab } = useStation();
   const { jumpToPipelineWorkspace } = useEngine();
   const { optics } = useOptics();
+  const { selectHarness } = useEngineMap();
+  const wide = useWide();
   const github = useGitHub();
   const [selectedId, setSelectedId] = useState<string>(RANKED_ALERTS[0]!.id);
   const [inspectedId, setInspectedId] = useState<string | null>(null);
@@ -278,6 +284,7 @@ export function TaskFirstOverview({
                       onKeyDown={(event) => onRowKeyDown(event, index, alert.id)}
                       title={alert.title}
                     />
+                    {wide ? <span className={styles.alertWhy}>{alert.reason}</span> : null}
                     <Btn
                       variant={alert.primary ? 'chosen' : alert.tone === 'danger' ? 'danger' : 'outline'}
                       className={styles.alertBtn}
@@ -298,31 +305,44 @@ export function TaskFirstOverview({
           </div>
         </div>
 
+        {wide ? (
+          <div className={`${styles.side} ${styles.data}`} data-testid="overview-data-column">
+            <GitHubActivity className={styles.dataPanel} github={github} detail />
+            <TokenHeatmap className={styles.dataPanel} detail />
+          </div>
+        ) : null}
+
         <div className={styles.stage}>
-          <Panel
-            className={styles.earthPanel}
-            bodyClassName={mapStyles.earth}
-            aria-label="Earth"
-            data-planet="earth"
-            data-hud="on"
-          >
-            <MapEarth workspace={false} reduced={optics.reducedMotion} tether={false} />
+          <Panel className={styles.earthPanel} bodyClassName={styles.earthBody} aria-label="Earth" data-planet="earth" data-hud="on">
+            <div className={styles.toolbar} role="group" aria-label="Task-first actions">
+              <Btn data-testid="g02-active-work" onClick={() => selectEngineTab('pipelines')}>
+                Active work
+              </Btn>
+              <Btn data-testid="g02-review-plan" onClick={() => selectEngineTab('plan')}>
+                Review plan
+              </Btn>
+            </div>
+            <EarthGlobe
+              agents={AGENTS}
+              tasks={DEMO_SNAPSHOT.tasks}
+              reduced={optics.reducedMotion}
+              onHarness={(id) => {
+                selectHarness(id);
+                selectEngineTab('fleet');
+              }}
+              onTask={(task) => jump(task.workspace_id, task.task_id)}
+              onMachine={() => selectEngineTab('fleet')}
+            />
           </Panel>
-          <div className={styles.toolbar} role="group" aria-label="Task-first actions">
-            <Btn data-testid="g02-active-work" onClick={() => selectEngineTab('pipelines')}>
-              Active work
-            </Btn>
-            <Btn data-testid="g02-review-plan" onClick={() => selectEngineTab('plan')}>
-              Review plan
-            </Btn>
-          </div>
-          <div className={styles.float}>
-            {center === 'github' ? (
-              <GitHubActivity className={styles.floatPanel} github={github} switcher={centerSwitch} />
-            ) : (
-              <TokenHeatmap className={styles.floatPanel} switcher={centerSwitch} />
-            )}
-          </div>
+          {wide ? null : (
+            <div className={styles.float}>
+              {center === 'github' ? (
+                <GitHubActivity className={styles.floatPanel} github={github} switcher={centerSwitch} />
+              ) : (
+                <TokenHeatmap className={styles.floatPanel} switcher={centerSwitch} />
+              )}
+            </div>
+          )}
         </div>
 
         <div className={styles.side}>

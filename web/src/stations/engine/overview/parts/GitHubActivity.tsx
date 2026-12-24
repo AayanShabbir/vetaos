@@ -14,10 +14,13 @@ export function GitHubActivity({
   github,
   switcher,
   className,
+  detail,
 }: {
   github: ReturnType<typeof useGitHub>;
   switcher?: ReactNode;
   className?: string;
+  /** Lists each pull request's checks and files where the panel has the height for them. */
+  detail?: boolean;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   const { open, list } = listedPulls(github.pulls);
@@ -109,6 +112,20 @@ export function GitHubActivity({
                     setChosenKey(pullKey(pull));
                   }}
                 />
+                {detail ? (
+                  <div className={styles.pullDetail}>
+                    <Meta>{`${pull.branch} → ${pull.base} · ${pull.checks.map((check) => `${check.name} ${check.state}`).join(' · ') || 'No checks'}`}</Meta>
+                    <ul aria-label={`Files in pull request ${pull.number}`}>
+                      {pull.files.map((file) => (
+                        <li key={file.path}>
+                          <span>{file.path}</span>
+                          <span className={styles.added}>{`+${file.additions}`}</span>
+                          <span className={styles.removed}>{`−${file.deletions}`}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </li>
             );
           })}

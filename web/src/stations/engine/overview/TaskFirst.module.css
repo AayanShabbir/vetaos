@@ -52,12 +52,13 @@
   flex: 1 0 auto;
   grid-template-areas:
     'head action'
-    'row action';
+    'row action'
+    'why why';
   grid-template-columns: minmax(0, 1fr) 108px;
   align-items: center;
   gap: 2px 8px;
   align-content: center;
-  max-height: 112px;
+  max-height: 136px;
   padding: 4px 0 4px 10px;
   border-left: 3px solid var(--alert-tone);
   border-radius: var(--cut-control) 0;
@@ -129,19 +130,26 @@ button.alertBtn {
 }
 
 .stage {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
 }
 
 .earthPanel {
-  position: absolute;
-  inset: 0;
+  flex: 1;
+  min-height: 0;
 }
 
-/* The planet fills its frame edge to edge. */
 .overview .earthPanel {
   padding: 0;
+}
+
+.overview .earthBody {
+  position: relative;
+  gap: 0;
+  overflow: hidden;
 }
 
 .toolbar {
@@ -153,27 +161,77 @@ button.alertBtn {
   gap: 8px;
 }
 
-.stage > .toolbar {
+.earthBody > .toolbar {
   position: absolute;
   inset: 8px 8px auto;
   z-index: 2;
+  pointer-events: none;
 }
 
-/* One panel over the foot of the globe: GitHub or Tokens. */
+.earthBody > .toolbar > * {
+  pointer-events: auto;
+}
+
+/* GitHub or Tokens, under the globe. */
 .float {
-  position: absolute;
-  inset: auto 8px 8px;
-  z-index: 2;
   display: flex;
-  max-height: min(60%, 430px);
+  flex: none;
+  height: min(36%, 380px);
 }
 
 .floatPanel {
   flex: 1;
-  max-height: min(60vh, 430px);
   min-height: 0;
-  background: color-mix(in srgb, var(--hv-surface) 78%, transparent);
-  backdrop-filter: blur(14px);
+}
+
+.data {
+  overflow: hidden;
+}
+
+.dataPanel {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.data > .dataPanel:first-child {
+  flex-grow: 1.4;
+}
+
+.pullDetail {
+  padding: 4px 8px 8px;
+}
+
+.pullDetail ul {
+  margin: 4px 0 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  list-style: none;
+}
+
+.pullDetail li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 48px;
+  text-align: right;
+}
+
+.pullDetail li > :first-child {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.added {
+  color: var(--hv-status-working);
+}
+
+.removed {
+  color: var(--hv-status-offline);
+}
+
+.alertWhy {
+  grid-area: why;
+  color: var(--hv-text-secondary);
 }
 
 .yearBlock {
@@ -304,13 +362,32 @@ button.alertBtn {
   min-height: 0;
 }
 
+.criteria {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.criteria li {
+  display: flex;
+  gap: 8px;
+}
+
+.criteria li[data-met='true'] > span {
+  color: var(--hv-status-working);
+}
+
 .flowWrap {
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: center;
-  gap: 4px;
+  gap: 8px;
   min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
 }
 
 .flowDetail {
@@ -518,30 +595,18 @@ li > .tight > span:nth-child(3) {
   }
 
   .earthPanel {
-    position: static;
-    min-height: 360px;
+    flex: none;
+    height: 480px;
   }
 
-  .stage {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .stage > .toolbar,
   .float {
-    position: static;
-    max-height: none;
-  }
-
-  .float .floatPanel {
-    max-height: none;
+    height: auto;
   }
 }
 
 @media (width >= 2400px) {
   .overview {
-    grid-template-columns: 360px minmax(0, 1fr) 600px;
+    grid-template-columns: var(--screen-list) clamp(480px, 17vw, 680px) minmax(0, 1fr) var(--screen-rail);
   }
 }
 

@@ -154,3 +154,37 @@
   fill: var(--hv-text-primary);
   font: 600 var(--type-data-size) var(--font-ui);
 }
+
+.totals {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.total {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 112px;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.total > :last-child {
+  font-family: var(--font-mono);
+  color: var(--hv-text-secondary);
+  text-align: right;
+}
+
+.totalTrack {
+  height: 6px;
+  background: color-mix(in srgb, var(--hv-text-primary) 10%, transparent);
+}
+
+.totalTrack > span {
+  display: block;
+  height: 100%;
+  background: var(--hue, var(--hv-accent));
+}

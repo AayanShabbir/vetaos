@@ -47,12 +47,6 @@
   pointer-events: none;
 }
 
-/* The Overview still puts the Earth panel's body here. */
-.earth {
-  position: relative;
-  overflow: hidden;
-}
-
 /* ---- place field ---- */
 
 .field {

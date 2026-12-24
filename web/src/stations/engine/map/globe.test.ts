@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcPath, blendView, cameraDistance, midpoint, project, sunPosition, toLatLon, toVector } from './globe';
+import { arcPath, blendView, cameraDistance, midpoint, orbitPoint, project, sunPosition, toLatLon, toVector } from './globe';
 
 const frame = { width: 1440, height: 900, cx: 736, cy: 370, radius: 350 };
 const SF = { lat: 37.77, lon: -122.42 };
@@ -55,5 +55,20 @@ describe('globe math', () => {
 
   it('turns the short way across the date line', () => {
     expect(blendView({ lat: 0, lon: 170 }, { lat: 0, lon: -170 }, 0.5).lon).toBeCloseTo(180);
+  });
+});
+
+describe('orbitPoint', () => {
+  const at = { cx: 0, cy: 0, radius: 100 };
+
+  it('hides a satellite only while the planet is in front of it', () => {
+    expect(orbitPoint(Math.PI / 2, 1.2, 0.4, 0, at).visible).toBe(true);
+    expect(orbitPoint(-Math.PI / 2, 1.2, 0.4, 0, at).visible).toBe(false);
+    // Behind, but high enough to clear the edge of the planet.
+    expect(orbitPoint(-Math.PI / 2, 1.2, 1.4, 0, at).visible).toBe(true);
+  });
+
+  it('keeps the ring at the asked height', () => {
+    expect(orbitPoint(0, 1.4, 0.4, 0, at).x).toBeCloseTo(140);
   });
 });

@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Tone } from '../../../components/kit/kit';
 import styles from './FlowGraph.module.css';
 
@@ -6,181 +6,279 @@ export interface FlowTask {
   id: string;
   title: string;
   status: string;
+  role?: string;
+  harness?: string;
   dependsOn: readonly string[];
   acceptance?: readonly { met: boolean }[];
 }
 
-const STATUS: Record<string, { label: string; tone: Tone }> = {
-  complete: { label: 'Complete', tone: 'ok' },
-  ready: { label: 'Ready', tone: 'wait' },
-  waiting: { label: 'Waiting', tone: 'idle' },
+const STATUS: Record<string, { label: string; tone: Tone; glyph: string }> = {
+  complete: { label: 'Done', tone: 'ok', glyph: '✓' },
+  ready: { label: 'Ready', tone: 'wait', glyph: '◆' },
+  waiting: { label: 'Waiting', tone: 'idle', glyph: '○' },
 };
 
-function statusOf(status: string): { label: string; tone: Tone } {
-  return (
-    STATUS[status] ?? {
-      label: status.charAt(0).toUpperCase() + status.slice(1),
-      tone: 'idle',
-    }
-  );
-}
+const statusOf = (status: string) =>
+  STATUS[status] ?? { label: status.charAt(0).toUpperCase() + status.slice(1), tone: 'idle' as Tone, glyph: '○' };
 
-/** Ranks by dependency depth, so parallel tasks sit side by side. */
-function columnsByDepth(tasks: readonly FlowTask[]): FlowTask[][] {
+const metOf = (task: FlowTask) => task.acceptance?.filter((item) => item.met).length ?? 0;
+
+/** How many prerequisites deep each task is, so parallel tasks line up. */
+export function depths(tasks: readonly FlowTask[]): Map<string, number> {
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const depth = (task: FlowTask, seen: ReadonlySet<string>): number =>
-    Math.max(
+  const known = new Map<string, number>();
+  const depth = (task: FlowTask, seen: ReadonlySet<string>): number => {
+    const cached = known.get(task.id);
+    if (cached !== undefined) return cached;
+    const value = Math.max(
       0,
       ...task.dependsOn.map((id) => {
         const dep = byId.get(id);
         return dep && !seen.has(id) ? depth(dep, new Set([...seen, task.id])) + 1 : 0;
       }),
     );
-  const columns: FlowTask[][] = [];
-  for (const task of tasks) {
-    const column = depth(task, new Set());
-    (columns[column] ??= []).push(task);
-  }
-  return columns.filter(Boolean);
+    known.set(task.id, value);
+    return value;
+  };
+  tasks.forEach((task) => depth(task, new Set()));
+  return known;
 }
 
-const NODE_W = 200;
-const NODE_H = 42;
-const GAP_X = 16;
-const GAP_Y = 26;
-const PAD = 12;
+const edgesOf = (tasks: readonly FlowTask[]) => {
+  const ids = new Set(tasks.map((task) => task.id));
+  return tasks.flatMap((to) => to.dependsOn.filter((id) => ids.has(id)).map((from) => ({ from, to: to.id })));
+};
 
-interface Placed {
-  task: FlowTask;
-  x: number;
-  y: number;
+const label = (task: FlowTask) =>
+  `${task.id}: ${task.title}. ${statusOf(task.status).label}.${
+    task.acceptance?.length ? ` ${metOf(task)} of ${task.acceptance.length} pass conditions met.` : ''
+  }`;
+
+/** One bar per pass condition, filled when met. */
+function Conditions({ task }: { task: FlowTask }) {
+  if (!task.acceptance?.length) return null;
+  return (
+    <span className={styles.conditions}>
+      <span className={styles.bars} aria-hidden="true">
+        {task.acceptance.map((item, i) => (
+          <span key={i} data-met={item.met} />
+        ))}
+      </span>
+      {`${metOf(task)}/${task.acceptance.length}`}
+    </span>
+  );
 }
 
-/** Hand-built SVG task graph, top to bottom, with pass-condition chips on its edges. */
-export function FlowGraph({
-  tasks,
-  label = 'Task dependency graph',
-  selectedId,
-  onPick,
-}: {
+interface GraphProps {
   tasks: readonly FlowTask[];
   label?: string;
   selectedId?: string | null;
   onPick?: (id: string) => void;
-}) {
-  const columns = columnsByDepth(tasks);
-  const markerId = `flow-arrow-${useId().replace(/:/g, '')}`;
-  const widest = Math.max(1, ...columns.map((column) => column.length));
-  const width = PAD * 2 + widest * NODE_W + (widest - 1) * GAP_X;
-  const height = PAD * 2 + Math.max(1, columns.length) * NODE_H + Math.max(0, columns.length - 1) * GAP_Y;
+}
 
-  const placed: Placed[] = [];
-  const byId = new Map<string, Placed>();
-  columns.forEach((rank, rankIndex) => {
-    const span = rank.length * NODE_W + Math.max(0, rank.length - 1) * GAP_X;
-    const left = (width - span) / 2;
-    rank.forEach((task, index) => {
-      const item = { task, x: left + index * (NODE_W + GAP_X), y: PAD + rankIndex * (NODE_H + GAP_Y) };
-      placed.push(item);
-      byId.set(task.id, item);
+const LANE_LABEL = 112;
+const CARD_H = 96;
+const CARD_MIN = 184;
+const CARD_MAX = 300;
+const COLUMN_GAP = 32;
+const STACK_GAP = 12;
+const LANE_PAD = 16;
+
+/** The panel's size in pixels, so the graph fills it without ever scaling its text. */
+function useSize() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 1200, height: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry!.contentRect;
+      if (width) setSize({ width, height });
     });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, ...size };
+}
+
+/** Pipeline-style plan: one lane per role, left to right by prerequisite depth. */
+export function LaneGraph({ tasks, label: name = 'Task dependency graph', selectedId, onPick }: GraphProps) {
+  const { ref, width: room, height: tall } = useSize();
+  const depth = depths(tasks);
+  const columns = Math.max(1, ...[...depth.values()].map((d) => d + 1));
+  const lanes = [...new Set(tasks.map((task) => task.role ?? 'Task'))];
+  // Scrolls sideways rather than squeezing cards below a readable size.
+  const width = Math.max(room, LANE_LABEL + columns * (CARD_MIN + COLUMN_GAP));
+  const column = (width - LANE_LABEL) / columns;
+  const card = Math.min(CARD_MAX, column - COLUMN_GAP);
+  const stack = (role: string) => {
+    const counts = new Map<number, number>();
+    for (const task of tasks)
+      if ((task.role ?? 'Task') === role) counts.set(depth.get(task.id)!, (counts.get(depth.get(task.id)!) ?? 0) + 1);
+    return Math.max(1, ...counts.values());
+  };
+  const need = lanes.map((role) => stack(role) * (CARD_H + STACK_GAP) - STACK_GAP + LANE_PAD * 2);
+  const used = need.reduce((a, b) => a + b, 0);
+  // The lanes share any spare height, so the graph fills its panel.
+  const extra = Math.max(0, tall - used - 8) / Math.max(1, lanes.length);
+  const laneTop = need.map((_, i) => need.slice(0, i).reduce((a, b) => a + b + extra, 0));
+  const height = used + extra * lanes.length;
+
+  const spot = new Map<string, { x: number; y: number }>();
+  lanes.forEach((role, lane) => {
+    const own = tasks.filter((task) => (task.role ?? 'Task') === role);
+    for (const task of own) {
+      const same = own.filter((other) => depth.get(other.id) === depth.get(task.id));
+      const block = same.length * (CARD_H + STACK_GAP) - STACK_GAP;
+      spot.set(task.id, {
+        x: LANE_LABEL + depth.get(task.id)! * column + (column - card) / 2,
+        y: laneTop[lane]! + (need[lane]! + extra - block) / 2 + same.indexOf(task) * (CARD_H + STACK_GAP),
+      });
+    }
   });
 
-  const edges = placed.flatMap((to) =>
-    to.task.dependsOn.flatMap((fromId) => {
-      const from = byId.get(fromId);
-      return from ? [{ from, to }] : [];
-    }),
-  );
-
-  const key = (event: KeyboardEvent<SVGGElement>, task: FlowTask) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    onPick?.(task.id);
+  const done = new Set(tasks.filter((task) => task.status === 'complete').map((task) => task.id));
+  const route = (from: string, to: string) => {
+    const a = spot.get(from)!;
+    const b = spot.get(to)!;
+    const x1 = a.x + card;
+    const y1 = a.y + CARD_H / 2;
+    const x2 = b.x;
+    const y2 = b.y + CARD_H / 2;
+    // Turns just before the target, so lines into one task share a trunk.
+    const turn = x2 - (column - card) / 2;
+    const r = Math.min(8, Math.abs(y2 - y1) / 2);
+    const s = Math.sign(y2 - y1);
+    return r
+      ? `M${x1} ${y1}H${turn - r}Q${turn} ${y1} ${turn} ${y1 + s * r}V${y2 - s * r}Q${turn} ${y2} ${turn + r} ${y2}H${x2}`
+      : `M${x1} ${y1}H${x2}`;
   };
 
   return (
-    <svg
-      className={styles.graph}
-      viewBox={`0 0 ${width} ${height}`}
-      role="group"
-      aria-label={label}
-      data-testid="flow-graph"
-    >
-      <defs>
-        <marker
-          id={markerId}
-          viewBox="0 0 8 8"
-          refX="7"
-          refY="4"
-          markerWidth="7"
-          markerHeight="7"
-          orient="auto"
-        >
-          <path d="M0 0 L8 4 L0 8 Z" className={styles.arrowhead} />
-        </marker>
-      </defs>
-      {edges.map(({ from, to }) => {
-        const x1 = from.x + NODE_W / 2;
-        const y1 = from.y + NODE_H;
-        const x2 = to.x + NODE_W / 2;
-        const y2 = to.y;
-        const midX = (x1 + x2) / 2;
-        const midY = (y1 + y2) / 2;
-        const criteria = to.task.acceptance;
-        const met = criteria?.filter((item) => item.met).length ?? 0;
-        return (
-          <g key={`${from.task.id}-${to.task.id}`} data-testid={`flow-edge-${from.task.id}-${to.task.id}`}>
+    <div ref={ref} className={styles.lanes}>
+      <div className={styles.field} role="group" aria-label={name} data-testid="flow-graph" style={{ width, height }}>
+        {lanes.map((role, i) => (
+          <div key={role} className={styles.lane} data-role={role} style={{ top: laneTop[i], height: need[i]! + extra }}>
+            <span className={styles.laneName}>{role}</span>
+          </div>
+        ))}
+        <svg className={styles.edges} width={width} height={height} aria-hidden="true">
+          {edgesOf(tasks).map(({ from, to }) => (
+            <g
+              key={`${from}-${to}`}
+              data-testid={`flow-edge-${from}-${to}`}
+              data-done={done.has(from)}
+              data-picked={selectedId === from || selectedId === to}
+            >
+              <path className={styles.edge} d={route(from, to)} />
+              <path className={styles.head} d={`M${spot.get(to)!.x - 7} ${spot.get(to)!.y + CARD_H / 2 - 4}l7 4l-7 4z`} />
+            </g>
+          ))}
+        </svg>
+        {tasks.map((task) => {
+          const state = statusOf(task.status);
+          const at = spot.get(task.id)!;
+          return (
+            <button
+              key={task.id}
+              type="button"
+              className={styles.card}
+              data-tone={state.tone}
+              data-role={task.role}
+              data-selected={selectedId === task.id}
+              data-testid={`flow-node-${task.id}`}
+              aria-pressed={selectedId === task.id}
+              aria-label={label(task)}
+              style={{ left: at.x, top: at.y, width: card, height: CARD_H }}
+              onClick={() => onPick?.(task.id)}
+            >
+              <span className={styles.cardHead}>
+                <span>{task.id}</span>
+                <span className={styles.state}>{`${state.glyph} ${state.label}`}</span>
+              </span>
+              <span className={styles.title}>{task.title}</span>
+              <span className={styles.cardFoot}>
+                <span>{task.harness ?? task.role}</span>
+                <Conditions task={task} />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const ROW_H = 48;
+const RAIL_STEP = 18;
+
+/** The same plan for a narrow panel: one row a task, with a branching rail down the side. */
+export function RailGraph({ tasks, label: name = 'Task dependency graph', selectedId, onPick }: GraphProps) {
+  const depth = depths(tasks);
+  const rows = [...tasks].sort((a, b) => depth.get(a.id)! - depth.get(b.id)!);
+  const rank = (task: FlowTask) => rows.filter((other) => depth.get(other.id) === depth.get(task.id)).indexOf(task);
+  const rail = Math.max(1, ...rows.map((task) => rank(task) + 1)) * RAIL_STEP + 8;
+  const spot = new Map(rows.map((task, i) => [task.id, { x: 12 + rank(task) * RAIL_STEP, y: i * ROW_H + ROW_H / 2 }]));
+  const done = new Set(rows.filter((task) => task.status === 'complete').map((task) => task.id));
+
+  return (
+    <div className={styles.rail} role="group" aria-label={name} data-testid="flow-graph">
+      <svg className={styles.edges} width={rail} height={rows.length * ROW_H} aria-hidden="true">
+        {edgesOf(rows).map(({ from, to }) => {
+          const a = spot.get(from)!;
+          const b = spot.get(to)!;
+          const bend = Math.min(ROW_H, b.y - a.y) / 2;
+          return (
             <path
+              key={`${from}-${to}`}
+              data-testid={`flow-edge-${from}-${to}`}
+              data-done={done.has(from)}
               className={styles.edge}
-              d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
-              markerEnd={`url(#${markerId})`}
+              // Runs down the source's track and crosses over in the last row.
+              d={`M${a.x} ${a.y}V${b.y - bend * 2}C${a.x} ${b.y - bend} ${b.x} ${b.y - bend} ${b.x} ${b.y}`}
             />
-            {criteria && criteria.length > 0 ? (
-              <g className={styles.edgeChip} transform={`translate(${midX} ${midY})`}>
-                <rect x={-16} y={-9} width={32} height={18} />
-                <text x={0} y={5} textAnchor="middle">
-                  {`${met}/${criteria.length}`}
-                </text>
-              </g>
-            ) : null}
-          </g>
-        );
-      })}
-      {placed.map(({ task, x, y }) => {
-        const state = statusOf(task.status);
-        const criteria = task.acceptance;
-        const met = criteria?.filter((item) => item.met).length ?? 0;
-        const title = task.title.length > 25 ? `${task.title.slice(0, 24)}…` : task.title;
-        const selected = selectedId === task.id;
-        return (
-          <g
+          );
+        })}
+        {rows.map((task) => (
+          <circle
             key={task.id}
-            className={styles.node}
-            data-tone={state.tone}
-            data-selected={selected}
-            data-testid={`flow-node-${task.id}`}
-            transform={`translate(${x} ${y})`}
-            role="button"
-            tabIndex={0}
-            aria-pressed={selected}
-            aria-label={`${task.id}: ${task.title}. ${state.label}. ${criteria?.length ? `${met} of ${criteria.length} pass conditions met.` : ''}`}
-            onClick={() => onPick?.(task.id)}
-            onKeyDown={(event) => key(event, task)}
-          >
-            <path
-              className={styles.box}
-              d={`M 0 6 L 6 0 H ${NODE_W} V ${NODE_H - 6} L ${NODE_W - 6} ${NODE_H} H 0 Z`}
-            />
-            <text className={styles.title} x={8} y={17}>
-              {title}
-            </text>
-            <text className={styles.status} x={8} y={34}>
-              {state.label}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+            className={styles.dot}
+            data-tone={statusOf(task.status).tone}
+            cx={spot.get(task.id)!.x}
+            cy={spot.get(task.id)!.y}
+            r={selectedId === task.id ? 7 : 5}
+          />
+        ))}
+      </svg>
+      <ul className={styles.rows}>
+        {rows.map((task) => {
+          const state = statusOf(task.status);
+          return (
+            <li key={task.id}>
+              <button
+                type="button"
+                className={styles.row}
+                data-tone={state.tone}
+                data-selected={selectedId === task.id}
+                data-testid={`flow-node-${task.id}`}
+                aria-pressed={selectedId === task.id}
+                aria-label={label(task)}
+                style={{ paddingLeft: rail + 4 }}
+                onClick={() => onPick?.(task.id)}
+              >
+                <span className={styles.rowText}>
+                  <span className={styles.title}>{task.title}</span>
+                  <span className={styles.meta}>{`${task.id}${task.role ? ` · ${task.role}` : ''}`}</span>
+                </span>
+                <span className={styles.rowEnd}>
+                  <span className={styles.state}>{state.label}</span>
+                  <Conditions task={task} />
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

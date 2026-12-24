@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { PLAN_SAMPLE, planFixture } from '../../../data/enginePlan';
@@ -77,11 +77,11 @@ describe('Engine Plan', () => {
     expect(screen.getAllByText('No source yet').length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(screen.getByTestId('plan-task-P-06'));
-    expect(screen.getByText('Codex')).toBeInTheDocument();
+    expect(within(screen.getByTestId('plan-inspector')).getByText('Codex')).toBeInTheDocument();
     expect(screen.getByText('2 h · 40k tokens')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('plan-task-P-07'));
-    expect(screen.getByText('Claude')).toBeInTheDocument();
+    expect(within(screen.getByTestId('plan-inspector')).getByText('Claude')).toBeInTheDocument();
     expect(screen.getAllByText('No source yet').length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByTestId('plan-task-P-08'));

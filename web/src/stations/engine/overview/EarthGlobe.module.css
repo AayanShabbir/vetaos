@@ -1,0 +1,179 @@
+/* The Earth fills its panel; labels and orbit lines sit over the canvas. */
+.globe {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  font: var(--type-label-size)/16px var(--font-ui);
+  container-type: size;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.canvas > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.overlay,
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--hv-accent) 34%, transparent);
+  stroke-width: 1;
+}
+
+.link {
+  --tone: var(--hv-accent);
+
+  fill: none;
+  stroke: color-mix(in srgb, var(--tone) 60%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.pinRing {
+  --tone: var(--hv-accent);
+
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 1.5;
+}
+
+.pinDot {
+  fill: var(--hv-text-primary);
+}
+
+.pin,
+.machine,
+.task {
+  --tone: var(--hv-accent);
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 240px;
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--hv-text-primary);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--hv-surface) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pin {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+}
+
+.pin span,
+.machine span {
+  overflow: hidden;
+  color: var(--hv-text-secondary);
+  text-overflow: ellipsis;
+}
+
+.machine {
+  padding: 6px 12px;
+  border-color: var(--hv-accent);
+}
+
+.task b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.pin:hover,
+.machine:hover,
+.task:hover {
+  border-color: var(--tone);
+  background: var(--hv-surface);
+}
+
+.pin:focus-visible,
+.machine:focus-visible,
+.task:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 1px;
+}
+
+[data-tone='wait'] {
+  --tone: var(--hv-status-idle);
+}
+
+[data-tone='fail'] {
+  --tone: var(--hv-status-offline);
+}
+
+[data-tone='ok'] {
+  --tone: var(--hv-status-working);
+}
+
+.controls {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  display: flex;
+  gap: 4px;
+}
+
+.note {
+  position: absolute;
+  right: 8px;
+  bottom: 14px;
+  pointer-events: none;
+}
+
+.notice {
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  margin: 0;
+  color: var(--hv-text-secondary);
+  text-align: center;
+}
+
+/* A small globe keeps its labels short: the orbit items show one line each, the caption goes. */
+@container (width < 720px) {
+  .task b,
+  .machine span,
+  .pin span,
+  .note {
+    display: none;
+  }
+
+  .pin,
+  .machine,
+  .task {
+    padding: 0 6px;
+  }
+}

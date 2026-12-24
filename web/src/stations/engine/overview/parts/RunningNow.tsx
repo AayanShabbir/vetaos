@@ -3,7 +3,7 @@ import { Meta, Panel, Row, RowList, Segments, StateChip } from '../../../../comp
 import type { PlanDataset } from '../../../../data/enginePlan';
 import type { SavantTask } from '../../../../data/savant';
 import { useStation } from '../../../../shell/useStation';
-import { FlowGraph } from '../../shared/FlowGraph';
+import { RailGraph } from '../../shared/FlowGraph';
 import styles from '../TaskFirst.module.css';
 import { hued, seconds } from './hued';
 
@@ -108,11 +108,19 @@ export function RunningNow({
         />
         {view === 'flow' ? (
           <div className={styles.flowWrap}>
-            <FlowGraph tasks={plan.tasks} selectedId={picked?.id ?? null} onPick={setPickedId} />
+            <RailGraph tasks={plan.tasks} selectedId={picked?.id ?? null} onPick={setPickedId} />
             {picked ? (
               <div className={styles.flowDetail} aria-live="polite">
                 <strong>{`${picked.id} · ${picked.title}`}</strong>
                 <Meta>{`${picked.role} · ${pickedMet}/${picked.acceptance.length} pass conditions met · ${picked.scope}`}</Meta>
+                <ul className={styles.criteria} aria-label={`Pass conditions for ${picked.id}`}>
+                  {picked.acceptance.map((item) => (
+                    <li key={item.id} data-met={item.met}>
+                      <span aria-hidden="true">{item.met ? '✓' : '○'}</span>
+                      {item.text}
+                    </li>
+                  ))}
+                </ul>
               </div>
             ) : null}
           </div>
