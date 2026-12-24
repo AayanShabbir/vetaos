@@ -398,11 +398,27 @@ fn read_account_from(root: &Path, relative: &str, account_field: Option<&str>) -
     }
 }
 
+const NON_SECRET_KEYS: &[&str] = &[
+    "token_type",
+    "type",
+    "scope",
+    "scopes",
+    "account",
+    "account_field",
+    "email",
+    "username",
+    "name",
+    "subscriptiontype",
+    "ratelimittier",
+];
+
 fn login_strings(value: &Value, out: &mut Vec<String>) {
     match value {
         Value::Object(map) => {
-            for item in map.values() {
-                login_strings(item, out);
+            for (key, item) in map {
+                if !NON_SECRET_KEYS.contains(&key.to_lowercase().as_str()) {
+                    login_strings(item, out);
+                }
             }
         }
         Value::Array(items) => {
@@ -419,6 +435,63 @@ fn login_strings(value: &Value, out: &mut Vec<String>) {
         }
         _ => {}
     }
+}
+
+fn login_tokens(data: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(data);
+    let mut found = Vec::new();
+    match serde_json::from_str::<Value>(&text) {
+        Ok(value) => login_strings(&value, &mut found),
+        Err(_) => {
+            for line in text.lines() {
+                let line = line.trim();
+                if line.chars().count() >= 16 {
+                    found.push(line.to_string());
+                }
+            }
+        }
+    }
+    found
+}
+
+fn login_error_name(exc: &check::UnsafeFileError) -> &'static str {
+    if exc.0.contains("os error 13") {
+        "PermissionError"
+    } else if exc.0.contains("not found") || exc.0.contains("No such") {
+        "FileNotFoundError"
+    } else {
+        "UnsafeFileError"
+    }
+}
+
+fn read_login_file(root: &Path, relative: &str) -> Result<Vec<String>, check::UnsafeFileError> {
+    check::read_regular_file(root, relative, MAX_CREDENTIAL_BYTES).map(|data| login_tokens(&data))
+}
+
+fn run_credential_locations(
+    home_cred_path: Option<&Path>,
+    home: Option<&Path>,
+    stored_cred_path: Option<&Path>,
+) -> Vec<(&'static str, PathBuf, String)> {
+    let mut found = Vec::new();
+    if let Some(path) = home_cred_path {
+        let root = home
+            .map(Path::to_path_buf)
+            .or_else(|| path.parent().map(Path::to_path_buf))
+            .unwrap_or_default();
+        if let Ok(relative) = path.strip_prefix(&root) {
+            found.push(("home", root, relative.to_string_lossy().into_owned()));
+        }
+    }
+    if let Some(path) = stored_cred_path {
+        let root = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let relative = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        found.push(("stored", root, relative));
+    }
+    found
 }
 
 fn redact(text: &str, secrets: &[String]) -> String {
@@ -2043,11 +2116,12 @@ impl Runner {
     }
 
     pub async fn run_secrets(&self, run: &Arc<Run>) -> Vec<String> {
-        let (home_cred_path, home, cached, webgate_pass) = {
+        let (home_cred_path, home, stored_cred_path, cached, webgate_pass) = {
             let fields = run.fields.lock().await;
             (
                 fields.home_cred_path.clone(),
                 fields.home.clone(),
+                fields.stored_cred_path.clone(),
                 fields.secrets.clone(),
                 fields.webgate_pass.clone(),
             )
@@ -2064,42 +2138,54 @@ impl Runner {
         {
             found.push(pass.clone());
         }
-        if let Some(path) = home_cred_path {
-            let root =
-                home.unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
-            let relative = path
-                .strip_prefix(&root)
-                .map(|rel| rel.to_string_lossy().into_owned())
-                .unwrap_or_else(|_| {
-                    path.file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_default()
-                });
-            match check::read_regular_file(&root, &relative, MAX_CREDENTIAL_BYTES) {
-                Ok(data) => match serde_json::from_slice::<Value>(&data) {
-                    Ok(value) => login_strings(&value, &mut found),
-                    Err(_) => {
-                        log(&format!(
-                            "run {}: login file not read for redaction: ValueError",
-                            run.run_id
-                        ));
-                    }
-                },
-                Err(exc) => {
-                    log(&format!(
-                        "run {}: login file not read for redaction: {}",
-                        run.run_id,
-                        if exc.0.contains("not found") || exc.0.contains("No such") {
-                            "FileNotFoundError"
-                        } else {
-                            "UnsafeFileError"
-                        }
-                    ));
-                }
+        for (label, root, relative) in run_credential_locations(
+            home_cred_path.as_deref(),
+            home.as_deref(),
+            stored_cred_path.as_deref(),
+        ) {
+            match read_login_file(&root, &relative) {
+                Ok(tokens) => found.extend(tokens),
+                Err(exc) => log(&format!(
+                    "run {}: {label} login file not read for redaction: {}",
+                    run.run_id,
+                    login_error_name(&exc)
+                )),
             }
         }
+        found.sort();
+        found.dedup();
         found.sort_by_key(|secret| std::cmp::Reverse(secret.chars().count()));
         run.fields.lock().await.secrets = Some(found.clone());
+        found
+    }
+
+    async fn fresh_run_secrets(&self, run: &Arc<Run>) -> Vec<String> {
+        let mut found = self.run_secrets(run).await;
+        let (home_cred_path, home, stored_cred_path) = {
+            let fields = run.fields.lock().await;
+            (
+                fields.home_cred_path.clone(),
+                fields.home.clone(),
+                fields.stored_cred_path.clone(),
+            )
+        };
+        for (label, root, relative) in run_credential_locations(
+            home_cred_path.as_deref(),
+            home.as_deref(),
+            stored_cred_path.as_deref(),
+        ) {
+            match read_login_file(&root, &relative) {
+                Ok(tokens) => found.extend(tokens),
+                Err(exc) => log(&format!(
+                    "run {}: {label} login file not read for redaction: {}",
+                    run.run_id,
+                    login_error_name(&exc)
+                )),
+            }
+        }
+        found.sort();
+        found.dedup();
+        found.sort_by_key(|secret| std::cmp::Reverse(secret.chars().count()));
         found
     }
 
@@ -2946,6 +3032,20 @@ impl Runner {
                 ));
             }
         };
+        let secrets = self.fresh_run_secrets(run).await;
+        if secrets
+            .iter()
+            .any(|secret| !secret.is_empty() && patch_text.contains(secret.as_str()))
+        {
+            log(&format!("run {}: secret_in_patch", run.run_id));
+            return Ok((
+                "failed".into(),
+                Some("secret_in_patch".into()),
+                exit_code,
+                None,
+                None,
+            ));
+        }
         let patch_sha = sha256_hex(patch_text.as_bytes());
         Ok((
             "succeeded".into(),

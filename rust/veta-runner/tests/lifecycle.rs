@@ -1246,3 +1246,39 @@ async fn test_startup_recovery_keeps_leftover_runs_when_the_container_listing_fa
     runner.recover_startup().await;
     assert!(leftover.exists());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_patch_holding_a_home_login_token_fails_with_secret_in_patch() {
+    let world = World::new();
+    let token = format!("{}-{}", ["home", "token"].join("-"), "h".repeat(20));
+    world.config(json!({
+        "home_files": {".fake/creds.json": json!({"access_token": token}).to_string()},
+        "harness_files": {"src/a.txt": format!("leak {token}\n")},
+    }));
+    let runner = Arc::new(world.runner(None));
+    let payload = claim_and_wait(&runner, &world.engine, world.meta("r-patch-home", json!({}))).await;
+    assert_eq!(payload["outcome"], "failed");
+    assert_eq!(payload["code"], "secret_in_patch");
+    assert!(payload["patch"].is_null());
+    assert!(payload["patch_sha256"].is_null());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_patch_holding_a_stored_login_token_fails_with_secret_in_patch() {
+    let world = World::new();
+    let token = format!("{}-{}", ["stored", "token"].join("-"), "s".repeat(20));
+    fs::write(
+        world.state_dir.join("creds/fake/.fake/creds.json"),
+        json!({"account": "account@example.com", "access_token": token}).to_string(),
+    )
+    .unwrap();
+    world.config(json!({
+        "harness_files": {"src/a.txt": format!("leak {token}\n")},
+    }));
+    let runner = Arc::new(world.runner(None));
+    let payload = claim_and_wait(&runner, &world.engine, world.meta("r-patch-store", json!({}))).await;
+    assert_eq!(payload["outcome"], "failed");
+    assert_eq!(payload["code"], "secret_in_patch");
+    assert!(payload["patch"].is_null());
+    assert!(payload["patch_sha256"].is_null());
+}
