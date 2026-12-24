@@ -1,40 +1,19 @@
+/* Two columns only: the queue and one large decision card. No details column. */
+.bodyLayout.bodyLayout {
+  grid-template-columns: 288px minmax(0, 1fr);
+}
+
+.queue {
+  min-height: 0;
+}
+
 .work {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-
-/* What will happen on top, then the change and the checks side by side. */
-.request {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.what {
-  grid-column: 1 / -1;
-}
-
-@media (width >= 2400px) {
-  .request {
-    flex: 1 0 auto;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .what {
-    grid-column: auto;
-  }
-}
-
-.flowHead {
-  display: grid;
-  flex: none;
-  text-align: center;
+  overflow: hidden;
 }
 
 .timeline {
@@ -48,15 +27,115 @@
   color: var(--hv-text-secondary);
 }
 
-.warning {
-  color: var(--hv-status-offline);
+/* The one decision card fills the work area and scrolls inside when content is tall. */
+.card {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
-.action {
+.cardBody.cardBody {
+  display: grid;
+  gap: 12px 16px;
+  align-content: start;
+}
+
+.cardEmpty {
+  align-content: start;
+}
+
+.cardHead {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cardTitle {
+  margin: 0 0 4px;
+  font: 600 18px/24px var(--font-display);
+  color: var(--hv-text-primary);
+}
+
+.cardMain,
+.cardSide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cardSide {
+  padding-left: 16px;
+  border-left: 1px solid var(--hv-edge-dim);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (width >= 1600px) {
+  .cardBody.cardBody {
+    grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+  }
+}
+
+@media (width < 1600px) {
+  .cardSide {
+    padding-top: 12px;
+    padding-left: 0;
+    border-top: 1px solid var(--hv-edge-dim);
+    border-left: 0;
+  }
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 12px/16px var(--font-ui);
+  color: var(--hv-text-secondary);
+}
+
+.decisions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.decisionActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bigBtn.bigBtn {
+  height: 40px;
+  padding: 0 20px;
+  font: 600 14px/16px var(--font-ui);
+}
+
+.stopRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.warning {
+  color: var(--hv-status-offline);
 }
 
 .wrap {

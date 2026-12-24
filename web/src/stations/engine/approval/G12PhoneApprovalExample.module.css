@@ -1,13 +1,16 @@
+/* One summary line until Show is pressed. */
 .root {
   display: flex;
-  flex: 1 0 auto;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
 }
 
 .root p,
 .root ul {
   margin: 0;
+  padding: 0;
 }
 
 .header {
@@ -15,17 +18,32 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--hv-edge-dim);
+  background: color-mix(in srgb, var(--hv-surface) 72%, transparent);
 }
 
 .title {
   margin: 0;
-  font: 600 13px/16px var(--font-ui);
+  font: 600 13px/16px var(--font-display);
+}
+
+.showBtn {
+  margin-left: auto;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
 }
 
 .grid {
   display: grid;
-  flex: 1;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 8px;
 }
 

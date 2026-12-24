@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import {
   Btn,
   DataTable,
   Empty,
+  GateLadder,
   KeyValue,
   Meta,
   Panel,
@@ -10,18 +11,16 @@ import {
   RowList,
   SectionTitle,
   StateChip,
-  TaskCard,
+  type GateStep,
   type Tone,
 } from '../../../components/kit/kit';
-import type { SavantTask } from '../../../data/savant';
+import { mapTaskStage, type SavantTask } from '../../../data/savant';
 import { useEngine } from '../../../data/engineStore';
-import {
-  LEDGER_UNAVAILABLE_LABEL,
-  type LedgerRun,
-} from '../../../ledger/ledgerContract';
+import { HARNESS_SAMPLE } from '../overview/overviewSample';
+import { LEDGER_UNAVAILABLE_LABEL, type LedgerRun } from '../../../ledger/ledgerContract';
 import { useLedger } from '../../../ledger/ledgerStore';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
-import { columnsOf, Details, TabBody, TaskFlow, type FlowColumn } from '../plan/tabParts';
+import { TabBody } from '../plan/tabParts';
 import { G12PhoneApprovalExample } from './G12PhoneApprovalExample';
 import styles from './EngineApprovalView.module.css';
 
@@ -56,6 +55,10 @@ function formatAge(iso: string, nowMs: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours} h old`;
   return `${Math.floor(hours / 24)} days old`;
+}
+
+function machineOf(harness: string): string {
+  return HARNESS_SAMPLE[harness.toLowerCase()]?.machine ?? '—';
 }
 
 interface RunStateView {
@@ -143,6 +146,49 @@ function runNotice(run: LedgerRun): string | null {
   return null;
 }
 
+function runSteps(run: LedgerRun, view: RunStateView): GateStep[] {
+  return [
+    { label: 'Started', time: formatUtcMinutes(run.started_at), state: 'done' },
+    {
+      label: view.word,
+      detail: view.note,
+      state: run.state === 'failed' ? 'fail' : run.state === 'running' || run.state === 'stopping' ? 'now' : 'done',
+    },
+    {
+      label: 'Ended',
+      time: run.ended_at ? formatUtcMinutes(run.ended_at) : 'Not recorded',
+      state: run.ended_at ? 'done' : 'next',
+    },
+    {
+      label: 'Receipt',
+      time: run.receipt_ref ?? 'None',
+      state: run.receipt_ref ? 'done' : 'next',
+    },
+  ];
+}
+
+const GATE_LABELS = ['Planned', 'Built', 'Verifying', 'Signoff'] as const;
+
+function taskSteps(task: SavantTask): GateStep[] {
+  const stage = mapTaskStage(task.status);
+  const gate = String(task.gateState ?? '').toUpperCase();
+  let states: GateStep['state'][];
+  if (stage === 'blocked' || gate === 'BLOCKED') {
+    states = ['done', 'done', 'fail', 'next'];
+  } else if (stage === 'todo') {
+    states = ['now', 'next', 'next', 'next'];
+  } else if (stage === 'done' && gate === 'VERIFIED') {
+    states = ['done', 'done', 'done', 'done'];
+  } else if (gate === 'VERIFIED') {
+    states = ['done', 'done', 'done', 'now'];
+  } else if (stage === 'done' || gate === 'AWAITING APPROVAL') {
+    states = ['done', 'done', 'now', 'next'];
+  } else {
+    states = ['done', 'now', 'next', 'next'];
+  }
+  return GATE_LABELS.map((label, index) => ({ label, state: states[index]! }));
+}
+
 const AWAITING = 'AWAITING APPROVAL';
 
 function gateView(gate: string): { word: string; tone: Tone } {
@@ -157,93 +203,242 @@ function GateChip({ gate }: { gate: string }) {
   return <StateChip tone={view.tone}>{view.word}</StateChip>;
 }
 
-/** What happens around one pipeline task: what came before it, the task, what it lets start. */
-function TaskRequest({
-  task,
-  tasks,
-  onSelect,
+/** Two large disabled buttons and the plain reason nothing can be approved from this tab. */
+function DecisionActions({ prefix }: { prefix: 'g03' | 'gate' }) {
+  return (
+    <div className={styles.decisions}>
+      <div className={styles.decisionActions}>
+        <Btn className={styles.bigBtn} data-testid={`${prefix}-decline`} disabled aria-describedby={`${prefix}-decline-reason`}>
+          Reject
+        </Btn>
+        <Btn
+          className={styles.bigBtn}
+          variant="chosen"
+          data-testid={`${prefix}-approve`}
+          disabled
+          aria-describedby={`${prefix}-approve-reason`}
+        >
+          Approve
+        </Btn>
+      </div>
+      <Meta>
+        <span id={`${prefix}-decline-reason`} data-testid={`${prefix}-decline-reason`}>
+          Disabled · no approval draft to keep.
+        </span>
+      </Meta>
+      <Meta>
+        <span id={`${prefix}-approve-reason`} data-testid={`${prefix}-approve-reason`}>
+          Disabled · no approval transport connected.
+        </span>
+      </Meta>
+    </div>
+  );
+}
+
+function RunDecision({
+  run,
+  snapshot,
+  nowMs,
 }: {
-  task: SavantTask;
-  tasks: readonly SavantTask[];
-  onSelect: (id: string) => void;
+  run: LedgerRun;
+  snapshot: { state: 'live' | 'cached'; fetched_at: string };
+  nowMs: number;
 }) {
+  const view = runStateView(run);
+  const notice = runNotice(run);
+  return (
+    <Panel
+      data-testid="g03-detail"
+      aria-label="Run decision"
+      className={styles.card}
+      bodyClassName={styles.cardBody}
+    >
+      <header className={styles.cardHead}>
+        <div>
+          <h2 className={styles.cardTitle}>{run.run_id}</h2>
+          <Meta>{`${run.command_id} · Harness and machine not recorded by the ledger`}</Meta>
+        </div>
+        <StateChip tone={view.tone}>{view.word}</StateChip>
+      </header>
+      <div className={styles.cardMain}>
+        <section className={styles.section} aria-label="If you approve">
+          <SectionTitle>If you approve</SectionTitle>
+          {notice ? <p data-testid="g03-notice">{notice}</p> : null}
+          {snapshot.state === 'cached' ? (
+            <p>
+              {`Cached · ${formatAge(snapshot.fetched_at, nowMs)}. Last confirmed ${formatUtcMinutes(
+                snapshot.fetched_at,
+              )}. Recheck before approving.`}
+            </p>
+          ) : null}
+          <p className={styles.warning} data-testid="g03-warning">
+            <span aria-hidden="true">▲</span> Warning · Irreversible effect. Approved runs cannot be
+            replayed. A stop may leave partial results.
+          </p>
+        </section>
+        <section className={styles.section} aria-label="What changes">
+          <SectionTitle>What changes</SectionTitle>
+          <Empty title="No change content" data-testid="g03-binding">
+            <p>Content binding unavailable · no approval target is connected.</p>
+          </Empty>
+        </section>
+        <section className={styles.section} aria-label="Checks">
+          <SectionTitle>Checks</SectionTitle>
+          <ul className={styles.checks}>
+            <li className={styles.check}>
+              <span>Approval transport</span>
+              <StateChip tone="idle" boxed>
+                Not connected
+              </StateChip>
+            </li>
+            <li className={styles.check}>
+              <span>Stop transport</span>
+              <StateChip tone="idle" boxed>
+                Not connected
+              </StateChip>
+            </li>
+            <li className={styles.check}>
+              <span>Content binding</span>
+              <StateChip tone="idle" boxed>
+                Unavailable
+              </StateChip>
+            </li>
+          </ul>
+        </section>
+        <DecisionActions prefix="g03" />
+      </div>
+      <div className={styles.cardSide}>
+        <section className={styles.section} aria-label="Risk and history">
+          <SectionTitle>Risk</SectionTitle>
+          <div>
+            <StateChip tone={view.tone}>{view.word}</StateChip>
+          </div>
+          <p>{view.note}</p>
+          <p>The ledger does not record who asked.</p>
+          <KeyValue rows={[['Command', run.command_id]]} />
+          <SectionTitle>History</SectionTitle>
+          <GateLadder label="Run history" steps={runSteps(run, view)} />
+          <KeyValue
+            rows={[
+              ['Started', formatUtcMinutes(run.started_at)],
+              ['Ended', run.ended_at ? formatUtcMinutes(run.ended_at) : 'Not recorded'],
+              ['Receipt', run.receipt_ref ?? 'None'],
+            ]}
+          />
+          <div className={styles.stopRow}>
+            <Btn
+              variant="danger"
+              data-testid="g03-stop"
+              disabled
+              aria-describedby="g03-stop-reason"
+            >
+              Stop request
+            </Btn>
+            <Meta>
+              <span id="g03-stop-reason" data-testid="g03-stop-reason">
+                Stop unavailable · no stop transport connected.
+              </span>
+            </Meta>
+          </div>
+        </section>
+      </div>
+    </Panel>
+  );
+}
+
+function TaskDecision({ task, tasks }: { task: SavantTask; tasks: readonly SavantTask[] }) {
   const before = tasks.filter((t) => task.depends_on.includes(t.task_id));
   const after = tasks.filter((t) => t.depends_on.includes(task.task_id));
-  const card = (t: SavantTask) => (
-    <TaskCard
-      who={t.harness}
-      title={t.title}
-      state={gateView(t.gateState).word}
-      tone={gateView(t.gateState).tone}
-      trailing={t.elapsed}
-      selected={t.task_id === task.task_id}
-      aria-pressed={t.task_id === task.task_id}
-      data-testid={`approval-node-${t.task_id}`}
-      onClick={() => onSelect(t.task_id)}
-    />
-  );
-  const columns: FlowColumn[] = [
-    {
-      key: 'before',
-      empty: 'Nothing comes before it',
-      cards: before.map((t) => ({ key: t.task_id, card: card(t), out: 'lit' })),
-    },
-    {
-      key: 'this',
-      cards: [
-        {
-          key: task.task_id,
-          card: card(task),
-          into: before.length ? 'lit' : undefined,
-          out: after.length ? 'dim' : undefined,
-        },
-      ],
-    },
-    {
-      key: 'after',
-      empty: 'Nothing waits on it',
-      cards: after.map((t) => ({ key: t.task_id, card: card(t), into: 'dim' })),
-    },
-  ];
+  const view = gateView(task.gateState);
   const checks = [
     ...before.map((t) => ({ id: t.task_id, check: t.title, who: t.harness, gate: t.gateState })),
     { id: 'gate', check: 'Review of this task', who: task.verifier, gate: task.gateState },
   ];
-
   return (
-    <section className={styles.request} aria-label="Task request">
-      <Panel title="What will happen" className={styles.what}>
-        <div className={styles.flowHead} style={columnsOf(3)}>
-          <Meta>Before</Meta>
-          <Meta>This request</Meta>
-          <Meta>Starts after approval</Meta>
+    <Panel
+      data-testid="gate-detail"
+      aria-label="Request decision"
+      className={styles.card}
+      bodyClassName={styles.cardBody}
+    >
+      <header className={styles.cardHead}>
+        <div>
+          <h2 className={styles.cardTitle}>{task.title}</h2>
+          <Meta>{`${task.harness} · ${machineOf(task.harness)}`}</Meta>
         </div>
-        <TaskFlow label="Order of work" columns={columns} />
-      </Panel>
-      <Panel title="The change itself" meta="No diff is attached. These are the recorded steps.">
-        <DataTable
-          label="Recorded steps"
-          columns={[
-            { key: 'time', label: 'Time', width: '72px', render: (line) => line.slice(0, 8) },
-            { key: 'step', label: 'Step', render: (line) => <span className={styles.wrap}>{line.slice(9)}</span> },
-          ]}
-          rows={task.stepLog}
-          rowKey={(line) => line}
-        />
-      </Panel>
-      <Panel title="Checks" meta="Read only · approve this gate in Pipelines.">
-        <DataTable
-          label="Checks"
-          columns={[
-            { key: 'check', label: 'Check', render: (c) => <span className={styles.wrap}>{c.check}</span> },
-            { key: 'who', label: 'Harness', render: (c) => c.who },
-            { key: 'gate', label: 'Result', render: (c) => <GateChip gate={c.gate} /> },
-          ]}
-          rows={checks}
-          rowKey={(c) => c.id}
-        />
-      </Panel>
-    </section>
+        <StateChip tone={view.tone}>{view.word}</StateChip>
+      </header>
+      <div className={styles.cardMain}>
+        <section className={styles.section} aria-label="If you approve">
+          <SectionTitle>If you approve</SectionTitle>
+          <p>
+            The gate is approved.{' '}
+            {after.length
+              ? `These tasks can start: ${after.map((t) => t.title).join(', ')}.`
+              : 'Nothing waits on this task.'}
+          </p>
+          <Meta>Read only · nothing can be approved from this tab yet.</Meta>
+        </section>
+        <section className={styles.section} aria-label="What changes">
+          <SectionTitle>What changes</SectionTitle>
+          <Meta>No diff is attached. These are the recorded steps.</Meta>
+          <DataTable
+            label="Recorded steps"
+            columns={[
+              { key: 'time', label: 'Time', width: '72px', render: (line) => line.slice(0, 8) },
+              {
+                key: 'step',
+                label: 'Step',
+                render: (line) => <span className={styles.wrap}>{line.slice(9)}</span>,
+              },
+            ]}
+            rows={task.stepLog}
+            rowKey={(line) => line}
+          />
+        </section>
+        <section className={styles.section} aria-label="Checks">
+          <SectionTitle>Checks</SectionTitle>
+          <ul className={styles.checks}>
+            {checks.map((c) => (
+              <li key={c.id} className={styles.check}>
+                <span>
+                  {c.check} · {c.who}
+                </span>
+                <StateChip tone={gateView(c.gate).tone} boxed>
+                  {gateView(c.gate).word}
+                </StateChip>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <DecisionActions prefix="gate" />
+      </div>
+      <div className={styles.cardSide}>
+        <section className={styles.section} aria-label="Risk and history">
+          <SectionTitle>Risk</SectionTitle>
+          <div>
+            <GateChip gate={task.gateState} />
+          </div>
+          <KeyValue
+            rows={[
+              ['Priority', task.priority],
+              ['Workspace mode', task.workspaceMode],
+              ['Time used', `${task.elapsed} of ${task.budget}`],
+            ]}
+          />
+          <p>The sample records no requester.</p>
+          <SectionTitle>History</SectionTitle>
+          <GateLadder label="Gate ladder" steps={taskSteps(task)} />
+          <KeyValue
+            rows={[
+              ['Created', formatUtcMinutes(task.created_at)],
+              ['Updated', formatUtcMinutes(task.updated_at)],
+              ['Status', task.status],
+            ]}
+          />
+        </section>
+      </div>
+    </Panel>
   );
 }
 
@@ -251,8 +446,6 @@ export function EngineApprovalView() {
   const { ledgerReadStatus, ledgerResult, refreshLedger, now, maxAgeMs } = useLedger();
   const { allWorkspaceTasks, activeWorkspace } = useEngine();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const closeDetails = useCallback(() => setDetailsOpen(false), []);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const nowMs = now();
   const loading = ledgerReadStatus === 'loading';
@@ -292,6 +485,7 @@ export function EngineApprovalView() {
   // A run is shown first; a chosen task replaces it; with no run the first waiting task is shown.
   const chosenTask = tasks.find((t) => t.task_id === selectedId) ?? null;
   const selectedRun = runs.find((run) => run.run_id === selectedId) ?? (chosenTask ? null : (runs[0] ?? null));
+  // No approval target is shown while the ledger has no snapshot (denied, checking, unavailable, idle).
   const selectedTask = selectedRun ? null : (chosenTask ?? waiting[0] ?? null);
   const tabStop = selectedRun?.run_id ?? runs[0]?.run_id;
 
@@ -334,12 +528,7 @@ export function EngineApprovalView() {
     }
   };
 
-  const notice = selectedRun ? runNotice(selectedRun) : null;
-  const selectedState = selectedRun ? runStateView(selectedRun) : null;
-  const choose = (id: string) => {
-    setSelectedId(id);
-    setDetailsOpen(true);
-  };
+  const choose = (id: string) => setSelectedId(id);
 
   const ledgerState =
     status === 'denied'
@@ -390,8 +579,8 @@ export function EngineApprovalView() {
           </Btn>
         }
       />
-      <TabBody data-testid="g03-approval">
-        <Panel aria-label="Requests" title="Requests">
+      <TabBody data-testid="g03-approval" className={styles.bodyLayout}>
+        <Panel aria-label="Requests" title="Queue" className={styles.queue}>
           <SectionTitle>Waiting for approval</SectionTitle>
           <RowList>
             {waiting.map((task) => (
@@ -453,139 +642,20 @@ export function EngineApprovalView() {
         </Panel>
 
         <div className={styles.work}>
-          {selectedRun && selectedState && snapshot ? (
-            <section className={styles.request} aria-label="Run detail" data-testid="g03-detail">
-              <Panel
-                title="What will happen"
-                meta={selectedRun.run_id}
-                className={styles.what}
-                actions={<StateChip tone={selectedState.tone}>{selectedState.word}</StateChip>}
-              >
-                <KeyValue
-                  rows={[
-                    ['Run', selectedRun.run_id],
-                    ['Command', selectedRun.command_id],
-                  ]}
-                />
-                {notice ? <p data-testid="g03-notice">{notice}</p> : null}
-                {snapshot.state === 'cached' ? (
-                  <p>
-                    {`Cached · ${formatAge(snapshot.fetched_at, nowMs)}. Last confirmed ${formatUtcMinutes(
-                      snapshot.fetched_at,
-                    )}. Recheck before approving.`}
-                  </p>
-                ) : null}
-              </Panel>
-              <Panel title="The change itself">
-                <Empty title="No change content" data-testid="g03-binding">
-                  <p>Content binding unavailable · no approval target is connected.</p>
-                </Empty>
-              </Panel>
-              <Panel title="Checks">
-                <p className={styles.warning} data-testid="g03-warning">
-                  <span aria-hidden="true">▲</span> Warning · Irreversible effect. Approved runs cannot
-                  be replayed. A stop may leave partial results.
-                </p>
-                <div className={styles.action}>
-                  <Btn variant="chosen" data-testid="g03-approve" disabled aria-describedby="g03-approve-reason">
-                    Approve run
-                  </Btn>
-                  <Meta>
-                    <span id="g03-approve-reason" data-testid="g03-approve-reason">
-                      Disabled · no approval transport connected.
-                    </span>
-                  </Meta>
-                </div>
-                <div className={styles.action}>
-                  <Btn data-testid="g03-decline" disabled aria-describedby="g03-decline-reason">
-                    Decline · keep draft
-                  </Btn>
-                  <Meta>
-                    <span id="g03-decline-reason" data-testid="g03-decline-reason">
-                      Disabled · no approval draft to keep.
-                    </span>
-                  </Meta>
-                </div>
-                <div className={styles.action}>
-                  <Btn variant="danger" data-testid="g03-stop" disabled aria-describedby="g03-stop-reason">
-                    Stop request
-                  </Btn>
-                  <Meta>
-                    <span id="g03-stop-reason" data-testid="g03-stop-reason">
-                      Stop unavailable · no stop transport connected.
-                    </span>
-                  </Meta>
-                </div>
-                <Meta>Read only · nothing submits.</Meta>
-              </Panel>
-            </section>
+          {selectedRun && snapshot ? (
+            <RunDecision run={selectedRun} snapshot={snapshot} nowMs={nowMs} />
+          ) : selectedTask ? (
+            <TaskDecision task={selectedTask} tasks={allWorkspaceTasks} />
           ) : (
-            selectedTask && <TaskRequest task={selectedTask} tasks={allWorkspaceTasks} onSelect={choose} />
+            <Panel aria-label="Request decision" className={styles.card} bodyClassName={styles.cardEmpty}>
+              <Empty title={status === 'denied' ? 'Denied' : 'No request'}>
+                <p>{approvalState}</p>
+              </Empty>
+            </Panel>
           )}
 
           <G12PhoneApprovalExample ledgerDenied={status === 'denied'} />
         </div>
-
-        <Details
-          open={detailsOpen}
-          onClose={closeDetails}
-          aria-label="Request details"
-          title="Risk and history"
-          meta={selectedRun?.run_id ?? selectedTask?.title}
-        >
-          {selectedRun && selectedState ? (
-            <>
-              <SectionTitle>Risk</SectionTitle>
-              <div>
-                <StateChip tone={selectedState.tone}>{selectedState.word}</StateChip>
-              </div>
-              <p>{selectedState.note}</p>
-              <SectionTitle>Who asked</SectionTitle>
-              <p>The ledger does not record who asked.</p>
-              <KeyValue rows={[['Command', selectedRun.command_id]]} />
-              <SectionTitle>History</SectionTitle>
-              <KeyValue
-                rows={[
-                  ['Started', formatUtcMinutes(selectedRun.started_at)],
-                  ['Ended', selectedRun.ended_at ? formatUtcMinutes(selectedRun.ended_at) : 'Not recorded'],
-                  ['Receipt', selectedRun.receipt_ref ?? 'None'],
-                ]}
-              />
-            </>
-          ) : selectedTask ? (
-            <>
-              <SectionTitle>Risk</SectionTitle>
-              <div>
-                <GateChip gate={selectedTask.gateState} />
-              </div>
-              <KeyValue
-                rows={[
-                  ['Priority', selectedTask.priority],
-                  ['Workspace mode', selectedTask.workspaceMode],
-                  ['Time used', `${selectedTask.elapsed} of ${selectedTask.budget}`],
-                ]}
-              />
-              <SectionTitle>Who asked</SectionTitle>
-              <p>The sample records no requester.</p>
-              <KeyValue
-                rows={[
-                  ['Runs on', selectedTask.harness],
-                  ['Checked by', selectedTask.verifier],
-                ]}
-              />
-              <SectionTitle>History</SectionTitle>
-              <KeyValue
-                rows={[
-                  ['Created', formatUtcMinutes(selectedTask.created_at)],
-                  ['Updated', formatUtcMinutes(selectedTask.updated_at)],
-                  ['Status', selectedTask.status],
-                ]}
-              />
-            </>
-          ) : (
-            <Empty title="No request selected" />
-          )}
-        </Details>
       </TabBody>
     </>
   );

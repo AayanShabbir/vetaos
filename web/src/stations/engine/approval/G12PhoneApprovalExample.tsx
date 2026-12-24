@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Btn,
   DataTable,
@@ -134,6 +135,7 @@ export function G12PhoneApprovalExample({
   readState,
   ledgerDenied = false,
 }: G12PhoneApprovalExampleProps) {
+  const [shown, setShown] = useState(false);
   const raw = resolveExampleReadState(readState);
   const resolved: StationReadState = ledgerDenied ? 'unavailable' : raw;
   const dataState: StationDataState | null = resolved === 'local' ? null : resolved;
@@ -169,12 +171,15 @@ export function G12PhoneApprovalExample({
         <Meta>Design target, not implemented</Meta>
         <Meta>Read-only</Meta>
         {dataState === null ? (
-          <Meta>
-            <span data-testid="g12-boundary">
-              No phone is enrolled, no request exists, no ledger is read, and no approval is sent.
-              Device frame is a plain outline. No remote control or replay exists.
-            </span>
-          </Meta>
+          <Btn
+            className={styles.showBtn}
+            data-testid="g12-show"
+            aria-expanded={shown}
+            aria-controls="g12-phone-body"
+            onClick={() => setShown((value) => !value)}
+          >
+            {shown ? 'Hide' : 'Show'}
+          </Btn>
         ) : null}
       </header>
 
@@ -186,7 +191,14 @@ export function G12PhoneApprovalExample({
             {copy.readback ? checkLedger : null}
           </Empty>
         </div>
-      ) : (
+      ) : shown ? (
+        <div id="g12-phone-body" className={styles.body}>
+          <Meta>
+            <span data-testid="g12-boundary">
+              No phone is enrolled, no request exists, no ledger is read, and no approval is sent.
+              Device frame is a plain outline. No remote control or replay exists.
+            </span>
+          </Meta>
           <div className={styles.grid}>
             <Panel title="Grade sync sample" meta="Example phone sheet" actions={<StateChip tone="wait">Needs approval</StateChip>}>
               <div className={styles.sheet} data-testid="g12-phone-frame">
@@ -254,7 +266,8 @@ export function G12PhoneApprovalExample({
               </Meta>
             </Panel>
           </div>
-      )}
+        </div>
+      ) : null}
     </section>
   );
 }

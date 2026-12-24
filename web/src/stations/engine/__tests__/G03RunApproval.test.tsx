@@ -131,7 +131,7 @@ describe('G03 Run and approval slice', () => {
 
     const approve = screen.getByTestId('g03-approve');
     expect(approve).toBeDisabled();
-    expect(approve).toHaveTextContent('Approve run');
+    expect(approve).toHaveTextContent('Approve');
     expect(screen.getByTestId('g03-approve-reason')).toHaveTextContent(
       'Disabled · no approval transport connected.',
     );
