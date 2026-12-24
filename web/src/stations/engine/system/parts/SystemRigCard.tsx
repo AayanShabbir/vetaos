@@ -1,4 +1,5 @@
 import { HarnessOrb } from '../../../../components/HarnessOrb';
+import { HARNESS_SAMPLE } from '../../overview/overviewSample';
 import { DataTable, Empty, KeyValue, Panel, StateChip, type Column } from '../../../../components/kit/kit';
 import { HARNESS_SPECS, type HarnessSpec } from '../../../../data/harnesses';
 import { resolveHarness, useEngineMap, type HarnessOverride } from '../../../../data/engineMapStore';
@@ -49,7 +50,7 @@ function runtimeColumns(overrides: Record<string, HarnessOverride>): Column<Harn
       ),
     },
     { key: 'model', label: 'Runtime', render: (spec) => spec.model || 'Unavailable' },
-    { key: 'location', label: 'Location', render: (spec) => (harness(spec.id)?.cluster === 'local' ? 'Local' : 'Cloud') },
+    { key: 'location', label: 'Location', render: (spec) => HARNESS_SAMPLE[spec.id]?.machine ?? '\u2014' },
     {
       key: 'status',
       label: 'Status',

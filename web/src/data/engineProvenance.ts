@@ -1,3 +1,4 @@
+import { DEMO_SNAPSHOT } from './savant';
 import { resolveHarnessRecord, UNAVAILABLE_HARNESS_LABEL } from './harnesses';
 /* Verbatim port of js/shell.js HARNESS_PROVENANCE. Orb URLs are root-absolute so /engine/* does not 404. */
 export interface HarnessProvenance {
@@ -49,7 +50,7 @@ export interface HarnessProvenance {
   mapped: boolean;
 }
 
-export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
+const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = [
   {
     id: "claude",
     name: "Claude",
@@ -76,7 +77,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     holoStatus: "working",
     holoGlyph: "\u25cf",
     holoLabel: "Working",
-    gateState: "AWAITING APPROVAL",
     workspaceMode: "branch",
     repairCount: "1/3",
     verifierName: "Codex",
@@ -85,7 +85,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleQueue: 2,
     sampleContextPct: "42%",
     sampleHeartbeat: "14s ago",
-    sampleTask: "Engineer: worker core",
     sampleRoute: "Core engineering lane \u00b7 branch isolation",
     sampleQueueSummary: "2 queued \u00b7 1 active",
     sampleTools: "read_file \u00b7 write_file \u00b7 edit_file \u00b7 run_command",
@@ -128,7 +127,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     holoStatus: "working",
     holoGlyph: "\u25cf",
     holoLabel: "Working",
-    gateState: "BLOCKED",
     workspaceMode: "share",
     repairCount: "0/3",
     verifierName: "Codex",
@@ -137,7 +135,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleQueue: 1,
     sampleContextPct: "28%",
     sampleHeartbeat: "22s ago",
-    sampleTask: "Architect: merge findings",
     sampleRoute: "Architecture & verify lane \u00b7 share isolation",
     sampleQueueSummary: "1 queued \u00b7 0 active",
     sampleTools: "read_file \u00b7 run_command \u00b7 verify_gate",
@@ -178,7 +175,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     holoStatus: "idle",
     holoGlyph: "\u25cb",
     holoLabel: "Idle",
-    gateState: "UNVERIFIED",
     workspaceMode: "share",
     repairCount: "0/3",
     verifierName: "AGY",
@@ -187,7 +183,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleQueue: 0,
     sampleContextPct: "19%",
     sampleHeartbeat: "2m ago",
-    sampleTask: "Research and source review",
     sampleRoute: "Interactive IDE lane \u00b7 share isolation",
     sampleQueueSummary: "0 queued \u00b7 standby",
     sampleTools: "edit_file \u00b7 read_file \u00b7 lint_check",
@@ -228,7 +223,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     holoStatus: "working",
     holoGlyph: "\u25cf",
     holoLabel: "Working",
-    gateState: "VERIFIED",
     workspaceMode: "inherit",
     repairCount: "0/3",
     verifierName: "Codex",
@@ -237,7 +231,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleQueue: 2,
     sampleContextPct: "38%",
     sampleHeartbeat: "6s ago",
-    sampleTask: "Engineer: shell polish",
     sampleRoute: "Orchestrator kernel \u00b7 run_workflow",
     sampleQueueSummary: "2 queued \u00b7 1 active",
     sampleTools: "run_workflow \u00b7 invoke_subagent \u00b7 send_message",
@@ -279,7 +272,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     holoStatus: "attention",
     holoGlyph: "\u25b2",
     holoLabel: "Attention",
-    gateState: "BLOCKED",
     workspaceMode: "branch",
     repairCount: "2/3",
     verifierName: "Codex",
@@ -288,7 +280,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleQueue: 1,
     sampleContextPct: "64%",
     sampleHeartbeat: "4m ago",
-    sampleTask: "Researcher: library options",
     sampleRoute: "Worker & test runner \u00b7 branch isolation",
     sampleQueueSummary: "1 queued \u00b7 blocked gate",
     sampleTools: "run_command \u00b7 read_file \u00b7 test_runner",
@@ -329,7 +320,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     holoStatus: "working",
     holoGlyph: "\u25cf",
     holoLabel: "Working",
-    gateState: "VERIFIED",
     workspaceMode: "inherit",
     repairCount: "0/3",
     verifierName: "Codex",
@@ -338,15 +328,12 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleQueue: 2,
     sampleContextPct: "47%",
     sampleHeartbeat: "19s ago",
-    sampleTask: "Cross-model risk assessment",
     sampleRoute: "Orchestrator kernel \u00b7 run_workflow",
     sampleQueueSummary: "2 queued \u00b7 1 active",
     sampleTools: "run_workflow \u00b7 invoke_subagent \u00b7 send_message",
     sampleRules: "Epistemic gate enforcement \u00b7 zero Savant APIs",
     sampleTrace: [
-      "11:04:02 Dispatched the shell polish task",
-      "11:04:18 Verified 9-harness control plane lock",
-      "11:04:36 Waiting for the verifier"
+      "09:04:00 No pipeline task assigned"
     ],
     orb: "/assets/sprites/orbs/dark-working-64.png",
     mascot: "/assets/sprites/mascots/grokbot-blob-orange.svg",
@@ -380,7 +367,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     holoStatus: "offline",
     holoGlyph: "\u2298",
     holoLabel: "Offline",
-    gateState: "UNVERIFIED",
     workspaceMode: "inherit",
     repairCount: "0/3",
     verifierName: "Codex",
@@ -389,7 +375,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleQueue: 0,
     sampleContextPct: "0%",
     sampleHeartbeat: "\u2014",
-    sampleTask: "—",
     sampleRoute: "Private local host \u00b7 coordinates withheld",
     sampleQueueSummary: "0 queued \u00b7 offline",
     sampleTools: "local_infer \u00b7 read_file",
@@ -430,7 +415,6 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     holoStatus: "attention",
     holoGlyph: "\u25b2",
     holoLabel: "Attention",
-    gateState: "AWAITING APPROVAL",
     workspaceMode: "branch",
     repairCount: "2/3",
     verifierName: "Codex",
@@ -439,14 +423,13 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleQueue: 1,
     sampleContextPct: "71%",
     sampleHeartbeat: "7m ago",
-    sampleTask: "Researcher: prior decisions",
     sampleRoute: "Worker & test runner \u00b7 branch isolation",
     sampleQueueSummary: "1 queued \u00b7 blocked gate",
     sampleTools: "run_command \u00b7 read_file \u00b7 test_runner",
     sampleRules: "Repair budget capped at 3 attempts \u00b7 red-green SHA",
     sampleTrace: [
-      "10:15:02 Executed test_design_system.py & test_engine_ui.cjs",
-      "10:15:48 Gate BLOCKED \u2014 awaiting Codex re-verify (2/3)"
+      "11:10:02 Searched prior decisions",
+      "11:24:48 Researcher task VERIFIED"
     ],
     orb: "/assets/sprites/orbs/dark-composing-64.png",
     mascot: "/assets/sprites/mascots/grokbot-icon.svg",
@@ -455,6 +438,31 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     mapped: false,
   }
 ] as const;
+
+/* Gate, current task and status come from the example pipeline, so every screen tells one story. */
+const PIPELINE = DEMO_SNAPSHOT.tasks.filter((t) => t.workspace_id === 'demo-ws-observatory');
+
+const GATE_STATUS = {
+  VERIFIED: { statusKey: 'green', statusGlyph: '\u2713', statusLabel: 'Verified' },
+  BLOCKED: { statusKey: 'amber', statusGlyph: '\u25b2', statusLabel: 'Blocked' },
+  'AWAITING APPROVAL': { statusKey: 'blue', statusGlyph: '\u25cf', statusLabel: 'Active' },
+  UNVERIFIED: { statusKey: 'neutral', statusGlyph: '\u25cb', statusLabel: 'Idle' },
+} as const;
+
+export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = RECORDS.map((record) => {
+  const mine = PIPELINE.filter((t) => t.harness === record.name);
+  const task = mine.find((t) => t.status !== 'done') ?? mine[mine.length - 1];
+  const gateState = task?.gateState ?? 'UNVERIFIED';
+  const current = { ...record, gateState, sampleTask: task?.title ?? '\u2014' };
+  if (record.holoStatus === 'offline') return current;
+  const holo =
+    task?.status === 'in-progress'
+      ? ({ holoStatus: 'working', holoGlyph: '\u25cf', holoLabel: 'Working' } as const)
+      : task?.status === 'blocked'
+        ? ({ holoStatus: 'attention', holoGlyph: '\u25b2', holoLabel: 'Attention' } as const)
+        : ({ holoStatus: 'idle', holoGlyph: '\u25cb', holoLabel: 'Idle' } as const);
+  return { ...current, ...GATE_STATUS[gateState as keyof typeof GATE_STATUS], ...holo };
+});
 
 export const RECENT_RUNS = [
   {
