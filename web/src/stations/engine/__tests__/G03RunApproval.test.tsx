@@ -97,7 +97,7 @@ describe('G03 Run and approval slice', () => {
 
     expect(document.getElementById('panel-approval')).toHaveClass('is-active');
     expect(screen.getByTestId('engine-tab-approval')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Run and approval' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Approval' })).toBeInTheDocument();
     expect(await screen.findByTestId('g03-run-run-a')).toBeInTheDocument();
     expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Source: Engine ledger · Live · as of');
     expect(screen.getByTestId('g03-provenance')).not.toHaveTextContent('Example data');

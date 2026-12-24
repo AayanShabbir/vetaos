@@ -58,25 +58,27 @@ describe('G12 Phone approvals read-only example slice', () => {
     await screen.findByTestId('g03-run-run-a');
 
     expect(document.getElementById('panel-approval')).toHaveClass('is-active');
-    expect(screen.getByRole('heading', { level: 1, name: 'Run and approval' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Approval' })).toBeInTheDocument();
     expect(ENGINE_TAB_ORDER).toHaveLength(7);
     expect(screen.queryByTestId('engine-tab-phone')).toBeNull();
 
     const root = screen.getByTestId('g12-phone-approval');
     expect(root).toHaveTextContent('Phone approvals');
-    expect(root).toHaveTextContent('Route Engine › Phone approvals · Source Example data');
-    expect(root).toHaveTextContent('Example data · Not live / Not probed');
+    expect(root).toHaveTextContent('Not live · Not probed');
+    // The tab says Example data once, in its heading; the section does not repeat it.
+    expect(root).not.toHaveTextContent('Example data');
+    expect(screen.getAllByText(/Example data/)).toHaveLength(1);
     expect(root).toHaveTextContent('Design target, not implemented');
     expect(root).toHaveTextContent('Read-only');
     expect(root).toHaveTextContent(
-      'Example data only. No phone is enrolled, no request exists, no ledger is read, and no approval is sent.',
+      'No phone is enrolled, no request exists, no ledger is read, and no approval is sent.',
     );
     expect(root).toHaveTextContent('Device frame is a plain outline');
     expect(root).toHaveTextContent('Example phone');
     expect(root).toHaveTextContent('Example account · masked');
     expect(root).toHaveTextContent('Example host');
-    expect(root).toHaveTextContent('Example state · Enrolled');
-    expect(root).toHaveTextContent('Example state · Needs approval');
+    expect(root).toHaveTextContent('Enrolled');
+    expect(root).toHaveTextContent('Needs approval');
     expect(root).toHaveTextContent('Content version v8 · bound to this hash');
     expect(root).toHaveTextContent('Example digest · not a real hash');
     expect(root).toHaveTextContent('Warning · Irreversible effect');
