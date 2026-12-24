@@ -20,15 +20,15 @@ describe('Engine Plan', () => {
     renderPlan();
     expect(document.getElementById('panel-plan')).toHaveClass('is-active');
     expect(screen.getByTestId('engine-tab-plan')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Export diagnostics' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument();
     expect(document.querySelectorAll('[data-testid^="plan-task-"]')).toHaveLength(4);
     expect(document.querySelectorAll('[data-testid^="plan-node-"]')).toHaveLength(4);
     expect(screen.getByRole('heading', { name: 'Define export contract' })).toBeInTheDocument();
   });
 
-  it('shows the Sample marker once', () => {
+  it('says Example data once', () => {
     renderPlan();
-    expect(screen.getAllByText('Sample')).toHaveLength(1);
+    expect(screen.getAllByText(/Example data/)).toHaveLength(1);
   });
 
   it('filters the task view by role and opens that role task', () => {

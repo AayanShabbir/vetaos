@@ -1,22 +1,41 @@
-import { useMemo, useState } from 'react';
-import { Segmented } from '../../../components/Segmented';
+import { useCallback, useState } from 'react';
+import {
+  Btn,
+  DataTable,
+  Empty,
+  KeyValue,
+  Meta,
+  Panel,
+  Row,
+  RowList,
+  SectionTitle,
+  Segments,
+  StateChip,
+  TaskCard,
+  type Tone,
+} from '../../../components/kit/kit';
 import {
   PLAN_ROLES,
   planFixture,
+  type PlanDataset,
   type PlanQuestion,
   type PlanRole,
   type PlanTask,
   type PlanTaskStatus,
 } from '../../../data/enginePlan';
+import { EnginePageHeading } from '../../../shell/EnginePageHeading';
+import { columnsOf, Details, TabBody, TaskFlow } from './tabParts';
 import styles from './EnginePlanView.module.css';
 
 type PlanViewId = 'plan' | 'research' | 'review';
 
-const VIEW_TABS: ReadonlyArray<{ id: PlanViewId; label: string }> = [
-  { id: 'plan', label: 'Plan' },
-  { id: 'research', label: 'Research' },
-  { id: 'review', label: 'Review dispatch' },
-];
+const VIEW_TABS = (
+  [
+    ['plan', 'Plan'],
+    ['research', 'Research'],
+    ['review', 'Review dispatch'],
+  ] as const
+).map(([value, label]) => ({ value, label, testId: `plan-view-${value}` }));
 
 const ROLE_OPTIONS = PLAN_ROLES.map((role) => ({
   value: role,
@@ -31,28 +50,23 @@ const PLAN_ROLE_COPY: Record<PlanRole, string> = {
   Verifier: 'Defines checks and records evidence against criteria.',
 };
 
-const STATUS_WORD: Record<PlanTaskStatus, string> = {
-  complete: 'Complete',
-  ready: 'Ready',
-  waiting: 'Waiting',
+const STATUS: Record<PlanTaskStatus, { word: string; tone: Tone }> = {
+  complete: { word: 'Complete', tone: 'ok' },
+  ready: { word: 'Ready', tone: 'wait' },
+  waiting: { word: 'Waiting', tone: 'idle' },
 };
 
-const STATUS_CLASS: Record<PlanTaskStatus, string | undefined> = {
-  complete: styles.statusComplete,
-  ready: styles.statusReady,
-  waiting: styles.statusWaiting,
-};
+const questionWord = (q: PlanQuestion) => (q.status === 'open' ? 'Open' : 'Finding ready');
 
-function StatusMark({ status }: { status: PlanTaskStatus }) {
-  return (
-    <span className={[styles.status, STATUS_CLASS[status]].filter(Boolean).join(' ')}>
-      <i className={styles.statusShape} aria-hidden="true" />
-      {STATUS_WORD[status]}
-    </span>
-  );
+function StatusChip({ status }: { status: PlanTaskStatus }) {
+  return <StateChip tone={STATUS[status].tone}>{STATUS[status].word}</StateChip>;
 }
 
-function DependencyChain({
+function MetChip({ met }: { met: boolean }) {
+  return <StateChip tone={met ? 'ok' : 'idle'}>{met ? 'Met' : 'Not met'}</StateChip>;
+}
+
+function DependencyGraph({
   tasks,
   activeRole,
   selectedId,
@@ -63,385 +77,240 @@ function DependencyChain({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
+  // shortcut: one column per task, which fits a single chain; use pipelineLayout once plans branch.
+  const edgeInto = (task: PlanTask | undefined, previous: PlanTask | undefined) =>
+    task && previous && task.dependsOn.includes(previous.id)
+      ? task.status === 'ready'
+        ? ('lit' as const)
+        : ('dim' as const)
+      : undefined;
+
   return (
-    <ol className={styles.chain} aria-label="Dependency graph, left to right">
-      {tasks.map((task, index) => {
-        const inRole = task.role === activeRole;
-        const selected = task.id === selectedId;
-        return (
-          <li key={task.id} className={styles.chainItem}>
-            {index > 0 ? <span className={styles.edge} aria-hidden="true" /> : null}
-            <button
-              type="button"
-              className={[
-                styles.node,
-                inRole ? styles.nodeInRole : styles.nodeMuted,
-                selected ? styles.nodeSelected : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              aria-pressed={selected}
-              data-testid={`plan-node-${task.id}`}
-              onClick={() => inRole && onSelect(task.id)}
-              tabIndex={inRole ? 0 : -1}
-            >
-              <span className={styles.nodeId}>{task.id}</span>
-              <span className={styles.nodeRole}>{task.role}</span>
-              <span className={styles.nodeTitle}>{task.title}</span>
-              <StatusMark status={task.status} />
-              <span className={styles.nodeBar} aria-hidden="true">
-                <i
-                  style={{
-                    width: `${Math.round(
-                      (task.acceptance.filter((c) => c.met).length /
-                        Math.max(1, task.acceptance.length)) *
-                        100,
-                    )}%`,
-                  }}
-                />
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ol>
+    <div className={styles.canvas}>
+      <dl
+        className={styles.roles}
+        style={columnsOf(tasks.length)}
+        aria-label="Role responsibilities"
+        data-testid="plan-roles"
+      >
+        {tasks.map((task) => (
+          <div key={task.id} className={task.role === activeRole ? styles.roleOn : undefined}>
+            <dt>{task.role}</dt>
+            <dd>{PLAN_ROLE_COPY[task.role]}</dd>
+          </div>
+        ))}
+      </dl>
+      <TaskFlow
+        label="Dependency graph, left to right"
+        columns={tasks.map((task, index) => {
+          const inRole = task.role === activeRole;
+          const met = task.acceptance.filter((c) => c.met).length;
+          return {
+            key: task.id,
+            cards: [
+              {
+                key: task.id,
+                into: edgeInto(task, tasks[index - 1]),
+                out: edgeInto(tasks[index + 1], task),
+                card: (
+                  <TaskCard
+                    who={`${task.id} · ${task.role}`}
+                    title={task.title}
+                    state={STATUS[task.status].word}
+                    tone={STATUS[task.status].tone}
+                    trailing={`${met}/${task.acceptance.length} met`}
+                    selected={task.id === selectedId}
+                    className={inRole ? undefined : styles.dim}
+                    aria-pressed={task.id === selectedId}
+                    data-testid={`plan-node-${task.id}`}
+                    onClick={() => inRole && onSelect(task.id)}
+                    tabIndex={inRole ? 0 : -1}
+                  />
+                ),
+              },
+            ],
+          };
+        })}
+      />
+    </div>
   );
 }
 
-function PlanPane({
-  tasks,
-  role,
-  selected,
-  onSelect,
-}: {
-  tasks: PlanTask[];
-  role: PlanRole;
-  selected: PlanTask | null;
-  onSelect: (id: string) => void;
-}) {
-  const visible = tasks.filter((task) => task.role === role);
+function PlanLower({ tasks }: { tasks: PlanTask[] }) {
+  const plan = planFixture.getPlan();
+  const conditions = tasks.flatMap((task) => task.acceptance.map((c) => ({ ...c, task: task.id })));
+  const open = plan.questions.filter((q) => q.status === 'open');
   return (
-    <div className={styles.grid}>
-      <section className={styles.panel} aria-label="Task list">
-        <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Task list</h2>
-          <p className={styles.panelMeta}>
-            {tasks.length} tasks · {visible.length} for {role}
-          </p>
-        </header>
-        <ul className={styles.taskList}>
-          {tasks.map((task) => {
-            const inRole = task.role === role;
-            return (
-              <li key={task.id}>
-                <button
-                  type="button"
-                  className={[
-                    styles.taskRow,
-                    inRole ? '' : styles.taskRowDim,
-                    task.id === selected?.id ? styles.taskRowActive : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  aria-pressed={task.id === selected?.id}
-                  data-testid={`plan-task-${task.id}`}
-                  onClick={() => onSelect(task.id)}
-                >
-                  <span className={styles.taskEyebrow}>
-                    {task.id} · {task.role}
-                  </span>
-                  <span className={styles.taskTitle}>{task.title}</span>
-                  <StatusMark status={task.status} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <p className={styles.panelFoot}>Roles edit the plan. Only you approve dispatch.</p>
-      </section>
-
-      <section className={`${styles.panel} ${styles.graphPanel}`} aria-label="Dependency graph">
-        <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Dependency graph</h2>
-          <p className={styles.panelMeta}>Prerequisite → unlocked task</p>
-        </header>
-        <DependencyChain
-          tasks={tasks}
-          activeRole={role}
-          selectedId={selected?.id ?? null}
-          onSelect={onSelect}
+    <>
+      <Panel title="Pass conditions" className={styles.tall}>
+        <DataTable
+          label="Pass conditions"
+          columns={[
+            { key: 'text', label: 'Condition', render: (c) => <span className={styles.wrap}>{c.text}</span> },
+            { key: 'task', label: 'Task', width: '48px', render: (c) => c.task },
+            { key: 'met', label: 'State', width: '80px', render: (c) => <MetChip met={c.met} /> },
+          ]}
+          rows={conditions}
+          rowKey={(c) => c.id}
         />
-        <dl className={styles.roles} aria-label="Role responsibilities" data-testid="plan-roles">
-          {PLAN_ROLES.map((r) => (
-            <div key={r} className={r === role ? styles.roleActive : undefined}>
-              <dt>{r}</dt>
-              <dd>{PLAN_ROLE_COPY[r]}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className={styles.panel} aria-label="Task inspector">
-        <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Task inspector</h2>
-          <p className={styles.panelMeta}>{selected ? `${selected.id} · ${selected.role}` : role}</p>
-        </header>
-        {selected ? (
-          <div className={styles.inspector}>
-            <h3 className={styles.inspectorTitle}>{selected.title}</h3>
-            <StatusMark status={selected.status} />
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Scope</span>
-              <p className={styles.fieldValue}>{selected.scope}</p>
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Acceptance criteria</span>
-              <ul className={styles.criteria}>
-                {selected.acceptance.map((criterion) => (
-                  <li key={criterion.id} className={criterion.met ? styles.met : undefined}>
-                    {criterion.text}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Depends on</span>
-              <p className={styles.fieldValue}>
-                {selected.dependsOn.length ? selected.dependsOn.join(' · ') : 'No prerequisite'}
-              </p>
-            </div>
-            <p className={styles.editNote}>
-              {selected.latestEdit.role} · revision {selected.latestEdit.revision}.{' '}
-              {selected.latestEdit.note}
-            </p>
-          </div>
-        ) : (
-          <p className={styles.empty}>No task selected.</p>
-        )}
-      </section>
-    </div>
+      </Panel>
+      <Panel title="Evidence">
+        {plan.findings.map((finding) => (
+          <Finding key={finding.id} plan={plan} findingId={finding.id} />
+        ))}
+        {open.map((q) => (
+          <Meta key={q.id}>
+            {q.id} · Open · {q.question} · Linked to {q.linkedTaskId}
+          </Meta>
+        ))}
+      </Panel>
+      <Panel title="Plan edits">
+        <DataTable
+          label="Plan edits"
+          columns={[
+            { key: 'task', label: 'Task', width: '48px', render: (t) => t.id },
+            { key: 'rev', label: 'Rev', width: '40px', render: (t) => t.latestEdit.revision },
+            { key: 'note', label: 'Latest edit', render: (t) => <span className={styles.wrap}>{t.latestEdit.note}</span> },
+          ]}
+          rows={tasks}
+          rowKey={(t) => t.id}
+        />
+      </Panel>
+    </>
   );
 }
 
-function ResearchPane({ questions, role }: { questions: PlanQuestion[]; role: PlanRole }) {
-  const plan = planFixture.getPlan();
-  const visible = questions.filter(
-    (q) => plan.tasks.find((t) => t.id === q.linkedTaskId)?.role === role,
-  );
-  const [questionId, setQuestionId] = useState(visible[0]?.id ?? questions[0]?.id ?? '');
-  const question =
-    visible.find((q) => q.id === questionId) ?? visible[0] ?? questions[0] ?? null;
-  const finding = question?.findingId
-    ? plan.findings.find((f) => f.id === question.findingId) ?? null
-    : null;
-  const sources = finding ? plan.sources.filter((s) => finding.sourceIds.includes(s.id)) : [];
-
+function Finding({ plan, findingId }: { plan: PlanDataset; findingId: string }) {
+  const finding = plan.findings.find((f) => f.id === findingId);
+  if (!finding) return null;
   return (
-    <div className={styles.grid}>
-      <section className={styles.panel} aria-label="Research questions">
-        <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Research questions</h2>
-          <p className={styles.panelMeta}>
-            {visible.length} questions · {visible.filter((q) => q.status === 'open').length} open
-          </p>
-        </header>
-        <ul className={styles.taskList}>
-          {visible.map((q) => (
-            <li key={q.id}>
-              <button
-                type="button"
-                className={[styles.taskRow, q.id === question?.id ? styles.taskRowActive : '']
-                  .filter(Boolean)
-                  .join(' ')}
-                aria-pressed={q.id === question?.id}
-                data-testid={`plan-question-${q.id}`}
-                onClick={() => setQuestionId(q.id)}
-              >
-                <span className={styles.taskEyebrow}>
-                  {q.id} · {q.status === 'open' ? 'Open' : 'Finding ready'}
-                </span>
-                <span className={styles.taskTitle}>{q.question}</span>
-                <span className={styles.taskLinked}>Linked to {q.linkedTaskId}</span>
-              </button>
-            </li>
-          ))}
-          {visible.length === 0 ? (
-            <li className={styles.empty}>No research linked to {role}.</li>
-          ) : null}
-        </ul>
-      </section>
-
-      <section className={styles.panel} aria-label="Research notes">
-        <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Research notes</h2>
-          <p className={styles.panelMeta}>{question ? question.question : 'Nothing selected'}</p>
-        </header>
-        {finding ? (
-          <div className={styles.inspector}>
-            <span className={styles.fieldLabel}>Finding · {finding.id}</span>
-            <h3 className={styles.inspectorTitle}>{finding.title}</h3>
-            <p className={styles.fieldValue}>{finding.body}</p>
-            <span className={styles.fieldLabel}>Evidence</span>
-            {sources.map((source) => (
-              <blockquote key={source.id} className={styles.source}>
-                <span className={styles.taskEyebrow}>
-                  {source.id} · {source.kind}
-                </span>
-                <strong>{source.title}</strong>
-                <p>{source.quote}</p>
-              </blockquote>
-            ))}
-            <p className={styles.editNote}>{finding.limitation}</p>
-          </div>
-        ) : (
-          <p className={styles.empty}>This question has no finding yet.</p>
-        )}
-      </section>
-
-      <section className={styles.panel} aria-label="Plan impact">
-        <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Plan impact</h2>
-          <p className={styles.panelMeta}>Finding → acceptance criteria</p>
-        </header>
-        {finding ? (
-          <div className={styles.inspector}>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Linked task</span>
-              <p className={styles.fieldValue}>{finding.linkedTaskId}</p>
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Criterion added</span>
-              <p className={styles.fieldValue}>{finding.criterionAdded}</p>
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Sources</span>
-              <p className={styles.fieldValue}>{finding.sourceIds.join(' · ')}</p>
-            </div>
-            <p className={styles.editNote}>Research does not send work to the fleet.</p>
-          </div>
-        ) : (
-          <p className={styles.empty}>No plan change yet.</p>
-        )}
-      </section>
-    </div>
+    <>
+      <Meta>Finding · {finding.id}</Meta>
+      <SectionTitle>{finding.title}</SectionTitle>
+      <p>{finding.body}</p>
+      {plan.sources
+        .filter((s) => finding.sourceIds.includes(s.id))
+        .map((source) => (
+          <blockquote key={source.id} className={styles.source}>
+            <Meta>
+              {source.id} · {source.kind}
+            </Meta>
+            <strong>{source.title}</strong>
+            <p>{source.quote}</p>
+          </blockquote>
+        ))}
+      <Meta>{finding.limitation}</Meta>
+    </>
   );
 }
 
-function ReviewPane({ tasks, role }: { tasks: PlanTask[]; role: PlanRole }) {
+function ResearchLower({ question }: { question: PlanQuestion | null }) {
   const plan = planFixture.getPlan();
-  const roleTasks = tasks.filter((t) => t.role === role);
-  const target = roleTasks.find((t) => t.status === 'ready') ?? roleTasks[0] ?? null;
+  const finding = plan.findings.find((f) => f.id === question?.findingId) ?? null;
+  return (
+    <>
+      <Panel
+        title="Research notes"
+        meta={question ? question.question : 'Nothing selected'}
+        className={styles.tall}
+      >
+        {finding ? (
+          <Finding plan={plan} findingId={finding.id} />
+        ) : (
+          <Empty title="No finding">
+            <p>This question has no finding yet.</p>
+          </Empty>
+        )}
+      </Panel>
+      <Panel title="Plan impact" meta="Finding → acceptance criteria" className={styles.tall}>
+        {finding ? (
+          <>
+            <KeyValue
+              rows={[
+                ['Linked task', finding.linkedTaskId],
+                ['Criterion added', finding.criterionAdded],
+                ['Sources', finding.sourceIds.join(' · ')],
+              ]}
+            />
+            <Meta>Research does not send work to the fleet.</Meta>
+          </>
+        ) : (
+          <Empty title="No plan change">
+            <p>No plan change yet.</p>
+          </Empty>
+        )}
+      </Panel>
+    </>
+  );
+}
+
+function ReviewLower({ tasks, role, target }: { tasks: PlanTask[]; role: PlanRole; target: PlanTask | null }) {
+  const plan = planFixture.getPlan();
   const canApprove = target?.status === 'ready';
-
+  const findings = plan.findings.filter((f) => f.linkedTaskId === target?.id);
   return (
-    <div className={styles.grid}>
-      <section className={styles.panel} aria-label="Dispatch scope">
-        <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Dispatch scope</h2>
-          <p className={styles.panelMeta}>Only the selected task will run</p>
-        </header>
-        <ul className={styles.taskList}>
-          {tasks.map((task) => {
-            const included = task.id === target?.id;
-            return (
-              <li key={task.id}>
-                <div
-                  className={[styles.taskRow, included ? styles.taskRowActive : styles.taskRowDim]
-                    .filter(Boolean)
-                    .join(' ')}
-                >
-                  <span className={styles.taskEyebrow}>
-                    {included ? 'Included' : 'Not included'} · {task.id}
-                  </span>
-                  <span className={styles.taskTitle}>{task.title}</span>
-                  <span className={styles.taskLinked}>
-                    {task.status === 'waiting'
-                      ? `Waits for ${task.dependsOn[0] ?? '—'}`
-                      : STATUS_WORD[task.status]}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <p className={styles.panelFoot}>
-          If the plan changes, review the new revision before dispatching.
-        </p>
-      </section>
-
-      <section className={`${styles.panel} ${styles.graphPanel}`} aria-label="Review dispatch">
-        <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Review dispatch</h2>
-          <p className={styles.panelMeta}>Exactly what will be sent to the fleet</p>
-        </header>
+    <>
+      <Panel title="Review dispatch" meta="Exactly what will be sent to the fleet" className={styles.tall}>
         {target ? (
-          <div className={styles.inspector}>
-            <span className={styles.taskEyebrow}>
+          <>
+            <Meta>
               {target.id} · {target.role} · revision {plan.project.revision}
-            </span>
-            <h3 className={styles.inspectorTitle}>{target.title}</h3>
-            <p className={styles.fieldValue}>{target.scope}</p>
-            <span className={styles.fieldLabel}>Acceptance criteria</span>
-            <ol className={styles.criteria}>
-              {target.acceptance.map((criterion, i) => (
-                <li key={criterion.id}>
-                  {String(i + 1).padStart(2, '0')} {criterion.text}
-                </li>
+            </Meta>
+            <SectionTitle>{target.title}</SectionTitle>
+            <p>{target.scope}</p>
+            <SectionTitle>Acceptance criteria</SectionTitle>
+            <ol className={styles.list}>
+              {target.acceptance.map((criterion) => (
+                <li key={criterion.id}>{criterion.text}</li>
               ))}
             </ol>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Prerequisite</span>
-              <p className={styles.fieldValue}>
-                {target.dependsOn.length
-                  ? `${target.dependsOn.join(' · ')} · complete`
-                  : 'None · this task can run alone'}
-              </p>
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Evidence</span>
-              <p className={styles.fieldValue}>
-                Finding F-01 links the project brief to the manifest criterion.
-              </p>
-            </div>
-          </div>
+            <KeyValue
+              rows={[
+                [
+                  'Prerequisite',
+                  target.dependsOn.length
+                    ? target.dependsOn
+                        .map((id) => {
+                          const dep = tasks.find((t) => t.id === id);
+                          return dep ? `${id} · ${STATUS[dep.status].word.toLowerCase()}` : id;
+                        })
+                        .join(', ')
+                    : 'None · this task can run alone',
+                ],
+                [
+                  'Evidence',
+                  findings.length
+                    ? findings.map((f) => `Finding ${f.id} · ${f.title}`).join(', ')
+                    : 'No finding is linked to this task',
+                ],
+              ]}
+            />
+            <Meta>If the plan changes, review the new revision before dispatching.</Meta>
+          </>
         ) : (
-          <p className={styles.empty}>Nothing to dispatch for {role}.</p>
+          <Empty title="Nothing to dispatch">
+            <p>Nothing to dispatch for {role}.</p>
+          </Empty>
         )}
-      </section>
-
-      <section className={styles.panel} aria-label="Approval">
-        <header className={styles.panelHead}>
-          <h2 className={styles.panelTitle}>Approval</h2>
-          <p className={styles.panelMeta}>Human approval required</p>
-        </header>
-        <dl className={styles.approvalList}>
-          <div className={styles.approvalRow}>
-            <dt>Assigned role</dt>
-            <dd>{role}</dd>
-          </div>
-          <div className={styles.approvalRow}>
-            <dt>Harness</dt>
-            <dd>{plan.dispatch.harness}</dd>
-          </div>
-          <div className={styles.approvalRow}>
-            <dt>Plan revision</dt>
-            <dd>{plan.project.revision}</dd>
-          </div>
-        </dl>
-        <p className={styles.editNote}>{plan.dispatch.nextStep}</p>
-        <div className={styles.approvalAction}>
-          <span className={styles.notDispatched}>Not yet dispatched</span>
-          <button
-            type="button"
-            className={styles.primary}
-            data-testid="plan-approve-dispatch"
-            disabled={!canApprove}
-          >
+      </Panel>
+      <Panel title="Approval" meta="Human approval required" className={styles.tall}>
+        <KeyValue
+          rows={[
+            ['Assigned role', role],
+            ['Harness', plan.dispatch.harness],
+            ['Plan revision', plan.project.revision],
+          ]}
+        />
+        <p>{plan.dispatch.nextStep}</p>
+        <div className={styles.approve}>
+          <StateChip tone="wait">Not yet dispatched</StateChip>
+          <Btn variant="chosen" data-testid="plan-approve-dispatch" disabled={!canApprove}>
             Approve dispatch
-          </button>
+          </Btn>
         </div>
-      </section>
-    </div>
+        {canApprove ? null : <Meta>Only a ready task can be approved.</Meta>}
+      </Panel>
+    </>
   );
 }
 
@@ -452,89 +321,192 @@ export function EnginePlanView() {
   const [selectedId, setSelectedId] = useState<string | null>(
     plan.tasks.find((t) => t.role === 'Architect')?.id ?? plan.tasks[0]?.id ?? null,
   );
+  const [questionId, setQuestionId] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const closeDetails = useCallback(() => setDetailsOpen(false), []);
 
-  const selected = useMemo(
-    () => plan.tasks.find((t) => t.id === selectedId) ?? null,
-    [plan.tasks, selectedId],
+  const selected = plan.tasks.find((t) => t.id === selectedId) ?? null;
+  const roleTasks = plan.tasks.filter((t) => t.role === role);
+  const target = roleTasks.find((t) => t.status === 'ready') ?? roleTasks[0] ?? null;
+  const questions = plan.questions.filter(
+    (q) => plan.tasks.find((t) => t.id === q.linkedTaskId)?.role === role,
   );
+  const question =
+    questions.find((q) => q.id === questionId) ?? questions[0] ?? plan.questions[0] ?? null;
 
   const handleSelect = (id: string) => {
     const task = plan.tasks.find((t) => t.id === id);
     setSelectedId(id);
+    setDetailsOpen(true);
     if (task) setRole(task.role);
   };
 
   const handleRole = (next: PlanRole) => {
     setRole(next);
-    const first = plan.tasks.find((t) => t.role === next);
-    setSelectedId(first?.id ?? null);
+    setSelectedId(plan.tasks.find((t) => t.role === next)?.id ?? null);
   };
 
+  const list =
+    view === 'research'
+      ? {
+          title: 'Research questions',
+          meta: `${questions.length} questions · ${questions.filter((q) => q.status === 'open').length} open`,
+        }
+      : view === 'review'
+        ? { title: 'Dispatch scope', meta: 'Only the selected task will run' }
+        : { title: 'Task list', meta: `${plan.tasks.length} tasks · ${roleTasks.length} for ${role}` };
+
+  const unlocks = plan.tasks.filter((t) => selected && t.dependsOn.includes(selected.id));
+
   return (
-    <div className={styles.shell} data-testid="panel-plan">
-      <header className={styles.masthead}>
-        <div>
-          <p className={styles.crumbs}>Engine / Projects / {plan.project.id}</p>
-          <h1 className={styles.title}>{plan.project.name}</h1>
-          <p className={styles.subtitle}>{plan.project.subtitle}</p>
-        </div>
-        <div className={styles.mastMeta}>
-          <span className={styles.sample} title="Sample plan data">
-            Sample
-          </span>
-          <span className={styles.revision}>Revision {plan.project.revision}</span>
-          {view === 'plan' ? (
-            <button
-              type="button"
-              className={styles.headerAction}
-              data-testid="plan-open-review"
-              onClick={() => setView('review')}
-            >
+    <>
+      <EnginePageHeading
+        title="Plan"
+        facts={`${plan.project.name} · revision ${plan.project.revision} · ${plan.tasks.length} tasks · Example data`}
+        sources={[
+          {
+            id: 'plan',
+            name: 'Plan',
+            tone: 'idle',
+            state: 'Fixed sample',
+            detail: 'A sample plan in this build. Nothing is read from a live source.',
+          },
+        ]}
+        actions={
+          view === 'plan' ? (
+            <Btn variant="chosen" data-testid="plan-open-review" onClick={() => setView('review')}>
               Review dispatch
-            </button>
+            </Btn>
+          ) : null
+        }
+      />
+      <TabBody data-testid="panel-plan">
+        <Panel aria-label={list.title} title={list.title} meta={list.meta}>
+          <RowList>
+            {view === 'research'
+              ? questions.map((q) => (
+                  <li key={q.id}>
+                    <Row
+                      title={q.question}
+                      meta={`${q.id} · ${questionWord(q)} · for ${q.linkedTaskId}`}
+                      selected={q.id === question?.id}
+                      aria-pressed={q.id === question?.id}
+                      data-testid={`plan-question-${q.id}`}
+                      onClick={() => setQuestionId(q.id)}
+                    />
+                  </li>
+                ))
+              : view === 'review'
+                ? plan.tasks.map((task) => {
+                    const included = task.id === target?.id;
+                    return (
+                      <li key={task.id}>
+                        <Row
+                          title={task.title}
+                          meta={`${included ? 'Included' : 'Not included'} · ${task.id} · ${
+                            task.status === 'waiting'
+                              ? `Waits for ${task.dependsOn[0] ?? '—'}`
+                              : STATUS[task.status].word
+                          }`}
+                          selected={included}
+                          aria-pressed={included}
+                          className={included ? undefined : styles.dim}
+                          onClick={() => handleSelect(task.id)}
+                        />
+                      </li>
+                    );
+                  })
+                : plan.tasks.map((task) => (
+                    <li key={task.id}>
+                      <Row
+                        title={task.title}
+                        meta={`${task.id} · ${task.role}`}
+                        trailing={<StatusChip status={task.status} />}
+                        selected={task.id === selected?.id}
+                        aria-pressed={task.id === selected?.id}
+                        className={task.role === role ? undefined : styles.dim}
+                        data-testid={`plan-task-${task.id}`}
+                        onClick={() => handleSelect(task.id)}
+                      />
+                    </li>
+                  ))}
+          </RowList>
+          {view === 'research' && questions.length === 0 ? (
+            <Empty title="No research">
+              <p>No research linked to {role}.</p>
+            </Empty>
           ) : null}
+          <div className={styles.project}>
+            <SectionTitle>Project</SectionTitle>
+            <p>{plan.project.subtitle}</p>
+            <KeyValue
+              rows={[
+                ['Id', plan.project.id],
+                ['Revision', plan.project.revision],
+              ]}
+            />
+            <Meta>Roles edit the plan. Only you approve dispatch.</Meta>
+          </div>
+        </Panel>
+
+        <div className={styles.work}>
+          <Panel aria-label="Dependency graph" className={styles.graph}>
+            <div className={styles.toolbar}>
+              <Segments kind="tab" ariaLabel="Plan views" options={VIEW_TABS} value={view} onSelect={setView} />
+              <div data-testid="plan-role-switch">
+                <Segments ariaLabel="View as role" options={ROLE_OPTIONS} value={role} onSelect={handleRole} />
+              </div>
+              <Meta className={styles.key}>Prerequisite → unlocked task</Meta>
+            </div>
+            <DependencyGraph tasks={plan.tasks} activeRole={role} selectedId={selected?.id ?? null} onSelect={handleSelect} />
+          </Panel>
+          <div className={styles.lower} data-view={view}>
+            {view === 'plan' ? <PlanLower tasks={plan.tasks} /> : null}
+            {view === 'research' ? <ResearchLower question={question} /> : null}
+            {view === 'review' ? <ReviewLower tasks={plan.tasks} role={role} target={target} /> : null}
+          </div>
         </div>
-      </header>
 
-      <div className={styles.toolbar}>
-        <nav className={styles.viewTabs} aria-label="Plan views">
-          {VIEW_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={[styles.viewTab, tab.id === view ? styles.viewTabActive : '']
-                .filter(Boolean)
-                .join(' ')}
-              aria-current={tab.id === view ? 'page' : undefined}
-              data-testid={`plan-view-${tab.id}`}
-              onClick={() => setView(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-        <Segmented
-          options={ROLE_OPTIONS}
-          value={role}
-          onChange={handleRole}
-          ariaLabel="View as role"
-          variant="hud"
-          className={styles.roleSwitch}
-          testId="plan-role-switch"
-        />
-      </div>
-
-      {view === 'plan' ? (
-        <PlanPane
-          tasks={plan.tasks}
-          role={role}
-          selected={selected}
-          onSelect={handleSelect}
-        />
-      ) : null}
-      {view === 'research' ? <ResearchPane questions={plan.questions} role={role} /> : null}
-      {view === 'review' ? <ReviewPane tasks={plan.tasks} role={role} /> : null}
-
-    </div>
+        <Details
+          open={detailsOpen}
+          onClose={closeDetails}
+          aria-label="Task inspector"
+          title={selected ? selected.title : 'Task details'}
+          meta={selected ? `${selected.id} · ${selected.role}` : role}
+        >
+          {selected ? (
+            <>
+              <div>
+                <StatusChip status={selected.status} />
+              </div>
+              <SectionTitle>Scope</SectionTitle>
+              <p>{selected.scope}</p>
+              <SectionTitle>Acceptance criteria</SectionTitle>
+              <ul className={styles.criteria}>
+                {selected.acceptance.map((criterion) => (
+                  <li key={criterion.id}>
+                    <MetChip met={criterion.met} />
+                    <span>{criterion.text}</span>
+                  </li>
+                ))}
+              </ul>
+              <SectionTitle>Dependencies</SectionTitle>
+              <KeyValue
+                rows={[
+                  ['Depends on', selected.dependsOn.join(' · ') || 'No prerequisite'],
+                  ['Unlocks', unlocks.map((t) => t.id).join(' · ') || 'Nothing'],
+                ]}
+              />
+              <SectionTitle>Latest edit</SectionTitle>
+              <Meta>
+                {selected.latestEdit.role} · revision {selected.latestEdit.revision}. {selected.latestEdit.note}
+              </Meta>
+            </>
+          ) : (
+            <Empty title="No task selected" />
+          )}
+        </Details>
+      </TabBody>
+    </>
   );
 }
