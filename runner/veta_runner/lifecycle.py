@@ -830,9 +830,12 @@ class Runner:
             work = scratch / "work"
             git_host = scratch / "git-host"
             if notes:
-                (evidence / "work.patch").write_bytes(
-                    b"work.patch not saved: a login file could not be read\n"
-                )
+                try:
+                    (evidence / "work.patch").write_bytes(
+                        b"work.patch not saved: a login file could not be read\n"
+                    )
+                except OSError as exc:
+                    log(f"evidence {run_id}: work.patch failed: {exc}")
             elif git_host.is_dir() and not git_host.is_symlink():
                 try:
                     patch = build_patch(work, scratch / "evidence.index", git_dir=git_host)
