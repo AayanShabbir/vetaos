@@ -377,14 +377,19 @@ class Runner:
 
     def _remove_labelled_networks(self, run_id: str) -> None:
         proc = docker(
-            ["network", "ls", "-q", "--filter", f"label=vetaos.run_id={run_id}"],
+            # One filter, the owner; the run id is matched here.
+            ["network", "ls", "--filter", f"label={self.owner_label}",
+             "--format", '{{.ID}}|{{.Label "vetaos.run_id"}}'],
             timeout=60,
             quiet=True,
         )
         if proc.returncode != 0:
             log(f"network lookup failed for run {run_id}")
             return
-        for network_id in proc.stdout.split():
+        for line in proc.stdout.splitlines():
+            network_id, _, network_run = line.strip().partition("|")
+            if network_run != run_id:
+                continue
             result = docker(["network", "rm", network_id], timeout=60)
             if result.returncode != 0:
                 log(f"could not remove network {network_id} for run {run_id}")
@@ -540,6 +545,8 @@ class Runner:
             [
                 "run",
                 "--rm",
+                "--label",
+                self.owner_label,
                 "--network",
                 "none",
                 "--user",

@@ -16,6 +16,7 @@ def test_every_create_call_sets_the_owner_label():
     created = source.count('f"vetaos.run_id={run.run_id}"')
     assert created == 4
     assert source.count('"--label",\n') >= created * 2
-    assert source.count("self.owner_label,\n") == created
+    assert source.count("self.owner_label,\n") == created + 1  # and the scratch removal helper
+    assert 'f"label={self.owner_label}"' in inspect.getsource(lifecycle.Runner._remove_labelled_networks)
     assert 'f"label={self.owner_label}"' in inspect.getsource(lifecycle.Runner._recover_startup)
-    assert '"label=vetaos.run_id"' not in source
+    assert "label=vetaos.run_id" not in source
