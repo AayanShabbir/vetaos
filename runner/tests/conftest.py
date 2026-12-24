@@ -78,6 +78,10 @@ def _free_port():
 
 @pytest.fixture(scope="module")
 def pg_cluster(tmp_path_factory):
+    port = os.environ.get("VETA_TEST_PG_PORT")
+    if port:  # a throwaway server already up on loopback, trusting user postgres (a host with no initdb)
+        yield int(port)
+        return
     initdb, pg_ctl = os.path.join(PG_BIN, "initdb"), os.path.join(PG_BIN, "pg_ctl")
     if not (os.path.exists(initdb) and os.path.exists(pg_ctl)):
         pytest.fail(f"Postgres binaries not found in {PG_BIN}")
