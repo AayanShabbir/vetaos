@@ -242,7 +242,7 @@ export function EnginePlanView() {
   const [view, setView] = useState<PlanViewId>('plan');
   const [role, setRole] = useState<PlanRole>('Architect');
   const [selectedId, setSelectedId] = useState<string | null>(
-    plan.tasks.find((t) => t.role === 'Architect')?.id ?? plan.tasks[0]?.id ?? null,
+    plan.tasks.find((t) => t.status === 'ready')?.id ?? plan.tasks[0]?.id ?? null,
   );
   const [questionId, setQuestionId] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -266,7 +266,8 @@ export function EnginePlanView() {
 
   const handleRole = (next: PlanRole) => {
     setRole(next);
-    setSelectedId(plan.tasks.find((t) => t.role === next)?.id ?? null);
+    const own = plan.tasks.filter((t) => t.role === next);
+    setSelectedId((own.find((t) => t.status !== 'complete') ?? own[0])?.id ?? null);
   };
 
   const list =

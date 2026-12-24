@@ -22,6 +22,7 @@ import { useLedger } from '../../../ledger/ledgerStore';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { TabBody } from '../plan/tabParts';
 import { G12PhoneApprovalExample } from './G12PhoneApprovalExample';
+import { MiniDag } from '../overview/parts/MiniDag';
 import { PullReview } from '../github/PullReview';
 import styles from './EngineApprovalView.module.css';
 
@@ -209,7 +210,7 @@ function DecisionActions({ prefix }: { prefix: 'g03' | 'gate' }) {
   return (
     <div className={styles.decisions}>
       <div className={styles.decisionActions}>
-        <Btn className={styles.bigBtn} data-testid={`${prefix}-decline`} disabled aria-describedby={`${prefix}-decline-reason`}>
+        <Btn className={styles.bigBtn} data-testid={`${prefix}-decline`} disabled aria-describedby={`${prefix}-approve-reason`}>
           Reject
         </Btn>
         <Btn
@@ -223,13 +224,8 @@ function DecisionActions({ prefix }: { prefix: 'g03' | 'gate' }) {
         </Btn>
       </div>
       <Meta>
-        <span id={`${prefix}-decline-reason`} data-testid={`${prefix}-decline-reason`}>
-          Disabled · no approval draft to keep.
-        </span>
-      </Meta>
-      <Meta>
         <span id={`${prefix}-approve-reason`} data-testid={`${prefix}-approve-reason`}>
-          Disabled · no approval transport connected.
+          Approving or rejecting from this tab is not connected yet.
         </span>
       </Meta>
     </div>
@@ -347,7 +343,15 @@ function RunDecision({
   );
 }
 
-function TaskDecision({ task, tasks }: { task: SavantTask; tasks: readonly SavantTask[] }) {
+function TaskDecision({
+  task,
+  tasks,
+  onPick,
+}: {
+  task: SavantTask;
+  tasks: readonly SavantTask[];
+  onPick: (id: string) => void;
+}) {
   const before = tasks.filter((t) => task.depends_on.includes(t.task_id));
   const after = tasks.filter((t) => t.depends_on.includes(task.task_id));
   const view = gateView(task.gateState);
@@ -378,7 +382,6 @@ function TaskDecision({ task, tasks }: { task: SavantTask; tasks: readonly Savan
               ? `These tasks can start: ${after.map((t) => t.title).join(', ')}.`
               : 'Nothing waits on this task.'}
           </p>
-          <Meta>Read only · nothing can be approved from this tab yet.</Meta>
         </section>
         <section className={styles.section} aria-label="What changes">
           <SectionTitle>What changes</SectionTitle>
@@ -413,6 +416,14 @@ function TaskDecision({ task, tasks }: { task: SavantTask; tasks: readonly Savan
           </ul>
         </section>
         <DecisionActions prefix="gate" />
+        <section className={styles.section} aria-label="Where this sits">
+          <SectionTitle>Where this sits</SectionTitle>
+          <MiniDag
+            label="This task in its pipeline"
+            tasks={tasks.filter((t) => t.workspace_id === task.workspace_id)}
+            onPick={onPick}
+          />
+        </section>
       </div>
       <div className={styles.cardSide}>
         <section className={styles.section} aria-label="Risk and history">
@@ -603,6 +614,20 @@ export function EngineApprovalView() {
             </Empty>
           ) : null}
 
+          <section className={styles.timeline} aria-label="Recently verified">
+            <SectionTitle>Recently verified</SectionTitle>
+            <RowList>
+              {tasks
+                .filter((t) => t.gateState === 'VERIFIED')
+                .slice(0, 6)
+                .map((t) => (
+                  <li key={t.task_id}>
+                    <Row title={t.title} meta={`${t.harness} · checked by ${t.verifier}`} onClick={() => choose(t.task_id)} />
+                  </li>
+                ))}
+            </RowList>
+          </section>
+
           <section className={styles.timeline} aria-label="Run timeline">
             <SectionTitle>Run timeline</SectionTitle>
             <span className={styles.provenance} data-testid="g03-provenance" role="status" aria-live="polite">
@@ -647,7 +672,7 @@ export function EngineApprovalView() {
           {selectedRun && snapshot ? (
             <RunDecision run={selectedRun} snapshot={snapshot} nowMs={nowMs} />
           ) : selectedTask ? (
-            <TaskDecision task={selectedTask} tasks={allWorkspaceTasks} />
+            <TaskDecision task={selectedTask} tasks={allWorkspaceTasks} onPick={choose} />
           ) : (
             <Panel aria-label="Request decision" className={styles.card} bodyClassName={styles.cardEmpty}>
               <Empty title={status === 'denied' ? 'Denied' : 'No request'}>

@@ -11,18 +11,18 @@
   font: 11px/16px var(--font-mono);
 }
 
-.grid thead th {
-  overflow: hidden;
-  max-width: 72px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .grid th {
   padding: 2px 4px;
   font-weight: 400;
   color: var(--hv-text-secondary);
   text-align: center;
+}
+
+.grid thead th {
+  overflow: hidden;
+  max-width: 72px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .grid td {

@@ -1,7 +1,7 @@
 import { RIG_SNAPSHOT } from '../../../data/engine';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { SystemOpticsCard, SystemSecurityCard, SystemStorageCard } from './parts/SystemOpticsCard';
-import { SystemLoadCard, SystemRigCard, SystemRuntimesCard } from './parts/SystemRigCard';
+import { SystemLoadCard, SystemOutputCard, SystemRigCard, SystemRuntimesCard } from './parts/SystemRigCard';
 import { ServiceWall } from './parts/ServiceWall';
 import styles from './EngineSystemView.module.css';
 
@@ -31,6 +31,7 @@ export function EngineSystemView() {
         <div className={styles.main}>
           <ServiceWall />
           <SystemRuntimesCard />
+          <SystemOutputCard />
           <SystemLoadCard />
         </div>
       </div>

@@ -133,13 +133,11 @@ describe('G03 Run and approval slice', () => {
     expect(approve).toBeDisabled();
     expect(approve).toHaveTextContent('Approve');
     expect(screen.getByTestId('g03-approve-reason')).toHaveTextContent(
-      'Disabled · no approval transport connected.',
+      'Approving or rejecting from this tab is not connected yet.',
     );
     const decline = screen.getByTestId('g03-decline');
     expect(decline).toBeDisabled();
-    expect(screen.getByTestId('g03-decline-reason')).toHaveTextContent(
-      'Disabled · no approval draft to keep.',
-    );
+    expect(decline).toHaveAccessibleDescription('Approving or rejecting from this tab is not connected yet.');
     const stop = screen.getByTestId('g03-stop');
     expect(stop).toBeDisabled();
     expect(screen.getByTestId('g03-stop-reason')).toHaveTextContent(

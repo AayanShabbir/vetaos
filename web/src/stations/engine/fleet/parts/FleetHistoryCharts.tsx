@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
 import { Meta, Panel, StateChip } from '../../../../components/kit/kit';
 import { FLEET_DEMO_HISTORY } from '../../../../data/engine';
 import { type HarnessProvenance } from '../../../../data/engineProvenance';
 import { canonicalHarnessName } from '../../../../data/harnesses';
+import { HARNESS_SAMPLE } from '../../overview/overviewSample';
 import styles from '../EngineFleetView.module.css';
 import { HarnessMark } from './harnessBits';
 
@@ -17,62 +17,36 @@ export interface FleetHistoryChartsProps {
 }
 
 export function FleetHistoryCharts({ allHarnesses, selectedHarnessId, hidden }: FleetHistoryChartsProps) {
-  const { series, max } = useMemo(() => {
-    const series = allHarnesses
-      .filter((h) => h.cluster !== 'unavailable')
-      .map((harness, i) => {
-        // A harness with no latency reading gets no line: nothing is filled in for it.
-        const base = Number.parseFloat(harness.sampleLatency);
-        const values = base
-          ? FLEET_DEMO_HISTORY.hours.map((_, j) =>
-              Math.max(
-                0,
-                base + Math.sin(j / 6 + i) * 2 + Math.sin(j / 13 + i * 2) * 1.5 + Math.sin(j * 0.7 + i) * 0.35,
-              ),
-            )
-          : null;
-        return { harness, values };
-      });
-    const peak = Math.max(1, ...series.flatMap((s) => s.values ?? []));
-    return { series, max: Math.ceil(peak / 20) * 20 };
-  }, [allHarnesses]);
+  const roster = allHarnesses.filter((h) => h.cluster !== 'unavailable');
 
   return (
     <div id="fleet-history" className={styles.history} hidden={hidden}>
-      <Panel
-        className={styles.activity}
-        title="Activity · last 24 h"
-        meta={`Latency in ms, one scale 0–${max} · newest trace line`}
-      >
-        <ul
-          id="fleet-latency-chart"
-          className={styles.days}
-          aria-label="Demo latency over 24 hours in milliseconds, by harness"
-        >
-          {series.map(({ harness, values }) => (
-            <li
-              key={harness.id}
-              className={styles.day}
-              data-selected={harness.id === selectedHarnessId || undefined}
-            >
-              <span className={styles.who}>
-                <HarnessMark harness={harness} />
-                <span>{canonicalHarnessName(harness.name)}</span>
-                <Meta className={styles.end}>{harness.sampleLatency}</Meta>
-              </span>
-              {values ? (
-                <svg viewBox={`0 0 ${values.length - 1} ${max}`} preserveAspectRatio="none" aria-hidden="true">
-                  <polyline
-                    points={values.map((v, x) => `${x},${(max - v).toFixed(1)}`).join(' ')}
-                    vectorEffect="non-scaling-stroke"
-                  />
-                </svg>
-              ) : (
-                <Meta className={styles.noLine}>Offline · no latency history</Meta>
-              )}
-              <Meta className={styles.trace}>{harness.sampleTrace.at(-1)}</Meta>
-            </li>
-          ))}
+      <Panel className={styles.activity} title="Usage and sign-in" meta="Plan limit used · current task">
+        <ul id="fleet-usage-list" className={styles.days} aria-label="Demo plan usage, sign-in and current task, by harness">
+          {roster.map((harness) => {
+            const facts = HARNESS_SAMPLE[harness.id];
+            const used = facts?.used ?? null;
+            return (
+              <li key={harness.id} className={styles.day} data-selected={harness.id === selectedHarnessId || undefined}>
+                <span className={styles.who}>
+                  <HarnessMark harness={harness} />
+                  <span>{canonicalHarnessName(harness.name)}</span>
+                  <Meta className={styles.end}>{facts?.signedIn ? 'Signed in' : 'Signed out'}</Meta>
+                </span>
+                {used !== null && facts ? (
+                  <>
+                    <progress className={styles.meter} max={facts.limit} value={used} aria-label={`${harness.name} plan usage`} />
+                    <Meta>
+                      {used} of {facts.limit} used · {facts.machine}
+                    </Meta>
+                  </>
+                ) : (
+                  <Meta>Usage not reported · {facts?.machine ?? '—'}</Meta>
+                )}
+                <Meta className={styles.trace}>{harness.sampleTask}</Meta>
+              </li>
+            );
+          })}
         </ul>
       </Panel>
       <Panel className={styles.gates} title="Gate outcomes · 7 days" meta="Runs per day, all harnesses">

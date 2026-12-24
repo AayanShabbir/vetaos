@@ -17,7 +17,7 @@ const FLEET_IDS = [
   'fleet-posture-blocked',
   'fleet-table-wrap',
   'fleet-history',
-  'fleet-latency-chart',
+  'fleet-usage-list',
   'fleet-gates-chart',
   'fleet-cards-controls',
   'fleet-grid',
@@ -197,9 +197,9 @@ describe('Engine Fleet', () => {
     );
     fireEvent.click(screen.getByTestId('fleet-view-baseline'));
 
-    expect(document.querySelectorAll('#fleet-latency-chart li')).toHaveLength(8);
-    // The offline harness has no latency reading, so it gets no line.
-    expect(document.querySelectorAll('#fleet-latency-chart polyline')).toHaveLength(7);
+    expect(document.querySelectorAll('#fleet-usage-list li')).toHaveLength(8);
+    // A harness that reports no usage gets no meter.
+    expect(document.querySelectorAll('#fleet-usage-list progress')).toHaveLength(6);
     fireEvent.click(screen.getByTestId('fleet-view-cards'));
     expect(document.getElementById('fleet-history')).toHaveAttribute('hidden');
 

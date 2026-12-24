@@ -21,8 +21,8 @@ describe('Engine Plan', () => {
     expect(document.getElementById('panel-plan')).toHaveClass('is-active');
     expect(screen.getByTestId('engine-tab-plan')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument();
-    expect(document.querySelectorAll('[data-testid^="plan-task-"]')).toHaveLength(4);
-    expect(document.querySelectorAll('[data-testid^="plan-node-"]')).toHaveLength(4);
+    expect(document.querySelectorAll('[data-testid^="plan-task-"]')).toHaveLength(8);
+    expect(document.querySelectorAll('[data-testid^="plan-node-"]')).toHaveLength(8);
     expect(screen.getByRole('heading', { name: 'Define export contract' })).toBeInTheDocument();
   });
 
@@ -34,9 +34,9 @@ describe('Engine Plan', () => {
   it('filters the task view by role and opens that role task', () => {
     renderPlan();
     fireEvent.click(screen.getByTestId('plan-role-engineer'));
-    expect(screen.getByTestId('plan-task-P-03')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('plan-task-P-06')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: 'Build export action' })).toBeInTheDocument();
-    expect(screen.getByText('4 tasks · 1 for Engineer')).toBeInTheDocument();
+    expect(screen.getByText('8 tasks · 2 for Engineer')).toBeInTheDocument();
   });
 
   it('switches to research and review dispatch', () => {

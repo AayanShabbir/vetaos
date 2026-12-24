@@ -16,21 +16,17 @@ const STATE = {
   waiting: ['idle', 'Waiting'],
 } as const;
 
-function dependencyOrder(tasks: readonly PlanTask[]): PlanTask[] {
+/** Columns by dependency depth, so parallel tasks stack. */
+function byDepth(tasks: readonly PlanTask[]): PlanTask[][] {
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const seen = new Set<string>();
-  const ordered: PlanTask[] = [];
-  const visit = (task: PlanTask) => {
-    if (seen.has(task.id)) return;
-    seen.add(task.id);
-    for (const depId of task.dependsOn) {
-      const dep = byId.get(depId);
-      if (dep) visit(dep);
-    }
-    ordered.push(task);
-  };
-  for (const task of tasks) visit(task);
-  return ordered;
+  const depth = (task: PlanTask): number =>
+    Math.max(0, ...task.dependsOn.map((id) => {
+      const dep = byId.get(id);
+      return dep ? depth(dep) + 1 : 0;
+    }));
+  const columns: PlanTask[][] = [];
+  for (const task of tasks) (columns[depth(task)] ??= []).push(task);
+  return columns;
 }
 
 function ConditionRing({ conditions }: { conditions: readonly PlanAcceptanceCriterion[] }) {
@@ -78,15 +74,16 @@ export function PlanTrack({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const ordered = dependencyOrder(tasks);
-  const firstOpen = ordered.findIndex((task) => task.status !== 'complete');
-  const currentIndex = firstOpen === -1 ? ordered.length - 1 : firstOpen;
+  const columns = byDepth(tasks);
+  const firstOpen = columns.findIndex((column) => column.some((task) => task.status !== 'complete'));
+  const currentIndex = firstOpen === -1 ? columns.length - 1 : firstOpen;
 
   return (
     <div className={styles.track} role="group" aria-label="Plan track">
-      {ordered.map((task, index) => {
-        const prev = ordered[index - 1];
+      {columns.map((column, index) => {
+        const prev = columns[index - 1];
         const lit = index <= currentIndex;
+        const station = (task: PlanTask) => {
         const selected = task.id === selectedId;
         const met = task.acceptance.filter((condition) => condition.met).length;
         const inRole = task.role === activeRole;
@@ -94,9 +91,8 @@ export function PlanTrack({
           .filter(Boolean)
           .join(' ');
         return (
-          <Fragment key={task.id}>
-            {prev ? <Gate open={prev.status === 'complete'} /> : null}
             <button
+              key={task.id}
               type="button"
               className={stationClass}
               aria-pressed={selected}
@@ -115,6 +111,14 @@ export function PlanTrack({
               <span className={styles.title}>{task.title}</span>
               <StateChip tone={STATE[task.status][0]}>{STATE[task.status][1]}</StateChip>
             </button>
+        );
+        };
+        return (
+          <Fragment key={column[0]?.id ?? index}>
+            {prev ? <Gate open={prev.every((task) => task.status === 'complete')} /> : null}
+            <div className={column.length > 1 ? `${styles.column} ${styles.stacked}` : styles.column}>
+              {column.map(station)}
+            </div>
           </Fragment>
         );
       })}
