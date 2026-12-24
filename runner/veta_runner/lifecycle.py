@@ -509,6 +509,7 @@ class Runner:
                 if len(probe) >= 2:
                     entry["state"] = "running" if probe[0] == "true" else probe[1]
         if not entries:
+            self._remove_leftover_runs(set())
             self._remove_labelled_networks()
             return
         runs_payload = [(run_id, entry["state"]) for run_id, entry in entries.items()]
@@ -548,9 +549,24 @@ class Runner:
             self._remove_labelled_networks(run_id)
             self._remove_webgate_line(run_id)
             self._remove_scratch(scratch)
+        self._remove_leftover_runs(set(entries))
         # A crash between "network create" and the first container leaves a network with no run to find.
         # No run is live yet, so every network with our label is left over.
         self._remove_labelled_networks()
+
+    def _remove_leftover_runs(self, active_ids: set) -> None:
+        """Remove run folders and web gate lines of this runner's runs that have no container."""
+        try:
+            children = sorted(self.runs_dir.iterdir())
+        except OSError as exc:
+            log(f"startup recovery: cannot list runs folder: {exc}")
+            return
+        for child in children:
+            if child.name in active_ids or child.is_symlink() or not child.is_dir():
+                continue
+            log(f"startup recovery: removing leftover run folder {child.name}")
+            self._remove_webgate_line(child.name)
+            self._remove_scratch(child)
 
     def _remove_labelled_networks(self, run_id: Optional[str] = None) -> None:
         proc = docker(

@@ -132,3 +132,21 @@ def test_a_patch_holding_a_stored_login_token_fails_with_secret_in_patch(tmp_pat
     token = "-".join(("stored", "token")) + "-" + "s" * 20
     result = _evaluate_with_login(tmp_path, token)
     assert result == ("failed", "secret_in_patch", 0, None, None)
+
+
+def test_recovery_removes_a_leftover_run_folder_and_its_web_gate_line(tmp_path, monkeypatch):
+    passes = tmp_path / "passes"
+    other_line = f"other-run {'d' * 64}\n"
+    passes.write_text(other_line + f"crashed {'e' * 64}\n")
+    runner = _runner(tmp_path, webgate_url="http://127.0.0.1:9000", webgate_passes=str(passes))
+    leftover = runner.runs_dir / "crashed"
+    (leftover / "home" / ".tool").mkdir(parents=True)
+    (leftover / "home" / ".tool" / "creds.json").write_text("{}")
+
+    def fake_docker(args, timeout=120, quiet=False):
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(lifecycle, "docker", fake_docker)
+    runner._recover_startup()
+    assert not leftover.exists()
+    assert passes.read_text() == other_line
