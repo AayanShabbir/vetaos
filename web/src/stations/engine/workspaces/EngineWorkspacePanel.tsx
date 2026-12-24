@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
+import { Btn, KeyValue, Row, RowList, Segments, StateChip, type Tone } from '../../../components/kit/kit';
 import { useEngine } from '../../../data/engineStore';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
 import { useStation } from '../../../shell/useStation';
@@ -32,14 +33,12 @@ function formatAgeLabel(iso: string | null): string {
   return `${diffDays}d ago`;
 }
 
-function StatusCue({ status }: { status: string }) {
-  const open = status.toLowerCase() === 'open';
-  return (
-    <span className={`${styles.workspaceStatus} ${open ? styles.workspaceStatusOpen : ''}`}>
-      <span aria-hidden="true">{open ? '●' : '○'}</span>
-      <span>{open ? 'Open' : 'Closed'}</span>
-    </span>
-  );
+function rowTone(status: string): Tone {
+  return status.toLowerCase() === 'open' ? 'ok' : 'idle';
+}
+
+function statusWord(status: string): string {
+  return status.toLowerCase() === 'open' ? 'Open' : 'Closed';
 }
 
 export function EngineWorkspacePanel() {
@@ -120,37 +119,43 @@ export function EngineWorkspacePanel() {
     }
   };
 
-  let statusBadgeClass = styles.statusBadgePreview;
-  let statusBadgeText = '○ Simulated preview · Sample fixture';
+  let statusTone: Tone = 'idle';
+  let statusText = 'Simulated preview · Sample fixture';
   let ageText = `Fixture as of ${formatUtcStamp(DEMO_SNAPSHOT.fetched_at)}`;
 
   if (isLiveMode) {
     if (isLoading) {
-      statusBadgeClass = '';
-      statusBadgeText = '○ Checking workspaces…';
+      statusTone = 'idle';
+      statusText = 'Checking workspaces…';
       ageText = 'Requesting read-only snapshot';
     } else if (workspaceReadStatus === 'live') {
-      statusBadgeClass = styles.statusBadgeLive;
-      statusBadgeText = '● Live · Savant snapshot';
+      statusTone = 'ok';
+      statusText = 'Live · Savant snapshot';
       ageText = `Confirmed ${formatUtcStamp(liveFetchedAt)} (${formatAgeLabel(liveFetchedAt)})`;
     } else if (workspaceReadStatus === 'cached') {
-      statusBadgeClass = styles.statusBadgeCached;
-      statusBadgeText = '▲ Cached snapshot';
+      statusTone = 'wait';
+      statusText = 'Cached snapshot';
       ageText = `As of ${formatUtcStamp(liveFetchedAt)} · ${formatAgeLabel(liveFetchedAt)}`;
     } else if (isDenied) {
-      statusBadgeClass = styles.statusBadgeDenied;
-      statusBadgeText = '⊘ Access denied';
+      statusTone = 'fail';
+      statusText = 'Access denied';
       ageText = 'Cached and previous workspaces suppressed';
     } else if (isUnavailable) {
-      statusBadgeClass = styles.statusBadgeUnavailable;
-      statusBadgeText = '⊘ Unavailable';
+      statusTone = 'fail';
+      statusText = 'Unavailable';
       ageText = 'Snapshot bridge unreachable';
     } else {
-      statusBadgeClass = '';
-      statusBadgeText = '○ Ready to read';
+      statusTone = 'idle';
+      statusText = 'Ready to read';
       ageText = 'No live snapshot requested yet';
     }
   }
+
+  const sourceText = !isLiveMode
+    ? 'Simulated preview (sample fixture, not live)'
+    : workspaceReadStatus === 'cached'
+      ? `Cached · as of ${formatUtcStamp(liveFetchedAt)}`
+      : `Live · confirmed ${formatUtcStamp(liveFetchedAt)}`;
 
   return (
     <section
@@ -162,9 +167,8 @@ export function EngineWorkspacePanel() {
       tabIndex={-1}
     >
       <div className={styles.topBar}>
-        <button
+        <Btn
           id="workspace-back-to-earth"
-          type="button"
           className={styles.backBtn}
           data-testid="workspace-back-to-earth"
           aria-label="Back to Earth"
@@ -172,13 +176,11 @@ export function EngineWorkspacePanel() {
         >
           <span aria-hidden="true">←</span>
           <span>Back to Earth</span>
-        </button>
+        </Btn>
 
         {isLiveMode ? (
-          <button
+          <Btn
             id="workspace-refresh"
-            type="button"
-            className={styles.refreshBtn}
             data-testid="workspace-refresh"
             disabled={isLoading}
             onClick={() => {
@@ -186,36 +188,21 @@ export function EngineWorkspacePanel() {
             }}
           >
             Refresh
-          </button>
+          </Btn>
         ) : null}
       </div>
 
       <header className={styles.header}>
-        <div className={styles.titleRow}>
-          <h1 className={styles.title}>Engine workspaces</h1>
-          <div className={styles.modeTabs} role="tablist" aria-label="Workspace data source">
-            <button
-              type="button"
-              role="tab"
-              className={`${styles.modeTab} ${!isLiveMode ? styles.modeTabActive : ''}`}
-              data-testid="workspace-mode-preview"
-              aria-selected={!isLiveMode}
-              onClick={() => setWorkspaceSourceMode('preview')}
-            >
-              Simulated preview
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className={`${styles.modeTab} ${isLiveMode ? styles.modeTabActive : ''}`}
-              data-testid="workspace-mode-live"
-              aria-selected={isLiveMode}
-              onClick={() => setWorkspaceSourceMode('live')}
-            >
-              Live snapshot
-            </button>
-          </div>
-        </div>
+        <Segments
+          ariaLabel="Workspace data source"
+          kind="tab"
+          value={isLiveMode ? 'live' : 'preview'}
+          onSelect={(mode) => setWorkspaceSourceMode(mode)}
+          options={[
+            { value: 'preview', label: 'Simulated preview', testId: 'workspace-mode-preview' },
+            { value: 'live', label: 'Live snapshot', testId: 'workspace-mode-live' },
+          ]}
+        />
 
         <div
           className={styles.statusRegion}
@@ -224,12 +211,9 @@ export function EngineWorkspacePanel() {
           aria-live="polite"
           aria-busy={isLoading ? 'true' : 'false'}
         >
-          <span
-            className={`${styles.statusBadge} ${statusBadgeClass}`}
-            data-testid="workspace-status-badge"
-          >
-            {statusBadgeText}
-          </span>
+          <StateChip tone={statusTone} data-testid="workspace-status-badge">
+            {statusText}
+          </StateChip>
           <span className={styles.ageStamp} data-testid="workspace-age-stamp">
             {ageText}
           </span>
@@ -254,8 +238,7 @@ export function EngineWorkspacePanel() {
               hidden. Check your local Savant grant in Settings → Harnesses.
             </p>
             <div className={styles.stateActions}>
-              <button
-                type="button"
+              <Btn
                 className={styles.primaryBtn}
                 data-testid="workspace-retry"
                 onClick={() => {
@@ -263,7 +246,7 @@ export function EngineWorkspacePanel() {
                 }}
               >
                 Retry
-              </button>
+              </Btn>
             </div>
           </div>
         ) : null}
@@ -276,8 +259,7 @@ export function EngineWorkspacePanel() {
               live data was loaded.
             </p>
             <div className={styles.stateActions}>
-              <button
-                type="button"
+              <Btn
                 className={styles.primaryBtn}
                 data-testid="workspace-retry"
                 onClick={() => {
@@ -285,15 +267,13 @@ export function EngineWorkspacePanel() {
                 }}
               >
                 Retry
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
+              </Btn>
+              <Btn
                 data-testid="workspace-use-preview"
                 onClick={() => setWorkspaceSourceMode('preview')}
               >
                 Open simulated preview
-              </button>
+              </Btn>
             </div>
           </div>
         ) : null}
@@ -306,47 +286,40 @@ export function EngineWorkspacePanel() {
                 The read-only snapshot returned zero workspaces.
               </p>
               <div className={styles.stateActions}>
-                <button
-                  type="button"
+                <Btn
                   className={styles.primaryBtn}
                   onClick={() => {
                     void refreshLiveWorkspaces();
                   }}
                 >
                   Refresh
-                </button>
+                </Btn>
               </div>
             </div>
           ) : (
             <>
-              <ul
-                className={styles.workspaceList}
-                role="listbox"
-                aria-label="Engine workspaces list"
-              >
+              <RowList role="listbox" aria-label="Engine workspaces list">
                 {items.map((ws, idx) => {
                   const selected = selectedItem?.workspace_id === ws.workspace_id;
                   return (
                     <li key={ws.workspace_id} role="presentation">
-                      <button
-                        type="button"
+                      <Row
                         role="option"
-                        className={styles.workspaceBtn}
                         data-testid={`workspace-item-${ws.workspace_id}`}
                         aria-selected={selected}
+                        selected={selected}
+                        title={ws.name}
+                        meta={ws.workspace_id}
+                        trailing={
+                          <StateChip tone={rowTone(ws.status)}>{statusWord(ws.status)}</StateChip>
+                        }
                         onClick={() => handleSelectItem(ws.workspace_id)}
                         onKeyDown={(e) => handleRowKeyDown(e, idx)}
-                      >
-                        <span className={styles.workspaceTop}>
-                          <span className={styles.workspaceName}>{ws.name}</span>
-                          <StatusCue status={ws.status} />
-                        </span>
-                        <span className={styles.workspaceId}>{ws.workspace_id}</span>
-                      </button>
+                      />
                     </li>
                   );
                 })}
-              </ul>
+              </RowList>
 
               {selectedItem ? (
                 <article
@@ -355,30 +328,24 @@ export function EngineWorkspacePanel() {
                   aria-label="Selected workspace details"
                 >
                   <h2 className={styles.detailHeading}>{selectedItem.name}</h2>
-                  <dl className={styles.detailFacts}>
-                    <dt>ID</dt>
-                    <dd className={styles.workspaceId}>{selectedItem.workspace_id}</dd>
-                    <dt>Status</dt>
-                    <dd>
-                      <StatusCue status={selectedItem.status} />
-                    </dd>
-                    <dt>Source</dt>
-                    <dd>
-                      {!isLiveMode
-                        ? 'Simulated preview (sample fixture, not live)'
-                        : workspaceReadStatus === 'cached'
-                          ? `Cached · as of ${formatUtcStamp(liveFetchedAt)}`
-                          : `Live · confirmed ${formatUtcStamp(liveFetchedAt)}`}
-                    </dd>
-                  </dl>
+                  <KeyValue
+                    rows={[
+                      ['ID', <span className={styles.workspaceId}>{selectedItem.workspace_id}</span>],
+                      [
+                        'Status',
+                        <StateChip tone={rowTone(selectedItem.status)}>
+                          {statusWord(selectedItem.status)}
+                        </StateChip>,
+                      ],
+                      ['Source', sourceText],
+                    ]}
+                  />
                   {previewMeta?.description ? (
                     <p className={styles.detailDescription}>{previewMeta.description}</p>
                   ) : null}
                   {!isLiveMode ? (
                     <div className={styles.stateActions}>
-                      <button
-                        type="button"
-                        className={styles.secondaryBtn}
+                      <Btn
                         data-testid="workspace-open-pipelines"
                         onClick={() => {
                           jumpToPipelineWorkspace(selectedItem.workspace_id);
@@ -386,7 +353,7 @@ export function EngineWorkspacePanel() {
                         }}
                       >
                         Open topology in Pipelines →
-                      </button>
+                      </Btn>
                     </div>
                   ) : null}
                 </article>
