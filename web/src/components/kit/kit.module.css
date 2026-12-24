@@ -19,10 +19,15 @@
   overflow: hidden;
   color: var(--hv-text-primary);
   font: 12px/16px var(--font-ui);
-  background: color-mix(in srgb, var(--hv-surface) 72%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--hv-accent) 7%, transparent), transparent 96px),
+    color-mix(in srgb, var(--hv-surface) 72%, transparent);
   border: 1px solid var(--hv-edge-dim);
-  box-shadow: inset 0 1px 0 var(--hv-edge-inner);
-  backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow:
+    inset 0 1px 0 var(--hv-edge-inner),
+    inset 0 0 32px color-mix(in srgb, var(--hv-accent) 5%, transparent);
+  backdrop-filter: blur(18px) saturate(1.3);
+  animation: kit-rise var(--motion-settle) var(--ease-settle) backwards;
 }
 
 .panelHead {
@@ -36,7 +41,8 @@
 
 .panelTitle {
   margin: 0;
-  font: 600 13px/16px var(--font-ui);
+  font: 600 13px/16px var(--font-display);
+  letter-spacing: 0.01em;
 }
 
 .meta {
@@ -255,7 +261,9 @@
 
 .rowOn {
   background: color-mix(in srgb, var(--hv-accent) 12%, var(--hv-surface));
-  box-shadow: inset 2px 0 0 var(--hv-accent);
+  box-shadow:
+    inset 2px 0 0 var(--hue, var(--hv-accent)),
+    inset 24px 0 32px -24px var(--hue, var(--hv-accent));
 }
 
 .rowTitle {
@@ -415,10 +423,11 @@
 }
 
 .taskCardOn {
-  border-color: var(--hv-accent);
+  border-color: var(--hue, var(--hv-accent));
   box-shadow:
-    inset 2px 0 0 var(--hv-accent),
-    0 0 0 1px var(--hv-accent);
+    inset 2px 0 0 var(--hue, var(--hv-accent)),
+    inset 0 0 24px color-mix(in srgb, var(--hue, var(--hv-accent)) 28%, transparent),
+    0 0 0 1px var(--hue, var(--hv-accent));
 }
 
 .taskTitle {
@@ -542,6 +551,135 @@
   gap: 8px;
 }
 
+/* Slide-in details */
+.slide {
+  position: fixed;
+  top: 60px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 60;
+  width: 360px;
+  border-color: color-mix(in srgb, var(--hue, var(--hv-accent)) 55%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--hue, var(--hv-accent)) 16%, transparent), transparent 140px),
+    color-mix(in srgb, var(--hv-surface) 88%, transparent);
+  animation: kit-slide var(--motion-settle) var(--ease-settle);
+}
+
+.slide[hidden] {
+  display: none;
+}
+
+@keyframes kit-slide {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes kit-rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+.row:hover,
+.taskCard:hover {
+  translate: 0 -1px;
+}
+
+/* Gate ladder: what happened, what is happening, what is next */
+.ladder {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 0 8px;
+  padding-bottom: 10px;
+}
+
+.step::before {
+  content: '';
+  grid-row: 1 / span 2;
+  width: 8px;
+  height: 8px;
+  margin: 4px 2px 0;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+}
+
+.stepDone::before {
+  background: var(--hv-status-working);
+  border-color: var(--hv-status-working);
+}
+
+.stepNow::before {
+  background: var(--hue, var(--hv-accent));
+  border-color: var(--hue, var(--hv-accent));
+  box-shadow: 0 0 10px 2px var(--hue, var(--hv-accent));
+}
+
+.stepFail::before {
+  background: var(--hv-status-offline);
+  border-color: var(--hv-status-offline);
+}
+
+.stepNext {
+  color: var(--hv-text-secondary);
+}
+
+.stepDetail {
+  grid-column: 2 / -1;
+}
+
+/* One colour per harness, for marks, logs and charts */
+.hue[data-harness='claude'] {
+  --hue: var(--hv-harness-claude);
+}
+
+.hue[data-harness='codex'] {
+  --hue: var(--hv-harness-codex);
+}
+
+.hue[data-harness='gemini'] {
+  --hue: var(--hv-harness-gemini);
+}
+
+.hue[data-harness='antigravity'] {
+  --hue: var(--hv-harness-antigravity);
+}
+
+.hue[data-harness='hermes'] {
+  --hue: var(--hv-harness-hermes);
+}
+
+.hue[data-harness='perplexity'] {
+  --hue: var(--hv-harness-ollama);
+}
+
+.hue[data-harness='deepseek'] {
+  --hue: color-mix(in srgb, var(--hv-harness-cursor) 55%, var(--hv-status-offline));
+}
+
+.hue[data-harness='grok'] {
+  --hue: var(--hv-text-primary);
+}
+
+.hue[data-harness='opencode'] {
+  --hue: color-mix(in srgb, var(--hv-harness-cursor) 70%, var(--hv-status-idle));
+}
+
+:root[data-motion='reduced'] :is(.panel, .slide) {
+  animation: none;
+}
+
 :root[data-motion='reduced'] .skeleton {
   animation: none;
 }
@@ -551,6 +689,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .panel,
+  .slide,
   .skeleton {
     animation: none;
   }
@@ -563,7 +703,7 @@
   }
 }
 
-:root[data-transparency='reduced'] :is(.panel, .heading) {
+:root[data-transparency='reduced'] :is(.panel, .heading, .slide) {
   background: var(--hv-surface);
   backdrop-filter: none;
 }

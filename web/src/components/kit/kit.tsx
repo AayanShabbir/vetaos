@@ -489,3 +489,75 @@ export function PageHeading({
     </header>
   );
 }
+
+/** The harness colour class: give any element `{...hueProps('codex')}` and use `var(--hue)`. */
+export const hueProps = (harness: string) => ({ className: styles.hue!, 'data-harness': harness.toLowerCase() });
+
+/** Details that slide in from the right. Escape or Close puts them away. */
+export function SlideIn({
+  open,
+  onClose,
+  harness,
+  children,
+  className,
+  ...rest
+}: Omit<ComponentProps<typeof Panel>, 'actions' | 'hidden'> & {
+  open: boolean;
+  onClose: () => void;
+  harness?: string;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  return (
+    <Panel
+      {...rest}
+      hidden={!open}
+      data-harness={harness?.toLowerCase()}
+      className={cx(styles.slide, styles.hue, className)}
+      actions={
+        <Btn variant="quiet" onClick={onClose}>
+          Close
+        </Btn>
+      }
+    >
+      {children}
+    </Panel>
+  );
+}
+
+export interface GateStep {
+  label: ReactNode;
+  time?: ReactNode;
+  detail?: ReactNode;
+  state: 'done' | 'now' | 'next' | 'fail';
+}
+
+const STEP_CLASS = { done: styles.stepDone, now: styles.stepNow, next: styles.stepNext, fail: styles.stepFail };
+const STEP_WORD = { done: 'done', now: 'in progress', next: 'not started', fail: 'failed' };
+
+export function GateLadder({ label, steps }: { label: string; steps: readonly GateStep[] }) {
+  return (
+    <ol className={styles.ladder} aria-label={label}>
+      {steps.map((step, index) => (
+        <li key={index} className={cx(styles.step, STEP_CLASS[step.state])} data-state={step.state}>
+          <span>
+            {step.label}
+            <span className="sr-only"> · {STEP_WORD[step.state]}</span>
+          </span>
+          <Meta>{step.time}</Meta>
+          {step.detail ? <Meta className={styles.stepDetail}>{step.detail}</Meta> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
