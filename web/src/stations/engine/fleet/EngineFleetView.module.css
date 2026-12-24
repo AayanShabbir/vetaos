@@ -403,7 +403,7 @@
     grid-template:
       'machines machines machines detail' auto
       'table services runs detail' auto
-      'sample sample sample detail' auto
+      'sample sample sample detail' minmax(0, 1fr)
       / minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) 396px;
     align-content: start;
   }
