@@ -736,7 +736,7 @@ export function PipelineCanvas({
                       ? `#${cardNumber} ${task.title || tid}`
                       : task.title || tid;
                     const gate = gateBadgeInfo(task.gateState);
-                    const gatePillW = 96;
+                    const gatePillW = 106;
                     const gatePillH = 20;
                     const pillW = 66;
                     const pillH = 20;
