@@ -192,6 +192,31 @@ describe('G03 Run and approval slice', () => {
     expect(screen.getAllByText('Files changed')).toHaveLength(1);
   });
 
+  it('fills the decision and proof columns at 2400px with the workspace graph and both proof logs', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width >= 2400px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const listRuns = vi.fn(async () => ledgerBody());
+    setBridge(listRuns);
+
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+
+    const where = screen.getByTestId('g03-where');
+    expect(where).toHaveTextContent('Where this sits');
+    expect(screen.getByTestId('flow-node-demo-t06')).toHaveAttribute('data-selected', 'true');
+    expect(screen.getByTestId('flow-node-demo-t01')).toHaveTextContent('Plan: lock goal and scope');
+    expect(screen.getByTestId('flow-edge-demo-t05-demo-t06')).toBeInTheDocument();
+
+    expect(screen.queryByTestId('proof-tab-engineer')).toBeNull();
+    expect(screen.getByTestId('proof-log-engineer')).toHaveTextContent('Topological sort in place');
+    expect(screen.getByTestId('proof-log-verifier')).toHaveTextContent('check e2e');
+    expect(screen.getByTestId('proof-log-verifier')).toHaveTextContent('DeepSeek · AWAITING APPROVAL');
+  });
+
   it('records Approve and Hold locally as an example when no desktop bridge exists and sends nothing', async () => {
     const listRuns = vi.fn(async () => ledgerBody());
     setBridge(listRuns);

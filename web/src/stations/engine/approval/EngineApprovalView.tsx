@@ -14,7 +14,7 @@ import {
   type GateStep,
   type Tone,
 } from '../../../components/kit/kit';
-import type { SavantTask } from '../../../data/savant';
+import { mapTaskStage, type SavantTask } from '../../../data/savant';
 import { useEngine } from '../../../data/engineStore';
 import { HARNESS_SAMPLE } from '../overview/overviewSample';
 import { LEDGER_UNAVAILABLE_LABEL, type LedgerRun } from '../../../ledger/ledgerContract';
@@ -23,6 +23,7 @@ import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { TabBody } from '../plan/tabParts';
 import type { CheckState, Pull } from '../github/githubContract';
 import { useGitHub } from '../github/useGitHub';
+import { LaneGraph } from '../shared/FlowGraph';
 import { useWide } from '../shared/useWide';
 import styles from './EngineApprovalView.module.css';
 
@@ -119,6 +120,19 @@ function recordChoice(taskId: string, decision: Choice, sent: string) {
   } catch {
     // Storage can be unavailable; the visible choice still reports the result truthfully.
   }
+}
+
+/** Workspace tasks in the graph's shape: real statuses and dependencies only. */
+function sitsTasks(tasks: readonly SavantTask[]) {
+  return tasks.map((task) => ({
+    id: task.task_id,
+    title: task.title,
+    // Lanes by role, read from the "Engineer: …" title the same way Pipelines names its columns.
+    role: task.title.includes(':') ? task.title.split(':')[0]! : 'Task',
+    status: mapTaskStage(task.status) === 'done' ? 'complete' : task.status,
+    harness: task.harness,
+    dependsOn: task.depends_on,
+  }));
 }
 
 interface RunStateView {
@@ -488,6 +502,7 @@ function TaskDecision({
   unread,
   nowMs,
   wide,
+  onPick,
 }: {
   task: SavantTask;
   tasks: readonly SavantTask[];
@@ -497,6 +512,7 @@ function TaskDecision({
   unread: string;
   nowMs: number;
   wide: boolean;
+  onPick: (id: string) => void;
 }) {
   const view = gateView(task.gateState);
   const machine = machineOf(task.harness);
@@ -574,7 +590,18 @@ function TaskDecision({
         </p>
       </section>
 
-      {wide ? null : <EvidenceSections task={task} tasks={tasks} pull={pull} />}
+      {wide ? (
+        <section
+          className={`${styles.section} ${styles.sits}`}
+          aria-label="Where this sits"
+          data-testid="g03-where"
+        >
+          <SectionTitle>Where this sits</SectionTitle>
+          <LaneGraph tasks={sitsTasks(tasks)} selectedId={task.task_id} onPick={onPick} />
+        </section>
+      ) : (
+        <EvidenceSections task={task} tasks={tasks} pull={pull} />
+      )}
 
       <p className={styles.warning} data-testid="g03-warning">
         <span aria-hidden="true">▲</span> Warning · Irreversible effect. Approved runs cannot be
@@ -643,10 +670,84 @@ function parseStep(line: string): { time: string; tag: string; text: string } {
   return { time: '', tag: 'step', text: line };
 }
 
-function ProofPane({ task, pull }: { task: SavantTask | null; pull: Pull | undefined }) {
+function ProofLog({
+  kind,
+  engineerLines,
+  verifierLines,
+  follow,
+  taskId,
+  wide,
+}: {
+  kind: ProofTab;
+  engineerLines: ReturnType<typeof parseStep>[];
+  verifierLines: readonly { cmd: string; out: string; tone: Tone }[];
+  follow: boolean;
+  taskId: string | undefined;
+  wide: boolean;
+}) {
+  const logRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (follow && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [follow, kind, taskId]);
+
+  return (
+    <div
+      ref={logRef}
+      className={styles.termLog}
+      data-testid={wide ? `proof-log-${kind}` : 'proof-log'}
+      data-follow={follow}
+      role="log"
+      aria-label={kind === 'engineer' ? 'Engineer example output' : 'Verifier example output'}
+    >
+      <p className={styles.termBanner}>
+        Example output · not a live terminal
+        {kind === 'engineer' ? ' · sample step log' : ' · sample checks and verdict'}
+      </p>
+      {kind === 'engineer' ? (
+        engineerLines.length ? (
+          engineerLines.map((line, index) => (
+            <div key={`${line.time}-${index}`}>
+              <div className={styles.termLine}>
+                {line.time ? <span className={styles.termTime}>{line.time}</span> : null}
+                <span className={styles.termPrompt}>$</span>
+                <span>{line.tag}</span>
+              </div>
+              <div className={styles.termOut}>
+                <span aria-hidden="true">›</span> {line.text}
+              </div>
+            </div>
+          ))
+        ) : (
+          <p className={styles.termOut}>No steps recorded in this sample.</p>
+        )
+      ) : (
+        verifierLines.map((line, index) => (
+          <div key={`${line.cmd}-${index}`}>
+            <div className={styles.termLine}>
+              <span className={styles.termPrompt}>$</span>
+              <span>{line.cmd}</span>
+            </div>
+            <div className={[styles.termOut, OUT_CLASS[line.tone]].join(' ')}>
+              <span aria-hidden="true">›</span> {line.out}
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function ProofPane({
+  task,
+  pull,
+  wide,
+}: {
+  task: SavantTask | null;
+  pull: Pull | undefined;
+  wide: boolean;
+}) {
   const [tab, setTab] = useState<ProofTab>('engineer');
   const [follow, setFollow] = useState(true);
-  const logRef = useRef<HTMLDivElement>(null);
 
   const engineerLines = (task?.stepLog ?? []).map(parseStep);
   const verifierLines = pull
@@ -671,9 +772,17 @@ function ProofPane({ task, pull }: { task: SavantTask | null; pull: Pull | undef
         { cmd: 'checks', out: 'No check list in this sample', tone: 'idle' as Tone },
       ];
 
-  useEffect(() => {
-    if (follow && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [follow, tab, task?.task_id]);
+  const log = (kind: ProofTab) => (
+    <ProofLog
+      key={kind}
+      kind={kind}
+      engineerLines={engineerLines}
+      verifierLines={verifierLines}
+      follow={follow}
+      taskId={task?.task_id}
+      wide={wide}
+    />
+  );
 
   return (
     <Panel
@@ -694,59 +803,28 @@ function ProofPane({ task, pull }: { task: SavantTask | null; pull: Pull | undef
         </Btn>
       }
     >
-      <Segments<ProofTab>
-        ariaLabel="Proof log tab"
-        kind="tab"
-        value={tab}
-        onSelect={setTab}
-        options={[
-          { value: 'engineer', label: 'Engineer', testId: 'proof-tab-engineer' },
-          { value: 'verifier', label: 'Verifier', testId: 'proof-tab-verifier' },
-        ]}
-      />
-      <div
-        ref={logRef}
-        className={styles.termLog}
-        data-testid="proof-log"
-        data-follow={follow}
-        role="log"
-        aria-label={tab === 'engineer' ? 'Engineer example output' : 'Verifier example output'}
-      >
-        <p className={styles.termBanner}>
-          Example output · not a live terminal
-          {tab === 'engineer' ? ' · sample step log' : ' · sample checks and verdict'}
-        </p>
-        {tab === 'engineer' ? (
-          engineerLines.length ? (
-            engineerLines.map((line, index) => (
-              <div key={`${line.time}-${index}`}>
-                <div className={styles.termLine}>
-                  {line.time ? <span className={styles.termTime}>{line.time}</span> : null}
-                  <span className={styles.termPrompt}>$</span>
-                  <span>{line.tag}</span>
-                </div>
-                <div className={styles.termOut}>
-                  <span aria-hidden="true">›</span> {line.text}
-                </div>
-              </div>
-            ))
-          ) : (
-            <p className={styles.termOut}>No steps recorded in this sample.</p>
-          )
-        ) : (
-          verifierLines.map((line, index) => (
-            <div key={`${line.cmd}-${index}`}>
-              <div className={styles.termLine}>
-                <span className={styles.termPrompt}>$</span>
-                <span>{line.cmd}</span>
-              </div>
-              <div className={[styles.termOut, OUT_CLASS[line.tone]].join(' ')}>
-                <span aria-hidden="true">›</span> {line.out}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+      {wide ? (
+        <>
+          <SectionTitle>Engineer</SectionTitle>
+          {log('engineer')}
+          <SectionTitle>Verifier</SectionTitle>
+          {log('verifier')}
+        </>
+      ) : (
+        <>
+          <Segments<ProofTab>
+            ariaLabel="Proof log tab"
+            kind="tab"
+            value={tab}
+            onSelect={setTab}
+            options={[
+              { value: 'engineer', label: 'Engineer', testId: 'proof-tab-engineer' },
+              { value: 'verifier', label: 'Verifier', testId: 'proof-tab-verifier' },
+            ]}
+          />
+          {log(tab)}
+        </>
+      )}
     </Panel>
   );
 }
@@ -990,6 +1068,7 @@ export function EngineApprovalView() {
             unread={approvalState}
             nowMs={nowMs}
             wide={wide}
+            onPick={(id) => setSelected({ kind: 'task', id })}
           />
         ) : effectiveRun && snapshot ? (
           <RunDecision
@@ -1012,7 +1091,7 @@ export function EngineApprovalView() {
           </Panel>
         )}
 
-        <ProofPane task={proofTask} pull={proofPull} />
+        <ProofPane task={proofTask} pull={proofPull} wide={wide} />
 
         {wide ? (
           <Panel

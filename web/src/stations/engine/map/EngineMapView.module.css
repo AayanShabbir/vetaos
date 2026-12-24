@@ -372,3 +372,43 @@
   flex-direction: column;
   gap: 4px;
 }
+
+.agentLog {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.trace {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trace li {
+  overflow-wrap: anywhere;
+  font: var(--type-label-size)/16px var(--font-mono);
+  color: var(--hv-text-secondary);
+}
+
+/* Ultrawide: cards keep their natural height so the machine's work follows straight after them. */
+@media (width >= 2400px) {
+  .map:not([data-workspace]) {
+    grid-template-columns: minmax(0, 1fr) var(--screen-rail);
+  }
+
+  .agents {
+    flex: none;
+  }
+
+  .agents > li {
+    flex: none;
+    max-height: none;
+  }
+
+  .agents .agent {
+    justify-content: flex-start;
+  }
+}

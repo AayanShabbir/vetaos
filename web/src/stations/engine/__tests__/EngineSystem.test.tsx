@@ -154,7 +154,10 @@ describe('Engine System', () => {
     })) as typeof window.matchMedia;
     try {
       renderSystem();
-      expect(document.querySelectorAll('#panel-system [data-columns] > div')).toHaveLength(3);
+      // Three settings columns, then the row of checked-in config files with their real text.
+      expect(document.querySelectorAll('#panel-system [data-columns] > div')).toHaveLength(4);
+      expect(document.querySelectorAll('#panel-system pre')).toHaveLength(3);
+      expect(document.querySelector('#panel-system pre')?.textContent).toContain('may_dispatch');
       expect(document.querySelector('#panel-system [data-columns]')).toHaveAttribute('data-columns', '3');
     } finally {
       window.matchMedia = real;

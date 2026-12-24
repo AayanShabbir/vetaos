@@ -16,9 +16,12 @@ import {
 } from '../../../components/kit/kit';
 import { useEngineMap } from '../../../data/engineMapStore';
 import { useEngine } from '../../../data/engineStore';
+import { canonicalHarnessName } from '../../../data/harnesses';
 import { DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
+import { MACHINE_FACTS } from '../fleet/fleetOverview';
+import { useWide } from '../shared/useWide';
 import { EngineWorkspacePanel } from '../workspaces/EngineWorkspacePanel';
 import {
   agentsOn,
@@ -29,7 +32,9 @@ import {
   openTaskForPlace,
   PLACES,
   summarizePlace,
+  tasksOnPlace,
   taskStateText,
+  taskTone,
   type AgentView,
   type LinkView,
   type Place,
@@ -49,20 +54,28 @@ const SPRITE: Record<Tone, SpriteState> = {
 function PlaceCard({
   place,
   agents,
+  tasks,
   links,
   picked,
+  wide,
   onPick,
+  onPipelines,
 }: {
   place: Place;
   agents: readonly AgentView[];
+  tasks: readonly SavantTask[];
   links: readonly LinkView[];
   picked: Pick;
+  wide: boolean;
   onPick: (pick: Pick) => void;
+  onPipelines: (task: SavantTask) => void;
 }) {
   const summary = summarizePlace(agents);
   const pickedPlace = picked.kind === 'place' && picked.place === place;
   const incoming = links.filter((link) => link.to === place).length;
   const outgoing = links.filter((link) => link.from === place).length;
+  const placeTasks = tasksOnPlace(tasks, agents, place);
+  const machine = MACHINE_FACTS.find((fact) => fact.id === place);
   return (
     <Panel
       className={styles.place}
@@ -123,11 +136,54 @@ function PlaceCard({
                     <Meter label={`${agent.name} budget used`} value={agent.budgetPct ?? 0} />
                   </span>
                 </span>
+                {wide ? (
+                  <>
+                    <Meta>{`Context ${agent.contextPct === null ? '—' : `${agent.contextPct}%`} · Queue ${agent.queue}`}</Meta>
+                    <span className={styles.agentLog} aria-label={`${agent.name} last three log lines`}>
+                      {agent.trace.slice(-3).map((line, index) => (
+                        <Meta key={`${index}-${line}`}>{line}</Meta>
+                      ))}
+                    </span>
+                  </>
+                ) : null}
               </button>
             </li>
           );
         })}
       </ul>
+      {wide ? (
+        <>
+          <SectionTitle>Work on this machine</SectionTitle>
+          {placeTasks.length ? (
+            <RowList aria-label={`Work on ${place}`}>
+              {placeTasks.map((task) => (
+                <li key={task.task_id}>
+                  <Row
+                    onClick={() => onPipelines(task)}
+                    title={task.title}
+                    trailing={<StateChip tone={taskTone(task)}>{taskStateText(task)}</StateChip>}
+                    meta={canonicalHarnessName(task.harness)}
+                  />
+                </li>
+              ))}
+            </RowList>
+          ) : (
+            <Meta>No sample tasks on this machine.</Meta>
+          )}
+          {machine ? (
+            <>
+              <SectionTitle>Services</SectionTitle>
+              <KeyValue
+                rows={[
+                  ['Known', machine.known],
+                  ['Services', machine.services],
+                  ...(machine.note ? ([['Note', machine.note]] as const) : []),
+                ]}
+              />
+            </>
+          ) : null}
+        </>
+      ) : null}
       <footer className={styles.placeFoot}>
         <Meta>{`Budget used ${budgetText(summary)}`}</Meta>
         <Meta>
@@ -173,10 +229,12 @@ function LinkLane({ links }: { links: readonly LinkView[] }) {
 
 function AgentPanel({
   agent,
+  wide,
   onPipelines,
   onFleet,
 }: {
   agent: AgentView;
+  wide: boolean;
   onPipelines: (task: SavantTask) => void;
   onFleet: (id: string) => void;
 }) {
@@ -195,6 +253,7 @@ function AgentPanel({
     ['Last run', agent.lastRun],
     ['Last error', agent.lastError ?? 'None'],
   );
+  if (wide) rows.push(['Tools', agent.tools]);
   return (
     <Panel
       id="harness-inspector"
@@ -214,6 +273,16 @@ function AgentPanel({
         <Meter label={`${agent.name} task progress`} value={agent.taskPct} />
       ) : null}
       {agent.latestStep ? <p className={styles.step}>{agent.latestStep}</p> : null}
+      {wide && agent.trace.length ? (
+        <>
+          <SectionTitle>Trace</SectionTitle>
+          <ul className={styles.trace} aria-label={`${agent.name} full trace`}>
+            {agent.trace.map((line, index) => (
+              <li key={`${index}-${line}`}>{line}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       <div className={styles.actions}>
         {task ? (
           <Btn variant="chosen" onClick={() => onPipelines(task)}>
@@ -309,6 +378,7 @@ export function EngineMapView() {
   const { subView, selectEngineTab, openEngineWorkspace } = useStation();
   const { jumpToPipelineWorkspace } = useEngine();
   const { selectHarness, requestFleetControl } = useEngineMap();
+  const wide = useWide();
   const workspace = subView === 'workspace';
   const tasks = DEMO_SNAPSHOT.tasks;
   const agents = useMemo(() => buildAgents(tasks), [tasks]);
@@ -386,15 +456,18 @@ export function EngineMapView() {
                     key={place}
                     place={place}
                     agents={agentsOn(agents, place)}
+                    tasks={tasks}
                     links={links}
                     picked={picked}
+                    wide={wide}
                     onPick={setPicked}
+                    onPipelines={openPipelines}
                   />
                 ))}
               </div>
             </div>
             {pickedAgent ? (
-              <AgentPanel agent={pickedAgent} onPipelines={openPipelines} onFleet={openFleet} />
+              <AgentPanel agent={pickedAgent} wide={wide} onPipelines={openPipelines} onFleet={openFleet} />
             ) : (
               <PlacePanel
                 place={pickedPlace}

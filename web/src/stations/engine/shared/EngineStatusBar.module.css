@@ -1,0 +1,44 @@
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 24px;
+  min-width: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
+  background: var(--plate-glass);
+  color: var(--ink-secondary);
+  font-family: var(--type-data-family);
+  font-size: var(--type-label-size);
+}
+
+.item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+button.item {
+  cursor: pointer;
+}
+
+button.item:hover {
+  color: var(--ink-primary);
+}
+
+.label {
+  color: var(--ink-tertiary);
+}
+
+.end {
+  margin-left: auto;
+}

@@ -1,4 +1,5 @@
 import type { Tone } from '../../../components/kit/kit';
+import { HARNESS_PROVENANCE } from '../../../data/engineProvenance';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../data/harnesses';
 import { DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
 import { HARNESS_SAMPLE } from '../overview/overviewSample';
@@ -26,6 +27,11 @@ export interface AgentView {
   lastRun: string;
   lastError: string | null;
   latestStep: string | null;
+  /** Sample context use and queue depth from the checked-in harness record. */
+  contextPct: number | null;
+  queue: number;
+  tools: string;
+  trace: readonly string[];
 }
 
 export interface LinkView {
@@ -36,6 +42,7 @@ export interface LinkView {
 }
 
 const SPEC_BY_NAME = new Map(HARNESS_SPECS.map((spec) => [canonicalHarnessName(spec.name), spec.id]));
+const PROVENANCE_BY_ID = new Map(HARNESS_PROVENANCE.map((record) => [record.id, record]));
 
 /** The static roster id for a task's harness name, or null when the name is not in the roster. */
 export function harnessIdOf(name: string): string | null {
@@ -102,6 +109,9 @@ export function buildAgents(tasks: readonly SavantTask[] = DEMO_SNAPSHOT.tasks):
   return HARNESS_SPECS.flatMap((spec) => {
     const sample = HARNESS_SAMPLE[spec.id];
     if (!sample) return [];
+    const record = PROVENANCE_BY_ID.get(spec.id);
+    const read = Number.parseInt(record?.sampleContextPct ?? '', 10);
+    const contextPct = Number.isNaN(read) ? null : Math.max(0, Math.min(100, read));
     const task = currentTaskFor(tasks, spec.id);
     const { state, stateLabel } = stateOf(sample.signedIn, task);
     return [
@@ -121,6 +131,10 @@ export function buildAgents(tasks: readonly SavantTask[] = DEMO_SNAPSHOT.tasks):
         lastRun: sample.lastRun,
         lastError: sample.lastError,
         latestStep: task?.stepLog?.length ? task.stepLog[task.stepLog.length - 1]! : null,
+        contextPct,
+        queue: record?.sampleQueue ?? 0,
+        tools: record?.sampleTools ?? '—',
+        trace: record?.sampleTrace ?? [],
       },
     ];
   });
@@ -207,4 +221,22 @@ export function openTaskForPlace(
 export function firstAgentForPlace(agents: readonly AgentView[], place: Place): AgentView | undefined {
   const own = agentsOn(agents, place);
   return own.find((agent) => agent.state === 'wait') ?? own.find((agent) => agent.state === 'ok') ?? own[0];
+}
+
+/** Every sample task whose harness runs on this place. */
+export function tasksOnPlace(
+  tasks: readonly SavantTask[],
+  agents: readonly AgentView[],
+  place: Place,
+): SavantTask[] {
+  const ids = new Set(agentsOn(agents, place).map((agent) => agent.id));
+  return tasks.filter((task) => ids.has(harnessIdOf(task.harness) ?? ''));
+}
+
+export function taskTone(task: SavantTask): Tone {
+  if (task.status === 'in-progress') return task.gateState === 'AWAITING APPROVAL' ? 'wait' : 'ok';
+  if (task.status === 'ready') return 'wait';
+  if (task.status === 'blocked') return 'fail';
+  if (task.status === 'done') return 'ok';
+  return 'idle';
 }

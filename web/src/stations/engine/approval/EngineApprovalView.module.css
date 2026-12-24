@@ -11,7 +11,7 @@
 
 @media (width >= 2400px) {
   .bodyLayout.bodyLayout {
-    grid-template-columns: var(--screen-list) minmax(0, 1fr) minmax(0, 1fr) var(--screen-rail);
+    grid-template-columns: var(--screen-list) minmax(0, 1.5fr) minmax(0, 1fr) var(--screen-rail);
   }
 }
 
@@ -54,6 +54,11 @@
   flex-direction: column;
   gap: 12px;
   align-content: start;
+}
+
+.sits {
+  flex: 1;
+  min-height: 240px;
 }
 
 .cardEmpty {

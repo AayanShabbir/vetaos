@@ -85,6 +85,52 @@ describe('Engine Map', () => {
     expect(within(place).queryByRole('button', { name: 'Open Pipelines on task' })).toBeNull();
   });
 
+  it('fills each place at 2400px and up with work, services and agent detail', () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(width >= 2400px)',
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      openMap();
+      const place = (id: string) => document.querySelector<HTMLElement>(`[data-place="${id}"]`)!;
+      for (const id of ['Mac', 'Rig', 'Cloud']) {
+        expect(within(place(id)).getByRole('heading', { name: 'Work on this machine' })).toBeInTheDocument();
+        expect(within(place(id)).getByRole('heading', { name: 'Services' })).toBeInTheDocument();
+      }
+      expect(within(place('Mac')).getByText('Ollama :11434 · Savant API :8090 · Gateway :3100')).toBeInTheDocument();
+      expect(within(place('Rig')).getByText('Chamber :7811 · REST bridge :4740 · Broker :7815')).toBeInTheDocument();
+      expect(within(place('Cloud')).getByText('No sample tasks on this machine.')).toBeInTheDocument();
+
+      const claude = agent('claude');
+      expect(claude).toHaveTextContent('Context 42% · Queue 2');
+      expect(claude).toHaveTextContent('11:04:12 Verified tokens.json 1:1 sync');
+      expect(claude).toHaveTextContent('11:04:41 Awaiting Codex independent gate approval');
+      const panel = inspector();
+      expect(within(panel).getByText('read_file · write_file · edit_file · run_command')).toBeInTheDocument();
+      expect(within(panel).getByText('11:04:12 Verified tokens.json 1:1 sync')).toBeInTheDocument();
+
+      fireEvent.click(within(place('Mac')).getByRole('button', { name: /Plan: lock goal and scope/ }));
+      expect(document.getElementById('panel-pipelines')).toBeInTheDocument();
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
+  it('leaves the place columns unchanged below 2400px', () => {
+    openMap();
+    expect(screen.queryByText('Work on this machine')).toBeNull();
+    expect(screen.queryByText('Services')).toBeNull();
+    expect(agent('claude')).not.toHaveTextContent('Context');
+    expect(inspector()).not.toHaveTextContent('Tools');
+  });
+
   it('keeps the workspace read reachable and returns to the places', () => {
     openMap();
     fireEvent.click(screen.getByTestId('earth-open-workspace'));

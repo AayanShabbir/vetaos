@@ -7,7 +7,9 @@ import {
   firstAgentForPlace,
   openTaskForPlace,
   summarizePlace,
+  tasksOnPlace,
   taskStateText,
+  taskTone,
 } from './mapModel';
 
 const tasks = DEMO_SNAPSHOT.tasks;
@@ -59,6 +61,35 @@ describe('map model', () => {
     expect(budgetText(summary)).toBe('186 of 320');
     const rig = summarizePlace(buildAgents(tasks).filter((agent) => agent.place === 'Rig'));
     expect(budgetText(rig)).toBe('370 of 510 · 1 not reported');
+  });
+
+  it('lists every sample task under the machine its harness runs on', () => {
+    const agents = buildAgents(tasks);
+    expect(tasksOnPlace(tasks, agents, 'Mac').map((task) => task.task_id)).toEqual([
+      'demo-t01',
+      'demo-t06',
+      'demo-t07',
+      'demo-s00',
+      'demo-s01',
+      'demo-i01',
+    ]);
+    expect(tasksOnPlace(tasks, agents, 'Rig')).toHaveLength(8);
+    expect(tasksOnPlace(tasks, agents, 'Cloud')).toEqual([]);
+    expect(taskTone(tasks.find((task) => task.task_id === 'demo-t06')!)).toBe('wait');
+    expect(taskTone(tasks.find((task) => task.task_id === 'demo-t08')!)).toBe('fail');
+  });
+
+  it('reads each harness sample context, queue, tools and trace', () => {
+    const agents = buildAgents(tasks);
+    const claude = agents.find((agent) => agent.id === 'claude')!;
+    expect(claude.contextPct).toBe(42);
+    expect(claude.queue).toBe(2);
+    expect(claude.tools).toContain('read_file');
+    expect(claude.trace).toHaveLength(3);
+    const deepseek = agents.find((agent) => agent.id === 'deepseek')!;
+    expect(deepseek.contextPct).toBe(64);
+    expect(deepseek.queue).toBe(1);
+    expect(deepseek.trace.at(-1)).toContain('Gate BLOCKED');
   });
 
   it('picks the running task and the waiting agent a place hands to the other tabs', () => {

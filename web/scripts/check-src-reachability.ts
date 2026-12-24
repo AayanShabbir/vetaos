@@ -109,6 +109,7 @@ function resolveLocalSpecifier(
   if (isPublicSpecifier(spec)) {
     return { kind: 'public' };
   }
+  spec = spec.replace(/\?.*$/, ''); // Vite queries such as ?raw name the same file
   let targetBase: string;
   if (spec.startsWith('@/')) {
     targetBase = path.join(srcAbs, spec.slice(2));

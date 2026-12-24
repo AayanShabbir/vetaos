@@ -203,8 +203,41 @@
   margin-top: auto;
 }
 
+.files {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+
+.file {
+  min-height: 0;
+}
+
+.code {
+  margin: 0;
+  overflow: auto;
+  color: var(--hv-text-primary);
+  font: var(--type-data-size)/18px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: -2px;
+}
+
 @media (width >= 2400px) {
   .body {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  /* Ragged column ends close up: the last card takes the difference. */
+  .column > :last-child {
+    flex: 1 1 auto;
   }
 }

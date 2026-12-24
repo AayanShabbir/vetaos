@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Segments } from '../../../components/kit/kit';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useWide } from '../shared/useWide';
+import { ConfigFiles } from './ConfigFiles';
 import {
   SystemAccessCard,
   SystemAppearanceCard,
@@ -51,6 +52,7 @@ export function EngineSystemView() {
               <SystemDefaultsCard key={machine} machine={machine} />
               <SystemAppearanceCard />
             </div>
+            <ConfigFiles />
           </>
         ) : (
           <>

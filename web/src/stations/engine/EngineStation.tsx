@@ -5,6 +5,7 @@ import { EngineMapView } from './map/EngineMapView';
 import { EngineOverviewView } from './overview/EngineOverviewView';
 import { EnginePipelinesView } from './pipelines/EnginePipelinesView';
 import { EnginePlanView } from './plan/EnginePlanView';
+import { EngineStatusBar } from './shared/EngineStatusBar';
 import { EngineSystemView } from './system/EngineSystemView';
 import styles from './EngineStation.module.css';
 
@@ -36,6 +37,7 @@ export function EngineStation() {
   return (
     <div className={styles.frame} data-space="engine">
       <EngineTab />
+      <EngineStatusBar />
     </div>
   );
 }
