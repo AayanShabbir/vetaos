@@ -1212,3 +1212,37 @@ async fn test_slow_docker_call_does_not_stall_the_runtime() {
         "the runtime stalled for {max_gap} ms during a blocking docker call"
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_startup_recovery_removes_a_leftover_run_folder_and_its_web_gate_line() {
+    let world = World::new();
+    let passes = world.tmp.path().join("passes");
+    let other_line = format!("other-run {}\n", "d".repeat(64));
+    fs::write(
+        &passes,
+        format!("{other_line}crashed {}\n", "e".repeat(64)),
+    )
+    .unwrap();
+    let leftover = world.state_dir.join("runs/crashed");
+    fs::create_dir_all(leftover.join("home/.fake")).unwrap();
+    fs::write(leftover.join("home/.fake/creds.json"), "{}").unwrap();
+    let runner = world.runner(Some(("http://127.0.0.1:7819", &passes)));
+    runner.recover_startup().await;
+    assert!(!leftover.exists());
+    assert_eq!(fs::read_to_string(&passes).unwrap(), other_line);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_startup_recovery_keeps_leftover_runs_when_the_container_listing_failed() {
+    let world = World::new();
+    let leftover = world.state_dir.join("runs/crashed");
+    fs::create_dir_all(leftover.join("home/.fake")).unwrap();
+    fs::write(leftover.join("home/.fake/creds.json"), "{}").unwrap();
+    let failing = world.tmp.path().join("failing-docker");
+    fs::write(&failing, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(&failing, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut runner = world.runner(None);
+    runner.docker_program = failing.to_string_lossy().into_owned();
+    runner.recover_startup().await;
+    assert!(leftover.exists());
+}

@@ -965,6 +965,7 @@ impl Runner {
             }
         }
         if entries.is_empty() {
+            self.remove_leftover_runs(&[]).await;
             self.remove_labelled_networks(None).await;
             return;
         }
@@ -1054,9 +1055,44 @@ impl Runner {
             self.remove_webgate_line(&entry.run_id);
             self.remove_scratch(Some(&scratch)).await;
         }
+        let active: Vec<String> = entries.iter().map(|entry| entry.run_id.clone()).collect();
+        self.remove_leftover_runs(&active).await;
         // A crash between "network create" and the first container leaves a network with no run to find.
         // No run is live yet, so every network with our label is left over.
         self.remove_labelled_networks(None).await;
+    }
+
+    async fn remove_leftover_runs(&self, active_ids: &[String]) {
+        let children = match fs::read_dir(&self.runs_dir) {
+            Ok(children) => children,
+            Err(exc) => {
+                log(&format!("startup recovery: cannot list runs folder: {exc}"));
+                return;
+            }
+        };
+        let mut names: Vec<String> = children
+            .flatten()
+            .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
+            .collect();
+        names.sort();
+        for name in names {
+            if active_ids.contains(&name) {
+                continue;
+            }
+            let path = self.runs_dir.join(&name);
+            let info = match fs::symlink_metadata(&path) {
+                Ok(info) => info,
+                Err(_) => continue,
+            };
+            if info.file_type().is_symlink() || !info.file_type().is_dir() {
+                continue;
+            }
+            log(&format!(
+                "startup recovery: removing leftover run folder {name}"
+            ));
+            self.remove_webgate_line(&name);
+            self.remove_scratch(Some(&path)).await;
+        }
     }
 
     async fn remove_labelled_networks(&self, run_id: Option<&str>) {
