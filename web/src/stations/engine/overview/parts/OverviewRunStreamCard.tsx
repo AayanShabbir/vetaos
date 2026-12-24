@@ -1,3 +1,4 @@
+import { Btn, DataTable, Empty, Meta, Panel } from '../../../../components/kit/kit';
 import { LEDGER_UNAVAILABLE_LABEL } from '../../../../ledger/ledgerContract';
 import { useLedger } from '../../../../ledger/ledgerStore';
 import styles from '../EngineOverviewView.module.css';
@@ -53,78 +54,73 @@ export function OverviewRunStreamCard() {
   else if (snapshotState === 'loading') badgeText = 'Checking';
   else if (snapshotState === 'idle') badgeText = 'Unprobed';
 
+  const emptyLine =
+    snapshotState === 'denied'
+      ? 'Access denied · ledger hidden'
+      : snapshotState === 'loading'
+        ? 'Checking ledger…'
+        : snapshotState === 'idle'
+          ? 'Unprobed · no ledger read has run.'
+          : LEDGER_UNAVAILABLE_LABEL;
+
   return (
-    <section
+    <Panel
       id="overview-run-stream"
       data-testid="engine-ledger-panel"
       data-ledger-state={snapshotState}
-      className={`v4-bento-card v4-liquid-glass hv-glass-island ${styles.bentoCard} ${styles.runStreamCard}`}
+      className={styles.ledger}
       aria-label="Execution ledger"
+      title="Ledger"
+      actions={
+        <>
+          <Meta className={styles.push}>{badgeText}</Meta>
+          <Btn
+            data-testid="ledger-refresh"
+            onClick={() => {
+              void refreshLedger();
+            }}
+          >
+            Refresh
+          </Btn>
+        </>
+      }
     >
-      <header className={styles.cardHead}>
-        <h2 className={`panel-title ${styles.panelTitle}`}>Ledger</h2>
-        <span className={`v4-badge is-neutral ${styles.badge} ${styles.badgeNeutral}`}>
-          {badgeText}
-        </span>
-        <button
-          type="button"
-          data-testid="ledger-refresh"
-          className={`v4-badge is-neutral ${styles.badge} ${styles.badgeNeutral}`}
-          onClick={() => {
-            void refreshLedger();
-          }}
-        >
-          Refresh
-        </button>
-      </header>
       {snapshot ? (
         <>
-          <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-as-of">
-            {`As of ${formatUtcStamp(snapshot.fetched_at)} · ${snapshot.source} · ${formatLedgerAge(
-              snapshot.fetched_at,
-            )}`}
-          </p>
+          <Meta>
+            <span data-testid="ledger-as-of">
+              {`As of ${formatUtcStamp(snapshot.fetched_at)} · ${snapshot.source} · ${formatLedgerAge(
+                snapshot.fetched_at,
+              )}`}
+            </span>
+          </Meta>
           {runs.length === 0 ? (
-            <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
-              No runs in ledger
-            </p>
+            <Empty title="No runs shown">
+              <span data-testid="ledger-state">No runs in ledger</span>
+            </Empty>
           ) : (
-            <ul className={`bento-stream-list ${styles.bentoStreamList}`}>
-              {runs.map((run) => (
-                <li
-                  key={run.run_id}
-                  data-testid={`ledger-run-${run.run_id}`}
-                  className={`dense-row overview-row ${styles.overviewRow} ${styles.streamRow}`}
-                >
-                  <span className={`dense-mono ${styles.denseMono}`}>
-                    {formatUtcStamp(run.started_at)}
-                  </span>
-                  <span>{run.run_id}</span>
-                  <span className={`queue-title ${styles.queueTitle}`}>{run.command_id}</span>
-                  <span className={`dense-meta ${styles.denseMeta}`}>{run.state}</span>
-                  <span className={`dense-meta ${styles.denseMeta}`}>{run.receipt_ref ?? '—'}</span>
-                </li>
-              ))}
-            </ul>
+            <div className={styles.clipSecond}>
+              <DataTable
+                label="Ledger runs"
+                rows={runs}
+                rowKey={(run) => run.run_id}
+                rowProps={(run) => ({ 'data-testid': `ledger-run-${run.run_id}` })}
+                columns={[
+                  { key: 'at', label: 'Started', render: (run) => formatUtcStamp(run.started_at) },
+                  { key: 'run', label: 'Run', render: (run) => run.run_id },
+                  { key: 'cmd', label: 'Command', render: (run) => run.command_id },
+                  { key: 'state', label: 'State', render: (run) => run.state },
+                  { key: 'receipt', label: 'Receipt', render: (run) => run.receipt_ref ?? '—' },
+                ]}
+              />
+            </div>
           )}
         </>
-      ) : snapshotState === 'denied' ? (
-        <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
-          Access denied · ledger hidden
-        </p>
-      ) : snapshotState === 'loading' ? (
-        <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
-          Checking ledger…
-        </p>
-      ) : snapshotState === 'idle' ? (
-        <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
-          Unprobed · no ledger read has run.
-        </p>
       ) : (
-        <p className={`dense-meta ${styles.denseMeta}`} data-testid="ledger-state">
-          {LEDGER_UNAVAILABLE_LABEL}
-        </p>
+        <Empty title="No runs shown">
+          <span data-testid="ledger-state">{emptyLine}</span>
+        </Empty>
       )}
-    </section>
+    </Panel>
   );
 }

@@ -1,12 +1,24 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  Btn,
+  DataTable,
+  KeyValue,
+  Meta,
+  Panel,
+  Row,
+  RowList,
+  SectionTitle,
+  StateChip,
+  type Tone,
+} from '../../../components/kit/kit';
 import { planFixture } from '../../../data/enginePlan';
-import { HARNESS_TOTAL_COUNT } from '../../../data/engineProvenance';
-import { useEngine, type WorkspaceReadStatus } from '../../../data/engineStore';
+import { useEngine } from '../../../data/engineStore';
+import { DEMO_SNAPSHOT, formatStatusLabel, gateBadgeInfo } from '../../../data/savant';
 import type { EngineTabId } from '../../../data/shell';
 import { useStation } from '../../../shell/useStation';
-import '../../../tokens/v4r4-dark.css';
-import styles from './TaskFirstOverview.module.css';
-import { OverviewRunStreamCard } from './parts/OverviewRunStreamCard';
+import styles from './EngineOverviewView.module.css';
+import { SideColumn, WorkColumns } from './parts/OverviewColumns';
+import { gateTone } from './parts/tones';
 
 const TAB_LABELS: Record<EngineTabId, string> = {
   orbital: 'Map',
@@ -23,7 +35,6 @@ interface OverviewAlert {
   number: string;
   title: string;
   state: string;
-  glyph: string;
   tone: 'warn' | 'danger' | 'neutral' | 'stale';
   reason: string;
   actionLabel: string;
@@ -33,6 +44,13 @@ interface OverviewAlert {
   disabledReason?: string;
 }
 
+const TONES: Record<OverviewAlert['tone'], Tone> = {
+  warn: 'wait',
+  danger: 'fail',
+  neutral: 'idle',
+  stale: 'idle',
+};
+
 // Copy stays the accepted G02 example-data set; nothing here is a live probe result.
 const ALERTS: readonly OverviewAlert[] = [
   {
@@ -40,7 +58,6 @@ const ALERTS: readonly OverviewAlert[] = [
     number: '01',
     title: 'Plan step 2 awaits approval',
     state: 'Needs approval',
-    glyph: '◇',
     tone: 'warn',
     reason: 'Human approval is required before dispatch.',
     actionLabel: 'Open Plan',
@@ -53,7 +70,6 @@ const ALERTS: readonly OverviewAlert[] = [
     number: '02',
     title: 'History read failed',
     state: 'Error',
-    glyph: '△',
     tone: 'danger',
     reason: 'Nothing was cached. Recovery starts in System.',
     actionLabel: 'Open System',
@@ -65,7 +81,6 @@ const ALERTS: readonly OverviewAlert[] = [
     number: '03',
     title: 'Harness 05 location unknown',
     state: 'Unknown',
-    glyph: '◇',
     tone: 'neutral',
     reason: 'No location was reported; no tether is drawn.',
     actionLabel: 'Open Map',
@@ -77,7 +92,6 @@ const ALERTS: readonly OverviewAlert[] = [
     number: '04',
     title: 'Cached summary · Harness 02',
     state: 'Cached · 2 days old',
-    glyph: '◐',
     tone: 'stale',
     reason: 'Last sync worked; age is shown, not current.',
     actionLabel: 'Open System',
@@ -89,7 +103,6 @@ const ALERTS: readonly OverviewAlert[] = [
     number: '05',
     title: 'Harness 07 is not connected',
     state: 'Unavailable',
-    glyph: '○',
     tone: 'neutral',
     reason: 'No live connection; no rows are shown from it.',
     actionLabel: 'Open Map',
@@ -101,7 +114,6 @@ const ALERTS: readonly OverviewAlert[] = [
     number: '06',
     title: 'Dispatch unsupported in snapshot',
     state: 'Unavailable',
-    glyph: '○',
     tone: 'neutral',
     reason: 'No live dispatch target is connected.',
     actionLabel: 'Dispatch run',
@@ -110,47 +122,15 @@ const ALERTS: readonly OverviewAlert[] = [
   },
 ];
 
-function formatClock(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return 'unknown time';
-  return new Date(ms).toLocaleTimeString('en-GB', {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatAge(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return 'unknown age';
-  const minutes = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
-  if (minutes < 60) return `${Math.max(1, minutes)} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours} h ago`;
-  return `${Math.floor(hours / 24)} days ago`;
-}
-
-function sourceStatusLabel(status: WorkspaceReadStatus, fetchedAt: string | null): string {
-  if (status === 'live') return fetchedAt ? `Live · as of ${formatClock(fetchedAt)}` : 'Live';
-  if (status === 'cached') return fetchedAt ? `Cached · ${formatAge(fetchedAt)}` : 'Cached';
-  if (status === 'denied') return 'Denied · cache cleared';
-  if (status === 'unavailable') return 'Unavailable';
-  if (status === 'loading') return 'Loading · checking source';
-  return 'Example data';
-}
-
-function rosterStatusLabel(status: WorkspaceReadStatus, fetchedAt: string | null): string {
-  if (status === 'denied') return 'Denied (cache cleared)';
-  if (status === 'live') return 'Live';
-  if (status === 'cached') return fetchedAt ? `Cached · ${formatAge(fetchedAt)}` : 'Cached';
-  if (status === 'unavailable') return 'Unavailable';
-  if (status === 'loading') return 'Checking';
-  return 'Not probed';
-}
-
-export function TaskFirstOverview({ onShowDashboard }: { onShowDashboard: () => void }) {
+export function TaskFirstOverview({
+  sideOpen,
+  onInspect,
+}: {
+  sideOpen: boolean;
+  onInspect: () => void;
+}) {
   const { selectEngineTab } = useStation();
-  const { activeWorkspace, workspaceReadStatus, liveFetchedAt } = useEngine();
+  const { workspaces, jumpToPipelineWorkspace } = useEngine();
   const [selectedId, setSelectedId] = useState<string>(ALERTS[0]!.id);
   const [inspectedId, setInspectedId] = useState<string | null>(null);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -158,8 +138,18 @@ export function TaskFirstOverview({ onShowDashboard }: { onShowDashboard: () => 
   const plan = planFixture.getPlan();
   const readyTask = plan.tasks.find((task) => task.status === 'ready') ?? null;
   const selectedAlert = ALERTS.find((alert) => alert.id === selectedId) ?? ALERTS[0]!;
+  const running = DEMO_SNAPSHOT.tasks.filter((task) => task.status === 'in-progress');
+  const inProgress = workspaces.filter((ws) => ws.isOpen && ws.taskCount > 0);
+  const workspaceName = (id: string) =>
+    DEMO_SNAPSHOT.workspaces.find((ws) => ws.workspace_id === id)?.name ?? id;
+
+  const jump = (workspaceId: string, taskId: string) => {
+    jumpToPipelineWorkspace(workspaceId, taskId);
+    selectEngineTab('pipelines');
+  };
 
   const openAlert = (id: string) => {
+    onInspect();
     setSelectedId(id);
     setInspectedId(id);
     rowRefs.current[id]?.focus();
@@ -210,185 +200,20 @@ export function TaskFirstOverview({ onShowDashboard }: { onShowDashboard: () => 
     }
   };
 
-  const sourceLabel = sourceStatusLabel(workspaceReadStatus, liveFetchedAt);
-  const lastSync =
-    (workspaceReadStatus === 'live' || workspaceReadStatus === 'cached') && liveFetchedAt
-      ? formatClock(liveFetchedAt)
-      : 'Not probed · example data';
-  const reason =
-    workspaceReadStatus === 'denied'
-      ? 'Access denied'
-      : workspaceReadStatus === 'unavailable'
-        ? 'Transport unavailable'
-        : 'None';
-
   return (
-    <div className={styles.root} data-testid="g02-task-first">
-      <header className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Engine overview · task-first · read-only</p>
-          <h1 className={styles.title}>Start from a task</h1>
-        </div>
-        <div className={styles.headerMeta}>
-          <span className={styles.chip} data-testid="g02-provenance">
-            {sourceLabel}
-          </span>
-          <span className={styles.chip}>Read-only</span>
-          <div
-            id="overview-bridge-pill"
-            className={`v4-badge is-blue ${styles.chip}`}
-            role="status"
-            aria-live="polite"
-          >
-            <span id="overview-bridge-text">Control Plane · Status unknown</span>
-          </div>
-          <button
-            type="button"
-            className={styles.switchBtn}
-            data-testid="overview-view-dashboard"
-            onClick={onShowDashboard}
-          >
-            Dashboard
-          </button>
-        </div>
-      </header>
-
-      <div className={styles.taskBar} role="group" aria-label="Task-first actions">
-        <button type="button" className={styles.taskBtn} data-testid="g02-new-task" disabled>
-          New task
-        </button>
-        <button type="button" className={styles.taskBtn} data-testid="g02-grooming" disabled>
-          Grooming
-        </button>
-        <button
-          type="button"
-          className={styles.taskBtn}
-          data-testid="g02-active-work"
-          onClick={() => selectEngineTab('pipelines')}
-        >
-          Active work
-        </button>
-        <button type="button" className={styles.taskBtn} data-testid="g02-all-tools" disabled>
-          All tools
-        </button>
-        <button
-          type="button"
-          className={styles.taskBtn}
-          data-testid="g02-review-plan"
-          onClick={() => selectEngineTab('plan')}
-        >
-          Review plan
-        </button>
-      </div>
-      <p className={styles.disabledNote} data-testid="g02-disabled-note">
-        New task and Grooming disabled · no task creation or grooming transport. All tools disabled
-        · no tool inventory is connected.
-      </p>
-
-      <div className={styles.body}>
-        <div className={styles.leftStack}>
-          <section className={styles.panel} aria-label="Current task">
-            <header className={styles.panelHead}>
-              <div>
-                <p className={styles.eyebrow}>Current task</p>
-                <h2 className={styles.panelTitle}>{plan.project.name}</h2>
-              </div>
-              <span className={styles.readyChip}>Ready</span>
-            </header>
-            <p className={styles.taskLine}>
-              {readyTask ? `${readyTask.id} · ${readyTask.title}` : 'No ready task in this sample.'}
-            </p>
-            <p className={styles.metaLine}>
-              {readyTask
-                ? `${readyTask.role} · waits on ${readyTask.dependsOn.join(', ')}`
-                : 'Nothing awaits approval.'}
-            </p>
-            <p className={styles.blockedLine}>
-              Start blocked · no live dispatch target. Approval stays in Plan.
-            </p>
-          </section>
-
-          <section className={styles.panel} aria-label="Workstream and source">
-            <header className={styles.panelHead}>
-              <h2 className={styles.panelTitle}>Workstream &amp; source</h2>
-              <span className={styles.chip} data-testid="g02-source-status">
-                {sourceLabel}
-              </span>
-            </header>
-            <dl className={styles.kv}>
-              <div>
-                <dt>Workstream</dt>
-                <dd>
-                  {activeWorkspace
-                    ? `${activeWorkspace.name} · ${activeWorkspace.taskCount} tasks`
-                    : 'None'}
-                </dd>
-              </div>
-              <div>
-                <dt>Harness</dt>
-                <dd>{HARNESS_TOTAL_COUNT} tracked · read-only</dd>
-              </div>
-              <div>
-                <dt>Last sync</dt>
-                <dd>{lastSync}</dd>
-              </div>
-              <div>
-                <dt>Reason</dt>
-                <dd>{reason}</dd>
-              </div>
-              <div>
-                <dt>Route</dt>
-                <dd>Engine / Overview</dd>
-              </div>
-            </dl>
-            <p className={styles.note}>
-              Status comes only from a probed read. This overview uses example data.
-            </p>
-            {workspaceReadStatus === 'denied' ? (
-              <p className={styles.note}>Cached rows are cleared and nothing is replayed.</p>
-            ) : null}
-          </section>
-
-          <section className={styles.panel} aria-label="Blocked readiness">
-            <h2 className={styles.panelTitle}>Blocked readiness</h2>
-            <dl className={styles.kv}>
-              <div>
-                <dt>Target host</dt>
-                <dd>Not connected</dd>
-              </div>
-              <div>
-                <dt>Roster read</dt>
-                <dd>{rosterStatusLabel(workspaceReadStatus, liveFetchedAt)}</dd>
-              </div>
-              <div>
-                <dt>Target diff</dt>
-                <dd>No approval target</dd>
-              </div>
-            </dl>
-          </section>
-
-          <OverviewRunStreamCard />
-        </div>
-
-        <section className={styles.alerts} aria-label="Alerts">
-          <header className={styles.panelHead}>
-            <h2 className={styles.panelTitle}>Alerts</h2>
-            <p className={styles.metaLine}>Example alerts · 6 rows · 1 selected</p>
-          </header>
-          <ul className={styles.alertList}>
+    <>
+      <div className={styles.list} data-testid="g02-task-first">
+        <Panel aria-label="Alerts" title="Needs you" meta={`${ALERTS.length} alerts`}>
+          <RowList>
             {ALERTS.map((alert, index) => {
               const selected = alert.id === selectedId;
               return (
-                <li
-                  key={alert.id}
-                  className={`${styles.alertCard} ${selected ? styles.alertCardSelected : ''}`}
-                >
-                  <button
+                <li key={alert.id} className={styles.alert}>
+                  <Row
                     ref={(el) => {
                       rowRefs.current[alert.id] = el;
                     }}
-                    type="button"
-                    className={styles.alertRow}
+                    selected={selected}
                     data-testid={`g02-alert-row-${alert.number}`}
                     aria-current={selected ? 'true' : undefined}
                     aria-expanded={inspectedId === alert.id}
@@ -396,114 +221,185 @@ export function TaskFirstOverview({ onShowDashboard }: { onShowDashboard: () => 
                     tabIndex={selected ? 0 : -1}
                     onClick={() => openAlert(alert.id)}
                     onKeyDown={(event) => onRowKeyDown(event, index, alert.id)}
-                  >
-                    <span className={styles.alertTop}>
-                      <span className={styles.alertNumber}>{alert.number}</span>
-                      <span className={styles.alertTitle}>{alert.title}</span>
-                      <span className={styles.exampleTag}>Example data</span>
-                    </span>
-                    <span className={`${styles.stateWord} ${styles[alert.tone]}`}>
-                      <span aria-hidden="true">{alert.glyph}</span> {alert.state}
-                    </span>
-                    <span className={styles.reasonText}>{alert.reason}</span>
-                  </button>
+                    title={alert.title}
+                    meta={
+                      <>
+                        <StateChip tone={TONES[alert.tone]}>{alert.state}</StateChip> {alert.reason}
+                      </>
+                    }
+                  />
                   <div className={styles.alertAction}>
-                    <button
-                      type="button"
-                      className={alert.primary ? styles.primaryBtn : styles.plainBtn}
+                    <Btn
+                      variant={alert.primary ? 'chosen' : 'outline'}
                       data-testid={`g02-alert-action-${alert.number}`}
                       disabled={Boolean(alert.disabledReason)}
                       onClick={() => alert.target && selectEngineTab(alert.target)}
                     >
                       {alert.actionLabel}
-                    </button>
-                    <span
-                      data-testid={alert.id === 'alert-06' ? 'g02-dispatch-reason' : undefined}
-                      className={styles.scopeText}
-                    >
-                      {alert.disabledReason ?? alert.scope}
-                    </span>
+                    </Btn>
+                    <Meta>
+                      <span
+                        data-testid={alert.id === 'alert-06' ? 'g02-dispatch-reason' : undefined}
+                      >
+                        {alert.disabledReason ?? alert.scope}
+                      </span>
+                    </Meta>
                   </div>
                 </li>
               );
             })}
-          </ul>
-        </section>
+          </RowList>
+        </Panel>
 
+        <Panel
+          aria-label="Running now"
+          title="Running now"
+          meta={`${running.length} in progress · ${plan.tasks.filter((task) => task.status === 'ready').length} ready`}
+        >
+          <section aria-label="Current task">
+            <Row
+              title={
+                readyTask ? `${readyTask.id} · ${readyTask.title}` : 'No ready task in this sample.'
+              }
+              meta={
+                readyTask
+                  ? `Ready · ${readyTask.role} · waits on ${readyTask.dependsOn.join(', ')}`
+                  : 'Nothing awaits approval.'
+              }
+              onClick={() => selectEngineTab('plan')}
+            />
+          </section>
+          <RowList>
+            {running.map((task) => (
+              <li key={task.task_id}>
+                <Row
+                  title={task.title}
+                  meta={`${formatStatusLabel(task.status)} · ${task.harness} · ${task.elapsed} of ${task.budget} · ${workspaceName(task.workspace_id)}`}
+                  onClick={() => jump(task.workspace_id, task.task_id)}
+                />
+              </li>
+            ))}
+          </RowList>
+          <Meta>Start blocked · no live dispatch target. Approval stays in Plan.</Meta>
+        </Panel>
+      </div>
+
+      <WorkColumns
+        toolbar={
+          <div className={styles.toolbar} role="group" aria-label="Task-first actions">
+            <Btn data-testid="g02-new-task" disabled>
+              New task
+            </Btn>
+            <Btn data-testid="g02-grooming" disabled>
+              Grooming
+            </Btn>
+            <Btn data-testid="g02-active-work" onClick={() => selectEngineTab('pipelines')}>
+              Active work
+            </Btn>
+            <Btn data-testid="g02-all-tools" disabled>
+              All tools
+            </Btn>
+            <Btn data-testid="g02-review-plan" onClick={() => selectEngineTab('plan')}>
+              Review plan
+            </Btn>
+            <Meta>
+              <span data-testid="g02-disabled-note">
+                New task and Grooming disabled · no task creation or grooming transport. All tools
+                disabled · no tool inventory is connected.
+              </span>
+            </Meta>
+          </div>
+        }
+        primary={
+          <Panel
+            className={styles.primary}
+            aria-label="Pipelines in progress"
+            title="Pipelines in progress"
+            meta={`${inProgress.length} open pipelines with tasks`}
+          >
+            {inProgress.map((ws) => (
+              <div key={ws.workspace_id} className={styles.clipFirst}>
+                <SectionTitle>{`${ws.name} · ${ws.taskCount} tasks · ${ws.edgeCount} edges`}</SectionTitle>
+                <DataTable
+                  label={ws.name}
+                  rows={DEMO_SNAPSHOT.tasks.filter((task) => task.workspace_id === ws.workspace_id)}
+                  rowKey={(task) => task.task_id}
+                  onSelect={(taskId) => jump(ws.workspace_id, taskId)}
+                  columns={[
+                    { key: 'task', label: 'Task', render: (task) => task.title },
+                    { key: 'who', label: 'Harness', width: '96px', render: (task) => task.harness },
+                    {
+                      key: 'gate',
+                      label: 'Gate',
+                      width: '148px',
+                      render: (task) => {
+                        const gate = gateBadgeInfo(task.gateState);
+                        return <StateChip tone={gateTone(gate.label)}>{gate.label}</StateChip>;
+                      },
+                    },
+                    {
+                      key: 'elapsed',
+                      label: 'Elapsed',
+                      width: '72px',
+                      render: (task) => task.elapsed,
+                    },
+                  ]}
+                />
+              </div>
+            ))}
+          </Panel>
+        }
+      />
+
+      <SideColumn open={sideOpen}>
         {inspectedId ? (
-          <aside
+          <Panel
             id="g02-alert-detail"
-            className={styles.inspector}
             aria-label="Alert detail"
             data-testid="g02-alert-detail"
-          >
-            <header className={styles.inspectorHead}>
-              <div>
-                <p className={styles.eyebrow}>Alert detail</p>
-                <h2 className={styles.panelTitle}>{selectedAlert.title}</h2>
-              </div>
-              <button
-                type="button"
-                className={styles.plainBtn}
-                data-testid="g02-alert-close"
-                onClick={closeInspector}
-              >
+            title={selectedAlert.title}
+            meta={`Alert ${selectedAlert.number} of ${String(ALERTS.length).padStart(2, '0')}`}
+            actions={
+              <Btn variant="quiet" data-testid="g02-alert-close" onClick={closeInspector}>
                 Close
-              </button>
-            </header>
-            <div className={styles.inspectorState}>
-              <span className={`${styles.stateWord} ${styles[selectedAlert.tone]}`}>
-                <span aria-hidden="true">{selectedAlert.glyph}</span> {selectedAlert.state}
-              </span>
-              <span className={styles.metaLine}>Alert {selectedAlert.number} of 06</span>
-            </div>
-            <dl className={styles.kv}>
-              <div>
-                <dt>Why</dt>
-                <dd>{selectedAlert.reason}</dd>
-              </div>
-              <div>
-                <dt>Next</dt>
-                <dd>
-                  {selectedAlert.target
+              </Btn>
+            }
+          >
+            <StateChip tone={TONES[selectedAlert.tone]}>{selectedAlert.state}</StateChip>
+            <KeyValue
+              rows={[
+                ['Why', selectedAlert.reason],
+                [
+                  'Next',
+                  selectedAlert.target
                     ? `Opens ${TAB_LABELS[selectedAlert.target]} for this alert.`
-                    : selectedAlert.disabledReason}
-                </dd>
-              </div>
-              <div>
-                <dt>Action</dt>
-                <dd>
-                  {selectedAlert.actionLabel} · {selectedAlert.disabledReason ?? selectedAlert.scope}
-                </dd>
-              </div>
-            </dl>
-            <div className={styles.inspectorActions}>
-              <button
-                type="button"
-                className={selectedAlert.primary ? styles.primaryBtn : styles.plainBtn}
+                    : selectedAlert.disabledReason,
+                ],
+                [
+                  'Action',
+                  `${selectedAlert.actionLabel} · ${selectedAlert.disabledReason ?? selectedAlert.scope}`,
+                ],
+              ]}
+            />
+            <div className={styles.toolbar}>
+              <Btn
+                variant={selectedAlert.primary ? 'chosen' : 'outline'}
                 data-testid="g02-inspector-action"
                 disabled={Boolean(selectedAlert.disabledReason)}
                 onClick={() => selectedAlert.target && selectEngineTab(selectedAlert.target)}
               >
                 {selectedAlert.actionLabel}
-              </button>
-              <button
-                type="button"
-                className={styles.plainBtn}
-                data-testid="g02-approve-step"
-                disabled
-              >
+              </Btn>
+              <Btn data-testid="g02-approve-step" disabled>
                 Approve step
-              </button>
-              <p className={styles.scopeText}>Disabled · no live dispatch target.</p>
+              </Btn>
             </div>
-            <p className={styles.note}>
-              Scope · {selectedAlert.disabledReason ?? selectedAlert.scope}
-            </p>
-            <p className={styles.note}>Read only · nothing submits</p>
-          </aside>
+            <Meta>Disabled · no live dispatch target.</Meta>
+            <Meta>{`Scope · ${selectedAlert.disabledReason ?? selectedAlert.scope}`}</Meta>
+            <Meta>Read only · nothing submits</Meta>
+          </Panel>
         ) : null}
-      </div>
-    </div>
+      </SideColumn>
+    </>
   );
 }

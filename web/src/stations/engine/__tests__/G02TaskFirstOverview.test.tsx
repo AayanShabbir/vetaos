@@ -19,7 +19,7 @@ describe('G02 task-first Engine overview', () => {
   it('defaults to the task-first overview with six example alerts and honest disabled actions', () => {
     renderOverview();
 
-    expect(screen.getByRole('heading', { name: 'Start from a task' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
     expect(screen.getByTestId('g02-provenance')).toHaveTextContent('Example data');
     expect(screen.getAllByTestId(/^g02-alert-row-/)).toHaveLength(6);
     expect(screen.getByTestId('g02-alert-row-01')).toHaveAttribute('aria-current', 'true');
@@ -104,6 +104,6 @@ describe('G02 task-first Engine overview', () => {
     expect(document.getElementById('overview-status-queue')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('overview-view-task-first'));
-    expect(screen.getByRole('heading', { name: 'Start from a task' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
   });
 });

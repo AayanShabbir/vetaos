@@ -68,8 +68,8 @@ describe('Engine Overview', () => {
         'Unavailable · Engine ledger could not be read',
       ),
     );
-    expect(document.querySelectorAll('#overview-harness-matrix .bento-matrix-list .overview-row')).toHaveLength(9);
-    expect(document.querySelectorAll('#overview-schedule .bento-schedule-list .overview-row')).toHaveLength(6);
+    expect(document.querySelectorAll('#overview-harness-matrix tbody tr')).toHaveLength(9);
+    expect(document.querySelectorAll('#overview-schedule tbody tr')).toHaveLength(6);
   });
 
   it('T7: sorts workstreams table when clicking header cells', () => {
@@ -115,7 +115,7 @@ describe('Engine Overview', () => {
     fireEvent.click(document.querySelector('[data-testid="overview-view-dashboard"]')!);
 
     const claudeMatrixRow = document.querySelector(
-      '#overview-harness-matrix .overview-row[data-harness="claude"]',
+      '#overview-harness-matrix tr[data-harness="claude"]',
     )!;
     fireEvent.click(claudeMatrixRow);
     expect(document.getElementById('panel-fleet')).toHaveClass('is-active');
@@ -136,9 +136,9 @@ describe('Engine Overview', () => {
         ?.querySelector('.status-pill');
 
     // demo-t04 is UNVERIFIED while its harness (Antigravity) is VERIFIED.
-    expect(pillFor('parallel: UI Polish & Local Lint')?.textContent).toBe('○ UNVERIFIED');
+    expect(pillFor('parallel: UI Polish & Local Lint')?.textContent).toBe('○UNVERIFIED');
     // demo-t01 is VERIFIED.
-    expect(pillFor('phase: Intake & Lock')?.textContent).toBe('✓ VERIFIED');
+    expect(pillFor('phase: Intake & Lock')?.textContent).toBe('●VERIFIED');
   });
 
   it('T10: Overview mounts solar backdrop owner, high-contrast scrims, and compact 1024x600 rules', () => {

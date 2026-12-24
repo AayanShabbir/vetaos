@@ -17,7 +17,6 @@ describe('Engine overview signal', () => {
     const card = screen.getByTestId('overview-signal');
     expect(card).toBeInTheDocument();
     expect(screen.getByTestId('overview-signal-chart')).toBeInTheDocument();
-    expect(card).toHaveTextContent('Sample');
     expect(card).toHaveTextContent('Verified');
     expect(card).toHaveTextContent('Blocked');
   });

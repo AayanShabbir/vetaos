@@ -1,14 +1,15 @@
+import { DataTable, Panel, StateChip, type Tone } from '../../../../components/kit/kit';
 import { OVERVIEW_SAMPLE_SCHEDULE } from '../../../../data/engine';
 import { canonicalHarnessName } from '../../../../data/harnesses';
 import styles from '../EngineOverviewView.module.css';
 
-function schedulePillClass(cls: string): string {
-  if (cls === 'is-green') return styles.pillGreen ?? '';
-  if (cls === 'is-blue') return styles.pillBlue ?? '';
-  if (cls === 'is-amber') return styles.pillAmber ?? '';
-  if (cls === 'is-red') return styles.pillRed ?? '';
-  return styles.pillNeutral ?? '';
-}
+const TONES: Record<string, Tone> = {
+  'is-green': 'ok',
+  'is-blue': 'ok',
+  'is-amber': 'wait',
+  'is-red': 'fail',
+  'is-neutral': 'idle',
+};
 
 function formatScheduleTitle(raw: string): string {
   const parts = raw.split(' · ');
@@ -20,26 +21,37 @@ function formatScheduleTitle(raw: string): string {
 
 export function OverviewScheduleCard() {
   return (
-    <section
+    <Panel
       id="overview-schedule"
-      className={`v4-bento-card v4-liquid-glass hv-glass-island ${styles.bentoCard} ${styles.scheduleCard}`}
       aria-label="Upcoming schedule and queue summary"
+      title="Upcoming schedule"
+      meta="Phase roadmap"
     >
-      <header className={styles.cardHead}>
-        <h2 className={`panel-title ${styles.panelTitle}`}>Upcoming schedule</h2>
-        <span className={`v4-badge is-blue ${styles.badge} ${styles.badgeBlue}`}>Phase roadmap</span>
-      </header>
-      <ul className={`bento-schedule-list ${styles.bentoScheduleList}`}>
-        {OVERVIEW_SAMPLE_SCHEDULE.map((s) => (
-          <li key={s.title} className={`dense-row overview-row ${styles.overviewRow} ${styles.scheduleRow}`}>
-            <span className={`status-pill ${styles.statusPill} ${schedulePillClass(s.pillClass)}`}>
-              {s.pillText}
-            </span>
-            <span className={`queue-title ${styles.queueTitle}`}>{formatScheduleTitle(s.title)}</span>
-            <span className={`dense-mono ${styles.denseMono}`}>{s.phase}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+      <div className={styles.clipSecond}>
+        <DataTable
+          label="Upcoming schedule"
+          rows={OVERVIEW_SAMPLE_SCHEDULE}
+          rowKey={(s) => s.title}
+          columns={[
+            {
+              key: 'state',
+              label: 'State',
+              // The pill text is "glyph Word"; the kit chip draws its own glyph.
+              render: (s) => (
+                <StateChip tone={TONES[s.pillClass]}>{s.pillText.split(' ')[1]}</StateChip>
+              ),
+            },
+            {
+              key: 'step',
+              label: 'Step',
+              render: (s) => (
+                <span title={formatScheduleTitle(s.title)}>{formatScheduleTitle(s.title)}</span>
+              ),
+            },
+            { key: 'phase', label: 'Phase', render: (s) => s.phase },
+          ]}
+        />
+      </div>
+    </Panel>
   );
 }

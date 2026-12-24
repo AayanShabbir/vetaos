@@ -1,8 +1,15 @@
+import { DataTable, Panel, StateChip, type Tone } from '../../../../components/kit/kit';
 import { HarnessOrb } from '../../../../components/HarnessOrb';
 import { type HarnessProvenance } from '../../../../data/engineProvenance';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
-import { NotchMeter } from '../../fleet/parts/NotchMeter';
 import styles from '../EngineOverviewView.module.css';
+
+const TONES: Record<HarnessProvenance['holoStatus'], Tone> = {
+  working: 'ok',
+  idle: 'idle',
+  attention: 'wait',
+  offline: 'fail',
+};
 
 export interface OverviewHarnessMatrixCardProps {
   allHarnesses: HarnessProvenance[];
@@ -14,43 +21,46 @@ export function OverviewHarnessMatrixCard({
   onSelectHarnessInFleet,
 }: OverviewHarnessMatrixCardProps) {
   return (
-    <section
+    <Panel
       id="overview-harness-matrix"
-      className={`v4-bento-card v4-liquid-glass hv-glass-island ${styles.bentoCard} ${styles.matrixCard}`}
       aria-label="Harness utilization matrix"
+      title="Fleet health"
+      meta={`${allHarnesses.length} configured · state and load`}
     >
-      <header className={styles.cardHead}>
-        <h2 className={`panel-title ${styles.panelTitle}`}>Harness matrix</h2>
-        <span className={`v4-badge is-neutral ${styles.badge} ${styles.badgeNeutral}`}>
-          {`${allHarnesses.length} configured`}
-        </span>
-      </header>
-      <ul className={`bento-matrix-list ${styles.bentoMatrixList}`}>
-        {allHarnesses.map((h) => {
-          const spec = HARNESS_SPECS.find((item) => item.id === h.id);
-          return (
-            <li
-              key={h.id}
-              className={`dense-row overview-row ${styles.overviewRow} ${styles.matrixRow}`}
-              data-harness={h.id}
-              data-role={h.roleClass || undefined}
-              onClick={() => onSelectHarnessInFleet(h.id)}
-            >
-              {spec ? <HarnessOrb harness={spec} status={h.holoStatus} size={16} /> : <span />}
-              <span>{canonicalHarnessName(h.name)}</span>
-              <span className={`dense-meta ${styles.denseMeta}`}>{h.locationChip}</span>
-              <NotchMeter
-                pctInput={h.sampleLoadPct || 0}
-                holoStatus={h.holoStatus}
-                roleClass={h.roleClass}
-                harnessId={h.id}
-                variant="matrix"
-              />
-              <span className={`dense-mono ${styles.denseMono}`}>{`${h.sampleLoadPct || 0}%`}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+      <div className={styles.clipFirstColumn}>
+        <DataTable
+          label="Fleet health"
+          rows={allHarnesses}
+          rowKey={(h) => h.id}
+          onSelect={onSelectHarnessInFleet}
+          rowProps={(h) => ({ 'data-harness': h.id })}
+          columns={[
+            {
+              key: 'name',
+              label: 'Harness',
+              render: (h) => {
+                const spec = HARNESS_SPECS.find((item) => item.id === h.id);
+                return (
+                  <span className={styles.harness} title={h.locationChip}>
+                    {spec ? (
+                      <HarnessOrb harness={spec} status={h.holoStatus} size={16} />
+                    ) : (
+                      <span />
+                    )}
+                    <span>{canonicalHarnessName(h.name)}</span>
+                  </span>
+                );
+              },
+            },
+            {
+              key: 'state',
+              label: 'State',
+              render: (h) => <StateChip tone={TONES[h.holoStatus]}>{h.holoLabel}</StateChip>,
+            },
+            { key: 'load', label: 'Load', render: (h) => (h.sampleLoadPct ? `${h.sampleLoadPct}%` : '—') },
+          ]}
+        />
+      </div>
+    </Panel>
   );
 }

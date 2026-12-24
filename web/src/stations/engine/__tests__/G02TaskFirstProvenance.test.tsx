@@ -37,17 +37,16 @@ describe('G02 task-first Engine overview provenance', () => {
     cleanup();
   });
 
-  it('labels static alert rows as example data while a distinct live source is shown', () => {
+  it('says example data once for the static rows while a distinct live source is shown', () => {
     mockStatus.workspaceReadStatus = 'live';
     mockStatus.liveFetchedAt = '2026-12-13T00:00:00Z';
     renderOverview();
 
     expect(screen.getByTestId('g02-provenance')).toHaveTextContent(/^Live · as of \d{2}:\d{2}$/);
     expect(screen.getByTestId('g02-source-status')).toHaveTextContent(/^Live · as of/);
-    expect(screen.getByText(/Example alerts · 6 rows/)).toBeInTheDocument();
-    for (const row of screen.getAllByTestId(/^g02-alert-row-/)) {
-      expect(row).toHaveTextContent('Example data');
-    }
+    expect(screen.getByText('6 alerts')).toBeInTheDocument();
+    expect(screen.getByTestId('page-heading').textContent).toContain('Example data');
+    expect(screen.getAllByText(/example data/i)).toHaveLength(1);
   });
 
   it('shows the denied source state without presenting cached rows as live', () => {
@@ -57,8 +56,6 @@ describe('G02 task-first Engine overview provenance', () => {
     expect(screen.getByTestId('g02-provenance')).toHaveTextContent('Denied · cache cleared');
     expect(screen.queryByText(/Live · as of/)).toBeNull();
     expect(screen.getByText(/Cached rows are cleared and nothing is replayed/)).toBeInTheDocument();
-    for (const row of screen.getAllByTestId(/^g02-alert-row-/)) {
-      expect(row).toHaveTextContent('Example data');
-    }
+    expect(screen.getByTestId('page-heading').textContent).toContain('Example data');
   });
 });
