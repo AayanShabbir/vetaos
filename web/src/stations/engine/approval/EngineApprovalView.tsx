@@ -557,7 +557,7 @@ export function EngineApprovalView() {
     <>
       <EnginePageHeading
         title="Approval"
-        facts={`${waiting.length} gates awaiting approval · ${activeWorkspace?.name ?? 'No workspace'} · Example data`}
+        facts={`${waiting.length} ${waiting.length === 1 ? 'gate' : 'gates'} awaiting approval · ${activeWorkspace?.name ?? 'No workspace'} · Example data`}
         sources={[
           {
             id: 'gates',
