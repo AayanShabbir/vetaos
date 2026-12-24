@@ -147,9 +147,6 @@ class Stack:
         creds = self.state_dir / "creds" / "fake" / ".fake" / "creds.json"
         creds.parent.mkdir(parents=True)
         creds.write_text(json.dumps({"account": ds.ACCOUNT, "n": 0}))
-        # The Rust runner hands out a sign-in only from a private store.
-        for path, mode in ((creds.parent.parent, 0o700), (creds.parent, 0o700), (creds, 0o600)):
-            path.chmod(mode)
         self.creds = creds
         self.base_sha = self._make_repo()
 

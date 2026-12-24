@@ -86,8 +86,7 @@ without a verdict or a patch. Only a person removes it: `rm "$VETA_RUNNER_STATE_
 5. Stream logs to the engine as events (bounded queue); heartbeat tracks container state.
 6. On exit: scope check, 16 MiB changed-file check, patch on the host, credential copy-back (regular
    file only, no link on the way, at most 1 MiB, and only while the stored login is still the one this run
-   was given; the Rust runner does this through `veta-keeper` and hands out a login only from a private
-   store: `creds/<harness>` and its folders 0700, files 0600), report receipt. A harness run gets a fresh writable
+   was given), report receipt. A harness run gets a fresh writable
    `/out`; after a succeeded exit its `report.json` is sent as `report` on finish only if it is a
    regular file, reached without a link, of at most 256 KiB (262144 bytes).
    `/out/usage.json` (`tokens_in`, `tokens_out`, `tokens_cached`, `cost_usd` with `cost_source`) is sent as
