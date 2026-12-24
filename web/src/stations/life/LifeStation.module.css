@@ -636,6 +636,34 @@
   height: 100px;
 }
 
+/* A narrow cell: smaller rings, so the three goals are not cut off. */
+@container (width < 290px) {
+  .lifeRings svg {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* Narrower still, the goals go under the rings. */
+@container (width < 215px) {
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
+  .lifeRings :global(.life-chart-rings) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .lifeRings svg {
+    width: 48px;
+    height: 48px;
+  }
+
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
+  .lifeRings :global(.life-chart-ring-values) {
+    gap: 0;
+  }
+}
+
 .lifeClassCard {
   height: auto;
   min-height: 52px;
@@ -1759,6 +1787,19 @@
   :root:not([data-transparency='full']) .lifeInspector .lifeVetaHero {
     background: var(--hv-panel-solid);
     backdrop-filter: none;
+  }
+}
+
+/* The pinned project cards reach over the right column here, so the column starts under them. */
+@media (720px < width <= 1180px) {
+  .lifeInspector.lifeInspector {
+    top: 150px;
+  }
+
+  .lifeInspector.lifeTodayInspector,
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
+  .lifeInspector.lifeInspector:has(:global(.life-goal-summary)) {
+    max-height: calc(100vh - 194px);
   }
 }
 
