@@ -63,6 +63,11 @@ def main():
             print(json.dumps(config.get("network_inspect", default)))
             return 0
         return 0
+    if command == "run" and "/usr/bin/chmod" in ARGS:
+        home = mount(ARGS, "/run-home")
+        for token in ARGS[ARGS.index("a+rX") + 1:]:
+            os.chmod(home + token[len("/run-home"):], 0o755)
+        return 0
     if command == "run":
         role = "unknown"
         for token in ARGS:
@@ -98,6 +103,10 @@ def main():
                     target = Path(home) / rel
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(text)
+                    if config.get("home_private"):
+                        # to a runner that is not root: the same as another user's 0600 file
+                        os.chmod(target, 0)
+                        os.chmod(target.parent, 0)
             captured = {}
             if veta:
                 for name in ("task", "pass", "webgate_url", "webgate_pass", "patch"):

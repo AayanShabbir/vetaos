@@ -898,6 +898,9 @@ impl Runner {
                 parts[4],
             );
             if run_id.is_empty() {
+                // a sign-in or scratch helper that outlived the runner that started it
+                let args = vec!["rm".to_string(), "-f".to_string(), cid];
+                let _ = self.docker(&args, 60.0, true).await;
                 continue;
             }
             let position = match entries.iter().position(|entry| entry.run_id == run_id) {
@@ -962,6 +965,7 @@ impl Runner {
             }
         }
         if entries.is_empty() {
+            self.remove_labelled_networks(None).await;
             return;
         }
         let runs_payload: Vec<(String, String)> = entries
@@ -1046,13 +1050,17 @@ impl Runner {
                 let args = vec!["rm".into(), "-f".into(), cid.clone()];
                 let _ = self.docker(&args, 60.0, true).await;
             }
-            self.remove_labelled_networks(&entry.run_id).await;
+            self.remove_labelled_networks(Some(&entry.run_id)).await;
             self.remove_webgate_line(&entry.run_id);
             self.remove_scratch(Some(&scratch)).await;
         }
+        // A crash between "network create" and the first container leaves a network with no run to find.
+        // No run is live yet, so every network with our label is left over.
+        self.remove_labelled_networks(None).await;
     }
 
-    async fn remove_labelled_networks(&self, run_id: &str) {
+    async fn remove_labelled_networks(&self, run_id: Option<&str>) {
+        let wanted = run_id.unwrap_or("recovery");
         let args: Vec<String> = vec![
             "network".into(),
             "ls".into(),
@@ -1064,12 +1072,12 @@ impl Runner {
         let proc = match self.docker(&args, 60.0, true).await {
             Ok(proc) => proc,
             Err(_) => {
-                log(&format!("network lookup failed for run {run_id}"));
+                log(&format!("network lookup failed for run {wanted}"));
                 return;
             }
         };
         if proc.code != 0 {
-            log(&format!("network lookup failed for run {run_id}"));
+            log(&format!("network lookup failed for run {wanted}"));
             return;
         }
         for line in proc.stdout.lines() {
@@ -1078,7 +1086,7 @@ impl Runner {
                 Some((id, rest)) => (id, rest),
                 None => (trimmed, ""),
             };
-            if network_run != run_id {
+            if run_id.is_some_and(|id| id != network_run) {
                 continue;
             }
             let args = vec![
@@ -1089,7 +1097,7 @@ impl Runner {
             match self.docker(&args, 60.0, false).await {
                 Ok(result) if result.code == 0 => {}
                 _ => log(&format!(
-                    "could not remove network {network_id} for run {run_id}"
+                    "could not remove network {network_id} for run {network_run}"
                 )),
             }
         }
@@ -2587,6 +2595,46 @@ impl Runner {
         }
     }
 
+    /// The tool replaced the file and kept it private: only the container's user can open it to us.
+    async fn open_login_to_runner(
+        &self,
+        run: &Run,
+        home: &Path,
+        relative: &str,
+    ) -> Result<(), RunnerError> {
+        let mut args: Vec<String> = vec![
+            "run".into(),
+            "--rm".into(),
+            "--label".into(),
+            self.owner_label.clone(),
+            "--network".into(),
+            "none".into(),
+            "--user".into(),
+            "10001:10001".into(),
+            "--entrypoint".into(),
+            "/usr/bin/chmod".into(),
+            "-v".into(),
+            format!("{}:/run-home", home.display()),
+            PROXY_IMAGE.into(),
+            "a+rX".into(),
+        ];
+        // the file and each folder above it, for a tool that made its folder anew
+        let mut path = String::from("/run-home");
+        for part in Path::new(relative).components() {
+            path = format!("{path}/{}", part.as_os_str().to_string_lossy());
+            args.push(path.clone());
+        }
+        let proc = self.docker(&args, 60.0, false).await?;
+        if proc.code != 0 {
+            // chmod also fails on a folder the runner made itself; the read after this decides.
+            log(&format!(
+                "run {}: sign-in helper exited {}",
+                run.run_id, proc.code
+            ));
+        }
+        Ok(())
+    }
+
     pub async fn copy_back_credential(&self, run: &Arc<Run>) -> Result<(), RunnerError> {
         let (home_cred_path, stored_cred_path, cred_before, home) = {
             let fields = run.fields.lock().await;
@@ -2618,7 +2666,16 @@ impl Runner {
                 return Ok(());
             }
         };
-        let data = match check::read_regular_file(&home, &relative, MAX_CREDENTIAL_BYTES) {
+        let mut read = check::read_regular_file(&home, &relative, MAX_CREDENTIAL_BYTES);
+        // os error 13 is EACCES
+        if read
+            .as_ref()
+            .is_err_and(|exc| exc.0.contains("os error 13"))
+        {
+            self.open_login_to_runner(run, &home, &relative).await?;
+            read = check::read_regular_file(&home, &relative, MAX_CREDENTIAL_BYTES);
+        }
+        let data = match read {
             Ok(data) => data,
             Err(exc) => {
                 log(&format!(

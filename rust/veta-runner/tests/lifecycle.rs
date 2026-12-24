@@ -872,6 +872,52 @@ async fn test_finish_body_too_large_and_refusals() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_startup_recovery_removes_a_leftover_helper_and_an_empty_network() {
+    let world = World::new();
+    fs::write(world.fake_state.join("ps_output"), "cid-helper||||exited\n").unwrap();
+    fs::write(
+        world.fake_state.join("network_ls_output"),
+        "net-1|run-crashed\n",
+    )
+    .unwrap();
+    world.runner(None).recover_startup().await;
+    let calls = world.calls();
+    for expected in [["rm", "-f", "cid-helper"], ["network", "rm", "net-1"]] {
+        assert!(calls.iter().any(|call| call == &expected), "{calls:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_renewed_login_left_private_is_opened_and_stored() {
+    let world = World::new();
+    let renewed = r#"{"account": "account@example.com", "n": 2}"#;
+    world.config(json!({
+        "home_files": {".fake/creds.json": renewed},
+        "home_private": true,
+    }));
+    let runner = Arc::new(world.runner(None));
+    claim_and_wait(&runner, &world.engine, world.meta("run-private", json!({}))).await;
+    assert_eq!(
+        fs::read_to_string(world.state_dir.join("creds/fake/.fake/creds.json")).unwrap(),
+        renewed
+    );
+    let calls = world.calls();
+    let helper = calls
+        .iter()
+        .find(|call| call.iter().any(|arg| arg == "/usr/bin/chmod"))
+        .unwrap();
+    assert!(
+        helper
+            .windows(2)
+            .any(|pair| pair == ["--user", "10001:10001"])
+    );
+    assert_eq!(
+        helper[helper.len() - 2..],
+        ["/run-home/.fake", "/run-home/.fake/creds.json"]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_startup_recovery_kills_removes_and_saves_evidence() {
     let world = World::new();
     let passes = world.tmp.path().join("passes");
