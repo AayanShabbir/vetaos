@@ -22,7 +22,9 @@ use tokio::sync::{Mutex, mpsc, watch};
 use crate::check::{self, CheckConfig, CheckError};
 use crate::config::{Config, ConfigError, DEFAULT_LIMIT_BYTES, Module, load_module};
 use crate::docker_cli::{DockerError, ProcOut, docker_bin, docker_ok_bin, inspect_field_bin, log};
-use crate::engine::{EngineApi, EngineClient, MAX_BODY_BYTES, encode_body, split_event_data};
+use crate::engine::{
+    EngineApi, EngineClient, MAX_BODY_BYTES, NetworkError, encode_body, split_event_data,
+};
 use crate::hostproof;
 use crate::memory::{YoungRun, claim_allowance, read_mem_available_bytes, young_limit_bytes};
 use crate::scope::{
@@ -159,13 +161,12 @@ fn parse_deadline(value: &Value) -> Result<f64, String> {
     let bytes = text.as_bytes();
     let mut index = 0usize;
     let take_digits = |index: &mut usize, count: usize| -> Result<i64, String> {
-        if *index + count > bytes.len() {
+        if *index + count > bytes.len()
+            || !bytes[*index..*index + count].iter().all(u8::is_ascii_digit)
+        {
             return Err(format!("invalid isoformat string: {text:?}"));
         }
         let part = &text[*index..*index + count];
-        if !part.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(format!("invalid isoformat string: {text:?}"));
-        }
         *index += count;
         part.parse::<i64>()
             .map_err(|_| format!("invalid isoformat string: {text:?}"))
@@ -294,12 +295,16 @@ pub fn owner_label(state_dir: &Path) -> String {
     format!("vetaos.runner={}", &digest[..16])
 }
 
-fn random_bytes(count: usize) -> Vec<u8> {
+fn read_random(path: &Path, count: usize) -> std::io::Result<Vec<u8>> {
     let mut data = vec![0u8; count];
-    if let Ok(mut file) = File::open("/dev/urandom") {
-        let _ = file.read_exact(&mut data);
-    }
-    data
+    let mut file = File::open(path)?;
+    file.read_exact(&mut data)?;
+    Ok(data)
+}
+
+fn random_bytes(count: usize) -> Vec<u8> {
+    read_random(Path::new("/dev/urandom"), count)
+        .expect("cannot read random bytes from /dev/urandom")
 }
 
 pub fn random_hex(chars: usize) -> String {
@@ -725,21 +730,52 @@ impl Runner {
         self.docker_program.clone()
     }
 
-    fn docker(&self, args: &[String], timeout_s: f64, quiet: bool) -> Result<ProcOut, DockerError> {
-        docker_bin(&self.docker_program, args, timeout_s, quiet)
+    async fn docker(
+        &self,
+        args: &[String],
+        timeout_s: f64,
+        quiet: bool,
+    ) -> Result<ProcOut, DockerError> {
+        let program = self.docker_program.clone();
+        let args = args.to_vec();
+        tokio::task::spawn_blocking(move || docker_bin(&program, &args, timeout_s, quiet))
+            .await
+            .unwrap_or_else(|exc| Err(DockerError(format!("docker call failed: {exc}"))))
     }
 
-    fn docker_ok(
+    async fn docker_ok(
         &self,
         args: &[String],
         timeout_s: f64,
         quiet: bool,
     ) -> Result<String, DockerError> {
-        docker_ok_bin(&self.docker_program, args, timeout_s, quiet)
+        let program = self.docker_program.clone();
+        let args = args.to_vec();
+        tokio::task::spawn_blocking(move || docker_ok_bin(&program, &args, timeout_s, quiet))
+            .await
+            .unwrap_or_else(|exc| Err(DockerError(format!("docker call failed: {exc}"))))
     }
 
-    fn inspect_field(&self, container_id: &str, template: &str, quiet: bool) -> String {
-        inspect_field_bin(&self.docker_program, container_id, template, quiet)
+    async fn inspect_field(&self, container_id: &str, template: &str, quiet: bool) -> String {
+        let program = self.docker_program.clone();
+        let container_id = container_id.to_string();
+        let template = template.to_string();
+        tokio::task::spawn_blocking(move || {
+            inspect_field_bin(&program, &container_id, &template, quiet)
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// Run a blocking ureq engine call off the tokio workers.
+    async fn engine<T: Send + 'static>(
+        &self,
+        call: impl FnOnce(&dyn EngineApi) -> T + Send + 'static,
+    ) -> Result<T, String> {
+        let client = Arc::clone(&self.client);
+        tokio::task::spawn_blocking(move || call(client.as_ref()))
+            .await
+            .map_err(|exc| format!("engine call failed: {exc}"))
     }
 
     pub fn stopped(&self) -> bool {
@@ -828,7 +864,7 @@ impl Runner {
             "--format".into(),
             "{{.ID}}|{{.Label \"vetaos.run_id\"}}|{{.Label \"vetaos.role\"}}|{{.Label \"vetaos.deadline\"}}|{{.State}}".into(),
         ];
-        let proc = match self.docker(&args, 60.0, false) {
+        let proc = match self.docker(&args, 60.0, false).await {
             Ok(proc) => proc,
             Err(exc) => {
                 log(&format!(
@@ -908,12 +944,13 @@ impl Runner {
                         entry.run_id
                     ));
                     let args = vec!["kill".to_string(), cid.clone()];
-                    let _ = self.docker(&args, 30.0, false);
+                    let _ = self.docker(&args, 30.0, false).await;
                 }
             }
             if let Some((first_cid, _)) = entry.harness.first() {
-                let probe =
-                    self.inspect_field(first_cid, "{{.State.Running}} {{.State.Status}}", true);
+                let probe = self
+                    .inspect_field(first_cid, "{{.State.Running}} {{.State.Status}}", true)
+                    .await;
                 let parts: Vec<&str> = probe.split_whitespace().collect();
                 if parts.len() >= 2 {
                     entry.state = if parts[0] == "true" {
@@ -932,7 +969,13 @@ impl Runner {
             .map(|entry| (entry.run_id.clone(), entry.state.clone()))
             .collect();
         let gone: Vec<String> = loop {
-            match self.client.heartbeat(&self.runner_id, &runs_payload, None) {
+            let runner_id = self.runner_id.clone();
+            let runs_payload = runs_payload.clone();
+            let answer = self
+                .engine(move |client| client.heartbeat(&runner_id, &runs_payload, None))
+                .await
+                .unwrap_or_else(|exc| Err(NetworkError(exc)));
+            match answer {
                 Ok((200, Value::Object(body))) => {
                     let gone = body
                         .get("gone")
@@ -978,38 +1021,38 @@ impl Runner {
                 .or_else(|| entry.check.first().cloned());
             for (cid, _) in &entry.harness {
                 let args = vec!["kill".to_string(), cid.clone()];
-                let _ = self.docker(&args, 30.0, true);
+                let _ = self.docker(&args, 30.0, true).await;
             }
             for cid in &entry.proxy {
                 let args = vec!["kill".to_string(), cid.clone()];
-                let _ = self.docker(&args, 30.0, true);
+                let _ = self.docker(&args, 30.0, true).await;
             }
             for cid in &entry.check {
                 let args = vec!["kill".to_string(), cid.clone()];
-                let _ = self.docker(&args, 30.0, true);
+                let _ = self.docker(&args, 30.0, true).await;
             }
             let scratch = self.runs_dir.join(&entry.run_id);
             self.save_evidence(&entry.run_id, harness_cid.as_deref(), Some(&scratch))
                 .await;
             for (cid, _) in &entry.harness {
                 let args = vec!["rm".into(), "-f".into(), cid.clone()];
-                let _ = self.docker(&args, 60.0, true);
+                let _ = self.docker(&args, 60.0, true).await;
             }
             for cid in &entry.proxy {
                 let args = vec!["rm".into(), "-f".into(), cid.clone()];
-                let _ = self.docker(&args, 60.0, true);
+                let _ = self.docker(&args, 60.0, true).await;
             }
             for cid in &entry.check {
                 let args = vec!["rm".into(), "-f".into(), cid.clone()];
-                let _ = self.docker(&args, 60.0, true);
+                let _ = self.docker(&args, 60.0, true).await;
             }
-            self.remove_labelled_networks(&entry.run_id);
+            self.remove_labelled_networks(&entry.run_id).await;
             self.remove_webgate_line(&entry.run_id);
             self.remove_scratch(Some(&scratch)).await;
         }
     }
 
-    fn remove_labelled_networks(&self, run_id: &str) {
+    async fn remove_labelled_networks(&self, run_id: &str) {
         let args: Vec<String> = vec![
             "network".into(),
             "ls".into(),
@@ -1018,7 +1061,7 @@ impl Runner {
             "--format".into(),
             "{{.ID}}|{{.Label \"vetaos.run_id\"}}".into(),
         ];
-        let proc = match self.docker(&args, 60.0, true) {
+        let proc = match self.docker(&args, 60.0, true).await {
             Ok(proc) => proc,
             Err(_) => {
                 log(&format!("network lookup failed for run {run_id}"));
@@ -1043,7 +1086,7 @@ impl Runner {
                 "rm".to_string(),
                 network_id.to_string(),
             ];
-            match self.docker(&args, 60.0, false) {
+            match self.docker(&args, 60.0, false).await {
                 Ok(result) if result.code == 0 => {}
                 _ => log(&format!(
                     "could not remove network {network_id} for run {run_id}"
@@ -1117,9 +1160,11 @@ impl Runner {
             payload.push((run.run_id.clone(), fields.container_state.clone()));
         }
         let accounts = self.accounts_snapshot();
+        let runner_id = self.runner_id.clone();
         let answer = self
-            .client
-            .heartbeat(&self.runner_id, &payload, Some(&accounts));
+            .engine(move |client| client.heartbeat(&runner_id, &payload, Some(&accounts)))
+            .await
+            .unwrap_or_else(|exc| Err(NetworkError(exc)));
         let (status, body) = match answer {
             Ok(answer) => answer,
             Err(exc) => {
@@ -1164,11 +1209,11 @@ impl Runner {
         let mut proven = true;
         if let Some(cid) = cid.as_deref() {
             let args = vec!["kill".to_string(), cid.to_string()];
-            let _ = self.docker(&args, 30.0, false);
+            let _ = self.docker(&args, 30.0, false).await;
             proven = false;
             let limit = now_epoch() + 30.0;
             while now_epoch() < limit {
-                let state = self.inspect_field(cid, "{{.State.Running}}", true);
+                let state = self.inspect_field(cid, "{{.State.Running}}", true).await;
                 if state == "false" || state.is_empty() {
                     proven = true;
                     break;
@@ -1188,7 +1233,7 @@ impl Runner {
         }
         let exit_code = match cid.as_deref() {
             Some(cid) => {
-                let text = self.inspect_field(cid, "{{.State.ExitCode}}", true);
+                let text = self.inspect_field(cid, "{{.State.ExitCode}}", true).await;
                 text.trim().parse::<i64>().ok()
             }
             None => None,
@@ -1236,7 +1281,7 @@ impl Runner {
         ));
         if let Some(cid) = cid.as_deref() {
             let args = vec!["kill".to_string(), cid.to_string()];
-            let _ = self.docker(&args, 30.0, false);
+            let _ = self.docker(&args, 30.0, false).await;
         }
         self.kill_proxy(&run).await;
         self.save_evidence(run_id, cid.as_deref(), scratch.as_deref())
@@ -1251,7 +1296,7 @@ impl Runner {
         };
         if let Some(proxy_id) = proxy_id {
             let args = vec!["kill".to_string(), proxy_id];
-            let _ = self.docker(&args, 30.0, false);
+            let _ = self.docker(&args, 30.0, false).await;
         }
     }
 
@@ -1288,15 +1333,15 @@ impl Runner {
         }
         for item in items {
             let args = vec!["rm".to_string(), "-f".to_string(), item];
-            let _ = self.docker(&args, 60.0, false);
+            let _ = self.docker(&args, 60.0, false).await;
         }
         if let Some(proxy_id) = proxy_id {
             let args = vec!["rm".to_string(), "-f".to_string(), proxy_id];
-            let _ = self.docker(&args, 60.0, false);
+            let _ = self.docker(&args, 60.0, false).await;
         }
         if let Some(network_name) = network_name {
             let args = vec!["network".to_string(), "rm".to_string(), network_name];
-            let _ = self.docker(&args, 60.0, false);
+            let _ = self.docker(&args, 60.0, false).await;
         }
         if let Some(scratch) = scratch {
             self.remove_scratch(Some(&scratch)).await;
@@ -1344,7 +1389,7 @@ impl Runner {
             "-rf".into(),
             format!("/runs/{name}"),
         ];
-        let removed = match self.docker(&args, 120.0, false) {
+        let removed = match self.docker(&args, 120.0, false).await {
             Ok(proc) => proc.code == 0,
             Err(_) => false,
         };
@@ -1473,11 +1518,11 @@ impl Runner {
         }
     }
 
-    fn refuse_when_stopped(&self, started: Option<&str>) -> Result<(), DockerError> {
+    async fn refuse_when_stopped(&self, started: Option<&str>) -> Result<(), DockerError> {
         if self.stop_marked() {
             if let Some(started) = started {
                 let args = vec!["rm".to_string(), "-f".to_string(), started.to_string()];
-                let _ = self.docker(&args, 60.0, false);
+                let _ = self.docker(&args, 60.0, false).await;
             }
             return Err(DockerError("stop marker is set; the run ends here".into()));
         }
@@ -1516,7 +1561,12 @@ impl Runner {
         }
         let young = young_limit_bytes(&young_runs, now_epoch());
         let (allow_child, allow_lead) = claim_allowance(available, DEFAULT_LIMIT_BYTES, young);
-        let (status, body) = match self.client.claim(&self.runner_id, allow_child, allow_lead) {
+        let runner_id = self.runner_id.clone();
+        let answer = self
+            .engine(move |client| client.claim(&runner_id, allow_child, allow_lead))
+            .await
+            .unwrap_or_else(|exc| Err(NetworkError(exc)));
+        let (status, body) = match answer {
             Ok(answer) => answer,
             Err(exc) => {
                 log(&format!("claim unreachable: {exc}"));
@@ -1645,7 +1695,7 @@ impl Runner {
         if run.terminal_handled.load(Ordering::SeqCst) {
             return Ok(());
         }
-        self.refuse_when_stopped(None)?;
+        self.refuse_when_stopped(None).await?;
         if !self.wait_events(run).await {
             if run.events_stale.load(Ordering::SeqCst)
                 && !run.terminal_handled.load(Ordering::SeqCst)
@@ -2036,7 +2086,7 @@ impl Runner {
         if run.terminal_handled.load(Ordering::SeqCst) {
             return Ok(String::new());
         }
-        self.refuse_when_stopped(None)?;
+        self.refuse_when_stopped(None).await?;
         let webgate_pass = {
             let mut fields = run.fields.lock().await;
             let pass = fields.webgate_pass.clone();
@@ -2064,10 +2114,10 @@ impl Runner {
             self.owner_label.clone(),
             net_name.clone(),
         ];
-        self.docker_ok(&args, 60.0, false)?;
+        self.docker_ok(&args, 60.0, false).await?;
         run.fields.lock().await.network_name = Some(net_name.clone());
         let inspect_args: Vec<String> = vec!["network".into(), "inspect".into(), net_name.clone()];
-        let inspect = self.docker(&inspect_args, 60.0, false)?;
+        let inspect = self.docker(&inspect_args, 60.0, false).await?;
         let mut host_net_ok = false;
         if inspect.code == 0
             && let Ok(value) = serde_json::from_str::<Value>(&inspect.stdout)
@@ -2083,7 +2133,7 @@ impl Runner {
         }
         if !host_net_ok {
             let args = vec!["network".into(), "rm".into(), net_name.clone()];
-            let _ = self.docker(&args, 60.0, false);
+            let _ = self.docker(&args, 60.0, false).await;
             run.fields.lock().await.network_name = None;
             return Err(DockerError(
                 "network without a host address is not supported by this Docker".into(),
@@ -2136,9 +2186,9 @@ impl Runner {
             proxy_args.extend(["-e".to_string(), format!("PROXY_WEBGATE_URL={url}")]);
         }
         proxy_args.push(PROXY_IMAGE.into());
-        let proxy_id = last_line(&self.docker_ok(&proxy_args, 120.0, false)?).to_string();
+        let proxy_id = last_line(&self.docker_ok(&proxy_args, 120.0, false).await?).to_string();
         run.fields.lock().await.proxy_id = Some(proxy_id.clone());
-        self.refuse_when_stopped(Some(&proxy_id))?;
+        self.refuse_when_stopped(Some(&proxy_id)).await?;
         let connect_args: Vec<String> = vec![
             "network".into(),
             "connect".into(),
@@ -2147,7 +2197,7 @@ impl Runner {
             net_name.clone(),
             proxy_id.clone(),
         ];
-        self.docker_ok(&connect_args, 60.0, false)?;
+        self.docker_ok(&connect_args, 60.0, false).await?;
         let mut ready = false;
         for _attempt in 0..100 {
             let probe_args: Vec<String> = vec![
@@ -2157,7 +2207,7 @@ impl Runner {
                 "-c".into(),
                 "import socket;socket.create_connection(('127.0.0.1',3128),1).close()".into(),
             ];
-            if let Ok(probe) = self.docker(&probe_args, 10.0, true)
+            if let Ok(probe) = self.docker(&probe_args, 10.0, true).await
                 && probe.code == 0
             {
                 ready = true;
@@ -2172,15 +2222,22 @@ impl Runner {
             ));
             return Err(DockerError("proxy did not become ready".into()).into());
         }
-        hostproof::check_network_bin(&self.docker_program, &net_name, &proxy_id)?;
+        let proof_program = self.docker_program.clone();
+        let proof_network = net_name.clone();
+        let proof_proxy = proxy_id.clone();
+        tokio::task::spawn_blocking(move || {
+            hostproof::check_network_bin(&proof_program, &proof_network, &proof_proxy)
+        })
+        .await
+        .map_err(|exc| RunnerError::Other(exc.to_string()))??;
         if run.terminal_handled.load(Ordering::SeqCst) {
             let rm_args = vec!["rm".into(), "-f".into(), proxy_id];
-            let _ = self.docker(&rm_args, 60.0, true);
+            let _ = self.docker(&rm_args, 60.0, true).await;
             let net_args = vec!["network".into(), "rm".into(), net_name];
-            let _ = self.docker(&net_args, 60.0, true);
+            let _ = self.docker(&net_args, 60.0, true).await;
             return Ok(String::new());
         }
-        self.refuse_when_stopped(None)?;
+        self.refuse_when_stopped(None).await?;
         let seconds = (run.deadline - now_epoch()).ceil().max(1.0) as i64;
         let harness_name = format!("veta-harness-{}", random_hex(10));
         let work = run.fields.lock().await.work.clone().unwrap_or_default();
@@ -2245,7 +2302,7 @@ impl Runner {
             seconds.to_string(),
         ];
         args.extend(module.command.iter().cloned());
-        let cid = last_line(&self.docker_ok(&args, 120.0, false)?).to_string();
+        let cid = last_line(&self.docker_ok(&args, 120.0, false).await?).to_string();
         {
             let mut fields = run.fields.lock().await;
             fields.container_id = Some(cid.clone());
@@ -2258,10 +2315,10 @@ impl Runner {
                 run.run_id
             ));
             let rm_args = vec!["rm".into(), "-f".into(), cid];
-            let _ = self.docker(&rm_args, 60.0, true);
+            let _ = self.docker(&rm_args, 60.0, true).await;
             return Ok(String::new());
         }
-        self.refuse_when_stopped(Some(&cid))?;
+        self.refuse_when_stopped(Some(&cid)).await?;
         let runner = Arc::clone(self);
         let run_clone = Arc::clone(run);
         tokio::spawn(async move {
@@ -2345,7 +2402,7 @@ impl Runner {
     async fn wait_for_exit(&self, run: &Arc<Run>, cid: &str) -> Result<Option<i64>, RunnerError> {
         let wait_timeout = (run.deadline - now_epoch() + 120.0).max(60.0);
         let args = vec!["wait".to_string(), cid.to_string()];
-        let proc = self.docker(&args, wait_timeout, false)?;
+        let proc = self.docker(&args, wait_timeout, false).await?;
         if proc.code != 0 {
             if run.terminal_handled.load(Ordering::SeqCst) {
                 return Ok(None);
@@ -2444,11 +2501,20 @@ impl Runner {
                     run.set_done();
                     return;
                 }
-                let refs: Vec<(&str, &str)> = batch
-                    .iter()
-                    .map(|(kind, data)| (kind.as_str(), data.as_str()))
-                    .collect();
-                match self.client.events(&run.run_id, &self.runner_id, &refs) {
+                let run_id = run.run_id.clone();
+                let runner_id = self.runner_id.clone();
+                let owned = batch.clone();
+                let answer = self
+                    .engine(move |client| {
+                        let refs: Vec<(&str, &str)> = owned
+                            .iter()
+                            .map(|(kind, data)| (kind.as_str(), data.as_str()))
+                            .collect();
+                        client.events(&run_id, &runner_id, &refs)
+                    })
+                    .await
+                    .unwrap_or_else(|exc| Err(NetworkError(exc)));
+                match answer {
                     Err(exc) => {
                         log(&format!(
                             "events {} unreachable: {exc}; retrying",
@@ -2877,7 +2943,12 @@ impl Runner {
             if !ignore_terminal && run.terminal_handled.load(Ordering::SeqCst) {
                 return None;
             }
-            let answer = self.client.finish(&run.run_id, &payload);
+            let run_id = run.run_id.clone();
+            let payload = payload.clone();
+            let answer = self
+                .engine(move |client| client.finish(&run_id, &payload))
+                .await
+                .unwrap_or_else(|exc| Err(NetworkError(exc)));
             match answer {
                 Err(exc) => {
                     log(&format!(
@@ -2906,7 +2977,12 @@ impl Runner {
                         "patch": null,
                         "patch_sha256": null,
                     });
-                    if let Err(exc) = self.client.finish(&run.run_id, &retry_payload) {
+                    let run_id = run.run_id.clone();
+                    if let Err(exc) = self
+                        .engine(move |client| client.finish(&run_id, &retry_payload))
+                        .await
+                        .unwrap_or_else(|exc| Err(NetworkError(exc)))
+                    {
                         log(&format!(
                             "finish {} retry unreachable: {exc}; dropping run",
                             run.run_id
@@ -3319,7 +3395,7 @@ impl Runner {
         results: &Path,
         home: &Path,
     ) -> Result<(Option<i64>, Option<check::JUnitSummary>), RunnerError> {
-        self.refuse_when_stopped(None)?;
+        self.refuse_when_stopped(None).await?;
         let seconds = (run.deadline - now_epoch()).ceil().max(1.0) as i64;
         let name = format!("veta-check-{}", random_hex(10));
         let args: Vec<String> = vec![
@@ -3371,7 +3447,7 @@ impl Runner {
             "-c".into(),
             check::join_commands(&config.commands),
         ];
-        let cid = last_line(&self.docker_ok(&args, 120.0, false)?).to_string();
+        let cid = last_line(&self.docker_ok(&args, 120.0, false).await?).to_string();
         {
             let mut fields = run.fields.lock().await;
             fields.container_id = Some(cid.clone());
@@ -3381,10 +3457,10 @@ impl Runner {
         }
         if run.terminal_handled.load(Ordering::SeqCst) {
             let rm_args = vec!["rm".into(), "-f".into(), cid];
-            let _ = self.docker(&rm_args, 60.0, true);
+            let _ = self.docker(&rm_args, 60.0, true).await;
             return Ok((None, None));
         }
-        self.refuse_when_stopped(Some(&cid))?;
+        self.refuse_when_stopped(Some(&cid)).await?;
         let _ = run
             .events_tx
             .send(EventMsg::Data("container_started".into(), cid.clone()));
@@ -3395,7 +3471,7 @@ impl Runner {
         if run.terminal_handled.load(Ordering::SeqCst) {
             return Ok((None, None));
         }
-        self.refuse_when_stopped(None)?;
+        self.refuse_when_stopped(None).await?;
         let results_dir = results.to_path_buf();
         let result_paths = config.results.clone();
         let summary = tokio::task::spawn_blocking(move || {
@@ -3413,7 +3489,7 @@ impl Runner {
     ) -> Result<Option<i64>, RunnerError> {
         let wait_timeout = (run.deadline - now_epoch() + 120.0).max(60.0);
         let args = vec!["wait".to_string(), cid.to_string()];
-        let proc = self.docker(&args, wait_timeout, false)?;
+        let proc = self.docker(&args, wait_timeout, false).await?;
         if proc.code != 0 {
             if run.terminal_handled.load(Ordering::SeqCst) {
                 return Ok(None);
@@ -3684,5 +3760,17 @@ impl Runner {
         )
         .await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_read_random_fails_instead_of_returning_zeros() {
+        let tmp = tempfile::tempdir().unwrap();
+        let missing = tmp.path().join("urandom");
+        assert!(read_random(&missing, 32).is_err());
     }
 }

@@ -293,23 +293,38 @@ fn normalize_lexical(path: &Path) -> PathBuf {
     out
 }
 
+const MAX_SYMLINK_HOPS: usize = 40;
+
+/// os.path.realpath with a hop bound: follow every link in a dangling chain.
 fn real_path(path: &Path) -> PathBuf {
+    real_path_bounded(path, MAX_SYMLINK_HOPS)
+}
+
+fn real_path_bounded(path: &Path, budget: usize) -> PathBuf {
     if let Ok(real) = fs::canonicalize(path) {
         return real;
     }
+    if budget == 0 {
+        return normalize_lexical(path);
+    }
     if let Ok(target) = fs::read_link(path) {
-        let base = path
-            .parent()
-            .map(|parent| fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf()))
-            .unwrap_or_default();
+        let base = match path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => real_path_bounded(parent, budget - 1),
+            _ => PathBuf::new(),
+        };
         let joined = if target.is_absolute() {
             target
         } else {
             base.join(target)
         };
-        return normalize_lexical(&joined);
+        return real_path_bounded(&joined, budget - 1);
     }
-    normalize_lexical(path)
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            real_path_bounded(parent, budget).join(name)
+        }
+        _ => normalize_lexical(path),
+    }
 }
 
 fn walk_links(directory: &Path, work_real: &Path, escaping: &mut Vec<String>) {

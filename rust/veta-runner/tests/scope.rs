@@ -108,3 +108,24 @@ fn test_snapshot_symlink_scope_and_patch() {
     assert!(contains(b"src/new.txt"));
     assert!(contains(b"+inside"));
 }
+
+#[test]
+fn test_dangling_symlink_chain_escaping_work_dir_is_found() {
+    let tmp = tempfile::tempdir().unwrap();
+    let work = tmp.path().join("work");
+    fs::create_dir_all(work.join("src")).unwrap();
+    let outside = tmp.path().join("outside");
+    fs::write(&outside, "x\n").unwrap();
+    symlink("chain-b", work.join("chain-a")).unwrap();
+    symlink(&outside, work.join("chain-b")).unwrap();
+    let found = find_escaping_symlinks(&work);
+    assert!(found.contains(&"chain-a".to_string()), "{found:?}");
+    assert!(found.contains(&"chain-b".to_string()), "{found:?}");
+    symlink("loop-b", work.join("loop-a")).unwrap();
+    symlink("loop-a", work.join("loop-b")).unwrap();
+    let found = find_escaping_symlinks(&work);
+    assert!(
+        !found.iter().any(|path| path.starts_with("loop-")),
+        "{found:?}"
+    );
+}

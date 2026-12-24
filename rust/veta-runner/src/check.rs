@@ -18,6 +18,7 @@ use crate::config::{has_digest, py_repr};
 use crate::scope::git_capture;
 
 pub const MAX_JUNIT_BYTES: usize = 1024 * 1024;
+const MAX_XML_DEPTH: usize = 64;
 pub const MAX_REPORT_BYTES: usize = 262144;
 pub const REPORT_NAME: &str = "report.json";
 pub const USAGE_NAME: &str = "usage.json";
@@ -1000,8 +1001,8 @@ impl<'a> XmlParser<'a> {
         Ok(self.text[start..self.pos].to_owned())
     }
 
-    fn parse_element(&mut self, inherited_ns: &str) -> Result<XmlElement, ()> {
-        if !self.starts("<") {
+    fn parse_element(&mut self, inherited_ns: &str, depth: usize) -> Result<XmlElement, ()> {
+        if depth >= MAX_XML_DEPTH || !self.starts("<") {
             return Err(());
         }
         self.pos += 1;
@@ -1094,7 +1095,7 @@ impl<'a> XmlParser<'a> {
                 } else if self.starts("<!") {
                     return Err(());
                 } else if self.starts("<") {
-                    let child = self.parse_element(&default_ns)?;
+                    let child = self.parse_element(&default_ns, depth + 1)?;
                     children.push(child);
                 } else {
                     let start = self.pos;
@@ -1138,7 +1139,7 @@ fn parse_xml(text: &str) -> Result<XmlElement, ()> {
     if !parser.starts("<") {
         return Err(());
     }
-    let root = parser.parse_element("")?;
+    let root = parser.parse_element("", 0)?;
     loop {
         parser.skip_ws();
         if parser.eof() {
