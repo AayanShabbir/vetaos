@@ -45,7 +45,7 @@ export const OVERVIEW_SAMPLE_SCHEDULE = [
   { pillClass: 'is-green', pillText: '✓ Done', title: 'Plan: lock goal and scope · Claude', phase: 'VERIFIED' },
   { pillClass: 'is-green', pillText: '✓ Done', title: 'Architect: split the work · Codex', phase: 'VERIFIED' },
   { pillClass: 'is-blue', pillText: '● Active', title: 'Engineer: worker core · Claude', phase: '1/3' },
-  { pillClass: 'is-amber', pillText: '▲ Gate', title: 'Engineer: shell polish · Antigravity', phase: '2/3' },
+  { pillClass: 'is-neutral', pillText: '○ Ready', title: 'Engineer: shell polish · Antigravity', phase: 'UNVERIFIED' },
   { pillClass: 'is-red', pillText: '▲ Blocked', title: 'Verifier: independent check · Gemini', phase: 'BLOCKED' },
   { pillClass: 'is-neutral', pillText: '○ Queued', title: 'Validate 2D SVG fallback label clearances · Codex', phase: '0/3' },
 ] as const;

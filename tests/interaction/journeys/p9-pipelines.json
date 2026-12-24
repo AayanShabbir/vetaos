@@ -60,7 +60,7 @@
       "strip": true,
       "expect": {
         "visible": "#pipeline-task-inspector",
-        "textIncludes": { "sel": "#pipeline-task-title", "text": "Tokens + Shell UI" }
+        "textIncludes": { "sel": "#pipeline-task-title", "text": "Architect: split the work" }
       }
     },
     {

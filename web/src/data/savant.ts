@@ -224,7 +224,7 @@ export const DEMO_SNAPSHOT: SavantSnapshot = {
       gateState: 'VERIFIED',
       workspaceMode: 'inherit',
       verifier: 'Claude',
-      elapsed: '06m 40s',
+      elapsed: '07m 05s',
       budget: '15m',
       stepLog: [
         '09:22:11 [design] Two research questions cut',

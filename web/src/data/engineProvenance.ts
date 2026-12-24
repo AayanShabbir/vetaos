@@ -293,9 +293,9 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleTools: "run_workflow \u00b7 invoke_subagent \u00b7 send_message",
     sampleRules: "Epistemic gate enforcement \u00b7 zero Savant APIs",
     sampleTrace: [
-      "11:04:02 Dispatched parallel Tokens + Shell UI phase",
+      "11:04:02 Dispatched the shell polish task",
       "11:04:18 Verified 9-harness control plane lock",
-      "11:04:36 Awaiting Worker Execution signoff"
+      "11:04:36 Waiting for the verifier"
     ],
     orb: "/assets/sprites/orbs/dark-working-64.png",
     mascot: "/assets/sprites/mascots/grokbot-blob-orange.svg",
@@ -394,9 +394,9 @@ export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = [
     sampleTools: "run_workflow \u00b7 invoke_subagent \u00b7 send_message",
     sampleRules: "Epistemic gate enforcement \u00b7 zero Savant APIs",
     sampleTrace: [
-      "11:04:02 Dispatched parallel Tokens + Shell UI phase",
+      "11:04:02 Dispatched the shell polish task",
       "11:04:18 Verified 9-harness control plane lock",
-      "11:04:36 Awaiting Worker Execution signoff"
+      "11:04:36 Waiting for the verifier"
     ],
     orb: "/assets/sprites/orbs/dark-working-64.png",
     mascot: "/assets/sprites/mascots/grokbot-blob-orange.svg",

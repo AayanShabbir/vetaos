@@ -26,7 +26,7 @@ export const ENGINE_SIGNAL_SAMPLE: EngineSignalSample = {
   labels: ['00', '02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22'],
   values: [3, 4, 3, 5, 6, 5, 7, 8, 7, 9, 8, 6],
   gates: [
-    { id: 'g01', task: 'Intake & Lock', outcome: 'verified' },
+    { id: 'g01', task: 'Goal and scope', outcome: 'verified' },
     { id: 'g02', task: 'Scope draft', outcome: 'verified' },
     { id: 'g03', task: 'Manifest', outcome: 'unverified' },
     { id: 'g04', task: 'Export action', outcome: 'blocked' },
