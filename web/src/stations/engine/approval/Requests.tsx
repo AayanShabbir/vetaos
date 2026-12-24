@@ -27,6 +27,8 @@ import type {
   RequestRow,
   RequestState,
 } from '../../../requests/requestContract';
+import { latest } from '../../../requests/useEngineData';
+import { firstSign, loadLook, lookOf, saveLook } from '../../../veta/firstSign';
 import { exampleRequestBridge } from './requestExample';
 import approval from './EngineApprovalView.module.css';
 import styles from './Requests.module.css';
@@ -97,6 +99,8 @@ export function useRequests() {
     [adapter],
   );
   useEffect(refresh, [refresh]);
+  // A run moved: read the rows again, and keep the older ones on screen.
+  const reread = useCallback(() => void adapter.list().then(setList), [adapter]);
   const next = older ? older.next : (dataOf(list)?.next ?? null);
   const loading = useRef(false);
   const loadOlder = async () => {
@@ -116,10 +120,42 @@ export function useRequests() {
     setNote(replyText(await adapter.stopAll()));
     refresh();
   };
-  return { adapter, example, list, older, next, loadOlder, refresh, stopAll, note };
+  return { adapter, example, list, older, next, loadOlder, refresh, reread, stopAll, note };
 }
 
 type Requests = ReturnType<typeof useRequests>;
+
+/** The bridge never tells the page its workspace id, and the desktop app has one. */
+const LOOK = 'desktop';
+
+/** Veta's three lines: what changed since the last look, what is running, what needs the owner. */
+function VetaLines({ list }: { list: RequestRead<RequestPage> }) {
+  // The look saved before this screen opened, so reading again does not compare the list with itself.
+  const [before] = useState(() => loadLook(LOOK));
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(tick);
+  }, []);
+  const snapshot = latest(list);
+  const records = snapshot?.data.requests ?? [];
+  const source = {
+    readable: list.state === 'live' || list.state === 'old',
+    fetchedAt: snapshot ? Date.parse(snapshot.fetched_at) : null,
+    more: Boolean(snapshot?.data.next),
+  };
+  useEffect(() => {
+    const look = lookOf(records, loadLook(LOOK), now, source);
+    if (look) saveLook(LOOK, look);
+  });
+  return (
+    <div data-testid="veta-lines">
+      {firstSign(records, before, now, source).map((line, i) => (
+        <p key={i}>{line.text}</p>
+      ))}
+    </div>
+  );
+}
 
 export function RequestQueue({
   requests,
@@ -138,6 +174,8 @@ export function RequestQueue({
   return (
     <section className={approval.section} aria-label="Requests">
       <SectionTitle>Requests</SectionTitle>
+      {/* Sample requests are not the Engine's records, so Veta says nothing about them. */}
+      {!example && list ? <VetaLines list={list} /> : null}
       <div className={styles.actions}>
         <Btn variant="chosen" data-testid="request-new" onClick={onAsk}>
           New request
@@ -186,7 +224,7 @@ const amount = (total: { known: number | null; unknown_runs: number }) => {
 
 /** One request: approve it, watch it, stop it, read what came back. */
 export function RequestPane({ requests, requestId }: { requests: Requests; requestId: string }) {
-  const { adapter, example, refresh } = requests;
+  const { adapter, example, refresh, reread } = requests;
   const [read, setRead] = useState<RequestRead<RequestDetail> | null>(null);
   const [result, setResult] = useState<RequestRead<RequestResult> | null>(null);
   const [events, setEvents] = useState<RequestEvent[]>([]);
@@ -217,12 +255,15 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
         }
         setWatchProblem(null);
         if (update.events.length) setEvents((now) => [...now, ...update.events].slice(-100));
-        if (update.events.length || update.ended) load();
+        if (update.events.length || update.ended) {
+          load();
+          reread();
+        }
       },
       stop.signal,
     );
     return () => stop.abort();
-  }, [adapter, requestId, running, load]);
+  }, [adapter, requestId, running, load, reread]);
 
   const act = async (action: () => Promise<CreateReply | { state: 'indeterminate' }>) => {
     setBusy(true);

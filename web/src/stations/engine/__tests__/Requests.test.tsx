@@ -55,6 +55,18 @@ describe('request screen', () => {
     expect(screen.getByTestId('request-stop-all')).toBeDisabled();
   });
 
+  it('says Veta\u2019s three lines from the Engine\u2019s records, and none from samples', async () => {
+    const sample = render(<Screen id={null} />);
+    await screen.findByTestId('request-row-example-2');
+    expect(screen.queryByTestId('veta-lines')).toBeNull();
+    sample.unmount();
+    window.vetaosDesktop = { dispatch: exampleRequestBridge } as never;
+    render(<Screen id={null} />);
+    const lines = await screen.findByTestId('veta-lines');
+    expect(lines.querySelectorAll('p')).toHaveLength(3);
+    expect(lines).toHaveTextContent('I have no earlier look to compare with. The Engine lists 3 requests.');
+  });
+
   it('reads back a finished report', async () => {
     render(<Screen id="example-3" />);
     expect(await screen.findByText(/Sample report/)).toBeInTheDocument();
@@ -82,6 +94,14 @@ describe('request screen', () => {
     window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, watch } } as never;
     render(<Screen id="example-2" />);
     expect(await screen.findByText(/request not found/)).toBeInTheDocument();
+  });
+
+  it('reads the rows again when a watched run moves', async () => {
+    const list = vi.fn(exampleRequestBridge.list);
+    const watch = vi.fn().mockResolvedValue({ state: 'live', events: [], after: null, ended: true, fetched_at: new Date().toISOString() });
+    window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, list, watch } } as never;
+    render(<Screen id="example-2" />);
+    await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   });
 
   it('can read again after the Rig was away', async () => {
