@@ -1,180 +1,132 @@
-import { HarnessOrb } from '../../../../components/HarnessOrb';
+import { Btn, KeyValue, Meter, Panel, SectionTitle, StateChip } from '../../../../components/kit/kit';
 import { getGateMeta } from '../../../../data/engine';
 import { resolveHarness, useEngineMap } from '../../../../data/engineMapStore';
 import { RECENT_RUNS } from '../../../../data/engineProvenance';
 import { HARNESS_SPECS } from '../../../../data/harnesses';
 import styles from '../EngineFleetView.module.css';
+import { gateTone, HarnessMark, statusTone, statusWord } from './harnessBits';
 
-export function FleetInspector() {
+export function FleetInspector({
+  open,
+  control,
+  onToggle,
+}: {
+  open: boolean;
+  /** The read-only view shows the same facts without any action. */
+  control: boolean;
+  onToggle: () => void;
+}) {
   const map = useEngineMap();
   const harness = resolveHarness(map.selectedHarnessId, map.overrides);
   const spec = HARNESS_SPECS.find((item) => item.id === harness.id);
   const gate = getGateMeta(harness.gateState);
-  const contextPct = Math.max(
-    0,
-    Math.min(100, Number.parseInt(harness.sampleContextPct, 10) || 0),
-  );
+  const read = Number.parseInt(harness.sampleContextPct, 10);
+  const contextPct = Number.isNaN(read) ? null : Math.max(0, Math.min(100, read));
   const location = !harness.location || /unavail/i.test(harness.location) ? '—' : harness.location;
 
   return (
-    <aside
+    <Panel
       id="fleet-inspector"
-      className={`v4-inspector v4-liquid-glass hv-glass-island hv-wing-right hv-lock-brackets fleet-inspector ${styles.fleetInspector} ${styles.glassIsland}`}
-      data-collapsed={map.fleetInspectorCollapsed ? 'true' : 'false'}
+      className={styles.details}
+      data-collapsed={open ? 'false' : 'true'}
       aria-label="Fleet harness detail inspector"
-    >
-      <header className={styles.panelHeader}>
-        <div className={styles.panelHeadingGroup}>
-          <h2 className={`panel-title ${styles.panelTitle}`}>Harness inspector</h2>
-        </div>
-        <button
+      title="Harness inspector"
+      actions={
+        <Btn
           id="btn-toggle-fleet-inspector"
-          className={`obs-btn obs-btn-ghost panel-toggle-btn ${styles.ghostBtn} ${styles.toggleBtn}`}
-          type="button"
-          aria-expanded={!map.fleetInspectorCollapsed}
+          variant="quiet"
+          aria-expanded={open}
           aria-controls="fleet-inspector-body"
-          aria-label={
-            map.fleetInspectorCollapsed ? 'Expand fleet inspector' : 'Collapse fleet inspector'
-          }
-          title={map.fleetInspectorCollapsed ? 'Expand inspector' : 'Collapse inspector'}
-          onClick={map.toggleFleetInspector}
+          aria-label={open ? 'Collapse fleet inspector' : 'Expand fleet inspector'}
+          onClick={onToggle}
         >
-          {map.fleetInspectorCollapsed ? 'Show' : 'Hide'}
-        </button>
-      </header>
-
-      <div id="fleet-inspector-body" className={styles.panelBody}>
-        <div className={styles.inspectorScroll}>
-          <div id="fleet-insp-state-notice" className={styles.stateNotice} hidden />
+          {open ? 'Hide' : 'Show'}
+        </Btn>
+      }
+    >
+      <div id="fleet-inspector-body" className={styles.detailsBody}>
+        <div className={styles.detailsScroll}>
+          <div id="fleet-insp-state-notice" hidden />
           <section className={styles.identity} aria-label="Selected harness identity">
             <div id="fleet-insp-orb-wrap">
-              {spec ? <HarnessOrb harness={spec} status={harness.holoStatus} size={64} /> : null}
+              <HarnessMark harness={harness} size={20} />
             </div>
-            <div className={styles.identityText}>
+            <div>
               <h3 id="fleet-insp-name">{harness.name}</h3>
               <p id="fleet-insp-role">{harness.role}</p>
-              <span id="fleet-insp-gate-badge" className={`${styles.engineStatus} ${gate.cls}`}>
-                {`${gate.glyph} ${gate.label}`}
-              </span>
             </div>
           </section>
+          <div className={styles.chips}>
+            <StateChip tone={statusTone(harness)} boxed>
+              {statusWord(harness)}
+            </StateChip>
+            <StateChip id="fleet-insp-gate-badge" tone={gateTone(gate.cls)} boxed>
+              {gate.label}
+            </StateChip>
+          </div>
 
-          <dl className={styles.facts}>
-            <div>
-              <dt>Model</dt>
-              <dd id="fleet-insp-model" className={!spec?.model ? styles.isEmpty : undefined}>
-                {spec?.model || '—'}
-              </dd>
-            </div>
-            <div>
-              <dt>Region</dt>
-              <dd
-                id="fleet-insp-location"
-                className={location === '—' ? styles.isEmpty : undefined}
-              >
-                {location}
-              </dd>
-            </div>
-            <div>
-              <dt>Latency</dt>
-              <dd id="fleet-insp-latency">{harness.sampleLatency || '—'}</dd>
-            </div>
-            <div>
-              <dt>Repair budget</dt>
-              <dd id="fleet-insp-repair-count">{harness.repairCount || '0/3'}</dd>
-            </div>
-            <div>
-              <dt>Verifier</dt>
-              <dd id="fleet-insp-verifier">{harness.verifierName || 'Codex'}</dd>
-            </div>
-            <div>
-              <dt>Workspace</dt>
-              <dd id="fleet-insp-workspace-mode">{harness.workspaceMode || 'inherit'}</dd>
-            </div>
-          </dl>
+          <KeyValue
+            rows={[
+              ['Task', harness.sampleTask || '—'],
+              ['Model', <span id="fleet-insp-model">{spec?.model || '—'}</span>],
+              ['Region', <span id="fleet-insp-location">{location}</span>],
+              ['Latency', <span id="fleet-insp-latency">{harness.sampleLatency || '—'}</span>],
+              ['Heartbeat', harness.sampleHeartbeat || '—'],
+              ['Repair budget', <span id="fleet-insp-repair-count">{harness.repairCount || '—'}</span>],
+              ['Verifier', <span id="fleet-insp-verifier">{harness.verifierName || '—'}</span>],
+              ['Workspace', <span id="fleet-insp-workspace-mode">{harness.workspaceMode || '—'}</span>],
+              ['Queue', harness.sampleQueueSummary || '—'],
+              ['Context', <span id="fleet-insp-context-value">{contextPct === null ? '—' : `${contextPct}%`}</span>],
+            ]}
+          />
+          <div id="fleet-insp-context-fill">
+            {contextPct === null ? null : <Meter label="Context window" value={contextPct} />}
+          </div>
 
-          <section className={styles.usage} aria-label="Demo usage">
-            <div className={styles.usageHeading}>
-              <span>Quota today</span>
-              <span>120k / 200k tokens · 60%</span>
-            </div>
-            <div className={styles.meter}>
-              <span style={{ width: '60%' }} />
-            </div>
-            <div className={styles.usageHeading}>
-              <span>Context window</span>
-              <span id="fleet-insp-context-value">{`${contextPct}k / 100k tokens · ${contextPct}%`}</span>
-            </div>
-            <div className={styles.meter}>
-              <span id="fleet-insp-context-fill" style={{ width: `${contextPct}%` }} />
-            </div>
-          </section>
-
-          <section className={styles.runs} aria-label="Recent runs">
-            <h3>Recent runs</h3>
-            {RECENT_RUNS.map((run) => (
-              <div key={`${run.time}-${run.title}`} className={styles.run}>
-                <span>{run.time}</span>
-                <span title={run.title}>{run.title}</span>
-                <span
-                  className={`${styles.runResult} ${run.result === 'fail' ? styles.fail : styles.pass}`}
-                  aria-label={run.result}
-                >
-                  ●
-                </span>
-                <span>{run.dur}</span>
-              </div>
+          <SectionTitle>Trace</SectionTitle>
+          <ul className={styles.trail}>
+            {harness.sampleTrace.map((line) => (
+              <li key={line}>{line}</li>
             ))}
-          </section>
+          </ul>
+
+          <SectionTitle>Recent runs · all harnesses</SectionTitle>
+          <ul className={styles.runs} aria-label="Recent runs">
+            {RECENT_RUNS.map((run) => (
+              <li key={`${run.time}-${run.title}`}>
+                <time>{run.time}</time>
+                <span title={run.title}>{run.title}</span>
+                <StateChip tone={run.result === 'fail' ? 'fail' : 'ok'}>{run.result}</StateChip>
+                <time>{run.dur}</time>
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <div className={styles.inspectorBottom}>
-          <footer className={styles.actionFooter}>
-            <div className={styles.actionGrid}>
-              <button
-                id="btn-fleet-approve"
-                className={`obs-btn obs-btn-pill ${styles.actionBtn}`}
-                type="button"
-                data-sim-action="approve"
-                title="Approve epistemic gate"
-                onClick={() => map.applyHarnessAction('approve')}
+        {control ? (
+          <footer className={styles.actions}>
+            {(
+              [
+                ['approve', 'Approve', 'Approve epistemic gate'],
+                ['reject', 'Reject', 'Block epistemic gate'],
+                ['pause', 'Pause', 'Pause harness'],
+                ['dispatch', 'Dispatch', 'Dispatch workflow'],
+              ] as const
+            ).map(([action, label, title]) => (
+              <Btn
+                key={action}
+                id={`btn-fleet-${action}`}
+                variant={action === 'dispatch' ? 'chosen' : 'outline'}
+                data-sim-action={action}
+                title={title}
+                onClick={() => map.applyHarnessAction(action)}
               >
-                Approve
-              </button>
-              <button
-                id="btn-fleet-reject"
-                className={`obs-btn obs-btn-pill ${styles.actionBtn}`}
-                type="button"
-                data-sim-action="reject"
-                title="Block epistemic gate"
-                onClick={() => map.applyHarnessAction('reject')}
-              >
-                Reject
-              </button>
-              <button
-                id="btn-fleet-pause"
-                className={`obs-btn obs-btn-pill ${styles.actionBtn}`}
-                type="button"
-                data-sim-action="pause"
-                title="Pause harness"
-                onClick={() => map.applyHarnessAction('pause')}
-              >
-                Pause
-              </button>
-              <button
-                id="btn-fleet-dispatch"
-                className={`obs-btn obs-btn-pill is-primary ${styles.actionBtn} ${styles.isPrimary}`}
-                type="button"
-                data-sim-action="dispatch"
-                title="Dispatch workflow"
-                onClick={() => map.applyHarnessAction('dispatch')}
-              >
-                Dispatch
-              </button>
-            </div>
+                {label}
+              </Btn>
+            ))}
           </footer>
-        </div>
+        ) : null}
       </div>
-    </aside>
+    </Panel>
   );
 }

@@ -10,34 +10,28 @@ import {
   type StationDataState,
   type StationReadState,
 } from '../../../components/StationReadout';
+import { Btn, Empty, KeyValue, Meta, Panel, Row, RowList, StateChip, type Tone } from '../../../components/kit/kit';
 import { useStation } from '../../../shell';
 import styles from './G09FleetRoster.module.css';
 
 export interface G09FleetRosterProps {
   /** Read state override for tests and the gallery. Shipped route default shows the labelled example roster. */
   readState?: StationReadState;
-  onShowBaseline: () => void;
 }
-
-type Tone = 'live' | 'neutral' | 'warn' | 'danger';
 
 interface ExampleAttempt {
   id: string;
   number: string;
-  mark: string;
   name: string;
   family: string;
   host: string;
   version: string;
   stateWord: string;
-  stateGlyph: string;
   stateTone: Tone;
   gateWord: string;
-  gateGlyph: string;
   gateWhy: string;
   gateTone: Tone;
   updateWord: string;
-  updateGlyph: string;
   updateTone: Tone;
   quotaWindow: string;
 }
@@ -47,101 +41,81 @@ const EXAMPLE_ATTEMPTS: readonly ExampleAttempt[] = [
   {
     id: 'attempt-01',
     number: '01',
-    mark: 'CL',
     name: 'Attempt 01',
     family: 'Claude',
     host: 'Example host · Mac',
     version: 'v4.6',
     stateWord: 'Working',
-    stateGlyph: '▥',
-    stateTone: 'live',
+    stateTone: 'ok',
     gateWord: 'Clear',
-    gateGlyph: '●',
     gateWhy: 'No block',
-    gateTone: 'live',
+    gateTone: 'ok',
     updateWord: 'Current',
-    updateGlyph: '●',
-    updateTone: 'live',
+    updateTone: 'ok',
     quotaWindow: 'Not probed',
   },
   {
     id: 'attempt-02',
     number: '02',
-    mark: 'DS',
     name: 'Attempt 02',
     family: 'DeepSeek',
     host: 'Example host · Rig',
     version: 'v3.2',
     stateWord: 'Idle',
-    stateGlyph: '○',
-    stateTone: 'neutral',
+    stateTone: 'idle',
     gateWord: 'Clear',
-    gateGlyph: '●',
     gateWhy: 'No block',
-    gateTone: 'live',
+    gateTone: 'ok',
     updateWord: 'Current',
-    updateGlyph: '●',
-    updateTone: 'live',
+    updateTone: 'ok',
     quotaWindow: 'Not probed',
   },
   {
     id: 'attempt-03',
     number: '03',
-    mark: 'OC',
     name: 'Attempt 03',
     family: 'OpenCode',
     host: 'Example host · Mac',
     version: 'v0.9',
     stateWord: 'Attention',
-    stateGlyph: '◇',
-    stateTone: 'warn',
+    stateTone: 'wait',
     gateWord: 'Needs approval',
-    gateGlyph: '◇',
     gateWhy: 'Host policy · owner approval',
-    gateTone: 'warn',
+    gateTone: 'wait',
     updateWord: 'Deferred',
-    updateGlyph: '◐',
-    updateTone: 'warn',
+    updateTone: 'wait',
     quotaWindow: 'Not probed',
   },
   {
     id: 'attempt-04',
     number: '04',
-    mark: 'GM',
     name: 'Attempt 04',
     family: 'Gemini',
     host: 'Example host · Rig',
     version: 'v2.5',
     stateWord: 'Working',
-    stateGlyph: '▥',
-    stateTone: 'live',
+    stateTone: 'ok',
     gateWord: 'Quota window',
-    gateGlyph: '◐',
     gateWhy: '14:00–18:00',
-    gateTone: 'warn',
+    gateTone: 'wait',
     updateWord: 'Update available',
-    updateGlyph: '◇',
-    updateTone: 'warn',
+    updateTone: 'wait',
     quotaWindow: '14:00–18:00',
   },
   {
     id: 'attempt-05',
     number: '05',
-    mark: 'CX',
     name: 'Attempt 05',
     family: 'Codex',
     host: 'Example host · Rig',
     version: 'v1.8',
     stateWord: 'Offline',
-    stateGlyph: '▬',
-    stateTone: 'neutral',
+    stateTone: 'idle',
     gateWord: 'No route',
-    gateGlyph: '○',
     gateWhy: 'Host unreachable',
-    gateTone: 'neutral',
+    gateTone: 'idle',
     updateWord: 'Deferred',
-    updateGlyph: '◐',
-    updateTone: 'warn',
+    updateTone: 'wait',
     quotaWindow: 'Not probed',
   },
 ];
@@ -170,15 +144,8 @@ function stateCopy(state: StationDataState): { heading: string; body: string; so
   };
 }
 
-function toneClass(tone: Tone): string {
-  if (tone === 'live') return styles.live ?? '';
-  if (tone === 'warn') return styles.warn ?? '';
-  if (tone === 'danger') return styles.danger ?? '';
-  return styles.neutral ?? '';
-}
-
-/** G09 Engine fleet: read-only labelled example roster with honest local, empty, unavailable and denied states. */
-export function G09FleetRoster({ readState, onShowBaseline }: G09FleetRosterProps) {
+/** G09 Engine fleet: read-only labelled example attempts with honest local, empty, unavailable and denied states. */
+export function G09FleetRoster({ readState }: G09FleetRosterProps) {
   const { selectEngineTab, selectSubTab, selectStation } = useStation();
   const resolved = resolveStationReadState(readState, 'local');
   const isLocal = resolved === 'local';
@@ -205,10 +172,10 @@ export function G09FleetRoster({ readState, onShowBaseline }: G09FleetRosterProp
 
   const posture = useMemo(
     () => [
-      { word: 'Working', glyph: '▥', count: EXAMPLE_ATTEMPTS.filter((a) => a.stateWord === 'Working').length },
-      { word: 'Idle', glyph: '○', count: EXAMPLE_ATTEMPTS.filter((a) => a.stateWord === 'Idle').length },
-      { word: 'Attention', glyph: '◇', count: EXAMPLE_ATTEMPTS.filter((a) => a.stateWord === 'Attention').length },
-      { word: 'Offline', glyph: '▬', count: EXAMPLE_ATTEMPTS.filter((a) => a.stateWord === 'Offline').length },
+      { word: 'Working', tone: 'ok' as Tone, count: EXAMPLE_ATTEMPTS.filter((a) => a.stateWord === 'Working').length },
+      { word: 'Idle', tone: 'idle' as Tone, count: EXAMPLE_ATTEMPTS.filter((a) => a.stateWord === 'Idle').length },
+      { word: 'Attention', tone: 'wait' as Tone, count: EXAMPLE_ATTEMPTS.filter((a) => a.stateWord === 'Attention').length },
+      { word: 'Offline', tone: 'idle' as Tone, count: EXAMPLE_ATTEMPTS.filter((a) => a.stateWord === 'Offline').length },
     ],
     [],
   );
@@ -265,298 +232,147 @@ export function G09FleetRoster({ readState, onShowBaseline }: G09FleetRosterProp
     }
   };
 
-  const provenance = isLocal
-    ? 'Example data · Not live / Not probed'
-    : dataState === 'denied'
-      ? 'Denied · simulated example'
-      : dataState === 'empty'
-        ? 'Empty · simulated example'
-        : 'Unavailable · no read transport';
-
   const stateInfo = isLocal ? null : stateCopy(dataState);
 
   const readControls = (
-    <div className={styles.actions}>
-      <button
-        type="button"
-        className={styles.plainBtn}
-        data-testid="g09-read"
-        disabled
-      >
+    <div className={styles.read}>
+      <Btn data-testid="g09-read" disabled>
         Read fleet roster
-      </button>
-      <p className={styles.scopeText} data-testid="g09-read-reason">
-        {READ_REASON}
-      </p>
+      </Btn>
+      <Meta>
+        <span data-testid="g09-read-reason">{READ_REASON}</span>
+      </Meta>
     </div>
   );
 
   return (
     <div className={styles.root} data-testid="g09-fleet">
-      <header className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Engine fleet · read-only · update state is status only</p>
-          <h1 className={styles.title}>Fleet attempts</h1>
-        </div>
-        <div className={styles.headerMeta}>
-          <span className={styles.chip} data-testid="g09-provenance" role="status" aria-live="polite">
-            {provenance}
-          </span>
-          <span className={styles.chip}>Read-only</span>
-          {isLocal ? (
-            <button
-              type="button"
-              className={styles.switchBtn}
-              data-testid="fleet-view-baseline"
-              onClick={onShowBaseline}
-            >
-              Control view
-            </button>
-          ) : null}
-        </div>
-      </header>
-
-      <p className={styles.route}>Route Engine › Fleet · Source Fleet telemetry</p>
-
       {isLocal && selected ? (
         <>
-          {readControls}
-          <div className={styles.body}>
-            <section className={styles.rosterPanel} aria-label="Fleet attempts">
-              <header className={styles.panelHead}>
-                <div>
-                  <h2 className={styles.panelTitle}>Fleet attempts</h2>
-                  <p className={styles.metaLine}>5 example attempts · Example data</p>
-                </div>
-                <span className={styles.chip}>Example data</span>
-              </header>
-
-              <div className={styles.columns} aria-hidden="true">
-                <span>State</span>
-                <span>Attempt · family</span>
-                <span>Host · version</span>
-                <span>Gate · what blocks and why</span>
-                <span>Update</span>
-              </div>
-
-              <ul className={styles.rows} aria-label="Example fleet attempts">
-                {EXAMPLE_ATTEMPTS.map((item, index) => {
-                  const isSelected = item.id === selected.id;
-                  const tabStop = isSelected || (!selected && index === 0);
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        ref={(element) => {
-                          rowRefs.current[item.id] = element;
-                        }}
-                        className={`${styles.rowBtn} ${isSelected ? styles.rowBtnSelected : ''}`}
-                        data-testid={`g09-row-${item.number}`}
-                        tabIndex={tabStop ? 0 : -1}
-                        aria-current={isSelected ? 'true' : undefined}
-                        onClick={() => {
-                          setSelectedId(item.id);
-                          setInspectedId(item.id);
-                        }}
-                        onKeyDown={(event) => handleRowKeyDown(event, index)}
-                      >
-                        <span className={styles.cellState}>
-                          <span className={`${styles.stateWord} ${toneClass(item.stateTone)}`}>
-                            <span aria-hidden="true">{item.stateGlyph}</span> {item.stateWord}
-                          </span>
-                          <span className={styles.exampleTag}>Example data</span>
-                        </span>
-                        <span className={styles.cellAttempt}>
-                          <span className={styles.markPad} aria-hidden="true">
-                            {item.mark}
-                          </span>
-                          <span>
-                            <span className={styles.rowName}>{item.name}</span>
-                            <span className={styles.rowMeta}>{item.family}</span>
-                          </span>
-                        </span>
-                        <span className={styles.cellHost}>
-                          <span>{item.host}</span>
-                          <span className={styles.rowMeta}>{item.version}</span>
-                        </span>
-                        <span className={styles.cellGate}>
-                          <span className="sr-only">Gate: </span>
-                          <span className={`${styles.stateWord} ${toneClass(item.gateTone)}`}>
-                            <span aria-hidden="true">{item.gateGlyph}</span> {item.gateWord}
-                          </span>
-                          <span className={styles.rowMeta}>{item.gateWhy}</span>
-                        </span>
-                        <span className={styles.cellUpdate}>
-                          <span className={`${styles.stateWord} ${toneClass(item.updateTone)}`}>
-                            <span aria-hidden="true">{item.updateGlyph}</span> {item.updateWord}
-                          </span>
-                          <span className={styles.rowMeta}>status only</span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-
-            <section className={styles.statusPanel} data-testid="g09-status" aria-label="Fleet status">
-              <header className={styles.panelHead}>
-                <div>
-                  <h2 className={styles.panelTitle}>Fleet status</h2>
-                  <p className={styles.metaLine}>Example data · counts derived from the example rows</p>
-                </div>
-              </header>
-              <ul className={styles.postureList} aria-label="Fleet posture counts">
-                {posture.map((item) => (
-                  <li key={item.word} className={styles.postureCell}>
-                    <span aria-hidden="true">{item.glyph}</span> {item.word} {item.count}
+          <Panel
+            className={styles.attempts}
+            aria-label="Fleet attempts"
+            title="Fleet attempts"
+            meta={`${EXAMPLE_ATTEMPTS.length} example attempts · Gate · what blocks and why · Update`}
+          >
+            <RowList aria-label="Example fleet attempts">
+              {EXAMPLE_ATTEMPTS.map((item, index) => {
+                const isSelected = item.id === selected.id;
+                return (
+                  <li key={item.id}>
+                    <Row
+                      ref={(element) => {
+                        rowRefs.current[item.id] = element;
+                      }}
+                      data-testid={`g09-row-${item.number}`}
+                      tabIndex={isSelected ? 0 : -1}
+                      aria-current={isSelected ? 'true' : undefined}
+                      selected={isSelected}
+                      onClick={() => {
+                        setSelectedId(item.id);
+                        setInspectedId(item.id);
+                      }}
+                      onKeyDown={(event) => handleRowKeyDown(event, index)}
+                      title={`${item.name} · ${item.family}`}
+                      trailing={<StateChip tone={item.updateTone}>{item.updateWord} · status only</StateChip>}
+                      meta={
+                        <>
+                          <StateChip tone={item.stateTone}>{item.stateWord}</StateChip>
+                          {` · Gate: ${item.gateWord} · ${item.gateWhy}`}
+                        </>
+                      }
+                    />
                   </li>
-                ))}
-              </ul>
-              <dl className={styles.kv}>
-                <div data-testid="g09-hardware">
-                  <dt>Hardware · Example data</dt>
-                  <dd>Example host · Rig · 6 GB VRAM</dd>
-                </div>
-                <div>
-                  <dt>Models</dt>
-                  <dd>No local model runtime</dd>
-                </div>
-                <div>
-                  <dt>Last sync</dt>
-                  <dd>Not probed</dd>
-                </div>
-                <div>
-                  <dt>Freshness cutoff</dt>
-                  <dd>UNKNOWN</dd>
-                </div>
-                <div>
-                  <dt>Route</dt>
-                  <dd>Engine · Fleet</dd>
-                </div>
-                <div>
-                  <dt>Update</dt>
-                  <dd>Status only</dd>
-                </div>
-              </dl>
-              <p className={styles.note}>
-                Read-only roster. Selecting a row opens details only; nothing writes or runs. Gate is a
-                separate column. Word and shape carry every state.
-              </p>
-            </section>
+                );
+              })}
+            </RowList>
 
-            {inspected ? (
-              <aside
-                className={styles.inspector}
-                aria-labelledby="g09-inspector-title"
-                data-testid="g09-inspector"
-              >
-                <header className={styles.panelHead}>
-                  <div>
-                    <p className={styles.eyebrow}>Selected attempt</p>
-                    <h2 id="g09-inspector-title" className={styles.panelTitle}>
-                      {`${inspected.name} · ${inspected.family}`}
-                    </h2>
-                    <p className={styles.metaLine}>Example data · Not live / Not probed</p>
-                  </div>
-                </header>
-                <dl className={styles.kv}>
-                  <div>
-                    <dt>Family</dt>
-                    <dd>{inspected.family}</dd>
-                  </div>
-                  <div>
-                    <dt>Host</dt>
-                    <dd>{inspected.host}</dd>
-                  </div>
-                  <div>
-                    <dt>Version</dt>
-                    <dd>{inspected.version}</dd>
-                  </div>
-                  <div>
-                    <dt>Quota window</dt>
-                    <dd>{`Example · ${inspected.quotaWindow}`}</dd>
-                  </div>
-                  <div>
-                    <dt>Gate · what blocks and why</dt>
-                    <dd>
-                      <span className={`${styles.stateWord} ${toneClass(inspected.gateTone)}`}>
-                        <span aria-hidden="true">{inspected.gateGlyph}</span> {inspected.gateWord}
-                      </span>
-                      {` · ${inspected.gateWhy}`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Update state</dt>
-                    <dd>{`${inspected.updateWord} · status only`}</dd>
-                  </div>
-                </dl>
-                <p className={styles.note}>
-                  Update state is status only. No install, update or rollback control exists on this
-                  screen.
-                </p>
-                <p className={styles.note}>
-                  No approval control exists on this screen. Approval belongs to its own gate.
-                </p>
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.plainBtn}
-                    data-testid="g09-inspector-close"
-                    onClick={closeInspector}
-                  >
-                    Close details
-                  </button>
-                  <p className={styles.scopeText}>
-                    Esc closes details. Focus stays on the selected row.
-                  </p>
-                </div>
-              </aside>
-            ) : null}
-          </div>
+          </Panel>
+
+          <Panel className={styles.status} data-testid="g09-status" aria-label="Fleet status" title="Attempt status">
+            <ul className={styles.posture} aria-label="Fleet posture counts">
+              {posture.map((item) => (
+                <li key={item.word}>
+                  <StateChip tone={item.tone} boxed>
+                    {item.word} {item.count}
+                  </StateChip>
+                </li>
+              ))}
+            </ul>
+            <KeyValue
+              rows={[
+                ['Hardware', <span data-testid="g09-hardware">Example host · Rig · 6 GB VRAM</span>],
+                ['Models', 'No local model runtime'],
+                ['Last sync', 'Not probed'],
+                ['Freshness cutoff', 'UNKNOWN'],
+                ['Route', 'Engine · Fleet'],
+                ['Update', 'Status only'],
+              ]}
+            />
+            <Meta>Read-only. Selecting an attempt opens details only; nothing writes.</Meta>
+            {readControls}
+          </Panel>
+
+          {inspected ? (
+            <Panel
+              className={styles.inspector}
+              aria-labelledby="g09-inspector-title"
+              data-testid="g09-inspector"
+              title={<span id="g09-inspector-title">{`${inspected.name} · ${inspected.family}`}</span>}
+              meta="Not live / Not probed"
+              actions={
+                <Btn variant="quiet" data-testid="g09-inspector-close" onClick={closeInspector}>
+                  Close details
+                </Btn>
+              }
+            >
+              <KeyValue
+                rows={[
+                  ['Family', inspected.family],
+                  ['Host', inspected.host],
+                  ['Version', inspected.version],
+                  ['Quota window', inspected.quotaWindow],
+                  ['Gate · what blocks and why', `${inspected.gateWord} · ${inspected.gateWhy}`],
+                  ['Update state', `${inspected.updateWord} · status only`],
+                ]}
+              />
+              <Meta>Update state is status only. No install, update or rollback control exists on this screen.</Meta>
+              <Meta>No approval control exists on this screen. Approval belongs to its own gate.</Meta>
+              <Meta>Esc closes details. Focus stays on the selected row.</Meta>
+            </Panel>
+          ) : null}
         </>
       ) : stateInfo ? (
-        <>
-          <div
-            className={styles.stateCard}
-            data-testid="g09-state"
-            data-state={dataState}
-            role={dataState === 'denied' ? 'alert' : 'status'}
-          >
-            <h2 className={styles.panelTitle}>{stateInfo.heading}</h2>
-            <p className={styles.bodyCopy}>{stateInfo.body}</p>
-            <p className={styles.metaLine}>{stateInfo.source}</p>
-          </div>
-          {dataState === 'denied' ? (
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                data-testid="g09-open-connections"
-                onClick={openConnections}
-              >
-                Open Connections
-              </button>
-              <p className={styles.scopeText}>
-                Opens Connections · no permission change.
-              </p>
-            </div>
-          ) : dataState === 'unavailable' ? (
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                data-testid="g09-open-system"
-                onClick={() => selectEngineTab('system')}
-              >
-                Open System
-              </button>
-              <p className={styles.scopeText}>Opens System · static snapshot only.</p>
-            </div>
-          ) : (
-            readControls
-          )}
-        </>
+        <div
+          className={styles.state}
+          data-testid="g09-state"
+          data-state={dataState}
+          role={dataState === 'denied' ? undefined : 'status'}
+        >
+          <Panel className={styles.statePanel} title="Fleet attempts">
+            <Empty title={stateInfo.heading} error={dataState === 'denied'}>
+              <p>{stateInfo.body}</p>
+              <Meta>{stateInfo.source}</Meta>
+            </Empty>
+            {dataState === 'denied' ? (
+              <div className={styles.read}>
+                <Btn data-testid="g09-open-connections" onClick={openConnections}>
+                  Open Connections
+                </Btn>
+                <Meta>Opens Connections · no permission change.</Meta>
+              </div>
+            ) : dataState === 'unavailable' ? (
+              <div className={styles.read}>
+                <Btn data-testid="g09-open-system" onClick={() => selectEngineTab('system')}>
+                  Open System
+                </Btn>
+                <Meta>Opens System · static snapshot only.</Meta>
+              </div>
+            ) : (
+              readControls
+            )}
+          </Panel>
+        </div>
       ) : null}
     </div>
   );

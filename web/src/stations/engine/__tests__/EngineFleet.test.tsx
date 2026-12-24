@@ -56,7 +56,6 @@ describe('Engine Fleet', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-    delete (window as unknown as { uPlot?: unknown }).uPlot;
   });
 
   it('T1: renders #panel-fleet, all 36 IDs, all 6 testids, and Antigravity selected by default', () => {
@@ -79,10 +78,9 @@ describe('Engine Fleet', () => {
     }
 
     expect(document.querySelector('#fleet-roster .panel-title')).toHaveTextContent('Roster · 9');
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr.fleet-row')).toHaveLength(9);
+    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(9);
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Antigravity');
-    expect(panel).toHaveTextContent(`${HARNESS_TOTAL_COUNT} harnesses · control plane`);
-    expect(panel).toHaveTextContent(`${HARNESS_TOTAL_COUNT} Harnesses · Control Plane`);
+    expect(panel).toHaveTextContent(`${HARNESS_TOTAL_COUNT} harnesses ·`);
   });
 
   it('T2: toggles between Table and Cards views and supports ?fleetView=cards', () => {
@@ -118,24 +116,25 @@ describe('Engine Fleet', () => {
     fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     const nameSortBtn = document.querySelector('[data-fleet-sort="name"]')!;
     fireEvent.click(nameSortBtn);
-    expect(nameSortBtn.parentElement).toHaveAttribute('aria-sort', 'ascending');
-    const firstAsc = document.querySelector('#fleet-table-wrap tbody tr.fleet-row');
+    const nameHead = () => document.querySelector('#fleet-table-wrap th');
+    expect(nameHead()).toHaveAttribute('aria-sort', 'ascending');
+    const firstAsc = document.querySelector('#fleet-table-wrap tbody tr[data-fleet-harness]');
     expect(firstAsc).toHaveAttribute('data-fleet-harness', 'antigravity');
 
     fireEvent.click(nameSortBtn);
-    expect(nameSortBtn.parentElement).toHaveAttribute('aria-sort', 'descending');
-    const firstDesc = document.querySelector('#fleet-table-wrap tbody tr.fleet-row');
+    expect(nameHead()).toHaveAttribute('aria-sort', 'descending');
+    const firstDesc = document.querySelector('#fleet-table-wrap tbody tr[data-fleet-harness]');
     expect(firstDesc).toHaveAttribute('data-fleet-harness', 'perplexity');
 
     fireEvent.click(screen.getByTestId('fleet-filter-mapped'));
     expect(document.querySelector('#fleet-roster .panel-title')).toHaveTextContent('Roster · 6');
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr.fleet-row')).toHaveLength(6);
+    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(6);
 
     fireEvent.click(screen.getByTestId('fleet-filter-local'));
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr.fleet-row')).toHaveLength(3);
+    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(3);
 
     fireEvent.click(screen.getByTestId('fleet-filter-brand'));
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr.fleet-row')).toHaveLength(2);
+    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(2);
   });
 
   it('T4: selects Claude, runs gate actions, collapses inspector, and syncs from Map -> Fleet', () => {
@@ -151,6 +150,10 @@ describe('Engine Fleet', () => {
 
     expect(document.getElementById('panel-fleet')).toHaveClass('is-active');
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Claude');
+    // Below 1600px the details open on choosing a row.
+    expect(document.getElementById('fleet-inspector')).toHaveAttribute('data-collapsed', 'true');
+    fireEvent.click(document.querySelector('#fleet-table-wrap [data-harness="claude"]')!);
+    expect(document.getElementById('fleet-inspector')).toHaveAttribute('data-collapsed', 'false');
 
     fireEvent.click(document.getElementById('btn-fleet-reject')!);
     expect(document.getElementById('fleet-insp-gate-badge')).toHaveTextContent('BLOCKED');
@@ -162,56 +165,7 @@ describe('Engine Fleet', () => {
     expect(document.getElementById('fleet-inspector')).toHaveAttribute('data-collapsed', 'true');
   });
 
-  it('T5: destroys uPlot chart and disconnects ResizeObserver on hide, re-show, and unmount with 0 leaked listeners', () => {
-    const destroySpy = vi.fn();
-    const disconnectSpy = vi.fn();
-    const observeSpy = vi.fn();
-    let activeObservers = 0;
-    let activeCharts = 0;
-
-    class MockResizeObserver {
-      private cb: ResizeObserverCallback;
-      private disconnected = false;
-      constructor(cb: ResizeObserverCallback) {
-        this.cb = cb;
-        activeObservers += 1;
-      }
-      observe(target: Element) {
-        observeSpy(target);
-        Object.defineProperty(target, 'clientWidth', { configurable: true, value: 420 });
-        Object.defineProperty(target, 'clientHeight', { configurable: true, value: 140 });
-        this.cb([], this as unknown as ResizeObserver);
-      }
-      unobserve() {}
-      disconnect() {
-        if (!this.disconnected) {
-          this.disconnected = true;
-          activeObservers -= 1;
-        }
-        disconnectSpy();
-      }
-    }
-
-    const uPlotCtorSpy = vi.fn();
-    class MockUPlot {
-      width = 420;
-      private destroyed = false;
-      constructor(opts: unknown, data: unknown, host: unknown) {
-        activeCharts += 1;
-        uPlotCtorSpy(opts, data, host);
-      }
-      destroy = () => {
-        if (!this.destroyed) {
-          this.destroyed = true;
-          activeCharts -= 1;
-        }
-        destroySpy();
-      };
-    }
-
-    vi.stubGlobal('ResizeObserver', MockResizeObserver);
-    (window as unknown as { uPlot: unknown }).uPlot = MockUPlot;
-
+  it('T5: draws a day per harness, hides it in Cards, and leaks no listeners on unmount', () => {
     let netWindowListeners = 0;
     let netDocListeners = 0;
     const origWinAdd = window.addEventListener.bind(window);
@@ -243,26 +197,13 @@ describe('Engine Fleet', () => {
     );
     fireEvent.click(screen.getByTestId('fleet-view-baseline'));
 
-    expect(observeSpy).toHaveBeenCalled();
-    expect(uPlotCtorSpy).toHaveBeenCalledTimes(1);
-    expect(activeCharts).toBe(1);
-    expect(activeObservers).toBe(1);
-
-    // Switching to Cards hides FleetHistoryCharts -> destroys uPlot
+    expect(document.querySelectorAll('#fleet-latency-chart li')).toHaveLength(9);
+    // The offline harness has no latency reading, so it gets no line.
+    expect(document.querySelectorAll('#fleet-latency-chart polyline')).toHaveLength(8);
     fireEvent.click(screen.getByTestId('fleet-view-cards'));
-    expect(destroySpy).toHaveBeenCalledTimes(1);
-    expect(activeCharts).toBe(0);
-
-    // Switching back to Table re-creates uPlot
-    fireEvent.click(screen.getByTestId('fleet-view-table'));
-    expect(uPlotCtorSpy).toHaveBeenCalledTimes(2);
-    expect(activeCharts).toBe(1);
+    expect(document.getElementById('fleet-history')).toHaveAttribute('hidden');
 
     unmount();
-    expect(destroySpy).toHaveBeenCalledTimes(2);
-    expect(activeCharts).toBe(0);
-    expect(disconnectSpy).toHaveBeenCalled();
-    expect(activeObservers).toBe(0);
     expect(netWindowListeners).toBe(0);
     expect(netDocListeners).toBe(0);
   });

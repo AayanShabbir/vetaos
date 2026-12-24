@@ -1,10 +1,31 @@
-import { useMemo, useState } from 'react';
-import { HarnessOrb } from '../../../../components/HarnessOrb';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { DataTable, Meter, Panel, Segments, StateChip, type Column, type SegmentOption } from '../../../../components/kit/kit';
 import { getGateMeta } from '../../../../data/engine';
-import { type HarnessProvenance } from '../../../../data/engineProvenance';
-import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
+import { type FleetFilter, type FleetSimState, type FleetViewMode } from '../../../../data/engineMapStore';
+import {
+  HARNESS_MAPPED_COUNT,
+  HARNESS_PROVENANCE,
+  HARNESS_UNMAPPED_COUNT,
+  type HarnessProvenance,
+} from '../../../../data/engineProvenance';
+import { canonicalHarnessName } from '../../../../data/harnesses';
 import styles from '../EngineFleetView.module.css';
-import { NotchMeter } from './NotchMeter';
+import { FleetCardsGrid } from './FleetCardsGrid';
+import { gateTone, HarnessMark, statusTone, statusWord } from './harnessBits';
+
+const FILTERS = (
+  [
+    ['all', 'All', HARNESS_PROVENANCE.length],
+    ['mapped', 'Mapped', HARNESS_MAPPED_COUNT],
+    ['local', 'Local', HARNESS_UNMAPPED_COUNT],
+    ['brand', 'Brand', HARNESS_PROVENANCE.filter((h) => h.brandSvg).length],
+  ] as const
+).map(([value, label, count]) => ({
+  value,
+  label: `${label} · ${count}`,
+  testId: `fleet-filter-${value}`,
+  attrs: { 'data-fleet-filter': value } as const,
+}));
 
 type SortKey =
   | 'name'
@@ -15,155 +36,183 @@ type SortKey =
   | 'sampleContextPct'
   | 'sampleLatency';
 
-const COLUMNS: readonly { key: SortKey; label: string; numeric?: boolean }[] = [
-  { key: 'name', label: 'Harness' },
-  { key: 'shortRole', label: 'Role' },
-  { key: 'holoLabel', label: 'Status' },
-  { key: 'gateState', label: 'Gate' },
-  { key: 'sampleTask', label: 'Active task' },
-  { key: 'sampleContextPct', label: 'Context', numeric: true },
-  { key: 'sampleLatency', label: 'Latency', numeric: true },
+const COLUMNS: readonly (Column<HarnessProvenance> & { key: SortKey })[] = [
+  {
+    key: 'name',
+    label: 'Harness',
+    render: (h) => (
+      <span className={styles.who}>
+        <HarnessMark harness={h} />
+        {canonicalHarnessName(h.name)}
+      </span>
+    ),
+  },
+  { key: 'shortRole', label: 'Role', render: (h) => h.shortRole },
+  {
+    key: 'holoLabel',
+    label: 'Status',
+    render: (h) => <StateChip tone={statusTone(h)}>{statusWord(h)}</StateChip>,
+  },
+  {
+    key: 'gateState',
+    label: 'Gate',
+    render: (h) => {
+      const gate = getGateMeta(h.gateState);
+      return <StateChip tone={gateTone(gate.cls)}>{gate.label}</StateChip>;
+    },
+  },
+  { key: 'sampleTask', label: 'Active task', render: (h) => <span className={styles.task}>{h.sampleTask || '—'}</span> },
+  {
+    key: 'sampleContextPct',
+    label: 'Context',
+    render: (h) => (
+      <span className={styles.ctx}>
+        {h.sampleContextPct ? <Meter label={`${h.name} context`} value={Number.parseInt(h.sampleContextPct, 10) || 0} /> : null}
+        {h.sampleContextPct || '—'}
+      </span>
+    ),
+  },
+  { key: 'sampleLatency', label: 'Latency', render: (h) => h.sampleLatency || '—' },
 ];
 
 export interface FleetTableProps {
   harnesses: HarnessProvenance[];
   selectedHarnessId: string;
-  hidden: boolean;
+  fleetFilter: FleetFilter;
+  onFilterChange: (filter: FleetFilter) => void;
   onSelectHarness: (id: string) => void;
-}
-
-function holoPillClass(status: string): string {
-  if (status === 'working') return styles.pillWorking ?? '';
-  if (status === 'attention') return styles.pillAttention ?? '';
-  if (status === 'offline') return styles.pillOffline ?? '';
-  return styles.pillIdle ?? '';
-}
-
-function gatePillClass(cls: string): string {
-  if (cls === 'is-green') return styles.pillGreen ?? '';
-  if (cls === 'is-amber') return styles.pillAmber ?? '';
-  if (cls === 'is-red') return styles.pillRed ?? '';
-  return styles.pillNeutral ?? '';
+  /** Control view only: the Table / Cards switch. */
+  cards?: {
+    view: FleetViewMode;
+    onViewChange: (view: FleetViewMode) => void;
+    simState: FleetSimState;
+    onSimStateChange: (state: FleetSimState) => void;
+  };
 }
 
 export function FleetTable({
   harnesses,
   selectedHarnessId,
-  hidden,
+  fleetFilter,
+  onFilterChange,
   onSelectHarness,
+  cards,
 }: FleetTableProps) {
-  const [sortState, setSortState] = useState<{ key: SortKey | null; direction: 1 | -1 }>({
-    key: null,
-    direction: 1,
-  });
+  const [sort, setSort] = useState<{ key: SortKey | null; direction: 1 | -1 }>({ key: null, direction: 1 });
+  const wrap = useRef<HTMLDivElement>(null);
+  const isCards = cards?.view === 'cards';
 
-  const sortedHarnesses = useMemo(() => {
-    if (!sortState.key) return harnesses;
-    const key = sortState.key;
-    const dir = sortState.direction;
-    return harnesses.slice().sort((a, b) => {
+  const rows = useMemo(() => {
+    const listed = harnesses.filter((h) => h.cluster !== 'unavailable');
+    const { key, direction } = sort;
+    if (!key) return listed;
+    return listed.sort((a, b) => {
       const left = String(a[key] || '');
       const right = String(b[key] || '');
       if (key === 'sampleContextPct' || key === 'sampleLatency') {
-        return ((Number.parseFloat(left) || 0) - (Number.parseFloat(right) || 0)) * dir;
+        return ((Number.parseFloat(left) || 0) - (Number.parseFloat(right) || 0)) * direction;
       }
-      return left.localeCompare(right) * dir;
+      return left.localeCompare(right) * direction;
     });
-  }, [harnesses, sortState]);
+  }, [harnesses, sort]);
 
-  const handleSort = (key: SortKey) => {
-    setSortState((prev) => ({
-      key,
-      direction: prev.key === key ? (prev.direction === 1 ? -1 : 1) : 1,
-    }));
-  };
+  // Unavailable records stay visible but are not options: no focus, click or selection.
+  const unavailable = harnesses.filter((h) => h.cluster === 'unavailable');
+
+  // shortcut: the kit table has no sortable headers, so the sort state is put on its th here.
+  useEffect(() => {
+    wrap.current?.querySelectorAll('th').forEach((th, index) => {
+      if (COLUMNS[index]?.key === sort.key) {
+        th.setAttribute('aria-sort', sort.direction === 1 ? 'ascending' : 'descending');
+      } else th.removeAttribute('aria-sort');
+    });
+  }, [sort]);
 
   return (
-    <div id="fleet-table-wrap" className={styles.tableWrap} hidden={hidden}>
-      <table className={`dense-table ${styles.denseTable}`} aria-label="Harness capability and active task table">
-        <thead>
-          <tr>
-            {COLUMNS.map((col) => {
-              const isSorted = sortState.key === col.key;
-              const ariaSort = isSorted
-                ? sortState.direction === 1
-                  ? 'ascending'
-                  : 'descending'
-                : undefined;
-              return (
-                <th
-                  key={col.key}
-                  scope="col"
-                  className={col.numeric ? styles.numCol : undefined}
-                  aria-sort={ariaSort}
-                >
-                  <button type="button" data-fleet-sort={col.key} onClick={() => handleSort(col.key)}>
-                    {`${col.label} `}
-                    <span aria-hidden="true">⌃⌄</span>
-                  </button>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {sortedHarnesses.map((h) => {
-            const spec = HARNESS_SPECS.find((item) => item.id === h.id);
-            const selected = h.id === selectedHarnessId;
-            const gate = getGateMeta(h.gateState);
-            const holoStatus = h.holoStatus || h.statusKey || 'idle';
-            return (
-              <tr
-                key={h.id}
-                className={`dense-row fleet-row ${styles.fleetRow} ${selected ? `is-selected ${styles.isSelected}` : ''}`}
-                data-fleet-harness={h.id}
-                data-harness={h.id}
-                data-role={h.roleClass || undefined}
-                tabIndex={0}
-                onClick={() => onSelectHarness(h.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectHarness(h.id);
-                  }
-                }}
-              >
-                <td>
-                  {spec ? <HarnessOrb harness={spec} status={h.holoStatus} size={20} /> : null}
-                  <span>{canonicalHarnessName(h.name)}</span>
-                </td>
-                <td>{h.shortRole}</td>
-                <td>
-                  <span className={`status-pill ${styles.statusPill} ${holoPillClass(holoStatus)}`}>
-                    {`${h.holoGlyph || h.statusGlyph || '○'} ${h.holoLabel || h.statusLabel || 'Idle'}`}
-                  </span>
-                </td>
-                <td>
-                  <span className={`status-pill ${styles.statusPill} ${gatePillClass(gate.cls)}`}>
-                    {`${gate.glyph} ${gate.label}`}
-                  </span>
-                </td>
-                <td>{h.sampleTask || '—'}</td>
-                <td className={`num-col ${styles.numCol}`}>
-                  <span className={styles.ctxMeterWrap}>
-                    <NotchMeter
-                      pctInput={h.sampleContextPct}
-                      holoStatus={h.holoStatus}
-                      roleClass={h.roleClass}
-                      harnessId={h.id}
-                      variant="compact"
-                    />
-                    <span className={`dense-mono ${styles.denseMono}`}>{h.sampleContextPct || '0%'}</span>
-                  </span>
-                </td>
-                <td className={`num-col dense-mono ${styles.numCol} ${styles.denseMono}`}>
-                  {h.sampleLatency || '—'}
-                </td>
-              </tr>
-            );
+    <Panel
+      id="fleet-roster"
+      className={styles.table}
+      aria-label="Fleet harness roster"
+      title={<span className="panel-title">{`Roster · ${harnesses.length}`}</span>}
+      meta={`${HARNESS_MAPPED_COUNT} mapped · ${HARNESS_UNMAPPED_COUNT} unmapped`}
+      actions={
+        <div className={styles.tools}>
+          <div id="fleet-filter-group">
+            <Segments
+              ariaLabel="Filter fleet harnesses"
+              options={FILTERS}
+              value={fleetFilter}
+              onSelect={onFilterChange}
+            />
+          </div>
+          {cards ? (
+            <Segments
+              ariaLabel="Fleet layout view"
+              options={(['table', 'cards'] as const).map((value) => ({
+                value,
+                label: value === 'table' ? 'Table' : 'Cards',
+                id: `btn-fleet-view-${value}`,
+                testId: `fleet-view-${value}`,
+                attrs: { 'data-fleet-view': value },
+              }))}
+              value={cards.view}
+              onSelect={cards.onViewChange}
+            />
+          ) : null}
+        </div>
+      }
+    >
+      {isCards ? null : (
+        <div className={styles.sort}>
+          <Segments
+            label="Sort"
+            ariaLabel="Sort harnesses"
+            options={COLUMNS.map(({ key, label }): SegmentOption<SortKey> => ({
+              value: key,
+              label: sort.key === key ? `${label} ${sort.direction === 1 ? '↑' : '↓'}` : label,
+              attrs: { 'data-fleet-sort': key },
+            }))}
+            value={sort.key ?? new Set<SortKey>()}
+            onSelect={(key: SortKey) =>
+              setSort((prev) => ({ key, direction: prev.key === key && prev.direction === 1 ? -1 : 1 }))
+            }
+          />
+        </div>
+      )}
+      <div id="fleet-table-wrap" ref={wrap} className={styles.tableWrap} hidden={isCards}>
+        <DataTable
+          label="Harness capability and active task table"
+          columns={COLUMNS}
+          rows={rows}
+          rowKey={(h) => h.id}
+          selectedKey={selectedHarnessId}
+          onSelect={onSelectHarness}
+          rowProps={(h) => ({
+            'data-fleet-harness': h.id,
+            'data-harness': h.id,
+            'data-role': h.roleClass,
           })}
-        </tbody>
-      </table>
-    </div>
+        />
+      </div>
+      {cards ? (
+        <FleetCardsGrid
+          harnesses={rows}
+          selectedHarnessId={selectedHarnessId}
+          hidden={!isCards}
+          simState={cards.simState}
+          onSimStateChange={cards.onSimStateChange}
+          onSelectHarness={onSelectHarness}
+        />
+      ) : null}
+      {unavailable.length ? (
+        <ul className={styles.unavailable} aria-label="Unavailable harnesses">
+          {unavailable.map((h) => (
+            <li key={h.id} data-harness={h.id} aria-disabled="true">
+              {h.name}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Panel>
   );
 }

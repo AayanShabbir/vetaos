@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { FleetRoster } from '../fleet/parts/FleetRoster';
+import { FleetTable } from '../fleet/parts/FleetTable';
 import { harnessRecords, liveHarnessNamesOf, UNAVAILABLE_ID_PREFIX } from '../../../data/engineProvenance';
 import { resolveHarness } from '../../../data/engineMapStore';
 import { UNAVAILABLE_HARNESS_LABEL } from '../../../data/harnesses';
@@ -12,7 +12,7 @@ describe('Fleet roster with a recorded Unavailable harness payload (G5)', () => 
   it('shows the record as Unavailable harness, with no sprite and no filter option', () => {
     const harnesses = harnessRecords(liveHarnessNamesOf(RECORDED_PAYLOAD)).map((h) => resolveHarness(h.id, {}));
     const { container } = render(
-      <FleetRoster
+      <FleetTable
         harnesses={harnesses}
         selectedHarnessId=""
         fleetFilter="all"
@@ -27,9 +27,9 @@ describe('Fleet roster with a recorded Unavailable harness payload (G5)', () => 
     expect(row).not.toBeNull();
     expect(row!.querySelector('[data-harness-sprite]')).toBeNull();
     // R3: visible, but not an option: no role, focus, click or arrow-key target.
-    expect(row!.closest('[role="option"]')).toBeNull();
+    expect(row!.closest('tr')).toBeNull();
     expect(row!.getAttribute('aria-disabled')).toBe('true');
-    expect(container.querySelectorAll('[role="option"]').length).toBe(9);
+    expect(container.querySelectorAll('tbody tr').length).toBe(9);
     expect(container.querySelector('[data-harness="unavailable:Cursor"][aria-selected]')).toBeNull();
     expect(container.querySelectorAll('[data-harness-sprite]').length).toBe(9);
     // R1: header counts come from the fixture (6 mapped, 3 unmapped), not hardcoded text.
@@ -45,7 +45,7 @@ describe('Fleet roster with a recorded Unavailable harness payload (G5)', () => 
     const harnesses = harnessRecords(['Cursor']).map((h) => resolveHarness(h.id, {}));
     const onSelect = vi.fn();
     const { container } = render(
-      <FleetRoster harnesses={harnesses} selectedHarnessId="" fleetFilter="all" onFilterChange={() => {}} onSelectHarness={onSelect} />,
+      <FleetTable harnesses={harnesses} selectedHarnessId="" fleetFilter="all" onFilterChange={() => {}} onSelectHarness={onSelect} />,
     );
     const row = container.querySelector(`[data-harness="${UNAVAILABLE_ID_PREFIX}Cursor"]`)!;
     fireEvent.click(row);
@@ -56,7 +56,7 @@ describe('Fleet roster with a recorded Unavailable harness payload (G5)', () => 
   it('does not mention Cursor as a harness name on the roster', () => {
     const harnesses = harnessRecords(['Cursor']).map((h) => resolveHarness(h.id, {}));
     render(
-      <FleetRoster harnesses={harnesses} selectedHarnessId="" fleetFilter="all" onFilterChange={() => {}} onSelectHarness={() => {}} />,
+      <FleetTable harnesses={harnesses} selectedHarnessId="" fleetFilter="all" onFilterChange={() => {}} onSelectHarness={() => {}} />,
     );
     expect(screen.queryByText('Cursor')).toBeNull();
   });

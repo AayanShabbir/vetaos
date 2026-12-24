@@ -37,7 +37,9 @@ describe('G09 Engine fleet read-only example slice', () => {
     expect(screen.getByTestId('g09-provenance')).toHaveTextContent(
       'Example data · Not live / Not probed',
     );
-    expect(root).toHaveTextContent('5 example attempts · Example data');
+    expect(root).toHaveTextContent('5 example attempts');
+    // Said once for the whole tab, in the heading facts.
+    expect(document.body.textContent?.match(/Example data/g)).toHaveLength(1);
     expect(root).toHaveTextContent(/Gate · what blocks and why/);
     expect(root).toHaveTextContent(/Update/);
     expect(root).not.toHaveTextContent(/Live · as of/);
@@ -47,7 +49,6 @@ describe('G09 Engine fleet read-only example slice', () => {
     const rows = screen.getAllByTestId(/^g09-row-/);
     expect(rows).toHaveLength(5);
     for (const row of rows) {
-      expect(row).toHaveTextContent('Example data');
       expect(row).toHaveTextContent('status only');
     }
     expect(screen.getByTestId('g09-row-01')).toHaveTextContent('Attempt 01');
@@ -68,7 +69,6 @@ describe('G09 Engine fleet read-only example slice', () => {
     expect(status).toHaveTextContent(/Attention 1/);
     expect(status).toHaveTextContent(/Offline 1/);
     const hardware = screen.getByTestId('g09-hardware');
-    expect(hardware).toHaveTextContent('Example data');
     expect(hardware).toHaveTextContent(/Example host/);
   });
 
@@ -129,7 +129,7 @@ describe('G09 Engine fleet read-only example slice', () => {
     fireEvent.keyDown(row1, { key: 'Enter' });
     const inspector = screen.getByTestId('g09-inspector');
     expect(inspector).toHaveTextContent('Attempt 01 · Claude');
-    expect(inspector).toHaveTextContent('Example data · Not live / Not probed');
+    expect(inspector).toHaveTextContent('Not live / Not probed');
     expect(inspector).toHaveTextContent(/Family/);
     expect(inspector).toHaveTextContent(/Host/);
     expect(inspector).toHaveTextContent(/Version/);
@@ -201,7 +201,7 @@ describe('G09 Engine fleet read-only example slice', () => {
     const view = (readState: 'local' | 'denied' | 'unavailable') => (
       <MemoryRouter initialEntries={['/engine/fleet']}>
         <StationProvider>
-          <G09FleetRoster readState={readState} onShowBaseline={() => {}} />
+          <G09FleetRoster readState={readState} />
         </StationProvider>
       </MemoryRouter>
     );
@@ -231,11 +231,12 @@ describe('G09 Engine fleet read-only example slice', () => {
     renderFleet();
     fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     expect(document.getElementById('fleet-table-wrap')).not.toHaveAttribute('hidden');
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr.fleet-row')).toHaveLength(9);
+    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(9);
     expect(document.getElementById('btn-fleet-reject')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('fleet-view-readonly'));
     expect(screen.getByTestId('g09-fleet')).toBeInTheDocument();
-    expect(document.getElementById('fleet-table-wrap')).toBeNull();
+    expect(document.getElementById('fleet-table-wrap')).not.toBeNull();
+    expect(document.getElementById('btn-fleet-approve')).toBeNull();
   });
 
   it('denied and unavailable states cannot be bypassed through the Control view', () => {
