@@ -22,6 +22,20 @@ fn copy_tree(from: &Path, to: &Path) {
         let target = to.join(entry.file_name());
         if source.is_dir() {
             copy_tree(&source, &target);
+        } else if entry.file_name() == "module.toml" {
+            // Without the image id that a host's build put in it.
+            let text = fs::read_to_string(&source).unwrap();
+            let lines: Vec<&str> = text
+                .split('\n')
+                .map(|line| {
+                    if line.starts_with("image = ") {
+                        "image = \"\""
+                    } else {
+                        line
+                    }
+                })
+                .collect();
+            fs::write(&target, lines.join("\n")).unwrap();
         } else {
             fs::copy(&source, &target).unwrap();
         }
