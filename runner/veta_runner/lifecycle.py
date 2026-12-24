@@ -42,6 +42,7 @@ from veta_runner.safefs import UnsafeFileError, read_regular_file
 from veta_runner.scope import (
     ScopeError,
     ScopeViolation,
+    Snapshot,
     build_patch,
     changed_file_over,
     check_scope,
@@ -377,7 +378,7 @@ class Run:
         self.work: Optional[Path] = None
         self.home: Optional[Path] = None
         self.veta: Optional[Path] = None
-        self.snapshot_before: Optional[str] = None
+        self.snapshot_before: Optional[Snapshot] = None
         self.home_cred_path: Optional[Path] = None
         self.stored_cred_path: Optional[Path] = None
         self.cred_before: Optional[str] = None
@@ -776,7 +777,7 @@ class Runner:
                 log(f"scratch {scratch}: still present: {exc}")
 
     def _save_evidence(
-        self, run_id: str, harness_id: Optional[str], scratch: Optional[Path]
+        self, run_id: str, harness_id: Optional[str], scratch: Optional[Path], reason: str = "gone"
     ) -> None:
         evidence = self.evidence_dir / run_id
         try:
@@ -815,11 +816,11 @@ class Runner:
             container_log = "container.log not saved: a login file could not be read\n"
         elif secrets_found:
             container_log = _redact(container_log, secrets_found)
-        reason = "gone\n" + "".join(f"{note}\n" for note in notes)
+        reason_text = f"{reason}\n" + "".join(f"{note}\n" for note in notes)
         if secrets_found:
-            reason = _redact(reason, secrets_found)
+            reason_text = _redact(reason_text, secrets_found)
         try:
-            (evidence / "reason.txt").write_text(reason, encoding="utf-8")
+            (evidence / "reason.txt").write_text(reason_text, encoding="utf-8")
         except OSError as exc:
             log(f"evidence {run_id}: cannot write reason: {exc}")
         try:
@@ -1556,6 +1557,8 @@ class Runner:
             "-e",
             "HOME=/home/agent",
             "-e",
+            "GIT_OPTIONAL_LOCKS=0",
+            "-e",
             f"HTTPS_PROXY=http://proxy:{PROXY_PORT}",
             "-e",
             f"https_proxy=http://proxy:{PROXY_PORT}",
@@ -1811,6 +1814,9 @@ class Runner:
             check_scope(run.work, run.paths, run.snapshot_before, git_dir=git_host)
         except ScopeViolation as exc:
             log(f"run {run.run_id}: out_of_scope: {exc}")
+            self._save_evidence(
+                run.run_id, getattr(run, "container_id", None), run.scratch, reason="out_of_scope"
+            )
             return "failed", "out_of_scope", exit_code, None, None
         except ScopeError as exc:
             log(f"run {run.run_id}: scope check failed: {exc}")

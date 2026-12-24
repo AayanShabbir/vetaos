@@ -28,7 +28,7 @@ use crate::engine::{
 use crate::hostproof;
 use crate::memory::{YoungRun, claim_allowance, read_mem_available_bytes, young_limit_bytes};
 use crate::scope::{
-    ScopeError, build_patch, changed_file_over, check_scope, git_capture, snapshot_tree,
+    ScopeError, Snapshot, build_patch, changed_file_over, check_scope, git_capture, snapshot_tree,
 };
 
 // Built on the host from runner/proxy/Dockerfile (CI or the Rig), like the Python runner's.
@@ -700,7 +700,7 @@ pub struct RunFields {
     home: Option<PathBuf>,
     veta: Option<PathBuf>,
     out: Option<PathBuf>,
-    snapshot_before: Option<String>,
+    snapshot_before: Option<Snapshot>,
     home_cred_path: Option<PathBuf>,
     stored_cred_path: Option<PathBuf>,
     cred_before: Option<String>,
@@ -1623,6 +1623,17 @@ impl Runner {
         harness_id: Option<&str>,
         scratch: Option<&Path>,
     ) {
+        self.save_evidence_reason(run_id, harness_id, scratch, "gone")
+            .await;
+    }
+
+    pub(crate) async fn save_evidence_reason(
+        &self,
+        run_id: &str,
+        harness_id: Option<&str>,
+        scratch: Option<&Path>,
+        reason_label: &str,
+    ) {
         let evidence = self.evidence_dir.join(run_id);
         if let Err(exc) = fs::create_dir_all(&evidence) {
             log(&format!("evidence {run_id}: cannot write reason: {exc}"));
@@ -1677,7 +1688,7 @@ impl Runner {
         } else if !redact_words.is_empty() {
             container_log = redact(&container_log, &redact_words);
         }
-        let mut reason = String::from("gone\n");
+        let mut reason = format!("{reason_label}\n");
         for note in &notes {
             reason.push_str(note);
             reason.push('\n');
@@ -2557,6 +2568,8 @@ impl Runner {
             "-e".into(),
             "HOME=/home/agent".into(),
             "-e".into(),
+            "GIT_OPTIONAL_LOCKS=0".into(),
+            "-e".into(),
             format!("HTTPS_PROXY={proxy_env}"),
             "-e".into(),
             format!("https_proxy={proxy_env}"),
@@ -3093,6 +3106,17 @@ impl Runner {
             Ok(()) => {}
             Err(ScopeError::Violation(violation)) => {
                 log(&format!("run {}: out_of_scope: {violation}", run.run_id));
+                let container_id = {
+                    let fields = run.fields.lock().await;
+                    fields.container_id.clone()
+                };
+                self.save_evidence_reason(
+                    &run.run_id,
+                    container_id.as_deref(),
+                    Some(&scratch),
+                    "out_of_scope",
+                )
+                .await;
                 return Ok((
                     "failed".into(),
                     Some("out_of_scope".into()),

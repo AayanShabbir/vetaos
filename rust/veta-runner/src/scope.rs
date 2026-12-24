@@ -60,13 +60,21 @@ fn violation(message: impl Into<String>) -> ScopeError {
     ScopeError::Violation(ScopeViolation(message.into()))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Entry {
     rel: Vec<u8>,
     kind: u8,
     payload: Vec<u8>,
 }
 
-fn hash_entries(mut entries: Vec<Entry>) -> String {
+/// Digest of a tree plus its per-path entries, so a changed tree can name its entries.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    digest: String,
+    entries: Vec<Entry>,
+}
+
+fn hash_entries(entries: &mut [Entry]) -> String {
     entries.sort_by(|a, b| a.rel.cmp(&b.rel));
     let mut digest = Sha256::new();
     for entry in entries {
@@ -82,6 +90,52 @@ fn hash_entries(mut entries: Vec<Entry>) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+fn changed_entries(before: &Snapshot, after: &Snapshot) -> Vec<String> {
+    let mut names = Vec::new();
+    let (mut left, mut right) = (0, 0);
+    while left < before.entries.len() || right < after.entries.len() {
+        let order = match (before.entries.get(left), after.entries.get(right)) {
+            (Some(a), Some(b)) => a.rel.cmp(&b.rel),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => break,
+        };
+        match order {
+            std::cmp::Ordering::Less => {
+                names.push(String::from_utf8_lossy(&before.entries[left].rel).into_owned());
+                left += 1;
+            }
+            std::cmp::Ordering::Greater => {
+                names.push(String::from_utf8_lossy(&after.entries[right].rel).into_owned());
+                right += 1;
+            }
+            std::cmp::Ordering::Equal => {
+                let a = &before.entries[left];
+                let b = &after.entries[right];
+                if a.kind != b.kind || a.payload != b.payload {
+                    names.push(String::from_utf8_lossy(&a.rel).into_owned());
+                }
+                left += 1;
+                right += 1;
+            }
+        }
+    }
+    names
+}
+
+fn tree_changed_message(before: &Snapshot, after: &Snapshot) -> String {
+    let names = changed_entries(before, after);
+    let shown: Vec<&str> = names.iter().take(20).map(String::as_str).collect();
+    if shown.is_empty() {
+        return "git tree changed".into();
+    }
+    let mut message = format!("git tree changed: {}", shown.join(", "));
+    if names.len() > 20 {
+        message.push_str(&format!(" (+{} more)", names.len() - 20));
+    }
+    message
 }
 
 fn os_message(error: &std::io::Error) -> String {
@@ -121,6 +175,10 @@ fn walk_snapshot(
             ScopeViolation(format!("cannot lstat {rel_text}: {}", os_message(&exc)))
         })?;
         let file_type = info.file_type();
+        // git status refreshes this index after the work tree is made writable; host git reads git-host only.
+        if rel_dir.is_empty() && name == OsStr::new("index") && file_type.is_file() {
+            continue;
+        }
         if file_type.is_symlink() {
             let target = fs::read_link(&path).map_err(|exc| {
                 ScopeViolation(format!("cannot read link {rel_text}: {}", os_message(&exc)))
@@ -175,7 +233,7 @@ fn walk_snapshot(
 
 /// sha256 over the sorted relative paths and contents of a directory tree.
 /// Uses lstat only, reads regular files with O_NOFOLLOW|O_NONBLOCK and bounds the total read.
-pub fn snapshot_tree(root: &Path) -> Result<String, ScopeViolation> {
+pub fn snapshot_tree(root: &Path) -> Result<Snapshot, ScopeViolation> {
     let info = fs::symlink_metadata(root).map_err(|exc| {
         ScopeViolation(format!("cannot stat snapshot root: {}", os_message(&exc)))
     })?;
@@ -185,7 +243,8 @@ pub fn snapshot_tree(root: &Path) -> Result<String, ScopeViolation> {
     let mut entries = Vec::new();
     let mut total = 0u64;
     walk_snapshot(root, &[], &mut entries, &mut total)?;
-    Ok(hash_entries(entries))
+    let digest = hash_entries(&mut entries);
+    Ok(Snapshot { digest, entries })
 }
 
 /// Refuse special files and .git entries below the top-level .git folder, by lstat only.
@@ -568,12 +627,13 @@ pub fn git_status_paths(
 pub fn check_scope(
     work_dir: &Path,
     paths: &[String],
-    snapshot_before: &str,
+    snapshot_before: &Snapshot,
     git_dir: Option<&Path>,
 ) -> Result<(), ScopeError> {
     precheck_tree(work_dir)?;
-    if snapshot_tree(&work_dir.join(".git"))? != snapshot_before {
-        return Err(violation("git tree changed"));
+    let after = snapshot_tree(&work_dir.join(".git"))?;
+    if &after != snapshot_before {
+        return Err(violation(tree_changed_message(snapshot_before, &after)));
     }
     let escaping = find_escaping_symlinks(work_dir);
     if let Some(first) = escaping.first() {

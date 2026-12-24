@@ -96,6 +96,7 @@ def run(stack, task, out, approve):
         raise
     # A long result line arrives in several events, so join them before reading it.
     stdout, lines = "".join(stack.stdout(lead)), []
+    (out / "model-stream.jsonl").write_text(stdout)
     if (start := stdout.rfind('{"type":"result"')) >= 0:
         lines = [json.dumps(json.JSONDecoder().raw_decode(stdout, start)[0])]
     usage = stack.get("/engine/v1/usage/daily")
@@ -153,6 +154,9 @@ def main():
                     shutil.copyfile(tmp / "runner.log", out / "runner.log")
                 logs = _docker("logs", "--tail", "200", stack.container)
                 (out / "engine.log").write_text(logs.stdout + logs.stderr)
+                evidence = stack.state_dir / "evidence"
+                if evidence.is_dir():
+                    shutil.copytree(evidence, out / "evidence", dirs_exist_ok=True)
                 stack.stop_all()
                 _docker("rm", "-f", stack.container)
             if stored and stored.is_file():

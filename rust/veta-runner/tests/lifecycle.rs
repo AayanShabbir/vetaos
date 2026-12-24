@@ -609,6 +609,10 @@ async fn test_out_of_scope_and_not_utf8_patches_fail() {
     assert_eq!(payload["outcome"], "failed");
     assert_eq!(payload["code"], "out_of_scope");
     assert!(payload["patch"].is_null());
+    let evidence = world.state_dir.join("evidence/scope");
+    assert!(evidence.join("container.log").is_file());
+    let reason = fs::read_to_string(evidence.join("reason.txt")).unwrap();
+    assert_eq!(reason.lines().next(), Some("out_of_scope"));
 
     let world = World::new();
     let non_utf8 = base64_encode(&[0xff, 0xfe, b'a']);
@@ -618,6 +622,46 @@ async fn test_out_of_scope_and_not_utf8_patches_fail() {
     assert_eq!(payload["outcome"], "failed");
     assert_eq!(payload["code"], "patch_not_utf8");
     assert!(payload["patch"].is_null());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_harness_mounts_exclude_git_host_and_set_git_optional_locks() {
+    let world = World::new();
+    let runner = Arc::new(world.runner(None));
+    let payload = claim_and_wait(&runner, &world.engine, world.meta("mounts", json!({}))).await;
+    assert_eq!(payload["outcome"], "succeeded", "{payload}");
+    let calls = world.calls();
+    let harness = calls
+        .iter()
+        .find(|call| {
+            call.first().map(String::as_str) == Some("run")
+                && call.iter().any(|arg| arg == "vetaos.role=harness")
+        })
+        .expect("harness run");
+    let mut mounts = Vec::new();
+    let mut env = Vec::new();
+    let mut index = 0;
+    while index + 1 < harness.len() {
+        match harness[index].as_str() {
+            "-v" => {
+                mounts.push(harness[index + 1].clone());
+                index += 2;
+            }
+            "-e" => {
+                env.push(harness[index + 1].clone());
+                index += 2;
+            }
+            _ => index += 1,
+        }
+    }
+    assert!(
+        !mounts.is_empty() && mounts.iter().all(|mount| !mount.contains("git-host")),
+        "{mounts:?}"
+    );
+    assert!(
+        env.iter().any(|item| item == "GIT_OPTIONAL_LOCKS=0"),
+        "{env:?}"
+    );
 }
 
 fn base64_encode(data: &[u8]) -> String {
