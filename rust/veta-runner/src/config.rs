@@ -41,6 +41,8 @@ pub struct Config {
     pub heartbeat_s: f64,
     pub claim_s: f64,
     pub proxy_engine_url: Option<String>,
+    pub webgate_url: Option<String>,
+    pub webgate_passes: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +142,7 @@ struct UrlParts {
     scheme: String,
     netloc: String,
     hostname: String,
+    path: String,
     query: String,
     fragment: String,
 }
@@ -171,7 +174,7 @@ fn parse_url(url: &str) -> Result<UrlParts, String> {
         Some(i) => (&after_netloc[..i], &after_netloc[i + 1..]),
         None => (after_netloc, ""),
     };
-    let (_, query) = match before_fragment.find('?') {
+    let (path, query) = match before_fragment.find('?') {
         Some(i) => (&before_fragment[..i], &before_fragment[i + 1..]),
         None => (before_fragment, ""),
     };
@@ -214,6 +217,7 @@ fn parse_url(url: &str) -> Result<UrlParts, String> {
         scheme,
         netloc,
         hostname,
+        path: path.to_string(),
         query: query.to_string(),
         fragment: fragment.to_string(),
     })
@@ -242,6 +246,26 @@ fn engine_address(url: &str) -> Result<String, ConfigError> {
     Ok(url.trim_end_matches('/').to_string())
 }
 
+fn webgate_address(url: &str) -> Result<String, ConfigError> {
+    let parts = parse_url(url)
+        .map_err(|exc| ConfigError(format!("the web gate address is invalid: {exc}")))?;
+    if parts.scheme != "http"
+        || parts.hostname.is_empty()
+        || parts.netloc.contains('@')
+        || !matches!(parts.path.as_str(), "" | "/")
+        || !parts.query.is_empty()
+        || !parts.fragment.is_empty()
+        || !url.chars().all(|c| ('\x21'..='\x7e').contains(&c))
+    {
+        return Err(ConfigError(
+            "the web gate address must be http://host[:port] \
+             (VETA_RUNNER_WEBGATE_URL, with VETA_RUNNER_WEBGATE_PASSES)"
+                .into(),
+        ));
+    }
+    Ok(url.trim_end_matches('/').to_string())
+}
+
 pub fn load_config(env: &HashMap<String, String>) -> Result<Config, ConfigError> {
     for name in REQUIRED {
         if env.get(name).is_none_or(String::is_empty) {
@@ -251,6 +275,19 @@ pub fn load_config(env: &HashMap<String, String>) -> Result<Config, ConfigError>
         }
     }
     let engine_url = env["VETA_ENGINE_URL"].trim_end_matches('/').to_string();
+    let webgate_url = env
+        .get("VETA_RUNNER_WEBGATE_URL")
+        .map(|value| value.trim().to_string())
+        .unwrap_or_default();
+    let webgate_passes = env
+        .get("VETA_RUNNER_WEBGATE_PASSES")
+        .map(|value| value.trim().to_string())
+        .unwrap_or_default();
+    if webgate_url.is_empty() != webgate_passes.is_empty() {
+        return Err(ConfigError(
+            "VETA_RUNNER_WEBGATE_URL and VETA_RUNNER_WEBGATE_PASSES must be set together".into(),
+        ));
+    }
     let heartbeat_s = seconds(env, "VETA_RUNNER_HEARTBEAT_S", "2")?;
     let claim_s = seconds(env, "VETA_RUNNER_CLAIM_S", "1")?;
     let proxy_source = env
@@ -268,6 +305,16 @@ pub fn load_config(env: &HashMap<String, String>) -> Result<Config, ConfigError>
         heartbeat_s,
         claim_s,
         proxy_engine_url,
+        webgate_url: if webgate_url.is_empty() {
+            None
+        } else {
+            Some(webgate_address(&webgate_url)?)
+        },
+        webgate_passes: if webgate_passes.is_empty() {
+            None
+        } else {
+            Some(webgate_passes)
+        },
     })
 }
 
