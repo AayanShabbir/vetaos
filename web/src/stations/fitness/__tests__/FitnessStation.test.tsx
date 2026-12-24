@@ -101,7 +101,13 @@ describe('P6b FitnessStation read-only shell', () => {
     expect(stationCss, 'FitnessStation.module.css').not.toMatch(/#0a84ff/i);
     const nonZeroRadii = Array.from(stationCss.matchAll(/border-radius:\s*([^;]+);/g))
       .map((m) => m[1]!.trim())
-      .filter((val) => val !== '0' && val !== '50%');
+      .filter(
+        (val) =>
+          val !== '0' &&
+          val !== '50%' &&
+          val !== 'var(--cut-panel) 0' &&
+          val !== 'var(--cut-control) 0',
+      );
     expect(nonZeroRadii, 'FitnessStation.module.css unexpected border-radius').toEqual([]);
     expect(stationCss, 'FitnessStation.module.css @media prefers-reduced-motion').toMatch(
       /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*transition:\s*none;/,

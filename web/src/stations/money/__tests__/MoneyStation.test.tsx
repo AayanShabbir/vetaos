@@ -162,7 +162,14 @@ describe('P6b MoneyStation read-only shell', () => {
       expect(css, cssFile).not.toMatch(/expression\s*\(/);
       const nonZeroRadii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g))
         .map((m) => m[1]!.trim())
-        .filter((val) => val !== '0' && val !== '4px' && val !== '50%');
+        .filter(
+          (val) =>
+            val !== '0' &&
+            val !== '4px' &&
+            val !== '50%' &&
+            val !== 'var(--cut-panel) 0' &&
+            val !== 'var(--cut-control) 0',
+        );
       expect(nonZeroRadii, `${cssFile} unexpected border-radius`).toEqual([]);
     }
   });

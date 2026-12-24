@@ -141,7 +141,13 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     expect(css).toMatch(/\.knFile\.isSelected:focus-visible\s*\{[^}]*--hv-focus-ring/);
     const nonZeroRadii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g))
       .map((m) => m[1]!.trim())
-      .filter((val) => val !== '0' && val !== '50%');
+      .filter(
+        (val) =>
+          val !== '0' &&
+          val !== '50%' &&
+          val !== 'var(--cut-panel) 0' &&
+          val !== 'var(--cut-control) 0',
+      );
     expect(nonZeroRadii, 'KnowledgeStation.module.css unexpected border-radius').toEqual([]);
     expect(css, '@media prefers-reduced-motion').toMatch(
       /@media\s*\(prefers-reduced-motion:\s*reduce\)/,

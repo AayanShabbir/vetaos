@@ -11,15 +11,15 @@ const css = readFileSync(
 );
 
 describe('StationReadout shipped station frame CSS guards', () => {
-  it('uses a glass station surface, a solid state-card fallback, and a chamfered panel', () => {
+  it('uses a glass station surface, a solid state-card fallback, and a cut panel', () => {
     expect(css).toMatch(
       /\.station\s*\{[^}]*background:\s*color-mix\(in srgb,\s*var\(--hv-surface\)[^)]*transparent\)/s,
     );
     expect(css).toMatch(
       /\.stateCard\s*\{[^}]*background:\s*color-mix\(in srgb,\s*var\(--hv-panel-solid\)/s,
     );
-    expect(css).toMatch(/\.station\s*\{[^}]*clip-path:\s*polygon\(/s);
-    expect(css).toContain('var(--hv-chamfer-panel)');
+    expect(css).toMatch(/\.station\s*\{[^}]*border-radius:\s*var\(--cut-panel\) 0;/s);
+    expect(css).toMatch(/\.station\s*\{[^}]*corner-shape:\s*bevel;/s);
   });
 
   it('keeps a 2px --hv-focus-ring focus-visible ring on shipped controls', () => {

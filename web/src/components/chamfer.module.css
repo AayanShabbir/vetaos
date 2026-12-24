@@ -1,37 +1,27 @@
 .chamfer {
-  --cut: var(--hv-chamfer-md);
-
-  clip-path: polygon(
-    var(--cut) 0,
-    calc(100% - var(--cut)) 0,
-    100% var(--cut),
-    100% calc(100% - var(--cut)),
-    calc(100% - var(--cut)) 100%,
-    var(--cut) 100%,
-    0 calc(100% - var(--cut)),
-    0 var(--cut)
-  );
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
   position: relative;
 }
 
 .chamfer.chSm,
 .chSm {
-  --cut: var(--hv-chamfer-sm);
+  border-radius: var(--cut-control) 0;
 }
 
 .chamfer.chMd,
 .chMd {
-  --cut: var(--hv-chamfer-md);
+  border-radius: var(--cut-control) 0;
 }
 
 .chamfer.chLg,
 .chLg {
-  --cut: var(--hv-chamfer-lg);
+  border-radius: var(--cut-panel) 0;
 }
 
 .chamfer.chXl,
 .chXl {
-  --cut: var(--hv-chamfer-panel);
+  border-radius: var(--cut-panel) 0;
 }
 
 .chamfer::after {
@@ -39,34 +29,18 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: var(--hv-edge-dim);
-  clip-path: polygon(
-    var(--cut) 0,
-    calc(100% - var(--cut)) 0,
-    100% var(--cut),
-    100% calc(100% - var(--cut)),
-    calc(100% - var(--cut)) 100%,
-    var(--cut) 100%,
-    0 calc(100% - var(--cut)),
-    0 var(--cut),
-    1px var(--cut),
-    1px calc(100% - var(--cut) - 0.5px),
-    calc(var(--cut) + 0.5px) calc(100% - 1px),
-    calc(100% - var(--cut) - 0.5px) calc(100% - 1px),
-    calc(100% - 1px) calc(100% - var(--cut) - 0.5px),
-    calc(100% - 1px) calc(var(--cut) + 0.5px),
-    calc(100% - var(--cut) - 0.5px) 1px,
-    calc(var(--cut) + 0.5px) 1px
-  );
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: inherit;
+  corner-shape: bevel;
 }
 
 .isBright::after {
-  background: var(--hv-edge);
+  border-color: var(--hv-edge);
   filter: drop-shadow(0 0 6px var(--hv-fringe-cyan));
 }
 
 .isSelected::after {
-  background: var(--hv-edge);
+  border-color: var(--hv-edge);
 }
 
 .skeleton {

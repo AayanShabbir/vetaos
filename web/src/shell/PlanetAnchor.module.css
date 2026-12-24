@@ -15,19 +15,10 @@
 }
 
 .pill {
-  border-radius: 0;
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
   pointer-events: none;
   transform: none;
-  clip-path: polygon(
-    var(--hv-chamfer-sm) 0,
-    calc(100% - var(--hv-chamfer-sm)) 0,
-    100% var(--hv-chamfer-sm),
-    100% calc(100% - var(--hv-chamfer-sm)),
-    calc(100% - var(--hv-chamfer-sm)) 100%,
-    var(--hv-chamfer-sm) 100%,
-    0 calc(100% - var(--hv-chamfer-sm)),
-    0 var(--hv-chamfer-sm)
-  );
 }
 
 .pill::before {

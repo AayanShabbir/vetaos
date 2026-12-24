@@ -64,14 +64,8 @@
   color: var(--p2r3-accent-label);
   font-size: var(--p2r3-text-label);
   line-height: var(--p2r3-lh-label);
-  clip-path: polygon(
-    var(--p2r3-chamfer-sm) 0,
-    100% 0,
-    100% calc(100% - var(--p2r3-chamfer-sm)),
-    calc(100% - var(--p2r3-chamfer-sm)) 100%,
-    0 100%,
-    0 var(--p2r3-chamfer-sm)
-  );
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
 }
 
 .primaryBtn,
@@ -82,14 +76,8 @@
   background: var(--p2r3-glass-card-fill);
   color: var(--p2r3-ink-primary);
   cursor: pointer;
-  clip-path: polygon(
-    var(--p2r3-chamfer-sm) 0,
-    100% 0,
-    100% calc(100% - var(--p2r3-chamfer-sm)),
-    calc(100% - var(--p2r3-chamfer-sm)) 100%,
-    0 100%,
-    0 var(--p2r3-chamfer-sm)
-  );
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
 }
 
 .primaryBtn {

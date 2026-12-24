@@ -1,15 +1,17 @@
 import { useEffect, useRef } from 'react';
+import { Chart, HarnessOrb, ThinkingOrb } from '../components';
 import {
-  Button,
-  Card,
-  Chart,
-  GlassSurface,
-  HarnessOrb,
-  ListRow,
-  StatusChip,
-  ThinkingOrb,
-} from '../components';
-import chamferStyles from '../components/chamfer.module.css';
+  Btn,
+  Empty,
+  KeyValue,
+  Meter,
+  Panel,
+  Row,
+  RowList,
+  SearchField,
+  StateChip,
+  TaskCard,
+} from '../components/kit/kit';
 import { SourceLabel, StationStateView } from '../components/StationReadout';
 import { V5Charts } from '../components/V5Charts';
 import { HARNESS_TOTAL_COUNT } from '../data/engineProvenance';
@@ -83,42 +85,34 @@ export function GalleryPage() {
           </div>
         </section>
 
-        <section id="button" className={styles.section}>
+                <section id="button" className={styles.section}>
           <h2 className={styles.sectionTitle}>Button</h2>
-          <p className={styles.states}>
-            Default · Hover · Focus · Loading · Error · Disabled shown · Empty: n/a
-          </p>
+          <p className={styles.states}>Outline · Chosen · Quiet · Danger · Icon · Disabled</p>
           <div className={styles.row}>
             <div className={styles.cell}>
-              <Button variant="primary" bright>
-                Start session
-              </Button>
-              <span className={styles.cap}>Primary</span>
+              <Btn>Start session</Btn>
+              <span className={styles.cap}>Outline</span>
             </div>
             <div className={styles.cell}>
-              <Button variant="secondary">Save draft</Button>
-              <span className={styles.cap}>Secondary</span>
+              <Btn variant="chosen">Save draft</Btn>
+              <span className={styles.cap}>Chosen</span>
             </div>
             <div className={styles.cell}>
-              <Button variant="ghost">Cancel</Button>
-              <span className={styles.cap}>Ghost</span>
+              <Btn variant="quiet">Cancel</Btn>
+              <span className={styles.cap}>Quiet</span>
             </div>
             <div className={styles.cell}>
-              <Button variant="primary" loading>
-                Saving
-              </Button>
-              <span className={styles.cap}>Loading</span>
+              <Btn variant="danger">Retry</Btn>
+              <span className={styles.cap}>Danger</span>
             </div>
             <div className={styles.cell}>
-              <Button variant="secondary" error>
-                Retry
-              </Button>
-              <span className={styles.cap}>Error</span>
+              <Btn icon aria-label="Add">
+                +
+              </Btn>
+              <span className={styles.cap}>Icon</span>
             </div>
             <div className={styles.cell}>
-              <Button variant="ghost" disabled>
-                Unavailable
-              </Button>
+              <Btn disabled>Unavailable</Btn>
               <span className={styles.cap}>Disabled</span>
             </div>
           </div>
@@ -229,15 +223,15 @@ export function GalleryPage() {
             </div>
             <div className={styles.cell}>
               <span className={styles.cap}>Loading</span>
-              <span className={chamferStyles.skeleton} style={{ width: '48px', height: '48px' }} />
+              <Empty title="Loading" loading />
             </div>
             <div className={styles.cell}>
               <span className={styles.cap}>Empty</span>
-              <p className={chamferStyles.emptyNote}>No stations pinned.</p>
+              <Empty title="No stations pinned." />
             </div>
             <div className={styles.cell}>
               <span className={styles.cap}>Error</span>
-              <p className={chamferStyles.errorNote}>Stations did not load. Retry.</p>
+              <Empty title="Stations did not load. Retry." error />
             </div>
           </div>
         </section>
@@ -307,287 +301,206 @@ export function GalleryPage() {
             </div>
             <div className={styles.cell} style={{ width: '280px' }}>
               <span className={styles.cap}>Loading</span>
-              <div className={chamferStyles.skeleton} />
-              <div className={chamferStyles.skeleton} style={{ width: '70%' }} />
+              <Empty title="Loading" loading />
             </div>
           </div>
         </section>
 
-        <section id="athena-panel" className={styles.section}>
+                <section id="athena-panel" className={styles.section}>
           <h2 className={styles.sectionTitle}>Veta panel</h2>
-          <p className={styles.states}>Default · Focus · Loading · Empty · Error</p>
+          <p className={styles.states}>Default · Empty · Error</p>
           <div className={styles.row}>
-            <GlassSurface as="aside" variant="drawer" className={styles.contentBox} aria-label="Veta">
-              <div className={styles.drawerHead}>
-                <span>Veta</span>
-                <StatusChip label="Life" />
-              </div>
-              <p className={styles.msg}>Two assignments are due before Friday.</p>
-              <input
-                className={`${styles.input} ${chamferStyles.chamfer} ${chamferStyles.chMd}`}
-                type="text"
-                placeholder="Ask about this station"
-                aria-label="Message Veta"
-              />
-            </GlassSurface>
-            <GlassSurface
-              as="aside"
-              variant="drawer"
+            <Panel
+              title="Veta"
+              meta="Two assignments are due before Friday."
+              actions={<StateChip tone="ok">Life</StateChip>}
               className={styles.contentBox}
-              empty
-              emptyText="No messages yet. Ask something about this station."
-            />
-            <GlassSurface
-              as="aside"
-              variant="drawer"
-              className={styles.contentBox}
-              error="Veta did not answer. Send it again."
-            />
-          </div>
-        </section>
-
-        <section id="glass-window" className={styles.section}>
-          <h2 className={styles.sectionTitle}>Glass window</h2>
-          <p className={styles.states}>
-            Default · Hover: n/a · Selected: n/a · Loading: n/a · Empty · Error
-          </p>
-          <div className={styles.row}>
-            <GlassSurface variant="window" className={styles.contentBox} style={{ width: '320px' }}>
-              <div className={styles.tileLabel}>Today</div>
-              <p className={styles.msg} style={{ marginTop: '8px' }}>
-                Three things left before 6 pm. The hardest one is first.
-              </p>
-            </GlassSurface>
-            <GlassSurface
-              variant="window"
-              className={styles.contentBox}
-              style={{ width: '320px' }}
-              empty
-              emptyText="Nothing scheduled. Add the first block."
-            />
-            <GlassSurface
-              variant="window"
-              className={styles.contentBox}
-              style={{ width: '320px' }}
-              error="Could not load this window. Try again."
-            />
-          </div>
-        </section>
-
-        <section id="card" className={styles.section}>
-          <h2 className={styles.sectionTitle}>Chamfered card</h2>
-          <p className={styles.states}>Default · Hover · Selected · Loading · Empty · Error</p>
-          <div className={styles.row}>
-            <Card variant="card" className={styles.contentBox} style={{ width: '240px' }}>
-              <div className={styles.tileLabel}>Readiness</div>
-              <div className={styles.tileValue}>
-                82<span className={styles.tileUnit}>%</span>
-              </div>
-            </Card>
-            <Card variant="card" selected className={styles.contentBox} style={{ width: '240px' }}>
-              <div className={styles.tileLabel}>Selected</div>
-              <div className={styles.msg}>This card carries the outline.</div>
-            </Card>
-            <Card variant="card" loading className={styles.contentBox} style={{ width: '240px' }} />
-            <Card variant="card" empty emptyText="No entries yet." className={styles.contentBox} style={{ width: '240px' }} />
-            <Card
-              variant="card"
-              error="Failed to load. Retry."
-              className={styles.contentBox}
-              style={{ width: '240px' }}
-            />
-          </div>
-        </section>
-
-        <section id="list-row" className={styles.section}>
-          <h2 className={styles.sectionTitle}>List row</h2>
-          <p className={styles.states}>Default · Hover · Selected · Loading · Empty · Error</p>
-          <div className={styles.stack} style={{ maxWidth: '640px' }}>
-            <ListRow title="Morning review" meta="08:30" />
-            <ListRow title="Deep work block" meta="10:00" selected />
-            <ListRow loading />
-            <ListRow empty emptyText="No rows match." />
-            <ListRow error="This row failed to sync." />
-          </div>
-        </section>
-
-        <section id="status-chip" className={styles.section}>
-          <h2 className={styles.sectionTitle}>Status chip</h2>
-          <p className={styles.states}>
-            Working · Idle · Attention · Offline · Hover: n/a · Loading: n/a · Empty: n/a · Error:
-            n/a
-          </p>
-          <div className={styles.row}>
-            <StatusChip status="working" />
-            <StatusChip status="idle" />
-            <StatusChip status="attention" />
-            <StatusChip status="offline" />
-          </div>
-        </section>
-
-        <section id="selection" className={styles.section}>
-          <h2 className={styles.sectionTitle}>Selection outline</h2>
-          <p className={styles.states}>
-            Default · Selected · Focus · Hover: n/a · Loading: n/a · Empty: n/a · Error: n/a
-          </p>
-          <div className={styles.row}>
-            <Card variant="select" className={styles.contentBox} style={{ width: '200px' }}>
-              <span>Resting</span>
-            </Card>
-            <Card variant="select" selected bright className={styles.contentBox} style={{ width: '200px' }}>
-              <span>Selected</span>
-            </Card>
-          </div>
-        </section>
-
-        <section id="metric-tile" className={styles.section}>
-          <h2 className={styles.sectionTitle}>Metric tile</h2>
-          <p className={styles.states}>Default · Selected · Loading · Empty · Error · Hover: n/a</p>
-          <div className={styles.row}>
-            <Card variant="tile" className={styles.contentBox}>
-              <div className={styles.tileLabel}>Sleep</div>
-              <div className={`${styles.tileValue} num`}>7:42</div>
-            </Card>
-            <Card variant="tile" selected className={styles.contentBox}>
-              <div className={styles.tileLabel}>Steps</div>
-              <div className={`${styles.tileValue} num`}>8,431</div>
-            </Card>
-            <Card variant="tile" loading className={styles.contentBox} />
-            <Card variant="tile" className={styles.contentBox}>
-              <div className={styles.tileLabel}>Heart rate</div>
-              <div className={`${styles.tileValue} num`}>—</div>
-              <span className={styles.cap}>No reading yet</span>
-            </Card>
-            <Card variant="tile" className={styles.contentBox}>
-              <div className={styles.tileLabel}>Weight</div>
-              <p className={chamferStyles.errorNote}>Sensor offline</p>
-            </Card>
-          </div>
-        </section>
-
-        <section id="task-card" className={styles.section}>
-          <h2 className={styles.sectionTitle}>Task card</h2>
-          <p className={styles.states}>Default · Selected · Loading · Empty · Error · Hover: n/a</p>
-          <div className={styles.row}>
-            <Card variant="task" className={styles.contentBox} style={{ width: '280px' }}>
-              <div className={styles.taskHead}>
-                <span className={styles.course}>BIO 202</span>
-                <StatusChip status="working" />
-              </div>
-              <div className={styles.taskTitle}>Lab report draft</div>
-              <div className={styles.taskDue}>Due Fri · Essay</div>
-            </Card>
-            <Card variant="task" selected className={styles.contentBox} style={{ width: '280px' }}>
-              <div className={styles.taskHead}>
-                <span className={styles.course}>CS 301</span>
-                <StatusChip status="attention" />
-              </div>
-              <div className={styles.taskTitle}>Problem set 4</div>
-              <div className={styles.taskDue}>Due Mon · Problem set</div>
-            </Card>
-            <Card variant="task" loading className={styles.contentBox} style={{ width: '280px' }} />
-            <Card variant="task" empty emptyText="No tasks this week." className={styles.contentBox} style={{ width: '280px' }} />
-            <Card
-              variant="task"
-              error="Could not load tasks. Retry."
+              style={{ width: '280px' }}
+            >
+              <SearchField label="Message Veta" placeholder="Ask about this station" />
+            </Panel>
+            <Panel
+              title="Veta"
+              meta="No messages yet. Ask something about this station."
               className={styles.contentBox}
               style={{ width: '280px' }}
             />
+            <Panel className={styles.contentBox} style={{ width: '280px' }}>
+              <Empty title="Veta did not answer. Send it again." error />
+            </Panel>
           </div>
         </section>
 
-        <section id="athena-drawer" className={styles.section}>
-          <h2 className={styles.sectionTitle}>Veta drawer</h2>
-          <p className={styles.states}>Default · Focus · Loading · Empty · Error · Hover: n/a</p>
+                <section id="glass-window" className={styles.section}>
+          <h2 className={styles.sectionTitle}>Glass window</h2>
+          <p className={styles.states}>Default · Empty · Error</p>
           <div className={styles.row}>
-            <GlassSurface as="aside" variant="drawer" className={styles.contentBox}>
-              <div className={styles.drawerHead}>
-                <ThinkingOrb state="idle" size={24} decorative />
-                <span className={styles.contextLabel}>School</span>
-              </div>
-              <p className={styles.msg}>
-                Two assignments are due before Friday. Want me to order them by weight?
-              </p>
-              <input
-                className={`${styles.input} ${chamferStyles.chamfer} ${chamferStyles.chMd}`}
-                type="text"
-                placeholder="Ask about this station"
-                aria-label="Message Veta"
-              />
-            </GlassSurface>
-            <GlassSurface as="aside" variant="drawer" className={styles.contentBox}>
-              <div className={styles.drawerHead}>
-                <ThinkingOrb state="thinking" size={24} decorative />
-                <span className={styles.contextLabel}>Thinking</span>
-              </div>
-              <div className={chamferStyles.skeleton} />
-              <div className={chamferStyles.skeleton} style={{ width: '70%' }} />
-            </GlassSurface>
-            <GlassSurface as="aside" variant="drawer" className={styles.contentBox}>
-              <p className={chamferStyles.emptyNote}>
-                No messages yet. Ask something about this station.
-              </p>
-              <input
-                className={`${styles.input} ${chamferStyles.chamfer} ${chamferStyles.chMd}`}
-                type="text"
-                placeholder="Ask about this station"
-                aria-label="Message Veta"
-              />
-            </GlassSurface>
-            <GlassSurface as="aside" variant="drawer" className={styles.contentBox}>
-              <div className={styles.drawerHead}>
-                <ThinkingOrb state="alert" size={24} decorative />
-                <span className={styles.contextLabel}>Error</span>
-              </div>
-              <p className={chamferStyles.errorNote}>Veta did not answer. Send it again.</p>
-              <input
-                className={`${styles.input} ${chamferStyles.chamfer} ${chamferStyles.chMd}`}
-                type="text"
-                defaultValue="Order my assignments"
-                aria-label="Message Veta"
-              />
-            </GlassSurface>
+            <Panel
+              title="Today"
+              meta="Three things left before 6 pm. The hardest one is first."
+              className={styles.contentBox}
+              style={{ width: '320px' }}
+            />
+            <Panel className={styles.contentBox} style={{ width: '320px' }}>
+              <Empty title="Nothing scheduled. Add the first block." />
+            </Panel>
+            <Panel className={styles.contentBox} style={{ width: '320px' }}>
+              <Empty title="Could not load this window. Try again." error />
+            </Panel>
           </div>
         </section>
 
-        <section id="chat-bar" className={styles.section}>
-          <h2 className={styles.sectionTitle}>Chat bar</h2>
-          <p className={styles.states}>Default · Focus · Loading · Error · Empty: n/a · Hover: n/a</p>
+                <section id="card" className={styles.section}>
+          <h2 className={styles.sectionTitle}>Card</h2>
+          <p className={styles.states}>Default · Selected · Loading · Empty · Error</p>
+          <div className={styles.row}>
+            <Panel title="Readiness" meta="82%" className={styles.contentBox} style={{ width: '240px' }}>
+              <Meter label="Readiness" value={82} />
+              <KeyValue rows={[['Status', 'Ready']]} />
+            </Panel>
+            <Panel title="Selected" className={styles.contentBox} style={{ width: '240px' }}>
+              <p className={styles.msg}>This panel carries the accent edge.</p>
+            </Panel>
+            <Panel className={styles.contentBox} style={{ width: '240px' }}>
+              <Empty title="Loading" loading />
+            </Panel>
+            <Panel className={styles.contentBox} style={{ width: '240px' }}>
+              <Empty title="No entries yet." />
+            </Panel>
+            <Panel className={styles.contentBox} style={{ width: '240px' }}>
+              <Empty title="Failed to load. Retry." error />
+            </Panel>
+          </div>
+        </section>
+
+                <section id="list-row" className={styles.section}>
+          <h2 className={styles.sectionTitle}>List row</h2>
+          <p className={styles.states}>Default · Selected · Empty · Error</p>
           <div className={styles.stack} style={{ maxWidth: '640px' }}>
-            <form className={`${styles.chatBar} ${chamferStyles.chamfer} ${chamferStyles.chLg}`}>
-              <input
-                className={`${styles.input} ${chamferStyles.chamfer} ${chamferStyles.chMd}`}
-                type="text"
-                placeholder="Message the harness"
-                aria-label="Message"
-              />
-              <Button variant="primary" bright type="button">
-                Send
-              </Button>
-            </form>
-            <form className={`${styles.chatBar} ${chamferStyles.chamfer} ${chamferStyles.chLg}`}>
-              <input
-                className={`${styles.input} ${chamferStyles.chamfer} ${chamferStyles.chMd}`}
-                type="text"
-                defaultValue="Sending…"
-                disabled
-                aria-label="Message"
-              />
-              <Button variant="primary" loading>
-                Sending
-              </Button>
-            </form>
-            <form className={`${styles.chatBar} ${chamferStyles.chamfer} ${chamferStyles.chLg}`}>
-              <input
-                className={`${styles.input} ${styles.inputError} ${chamferStyles.chamfer} ${chamferStyles.chMd}`}
-                type="text"
-                defaultValue="Connection lost"
-                aria-label="Message"
-              />
-              <Button variant="secondary" error type="button">
-                Retry
-              </Button>
-            </form>
+            <RowList>
+              <li>
+                <Row title="Morning review" meta="08:30" trailing={<StateChip tone="ok">Open</StateChip>} />
+              </li>
+              <li>
+                <Row title="Deep work block" meta="10:00" selected trailing={<StateChip tone="wait">Next</StateChip>} />
+              </li>
+            </RowList>
+            <Empty title="No rows match." />
+            <Empty title="This row failed to sync." error />
+          </div>
+        </section>
+
+                <section id="status-chip" className={styles.section}>
+          <h2 className={styles.sectionTitle}>Status chip</h2>
+          <p className={styles.states}>Working · Idle · Attention · Offline</p>
+          <div className={styles.row}>
+            <StateChip tone="ok">Working</StateChip>
+            <StateChip tone="wait">Idle</StateChip>
+            <StateChip tone="fail">Attention</StateChip>
+            <StateChip tone="idle">Offline</StateChip>
+            <StateChip tone="ok" boxed>
+              Done
+            </StateChip>
+          </div>
+        </section>
+
+                <section id="selection" className={styles.section}>
+          <h2 className={styles.sectionTitle}>Selection outline</h2>
+          <p className={styles.states}>Default · Selected</p>
+          <div className={styles.row}>
+            <TaskCard who="Life" title="Resting row" state="Idle" tone="idle" />
+            <TaskCard who="Life" title="Selected row" state="Working" tone="ok" selected />
+          </div>
+        </section>
+
+                <section id="metric-tile" className={styles.section}>
+          <h2 className={styles.sectionTitle}>Metric tile</h2>
+          <p className={styles.states}>Default · Selected · Loading · Empty · Error</p>
+          <div className={styles.row}>
+            <Panel title="Sleep" meta="7:42" className={styles.contentBox} style={{ width: '200px' }} />
+            <Panel title="Steps" meta="8,431" className={styles.contentBox} style={{ width: '200px' }} />
+            <Panel title="Heart rate" meta="No reading yet" className={styles.contentBox} style={{ width: '200px' }}>
+              <Meter label="Heart rate" value={0} />
+            </Panel>
+            <Panel className={styles.contentBox} style={{ width: '200px' }}>
+              <Empty title="Sensor offline" error />
+            </Panel>
+          </div>
+        </section>
+
+                <section id="task-card" className={styles.section}>
+          <h2 className={styles.sectionTitle}>Task card</h2>
+          <p className={styles.states}>Default · Selected · Failed</p>
+          <div className={styles.row}>
+            <TaskCard who="BIO 202" title="Lab report draft" state="Waiting" tone="wait" trailing="Due Fri" />
+            <TaskCard who="CS 301" title="Problem set 4" state="Done" tone="ok" trailing="Due Mon" selected />
+            <TaskCard who="CS 310" title="Reading" state="Failed" tone="fail" trailing="Overdue" />
+          </div>
+        </section>
+
+                <section id="athena-drawer" className={styles.section}>
+          <h2 className={styles.sectionTitle}>Veta drawer</h2>
+          <p className={styles.states}>Default · Thinking · Empty · Error</p>
+          <div className={styles.row}>
+            <Panel
+              title="School"
+              meta="Two assignments are due before Friday. Want me to order them by weight?"
+              actions={<ThinkingOrb state="idle" size={24} decorative />}
+              className={styles.contentBox}
+              style={{ width: '260px' }}
+            >
+              <SearchField label="Message Veta" placeholder="Ask about this station" />
+            </Panel>
+            <Panel
+              title="Thinking"
+              actions={<ThinkingOrb state="thinking" size={24} decorative />}
+              className={styles.contentBox}
+              style={{ width: '260px' }}
+            >
+              <Empty title="Loading" loading />
+            </Panel>
+            <Panel
+              title="Empty"
+              meta="No messages yet. Ask something about this station."
+              className={styles.contentBox}
+              style={{ width: '260px' }}
+            >
+              <SearchField label="Message Veta" placeholder="Ask about this station" />
+            </Panel>
+            <Panel
+              title="Error"
+              meta="Veta did not answer. Send it again."
+              actions={<ThinkingOrb state="alert" size={24} decorative />}
+              className={styles.contentBox}
+              style={{ width: '260px' }}
+            >
+              <SearchField label="Message Veta" placeholder="Ask about this station" />
+            </Panel>
+          </div>
+        </section>
+
+                <section id="chat-bar" className={styles.section}>
+          <h2 className={styles.sectionTitle}>Chat bar</h2>
+          <p className={styles.states}>Default · Disabled · Error</p>
+          <div className={styles.stack} style={{ maxWidth: '640px' }}>
+            <Panel className={styles.contentBox}>
+              <div className={styles.row}>
+                <SearchField label="Message" placeholder="Message the harness" />
+                <Btn variant="chosen">Send</Btn>
+              </div>
+            </Panel>
+            <Panel className={styles.contentBox}>
+              <div className={styles.row}>
+                <SearchField label="Message" placeholder="Sending…" disabled />
+                <Btn disabled>Sending</Btn>
+              </div>
+            </Panel>
+            <Panel className={styles.contentBox}>
+              <div className={styles.row}>
+                <SearchField label="Message" placeholder="Connection lost" />
+                <Btn variant="danger">Retry</Btn>
+              </div>
+            </Panel>
           </div>
         </section>
 

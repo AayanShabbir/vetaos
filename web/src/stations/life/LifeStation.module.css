@@ -294,20 +294,11 @@
   min-height: 196px;
   padding: 16px;
   overflow: hidden;
-  border-radius: 0;
+  border-radius: var(--cut-panel) 0;
+  corner-shape: bevel;
   background: var(--hud-card-bg);
   backdrop-filter: blur(14px) saturate(160%);
   box-shadow: inset 0 0 0 1px var(--hv-edge-dim);
-  clip-path: polygon(
-    var(--hv-chamfer-lg) 0,
-    calc(100% - var(--hv-chamfer-lg)) 0,
-    100% var(--hv-chamfer-lg),
-    100% calc(100% - var(--hv-chamfer-lg)),
-    calc(100% - var(--hv-chamfer-lg)) 100%,
-    var(--hv-chamfer-lg) 100%,
-    0 calc(100% - var(--hv-chamfer-lg)),
-    0 var(--hv-chamfer-lg)
-  );
 }
 
 .lifeHero > div {
@@ -1452,7 +1443,8 @@
   padding: 16px;
   gap: 8px;
   border: 1px solid color-mix(in srgb, var(--hv-accent) 56%, transparent);
-  clip-path: polygon(var(--hv-chamfer-panel) 0, 100% 0, 100% 100%, 0 100%, 0 var(--hv-chamfer-panel));
+  border-radius: var(--cut-panel) 0;
+  corner-shape: bevel;
   background: color-mix(in srgb, var(--hv-accent) 7%, color-mix(in srgb, var(--hv-surface) 74%, transparent));
   box-shadow:
     0 0 18px color-mix(in srgb, var(--hv-accent) 18%, transparent),
@@ -1654,7 +1646,7 @@
 .lifeScroll[data-life-pane='today'] :global(.life-calendar-row) { gap: 4px 8px; min-height: 40px; padding: 8px; }
 .lifeDueList { gap: 0; }
 .lifeDueCard.lifeDueCard, .lifeDueCard.lifeDueCard[data-urgency] {
-  grid-template-columns: 56px minmax(0, 1fr); gap: 8px; height: 56px; min-height: 56px; padding: 0; border: 0; clip-path: none; box-shadow: inset 0 -1px 0 var(--hud-row-divider);
+  grid-template-columns: 56px minmax(0, 1fr); gap: 8px; height: 56px; min-height: 56px; padding: 0; border: 0; border-radius: 0; clip-path: none; box-shadow: inset 0 -1px 0 var(--hud-row-divider);
 }
 .lifeDueCard .lifeDueDate { align-items: flex-start; font-variant-numeric: tabular-nums; }
 .lifeDueDate[data-urgency] .lifeDueMonth { color: var(--hv-text-secondary); }

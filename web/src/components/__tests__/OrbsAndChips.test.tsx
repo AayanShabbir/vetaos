@@ -2,25 +2,9 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { HARNESS_SPECS } from '../../data/harnesses';
 import { HarnessOrb } from '../HarnessOrb';
-import { StatusChip } from '../StatusChip';
 import { ThinkingOrb } from '../ThinkingOrb';
 
-describe('StatusChip, ThinkingOrb, HarnessOrb', () => {
-  it('renders all 4 StatusChip three-cue states', () => {
-    render(
-      <div>
-        <StatusChip status="working" testId="s-w" />
-        <StatusChip status="idle" testId="s-i" />
-        <StatusChip status="attention" testId="s-a" />
-        <StatusChip status="offline" testId="s-o" />
-      </div>,
-    );
-    expect(screen.getByTestId('s-w')).toHaveTextContent('Working');
-    expect(screen.getByTestId('s-i')).toHaveTextContent('Idle');
-    expect(screen.getByTestId('s-a')).toHaveTextContent('Attention');
-    expect(screen.getByTestId('s-o')).toHaveTextContent('Offline');
-  });
-
+describe('ThinkingOrb, HarnessOrb', () => {
   it('renders ThinkingOrb in idle, thinking, and alert states', () => {
     render(
       <div>

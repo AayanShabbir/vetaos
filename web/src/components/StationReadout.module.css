@@ -18,16 +18,8 @@
   color: var(--hv-text-primary);
   background: color-mix(in srgb, var(--hv-surface) 84%, transparent);
   border: 1px solid var(--hv-card-border);
-  clip-path: polygon(
-    var(--hv-chamfer-panel) 0,
-    calc(100% - var(--hv-chamfer-panel)) 0,
-    100% var(--hv-chamfer-panel),
-    100% calc(100% - var(--hv-chamfer-panel)),
-    calc(100% - var(--hv-chamfer-panel)) 100%,
-    var(--hv-chamfer-panel) 100%,
-    0 calc(100% - var(--hv-chamfer-panel)),
-    0 var(--hv-chamfer-panel)
-  );
+  border-radius: var(--cut-panel) 0;
+  corner-shape: bevel;
 }
 
 /* Production CSS-module export drops the p6bHost wrapper class; pin Settings to the panel bounds. */

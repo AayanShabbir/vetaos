@@ -16,7 +16,8 @@
 }
 
 .hud {
-  border-radius: var(--hv-chamfer-sm);
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
   background: var(--glass-row-fill);
   font-family: var(--font-ui);
 }
@@ -34,19 +35,10 @@
 }
 
 .hud .indicator {
-  border-radius: 0;
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
   background: var(--hv-glass-hover);
   box-shadow: inset 0 0 0 1px var(--hv-edge);
-  clip-path: polygon(
-    var(--hv-chamfer-sm) 0,
-    calc(100% - var(--hv-chamfer-sm)) 0,
-    100% var(--hv-chamfer-sm),
-    100% calc(100% - var(--hv-chamfer-sm)),
-    calc(100% - var(--hv-chamfer-sm)) 100%,
-    var(--hv-chamfer-sm) 100%,
-    0 calc(100% - var(--hv-chamfer-sm)),
-    0 var(--hv-chamfer-sm)
-  );
 }
 
 .option {
