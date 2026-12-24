@@ -12,13 +12,17 @@ describe('Engine System', () => {
     );
     expect(document.getElementById('panel-system')).toBeInTheDocument();
     expect(document.getElementById('system-rig')).toHaveTextContent('thedon');
-    expect(document.querySelectorAll('#system-rig svg').length).toBeGreaterThanOrEqual(4);
-    expect(document.querySelectorAll('#system-runtime-rows tr')).toHaveLength(9);
+    // Nothing on the rig is measured yet: no meter, no load line.
+    expect(document.getElementById('system-rig')).toHaveTextContent('GTX 1660 · 6 GB');
+    expect(document.querySelectorAll('#system-rig [role="meter"]')).toHaveLength(0);
+    expect(document.querySelectorAll('#system-load polyline')).toHaveLength(0);
+    expect(document.getElementById('system-load')).toHaveTextContent('Not read yet');
+    expect(document.querySelectorAll('#system-runtime-rows tbody tr')).toHaveLength(9);
     expect(document.querySelectorAll('#system-security-posture li')).toHaveLength(5);
     expect(document.getElementById('sys-switch-earth-backdrop')).toBeInTheDocument();
-    expect(document.getElementById('system-snapshot-date')).toHaveTextContent('2026-11-27');
-    expect(document.getElementById('system-storage')).toHaveTextContent('214 MB');
-    expect(document.getElementById('system-knowledge-count')).toHaveTextContent('14 notes');
+    expect(document.getElementById('system-snapshot-date')).toHaveTextContent('Not read yet');
+    expect(document.getElementById('system-storage')).toHaveTextContent('Not connected');
+    expect(document.getElementById('system-knowledge-count')).toHaveTextContent('Not read yet');
     expect(document.getElementById('system-runtimes')).toHaveTextContent(`${HARNESS_TOTAL_COUNT} harnesses`);
   });
 

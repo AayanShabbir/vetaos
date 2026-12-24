@@ -1,19 +1,17 @@
 import { SYSTEM_SECURITY_ITEMS, SYSTEM_STORAGE } from '../../../../data/engine';
+import { Btn, KeyValue, Panel } from '../../../../components/kit/kit';
 import { useOptics } from '../../../../hooks/useOptics';
 import styles from '../EngineSystemView.module.css';
 
 export function SystemSecurityCard() {
   return (
-    <section id="system-security-posture" className={styles.card}>
-      <div className={styles.cardHead}>
-        <h2 className={styles.cardTitle}>Security & access</h2>
-      </div>
+    <Panel id="system-security-posture" className={styles.panel} title="Security & access">
       <ul className={styles.securityList}>
         {SYSTEM_SECURITY_ITEMS.map((item) => (
           <li key={item}>{item}</li>
         ))}
       </ul>
-    </section>
+    </Panel>
   );
 }
 
@@ -51,63 +49,42 @@ export function SystemOpticsCard() {
   ];
 
   return (
-    <section id="system-optics-studio" className={`${styles.card} ${styles.opticsCard}`}>
-      <div className={styles.cardHead}>
-        <h2 className={styles.cardTitle}>Appearance</h2>
-      </div>
-      <div className={styles.switchList}>
-        {switches.map((item) => (
-          <div key={item.id} className={styles.switchRow}>
-            <div className={styles.switchCopy}>
-              <span className={styles.switchLabel}>{item.label}</span>
-              <span className={styles.switchDesc}>{item.desc}</span>
-            </div>
-            <button
-              id={item.id}
-              className={styles.switch}
-              type="button"
-              role="switch"
-              aria-checked={item.checked}
-              aria-label={`Toggle ${item.label}`}
-              onClick={item.toggle}
-            >
-              <span className={styles.switchThumb} aria-hidden="true" />
-            </button>
+    <Panel id="system-optics-studio" className={styles.panel} title="Appearance">
+      {switches.map((item) => (
+        <div key={item.id} className={styles.switchRow}>
+          <div>
+            <span>{item.label}</span>
+            <span className={styles.switchDesc}>{item.desc}</span>
           </div>
-        ))}
-      </div>
-    </section>
+          <Btn
+            id={item.id}
+            variant={item.checked ? 'chosen' : 'outline'}
+            className={styles.switch}
+            role="switch"
+            aria-checked={item.checked}
+            aria-label={`Toggle ${item.label}`}
+            onClick={item.toggle}
+          >
+            {item.checked ? 'On' : 'Off'}
+          </Btn>
+        </div>
+      ))}
+    </Panel>
   );
 }
 
 export function SystemStorageCard() {
   return (
-    <section id="system-storage" className={styles.card}>
-      <div className={styles.cardHead}>
-        <h2 className={styles.cardTitle}>Storage & sync</h2>
-      </div>
-      <dl className={styles.facts}>
-        <div>
-          <dt>Knowledge snapshot</dt>
-          <dd id="system-snapshot-date">{SYSTEM_STORAGE.snapshotDate}</dd>
-        </div>
-        <div>
-          <dt>Local cache size</dt>
-          <dd>{SYSTEM_STORAGE.cacheSize}</dd>
-        </div>
-        <div>
-          <dt>Knowledge notes</dt>
-          <dd id="system-knowledge-count">{SYSTEM_STORAGE.knowledgeNotes}</dd>
-        </div>
-        <div>
-          <dt>Savant sync</dt>
-          <dd>{SYSTEM_STORAGE.savantSync}</dd>
-        </div>
-        <div>
-          <dt>Next sync</dt>
-          <dd>{SYSTEM_STORAGE.nextSync}</dd>
-        </div>
-      </dl>
-    </section>
+    <Panel id="system-storage" className={styles.panel} title="Storage & sync">
+      <KeyValue
+        rows={[
+          ['Knowledge snapshot', <span id="system-snapshot-date">{SYSTEM_STORAGE.snapshotDate}</span>],
+          ['Local cache size', SYSTEM_STORAGE.cacheSize],
+          ['Knowledge notes', <span id="system-knowledge-count">{SYSTEM_STORAGE.knowledgeNotes}</span>],
+          ['Savant sync', SYSTEM_STORAGE.savantSync],
+          ['Next sync', SYSTEM_STORAGE.nextSync],
+        ]}
+      />
+    </Panel>
   );
 }

@@ -1,24 +1,37 @@
+import { RIG_SNAPSHOT } from '../../../data/engine';
+import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { SystemOpticsCard, SystemSecurityCard, SystemStorageCard } from './parts/SystemOpticsCard';
-import { SystemRigCard, SystemRuntimesCard } from './parts/SystemRigCard';
+import { SystemLoadCard, SystemRigCard, SystemRuntimesCard } from './parts/SystemRigCard';
 import styles from './EngineSystemView.module.css';
 
 export function EngineSystemView() {
   return (
-    <div className={styles.layout}>
-      <header className={styles.masthead}>
-        <div className={styles.mastCopy}>
-          <h1 className={styles.mastTitle}>System</h1>
-          <p className={styles.mastSubtitle}>Rig, runtimes and harness health</p>
+    <>
+      <EnginePageHeading
+        title="System"
+        facts={`${RIG_SNAPSHOT.host} · Local snapshot · Example data`}
+        sources={[
+          {
+            id: 'system',
+            name: 'System snapshot',
+            tone: 'idle',
+            state: 'Local snapshot',
+            detail: 'A fixed sample. Nothing is read from the rig.',
+          },
+        ]}
+      />
+      <div className={styles.body}>
+        <div className={styles.side}>
+          <SystemRigCard />
+          <SystemOpticsCard />
+          <SystemSecurityCard />
+          <SystemStorageCard />
         </div>
-        <span className={styles.badge}>Local snapshot</span>
-      </header>
-      <div className={styles.grid}>
-        <SystemRigCard />
-        <SystemRuntimesCard />
-        <SystemSecurityCard />
-        <SystemOpticsCard />
-        <SystemStorageCard />
+        <div className={styles.main}>
+          <SystemRuntimesCard />
+          <SystemLoadCard />
+        </div>
       </div>
-    </div>
+    </>
   );
 }

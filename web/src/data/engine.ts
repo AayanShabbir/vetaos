@@ -6,16 +6,14 @@ export {
   type HarnessProvenance,
 } from './engineProvenance';
 
+/** Only what is known about the rig. Nothing reads it live yet, so the rest says so. */
 export const RIG_SNAPSHOT = {
   host: 'thedon',
   os: 'Omarchy (Arch Linux)',
-  uptime: '6 d 14 h',
-  link: 'Linked · SSH tunnel',
-  usage: {
-    CPU: [34, '16 cores · 34%'] as const,
-    GPU: [58, 'RTX 4090 · 58%'] as const,
-    RAM: [47, '30 / 64 GB'] as const,
-  },
+  gpu: 'GTX 1660 · 6 GB',
+  uptime: 'Not read yet',
+  link: 'Not read yet',
+  load: 'Not read yet',
 };
 
 export const SYSTEM_SECURITY_ITEMS = [
@@ -27,9 +25,9 @@ export const SYSTEM_SECURITY_ITEMS = [
 ] as const;
 
 export const SYSTEM_STORAGE = {
-  snapshotDate: '2026-11-27',
-  cacheSize: '214 MB',
-  knowledgeNotes: '14 notes',
+  snapshotDate: 'Not read yet',
+  cacheSize: 'Not read yet',
+  knowledgeNotes: 'Not read yet',
   savantSync: 'Not connected',
   nextSync: 'When the rig link is live',
 } as const;
