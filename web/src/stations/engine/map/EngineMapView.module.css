@@ -429,7 +429,7 @@
   .activity {
     position: relative;
     z-index: 1;
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-height: 160px;
     overflow: auto;
   }
@@ -440,14 +440,14 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-family: var(--font-mono);
+    font: var(--type-body-size)/22px var(--font-mono);
   }
 
   .activityList li {
     display: grid;
     grid-template-columns: 8ch 18ch minmax(0, 1fr);
     gap: 12px;
-    padding: 2px 4px;
+    padding: 8px 4px;
     break-inside: avoid;
     color: var(--hv-text-secondary);
   }
