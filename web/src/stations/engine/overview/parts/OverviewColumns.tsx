@@ -14,7 +14,7 @@ import { OverviewHarnessMatrixCard } from './OverviewHarnessMatrixCard';
 import { OverviewRunStreamCard } from './OverviewRunStreamCard';
 import { OverviewSignalCard } from './OverviewSignalCard';
 import { StepTimeline } from './StepTimeline';
-import { TokenChart } from './TokenChart';
+import { TokenHeatmap } from './TokenHeatmap';
 
 const PLAN_STATE: Record<PlanTaskStatus, [Tone, string]> = {
   complete: ['ok', 'Complete'],
@@ -158,7 +158,7 @@ export function WorkColumns({
           <div className={styles.colB}>
             <RunsPanel />
             <OverviewRunStreamCard />
-            <TokenChart />
+            <TokenHeatmap />
           </div>
           <div className={styles.colC}>
             <PlanPanel />

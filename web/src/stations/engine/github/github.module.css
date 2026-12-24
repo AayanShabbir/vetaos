@@ -1,0 +1,64 @@
+.dots {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+
+[data-check] {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
+}
+
+[data-check='pass'] {
+  background: var(--hv-status-working);
+}
+
+[data-check='fail'] {
+  background: var(--hv-status-offline);
+}
+
+[data-check='running'] {
+  background: var(--hv-status-idle);
+  animation: blink 1.2s var(--ease-settle) infinite alternate;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-check='running'] {
+    animation: none;
+  }
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.commits {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 28px;
+  margin-top: 8px;
+}
+
+@media (width >= 2400px) {
+  .commits {
+    flex: 1;
+  }
+}
+
+.commits > span {
+  flex: 1;
+  min-height: 2px;
+  background: color-mix(in srgb, var(--hv-accent) 60%, transparent);
+}

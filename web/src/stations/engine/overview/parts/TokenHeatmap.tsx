@@ -1,0 +1,242 @@
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { Btn, Panel, Segments } from '../../../../components/kit/kit';
+import { HARNESS_SPECS } from '../../../../data/harnesses';
+import { DEMO_SNAPSHOT } from '../../../../data/savant';
+import { HISTORY_DAYS, historyDate, tokenHistory } from '../overviewSample';
+import styles from './TokenHeatmap.module.css';
+import { hued, seconds } from './hued';
+
+type Mode = 'daily' | 'weekly' | 'cumulative';
+type By = 'harness' | 'model';
+
+interface Group {
+  name: string;
+  harness: string;
+  days: number[];
+}
+
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+
+/** Sample values are in thousands. */
+const tokens = (thousands: number) =>
+  thousands >= 1e6
+    ? `${(thousands / 1e6).toFixed(1)}B`
+    : thousands >= 1000
+      ? `${(thousands / 1000).toFixed(1)}M`
+      : `${thousands}K`;
+
+function streaks(days: readonly number[]) {
+  let longest = 0;
+  let run = 0;
+  for (const value of days) {
+    run = value > 0 ? run + 1 : 0;
+    longest = Math.max(longest, run);
+  }
+  return { longest, current: run };
+}
+
+function groupsBy(by: By): Group[] {
+  const groups = new Map<string, Group>();
+  for (const spec of HARNESS_SPECS) {
+    const name = by === 'harness' ? spec.name : spec.model;
+    const days = tokenHistory(spec.id);
+    const group = groups.get(name);
+    if (group) group.days = group.days.map((value, i) => value + days[i]!);
+    else groups.set(name, { name, harness: spec.id, days });
+  }
+  return [...groups.values()].filter((g) => sum(g.days) > 0).sort((a, b) => sum(b.days) - sum(a.days));
+}
+
+/** A year of days as squares. Weekly and Cumulative stack each week's column from the bottom. */
+function cellValues(days: readonly number[], mode: Mode): number[] {
+  if (mode === 'daily') {
+    const top = Math.max(1, ...days);
+    return days.map((value) => (value ? Math.ceil((value / top) * 4) : 0));
+  }
+  const weeks: number[] = [];
+  for (let i = 0; i < days.length; i += 7) weeks.push(sum(days.slice(i, i + 7)));
+  if (mode === 'cumulative') for (let i = 1; i < weeks.length; i += 1) weeks[i]! += weeks[i - 1]!;
+  const top = Math.max(1, ...weeks);
+  return days.map((_, i) => {
+    const share = weeks[Math.floor(i / 7)]! / top;
+    return 6 - (i % 7) < Math.round(share * 7) ? Math.max(1, Math.ceil(share * 4)) : 0;
+  });
+}
+
+export function TokenHeatmap({ className }: { className?: string }) {
+  const [mode, setMode] = useState<Mode>('daily');
+  const [by, setBy] = useState<By>('harness');
+  const [picked, setPicked] = useState<string | null>(null);
+  const [day, setDay] = useState<number | null>(null);
+
+  const groups = useMemo(() => groupsBy(by), [by]);
+  const chosen = groups.find((g) => g.name === picked) ?? null;
+  const series = useMemo(
+    () => chosen?.days ?? Array.from({ length: HISTORY_DAYS }, (_, i) => sum(groups.map((g) => g.days[i]!))),
+    [chosen, groups],
+  );
+  const levels = useMemo(() => cellValues(series, mode), [series, mode]);
+  const streak = streaks(series);
+  const longestTask = DEMO_SNAPSHOT.tasks.reduce((a, b) => (seconds(b.elapsed) > seconds(a.elapsed) ? b : a));
+  const stats = [
+    ['Lifetime tokens', tokens(sum(series))],
+    ['Peak tokens', tokens(Math.max(...series))],
+    ['Longest task', longestTask.elapsed],
+    ['Longest streak', `${streak.longest} days`],
+    ['Current streak', `${streak.current} days`],
+  ] as const;
+  const months = Array.from({ length: Math.ceil(HISTORY_DAYS / 7) }, (_, week) => {
+    const month = historyDate(week * 7).month;
+    return week > 0 && historyDate((week - 1) * 7).month !== month ? month : '';
+  });
+
+  useEffect(() => {
+    if (day === null) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setDay(null);
+    };
+    // Capture so Escape closes the split before the shell leaves Engine.
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [day]);
+
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const from = Number((event.target as HTMLElement).dataset.day ?? HISTORY_DAYS - 1);
+    const next = Math.min(HISTORY_DAYS - 1, Math.max(0, from + step));
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-day="${next}"]`)?.focus();
+  };
+
+  const split =
+    day === null
+      ? []
+      : groups.map((g) => ({ ...g, value: g.days[day]! })).filter((g) => g.value > 0);
+  const total = sum(split.map((s) => s.value));
+  const arcs = split.map((part, i) => ({
+    ...part,
+    share: (part.value / total) * 100,
+    from: (sum(split.slice(0, i).map((s) => s.value)) / total) * 100,
+  }));
+
+  return (
+    <Panel
+      className={className}
+      aria-label="Tokens per day"
+      title="Tokens per day"
+      actions={
+        <Segments<Mode>
+          ariaLabel="Heatmap range"
+          value={mode}
+          onSelect={setMode}
+          options={[
+            { value: 'daily', label: 'Daily' },
+            { value: 'weekly', label: 'Weekly' },
+            { value: 'cumulative', label: 'Cumulative' },
+          ]}
+        />
+      }
+    >
+      <dl className={styles.stats}>
+        {stats.map(([label, value]) => (
+          <div key={label}>
+            <dd>{value}</dd>
+            <dt>{label}</dt>
+          </div>
+        ))}
+      </dl>
+      <div className={styles.filters} role="group" aria-label="Filter tokens">
+        <Segments<By>
+          ariaLabel="Split tokens by"
+          value={by}
+          onSelect={(next) => {
+            setBy(next);
+            setPicked(null);
+          }}
+          options={[
+            { value: 'harness', label: 'Harness' },
+            { value: 'model', label: 'Model' },
+          ]}
+        />
+        <Btn variant={picked === null ? 'chosen' : 'quiet'} aria-pressed={picked === null} onClick={() => setPicked(null)}>
+          All
+        </Btn>
+        {groups.map((g) => (
+          <Btn
+            key={g.name}
+            variant={picked === g.name ? 'chosen' : 'quiet'}
+            aria-pressed={picked === g.name}
+            onClick={() => setPicked(picked === g.name ? null : g.name)}
+          >
+            <span {...hued(g.harness, styles.swatch)} aria-hidden="true" />
+            {g.name}
+          </Btn>
+        ))}
+      </div>
+      <div {...(chosen ? hued(chosen.harness, styles.year) : { className: styles.year })}>
+        <div className={styles.grid} role="group" aria-label="Token activity, one square a day" onKeyDown={move}>
+          {levels.map((level, i) => (
+            <button
+              key={i}
+              type="button"
+              className={styles.cell}
+              data-level={level}
+              data-day={i}
+              tabIndex={i === (day ?? HISTORY_DAYS - 1) ? 0 : -1}
+              aria-label={`${historyDate(i).label}: ${tokens(series[i]!)} tokens`}
+              title={`${historyDate(i).label} · ${tokens(series[i]!)}`}
+              onClick={() => setDay(i)}
+            />
+          ))}
+        </div>
+        <div className={styles.months} aria-hidden="true">
+          {months.map((month, week) => (
+            <span key={week}>{month}</span>
+          ))}
+        </div>
+        {day !== null ? (
+          <div className={styles.split} role="dialog" aria-label={`Split for ${historyDate(day).label}`}>
+            <svg className={styles.donut} viewBox="0 0 84 84" aria-hidden="true">
+              {arcs.map((arc) => (
+                <g key={arc.name} {...hued(arc.harness)}>
+                  <circle
+                    cx="42"
+                    cy="42"
+                    r="34"
+                    pathLength="100"
+                    strokeDasharray={`${arc.share} 100`}
+                    strokeDashoffset={-arc.from}
+                    transform="rotate(-90 42 42)"
+                  />
+                </g>
+              ))}
+              <text x="42" y="47" textAnchor="middle">
+                {tokens(total)}
+              </text>
+            </svg>
+            <div>
+              <strong>{historyDate(day).label}</strong>
+              <ul>
+                {split.map((s) => (
+                  <li key={s.name}>
+                    <span {...hued(s.harness, styles.swatch)} aria-hidden="true" />
+                    {s.name} <b>{tokens(s.value)}</b>
+                  </li>
+                ))}
+                {split.length === 0 ? <li>Nothing this day.</li> : null}
+              </ul>
+            </div>
+            <Btn variant="quiet" onClick={() => setDay(null)}>
+              Close
+            </Btn>
+          </div>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}

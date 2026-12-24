@@ -1,0 +1,146 @@
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin: 0;
+}
+
+.stats > div {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.stats dd {
+  margin: 0;
+  font: 600 13px/18px var(--font-ui);
+}
+
+.stats dt {
+  font: 11px/14px var(--font-ui);
+  color: var(--hv-text-secondary);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.filters button {
+  min-height: 22px;
+  padding: 0 6px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  background: var(--hue);
+}
+
+.year {
+  position: relative;
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.grid,
+.months {
+  display: grid;
+  grid-template-columns: repeat(53, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.grid {
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, auto);
+}
+
+.cell {
+  aspect-ratio: 1;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hv-text-primary) 9%, transparent);
+  cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease-settle);
+}
+
+.cell:hover {
+  transform: scale(1.5);
+}
+
+.cell[data-level='1'] {
+  background: color-mix(in srgb, var(--hue, var(--hv-accent)) 30%, transparent);
+}
+
+.cell[data-level='2'] {
+  background: color-mix(in srgb, var(--hue, var(--hv-accent)) 52%, transparent);
+}
+
+.cell[data-level='3'] {
+  background: color-mix(in srgb, var(--hue, var(--hv-accent)) 76%, transparent);
+}
+
+.cell[data-level='4'] {
+  background: var(--hue, var(--hv-accent));
+}
+
+.months {
+  margin-top: 4px;
+  font: 11px/14px var(--font-ui);
+  color: var(--hv-text-secondary);
+  white-space: nowrap;
+}
+
+.months > span {
+  overflow: visible;
+  min-width: 0;
+}
+
+.split {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 auto;
+  padding: 8px 12px;
+  width: fit-content;
+  background: var(--hv-surface);
+  border: 1px solid color-mix(in srgb, var(--hv-accent) 50%, transparent);
+  box-shadow: 0 8px 32px color-mix(in srgb, var(--hv-accent) 20%, transparent);
+  font-size: 12px;
+}
+
+.split ul {
+  columns: 2;
+  column-gap: 16px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.donut {
+  flex: none;
+  width: 84px;
+  height: 84px;
+}
+
+.donut circle {
+  fill: none;
+  stroke: var(--hue);
+  stroke-width: 12;
+}
+
+.donut text {
+  fill: var(--hv-text-primary);
+  font: 600 13px var(--font-ui);
+}

@@ -7,13 +7,35 @@
   min-height: 0;
 }
 
+/* The patch and its checks first, the gate decision beside them, the phone line under both. */
 .work {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 8px;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+.pulls {
+  min-height: 0;
+}
+
+.work > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+@media (width < 1200px) {
+  .work {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .pulls {
+    flex: none;
+  }
 }
 
 .timeline {
@@ -77,13 +99,13 @@
   min-width: 0;
 }
 
-@media (width >= 1600px) {
+@media (width >= 2400px) {
   .cardBody.cardBody {
     grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
   }
 }
 
-@media (width < 1600px) {
+@media (width < 2400px) {
   .cardSide {
     padding-top: 12px;
     padding-left: 0;

@@ -21,11 +21,30 @@ export const HARNESS_SAMPLE: Record<string, HarnessSample> = {
   hermes: { machine: 'Rig', signedIn: true, used: 162, limit: 200, daily: 200, lastRun: '11:24 · OK', lastError: null },
 };
 
-export const TOKEN_DAYS: readonly string[] = Array.from({ length: 14 }, (_, i) => `Dec ${10 + i}`);
+/** The heatmap's days: whole weeks from a Sunday up to the example "today", 23 Dec 2026. */
+export const HISTORY_DAYS = 368;
+const HISTORY_END = Date.UTC(2026, 11, 23);
+const DAY_MS = 86_400_000;
 
-/** Output tokens a day, in thousands, in TOKEN_DAYS order. */
-export function tokensFor(harnessId: string): number[] {
+export function historyDate(index: number): { month: string; label: string } {
+  const date = new Date(HISTORY_END - (HISTORY_DAYS - 1 - index) * DAY_MS);
+  const month = date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+  return { month, label: `${month} ${date.getUTCDate()} ${date.getUTCFullYear()}` };
+}
+
+/** Output tokens a day, in thousands: quiet until September, busy since. */
+export function tokenHistory(harnessId: string): number[] {
   const daily = HARNESS_SAMPLE[harnessId]?.daily ?? 0;
-  const seed = harnessId.length;
-  return TOKEN_DAYS.map((_, day) => Math.round(daily * (0.55 + 0.45 * Math.abs(Math.sin(day * 1.7 + seed)))));
+  const seed = [...harnessId].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
+  return Array.from({ length: HISTORY_DAYS }, (_, day) => {
+    const wave = Math.abs(Math.sin(day * 12.9898 + seed) * 43758.5453);
+    const roll = wave - Math.floor(wave);
+    if (day < 262) return roll > 0.985 ? Math.round(daily * 0.3) : 0;
+    return roll < 0.07 ? 0 : Math.round(daily * (0.25 + roll));
+  });
+}
+
+/** The last two weeks, for the small trend beside each harness. */
+export function tokensFor(harnessId: string): number[] {
+  return tokenHistory(harnessId).slice(-14);
 }

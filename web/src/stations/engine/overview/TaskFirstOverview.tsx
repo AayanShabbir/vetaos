@@ -13,7 +13,7 @@ import {
 } from '../../../components/kit/kit';
 import { planFixture } from '../../../data/enginePlan';
 import { useEngine } from '../../../data/engineStore';
-import { DEMO_SNAPSHOT, formatStatusLabel, gateBadgeInfo } from '../../../data/savant';
+import { DEMO_SNAPSHOT } from '../../../data/savant';
 import type { EngineTabId } from '../../../data/shell';
 import { useLedger } from '../../../ledger/ledgerStore';
 import { useStation } from '../../../shell/useStation';
@@ -23,10 +23,13 @@ import mapStyles from '../map/EngineMapView.module.css';
 import { FleetHealth } from './parts/FleetHealth';
 import { OverviewRunStreamCard } from './parts/OverviewRunStreamCard';
 import { OverviewSignalCard } from './parts/OverviewSignalCard';
+import { GitHubPanel } from '../github/GitHubPanel';
+import { seconds } from './parts/hued';
+import { MiniDag } from './parts/MiniDag';
+import { Ring } from './parts/Ring';
 import { StepTimeline } from './parts/StepTimeline';
-import { TokenChart } from './parts/TokenChart';
+import { TokenHeatmap } from './parts/TokenHeatmap';
 import styles from './TaskFirst.module.css';
-import { gateTone } from './parts/tones';
 
 const TAB_LABELS: Record<EngineTabId, string> = {
   orbital: 'Map',
@@ -156,8 +159,6 @@ export function TaskFirstOverview({
   const selectedAlert = ALERTS.find((alert) => alert.id === selectedId) ?? ALERTS[0]!;
   const running = DEMO_SNAPSHOT.tasks.filter((task) => task.status === 'in-progress');
   const inProgress = workspaces.filter((ws) => ws.isOpen && ws.taskCount > 0);
-  const workspaceName = (id: string) =>
-    DEMO_SNAPSHOT.workspaces.find((ws) => ws.workspace_id === id)?.name ?? id;
 
   const jump = (workspaceId: string, taskId: string) => {
     jumpToPipelineWorkspace(workspaceId, taskId);
@@ -220,12 +221,12 @@ export function TaskFirstOverview({
     <>
       <div className={styles.overview} data-testid="g02-task-first">
         <div className={styles.column}>
-        <Panel className={styles.half} aria-label="Alerts" title="Needs you" meta={`${ALERTS.length} alerts`}>
+        <Panel className={styles.fill} aria-label="Alerts" title="Needs you" meta={`${ALERTS.length} alerts`}>
           <RowList>
             {ALERTS.map((alert, index) => {
               const selected = alert.id === selectedId;
               return (
-                <li key={alert.id} className={styles.alert}>
+                <li key={alert.id} className={styles.alert} data-tone={TONES[alert.tone]}>
                   <Row
                     ref={(el) => {
                       rowRefs.current[alert.id] = el;
@@ -239,29 +240,22 @@ export function TaskFirstOverview({
                     onClick={() => openAlert(alert.id)}
                     onKeyDown={(event) => onRowKeyDown(event, index, alert.id)}
                     title={alert.title}
-                    meta={
-                      <>
-                        <StateChip tone={TONES[alert.tone]}>{alert.state}</StateChip> {alert.reason}
-                      </>
-                    }
+                    meta={<StateChip tone={TONES[alert.tone]}>{alert.state}</StateChip>}
                   />
-                  <div className={styles.alertAction}>
-                    <Btn
-                      variant={alert.primary ? 'chosen' : 'outline'}
-                      data-testid={`g02-alert-action-${alert.number}`}
-                      disabled={Boolean(alert.disabledReason)}
-                      onClick={() => alert.target && selectEngineTab(alert.target)}
-                    >
-                      {alert.actionLabel}
-                    </Btn>
-                    <Meta>
-                      <span
-                        data-testid={alert.id === 'alert-06' ? 'g02-dispatch-reason' : undefined}
-                      >
-                        {alert.disabledReason ?? alert.scope}
-                      </span>
+                  <Btn
+                    variant={alert.primary ? 'chosen' : 'outline'}
+                    data-testid={`g02-alert-action-${alert.number}`}
+                    disabled={Boolean(alert.disabledReason)}
+                    title={alert.disabledReason ?? alert.scope}
+                    onClick={() => alert.target && selectEngineTab(alert.target)}
+                  >
+                    {alert.actionLabel}
+                  </Btn>
+                  {alert.disabledReason ? (
+                    <Meta className={styles.reason}>
+                      <span data-testid="g02-dispatch-reason">{alert.disabledReason}</span>
                     </Meta>
-                  </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -269,6 +263,7 @@ export function TaskFirstOverview({
         </Panel>
 
         <Panel
+          className={styles.fixed}
           aria-label="Running now"
           title="Running now"
           meta={`${running.length} in progress · ${plan.tasks.filter((task) => task.status === 'ready').length} ready`}
@@ -290,8 +285,15 @@ export function TaskFirstOverview({
             {running.map((task) => (
               <li key={task.task_id}>
                 <Row
+                  className={styles.tight}
                   title={task.title}
-                  meta={`${formatStatusLabel(task.status)} · ${task.harness} · ${task.elapsed} of ${task.budget} · ${workspaceName(task.workspace_id)}`}
+                  meta={`${task.harness} · ${task.elapsed} of ${task.budget}`}
+                  trailing={
+                    <Ring
+                      share={seconds(task.elapsed) / Math.max(1, seconds(task.budget))}
+                      label={`${task.elapsed} of ${task.budget} used`}
+                    />
+                  }
                   onClick={() => jump(task.workspace_id, task.task_id)}
                 />
               </li>
@@ -301,37 +303,31 @@ export function TaskFirstOverview({
         </Panel>
         <LiveLedger />
         <Panel
-          className={styles.half}
+          className={styles.fixed}
           aria-label="Pipelines in progress"
           title="Pipelines in progress"
           meta={`${inProgress.length} open pipelines with tasks`}
         >
           {inProgress.map((ws) => (
             <div key={ws.workspace_id}>
-              <SectionTitle>{`${ws.name} · ${ws.taskCount} tasks · ${ws.edgeCount} edges`}</SectionTitle>
-              <RowList aria-label={ws.name}>
-                {DEMO_SNAPSHOT.tasks
-                  .filter((task) => task.workspace_id === ws.workspace_id)
-                  .map((task) => {
-                    const gate = gateBadgeInfo(task.gateState);
-                    return (
-                      <li key={task.task_id}>
-                        <Row
-                          title={task.title}
-                          meta={`${task.harness} · ${task.elapsed}`}
-                          trailing={<StateChip tone={gateTone(gate.label)}>{gate.label}</StateChip>}
-                          onClick={() => jump(ws.workspace_id, task.task_id)}
-                        />
-                      </li>
-                    );
-                  })}
-              </RowList>
+              <SectionTitle>{`${ws.name} · ${ws.taskCount} tasks`}</SectionTitle>
+              <MiniDag
+                label={ws.name}
+                tasks={DEMO_SNAPSHOT.tasks.filter((task) => task.workspace_id === ws.workspace_id)}
+                onPick={(taskId) => jump(ws.workspace_id, taskId)}
+              />
             </div>
           ))}
         </Panel>
+          <div className={styles.rest}>
+            <OverviewSignalCard />
+          </div>
         </div>
 
-        <div className={styles.column}>
+        <div className={styles.stage}>
+          <Panel className={styles.earthPanel} bodyClassName={mapStyles.earth} aria-label="Earth" data-planet="earth" data-hud="on">
+            <MapEarth workspace={false} reduced={optics.reducedMotion} tether={false} />
+          </Panel>
           <div className={styles.toolbar} role="group" aria-label="Task-first actions">
             <Btn data-testid="g02-new-task" disabled>
               New task
@@ -355,23 +351,27 @@ export function TaskFirstOverview({
               </span>
             </Meta>
           </div>
-          <Panel className={styles.earthPanel} bodyClassName={mapStyles.earth} aria-label="Earth" data-planet="earth" data-hud="on">
-            <MapEarth workspace={false} reduced={optics.reducedMotion} tether={false} />
-          </Panel>
-          <div className={styles.under}>
-            <TokenChart />
-            <StepTimeline />
+          <div className={styles.float}>
+            <div className={styles.floatGrid}>
+              <StepTimeline className={styles.floatLog} />
+              <TokenHeatmap className={styles.floatMap} />
+            </div>
           </div>
         </div>
 
         <div className={styles.column}>
-          <FleetHealth className={styles.fleet} />
+          <FleetHealth className={styles.fill} />
           <Panel
             className={styles.fixed}
             aria-label="Plan in progress"
             title={`Plan · ${plan.project.name}`}
             meta={`Revision ${plan.project.revision} · ${plan.tasks.filter((t) => t.status === 'complete').length} of ${plan.tasks.length} complete`}
           >
+            <div className={styles.gates} aria-hidden="true">
+              {plan.tasks.map((task) => (
+                <span key={task.id} data-state={task.status} />
+              ))}
+            </div>
             <RowList aria-label="Plan tasks">
               {plan.tasks.map((task) => (
                 <li key={task.id}>
@@ -389,9 +389,8 @@ export function TaskFirstOverview({
               ))}
             </RowList>
           </Panel>
-          <div className={styles.rest}>
-            <OverviewSignalCard />
-          </div>
+          <GitHubPanel className={`${styles.fixed} ${styles.grow}`} />
+
         </div>
       </div>
 

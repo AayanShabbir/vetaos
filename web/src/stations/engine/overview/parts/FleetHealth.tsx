@@ -8,6 +8,7 @@ import { HARNESS_SPECS } from '../../../../data/harnesses';
 import { useStation } from '../../../../shell/useStation';
 import { HARNESS_SAMPLE, tokensFor } from '../overviewSample';
 import styles from '../TaskFirst.module.css';
+import { Ring, Spark } from './Ring';
 
 /** One card a harness: signed in, model, machine, usage. Choosing one slides in the rest. */
 export function FleetHealth({ className }: { className?: string }) {
@@ -36,12 +37,12 @@ export function FleetHealth({ className }: { className?: string }) {
           {harnesses.map((h) => {
             const facts = HARNESS_SAMPLE[h.id];
             const mark = spec(h.id);
-            const share = facts?.used == null ? null : Math.round((facts.used / facts.limit) * 100);
+            const share = facts?.used == null ? null : facts.used / facts.limit;
             const hue = hueProps(h.id);
             return (
               <li key={h.id} className={hue.className} data-harness={hue['data-harness']}>
                 <Row
-                  className={styles.agent}
+                  className={`${styles.agent} ${styles.tight}`}
                   data-testid={`fleet-card-${h.id}`}
                   selected={chosenId === h.id}
                   onClick={() => setChosenId(h.id)}
@@ -51,18 +52,15 @@ export function FleetHealth({ className }: { className?: string }) {
                       {h.name}
                     </span>
                   }
+                  meta={`${mark?.model ?? '—'} · ${facts?.machine ?? '—'}`}
                   trailing={
-                    <StateChip tone={facts?.signedIn ? 'ok' : 'fail'}>
-                      {facts?.signedIn ? 'Signed in' : 'Signed out'}
-                    </StateChip>
-                  }
-                  meta={
                     <span className={styles.agentFacts}>
-                      <span>{`${mark?.model ?? '—'} · ${facts?.machine ?? '—'}`}</span>
-                      <span className={styles.usage} aria-hidden="true">
-                        <span style={{ width: `${share ?? 0}%` }} />
-                      </span>
-                      <span>{share === null ? '—' : `${share}%`}</span>
+                      {facts?.signedIn ? null : <StateChip tone="fail">Signed out</StateChip>}
+                      <Spark values={tokensFor(h.id).slice(-7)} label={`${h.name} tokens, last 7 days`} />
+                      <Ring
+                        share={share}
+                        label={share === null ? `${h.name} limit use not read` : `${h.name} ${Math.round(share * 100)}% of limit`}
+                      />
                     </span>
                   }
                 />

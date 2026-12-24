@@ -11,7 +11,6 @@ import {
   SectionTitle,
   Segments,
   StateChip,
-  TaskCard,
   type Tone,
 } from '../../../components/kit/kit';
 import {
@@ -24,7 +23,8 @@ import {
   type PlanTaskStatus,
 } from '../../../data/enginePlan';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
-import { columnsOf, Details, TabBody, TaskFlow } from './tabParts';
+import { PlanTrack } from './PlanTrack';
+import { Details, TabBody } from './tabParts';
 import styles from './EnginePlanView.module.css';
 
 type PlanViewId = 'plan' | 'research' | 'review';
@@ -43,13 +43,6 @@ const ROLE_OPTIONS = PLAN_ROLES.map((role) => ({
   testId: `plan-role-${role.toLowerCase()}`,
 }));
 
-const PLAN_ROLE_COPY: Record<PlanRole, string> = {
-  Architect: 'Sets scope, dependencies and acceptance criteria.',
-  Researcher: 'Records findings and links evidence to affected tasks.',
-  Engineer: 'Implements approved tasks and records the changes.',
-  Verifier: 'Defines checks and records evidence against criteria.',
-};
-
 const STATUS: Record<PlanTaskStatus, { word: string; tone: Tone }> = {
   complete: { word: 'Complete', tone: 'ok' },
   ready: { word: 'Ready', tone: 'wait' },
@@ -64,76 +57,6 @@ function StatusChip({ status }: { status: PlanTaskStatus }) {
 
 function MetChip({ met }: { met: boolean }) {
   return <StateChip tone={met ? 'ok' : 'idle'}>{met ? 'Met' : 'Not met'}</StateChip>;
-}
-
-function DependencyGraph({
-  tasks,
-  activeRole,
-  selectedId,
-  onSelect,
-}: {
-  tasks: PlanTask[];
-  activeRole: PlanRole;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-}) {
-  // shortcut: one column per task, which fits a single chain; use pipelineLayout once plans branch.
-  const edgeInto = (task: PlanTask | undefined, previous: PlanTask | undefined) =>
-    task && previous && task.dependsOn.includes(previous.id)
-      ? task.status === 'ready'
-        ? ('lit' as const)
-        : ('dim' as const)
-      : undefined;
-
-  return (
-    <div className={styles.canvas}>
-      <dl
-        className={styles.roles}
-        style={columnsOf(tasks.length)}
-        aria-label="Role responsibilities"
-        data-testid="plan-roles"
-      >
-        {tasks.map((task) => (
-          <div key={task.id} className={task.role === activeRole ? styles.roleOn : undefined}>
-            <dt>{task.role}</dt>
-            <dd>{PLAN_ROLE_COPY[task.role]}</dd>
-          </div>
-        ))}
-      </dl>
-      <TaskFlow
-        label="Dependency graph, left to right"
-        columns={tasks.map((task, index) => {
-          const inRole = task.role === activeRole;
-          const met = task.acceptance.filter((c) => c.met).length;
-          return {
-            key: task.id,
-            cards: [
-              {
-                key: task.id,
-                into: edgeInto(task, tasks[index - 1]),
-                out: edgeInto(tasks[index + 1], task),
-                card: (
-                  <TaskCard
-                    who={`${task.id} · ${task.role}`}
-                    title={task.title}
-                    state={STATUS[task.status].word}
-                    tone={STATUS[task.status].tone}
-                    trailing={`${met}/${task.acceptance.length} met`}
-                    selected={task.id === selectedId}
-                    className={inRole ? undefined : styles.dim}
-                    aria-pressed={task.id === selectedId}
-                    data-testid={`plan-node-${task.id}`}
-                    onClick={() => inRole && onSelect(task.id)}
-                    tabIndex={inRole ? 0 : -1}
-                  />
-                ),
-              },
-            ],
-          };
-        })}
-      />
-    </div>
-  );
 }
 
 function PlanLower({ tasks }: { tasks: PlanTask[] }) {
@@ -458,7 +381,7 @@ export function EnginePlanView() {
               </div>
               <Meta className={styles.key}>Prerequisite → unlocked task</Meta>
             </div>
-            <DependencyGraph tasks={plan.tasks} activeRole={role} selectedId={selected?.id ?? null} onSelect={handleSelect} />
+            <PlanTrack tasks={plan.tasks} activeRole={role} selectedId={selected?.id ?? null} onSelect={handleSelect} />
           </Panel>
           <div className={styles.lower} data-view={view}>
             {view === 'plan' ? <PlanLower tasks={plan.tasks} /> : null}

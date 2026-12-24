@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { resolveStationReadState, type StationReadState } from '../../../components/StationReadout';
-import { Btn } from '../../../components/kit/kit';
+import { Btn, Panel } from '../../../components/kit/kit';
 import { resolveHarness, useEngineMap } from '../../../data/engineMapStore';
 import { HARNESS_TOTAL_COUNT, harnessRecords } from '../../../data/engineProvenance';
 import { useEngine } from '../../../data/engineStore';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
+import { HARNESS_SAMPLE } from '../overview/overviewSample';
 import styles from './EngineFleetView.module.css';
 import { G09FleetRoster } from './G09FleetRoster';
 import { FleetHistoryCharts } from './parts/FleetHistoryCharts';
 import { FleetInspector } from './parts/FleetInspector';
+import { FleetOrbit } from './parts/FleetOrbit';
 import { FleetPostureStrip } from './parts/FleetPostureStrip';
 import { FleetTable } from './parts/FleetTable';
 
@@ -136,6 +138,25 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
           {isLocal ? (
             <>
               <FleetPostureStrip allHarnesses={harnesses} />
+              {control ? null : (
+                <Panel className={styles.orbit} aria-label="Fleet orbit by machine">
+                  <FleetOrbit
+                    harnesses={harnesses.map((h) => {
+                      const facts = HARNESS_SAMPLE[h.id];
+                      return {
+                        id: h.id,
+                        name: h.name,
+                        machine: facts?.machine ?? 'Cloud',
+                        signedIn: facts?.signedIn ?? false,
+                        share: facts?.used == null ? null : facts.used / facts.limit,
+                        state: h.holoLabel || 'Idle',
+                      };
+                    })}
+                    selectedId={map.selectedHarnessId}
+                    onSelect={choose}
+                  />
+                </Panel>
+              )}
               <FleetTable
                 harnesses={filtered}
                 selectedHarnessId={map.selectedHarnessId}

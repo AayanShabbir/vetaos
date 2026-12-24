@@ -14,6 +14,7 @@
   flex: 1;
   grid-template:
     'totals totals totals' auto
+    'orbit orbit orbit' minmax(240px, 1fr)
     'table table attempts' auto
     'activity gates status' minmax(0, 1fr)
     / minmax(0, 1fr) 240px 400px;
@@ -34,6 +35,10 @@
     'totals totals totals'
     'table table table'
     'table table table';
+}
+
+.orbit {
+  grid-area: orbit;
 }
 
 .totals {

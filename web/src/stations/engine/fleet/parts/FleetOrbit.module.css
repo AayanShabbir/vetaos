@@ -1,0 +1,129 @@
+.orbit {
+  display: block;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.hub {
+  fill: color-mix(in srgb, var(--hv-surface) 82%, transparent);
+  stroke: var(--hv-edge);
+  stroke-width: 1.5;
+}
+
+.hubInner {
+  fill: none;
+  stroke: var(--hv-edge-dim);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+.hubLabel {
+  fill: var(--hv-text-primary);
+  font: 600 16px/1 var(--font-display);
+}
+
+.node {
+  cursor: pointer;
+  transition:
+    opacity var(--motion-base, 160ms) var(--ease-settle),
+    filter var(--motion-base, 160ms) var(--ease-settle);
+}
+
+.node:focus-visible {
+  outline: none;
+}
+
+.tether {
+  stroke: color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
+  stroke-width: 1;
+  transition: stroke var(--motion-base, 160ms) var(--ease-settle);
+}
+
+.track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
+  stroke-width: 3;
+  transition: stroke var(--motion-base, 160ms) var(--ease-settle);
+}
+
+.fill {
+  fill: none;
+  stroke: var(--hue, var(--hv-accent));
+  stroke-width: 3;
+  stroke-linecap: butt;
+  transition: stroke var(--motion-base, 160ms) var(--ease-settle);
+}
+
+.dot {
+  fill: color-mix(in srgb, var(--hue, var(--hv-accent)) 70%, var(--hv-surface));
+  stroke: var(--hue, var(--hv-accent));
+  stroke-width: 1.5;
+  transition: fill var(--motion-base, 160ms) var(--ease-settle);
+}
+
+.name {
+  fill: var(--hv-text-primary);
+  font: 500 17px/1 var(--font-ui);
+}
+
+.percent {
+  fill: var(--hv-text-secondary);
+  font: 15px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.selected {
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--hue, var(--hv-accent)) 75%, transparent));
+}
+
+.selected .tether {
+  stroke: color-mix(in srgb, var(--hue, var(--hv-accent)) 70%, transparent);
+}
+
+.selected .dot {
+  fill: var(--hue, var(--hv-accent));
+  stroke: var(--hue, var(--hv-accent));
+}
+
+.signedOut {
+  opacity: 0.45;
+}
+
+.signedOut .track {
+  stroke-dasharray: 4 4;
+}
+
+.signedOut .dot {
+  fill: none;
+  stroke-dasharray: 3 3;
+}
+
+.node:hover .track,
+.node:hover .tether,
+.node:focus-visible .track {
+  stroke: var(--hue, var(--hv-accent));
+}
+
+.node:focus-visible .track {
+  stroke: var(--hv-focus-ring);
+}
+
+:root[data-motion='reduced'] .node,
+:root[data-motion='reduced'] .tether,
+:root[data-motion='reduced'] .track,
+:root[data-motion='reduced'] .fill,
+:root[data-motion='reduced'] .dot {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node,
+  .tether,
+  .track,
+  .fill,
+  .dot {
+    transition: none;
+  }
+}

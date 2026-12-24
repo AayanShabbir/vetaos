@@ -22,6 +22,7 @@ import { useLedger } from '../../../ledger/ledgerStore';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { TabBody } from '../plan/tabParts';
 import { G12PhoneApprovalExample } from './G12PhoneApprovalExample';
+import { PullReview } from '../github/PullReview';
 import styles from './EngineApprovalView.module.css';
 
 type Status = 'live' | 'cached' | 'denied' | 'unavailable' | 'checking' | 'idle';
@@ -564,7 +565,7 @@ export function EngineApprovalView() {
             name: 'Pipeline gates',
             tone: 'idle',
             state: 'Fixed sample',
-            detail: 'Gates and the phone request are samples. Nothing can be approved from this tab.',
+            detail: 'Gates and the phone request are samples. No gate can be approved from this tab.',
           },
         ]}
         actions={
@@ -642,6 +643,7 @@ export function EngineApprovalView() {
         </Panel>
 
         <div className={styles.work}>
+          <PullReview className={styles.pulls} />
           {selectedRun && snapshot ? (
             <RunDecision run={selectedRun} snapshot={snapshot} nowMs={nowMs} />
           ) : selectedTask ? (

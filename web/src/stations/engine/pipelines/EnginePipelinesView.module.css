@@ -1065,8 +1065,7 @@
 }
 
 .tablePanel {
-  flex: none;
-  max-height: 40%;
+  min-height: 0;
 }
 
 .toolbar {
@@ -1131,4 +1130,33 @@
 .after {
   display: block;
   white-space: normal;
+}
+
+/* Time lanes beside the pull requests they end in. */
+.lowerRow {
+  display: flex;
+  flex: none;
+  height: 308px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lowerRow > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.lowerRow > .pulls {
+  flex: 0 0 320px;
+}
+
+@media (width < 1200px) {
+  .lowerRow {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .lowerRow > .pulls {
+    flex: none;
+  }
 }

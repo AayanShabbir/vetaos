@@ -1,4 +1,5 @@
 import { DataTable, Panel, StateChip, type Tone } from '../../../../components/kit/kit';
+import type { ReactNode } from 'react';
 import { useEngine } from '../../../../data/engineStore';
 import { canonicalHarnessName } from '../../../../data/harnesses';
 import {
@@ -12,7 +13,7 @@ import styles from '../EnginePipelinesView.module.css';
 const GATE_TONE: Record<string, Tone> = { 'is-green': 'ok', 'is-amber': 'wait', 'is-red': 'fail', 'is-neutral': 'idle' };
 
 /** The graph's tasks as rows: the same selection, readable at a glance. */
-export function PipelineTaskTable({ onSelect }: { onSelect: (taskId: string) => void }) {
+export function PipelineTaskTable({ onSelect, actions }: { onSelect: (taskId: string) => void; actions?: ReactNode }) {
   const { mode, filteredTasks, selectedTaskId } = useEngine();
   if (mode !== 'demo' || filteredTasks.length === 0) return null;
   const titleOf = new Map(filteredTasks.map((t) => [String(t.task_id), t.title]));
@@ -21,6 +22,7 @@ export function PipelineTaskTable({ onSelect }: { onSelect: (taskId: string) => 
       className={styles.tablePanel}
       title={`Tasks · ${filteredTasks.length}`}
       aria-label="Pipeline tasks"
+      actions={actions}
     >
       <DataTable<SavantTask>
         label="Tasks"
