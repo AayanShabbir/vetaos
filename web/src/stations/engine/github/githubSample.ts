@@ -9,6 +9,7 @@ const pull = (p: Partial<Pull> & Pick<Pull, 'number' | 'title' | 'branch' | 'che
   review: 'none',
   mergeable: true,
   behind: 0,
+  canApprove: true,
   updatedAt: '2026-12-23T11:00:00Z',
   ...p,
 });
@@ -41,6 +42,8 @@ export const GITHUB_SAMPLE: GitHubData = {
       title: 'Shell polish: align the dock and control bar',
       branch: 'web/shell-polish',
       state: 'draft',
+      canApprove: false,
+      approveReason: 'This pull request is still a draft.',
       checks: [
         { name: 'types', state: 'pass' },
         { name: 'lint', state: 'fail' },

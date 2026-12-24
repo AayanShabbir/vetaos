@@ -1,7 +1,21 @@
+.gridFrame {
+  flex: none;
+  max-height: 170px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
 .grid {
   width: 100%;
   border-collapse: collapse;
   font: 11px/16px var(--font-mono);
+}
+
+.grid thead th {
+  overflow: hidden;
+  max-width: 72px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .grid th {
@@ -93,8 +107,7 @@
   background: color-mix(in srgb, var(--hv-status-offline) 30%, transparent);
 }
 
-.actions,
-.confirm {
+.actions {
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -102,10 +115,9 @@
   gap: 8px;
 }
 
-.confirm {
-  padding: 8px;
-  border: 1px solid var(--hv-accent);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--hv-accent) 25%, transparent);
+.why {
+  flex: 1;
+  min-width: 160px;
 }
 
 .notice {

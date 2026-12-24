@@ -1,7 +1,7 @@
 /**
  * What the Engine screens need from GitHub. The desktop app implements
  * `window.vetaosDesktop.github`; it uses the owner's `gh` login and the page never
- * sees a token or a URL. Without that bridge the screens show the marked sample.
+ * sees a token or a URL. The app asks for confirmation itself before approve or merge. Without that bridge the screens show the marked sample.
  */
 export type CheckState = 'pass' | 'fail' | 'running' | 'skipped';
 export type PullState = 'open' | 'draft' | 'merged' | 'closed';
@@ -25,8 +25,11 @@ export interface Pull {
   review: ReviewState;
   /** null while GitHub is still working it out. */
   mergeable: boolean | null;
-  /** Commits on the base that the branch does not have. */
-  behind: number;
+  /** Commits on the base that the branch does not have; null when GitHub did not say. */
+  behind: number | null;
+  /** False on the owner's own, draft and closed pulls: GitHub would refuse the approval. */
+  canApprove: boolean;
+  approveReason?: string;
   updatedAt: string;
   checks: { name: string; state: CheckState }[];
   files: PullFile[];

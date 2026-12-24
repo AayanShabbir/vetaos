@@ -2,14 +2,16 @@ import { Meta, Panel, Row, RowList, StateChip } from '../../../components/kit/ki
 import { useStation } from '../../../shell/useStation';
 import { CheckDots } from './CheckDots';
 import styles from './github.module.css';
-import { pullKey, pullPick, pullStatus } from './pullStatus';
+import { listedPulls, pullKey, pullPick, pullStatus } from './pullStatus';
 import { useGitHub } from './useGitHub';
+
+const SHOWN = 4;
 
 /** Open pull requests with their checks, and the last two weeks of commits. */
 export function GitHubPanel({ className }: { className?: string }) {
   const github = useGitHub();
   const { selectEngineTab } = useStation();
-  const open = github.pulls.filter((p) => p.state === 'open' || p.state === 'draft');
+  const { open, list } = listedPulls(github.pulls);
   const top = Math.max(1, ...github.commitsPerDay);
   const failed = github.source === 'denied' || github.source === 'unavailable';
 
@@ -18,10 +20,14 @@ export function GitHubPanel({ className }: { className?: string }) {
       className={className}
       aria-label="GitHub"
       title="GitHub"
-      meta={failed ? github.reason : `${open.length} open pull requests${github.source === 'sample' ? '' : ` · ${github.source}`}`}
+      meta={
+        failed
+          ? github.reason
+          : `${open ? `${list.length} open pull requests` : 'No open pull requests'}${github.source === 'sample' ? '' : ` · ${github.source}`}`
+      }
     >
       <RowList aria-label="Pull requests">
-        {open.map((pull) => {
+        {list.slice(0, SHOWN).map((pull) => {
           const status = pullStatus(pull);
           return (
             <li key={pullKey(pull)}>
@@ -43,6 +49,7 @@ export function GitHubPanel({ className }: { className?: string }) {
           );
         })}
       </RowList>
+      {list.length > SHOWN ? <Meta>{`${list.length - SHOWN} more in Approval`}</Meta> : null}
       {github.commitsPerDay.length ? (
         <>
           <div
