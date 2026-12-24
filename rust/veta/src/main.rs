@@ -91,9 +91,20 @@ fn send(method: &str, route: &str, body: Option<&Value>, timeout: Duration) -> R
     ))
 }
 
+/// JavaScript truthiness, so this port and cli/veta.mjs judge an answer alike.
+fn truthy(data: &Value) -> bool {
+    match data {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
 fn call(method: &str, route: &str, body: Option<&Value>, timeout: Duration) -> Res<Value> {
     let (status, data) = send(method, route, body, timeout)?;
-    if (200..300).contains(&status) && !data.is_null() {
+    if (200..300).contains(&status) && truthy(&data) {
         return Ok(data);
     }
     let detail = match data.get("detail").and_then(Value::as_str) {

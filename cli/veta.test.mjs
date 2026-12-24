@@ -124,9 +124,10 @@ test('a refusal is exit 3 with the code, no room is 75, a broken engine is 1', a
     c: [401, { detail: `pass_invalid: ${PASS}` }],
     d: [429, { detail: 'no_room: max_runs reached for this request' }],
     e: [502, {}],
+    f: [200, false],
   };
   const engine = await fakeEngine(t, (req) => answers[req.body.task]);
-  for (const [task, code, word] of [['a', 3, 'role_forbidden'], ['b', 3, 'paths_overlap'], ['c', 3, 'pass_invalid'], ['d', 75, 'no_room'], ['e', 1, '502']]) {
+  for (const [task, code, word] of [['a', 3, 'role_forbidden'], ['b', 3, 'paths_overlap'], ['c', 3, 'pass_invalid'], ['d', 75, 'no_room'], ['e', 1, '502'], ['f', 1, 'HTTP 200']]) {
     const out = await veta(['dispatch', 'codex', '--files', 'src/', '--task', task], engine);
     assert.equal(out.code, code, `${task}: ${out.stderr}`);
     assert.match(out.stderr, new RegExp(word));
