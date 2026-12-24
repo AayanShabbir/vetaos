@@ -131,9 +131,9 @@ task names the changed test files and changed files from the check report; witho
 says the list is missing, and it tells the reviewer to look for code that forges a test result or the
 result file on purpose (product code runs in the same process as the tests).
 
-Known limit: `modules/repos/vetaos.toml` still names the plain Python image, so a check of vetaos fails
-closed. `check_image/` holds the image with the test tools. To switch it on, on the Rig, from the root of a
-clean clone: `docker build --iidfile /tmp/check.iid -f runner/check_image/Dockerfile .`, then
+`modules/repos/vetaos.toml` names the check image built and proved on the Rig; the id exists only there.
+After any change to `check_image/`, on the Rig, from the root of a clean clone:
+`docker build --iidfile /tmp/check.iid -f runner/check_image/Dockerfile .`, then
 `python3 runner/check_image/prove.py --image "$(cat /tmp/check.iid)"`. When it prints `PROVED`, put that
 image id in `vetaos.toml`.
 
