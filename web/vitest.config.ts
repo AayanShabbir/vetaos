@@ -11,6 +11,8 @@ export default defineConfig({
   },
   // Given here so that Vite never looks for a PostCSS config file.
   css: { postcss: {} },
+  // The System tab shows repo config files from above web/; a cached importer does not re-register them.
+  server: { fs: { allow: ['..'] } },
   test: {
     environment: 'jsdom',
     globals: true,
