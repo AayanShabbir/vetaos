@@ -4,9 +4,12 @@ import {
   parseListReply,
   parseRequestReply,
   parseResultReply,
+  parseToolsReply,
+  parseUsageReply,
   parseWatchReply,
   type ActionReply,
   type CreateReply,
+  type EngineTools,
   type Reply,
   type RequestBatch,
   type RequestDetail,
@@ -14,6 +17,7 @@ import {
   type RequestKind,
   type RequestPage,
   type RequestResult,
+  type UsageDaily,
 } from './requestContract';
 
 export type NewRequest = {
@@ -39,6 +43,8 @@ export type DesktopRequestBridge = {
   stopBranch: (runId: string) => Promise<unknown>;
   stopRequest: (requestId: string) => Promise<unknown>;
   stopAll: () => Promise<unknown>;
+  tools: () => Promise<unknown>;
+  usage: (days: number | null) => Promise<unknown>;
 };
 
 export type Snapshot<T> = { state: 'live' | 'old'; fetched_at: string; data: T };
@@ -146,6 +152,10 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
     stopBranch: (runId: string) => act(() => bridge.stopBranch(runId), parseActionReply),
     stopRequest: (requestId: string) => act(() => bridge.stopRequest(requestId), parseActionReply),
     stopAll: () => act(() => bridge.stopAll(), parseActionReply),
+    tools: (): Promise<RequestRead<EngineTools>> =>
+      read('tools', () => bridge.tools(), parseToolsReply),
+    usage: (days: number | null = null): Promise<RequestRead<UsageDaily>> =>
+      read(`usage:${days ?? ''}`, () => bridge.usage(days), parseUsageReply),
 
     /** Follows a request until it ends, is refused or `signal` aborts. Goes on after the last event it got. */
     async watch(requestId: string, onUpdate: (update: WatchUpdate) => void, signal: AbortSignal): Promise<void> {
