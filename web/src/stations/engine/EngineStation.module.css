@@ -10,10 +10,3 @@
   padding: 8px;
   box-sizing: border-box;
 }
-
-.body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}

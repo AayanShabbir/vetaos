@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { AppRouteTree } from '../../../routes';
 import { EngineChrome } from '../../../shell/EngineChrome';
 import { LedgerProvider, useLedger } from '../../../ledger/ledgerStore';
 import { StationProvider } from '../../../shell/useStation';
+import { EngineProvider } from '../../../data/engineStore';
 import type { LedgerReadPolicy, LedgerTransport } from '../../../ledger/ledgerReader';
 
 const RUNS = [
@@ -26,6 +27,17 @@ function liveBody(fetchedAt: string, runs: Array<Record<string, unknown>> = RUNS
   return JSON.stringify({ state: 'live', source: 'engine_ledger', fetched_at: fetchedAt, runs });
 }
 
+// The tab's heading needs the station, its list needs the Engine store.
+function Providers({ children }: { children: ReactNode }) {
+  return (
+    <MemoryRouter initialEntries={['/engine/approval']}>
+      <StationProvider>
+        <EngineProvider>{children}</EngineProvider>
+      </StationProvider>
+    </MemoryRouter>
+  );
+}
+
 // Mirrors EngineChrome: the first ledger read happens on Engine entry, not in the view.
 function Trigger() {
   const { refreshLedger } = useLedger();
@@ -41,6 +53,7 @@ function mount(transport: LedgerTransport, policy: LedgerReadPolicy) {
       <Trigger />
       <EngineApprovalView />
     </LedgerProvider>,
+    { wrapper: Providers },
   );
 }
 
@@ -179,7 +192,8 @@ describe('G03 ledger freshness and error states', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Live');
-    expect(vi.getTimerCount()).toBe(1);
+    // Two timers: the ledger expiry and the page heading's 1 s clock.
+    expect(vi.getTimerCount()).toBe(2);
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -210,8 +224,9 @@ describe('G03 ledger freshness and error states', () => {
     });
     expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Cached');
     expect(screen.getByTestId('g03-provenance')).not.toHaveTextContent('Live');
-    expect(rescheduledTimers).toBe(1);
-    expect(vi.getTimerCount()).toBe(0);
+    // The page heading's 1 s clock is always one of the pending timers.
+    expect(rescheduledTimers).toBe(2);
+    expect(vi.getTimerCount()).toBe(1);
 
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
@@ -241,6 +256,7 @@ describe('G03 ledger freshness and error states', () => {
         <AdvanceAfterLiveCommit />
         <EngineApprovalView />
       </LedgerProvider>,
+      { wrapper: Providers },
     );
     await screen.findByTestId('g03-run-run-a');
     expect(raced).toBe(true);
@@ -652,6 +668,7 @@ describe('G03 idle label and failed re-probe safety', () => {
         <EngineApprovalView />
         <OverviewRunStreamCard />
       </LedgerProvider>,
+      { wrapper: Providers },
     );
     expect(screen.getByTestId('g03-approval').textContent).not.toMatch(/Checking/);
     expect(screen.getByTestId('g03-provenance')).toHaveTextContent('Unprobed');
@@ -730,6 +747,7 @@ describe('G03 idle label and failed re-probe safety', () => {
         <EngineApprovalView />
         <OverviewRunStreamCard />
       </LedgerProvider>,
+      { wrapper: Providers },
     );
     await screen.findByTestId('g03-run-run-bridge-1');
     fireEvent.click(screen.getByTestId('g03-check-ledger'));

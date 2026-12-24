@@ -1,5 +1,3 @@
-import { ENGINE_TAB_LABELS } from '../../data/shell';
-import { EnginePageHeading } from '../../shell/EnginePageHeading';
 import { useStation } from '../../shell/useStation';
 import { EngineFleetView } from './fleet/EngineFleetView';
 import { EngineApprovalView } from './approval/EngineApprovalView';
@@ -34,23 +32,10 @@ function EngineTab() {
   return <EngineSystemView />;
 }
 
-// Tabs that draw their own heading, with their own facts and sources.
-const OWN_HEADING: ReadonlySet<string> = new Set(['pipelines']);
-
 export function EngineStation() {
-  const { activeEngineTab } = useStation();
   return (
     <div className={styles.frame} data-space="engine">
-      {OWN_HEADING.has(activeEngineTab) ? (
-        <EngineTab />
-      ) : (
-        <>
-          <EnginePageHeading title={activeEngineTab === 'approval' ? 'Approval' : ENGINE_TAB_LABELS[activeEngineTab]} />
-          <div className={styles.body}>
-            <EngineTab />
-          </div>
-        </>
-      )}
+      <EngineTab />
     </div>
   );
 }

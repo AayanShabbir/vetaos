@@ -45,7 +45,11 @@ export function PipelineTaskTable({ onSelect }: { onSelect: (taskId: string) => 
           {
             key: 'after',
             label: 'After',
-            render: (t) => (t.depends_on ?? []).map((id) => titleOf.get(String(id)) ?? id).join(', ') || '—',
+            render: (t) => (
+              <span className={styles.after}>
+                {(t.depends_on ?? []).map((id) => titleOf.get(String(id)) ?? id).join(', ') || '—'}
+              </span>
+            ),
           },
         ]}
       />

@@ -82,7 +82,7 @@ export function EnginePipelinesView() {
         facts={facts}
         sources={[
           mode === 'demo'
-            ? { id: 'pipelines', name: 'Pipelines', tone: 'idle', state: 'Example data', detail: 'A fixed sample. Nothing is read from a live source.' }
+            ? { id: 'pipelines', name: 'Pipelines', tone: 'idle', state: 'Fixed sample', detail: 'A fixed sample. Nothing is read from a live source.' }
             : { id: 'pipelines', name: 'Pipelines', tone: 'wait', state: 'Offline preview', detail: 'This build makes no network calls.' },
         ]}
       />

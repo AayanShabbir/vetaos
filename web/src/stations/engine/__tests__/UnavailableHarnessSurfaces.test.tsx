@@ -38,12 +38,12 @@ describe('Unavailable harness on each surface family, from the recorded payload 
     expect(screen.getByTestId('fleet-filter-local').textContent).toBe('Local · 3');
   });
 
-  it('Map: shows only the three approved tools, never the retired record', () => {
+  it('Map: lists only the nine roster harnesses, never the retired record', () => {
     const { container } = renderAt('/engine/map');
     const ids = [...container.querySelectorAll('#harness-dock-list [role="option"]')].map((el) =>
       el.getAttribute('data-harness-id'),
     );
-    expect(ids).toEqual(['claude', 'codex', 'deepseek']);
+    expect(ids).toEqual(['claude', 'codex', 'deepseek', 'perplexity', 'gemini', 'antigravity', 'grok', 'opencode', 'hermes']);
     expect(container.querySelector(`[data-harness-id="${RECORD_ID}"]`)).toBeNull();
   });
 
