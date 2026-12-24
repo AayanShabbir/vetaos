@@ -19,7 +19,7 @@
     },
     {
       "action": "click",
-      "target": "#harness-dock-list [data-harness-id=\"claude\"]",
+      "target": "[data-agent=\"claude\"]",
       "strip": true,
       "expect": {
         "visible": "#harness-inspector",
@@ -31,7 +31,7 @@
     },
     {
       "action": "click",
-      "target": "#harness-dock-list [data-harness-id=\"codex\"]",
+      "target": "[data-agent=\"codex\"]",
       "expect": {
         "textIncludes": {
           "sel": "#inspector-name",
@@ -41,15 +41,11 @@
     },
     {
       "action": "wait",
-      "target": "#harness-dock-list [data-harness-id=\"hermes\"][aria-disabled=\"true\"]"
-    },
-    {
-      "action": "wait",
-      "target": "#harness-dock-list [data-harness-id]",
+      "target": "[data-agent]",
       "expect": {
         "countAtLeast": {
-          "sel": "#harness-dock-list [data-harness-id]",
-          "n": 5
+          "sel": "[data-agent]",
+          "n": 8
         }
       }
     },

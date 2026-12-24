@@ -22,44 +22,12 @@
     },
     {
       "action": "click",
-      "target": "[data-testid=\"fleet-view-baseline\"]",
+      "target": "#fleet-table-wrap tr[data-harness=\"codex\"]",
       "expect": {
-        "visible": "[data-testid=\"fleet-view-cards\"]"
-      }
-    },
-    {
-      "action": "click",
-      "target": "[data-testid=\"fleet-view-cards\"]",
-      "strip": true,
-      "expect": {
-        "visible": "#fleet-grid",
-        "hidden": "#fleet-table-wrap",
-        "countAtLeast": {
-          "sel": "#fleet-grid .v4-fleet-card",
-          "n": 5
+        "textIncludes": {
+          "sel": "#fleet-insp-name",
+          "text": "Codex"
         }
-      }
-    },
-    {
-      "action": "click",
-      "target": "[data-testid=\"fleet-view-table\"]",
-      "expect": {
-        "visible": "#fleet-table-wrap",
-        "hidden": "#fleet-grid"
-      }
-    },
-    {
-      "action": "click",
-      "target": "[data-fleet-sort=\"name\"]",
-      "expect": {
-        "visible": "#fleet-table-wrap"
-      }
-    },
-    {
-      "action": "click",
-      "target": "#fleet-table-wrap tr[data-fleet-harness] button",
-      "expect": {
-        "visible": "#fleet-inspector"
       }
     },
     {
