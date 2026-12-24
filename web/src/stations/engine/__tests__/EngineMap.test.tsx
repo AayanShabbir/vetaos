@@ -17,19 +17,19 @@ const details = () => within(document.getElementById('harness-inspector')!);
 describe('Engine Map', () => {
   beforeEach(() => resetMap());
 
-  it('shows the three tools, marked as example data, with the open work picked', () => {
+  it('shows all nine harnesses, marked once as example data, with the open work picked', () => {
     openMap();
-    expect(document.querySelectorAll('#harness-dock-list [role="option"]')).toHaveLength(3);
+    expect(document.querySelectorAll('#harness-dock-list [role="option"]')).toHaveLength(9);
     expect(screen.getByText('Example data')).toBeInTheDocument();
     expect(document.getElementById('inspector-name')).toHaveTextContent('Claude');
     expect(details().getByText('Fix the login page')).toBeInTheDocument();
   });
 
-  it('keeps list, details and timeline on the same run', () => {
+  it('keeps harness list, run lists and details on the same run', () => {
     openMap();
     fireEvent.click(document.querySelector('#harness-dock-list [data-harness-id="deepseek"]')!);
     expect(document.getElementById('inspector-name')).toHaveTextContent('DeepSeek');
-    fireEvent.click(document.querySelector('#map-timeline [data-action="map.selectRun"][aria-pressed="false"]')!);
+    fireEvent.click(document.querySelector('#harness-dock [data-action="map.selectRun"][data-action-arg="tidy"]')!);
     expect(details().getByText('Tidy the build scripts')).toBeInTheDocument();
     expect(document.querySelector('#harness-dock-list [aria-selected="true"]')).toHaveAttribute(
       'data-harness-id',
@@ -41,9 +41,15 @@ describe('Engine Map', () => {
     openMap();
     const first = document.querySelector<HTMLElement>('#harness-dock-list [data-harness-id="claude"]')!;
     first.focus();
-    fireEvent.keyDown(first, { key: 'ArrowUp' });
-    expect(document.activeElement).toHaveAttribute('data-harness-id', 'deepseek');
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(document.activeElement).toHaveAttribute('data-harness-id', 'codex');
     expect(document.activeElement).toHaveAttribute('aria-selected', 'true');
+    // A harness without runs takes the focus but cannot be picked, and says why.
+    fireEvent.keyDown(first, { key: 'ArrowUp' });
+    expect(document.activeElement).toHaveAttribute('data-harness-id', 'hermes');
+    expect(document.activeElement).toHaveAttribute('aria-selected', 'false');
+    expect(document.activeElement).toHaveAttribute('aria-disabled', 'true');
+    expect(within(document.activeElement as HTMLElement).getByTitle('That tool has not joined yet')).toHaveTextContent('No runs');
   });
 
   it('jumps to the run that needs you, and says why Review cannot open yet', () => {
@@ -90,11 +96,27 @@ describe('Engine Map', () => {
     expect(getMap().confirmStop).toBeNull();
   });
 
-  it('keeps ended runs from before the window off the timeline', () => {
-    resetMap(Date.now() - 110 * 60_000);
+  it('lists every run once, the waiting ones under Needs you', () => {
     openMap();
-    const bars = [...document.querySelectorAll('#map-timeline [data-action="map.selectRun"]')];
-    expect(bars.map((bar) => bar.getAttribute('data-action-arg'))).toEqual(['review', 'plan', 'fix', 'logs', 'check']);
+    const args = [...document.querySelectorAll('#harness-dock [data-action="map.selectRun"]')].map((row) =>
+      row.getAttribute('data-action-arg'),
+    );
+    expect(args).toEqual(['check', 'logs', 'fix', 'plan', 'review', 'compare', 'tidy']);
+  });
+
+  it('opens the details on a pick, and Close or Escape puts them away without leaving the Map', () => {
+    openMap();
+    const column = () => document.getElementById('harness-inspector')!.parentElement!;
+    const pick = () => fireEvent.click(document.querySelector('#harness-dock-list [data-harness-id="codex"]')!);
+    expect(column()).not.toHaveAttribute('data-open');
+    pick();
+    expect(column()).toHaveAttribute('data-open');
+    fireEvent.click(details().getByRole('button', { name: 'Close' }));
+    expect(column()).not.toHaveAttribute('data-open');
+    pick();
+    fireEvent.keyDown(document.activeElement!.closest('#harness-dock')!, { key: 'Escape' });
+    expect(column()).not.toHaveAttribute('data-open');
+    expect(document.getElementById('panel-orbital')).toBeInTheDocument();
   });
 
   it('says Failed, not Idle, when the last run of a tool failed', () => {

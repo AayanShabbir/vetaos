@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { registerActions, type NamedAction } from '../../../actions/namedActions';
+import { pressAction, registerActions, type NamedAction } from '../../../actions/namedActions';
 import { useStation } from '../../../shell/useStation';
 import {
   askStop,
@@ -74,8 +74,18 @@ export const openRunAction: NamedAction = {
   run: () => undefined,
 };
 
-/** Actions that also need the shell: opening the workspace, or changing how glass looks. */
-export function useMapActions(setTilt: (tilt: 'flat' | '3d') => void) {
+/** What ActionButton does, for kit parts that draw their own button (rows, segments). */
+export function actionProps(action: NamedAction, arg = '') {
+  return {
+    'data-action': action.name,
+    'data-action-arg': arg || undefined,
+    'aria-disabled': action.blocked?.(arg) ? true : undefined,
+    onClick: () => pressAction(action.name, arg),
+  };
+}
+
+/** Actions that need the shell or the screen: the workspace, how glass looks, the sliding details. */
+export function useMapActions(setTilt: (tilt: 'flat' | '3d') => void, hideDetails: () => void) {
   const { openEngineWorkspace } = useStation();
   const shell = useMemo(() => {
     const openWorkspace: NamedAction = {
@@ -88,8 +98,13 @@ export function useMapActions(setTilt: (tilt: 'flat' | '3d') => void) {
       label: (look) => (look === 'angled' ? 'Angle the glass' : 'Lay the glass flat'),
       run: (look) => setTilt(look === 'angled' ? '3d' : 'flat'),
     };
-    return { openWorkspace, setGlass };
-  }, [openEngineWorkspace, setTilt]);
+    const closeDetails: NamedAction = {
+      name: 'map.closeDetails',
+      label: () => 'Close the run details',
+      run: hideDetails,
+    };
+    return { openWorkspace, setGlass, closeDetails };
+  }, [openEngineWorkspace, setTilt, hideDetails]);
 
   useEffect(
     () =>

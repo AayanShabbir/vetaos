@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { ActionButton } from '../../../../actions/ActionButton';
-import { pressAction } from '../../../../actions/namedActions';
-import { HarnessSprite } from '../../../../components/HarnessSprite';
-import { askStopAction, keepAction, openRunAction, selectRunAction, stopRunAction } from '../mapActions';
+import { pressAction, type NamedAction } from '../../../../actions/namedActions';
+import { Btn, KeyValue, Meter, Panel, Row, RowList, SectionTitle, StateChip } from '../../../../components/kit/kit';
+import { actionProps, askStopAction, keepAction, openRunAction, selectRunAction, stopRunAction } from '../mapActions';
 import {
   branchOf,
   findRun,
@@ -15,31 +14,36 @@ import {
   useMap,
   type MapRun,
 } from '../mapStore';
+import { Mark } from './Mark';
+import { RUN_TONE } from './ToolList';
 import styles from '../EngineMapView.module.css';
 
 function RunLink({ run }: { run: MapRun }) {
   const map = useMap();
   return (
-    <ActionButton action={selectRunAction} arg={run.id} className={styles.runLink}>
-      <span className={styles.miniCharacter}>
-        <HarnessSprite harnessId={run.tool} state={toolState(map, run.tool)} size={28} />
-      </span>
-      <span className={styles.runLinkText}>{run.title}</span>
-      <span className={styles.status} data-state={run.state}>
-        {RUN_WORD[run.state]}
-      </span>
-    </ActionButton>
+    <li>
+      <Row
+        {...actionProps(selectRunAction, run.id)}
+        title={
+          <span className={styles.named}>
+            <Mark id={run.tool} state={toolState(map, run.tool)} />
+            <span>{run.title}</span>
+          </span>
+        }
+        trailing={<StateChip tone={RUN_TONE[run.state]}>{RUN_WORD[run.state]}</StateChip>}
+      />
+    </li>
   );
 }
 
-function RunPanel({ run, now, extra }: { run: MapRun; now: number; extra?: boolean }) {
+function RunPanel({ run, now, close, extra }: { run: MapRun; now: number; close?: NamedAction; extra?: boolean }) {
   const map = useMap();
   const tool = toolOf(run.tool);
-  const state = toolState(map, run.tool);
   const parent = run.parent ? findRun(map, run.parent) : undefined;
   const children = map.runs.filter((item) => item.parent === run.id);
   const alsoStops = branchOf(map, run.id).filter(isOpen).length - 1;
-  const time = new Date(now).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tool.timeZone });
+  const clock = (at: number) =>
+    new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tool.timeZone });
   const cannotOpen = openRunAction.blocked?.(run.id);
 
   // The confirm buttons remove themselves when pressed; keep the keyboard in this panel.
@@ -62,95 +66,100 @@ function RunPanel({ run, now, extra }: { run: MapRun; now: number; extra?: boole
   };
 
   return (
-    <aside
+    <Panel
       ref={panel}
       id={extra ? undefined : 'harness-inspector'}
-      className={`${styles.panel} ${styles.details} ${extra ? styles.second : ''}`}
-      data-side="right"
+      className={extra ? styles.second : undefined}
       aria-label={extra ? 'Related run' : 'Selected run'}
+      title={
+        <span className={styles.named}>
+          <Mark id={tool.id} state={toolState(map, run.tool)} size={20} />
+          <span id={extra ? undefined : 'inspector-name'}>{tool.name}</span>
+        </span>
+      }
+      meta={`${tool.city} · ${clock(now)} there`}
+      actions={
+        close ? (
+          <Btn variant="quiet" action={close} className={styles.close}>
+            Close
+          </Btn>
+        ) : undefined
+      }
     >
-      <div className={styles.detailsBody}>
-        <header className={styles.identity}>
-          <span className={styles.bigCharacter}>
-            <HarnessSprite harnessId={tool.id} state={state} size={80} />
-          </span>
-          <div>
-            <h2 id={extra ? undefined : 'inspector-name'}>
-              {tool.name}
-              <img src={`/assets/harness-logos/${tool.id}.svg`} alt="" width={16} height={16} />
-            </h2>
-            <p className={styles.quiet}>{`${tool.city} · ${time}`}</p>
-          </div>
-        </header>
+      <StateChip tone={RUN_TONE[run.state]}>
+        {`${RUN_WORD[run.state]} · ${sinceLabel(run.startedAt, run.endedAt ?? now)}`}
+      </StateChip>
+      <h3 className={styles.runTitle} tabIndex={-1}>
+        {run.title}
+      </h3>
+      <p className={styles.note}>{run.note}</p>
+      <KeyValue
+        rows={[
+          ['Started', clock(run.startedAt)],
+          ...(run.endedAt ? [['Ended', clock(run.endedAt)] as const] : []),
+          ...(run.step && isOpen(run) ? [['Step', `${run.step[0]} of ${run.step[1]}`] as const] : []),
+        ]}
+      />
+      {run.step && isOpen(run) ? (
+        <Meter label={`Step ${run.step[0]} of ${run.step[1]}`} value={(100 * run.step[0]) / run.step[1]} />
+      ) : null}
 
-        <section className={styles.now} data-state={run.state}>
-          <span className={styles.status} data-state={run.state}>
-            {`${RUN_WORD[run.state]} · ${sinceLabel(run.startedAt, run.endedAt ?? now)}`}
-          </span>
-          <h3 tabIndex={-1}>{run.title}</h3>
-          <p>{run.note}</p>
-          {run.step && isOpen(run) ? (
-            <div className={styles.steps} role="img" aria-label={`Step ${run.step[0]} of ${run.step[1]}`}>
-              {Array.from({ length: run.step[1] }, (_, i) => (
-                <i key={i} data-on={i < run.step![0] || undefined} />
-              ))}
-            </div>
+      {confirming ? (
+        <footer className={styles.buttons} role="group" aria-label="Confirm stop" onKeyDown={onConfirmKey}>
+          <p>{alsoStops ? `Stop this and ${alsoStops} it handed over?` : 'Stop this run?'}</p>
+          <Btn action={keepAction} arg={run.id} autoFocus>
+            Keep going
+          </Btn>
+          <Btn action={stopRunAction} arg={run.id} variant="danger">
+            {alsoStops ? `Stop all ${alsoStops + 1}` : 'Stop it'}
+          </Btn>
+        </footer>
+      ) : (
+        <footer className={styles.buttons}>
+          <Btn action={openRunAction} arg={run.id} variant="chosen">
+            {run.state === 'needs' ? 'Review' : 'Open'}
+          </Btn>
+          {!extra ? (
+            <Btn action={askStopAction} arg={run.id}>
+              Stop
+            </Btn>
           ) : null}
-        </section>
+          {cannotOpen ? <p>{cannotOpen}</p> : null}
+        </footer>
+      )}
 
-        {parent ? (
-          <section className={styles.related}>
-            <h4>Given by</h4>
+      {parent ? (
+        <>
+          <SectionTitle>Given by</SectionTitle>
+          <RowList>
             <RunLink run={parent} />
-          </section>
-        ) : null}
-        {children.length ? (
-          <section className={styles.related}>
-            <h4>Handed over</h4>
+          </RowList>
+        </>
+      ) : null}
+      {children.length ? (
+        <>
+          <SectionTitle>Handed over</SectionTitle>
+          <RowList>
             {children.map((child) => (
               <RunLink key={child.id} run={child} />
             ))}
-          </section>
-        ) : null}
-
-        {confirming ? (
-          <footer className={styles.confirm} role="group" aria-label="Confirm stop" onKeyDown={onConfirmKey}>
-            <p>{alsoStops ? `Stop this and ${alsoStops} it handed over?` : 'Stop this run?'}</p>
-            <ActionButton action={keepAction} arg={run.id} className={styles.button} autoFocus>
-              Keep going
-            </ActionButton>
-            <ActionButton action={stopRunAction} arg={run.id} className={styles.button} data-kind="stop">
-              {alsoStops ? `Stop all ${alsoStops + 1}` : 'Stop it'}
-            </ActionButton>
-          </footer>
-        ) : (
-          <footer className={styles.buttons}>
-            <ActionButton action={openRunAction} arg={run.id} className={styles.button} data-kind="main">
-              {run.state === 'needs' ? 'Review' : 'Open'}
-            </ActionButton>
-            {!extra ? (
-              <ActionButton action={askStopAction} arg={run.id} className={styles.button}>
-                Stop
-              </ActionButton>
-            ) : null}
-            {cannotOpen ? <p className={styles.quiet}>{cannotOpen}</p> : null}
-          </footer>
-        )}
-      </div>
-    </aside>
+          </RowList>
+        </>
+      ) : null}
+    </Panel>
   );
 }
 
-export function RunDetails({ now }: { now: number }) {
+export function RunDetails({ now, open, close }: { now: number; open: boolean; close: NamedAction }) {
   const map = useMap();
   const run = findRun(map, map.selectedRunId);
   if (!run) return null;
   const related = relatedRun(map, run);
   return (
-    <>
-      <RunPanel run={run} now={now} />
-      {/* Only the wide Rig screen has room for this one. */}
+    <div className={styles.details} data-open={open || undefined}>
+      <RunPanel run={run} now={now} close={close} />
+      {/* Only the wide Rig screen is tall and wide enough to keep this one open too. */}
       {related ? <RunPanel run={related} now={now} extra /> : null}
-    </>
+    </div>
   );
 }

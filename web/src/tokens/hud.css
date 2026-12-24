@@ -48,15 +48,6 @@
   --planet-saturn: #d8c088;
   --planet-mercury: #9bb4cc;
   --planet-sun: #ffd88a;
-
-  /* Engine Map */
-  --map-space: #04070d;
-  --map-night: #080f1a;
-  --map-edge-light: #bee0ff;
-  --map-cloud: #e8f2fc;
-  --map-white: #fff;
-  --map-bar: #96b2ce;
-  --map-stop-ink: #ffc2c2;
 }
 
 :root:not([data-theme='light']) [data-space='engine'],

@@ -1,57 +1,90 @@
-/* Engine Map. Panel sizes here are mirrored in clearArea() in MapEarth.tsx, which centers the planet between them. */
+/* Engine Map. Layout: list, Earth, details. Every column runs to the bottom edge. */
 .map {
-  --rail: 96px;
-  --edge: 16px;
-  --list: 288px;
-  --details: 336px;
-  --strip: 136px;
-  --foot: 56px;
-  --cut: 16px;
-  --ink: var(--hv-text-primary);
-  --ink-2: var(--hv-text-secondary);
-  --night: var(--map-night);
-  --tint: var(--planet-earth-edge);
-  --edge-light: var(--map-edge-light);
-  --cloud: var(--map-cloud);
-  --glass: color-mix(in srgb, var(--night) 72%, transparent);
-  --line: color-mix(in srgb, var(--tint) 18%, transparent);
-  --lit: color-mix(in srgb, var(--edge-light) 78%, transparent);
-  --ok: var(--hv-status-working);
-  --wait: var(--hv-status-attention);
-  --bad: var(--hv-status-offline);
-
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: 14px;
-  line-height: 20px;
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+  font: 12px/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
+  color: var(--hv-text-primary);
 }
 
-.map h1,
-.map h2,
-.map h3,
-.map h4,
-.map p,
-.map ul {
-  margin: 0;
+.map[data-workspace] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.map button:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: -2px;
+}
+
+.map [aria-disabled='true'] {
+  color: var(--hv-text-secondary);
+  cursor: not-allowed;
+}
+
+.list {
+  min-height: 0;
+}
+
+.named {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.named > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The planet goes to the panel's edges. */
+.map .work {
   padding: 0;
 }
 
-.map button {
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+.earth {
+  position: relative;
+  overflow: hidden;
 }
 
-.quiet {
-  overflow: hidden;
-  color: var(--ink-2);
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Thin grid ticks round the edges, a longer one every fifth. */
+.earth::after {
+  --tick: color-mix(in srgb, var(--hv-accent) 45%, transparent);
+  --across: repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 24px);
+  --down: repeating-linear-gradient(to bottom, var(--tick) 0 1px, transparent 1px 24px);
+  --across-long: repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 120px);
+  --down-long: repeating-linear-gradient(to bottom, var(--tick) 0 1px, transparent 1px 120px);
+
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    var(--across) top / 100% 5px no-repeat,
+    var(--across) bottom / 100% 5px no-repeat,
+    var(--down) left / 5px 100% no-repeat,
+    var(--down) right / 5px 100% no-repeat,
+    var(--across-long) top / 100% 10px no-repeat,
+    var(--across-long) bottom / 100% 10px no-repeat,
+    var(--down-long) left / 10px 100% no-repeat,
+    var(--down-long) right / 10px 100% no-repeat;
+  pointer-events: none;
+}
+
+.showAll {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
 }
 
 /* ---- planet ---- */
@@ -67,7 +100,7 @@
 }
 
 .globe {
-  background: var(--map-space);
+  background: var(--hv-surface);
 }
 
 .globeCanvas {
@@ -103,7 +136,7 @@
   position: absolute;
   top: 40%;
   left: 50%;
-  color: var(--ink-2);
+  color: var(--hv-text-secondary);
   transform: translateX(-50%);
 }
 
@@ -117,40 +150,40 @@
 }
 
 .arcTrack {
-  stroke: color-mix(in srgb, var(--edge-light) 42%, transparent);
+  stroke: color-mix(in srgb, var(--hv-accent) 42%, transparent);
   stroke-width: 1.5;
 }
 
 .arcFlow {
-  stroke: var(--map-white);
+  stroke: var(--hv-text-primary);
   stroke-width: 2.5;
   stroke-dasharray: 9 91;
   animation: map-flow 2.8s linear infinite;
 }
 
 .leader {
-  stroke: color-mix(in srgb, var(--edge-light) 60%, transparent);
+  stroke: color-mix(in srgb, var(--hv-accent) 60%, transparent);
   stroke-width: 1;
 }
 
 .tether {
-  stroke: var(--lit);
+  stroke: var(--hv-edge);
   stroke-width: 1.5;
 }
 
 .pinDot {
-  fill: var(--map-white);
+  fill: var(--hv-text-primary);
 }
 
 .pinRing {
-  fill: color-mix(in srgb, var(--map-space) 45%, transparent);
-  stroke: var(--map-white);
+  fill: color-mix(in srgb, var(--hv-surface) 45%, transparent);
+  stroke: var(--hv-text-primary);
   stroke-width: 1.5;
 }
 
 .pinPulse {
   fill: none;
-  stroke: var(--map-white);
+  stroke: var(--hv-text-primary);
   stroke-width: 1.5;
   opacity: 0;
 }
@@ -160,799 +193,156 @@ g[data-state='working'] .pinPulse {
 }
 
 g[data-state='attention'] .pinRing {
-  stroke: var(--wait);
+  stroke: var(--hv-status-attention);
 }
 
 .pinLabel {
   position: absolute;
   top: 0;
   left: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 16px 6px 8px;
-  border: 1px solid color-mix(in srgb, var(--edge-light) 24%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--night) 74%, transparent);
-  text-align: left;
   pointer-events: auto;
   visibility: hidden;
-  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
-.pinLabel:hover {
-  background: color-mix(in srgb, var(--tint) 12%, var(--night));
-}
-
-.pinLabel[aria-pressed='true'] {
-  border-color: var(--lit);
-}
-
-.pinLabel b,
-.pinLabel small {
-  display: block;
-  white-space: nowrap;
-}
-
-.pinLabel b {
-  font-weight: 600;
-  line-height: 16px;
-}
-
-.pinLabel small {
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.pinCharacter {
-  width: 32px;
-  height: 32px;
-}
-
-/* ---- glass ---- */
-
-.panel {
-  position: absolute;
-  isolation: isolate;
-}
-
-/* The glass is its own layer, so it can lean while the text on it stays flat and sharp. */
-.panel::before,
-.panel::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  transition: transform 220ms ease-out;
-}
-
-.panel::before {
-  background: var(--glass);
-  backdrop-filter: blur(20px) saturate(130%);
-  clip-path: polygon(
-    var(--cut) 0,
-    100% 0,
-    100% calc(100% - var(--cut)),
-    calc(100% - var(--cut)) 100%,
-    0 100%,
-    0 var(--cut)
-  );
-}
-
-/* One pixel edge. It is lit on the side that faces the planet. */
-.panel::after {
-  background: linear-gradient(to left, var(--lit), var(--line) 38%);
-  clip-path: polygon(
-    var(--cut) 0,
-    100% 0,
-    100% calc(100% - var(--cut)),
-    calc(100% - var(--cut)) 100%,
-    0 100%,
-    0 var(--cut),
-    1px calc(var(--cut) + 0.4px),
-    1px calc(100% - 1px),
-    calc(100% - var(--cut) - 0.4px) calc(100% - 1px),
-    calc(100% - 1px) calc(100% - var(--cut) - 0.4px),
-    calc(100% - 1px) 1px,
-    calc(var(--cut) + 0.4px) 1px,
-    1px calc(var(--cut) + 0.4px),
-    0 var(--cut)
-  );
-}
-
-.panel[data-side='right']::after {
-  background: linear-gradient(to right, var(--lit), var(--line) 38%);
-}
-
-.panel[data-side='bottom']::after {
-  background: linear-gradient(to bottom, var(--lit), var(--line) 38%);
-}
-
-/* The side near the planet stays put and the far side leans back, so the glass never leaves its box. */
-:root[data-tilt='3d'] .panel[data-side='left']::before,
-:root[data-tilt='3d'] .panel[data-side='left']::after {
-  transform: perspective(900px) rotateY(-4deg);
-  transform-origin: 100% 50%;
-}
-
-:root[data-tilt='3d'] .panel[data-side='right']::before,
-:root[data-tilt='3d'] .panel[data-side='right']::after {
-  transform: perspective(900px) rotateY(4deg);
-  transform-origin: 0 50%;
-}
-
-:root[data-tilt='3d'] .panel[data-side='bottom']::before,
-:root[data-tilt='3d'] .panel[data-side='bottom']::after {
-  transform: perspective(900px) rotateX(-5deg);
-  transform-origin: 50% 0;
-}
-
-/* ---- top line ---- */
-
-.top {
-  position: absolute;
-  top: var(--edge);
-  right: var(--edge);
-  left: calc(var(--rail) + 88px); /* Clears the longest back button. */
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  height: 32px;
-  pointer-events: none;
-}
-
-.top > * {
-  pointer-events: auto;
-}
-
-.top h1 {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.spacer {
-  flex: 1;
-}
-
-.example {
-  padding: 2px 10px;
-  border: 1px dashed color-mix(in srgb, var(--edge-light) 50%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--night) 74%, transparent);
-  color: var(--ink-2);
-  font-size: 12px;
-}
-
-.choice {
-  display: flex;
-  padding: 2px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--night) 64%, transparent);
-}
-
-.choice button {
-  height: 28px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 12px;
-}
-
-.choice button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--tint) 22%, transparent);
-  color: var(--ink);
-}
-
-.needs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 6px 0 16px;
-  border: 1px solid color-mix(in srgb, var(--wait) 60%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--night) 74%, transparent);
-}
-
-.needs b {
-  min-width: 20px;
-  border-radius: 999px;
-  background: var(--wait);
-  color: var(--night);
-  font-size: 12px;
-  text-align: center;
-}
-
-/* ---- tools ---- */
-
-.tools {
-  top: 56px;
-  left: var(--rail);
-  width: var(--list);
-  padding: 8px;
-}
-
-.toolList {
-  list-style: none;
-}
-
-.toolRow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  height: 88px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  text-align: left;
-  transition: background-color 120ms ease;
-}
-
-.toolRow:hover {
-  background: color-mix(in srgb, var(--tint) 8%, transparent);
-}
-
-.toolRow[aria-selected='true'] {
-  background: color-mix(in srgb, var(--tint) 16%, transparent);
-}
-
-.character {
-  flex: none;
-  width: 56px;
-  height: 56px;
-}
-
-.toolText {
-  display: grid;
-  min-width: 0;
-}
-
-.toolName,
-.identity h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-/* Logos stay one quiet white, so only the characters carry brand color. */
-.toolName > img,
-.identity h2 > img {
-  opacity: 0.8;
-  filter: brightness(0) invert(1);
-}
-
-.status {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink-2);
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.status::before {
-  content: '';
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--ink-2) 60%, transparent);
-}
-
-.status[data-state='working']::before {
-  background: var(--ok);
-}
-
-.status[data-state='attention']::before,
-.status[data-state='needs']::before {
-  background: var(--wait);
-}
-
-.status[data-state='failed']::before {
-  background: var(--bad);
-}
-
-.toolRow[aria-selected='true'] .quiet,
-.toolRow[aria-selected='true'] .status {
-  color: var(--ink);
-}
-
-.workspaceLink {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: calc(100% - var(--cut));
-  height: 40px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-}
-
-.workspaceLink:hover {
-  background: color-mix(in srgb, var(--tint) 8%, transparent);
-}
-
-.workspaceLink svg {
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.5;
+.map .pinCity {
+  color: var(--hv-text-secondary);
 }
 
 /* ---- details ---- */
 
 .details {
-  top: 56px;
-  right: var(--edge);
-  width: var(--details);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
 }
 
-/* The scroll lives inside, so it cannot clip angled glass. */
-.detailsBody {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  max-height: calc(100vh - 56px - var(--foot) - var(--strip) - 16px);
-  padding: 20px;
-  overflow: hidden auto;
-  scrollbar-color: color-mix(in srgb, var(--edge-light) 40%, transparent) transparent;
-  scrollbar-width: thin;
+.details > * {
+  flex: 1;
 }
 
-.second {
+.details > .second {
   display: none;
 }
 
-.identity {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+.runTitle {
+  margin: 0;
+  font: 600 13px/16px var(--font-ui);
 }
 
-.identity > div {
-  min-width: 0;
+.note {
+  margin: 0;
+  color: var(--hv-text-secondary);
 }
 
-.identity h2 {
-  font-size: 20px;
-  line-height: 28px;
-}
-
-.bigCharacter {
-  flex: none;
-  width: 80px;
-  height: 80px;
-}
-
-.now {
-  display: grid;
-  gap: 4px;
-}
-
-.now h3 {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 28px;
-  text-wrap: balance;
-}
-
-.now p {
-  color: var(--ink-2);
-}
-
-.steps {
-  display: flex;
-  gap: 4px;
-  margin-top: 8px;
-}
-
-.steps i {
-  flex: 1;
-  height: 3px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--tint) 22%, transparent);
-}
-
-.steps i[data-on] {
-  background: var(--planet-earth-edge);
-}
-
-.related h4 {
-  margin-bottom: 4px;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.runLink {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: calc(100% + 16px);
-  height: 40px;
-  margin: 0 -8px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  text-align: left;
-}
-
-.runLink:hover {
-  background: color-mix(in srgb, var(--tint) 10%, transparent);
-}
-
-.runLinkText {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.miniCharacter {
-  flex: none;
-  width: 28px;
-  height: 28px;
-}
-
-.buttons,
-.confirm {
+.buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
-.buttons p,
-.confirm p {
+.buttons p {
   grid-column: 1 / -1;
+  margin: 0;
+  color: var(--hv-text-secondary);
 }
 
-.button {
-  height: 40px;
-  padding: 0 20px;
-  border: 1px solid color-mix(in srgb, var(--edge-light) 30%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--tint) 8%, transparent);
-  font-weight: 500;
-  transition: background-color 120ms ease, transform 120ms ease;
-}
-
-.button:hover {
-  background: color-mix(in srgb, var(--tint) 18%, transparent);
-}
-
-.button:active {
-  transform: scale(0.98);
-}
-
-.map .button[data-kind='main'] {
-  border-color: transparent;
-  background: var(--cloud);
-  color: var(--night);
-}
-
-.map .button[data-kind='main']:hover {
-  background: var(--map-white);
-}
-
-.map .button[data-kind='stop'] {
-  border-color: var(--bad);
-  color: var(--map-stop-ink);
-}
-
-.showAll {
+/* The shared workspace sheet keeps its own offsets (56px up and down, 88px left); this box cancels them. */
+.workspace {
   position: absolute;
-  bottom: calc(var(--foot) + var(--strip) + 16px);
-  left: calc((var(--rail) + var(--list) + 100% - var(--details) - var(--edge)) / 2);
-  height: 32px;
-  background: color-mix(in srgb, var(--night) 74%, transparent);
-  transform: translateX(-50%);
-}
-
-.showAll:hover {
-  background: color-mix(in srgb, var(--tint) 12%, var(--night));
-}
-
-.showAll:active {
-  transform: translateX(-50%) scale(0.98);
-}
-
-/* ---- timeline ---- */
-
-.strip {
-  --lane: 32px;
-
-  right: var(--edge);
-  bottom: var(--foot);
-  left: var(--rail);
-  display: flex;
-  gap: 16px;
-  height: var(--strip);
-  padding: 12px 24px 0 16px;
-}
-
-.laneNames {
-  flex: none;
-  width: 112px;
-}
-
-.laneNames > span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--lane);
-}
-
-.laneCharacter {
-  width: 24px;
-  height: 24px;
-}
-
-.lanes {
-  position: relative;
-  flex: 1;
-  height: calc(3 * var(--lane));
-}
-
-.hour,
-.nowLine {
-  position: absolute;
-  top: 0;
-  bottom: -20px;
-  display: flex;
-  align-items: flex-end;
-  padding-left: 6px;
-  border-left: 1px solid color-mix(in srgb, var(--tint) 14%, transparent);
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.nowLine {
-  z-index: 1;
-  border-left-color: var(--map-white);
-  color: var(--ink);
+  inset: -56px 0 -56px -88px;
+  z-index: 10;
   pointer-events: none;
 }
 
-.link {
-  position: absolute;
-  width: 1px;
-  background: color-mix(in srgb, var(--edge-light) 55%, transparent);
+/* Angled glass leans towards the planet and never leaves its box. */
+:root[data-tilt='3d'] .list {
+  transform: var(--hv-tilt-left);
+  transform-origin: 0 50%;
 }
 
-.bar {
-  position: absolute;
-  height: 26px;
-  padding: 0 10px;
-  overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--map-bar) 24%, transparent);
-  font-size: 12px;
-  text-align: left;
-  transition: background-color 120ms ease;
+:root[data-tilt='3d'] .details {
+  transform: var(--hv-tilt-right);
+  transform-origin: 100% 50%;
 }
 
-.bar span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bar:hover {
-  background-color: color-mix(in srgb, var(--map-bar) 42%, transparent);
-}
-
-.bar[data-state='working'] {
-  background: color-mix(in srgb, var(--planet-earth) 46%, transparent);
-}
-
-.bar[data-state='needs'] {
-  border-color: var(--wait);
-  background: color-mix(in srgb, var(--wait) 20%, var(--night));
-}
-
-.bar[data-state='failed'] {
-  border-color: color-mix(in srgb, var(--bad) 70%, transparent);
-}
-
-.bar[data-state='stopped'] {
-  border: 1px dashed color-mix(in srgb, var(--ink-2) 60%, transparent);
-  background: transparent;
-}
-
-.bar[aria-pressed='true'] {
-  box-shadow: 0 0 0 2px var(--cloud);
-}
-
-.map button:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
-}
-
-/* A light ring would vanish on the light main button. */
-.map .button[data-kind='main']:focus-visible {
-  outline-color: var(--night);
-  outline-offset: -4px;
-}
-
-.map button[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* ---- workspace, sizes, settings ---- */
-
-.workspace {
-  position: absolute;
-  inset: 16px 24px 32px;
-  z-index: 10;
-}
-
-@media (width >= 2200px) {
-  .second {
-    display: block;
+@media (width < 1600px) {
+  .details {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    width: 300px;
   }
 
-  /* The picked run stays next to the planet, where its line ends. */
-  .details:has(+ .second) {
-    right: calc(var(--edge) * 2 + var(--details));
-  }
-
-  .showAll {
-    left: calc((var(--rail) + var(--list) + 100% - 2 * var(--details) - 2 * var(--edge)) / 2);
-  }
-}
-
-@media (width <= 1100px) {
-  .map {
-    --list: 232px;
-    --details: 280px;
-  }
-
-  .character {
-    width: 40px;
-    height: 40px;
-  }
-
-  .bigCharacter {
-    width: 56px;
-    height: 56px;
-  }
-
-  .toolRow {
-    padding: 0 8px;
-  }
-
-  /* No room for names next to the pins. The list has them, and so does each label for screen readers. */
-  .pinLabel {
-    padding: 4px;
-  }
-
-  .pinLabel > span:last-child {
+  .details:not([data-open]) {
     display: none;
   }
 }
 
-/* Too small for panels around a planet, as at 200% zoom: one column that scrolls between the back button and the status line. */
+@media (width >= 1600px) {
+  .map:not([data-workspace]) {
+    grid-template-columns: 288px minmax(0, 1fr) 300px;
+  }
+
+  .map .close {
+    display: none;
+  }
+}
+
+@media (width >= 2200px) {
+  .details > * {
+    flex: none;
+  }
+
+  .details > .second {
+    display: flex;
+  }
+
+  .details > :last-child {
+    flex: 1;
+  }
+}
+
+/* Too small for columns, as at 200% zoom: one column that scrolls, the planet first. */
 @media (width <= 760px), (height <= 600px) {
   .map:not([data-workspace]) {
-    inset: 56px 0 var(--foot);
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 0 var(--edge) 8px var(--rail);
     overflow: hidden auto;
-    background: var(--map-space);
-    box-shadow: 0 0 0 100vmax var(--map-space);
   }
 
   .map:not([data-workspace]) > * {
     flex: none;
   }
 
-  .map:not([data-workspace]) .globe {
-    position: relative;
-    inset: auto;
-    order: -2;
+  .map:not([data-workspace]) .work {
+    order: -1;
     height: 240px;
-    overflow: clip;
+  }
+
+  .details {
+    position: static;
+    width: auto;
   }
 
   .globeCanvas {
     touch-action: pan-y;
   }
 
-  .top {
-    position: relative;
-    inset: auto;
-    order: -3;
-    flex-wrap: wrap;
-    height: auto;
-  }
-
-  .tools,
-  .details,
-  .strip {
-    position: relative;
-    inset: auto;
-    width: auto;
-  }
-
-  .toolList {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
-  }
-
-  .detailsBody {
-    max-height: none;
-  }
-
-  .showAll {
-    position: static;
-    order: -1;
-    align-self: center;
-    transform: none;
-  }
-
-  .showAll:active {
-    transform: scale(0.98);
+  /* No room for names next to the pins. The list has them, and each label still says them to screen readers. */
+  .pinLabel > span:nth-child(n + 2) {
+    display: none;
   }
 }
 
-:root[data-transparency='reduced'] .panel::before,
-:root[data-transparency='reduced'] .example,
-:root[data-transparency='reduced'] .needs,
-:root[data-transparency='reduced'] .showAll,
-:root[data-transparency='reduced'] .choice,
-:root[data-transparency='reduced'] .pinLabel {
-  background: color-mix(in srgb, var(--night) 96%, transparent);
-  backdrop-filter: none;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root:not([data-transparency='full']) .panel::before,
-  :root:not([data-transparency='full']) .example,
-  :root:not([data-transparency='full']) .needs,
-  :root:not([data-transparency='full']) .showAll,
-  :root:not([data-transparency='full']) .choice,
-  :root:not([data-transparency='full']) .pinLabel {
-    background: color-mix(in srgb, var(--night) 96%, transparent);
-    backdrop-filter: none;
-  }
-}
-
-/* Forced colors drop tints and shadows, so what is picked gets an outline. Focus stays thicker and dashed. */
+/* Forced colors drop tints and shadows, so what is picked gets an outline. */
 @media (forced-colors: active) {
-  .panel::before {
-    background: Canvas;
-  }
-
-  .toolRow[aria-selected='true'],
-  .bar[aria-pressed='true'],
-  .pinLabel[aria-pressed='true'],
-  .choice button[aria-pressed='true'] {
+  .map [aria-selected='true'],
+  .map [aria-pressed='true'] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
-  }
-
-  .map button:focus-visible {
-    outline: 4px dashed CanvasText;
   }
 }
 

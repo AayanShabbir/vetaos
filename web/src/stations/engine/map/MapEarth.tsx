@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { ActionButton } from '../../../actions/ActionButton';
-import { HarnessSprite } from '../../../components/HarnessSprite';
+import { Btn, Meta } from '../../../components/kit/kit';
 import type { ThreeModuleLike } from '../../../shell/solar/solarScene';
 import { createEarthScene, type EarthScene } from './earthScene';
 import { arcPath, blendView, midpoint, project, toVector, type GlobeFrame, type LatLon } from './globe';
 import { selectToolAction } from './mapActions';
-import { findRun, isOpen, MAP_TOOLS, markMoved, relatedRun, toolOf, toolState, toolWord, useMap, type MapState, type ToolId } from './mapStore';
+import { findRun, isOpen, MAP_TOOLS, markMoved, toolOf, toolState, toolWord, useMap, type MapState, type ToolId } from './mapStore';
+import { Mark } from './parts/Mark';
 import styles from './EngineMapView.module.css';
 
 const THREE_SPECIFIER = '/vendor/three.module.min.js';
@@ -23,26 +23,27 @@ export interface ClearArea {
   bottom: number;
 }
 
-/** The part of the screen the panels leave open. Matches the sizes in EngineMapView.module.css. */
-export function clearArea(width: number, height: number, workspace: boolean): ClearArea {
-  // Small screens stack the panels and give the planet its own short box. No full-size one is under 400 px tall.
-  if (height < 400) return { left: 0, right: width, top: 16, bottom: height - 16 };
-  if (width <= 760) return { left: 84, right: width, top: 48, bottom: height * 0.42 };
-  if (workspace) return { left: width * 0.5, right: width, top: 48, bottom: height - 56 };
-  const [list, details] = width <= 1100 ? [232, 280] : [288, 336];
-  const second = width >= 2200 ? details + 16 : 0;
-  return { left: 96 + list, right: width - 16 - details - second, top: 56, bottom: height - 56 - 152 };
+/** The part of the Earth's panel that no sheet covers: the workspace on the left, sliding details on the right. */
+export function clearArea(width: number, height: number, workspace: boolean, covered: boolean): ClearArea {
+  return {
+    left: workspace ? Math.min(528, width / 2) : 0,
+    right: covered ? width - 300 : width,
+    top: 0,
+    bottom: height,
+  };
 }
 
+/** Cropped large: the planet fills its panel. A short box (stacked small screens) shows all of it. */
 export function frameFor(width: number, height: number, area: ClearArea): GlobeFrame {
-  const w = area.right - area.left;
-  const h = area.bottom - area.top;
   return {
     width,
     height,
     cx: (area.left + area.right) / 2,
-    cy: (area.top + area.bottom) / 2,
-    radius: Math.max(80, Math.min(w * 0.53, h * 0.55)),
+    cy: height * 0.52,
+    radius:
+      height < 400
+        ? height * 0.45
+        : Math.max(80, Math.min(Math.max(width - area.left, height) * 0.53, height * 0.95)),
   };
 }
 
@@ -74,11 +75,13 @@ const loadVendoredThree = (): Promise<unknown> => import(/* @vite-ignore */ THRE
 
 export interface MapEarthProps {
   workspace: boolean;
+  /** The run details are asked for; under 1600 px they slide over the planet. */
+  details?: boolean;
   reduced: boolean;
   loadThree?: () => Promise<unknown>;
 }
 
-export function MapEarth({ workspace, reduced, loadThree = loadVendoredThree }: MapEarthProps) {
+export function MapEarth({ workspace, details = false, reduced, loadThree = loadVendoredThree }: MapEarthProps) {
   const map = useMap();
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -88,6 +91,7 @@ export function MapEarth({ workspace, reduced, loadThree = loadVendoredThree }: 
   const live = useRef({
     map,
     workspace,
+    details,
     reduced,
     view: viewFor(map),
     turn: null as { from: LatLon; to: LatLon; start: number } | null,
@@ -104,9 +108,10 @@ export function MapEarth({ workspace, reduced, loadThree = loadVendoredThree }: 
     const now = live.current;
     now.map = map;
     now.workspace = workspace;
+    now.details = details;
     now.reduced = reduced;
     now.dirty = true;
-  }, [map, workspace, reduced]);
+  }, [map, workspace, details, reduced]);
 
   const target = viewFor(map);
   useEffect(() => {
@@ -170,11 +175,13 @@ export function MapEarth({ workspace, reduced, loadThree = loadVendoredThree }: 
         s.spin = { lat: s.spin.lat * slow, lon: s.spin.lon * slow };
       }
 
-      const area = clearArea(width, height, s.workspace);
+      const wide = window.innerWidth >= 1600;
+      const covered = s.details && !wide;
+      const area = clearArea(width, height, s.workspace, covered);
       const frame = frameFor(width, height, area);
       s.radius = frame.radius;
       scene?.render(s.view, frame, new Date(), cloudMs);
-      if (overlayRef.current) placeOverlay(overlayRef.current, s.map, s.view, frame, area);
+      if (overlayRef.current) placeOverlay(overlayRef.current, s.map, s.view, frame, area, wide || covered);
     };
 
     const probe = document.createElement('canvas').getContext('webgl2');
@@ -244,7 +251,7 @@ export function MapEarth({ workspace, reduced, loadThree = loadVendoredThree }: 
       />
       {phase === 'failed' ? (
         <p className={styles.globeNotice} role="status">
-          3D is off here. The list and timeline still work.
+          3D is off here. The lists still work.
         </p>
       ) : (
         <div ref={overlayRef} className={styles.globeOverlay} hidden={workspace}>
@@ -275,24 +282,21 @@ export function MapEarth({ workspace, reduced, loadThree = loadVendoredThree }: 
           {MAP_TOOLS.map((tool) => {
             const state = toolState(map, tool.id);
             return (
-              <ActionButton
+              <Btn
                 key={tool.id}
                 action={selectToolAction}
                 arg={tool.id}
+                variant={tool.id === selectedTool ? 'chosen' : 'outline'}
                 className={styles.pinLabel}
                 data-label={tool.id}
                 data-state={state}
                 aria-pressed={tool.id === selectedTool}
                 aria-label={`${tool.name}, ${tool.city}, ${toolWord(map, tool.id)}`}
               >
-                <span className={styles.pinCharacter}>
-                  <HarnessSprite harnessId={tool.id} state={state} size={32} />
-                </span>
-                <span>
-                  <b>{tool.name}</b>
-                  <small>{tool.city}</small>
-                </span>
-              </ActionButton>
+                <Mark id={tool.id} state={state} />
+                <span>{tool.name}</span>
+                <Meta className={styles.pinCity}>{tool.city}</Meta>
+              </Btn>
             );
           })}
         </div>
@@ -302,7 +306,14 @@ export function MapEarth({ workspace, reduced, loadThree = loadVendoredThree }: 
 }
 
 /** Moves pins, labels and lines with the planet. Written straight to the page so React does not run every frame. */
-function placeOverlay(root: HTMLElement, map: MapState, view: LatLon, frame: GlobeFrame, area: ClearArea) {
+function placeOverlay(
+  root: HTMLElement,
+  map: MapState,
+  view: LatLon,
+  frame: GlobeFrame,
+  area: ClearArea,
+  beside: boolean,
+) {
   for (const line of handoffs(map)) {
     const d = arcPath(line.from, line.to, view, frame);
     root.querySelectorAll(`[data-arc="${line.id}"] path`).forEach((path) => path.setAttribute('d', d));
@@ -324,14 +335,12 @@ function placeOverlay(root: HTMLElement, map: MapState, view: LatLon, frame: Glo
     pin.querySelector('[data-point]')?.setAttribute('transform', `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})`);
     const lx = Math.max(x, Math.min(x + w, at.x));
     pin.querySelector('path')?.setAttribute('d', `M${at.x} ${at.y}L${lx} ${y < at.y ? y + h : y}`);
-    if (tool.id === selected && frame.width > 760) {
-      // Leaves the pin level and bends beside the panel, so it stays clear of a handover line.
+    if (tool.id === selected && beside) {
+      // Leaves the pin level and bends beside the details, so it stays clear of a handover line.
       const ey = Math.max(120, Math.min(360, at.y));
       const bend = area.right - 16;
       const level = Math.max(at.x, bend - Math.abs(at.y - ey));
-      const run = findRun(map, map.selectedRunId);
-      const alone = frame.width >= 2200 && run && !relatedRun(map, run);
-      tether = `M${at.x} ${at.y}H${level}L${bend} ${ey}H${alone ? frame.width - 16 - 336 : area.right}`;
+      tether = `M${at.x} ${at.y}H${level}L${bend} ${ey}H${area.right}`;
     }
   }
   root.querySelector('[data-tether]')?.setAttribute('d', tether);
