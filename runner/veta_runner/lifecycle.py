@@ -5,6 +5,7 @@ import json
 import math
 import os
 import queue
+import secrets
 import select
 import shutil
 import socket
@@ -185,6 +186,9 @@ def _run_secrets(run: "Run") -> list:
         # a real pass has 43 characters; a very short string would tear ordinary words apart
         pass_text = getattr(run, "pass_text", "")
         found = [pass_text] if len(pass_text) >= 16 else []
+        webgate_pass = getattr(run, "webgate_pass", None)
+        if webgate_pass and len(webgate_pass) >= 16:
+            found.append(webgate_pass)
         path = getattr(run, "home_cred_path", None)
         if path is not None:
             root = getattr(run, "home", None) or path.parent
@@ -204,17 +208,76 @@ def _redact(text: str, secrets: list) -> str:
     return text
 
 
+def _webgate_line(run_id: str, pass_text: str) -> str:
+    return f"{run_id} {hashlib.sha256(pass_text.encode('utf-8')).hexdigest()}\n"
+
+
+def _webgate_line_matches(line: str, run_id: str) -> bool:
+    parts = line.split()
+    return bool(parts) and parts[0] == run_id
+
+
+def _write_webgate_passes(path: Path, lines: List[str], stat) -> None:
+    fd, temp_name = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("".join(lines))
+            handle.flush()
+            os.fsync(handle.fileno())
+        if stat is not None:
+            os.chmod(temp_name, stat.st_mode & 0o777)
+            try:
+                os.chown(temp_name, stat.st_uid, stat.st_gid)
+            except OSError:
+                pass
+        else:
+            os.chmod(temp_name, 0o600)
+        os.replace(temp_name, path)
+    except BaseException:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _change_webgate_passes(path: Path, run_id: str, line: Optional[str]) -> bool:
+    """Add (line) or remove (None) one run's line in the gate's passes file, under a sidecar lock."""
+    path = Path(path)
+    lock_path = path.with_name(path.name + ".lock")
+    with open(lock_path, "a+", encoding="utf-8") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            try:
+                stat = path.stat()
+                lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            except FileNotFoundError:
+                stat, lines = None, []
+            kept = [item for item in lines if not _webgate_line_matches(item, run_id)]
+            if line is not None:
+                kept.append(line)
+            if kept == lines:
+                return False
+            _write_webgate_passes(path, kept, stat)
+            return True
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
 class Run:
     def __init__(self, meta: dict):
         self.meta = meta
         self.run_id = meta["run_id"]
         self.harness = meta["harness"]
+        self.request_kind = meta.get("request_kind")
         self.paths = list(meta.get("paths") or [])
         self.task = meta.get("task") or ""
         self.repo = meta["repo"]
         self.base_sha = meta["base_sha"]
         self.deadline = _parse_deadline(meta["deadline_at"])
         self.pass_text = meta.get("pass") or ""
+        self.webgate_pass: Optional[str] = None
+        self.webgate_active = False
         self.limit_bytes = DEFAULT_LIMIT_BYTES
         self.module: Optional[Module] = None
         self.scratch: Optional[Path] = None
@@ -276,6 +339,30 @@ class Runner:
             os.chmod(self.runs_dir, 0o777)
         except OSError as exc:
             log(f"cannot make {self.runs_dir} world-writable for cleanup helper: {exc}")
+
+    # ------------------------------------------------------------ web gate
+    def _uses_webgate(self, run: Run) -> bool:
+        return (
+            bool(self.cfg.webgate_url and self.cfg.webgate_passes)
+            and run.request_kind == "report"
+            and run.harness != "check"
+        )
+
+    def _add_webgate_line(self, run: Run) -> None:
+        try:
+            _change_webgate_passes(
+                Path(self.cfg.webgate_passes), run.run_id, _webgate_line(run.run_id, run.webgate_pass)
+            )
+        except OSError as exc:
+            raise DockerError(f"cannot add the web gate pass for run {run.run_id}: {exc}") from exc
+
+    def _remove_webgate_line(self, run_id: str) -> None:
+        if not self.cfg.webgate_passes:
+            return
+        try:
+            _change_webgate_passes(Path(self.cfg.webgate_passes), run_id, None)
+        except OSError as exc:
+            log(f"run {run_id}: could not remove the web gate pass: {exc}")
 
     # ------------------------------------------------------------ startup
     def run(self) -> None:
@@ -373,6 +460,7 @@ class Runner:
             for cid in entry["check"]:
                 docker(["rm", "-f", cid], timeout=60, quiet=True)
             self._remove_labelled_networks(run_id)
+            self._remove_webgate_line(run_id)
             self._remove_scratch(scratch)
 
     def _remove_labelled_networks(self, run_id: str) -> None:
@@ -523,6 +611,10 @@ class Runner:
             cid, proxy_id = run.container_id, run.proxy_id
             check_ids = list(run.check_containers)
             network_name, scratch = run.network_name, run.scratch
+            webgate_active = run.webgate_active
+            run.webgate_active = False
+        if webgate_active:
+            self._remove_webgate_line(run.run_id)
         for item in dict.fromkeys(([cid] if cid else []) + check_ids):
             docker(["rm", "-f", item], timeout=60)
         if proxy_id:
@@ -582,13 +674,19 @@ class Runner:
         if harness_id:
             container_log = _docker_logs_capped(harness_id, MAX_EVIDENCE_LOG_BYTES)
         if scratch:
-            try:
-                saved = read_regular_file(Path(scratch), Path("veta") / "pass", 4096)
-            except UnsafeFileError as exc:
-                saved = None
-                log(f"evidence {run_id}: pass file not read: {exc}")
-            if saved and len(saved) >= 16:
-                container_log = _redact(container_log, [saved.decode("utf-8", "replace")])
+            redact_words = []
+            for name in ("pass", "webgate_pass"):
+                if name == "webgate_pass" and not os.path.lexists(Path(scratch) / "veta" / name):
+                    continue
+                try:
+                    saved = read_regular_file(Path(scratch), Path("veta") / name, 4096)
+                except UnsafeFileError as exc:
+                    saved = None
+                    log(f"evidence {run_id}: {name} file not read: {exc}")
+                if saved and len(saved) >= 16:
+                    redact_words.append(saved.decode("utf-8", "replace"))
+            if redact_words:
+                container_log = _redact(container_log, sorted(redact_words, key=len, reverse=True))
         try:
             (evidence / "container.log").write_text(container_log, encoding="utf-8")
         except OSError as exc:
@@ -1103,13 +1201,22 @@ class Runner:
                 home_cred.parent.mkdir(parents=True, exist_ok=True)
                 home_cred.write_bytes(cred_bytes)
                 run.cred_before = hashlib.sha256(cred_bytes).hexdigest()
+        if self._uses_webgate(run):
+            run.webgate_pass = secrets.token_urlsafe(32)
         _run_secrets(run)
 
         task_path = veta / "task"
         pass_path = veta / "pass"
         task_path.write_text(run.task, encoding="utf-8")
         pass_path.write_text(run.pass_text, encoding="utf-8")
-        for secret_path in (task_path, pass_path):
+        protected = [task_path, pass_path]
+        if run.webgate_pass is not None:
+            webgate_url_path = veta / "webgate_url"
+            webgate_pass_path = veta / "webgate_pass"
+            webgate_url_path.write_text(self.cfg.webgate_url, encoding="utf-8")
+            webgate_pass_path.write_text(run.webgate_pass, encoding="utf-8")
+            protected += [webgate_url_path, webgate_pass_path]
+        for secret_path in protected:
             try:
                 os.chown(secret_path, 10001, 10001)
                 os.chmod(secret_path, 0o400)
@@ -1137,6 +1244,12 @@ class Runner:
         if run.terminal_handled:
             return ""
         self._refuse_when_stopped()
+        if run.webgate_pass is not None:
+            with run.lock:
+                if run.terminal_handled or run.teardown_done:
+                    return ""
+                self._add_webgate_line(run)
+                run.webgate_active = True
         net_name = f"veta-{_sanitize_name(run.run_id)}-{uuid.uuid4().hex[:6]}"
         docker_ok(
             [
@@ -1171,6 +1284,9 @@ class Runner:
             run.network_name = None
             raise DockerError("network without a host address is not supported by this Docker")
         proxy_name = f"veta-proxy-{uuid.uuid4().hex[:10]}"
+        webgate_env = []
+        if run.webgate_pass is not None:
+            webgate_env = ["-e", f"PROXY_WEBGATE_URL={self.cfg.webgate_url}"]
         proxy_id = docker_ok(
             [
                 "run",
@@ -1207,6 +1323,7 @@ class Runner:
                 f"PROXY_PORT={PROXY_PORT}",
                 "-e",
                 f"PROXY_ENGINE_URL={self.cfg.proxy_engine_url or self.cfg.engine_url}",
+                *webgate_env,
                 "--entrypoint",
                 "python",
                 PROXY_IMAGE,

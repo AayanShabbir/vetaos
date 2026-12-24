@@ -13,7 +13,8 @@ Runner configuration (decided in the D1 brief, binding for the builder). The run
   VETA_RUNNER_CLAIM_S        seconds between claim calls when idle (default 1)
 The runner id is new at every process start. Containers and networks carry the label
 vetaos.run_id=<run id>; the harness container also has vetaos.role=harness, the proxy vetaos.role=proxy.
-The task text and the pass are files in /run/veta/ inside the container (task, pass).
+The task text and the pass are files in /run/veta/ inside the container (task, pass). A report run
+with the gate configured also has webgate_url and webgate_pass there, and its proxy can reach the gate.
 """
 import hashlib
 import json
@@ -206,19 +207,21 @@ class Stack:
         self.engine.kill()
         self.engine.wait(timeout=10)
 
-    def start_runner(self):
+    def start_runner(self, env=None):
+        runner_env = {
+            "VETA_ENGINE_URL": self.url,
+            "VETA_RUNNER_TOKEN": ds.RUNNER_TOKEN,
+            "VETA_RUNNER_MODULES_DIR": str(self.modules),
+            "VETA_RUNNER_STATE_DIR": str(self.state_dir),
+            "VETA_RUNNER_REPO_BASE": str(self.repo_base),
+            "VETA_RUNNER_HEARTBEAT_S": "1",
+            "VETA_RUNNER_CLAIM_S": "0.5",
+        }
+        runner_env.update(env or {})
         self.runner = subprocess.Popen(
             [sys.executable, "-m", "veta_runner"],
             cwd=RUNNER_DIR,
-            env=self._env({
-                "VETA_ENGINE_URL": self.url,
-                "VETA_RUNNER_TOKEN": ds.RUNNER_TOKEN,
-                "VETA_RUNNER_MODULES_DIR": str(self.modules),
-                "VETA_RUNNER_STATE_DIR": str(self.state_dir),
-                "VETA_RUNNER_REPO_BASE": str(self.repo_base),
-                "VETA_RUNNER_HEARTBEAT_S": "1",
-                "VETA_RUNNER_CLAIM_S": "0.5",
-            }),
+            env=self._env(runner_env),
             stdout=open(self.tmp / "runner.log", "ab"), stderr=subprocess.STDOUT,
         )
         self.procs.append(self.runner)

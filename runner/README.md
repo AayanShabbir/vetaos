@@ -17,6 +17,9 @@ the receipt. Run it from `runner/` with `python -m veta_runner` (Python 3.11+).
 - `VETA_RUNNER_PROXY_ENGINE_URL` the engine as the proxy container of a run reaches it (default
   `VETA_ENGINE_URL`). The proxy sits on Docker's `bridge` network, so set this when `VETA_ENGINE_URL` is a
   loopback address or a name that only the runner can resolve.
+- `VETA_RUNNER_WEBGATE_URL` the web gate address as the proxy container reaches it, `http://host[:port]`
+- `VETA_RUNNER_WEBGATE_PASSES` path to the gate's passes file (`VETA_WEBGATE_PASSES` of the gate).
+  Set both of these to switch the gate on; set neither and nothing below happens.
 
 ## The way from a run to the engine
 
@@ -28,6 +31,20 @@ it in slice D4.
 
 The pass and the login tokens of a run are replaced by `[secret]` in its events, its evidence log and its
 report.
+
+## The way from a run to the web gate
+
+Only a claimed run whose `request_kind` is `report` (its review and repair runs too) gets the gate when
+both gate settings are set. The runner makes a fresh random pass, adds `<run id> <sha256 hex of pass>` to
+the gate's passes file (atomically, under a sidecar lock, beside any other run's lines), writes the gate
+address and pass as `/run/veta/webgate_url` and `/run/veta/webgate_pass` in that container, and gives its
+proxy `PROXY_WEBGATE_URL`. The proxy forwards only `GET`/`HEAD` requests for the gate's `/v1/fetch` and
+`/v1/search` on that exact `http://host[:port]` origin, carrying the container's `Authorization` header;
+any other path, host, port, scheme or method gets 403. The gate itself checks the bearer pass. The runner
+takes the line out of the passes file when the run ends (success, failure, stop, gone, or at the next
+startup for the runs it recovers), and the pass is `[secret]` in events, evidence and reports like the run
+pass. A `change` run and a check run get no line, no files and no proxy route to the gate; without the
+gate settings, nothing changes. The runner never starts the gate service.
 
 A missing required variable exits 2 with a one-line message naming it.
 
