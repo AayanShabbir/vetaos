@@ -249,6 +249,8 @@ export function LifeTodayStrip() {
           const latest = series.values[series.values.length - 1] ?? quote.price;
           const change = (latest / series.prevClose - 1) * 100;
           const isUp = change >= 0;
+          // The module's class colors the row; the plain one is what tests and styles outside it look for.
+          const direction = isUp ? `${styles.isUp} is-up` : `${styles.isDown} is-down`;
           return (
             <LifeOption key={symbol} id={`stock-${symbol}`} label={symbol} className={`${styles.lifeStockRow} life-stock-row`}>
               <strong>{symbol}</strong>
@@ -257,9 +259,9 @@ export function LifeTodayStrip() {
                 {moneyUsd(holding.shares * latest)}
               </span>
               <svg viewBox="0 0 56 24" width="44" height="20" aria-hidden="true">
-                <polyline points={sparklinePoints(series.values)} className={`${styles.lifeStockSparkPath} ${isUp ? 'is-up' : 'is-down'} life-stock-spark-path`} />
+                <polyline points={sparklinePoints(series.values)} className={`${styles.lifeStockSparkPath} ${direction} life-stock-spark-path`} />
               </svg>
-              <span className={`${styles.lifeStockChange} ${isUp ? 'is-up' : 'is-down'} life-stock-change`}>{moneyPct(change)}</span>
+              <span className={`${styles.lifeStockChange} ${direction} life-stock-change`}>{moneyPct(change)}</span>
             </LifeOption>
           );
         })}
