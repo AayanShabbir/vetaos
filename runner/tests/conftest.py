@@ -15,6 +15,7 @@ The runner id is new at every process start. Containers and networks carry the l
 vetaos.run_id=<run id>; the harness container also has vetaos.role=harness, the proxy vetaos.role=proxy.
 The task text and the pass are files in /run/veta/ inside the container (task, pass).
 """
+import hashlib
 import json
 import os
 import shutil
@@ -117,6 +118,11 @@ def wait_for(check, what, timeout=90, every=0.5):
             return last
         time.sleep(every)
     raise AssertionError(f"timed out after {timeout}s waiting for {what}; last value: {last!r}")
+
+
+def runner_label(state_dir):
+    """Written out, not imported: the Rust runner must label what it creates the same way."""
+    return "vetaos.runner=" + hashlib.sha256(str(state_dir.resolve()).encode()).hexdigest()[:16]
 
 
 class Stack:
@@ -263,10 +269,11 @@ class Stack:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait(timeout=10)
-        ids = _docker("ps", "-aq", "--filter", "label=vetaos.run_id").stdout.split()
+        own = f"label={runner_label(self.state_dir)}"
+        ids = _docker("ps", "-aq", "--filter", own).stdout.split()
         if ids:
             _docker("rm", "-f", *ids)
-        nets = _docker("network", "ls", "-q", "--filter", "label=vetaos.run_id").stdout.split()
+        nets = _docker("network", "ls", "-q", "--filter", own).stdout.split()
         if nets:
             _docker("network", "rm", *nets)
 
