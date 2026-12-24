@@ -166,6 +166,32 @@ describe('G03 Run and approval slice', () => {
     expect(hold.className).toContain('bigBtn');
   });
 
+  it('moves files, checks, verdict and unlocks into a fourth evidence rail at 2400px and up', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width >= 2400px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const listRuns = vi.fn(async () => ledgerBody());
+    setBridge(listRuns);
+
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+
+    const detail = screen.getByTestId('g03-detail');
+    const evidence = screen.getByTestId('g03-evidence');
+    expect(detail).not.toHaveTextContent('Files changed');
+    expect(evidence).toHaveTextContent('Files changed');
+    expect(evidence).toHaveTextContent('engine/sort.py');
+    expect(evidence).toHaveTextContent('+142');
+    expect(evidence).toHaveTextContent('−31');
+    expect(evidence).toHaveTextContent('Checks');
+    expect(evidence).toHaveTextContent('Verifier verdict');
+    expect(evidence).toHaveTextContent('What approving unlocks');
+    expect(screen.getAllByText('Files changed')).toHaveLength(1);
+  });
+
   it('records Approve and Hold locally as an example when no desktop bridge exists and sends nothing', async () => {
     const listRuns = vi.fn(async () => ledgerBody());
     setBridge(listRuns);

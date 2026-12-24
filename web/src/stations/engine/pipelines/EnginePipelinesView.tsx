@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Panel, Segments } from '../../../components/kit/kit';
 import { useEngine } from '../../../data/engineStore';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
 import { GitHubPanel } from '../github/GitHubPanel';
+import { useWide } from '../shared/useWide';
 import { EngineWorkspacesView } from '../workspaces/EngineWorkspacesView';
 import { PipelineCanvas } from './parts/PipelineCanvas';
 import { PipelineTaskInspector } from './parts/PipelineTaskInspector';
@@ -15,16 +16,44 @@ export function EnginePipelinesView() {
   const { subView } = useStation();
   const { selectTask, mode, activeWorkspace, filteredTasks, selectedTaskId } = useEngine();
   const [lower, setLower] = useState<'timeline' | 'table'>('timeline');
+  const wide = useWide();
 
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const workspaceKey = activeWorkspace?.workspace_id ?? '';
+  const [picked, setPicked] = useState<{ workspace: string; taskId: string } | null>(null);
+
+  // Docked inspector: prefer the task waiting for approval, else the first running task.
+  const preferredTask = useMemo(() => {
+    const running = filteredTasks.filter((task) =>
+      ['in-progress', 'in_progress', 'running', 'active'].includes(
+        String(task.status ?? '').trim().toLowerCase(),
+      ),
+    );
+    return (
+      running.find(
+        (task) => String(task.gateState ?? '').trim().toUpperCase() === 'AWAITING APPROVAL',
+      ) ??
+      running[0] ??
+      null
+    );
+  }, [filteredTasks]);
+
+  useEffect(() => {
+    if (!wide || !preferredTask) return;
+    if (picked && picked.workspace === workspaceKey && picked.taskId === selectedTaskId) return;
+    if (String(preferredTask.task_id) !== selectedTaskId) {
+      selectTask(String(preferredTask.task_id));
+    }
+  }, [wide, preferredTask, workspaceKey, picked, selectedTaskId, selectTask]);
 
   const handleSelectTaskWithExpand = useCallback(
     (taskId: string) => {
       selectTask(taskId);
+      setPicked({ workspace: workspaceKey, taskId });
       setInspectorOpen(true);
     },
-    [selectTask],
+    [selectTask, workspaceKey],
   );
 
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
@@ -89,6 +118,7 @@ export function EnginePipelinesView() {
 
         <PipelineTaskInspector
           open={inspectorOpen}
+          docked={wide}
           onClose={closeInspector}
           onSelectDepTask={handleSelectTaskWithExpand}
         />

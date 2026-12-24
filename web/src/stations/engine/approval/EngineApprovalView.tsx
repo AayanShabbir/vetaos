@@ -23,6 +23,7 @@ import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { TabBody } from '../plan/tabParts';
 import type { CheckState, Pull } from '../github/githubContract';
 import { useGitHub } from '../github/useGitHub';
+import { useWide } from '../shared/useWide';
 import styles from './EngineApprovalView.module.css';
 
 type Status = 'live' | 'cached' | 'denied' | 'unavailable' | 'checking' | 'idle';
@@ -385,35 +386,21 @@ type ApproveBridge = {
   }) => Promise<{ ok: true } | { ok: false; reason: string }>;
 };
 
-function TaskDecision({
+function EvidenceSections({
   task,
   tasks,
   pull,
-  githubBridge,
-  snapshot,
-  unread,
-  nowMs,
 }: {
   task: SavantTask;
   tasks: readonly SavantTask[];
   pull: Pull | undefined;
-  githubBridge: ApproveBridge | null;
-  snapshot: { state: 'live' | 'cached'; fetched_at: string } | null;
-  unread: string;
-  nowMs: number;
 }) {
   const view = gateView(task.gateState);
   const after = tasks.filter((t) => t.depends_on.includes(task.task_id));
-  const machine = machineOf(task.harness);
   const checks = pull?.checks ?? [];
   const files = pull?.files ?? [];
   const additions = files.reduce((sum, file) => sum + file.additions, 0);
   const deletions = files.reduce((sum, file) => sum + file.deletions, 0);
-  const live = snapshot?.state === 'live';
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ text: string; tone: Tone } | null>(null);
-  const reasonId = 'g03-approve-reason';
-
   const verdict = (() => {
     const failing = checks.filter((c) => c.state === 'fail').length;
     const running = checks.filter((c) => c.state === 'running').length;
@@ -424,6 +411,99 @@ function TaskDecision({
     if (running) return `${task.verifier} is waiting on ${running} running check before signoff.`;
     return `${task.verifier} has recorded no signoff on pull request #${pull.number}.`;
   })();
+
+  return (
+    <>
+      <section className={styles.section} aria-label="Files changed">
+        <SectionTitle>Files changed</SectionTitle>
+        {pull ? (
+          <>
+            <Meta>{`#${pull.number} ${pull.title} · ${pull.branch} → ${pull.base}`}</Meta>
+            <ul className={styles.files} aria-label={`Files changed in #${pull.number}`}>
+              {files.map((file) => (
+                <li key={file.path} className={styles.file}>
+                  <span className={styles.filePath}>{file.path}</span>
+                  <span className={styles.add}>+{file.additions}</span>
+                  <span className={styles.del}>−{file.deletions}</span>
+                </li>
+              ))}
+            </ul>
+            <Meta>{`${files.length} files · +${additions} added · −${deletions} removed`}</Meta>
+          </>
+        ) : (
+          <p>No files are attached to this sample request.</p>
+        )}
+      </section>
+
+      <section className={styles.section} aria-label="Checks">
+        <SectionTitle>Checks</SectionTitle>
+        {checks.length ? (
+          <ul className={styles.checks} aria-label="Checks">
+            {checks.map((check) => (
+              <li key={check.name} className={styles.check}>
+                <span>{check.name}</span>
+                <StateChip tone={CHECK_TONE[check.state]} boxed>
+                  {check.state}
+                </StateChip>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No check list in this sample.</p>
+        )}
+      </section>
+
+      <section className={styles.section} aria-label="Verifier verdict">
+        <SectionTitle>Verifier verdict</SectionTitle>
+        <div>
+          <StateChip tone={view.tone}>{`${task.verifier} · ${view.word}`}</StateChip>
+        </div>
+        <p>{verdict}</p>
+      </section>
+
+      <section className={styles.section} aria-label="What approving unlocks">
+        <SectionTitle>What approving unlocks</SectionTitle>
+        {after.length ? (
+          <ul className={styles.unlocks}>
+            {after.map((next) => (
+              <li key={next.task_id}>
+                {next.title} · {next.harness}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Nothing in this pipeline waits on this gate.</p>
+        )}
+      </section>
+    </>
+  );
+}
+
+function TaskDecision({
+  task,
+  tasks,
+  pull,
+  githubBridge,
+  snapshot,
+  unread,
+  nowMs,
+  wide,
+}: {
+  task: SavantTask;
+  tasks: readonly SavantTask[];
+  pull: Pull | undefined;
+  githubBridge: ApproveBridge | null;
+  snapshot: { state: 'live' | 'cached'; fetched_at: string } | null;
+  unread: string;
+  nowMs: number;
+  wide: boolean;
+}) {
+  const view = gateView(task.gateState);
+  const machine = machineOf(task.harness);
+  const live = snapshot?.state === 'live';
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ text: string; tone: Tone } | null>(null);
+  const reasonId = 'g03-approve-reason';
 
   const approve = async () => {
     if (!live) return;
@@ -494,67 +574,7 @@ function TaskDecision({
         </p>
       </section>
 
-      <section className={styles.section} aria-label="Files changed">
-        <SectionTitle>Files changed</SectionTitle>
-        {pull ? (
-          <>
-            <Meta>{`#${pull.number} ${pull.title} · ${pull.branch} → ${pull.base}`}</Meta>
-            <ul className={styles.files} aria-label={`Files changed in #${pull.number}`}>
-              {files.map((file) => (
-                <li key={file.path} className={styles.file}>
-                  <span className={styles.filePath}>{file.path}</span>
-                  <span className={styles.add}>+{file.additions}</span>
-                  <span className={styles.del}>−{file.deletions}</span>
-                </li>
-              ))}
-            </ul>
-            <Meta>{`${files.length} files · +${additions} added · −${deletions} removed`}</Meta>
-          </>
-        ) : (
-          <p>No files are attached to this sample request.</p>
-        )}
-      </section>
-
-      <section className={styles.section} aria-label="Checks">
-        <SectionTitle>Checks</SectionTitle>
-        {checks.length ? (
-          <ul className={styles.checks} aria-label="Checks">
-            {checks.map((check) => (
-              <li key={check.name} className={styles.check}>
-                <span>{check.name}</span>
-                <StateChip tone={CHECK_TONE[check.state]} boxed>
-                  {check.state}
-                </StateChip>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No check list in this sample.</p>
-        )}
-      </section>
-
-      <section className={styles.section} aria-label="Verifier verdict">
-        <SectionTitle>Verifier verdict</SectionTitle>
-        <div>
-          <StateChip tone={view.tone}>{`${task.verifier} · ${view.word}`}</StateChip>
-        </div>
-        <p>{verdict}</p>
-      </section>
-
-      <section className={styles.section} aria-label="What approving unlocks">
-        <SectionTitle>What approving unlocks</SectionTitle>
-        {after.length ? (
-          <ul className={styles.unlocks}>
-            {after.map((next) => (
-              <li key={next.task_id}>
-                {next.title} · {next.harness}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>Nothing in this pipeline waits on this gate.</p>
-        )}
-      </section>
+      {wide ? null : <EvidenceSections task={task} tasks={tasks} pull={pull} />}
 
       <p className={styles.warning} data-testid="g03-warning">
         <span aria-hidden="true">▲</span> Warning · Irreversible effect. Approved runs cannot be
@@ -732,6 +752,7 @@ function ProofPane({ task, pull }: { task: SavantTask | null; pull: Pull | undef
 }
 
 export function EngineApprovalView() {
+  const wide = useWide();
   const { ledgerReadStatus, ledgerResult, refreshLedger, now, maxAgeMs } = useLedger();
   const { allWorkspaceTasks, activeWorkspace } = useEngine();
   const github = useGitHub();
@@ -968,6 +989,7 @@ export function EngineApprovalView() {
             snapshot={snapshot}
             unread={approvalState}
             nowMs={nowMs}
+            wide={wide}
           />
         ) : effectiveRun && snapshot ? (
           <RunDecision
@@ -991,6 +1013,24 @@ export function EngineApprovalView() {
         )}
 
         <ProofPane task={proofTask} pull={proofPull} />
+
+        {wide ? (
+          <Panel
+            aria-label="Evidence"
+            title="Evidence"
+            meta={effectiveTask ? `Selected request · ${effectiveTask.task_id}` : 'No request selected'}
+            className={styles.pane}
+            data-testid="g03-evidence"
+          >
+            {effectiveTask ? (
+              <EvidenceSections task={effectiveTask} tasks={allWorkspaceTasks} pull={taskPull} />
+            ) : (
+              <Empty title="No request evidence">
+                <p>Run records have no files, checks or verdict.</p>
+              </Empty>
+            )}
+          </Panel>
+        ) : null}
       </TabBody>
     </>
   );

@@ -9,6 +9,12 @@
   overflow: hidden;
 }
 
+@media (width >= 2400px) {
+  .bodyLayout.bodyLayout {
+    grid-template-columns: var(--screen-list) minmax(0, 1fr) minmax(0, 1fr) var(--screen-rail);
+  }
+}
+
 .timeline {
   display: flex;
   flex: none;

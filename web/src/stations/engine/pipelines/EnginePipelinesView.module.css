@@ -941,6 +941,22 @@
   --text-cockpit-sub: 13px;
 }
 
+@media (width >= 2400px) {
+  .v4PipelinesStage {
+    grid-template-columns: var(--screen-list) minmax(0, 1fr) var(--screen-rail);
+  }
+}
+
+.v4PipelinesStage .inspectorDocked {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  animation: none;
+}
+
 .listPanel {
   min-height: 0;
 }

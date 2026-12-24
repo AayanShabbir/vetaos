@@ -100,11 +100,14 @@
   line-height: 24px;
 }
 
-/* Lower row: services and recent runs. */
+/* Lower row: compact services and recent runs above the sample harness load. */
 .lower {
   display: grid;
   grid-area: lower;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template:
+    'services runs' auto
+    'sample sample' minmax(0, 1fr)
+    / minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
   min-height: 0;
@@ -115,23 +118,29 @@
   min-height: 0;
 }
 
+.services {
+  grid-area: services;
+}
+
+.runsPanel {
+  grid-area: runs;
+}
+
 .serviceList {
   display: grid;
-  flex: 1;
-  grid-auto-rows: minmax(0, 1fr);
+  flex: none;
+  grid-auto-rows: max-content;
   gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
-  min-height: 0;
 }
 
 .service {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 2px;
-  min-height: 0;
   padding: 6px 10px;
   border: 1px solid color-mix(in srgb, var(--hv-text-primary) 16%, transparent);
   border-radius: var(--cut-control) 0;
@@ -158,24 +167,21 @@
 
 .runList {
   display: flex;
-  flex: 1;
+  flex: none;
   flex-direction: column;
   gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
-  min-height: 0;
-  overflow: auto;
 }
 
 .runList li {
   display: grid;
-  flex: 1 1 0;
+  flex: none;
   grid-template-columns: 44px minmax(0, 1fr) auto 48px;
   align-items: center;
   gap: 8px;
   min-height: 28px;
-  max-height: 64px;
   border-bottom: 1px solid var(--hv-edge-dim);
 }
 
@@ -201,7 +207,7 @@
   white-space: nowrap;
 }
 
-/* Right column: harness detail, knowledge card, dorm card. */
+/* Right column: harness detail and knowledge card. */
 .detailCol {
   display: flex;
   grid-area: detail;
@@ -285,13 +291,71 @@
   white-space: nowrap;
 }
 
-.dorm {
-  flex: none;
+/* Sample per-harness load, latency, queue, tools and trace. */
+.samplePanel {
+  grid-area: sample;
+  min-height: 0;
 }
 
-.dormText {
+.sampleList {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 6px;
   margin: 0;
+  padding: 0;
+  list-style: none;
+  min-height: 0;
+  overflow: auto;
+}
+
+.sampleRow {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--hv-text-primary) 16%, transparent);
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
+  background: color-mix(in srgb, var(--hv-surface) 58%, transparent);
+}
+
+.sampleHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.sampleWho {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 var(--type-label-size)/16px var(--font-ui);
+}
+
+.sampleMetrics {
   color: var(--hv-text-secondary);
+  font: var(--type-label-size)/16px var(--font-mono);
+}
+
+.sampleTools {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sampleTrail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--hv-text-secondary);
+  font: var(--type-label-size)/16px var(--font-mono);
 }
 
 /* Honest denied, empty and unavailable states. */

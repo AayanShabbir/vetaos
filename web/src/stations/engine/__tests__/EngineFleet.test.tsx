@@ -37,7 +37,7 @@ describe('Engine Fleet overview', () => {
     window.history.replaceState({}, '', '/');
   });
 
-  it('lays out machines, harnesses, services, runs, knowledge and dorm on one screen', async () => {
+  it('lays out machines, harnesses, services, runs, sample load and knowledge on one screen', async () => {
     const { container } = renderFleet();
     expect(screen.getByTestId('g09-provenance')).toHaveTextContent('Example data · Not live / Not probed');
     expect(document.body.textContent?.match(/Example data/g)).toHaveLength(1);
@@ -101,9 +101,14 @@ describe('Engine Fleet overview', () => {
     expect(ledger).toHaveTextContent('Down');
     expect(ledger).toHaveTextContent('Engine ledger could not be read.');
 
-    const dorm = screen.getByTestId('fleet-dorm');
-    expect(dorm).toHaveTextContent(/no source yet/i);
-    expect(dorm.querySelectorAll('img, video, canvas, [data-camera]')).toHaveLength(0);
+    expect(screen.queryByTestId('fleet-dorm')).toBeNull();
+    const sample = document.getElementById('fleet-sample')!;
+    expect(sample).toHaveTextContent('Sample · not a live read');
+    expect(sample).toHaveTextContent('Load 68%');
+    expect(sample).toHaveTextContent('Latency 14 ms');
+    expect(sample).toHaveTextContent('Queue 2');
+    expect(sample).toHaveTextContent('read_file');
+    expect(sample).toHaveTextContent('11:04:12 Verified tokens.json 1:1 sync');
 
     for (const removed of [
       'fleet-posture-strip',

@@ -139,4 +139,28 @@ describe('Engine System', () => {
     expect(document.documentElement.getAttribute('data-transparency')).toBe('reduced');
     expect(document.getElementById('system-optics-readout')).toHaveTextContent('Theme');
   });
+
+  it('uses three columns at 2400px and up and two columns below', () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(width >= 2400px)',
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      renderSystem();
+      expect(document.querySelectorAll('#panel-system [data-columns] > div')).toHaveLength(3);
+      expect(document.querySelector('#panel-system [data-columns]')).toHaveAttribute('data-columns', '3');
+    } finally {
+      window.matchMedia = real;
+    }
+    cleanup();
+    renderSystem();
+    expect(document.querySelectorAll('#panel-system [data-columns] > div')).toHaveLength(2);
+  });
 });

@@ -1,4 +1,4 @@
-/* Two columns of settings cards that fill the Engine frame without page scroll. */
+/* Two columns of settings cards, three on ultrawide, filling the Engine frame without page scroll. */
 .body {
   display: grid;
   flex: 1;
@@ -139,9 +139,8 @@
 
 .switches {
   display: flex;
-  flex: 1;
+  flex: none;
   flex-direction: column;
-  justify-content: space-around;
   gap: 8px;
 }
 
@@ -202,4 +201,10 @@
   flex-direction: column;
   gap: 4px;
   margin-top: auto;
+}
+
+@media (width >= 2400px) {
+  .body {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

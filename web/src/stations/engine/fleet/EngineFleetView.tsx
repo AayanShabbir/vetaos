@@ -23,6 +23,7 @@ import { FleetInspector } from './parts/FleetInspector';
 import { FleetKnowledge } from './parts/FleetKnowledge';
 import { FleetMachines } from './parts/FleetMachines';
 import { FleetRuns } from './parts/FleetRuns';
+import { FleetSample } from './parts/FleetSample';
 import { FleetServices, type ServiceEntry } from './parts/FleetServices';
 import { FleetTable } from './parts/FleetTable';
 
@@ -148,6 +149,7 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
           <div className={styles.lower}>
             <FleetServices entries={services} onRead={readAll} />
             <FleetRuns ledgerStatus={ledgerReadStatus} ledgerResult={ledgerResult} />
+            <FleetSample harnesses={harnesses} />
           </div>
           <div className={styles.detailCol}>
             <FleetInspector />
@@ -157,11 +159,6 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
               fetchedAt={liveFetchedAt}
               onRead={() => void refreshLiveWorkspaces()}
             />
-            <Panel className={styles.dorm} data-testid="fleet-dorm" title="Dorm" meta="No source">
-              <p className={styles.dormText}>
-                The dorm has no source yet. Nothing is read here, and no camera tile is shown.
-              </p>
-            </Panel>
           </div>
         </div>
       ) : stateInfo ? (

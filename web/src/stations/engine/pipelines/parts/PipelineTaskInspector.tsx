@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { GateLadder, KeyValue, SlideIn, type GateStep } from '../../../../components/kit/kit';
 import { useEngine } from '../../../../data/engineStore';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
@@ -15,6 +16,7 @@ import styles from '../EnginePipelinesView.module.css';
 
 interface PipelineTaskInspectorProps {
   open: boolean;
+  docked?: boolean;
   onClose: () => void;
   onSelectDepTask: (taskId: string) => void;
 }
@@ -56,7 +58,16 @@ function gateSteps(task: SavantTask | null): GateStep[] {
   return GATE_LABELS.map((label, index) => ({ label, state: states[index]! }));
 }
 
-export function PipelineTaskInspector({ open, onClose, onSelectDepTask }: PipelineTaskInspectorProps) {
+export function PipelineTaskInspector({
+  open,
+  docked = false,
+  onClose,
+  onSelectDepTask,
+}: PipelineTaskInspectorProps) {
+  // A docked inspector is a column; Escape and Close must not collapse it.
+  const handleClose = useCallback(() => {
+    if (!docked) onClose();
+  }, [docked, onClose]);
   const {
     mode,
     activeWorkspace,
@@ -102,8 +113,9 @@ export function PipelineTaskInspector({ open, onClose, onSelectDepTask }: Pipeli
   return (
     <SlideIn
       id="pipeline-task-inspector"
-      open={open && Boolean(task)}
-      onClose={onClose}
+      open={docked || (open && Boolean(task))}
+      onClose={handleClose}
+      className={docked ? styles.inspectorDocked : undefined}
       harness={harnessId}
       aria-label="Task detail"
       title={task?.title || tid || 'Task detail'}

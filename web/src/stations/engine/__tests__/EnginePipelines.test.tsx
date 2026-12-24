@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { vi } from 'vitest';
 import { AppRoutes } from '../../../App';
@@ -371,6 +371,46 @@ describe('EnginePipelines (T1–T8)', () => {
       winRemSpy.mockRestore();
       docAddSpy.mockRestore();
       docRemSpy.mockRestore();
+    }
+  });
+
+  it('T14: at 2400px the inspector docks on the awaiting-approval task and Escape or Close keeps it', () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('2400px'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      render(
+        <MemoryRouter initialEntries={['/engine/pipelines']}>
+          <AppRoutes />
+        </MemoryRouter>,
+      );
+
+      const inspector = document.getElementById('pipeline-task-inspector')!;
+      expect(inspector).not.toHaveAttribute('hidden');
+      expect(document.getElementById('pipeline-task-title')).toHaveTextContent('Engineer: worker core');
+
+      fireEvent.click(screen.getByTestId('pipeline-ws-demo-ws-shader'));
+      expect(document.getElementById('pipeline-task-title')).toHaveTextContent(
+        'Boost night-side city lights falloff',
+      );
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(inspector).not.toHaveAttribute('hidden');
+      fireEvent.click(within(inspector).getByRole('button', { name: 'Close' }));
+      expect(inspector).not.toHaveAttribute('hidden');
+      expect(document.getElementById('pipeline-task-title')).toHaveTextContent(
+        'Boost night-side city lights falloff',
+      );
+    } finally {
+      window.matchMedia = origMatchMedia;
     }
   });
 
