@@ -346,6 +346,8 @@ def _change_webgate_passes(path: Path, run_id: str, line: Optional[str]) -> bool
                 stat, lines = None, []
             kept = [item for item in lines if not _webgate_line_matches(item, run_id)]
             if line is not None:
+                if kept and not kept[-1].endswith("\n"):
+                    kept[-1] += "\n"
                 kept.append(line)
             if kept == lines:
                 return False
@@ -452,7 +454,7 @@ class Runner:
             return
         try:
             _change_webgate_passes(Path(self.cfg.webgate_passes), run_id, None)
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             log(f"run {run_id}: could not remove the web gate pass: {exc}")
 
     # ------------------------------------------------------------ startup

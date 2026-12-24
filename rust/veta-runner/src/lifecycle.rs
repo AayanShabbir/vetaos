@@ -664,6 +664,11 @@ fn change_webgate_passes(path: &Path, run_id: &str, line: Option<&str>) -> Resul
             .cloned()
             .collect();
         if let Some(line) = line {
+            if let Some(last) = kept.last_mut()
+                && !last.ends_with('\n')
+            {
+                last.push('\n');
+            }
             kept.push(line.to_string());
         }
         if kept == lines {
@@ -4128,5 +4133,27 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("urandom");
         assert!(read_random(&missing, 32).is_err());
+    }
+
+    #[test]
+    fn webgate_line_is_not_joined_to_a_last_line_without_newline() {
+        let tmp = tempfile::tempdir().unwrap();
+        let passes = tmp.path().join("passes");
+        let other = format!("other-run {}", "a".repeat(64));
+        std::fs::write(&passes, &other).unwrap();
+        let line = webgate_line("wg-new", "secret-pass");
+        assert!(change_webgate_passes(&passes, "wg-new", Some(&line)).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(&passes).unwrap(),
+            format!("{other}\n{line}")
+        );
+        assert!(change_webgate_passes(&passes, "wg-new", None).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(&passes)
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>(),
+            vec![other.as_str()]
+        );
     }
 }
