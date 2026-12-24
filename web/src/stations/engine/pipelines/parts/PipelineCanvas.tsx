@@ -249,6 +249,8 @@ export function PipelineCanvas({
     const measureAndWrap = () => {
       if (cancelled || !viewportRef.current) return;
       const curVp = viewportRef.current;
+      // Enlarge small text first, so titles wrap at the size they are drawn.
+      applyTextFloor(curVp, viewport.scale);
       curVp.querySelectorAll<SVGTextElement>('.pipeline-node-title').forEach((first) => {
         const parent = first.parentNode;
         if (!parent) return;
@@ -292,7 +294,7 @@ export function PipelineCanvas({
         if (lines[1]) {
           const second = document.createElementNS(SVG_NS, 'text');
           second.setAttribute('x', '10');
-          second.setAttribute('y', '51');
+          second.setAttribute('y', '60');
           second.setAttribute('class', `pipeline-node-title pipeline-node-title-line2 ${styles.pipelineNodeTitle}`);
           second.textContent = lines[1];
           parent.appendChild(second);
@@ -735,9 +737,9 @@ export function PipelineCanvas({
                       ? `#${cardNumber} ${task.title || tid}`
                       : task.title || tid;
                     const gate = gateBadgeInfo(task.gateState);
-                    const gatePillW = 78;
+                    const gatePillW = 96;
                     const gatePillH = 20;
-                    const pillW = 48;
+                    const pillW = 66;
                     const pillH = 20;
                     const ch = 10;
                     const isSelected = tid === selectedTaskId;
@@ -852,7 +854,7 @@ export function PipelineCanvas({
                         />
                         <text
                           x={10}
-                          y={38}
+                          y={42}
                           className={`pipeline-node-title ${styles.pipelineNodeTitle}`}
                           data-full-title={titleText}
                         >
@@ -860,13 +862,20 @@ export function PipelineCanvas({
                         </text>
                         <text
                           x={10}
-                          y={64}
+                          y={80}
                           className={`pipeline-node-info ${styles.pipelineNodeInfo}`}
                         >
-                          {`${model} · ${machine}`}
+                          {model}
+                        </text>
+                        <text
+                          x={10}
+                          y={97}
+                          className={`pipeline-node-info ${styles.pipelineNodeInfo}`}
+                        >
+                          {machine}
                         </text>
                         <rect
-                          x={12}
+                          x={8}
                           y={h - gatePillH - 7}
                           width={gatePillW}
                           height={gatePillH}
@@ -874,7 +883,7 @@ export function PipelineCanvas({
                           className={`pipeline-node-gate-pill ${gate.cls} ${styles.pipelineNodeGatePill} ${GATE_CLASS_MAP[gate.cls]}`}
                         />
                         <text
-                          x={12 + gatePillW / 2}
+                          x={8 + gatePillW / 2}
                           y={h - 13}
                           textAnchor="middle"
                           className={`pipeline-node-gate-text ${gate.cls} ${styles.pipelineNodeGateText} ${GATE_CLASS_MAP[gate.cls]}`}
@@ -882,7 +891,7 @@ export function PipelineCanvas({
                           {gate.shortLabel}
                         </text>
                         <rect
-                          x={w - pillW - 10}
+                          x={w - pillW - 6}
                           y={h - pillH - 7}
                           width={pillW}
                           height={pillH}
@@ -890,7 +899,7 @@ export function PipelineCanvas({
                           className={`pipeline-node-dep-pill ${styles.pipelineNodeDepPill}`}
                         />
                         <text
-                          x={w - pillW / 2 - 10}
+                          x={w - pillW / 2 - 6}
                           y={h - 13}
                           textAnchor="middle"
                           className={`pipeline-node-dep-text ${styles.pipelineNodeDepText}`}

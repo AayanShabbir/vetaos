@@ -34,7 +34,7 @@ describe('EngineWorkspaces (T9–T13)', () => {
     expect(screen.getByTestId('pipeline-ws-demo-ws-empty')).toBeInTheDocument();
   });
 
-  it('T10: clicking pipeline-ws-demo-ws-shader updates active workspace capsule and renders 3 DAG nodes', () => {
+  it('T10: clicking pipeline-ws-demo-ws-shader updates active workspace capsule and renders 4 DAG nodes', () => {
     render(
       <MemoryRouter initialEntries={['/engine/workspaces']}>
         <AppRoutes />
@@ -46,9 +46,9 @@ describe('EngineWorkspaces (T9–T13)', () => {
       'Earth Shader Calibration',
     );
     expect(document.getElementById('pipeline-active-ws-counts')).toHaveTextContent(
-      '3 tasks · 2 edges',
+      '4 tasks · 3 edges',
     );
-    expect(document.querySelectorAll('#pipeline-svg .pipeline-node')).toHaveLength(3);
+    expect(document.querySelectorAll('#pipeline-svg .pipeline-node')).toHaveLength(4);
   });
 
   it('T11: All filter reveals Inventory cleanup (zero-edge constellation) and Empty Sandbox Workspace', () => {
@@ -106,14 +106,14 @@ describe('EngineWorkspaces (T9–T13)', () => {
     fireEvent.click(activeChip);
     expect(activeChip).toHaveAttribute('aria-pressed', 'true');
     expect(document.getElementById('pipeline-canvas-notice-text')).toHaveTextContent(
-      'Filtered 3 of 7 tasks',
+      'Filtered 2 of 8 tasks',
     );
 
     const criticalChip = document.querySelector('[data-pipeline-priority="critical"]')!;
     fireEvent.click(criticalChip);
     expect(criticalChip).toHaveAttribute('aria-pressed', 'true');
     expect(document.getElementById('pipeline-canvas-notice-text')).toHaveTextContent(
-      'Filtered 1 of 7 tasks',
+      'Filtered 1 of 8 tasks',
     );
 
     const picker = document.getElementById('btn-workspace-picker')!;

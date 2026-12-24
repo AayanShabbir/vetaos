@@ -54,7 +54,7 @@ describe('Engine Overview', () => {
     }
 
     expect(document.getElementById('kpi-val-workspaces')).toHaveTextContent('4');
-    expect(document.getElementById('kpi-val-tasks')).toHaveTextContent('12');
+    expect(document.getElementById('kpi-val-tasks')).toHaveTextContent('14');
     expect(document.getElementById('kpi-val-edges')).toHaveTextContent('12');
     expect(document.getElementById('kpi-val-harnesses')).toHaveTextContent('9');
     expect(document.getElementById('kpi-val-harnesses')).toHaveTextContent(String(HARNESS_TOTAL_COUNT));
@@ -135,10 +135,10 @@ describe('Engine Overview', () => {
         .find((row) => row.querySelector('.queue-title')?.textContent === title)
         ?.querySelector('.status-pill');
 
-    // demo-t04 is UNVERIFIED while its harness (Antigravity) is VERIFIED.
-    expect(pillFor('parallel: UI Polish & Local Lint')?.textContent).toBe('○UNVERIFIED');
+    // demo-t07 is UNVERIFIED while its harness (Antigravity) is VERIFIED.
+    expect(pillFor('Engineer: shell polish')?.textContent).toBe('○UNVERIFIED');
     // demo-t01 is VERIFIED.
-    expect(pillFor('phase: Intake & Lock')?.textContent).toBe('●VERIFIED');
+    expect(pillFor('Plan: lock goal and scope')?.textContent).toBe('●VERIFIED');
   });
 
   it('T10: Overview mounts solar backdrop owner, high-contrast scrims, and compact 1024x600 rules', () => {

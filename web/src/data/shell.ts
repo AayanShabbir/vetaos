@@ -26,9 +26,9 @@ export const DOMAIN_ORDER: readonly StationId[] = [
 ];
 
 export const ENGINE_TAB_ORDER: readonly EngineTabId[] = [
+  'plan',
   'overview',
   'pipelines',
-  'plan',
   'approval',
   'orbital',
   'fleet',

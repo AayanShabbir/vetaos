@@ -24,7 +24,7 @@ describe('EnginePipelines (T1–T8)', () => {
     });
   });
 
-  it('T1: renders #panel-pipelines, #v4-pipelines-stage, 7 DAG nodes, 10 edges, and 4 column headers', () => {
+  it('T1: renders #panel-pipelines, #v4-pipelines-stage, 8 DAG nodes, 9 edges, and one column per role', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1920 });
     render(
       <MemoryRouter initialEntries={['/engine/pipelines']}>
@@ -34,13 +34,13 @@ describe('EnginePipelines (T1–T8)', () => {
 
     expect(document.getElementById('panel-pipelines')).toBeInTheDocument();
     expect(document.getElementById('v4-pipelines-stage')).toBeInTheDocument();
-    expect(document.querySelectorAll('#pipeline-svg .pipeline-node')).toHaveLength(7);
-    expect(document.querySelectorAll('#pipeline-svg .pipeline-edge-group')).toHaveLength(10);
+    expect(document.querySelectorAll('#pipeline-svg .pipeline-node')).toHaveLength(8);
+    expect(document.querySelectorAll('#pipeline-svg .pipeline-edge-group')).toHaveLength(9);
 
     const headers = Array.from(document.querySelectorAll('#pipeline-svg .pipeline-depth-title')).map(
       (el) => el.textContent,
     );
-    expect(headers).toEqual(['Intake', 'Build', 'Verify', 'Release']);
+    expect(headers).toEqual(['Plan', 'Architect', 'Researcher', 'Architect', 'Engineer', 'Verifier']);
   });
 
   it('T1b: renders identically on ?tab=pipelines', () => {
@@ -51,7 +51,7 @@ describe('EnginePipelines (T1–T8)', () => {
       </MemoryRouter>,
     );
     expect(document.getElementById('panel-pipelines')).toBeInTheDocument();
-    expect(document.querySelectorAll('#pipeline-svg .pipeline-node')).toHaveLength(7);
+    expect(document.querySelectorAll('#pipeline-svg .pipeline-node')).toHaveLength(8);
   });
 
   it('T2: clicking node demo-t02 updates inspector title, deps, and dependents', () => {
@@ -67,11 +67,11 @@ describe('EnginePipelines (T1–T8)', () => {
     fireEvent.click(node!);
 
     expect(document.getElementById('pipeline-task-title')).toHaveTextContent(
-      'parallel: Tokens + Shell UI',
+      'Architect: split the work',
     );
-    expect(document.getElementById('pipeline-task-deps')).toHaveTextContent('phase: Intake & Lock');
+    expect(document.getElementById('pipeline-task-deps')).toHaveTextContent('Plan: lock goal and scope');
     expect(document.getElementById('pipeline-task-dependents')).toHaveTextContent(
-      'phase: Red-Green SHA Gate',
+      'Researcher: library options',
     );
   });
 
@@ -93,10 +93,10 @@ describe('EnginePipelines (T1–T8)', () => {
 
     fireEvent.click(document.getElementById('btn-overlay-demo')!);
     expect(overlay).toHaveAttribute('hidden');
-    expect(document.querySelectorAll('#pipeline-svg .pipeline-node')).toHaveLength(7);
+    expect(document.querySelectorAll('#pipeline-svg .pipeline-node')).toHaveLength(8);
   });
 
-  it('T4: Approve / Unblock marks demo-t03 done / VERIFIED and appends [sim:approve] to log', () => {
+  it('T4: Approve / Unblock marks demo-t06 done / VERIFIED and appends [sim:approve] to log', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1920 });
     render(
       <MemoryRouter initialEntries={['/engine/pipelines']}>
@@ -110,7 +110,7 @@ describe('EnginePipelines (T1–T8)', () => {
     expect(document.getElementById('pipeline-run-log')).toHaveTextContent('[sim:approve]');
   });
 
-  it('T5: Reassign cycles demo-t03 harness through HARNESS_SPECS and updates harness note', () => {
+  it('T5: Reassign cycles demo-t06 harness through HARNESS_SPECS and updates harness note', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1920 });
     render(
       <MemoryRouter initialEntries={['/engine/pipelines']}>
@@ -159,7 +159,7 @@ describe('EnginePipelines (T1–T8)', () => {
     const inspector = document.getElementById('pipeline-task-inspector')!;
     expect(inspector).toHaveAttribute('hidden');
 
-    const node = document.querySelector('.pipeline-node[data-task-node="demo-t03"]')!;
+    const node = document.querySelector('.pipeline-node[data-task-node="demo-t06"]')!;
     fireEvent.click(node);
     expect(inspector).not.toHaveAttribute('hidden');
     expect(inspector).toHaveAttribute('data-harness', 'claude');
@@ -179,23 +179,32 @@ describe('EnginePipelines (T1–T8)', () => {
       </MemoryRouter>,
     );
 
+    for (const [id, harness, model] of [
+      ['demo-t03', 'deepseek', 'DeepSeek V4'],
+      ['demo-t04', 'hermes', 'Hermes Agent'],
+    ]) {
+      const researcher = document.querySelector(`.pipeline-node[data-task-node="${id}"]`)!;
+      expect(researcher).toHaveAttribute('data-harness', harness);
+      expect(researcher.textContent).toContain(model);
+      expect(researcher.textContent).toContain('Rig');
+      expect(researcher.textContent).toContain('1 dep');
+    }
+
     const node = document.querySelector('.pipeline-node[data-task-node="demo-t05"]')!;
-    expect(node).toHaveAttribute('data-harness', 'hermes');
-    expect(node.textContent).toContain('Hermes');
-    expect(node.textContent).toContain('Hermes Agent');
-    expect(node.textContent).toContain('Rig');
+    expect(node).toHaveAttribute('data-harness', 'codex');
     expect(node.textContent).toContain('2 deps');
 
     fireEvent.click(node);
     const panel = document.getElementById('pipeline-task-inspector')!;
-    expect(panel).toHaveAttribute('data-harness', 'hermes');
-    expect(document.getElementById('pipeline-task-harness-note')).toHaveTextContent('Hermes');
-    expect(document.getElementById('pipeline-task-model')).toHaveTextContent('Hermes Agent');
+    expect(panel).toHaveAttribute('data-harness', 'codex');
+    expect(document.getElementById('pipeline-task-harness-note')).toHaveTextContent('Codex');
+    expect(document.getElementById('pipeline-task-model')).toHaveTextContent('GPT-6.1 Terra');
     expect(document.getElementById('pipeline-task-machine')).toHaveTextContent('Rig');
     const deps = document.getElementById('pipeline-task-deps');
-    expect(deps).toHaveTextContent('parallel: Tokens + Shell UI');
-    expect(deps).toHaveTextContent('pipeline: Worker Execution (Core)');
+    expect(deps).toHaveTextContent('Researcher: library options');
+    expect(deps).toHaveTextContent('Researcher: prior decisions');
 
+    fireEvent.click(document.querySelector('.pipeline-node[data-task-node="demo-t06"]')!);
     const ladder = panel.querySelector('[aria-label="Gate ladder"]')!;
     const labels = Array.from(ladder.querySelectorAll('li > span:first-child')).map(
       (el) => el.textContent?.split(' ·')[0],
@@ -228,38 +237,39 @@ describe('EnginePipelines (T1–T8)', () => {
     const layout = buildTopologicalFlowLayout(wsTasks);
 
     expect(layout.layoutMode).toBe('dag');
-    expect(layout.nodes).toHaveLength(7);
-    expect(layout.edges).toHaveLength(10);
+    expect(layout.nodes).toHaveLength(8);
+    expect(layout.edges).toHaveLength(9);
     expect(layout.colHeaders.map((c) => [c.label, c.count])).toEqual([
-      ['Intake', 1],
-      ['Build', 3],
-      ['Verify', 2],
-      ['Release', 1],
+      ['Plan', 1],
+      ['Architect', 1],
+      ['Researcher', 2],
+      ['Architect', 1],
+      ['Engineer', 2],
+      ['Verifier', 1],
     ]);
 
     expect(Object.fromEntries(layout.depthMap)).toEqual({
       'demo-t01': 0,
       'demo-t02': 1,
-      'demo-t03': 1,
-      'demo-t04': 1,
-      'demo-t05': 2,
-      'demo-t06': 2,
-      'demo-t07': 3,
+      'demo-t03': 2,
+      'demo-t04': 2,
+      'demo-t05': 3,
+      'demo-t06': 4,
+      'demo-t07': 4,
+      'demo-t08': 5,
     });
 
-    const byNodeId = new Map(layout.nodes.map((n) => [String(n.task.task_id), n]));
-    // Tallest column (Build, 3 rows) starts at y=54; Intake (1 row) centers vertically at y=170
-    expect(byNodeId.get('demo-t01')?.x).toBe(24);
-    expect(byNodeId.get('demo-t01')?.y).toBe(170);
-    expect(byNodeId.get('demo-t02')?.x).toBe(240);
-    expect(byNodeId.get('demo-t02')?.y).toBe(54);
-    expect(byNodeId.get('demo-t03')?.y).toBe(170);
-    expect(byNodeId.get('demo-t04')?.y).toBe(286);
-    expect(byNodeId.get('demo-t05')?.x).toBe(456);
-    expect(byNodeId.get('demo-t05')?.y).toBe(112);
-    expect(byNodeId.get('demo-t06')?.y).toBe(228);
-    expect(byNodeId.get('demo-t07')?.x).toBe(672);
-    expect(byNodeId.get('demo-t07')?.y).toBe(170);
+    // Two-row columns (Researcher, Engineer) start at y=54; single rows center at y=130.
+    expect(layout.nodes.map((n) => [n.task.task_id, n.x, n.y])).toEqual([
+      ['demo-t01', 24, 130],
+      ['demo-t02', 240, 130],
+      ['demo-t03', 456, 54],
+      ['demo-t04', 456, 206],
+      ['demo-t05', 672, 130],
+      ['demo-t06', 888, 54],
+      ['demo-t07', 888, 206],
+      ['demo-t08', 1104, 130],
+    ]);
 
     for (const edge of layout.edges) {
       expect(edge.d).toMatch(/^M \d+ \d+ (H \d+|V \d+|.* Q )/);

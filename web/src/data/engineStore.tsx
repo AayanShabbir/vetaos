@@ -170,7 +170,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(
     'demo-ws-observatory',
   );
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>('demo-t03');
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>('demo-t06');
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
   const [customPositions, setCustomPositions] = useState<
     Record<string, Record<string, { x: number; y: number }>>
