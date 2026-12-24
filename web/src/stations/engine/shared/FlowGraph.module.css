@@ -39,6 +39,44 @@
   background: var(--role);
 }
 
+.laneHead {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  width: 208px;
+  height: 100%;
+  padding: 0 8px 0 11px;
+  color: var(--hv-text-secondary);
+  font: var(--type-label-size)/16px var(--font-ui);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.laneHead strong {
+  color: var(--hv-text-primary);
+  font: 600 var(--type-body-size)/18px var(--font-ui);
+}
+
+.laneHead::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 24px);
+  left: 0;
+  width: 3px;
+  height: 48px;
+  background: var(--role);
+}
+
+.laneHead:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: -2px;
+}
+
 [data-compact] .laneName {
   width: auto;
   height: 20px;
@@ -218,6 +256,79 @@
 
 .bars > span[data-met='true'] {
   background: var(--hv-status-working);
+}
+
+.strip {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.strip > li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 8px;
+  color: var(--hv-text-primary);
+  font: var(--type-label-size)/16px var(--font-ui);
+  text-align: left;
+  background: color-mix(in srgb, var(--hv-surface) 92%, transparent);
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--hv-edge);
+}
+
+.chip[data-selected='true'] {
+  border-color: var(--hv-accent);
+  background: color-mix(in srgb, var(--hv-accent) 14%, var(--hv-surface));
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 1px;
+}
+
+.card[data-roomy] {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.card[data-roomy] .note,
+.card[data-roomy] .checks {
+  font-size: var(--type-body-size);
+  line-height: 18px;
+}
+
+.card[data-roomy] .note {
+  flex: none;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+
+.card[data-roomy] .checks {
+  gap: 4px;
+}
+
+.card[data-roomy] .checks > span {
+  white-space: normal;
 }
 
 .rail {

@@ -9,23 +9,6 @@
   overflow: hidden;
 }
 
-@media (width >= 2400px) {
-  /* A big screen gets content-sized panes and columns; the graph and its evidence share the middle column. */
-  .bodyLayout.bodyLayout {
-    grid-template-columns: fit-content(520px) minmax(0, 1fr) fit-content(560px);
-    align-items: start;
-  }
-
-  .bodyLayout > .pane {
-    max-height: 100%;
-  }
-
-  .termLog {
-    flex: none;
-    max-height: 280px;
-  }
-}
-
 .timeline {
   display: flex;
   flex: none;
@@ -264,6 +247,54 @@
 
 .outIdle {
   color: var(--hv-text-secondary);
+}
+
+@media (width >= 2400px) {
+  /* The evidence is the big part; the plan is a strip above it and the proof runs the full height. */
+  .bodyLayout.bodyLayout {
+    grid-template-columns: fit-content(560px) minmax(0, 1fr) var(--screen-rail);
+    align-items: start;
+  }
+
+  .bodyLayout > .pane {
+    max-height: 100%;
+  }
+
+  .bodyLayout > .proof {
+    align-self: stretch;
+  }
+
+  .evidenceGrid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 24px 48px;
+  }
+
+  .evidenceGrid > :first-child {
+    grid-row: span 3;
+  }
+
+  .evidenceGrid p,
+  .evidenceGrid .file,
+  .evidenceGrid .check,
+  .evidenceGrid .unlocks {
+    font-size: var(--type-body-size);
+    line-height: 20px;
+  }
+
+  .evidenceGrid .file {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--hv-edge-dim);
+  }
+
+  .evidenceGrid .checks {
+    flex-direction: column;
+  }
+
+  .evidenceGrid .check {
+    justify-content: space-between;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--hv-edge-dim);
+  }
 }
 
 @media (width < 1180px) {

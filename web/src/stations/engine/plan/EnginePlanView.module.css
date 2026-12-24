@@ -273,15 +273,22 @@
 }
 
 @media (width >= 2400px) {
+  /* The graph takes the screen; the picked task and the plan's record share one column. */
   .body {
-    grid-template-columns: var(--screen-list) minmax(0, 1fr) 420px var(--screen-rail);
-
-    /* Each panel is as tall as what it holds. */
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) var(--screen-rail);
+    grid-template-rows: fit-content(50%) minmax(0, 1fr);
   }
 
-  .body > * {
-    max-height: 100%;
+  .graphPanel {
+    grid-area: 1 / 1 / -1 / 2;
+  }
+
+  .inspector {
+    grid-area: 1 / 2;
+  }
+
+  .sources {
+    grid-area: 2 / 2;
   }
 }
 

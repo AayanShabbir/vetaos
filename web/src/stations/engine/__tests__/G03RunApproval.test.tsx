@@ -212,7 +212,6 @@ describe('G03 Run and approval slice', () => {
     expect(where).toHaveTextContent('Where this sits');
     expect(screen.getByTestId('flow-node-demo-t06')).toHaveAttribute('data-selected', 'true');
     expect(screen.getByTestId('flow-node-demo-t01')).toHaveTextContent('Plan: lock goal and scope');
-    expect(screen.getByTestId('flow-edge-demo-t05-demo-t06')).toBeInTheDocument();
 
     expect(screen.queryByTestId('proof-tab-engineer')).toBeNull();
     expect(screen.getByTestId('proof-log-engineer')).toHaveTextContent('Topological sort in place');

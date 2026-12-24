@@ -81,14 +81,22 @@ interface GraphProps {
   onPick?: (id: string) => void;
 }
 
+interface LaneProps extends GraphProps {
+  /** What each lane's role does. With room, it sits in the lane head, which picks the role. */
+  lanes?: Readonly<Record<string, string>>;
+  onLane?: (role: string) => void;
+}
+
 const LANE_LABEL = 112;
+/** A lane head that also says what the role does. */
+const LANE_WIDE = 224;
 const CARD_H = 96;
 const CARD_MIN = 184;
 const CARD_MAX = 300;
-/** Wide panels: a taller, wider card that also says what the task is for. */
+/** Wide panels: a wider card, as tall as its purpose and pass conditions. */
 const ROOMY_H = 168;
 const ROOMY_MIN = 232;
-const ROOMY_MAX = 380;
+const ROOMY_MAX = 440;
 const COLUMN_GAP = 32;
 const STACK_GAP = 12;
 const LANE_PAD = 16;
@@ -115,15 +123,23 @@ function useSize() {
 }
 
 /** Pipeline-style plan: one lane per role, left to right by prerequisite depth. */
-export function LaneGraph({ tasks, label: name = 'Task dependency graph', selectedId, onPick }: GraphProps) {
+export function LaneGraph({
+  tasks,
+  label: name = 'Task dependency graph',
+  selectedId,
+  onPick,
+  lanes: notes,
+  onLane,
+}: LaneProps) {
   const { ref, width: room } = useSize();
+  const [tall, setTall] = useState<Readonly<Record<string, number>>>({});
   const depth = depths(tasks);
   const columns = Math.max(1, ...[...depth.values()].map((d) => d + 1));
   const lanes = [...new Set(tasks.map((task) => task.role ?? 'Task'))];
   // A graph never runs off its panel: tighter cards first, then the rail.
   const compact = room < LANE_LABEL + columns * (CARD_MIN + COLUMN_GAP);
   const fits = room >= columns * (COMPACT_MIN + COMPACT_GAP);
-  const lead = compact ? 0 : LANE_LABEL;
+  const lead = compact ? 0 : notes ? LANE_WIDE : LANE_LABEL;
   const gap = compact ? COMPACT_GAP : COLUMN_GAP;
   const head = compact ? COMPACT_HEAD : 0;
   const width = room;
@@ -131,39 +147,57 @@ export function LaneGraph({ tasks, label: name = 'Task dependency graph', select
   const detailed = tasks.some((task) => task.note || task.acceptance?.some((item) => item.text));
   const roomy = detailed && !compact && column - gap >= ROOMY_MIN;
   const card = Math.min(roomy ? ROOMY_MAX : CARD_MAX, column - gap);
-  const cardH = roomy ? ROOMY_H : CARD_H;
-  const stack = (role: string) => {
-    const counts = new Map<number, number>();
-    for (const task of tasks)
-      if ((task.role ?? 'Task') === role) counts.set(depth.get(task.id)!, (counts.get(depth.get(task.id)!) ?? 0) + 1);
-    return Math.max(1, ...counts.values());
+  const cardH = (id: string) => (roomy ? (tall[id] ?? ROOMY_H) : CARD_H);
+  const inLane = (role: string) => tasks.filter((task) => (task.role ?? 'Task') === role);
+  /** The cards of one role that share a column, and their height together. */
+  const block = (own: readonly FlowTask[], at: number) => {
+    const same = own.filter((task) => depth.get(task.id) === at);
+    return { same, height: same.reduce((sum, task) => sum + cardH(task.id) + STACK_GAP, -STACK_GAP) };
   };
   // Each lane is only as tall as its cards, and the graph only as tall as its lanes.
-  const need = lanes.map((role) => head + stack(role) * (cardH + STACK_GAP) - STACK_GAP + LANE_PAD * 2);
+  const need = lanes.map((role) => {
+    const own = inLane(role);
+    return head + Math.max(...own.map((task) => block(own, depth.get(task.id)!).height)) + LANE_PAD * 2;
+  });
   const laneTop = need.map((_, i) => need.slice(0, i).reduce((a, b) => a + b, 0));
   const height = need.reduce((a, b) => a + b, 0);
 
   const spot = new Map<string, { x: number; y: number }>();
   lanes.forEach((role, lane) => {
-    const own = tasks.filter((task) => (task.role ?? 'Task') === role);
+    const own = inLane(role);
     for (const task of own) {
-      const same = own.filter((other) => depth.get(other.id) === depth.get(task.id));
-      const block = same.length * (cardH + STACK_GAP) - STACK_GAP;
+      const { same, height: used } = block(own, depth.get(task.id)!);
+      const above = same.slice(0, same.indexOf(task)).reduce((sum, other) => sum + cardH(other.id) + STACK_GAP, 0);
       spot.set(task.id, {
         x: lead + depth.get(task.id)! * column + (column - card) / 2,
-        y: laneTop[lane]! + head + (need[lane]! - head - block) / 2 + same.indexOf(task) * (cardH + STACK_GAP),
+        y: laneTop[lane]! + head + (need[lane]! - head - used) / 2 + above,
       });
     }
   });
+
+  // A roomy card takes its natural height; the lanes and lines then follow what was measured.
+  useEffect(() => {
+    if (!roomy || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const seen = entries.map((entry) => entry.target as HTMLElement).filter((el) => el.offsetHeight);
+      setTall((now) =>
+        seen.every((el) => now[el.dataset.card!] === el.offsetHeight)
+          ? now
+          : { ...now, ...Object.fromEntries(seen.map((el) => [el.dataset.card!, el.offsetHeight])) },
+      );
+    });
+    ref.current?.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [roomy, ref, tasks]);
 
   const done = new Set(tasks.filter((task) => task.status === 'complete').map((task) => task.id));
   const route = (from: string, to: string) => {
     const a = spot.get(from)!;
     const b = spot.get(to)!;
     const x1 = a.x + card;
-    const y1 = a.y + cardH / 2;
+    const y1 = a.y + cardH(from) / 2;
     const x2 = b.x;
-    const y2 = b.y + cardH / 2;
+    const y2 = b.y + cardH(to) / 2;
     // Turns just before the target, so lines into one task share a trunk.
     const turn = x2 - (column - card) / 2;
     const r = Math.min(8, Math.abs(y2 - y1) / 2);
@@ -185,7 +219,20 @@ export function LaneGraph({ tasks, label: name = 'Task dependency graph', select
       <div className={styles.field} role="group" aria-label={name} data-testid="flow-graph" style={{ width, height }}>
         {lanes.map((role, i) => (
           <div key={role} className={styles.lane} data-role={role} style={{ top: laneTop[i], height: need[i] }}>
-            <span className={styles.laneName}>{role}</span>
+            {notes?.[role] && !compact ? (
+              <button
+                type="button"
+                className={styles.laneHead}
+                data-testid={`plan-role-${role.toLowerCase()}`}
+                onClick={() => onLane?.(role)}
+              >
+                <strong>{role}</strong>
+                <span>{notes[role]}</span>
+                <span>{`${inLane(role).length} ${inLane(role).length === 1 ? 'task' : 'tasks'}`}</span>
+              </button>
+            ) : (
+              <span className={styles.laneName}>{role}</span>
+            )}
           </div>
         ))}
         <svg className={styles.edges} width={width} height={height} aria-hidden="true">
@@ -197,7 +244,7 @@ export function LaneGraph({ tasks, label: name = 'Task dependency graph', select
               data-picked={selectedId === from || selectedId === to}
             >
               <path className={styles.edge} d={route(from, to)} />
-              <path className={styles.head} d={`M${spot.get(to)!.x - 7} ${spot.get(to)!.y + cardH / 2 - 4}l7 4l-7 4z`} />
+              <path className={styles.head} d={`M${spot.get(to)!.x - 7} ${spot.get(to)!.y + cardH(to) / 2 - 4}l7 4l-7 4z`} />
             </g>
           ))}
         </svg>
@@ -211,11 +258,13 @@ export function LaneGraph({ tasks, label: name = 'Task dependency graph', select
               className={styles.card}
               data-tone={state.tone}
               data-role={task.role}
+              data-card={task.id}
+              data-roomy={roomy || undefined}
               data-selected={selectedId === task.id}
               data-testid={`flow-node-${task.id}`}
               aria-pressed={selectedId === task.id}
               aria-label={label(task)}
-              style={{ left: at.x, top: at.y, width: card, height: cardH }}
+              style={{ left: at.x, top: at.y, width: card, height: roomy ? undefined : CARD_H }}
               onClick={() => onPick?.(task.id)}
             >
               <span className={styles.cardHead}>
@@ -226,7 +275,7 @@ export function LaneGraph({ tasks, label: name = 'Task dependency graph', select
               {roomy && task.note && <span className={styles.note}>{task.note}</span>}
               {roomy && task.acceptance?.some((item) => item.text) && (
                 <span className={styles.checks}>
-                  {task.acceptance.slice(0, 2).map((item, i) => (
+                  {task.acceptance.map((item, i) => (
                     <span key={i} data-met={item.met}>{`${item.met ? '✓' : '○'} ${item.text}`}</span>
                   ))}
                 </span>
@@ -240,6 +289,44 @@ export function LaneGraph({ tasks, label: name = 'Task dependency graph', select
         })}
       </div>
     </div>
+  );
+}
+
+/** The plan as one thin row, a column per step, for a screen whose subject is something else. */
+export function StripGraph({ tasks, label: name = 'Task dependency graph', selectedId, onPick }: GraphProps) {
+  const depth = depths(tasks);
+  const steps = [...new Set(depth.values())].sort((a, b) => a - b);
+  return (
+    <ol className={styles.strip} aria-label={name} data-testid="flow-graph">
+      {steps.map((step) => (
+        <li key={step}>
+          {tasks
+            .filter((task) => depth.get(task.id) === step)
+            .map((task) => {
+              const state = statusOf(task.status);
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  className={styles.chip}
+                  data-tone={state.tone}
+                  data-selected={selectedId === task.id}
+                  data-testid={`flow-node-${task.id}`}
+                  aria-pressed={selectedId === task.id}
+                  aria-label={label(task)}
+                  title={`${task.title} · ${state.label}`}
+                  onClick={() => onPick?.(task.id)}
+                >
+                  <span className={styles.state} aria-hidden="true">
+                    {state.glyph}
+                  </span>
+                  <span>{task.title}</span>
+                </button>
+              );
+            })}
+        </li>
+      ))}
+    </ol>
   );
 }
 

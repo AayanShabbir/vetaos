@@ -24,7 +24,7 @@ const BUTTONS: Record<string, number> = {
   'pipelines/parts/RunTimeline.tsx': 1, // timeline row
   'plan/EnginePlanView.tsx': 1, // role group header
   'shared/EngineStatusBar.tsx': 2, // status bar items
-  'shared/FlowGraph.tsx': 2, // graph node and rail row
+  'shared/FlowGraph.tsx': 4, // graph node, lane head, strip chip and rail row
   'workspaces/EngineWorkspacesView.tsx': 1, // recent run row
 };
 const PANEL_CUTS: Record<string, number> = {

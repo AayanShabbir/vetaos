@@ -420,20 +420,22 @@ export function EnginePlanView() {
         ]}
       />
       <div className={styles.body} data-testid="panel-plan">
-        <Panel
-          aria-label="Tasks by role"
-          title="Tasks by role"
-          meta={`${plan.tasks.length} tasks · ${PLAN_ROLES.length} roles`}
-          className={styles.left}
-        >
-          <TaskGroups
-            plan={plan}
-            role={role}
-            selectedId={selected?.id ?? null}
-            onRole={pickRole}
-            onPick={pickTask}
-          />
-        </Panel>
+        {wide ? null : (
+          <Panel
+            aria-label="Tasks by role"
+            title="Tasks by role"
+            meta={`${plan.tasks.length} tasks · ${PLAN_ROLES.length} roles`}
+            className={styles.left}
+          >
+            <TaskGroups
+              plan={plan}
+              role={role}
+              selectedId={selected?.id ?? null}
+              onRole={pickRole}
+              onPick={pickTask}
+            />
+          </Panel>
+        )}
         <Panel
           aria-label="Plan flow"
           title="Plan flow"
@@ -444,6 +446,8 @@ export function EnginePlanView() {
             tasks={plan.tasks.map((task) => ({ ...task, note: task.scope }))}
             selectedId={selected?.id ?? null}
             onPick={pickTask}
+            lanes={wide ? plan.roles : undefined}
+            onLane={(next) => pickRole(next as PlanRole)}
           />
         </Panel>
         <Panel

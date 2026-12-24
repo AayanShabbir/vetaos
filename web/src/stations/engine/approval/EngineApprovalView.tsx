@@ -23,7 +23,7 @@ import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { TabBody } from '../plan/tabParts';
 import type { CheckState, Pull } from '../github/githubContract';
 import { useGitHub } from '../github/useGitHub';
-import { LaneGraph } from '../shared/FlowGraph';
+import { StripGraph } from '../shared/FlowGraph';
 import { useWide } from '../shared/useWide';
 import { AskPane, RequestPane, RequestQueue, useRequests } from './Requests';
 import styles from './EngineApprovalView.module.css';
@@ -607,7 +607,7 @@ function TaskDecision({
             data-testid="g03-where"
           >
             <SectionTitle>Where this sits</SectionTitle>
-            <LaneGraph tasks={sitsTasks(tasks)} selectedId={task.task_id} onPick={onPick} />
+            <StripGraph tasks={sitsTasks(tasks)} selectedId={task.task_id} onPick={onPick} />
           </section>
           <section className={styles.section} aria-label="Evidence" data-testid="g03-evidence">
             <SectionTitle>Evidence</SectionTitle>
