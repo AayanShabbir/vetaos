@@ -17,6 +17,8 @@ pub struct Choice {
     pub id: String,
     pub job: String,
     pub jev: Option<String>,
+    /// Why `jev` is empty: "private", "slow", "down" or "off_list".
+    pub silent: Option<&'static str>,
     pub rule: String,
     pub used: String,
 }
@@ -44,8 +46,9 @@ pub fn choose<F>(
 where
     F: FnOnce(String, Vec<String>) -> Option<String> + Send + 'static,
 {
-    let mut jev = None;
-    if !private {
+    let answer: Result<String, &'static str> = if private {
+        Err("private")
+    } else {
         let (tx, rx) = mpsc::channel();
         let input = text.to_owned();
         let options: Vec<String> = labels.iter().map(|l| (*l).to_owned()).collect();
@@ -53,16 +56,23 @@ where
         thread::spawn(move || {
             let _ = tx.send(ask(input, options));
         });
-        // A panicked ask drops the sender, so it reads as no answer too.
         match rx.recv_timeout(limit) {
-            Ok(Some(answer)) if accepted.contains(&answer) => jev = Some(answer),
-            _ => {}
+            Ok(Some(answer)) if accepted.contains(&answer) => Ok(answer),
+            Ok(Some(_)) => Err("off_list"),
+            Err(mpsc::RecvTimeoutError::Timeout) => Err("slow"),
+            // A panicked ask drops the sender.
+            Ok(None) | Err(mpsc::RecvTimeoutError::Disconnected) => Err("down"),
         }
-    }
+    };
+    let (jev, silent) = match answer {
+        Ok(answer) => (Some(answer), None),
+        Err(why) => (None, Some(why)),
+    };
     Choice {
         id: id.to_owned(),
         job: job.to_owned(),
         jev,
+        silent,
         rule: rule_answer.to_owned(),
         used: rule_answer.to_owned(),
     }
@@ -74,6 +84,7 @@ pub fn append(path: &Path, choice: &Choice) -> io::Result<()> {
         "id": &choice.id,
         "job": &choice.job,
         "jev": &choice.jev,
+        "silent": choice.silent,
         "rule": &choice.rule,
         "used": &choice.used,
     });
@@ -193,6 +204,7 @@ mod tests {
         );
         assert!(!called.load(Ordering::SeqCst));
         assert_eq!(choice.jev, None);
+        assert_eq!(choice.silent, Some("private"));
         assert_eq!(choice.rule, "engine");
         assert_eq!(choice.used, "engine");
     }
@@ -215,6 +227,7 @@ mod tests {
         );
         let elapsed = start.elapsed();
         assert_eq!(choice.jev, None);
+        assert_eq!(choice.silent, Some("slow"));
         assert_eq!(choice.used, "engine");
         assert!(elapsed < Duration::from_millis(400), "took {elapsed:?}");
     }
@@ -232,6 +245,7 @@ mod tests {
             Duration::from_secs(3),
         );
         assert_eq!(choice.jev, None);
+        assert_eq!(choice.silent, Some("down"));
         assert_eq!(choice.used, "engine");
     }
 
@@ -248,6 +262,7 @@ mod tests {
             Duration::from_secs(3),
         );
         assert_eq!(choice.jev, None);
+        assert_eq!(choice.silent, Some("off_list"));
         assert_eq!(choice.used, "engine");
     }
 
