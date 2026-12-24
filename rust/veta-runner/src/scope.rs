@@ -4,7 +4,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -423,22 +423,44 @@ fn spawn_drain<R: Read + Send + 'static>(stream: Option<R>) -> std::thread::Join
     })
 }
 
+fn spawn_feed(
+    mut stream: Option<std::process::ChildStdin>,
+    data: Vec<u8>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        if let Some(stream) = stream.as_mut() {
+            let _ = stream.write_all(&data);
+        }
+    })
+}
+
 fn run_captured(
     command: &[OsString],
     env: &GitEnv,
+    cwd: Option<&Path>,
     extra: &[(&str, &OsStr)],
+    stdin_data: Option<&[u8]>,
     timeout_s: u64,
 ) -> Result<(i32, Vec<u8>, Vec<u8>), String> {
     let mut child_command = Command::new(&command[0]);
     child_command.args(&command[1..]);
+    if let Some(directory) = cwd {
+        child_command.current_dir(directory);
+    }
     env.apply(&mut child_command, extra);
     child_command
-        .stdin(Stdio::null())
+        .stdin(if stdin_data.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = child_command
         .spawn()
         .map_err(|exc| format!("cannot start git: {exc}"))?;
+    let stdin = child.stdin.take();
+    let feed_thread = stdin_data.map(|data| spawn_feed(stdin, data.to_vec()));
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let out_thread = spawn_drain(stdout);
@@ -451,6 +473,9 @@ fn run_captured(
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
+                    if let Some(thread) = feed_thread {
+                        let _ = thread.join();
+                    }
                     let _ = out_thread.join();
                     let _ = err_thread.join();
                     return Err(format!("timed out after {timeout_s}s"));
@@ -460,13 +485,33 @@ fn run_captured(
             Err(exc) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                if let Some(thread) = feed_thread {
+                    let _ = thread.join();
+                }
                 return Err(format!("cannot wait for git: {exc}"));
             }
         }
     };
+    if let Some(thread) = feed_thread {
+        let _ = thread.join();
+    }
     let stdout = out_thread.join().unwrap_or_default();
     let stderr = err_thread.join().unwrap_or_default();
     Ok((status.code().unwrap_or(-1), stdout, stderr))
+}
+
+pub(crate) fn git_capture(
+    args: &[&str],
+    work_dir: Option<&Path>,
+    git_dir: Option<&Path>,
+    cwd: Option<&Path>,
+    extra: &[(&str, &OsStr)],
+    stdin_data: Option<&[u8]>,
+    timeout_s: u64,
+) -> Result<(i32, Vec<u8>, Vec<u8>), String> {
+    let env = GitEnv::new().map_err(|exc| exc.to_string())?;
+    let command = git_safe_command(args, work_dir, git_dir);
+    run_captured(&command, &env, cwd, extra, stdin_data, timeout_s)
 }
 
 fn detail(bytes: &[u8]) -> String {
@@ -487,7 +532,7 @@ pub fn git_status_paths(
         git_dir,
     );
     let env = GitEnv::new()?;
-    let (code, stdout, stderr) = run_captured(&command, &env, &[], 60)
+    let (code, stdout, stderr) = run_captured(&command, &env, None, &[], None, 60)
         .map_err(|why| ScopeError::Git(format!("git status failed: {why}")))?;
     if code != 0 {
         return Err(ScopeError::Git(format!(
@@ -572,7 +617,9 @@ pub fn build_patch(
         let (code, stdout, stderr) = run_captured(
             &command,
             &env,
+            None,
             &[("GIT_INDEX_FILE", index_path.as_os_str())],
+            None,
             120,
         )
         .map_err(|why| ScopeError::Git(format!("git {} failed: {why}", command_args.join(" "))))?;
