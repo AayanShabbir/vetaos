@@ -420,14 +420,29 @@ jobs:
           VETA_DOCKER_TESTS: "1"
         run: env -u PYTHONPATH uv run -q --no-project --python 3.11 --with-requirements ../engine/requirements.txt --with pytest --with httpx python -m pytest -q -rs -p no:cacheprovider --junitxml="$RUNNER_TEMP/runner-junit.xml" tests
 
+      - name: Install Rust 1.98.0
+        run: rustup toolchain install 1.98.0 --profile minimal && rustup default 1.98.0
+
+      - name: Build the Rust runner
+        working-directory: rust/veta-runner
+        run: cargo build --locked
+
+      - name: Run the runner tests with real Docker and the Rust runner
+        working-directory: runner
+        env:
+          VETA_DOCKER_TESTS: "1"
+          VETA_RUNNER_BIN: ${{ github.workspace }}/rust/veta-runner/target/debug/veta-runner
+        run: env -u PYTHONPATH uv run -q --no-project --python 3.11 --with-requirements ../engine/requirements.txt --with pytest --with httpx python -m pytest -q -rs -p no:cacheprovider --junitxml="$RUNNER_TEMP/runner-rust-junit.xml" tests
+
       - name: Assert every Docker row ran and nothing skipped
         env:
           JUNIT: ${{ runner.temp }}/runner-junit.xml
+          RUST_JUNIT: ${{ runner.temp }}/runner-rust-junit.xml
         run: |
           python3 - <<'PY'
           import os, sys, xml.etree.ElementTree as ET
 
-          for key in ("JUNIT",):
+          for key in ("JUNIT", "RUST_JUNIT"):
               cases = list(ET.parse(os.environ[key]).getroot().iter("testcase"))
               passed = [c for c in cases if not {t.tag for t in c} & {"skipped", "failure", "error"}]
               skipped = [c.get("name") for c in cases if "skipped" in {t.tag for t in c}]
