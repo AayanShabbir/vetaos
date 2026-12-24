@@ -184,8 +184,10 @@
 
 .agents {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -357,4 +359,22 @@
     animation: none;
     transition: none;
   }
+}
+
+/* The cards share the column height, and each bar sits under the figure it measures. */
+.agents > li {
+  display: flex;
+  flex: 1 1 auto;
+  max-height: 152px;
+}
+
+.agents .agent {
+  justify-content: space-evenly;
+}
+
+.agentFacts > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
 }

@@ -14,7 +14,6 @@ export function FleetInspector() {
   const gate = getGateMeta(harness.gateState);
   const read = Number.parseInt(harness.sampleContextPct, 10);
   const contextPct = Number.isNaN(read) ? null : Math.max(0, Math.min(100, read));
-  const location = !harness.location || /unavail/i.test(harness.location) ? '—' : harness.location;
 
   return (
     <Panel
@@ -55,10 +54,7 @@ export function FleetInspector() {
                 : '—',
             ],
             ['Model', <span id="fleet-insp-model">{spec?.model || '—'}</span>],
-            ['Region', <span id="fleet-insp-location">{location}</span>],
             ['Task', harness.sampleTask || '—'],
-            ['Latency', <span id="fleet-insp-latency">{harness.sampleLatency || '—'}</span>],
-            ['Heartbeat', harness.sampleHeartbeat || '—'],
             ['Context', <span id="fleet-insp-context-value">{contextPct === null ? '—' : `${contextPct}%`}</span>],
             ['Workspace', <span id="fleet-insp-workspace-mode">{harness.workspaceMode || '—'}</span>],
             ['Verifier', <span id="fleet-insp-verifier">{harness.verifierName || '—'}</span>],

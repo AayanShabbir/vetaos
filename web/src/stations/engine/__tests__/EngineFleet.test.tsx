@@ -129,7 +129,6 @@ describe('Engine Fleet overview', () => {
     const inspector = document.getElementById('fleet-inspector')!;
     expect(inspector).toHaveTextContent('Claude Opus');
     expect(inspector).toHaveTextContent('Signed in · 148 of 200 used');
-    expect(inspector).toHaveTextContent('14 ms');
     expect(inspector).toHaveTextContent('42%');
     expect(inspector).toHaveTextContent('11:04:12 Verified tokens.json 1:1 sync');
 

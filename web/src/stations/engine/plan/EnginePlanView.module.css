@@ -289,3 +289,8 @@
     grid-template-columns: 296px minmax(0, 1fr) 380px;
   }
 }
+
+/* Task names wrap instead of being cut off. */
+.taskRow > span:first-child {
+  white-space: normal;
+}

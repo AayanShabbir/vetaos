@@ -177,7 +177,7 @@ export function summarizePlace(agents: readonly AgentView[]): PlaceSummary {
   const reported = agents.filter((agent) => agent.used !== null);
   return {
     agents: agents.length,
-    working: agents.filter((agent) => agent.state === 'ok').length,
+    working: agents.filter((agent) => agent.task?.status === 'in-progress').length,
     needs: agents.filter((agent) => agent.state === 'wait').length,
     usedTotal: reported.length ? reported.reduce((sum, agent) => sum + (agent.used ?? 0), 0) : null,
     limitTotal: reported.reduce((sum, agent) => sum + agent.limit, 0),

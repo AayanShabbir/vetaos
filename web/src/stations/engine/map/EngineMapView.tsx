@@ -76,7 +76,7 @@ function PlaceCard({
           onClick={() => onPick({ kind: 'place', place })}
         >
           <span className={styles.placeName}>{place}</span>
-          <Meta>{`${summary.agents} agents · ${summary.working} working · ${summary.needs} need you`}</Meta>
+          <Meta>{`${summary.agents} agents · ${summary.working} running · ${summary.needs} need you`}</Meta>
         </button>
       }
     >
@@ -108,17 +108,21 @@ function PlaceCard({
                   {agent.task ? agent.task.title : 'No task assigned'}
                 </span>
                 <span className={styles.agentFacts}>
-                  <Meta>
-                    {agent.task ? `${agent.task.elapsed} of ${agent.task.budget}` : 'No task budget'}
-                  </Meta>
-                  <Meta>
-                    {agent.used === null ? 'Budget not reported' : `Budget ${agent.used} of ${agent.limit}`}
-                  </Meta>
+                  <span>
+                    <Meta>
+                      {agent.task ? `${agent.task.elapsed} of ${agent.task.budget}` : 'No task budget'}
+                    </Meta>
+                    {agent.taskPct !== null ? (
+                      <Meter label={`${agent.name} task progress`} value={agent.taskPct} />
+                    ) : null}
+                  </span>
+                  <span>
+                    <Meta>
+                      {agent.used === null ? 'Budget not reported' : `Budget ${agent.used} of ${agent.limit}`}
+                    </Meta>
+                    <Meter label={`${agent.name} budget used`} value={agent.budgetPct ?? 0} />
+                  </span>
                 </span>
-                <Meter label={`${agent.name} budget used`} value={agent.budgetPct ?? 0} />
-                {agent.taskPct !== null ? (
-                  <Meter label={`${agent.name} task progress`} value={agent.taskPct} />
-                ) : null}
               </button>
             </li>
           );
@@ -251,14 +255,14 @@ function PlacePanel({
   const stateWord = summary.needs
     ? `${summary.needs} waiting on you`
     : summary.working
-      ? `${summary.working} working`
+      ? `${summary.working} running`
       : 'No agent running';
   return (
     <Panel
       className={styles.inspector}
       aria-label="Picked place"
       title={place}
-      meta={`${summary.agents} agents · ${summary.working} working · ${summary.needs} need you`}
+      meta={`${summary.agents} agents · ${summary.working} running · ${summary.needs} need you`}
     >
       <StateChip tone={summary.needs ? 'wait' : summary.working ? 'ok' : 'idle'}>{stateWord}</StateChip>
       <KeyValue

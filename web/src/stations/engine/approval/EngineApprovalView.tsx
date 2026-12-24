@@ -391,13 +391,15 @@ function TaskDecision({
   pull,
   githubBridge,
   snapshot,
+  unread,
   nowMs,
 }: {
   task: SavantTask;
   tasks: readonly SavantTask[];
   pull: Pull | undefined;
   githubBridge: ApproveBridge | null;
-  snapshot: { state: 'live' | 'cached'; fetched_at: string };
+  snapshot: { state: 'live' | 'cached'; fetched_at: string } | null;
+  unread: string;
   nowMs: number;
 }) {
   const view = gateView(task.gateState);
@@ -407,7 +409,7 @@ function TaskDecision({
   const files = pull?.files ?? [];
   const additions = files.reduce((sum, file) => sum + file.additions, 0);
   const deletions = files.reduce((sum, file) => sum + file.deletions, 0);
-  const live = snapshot.state === 'live';
+  const live = snapshot?.state === 'live';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ text: string; tone: Tone } | null>(null);
   const reasonId = 'g03-approve-reason';
@@ -479,7 +481,7 @@ function TaskDecision({
       <header className={styles.cardHead}>
         <div>
           <h2 className={styles.cardTitle}>{task.title}</h2>
-          <Meta>{`${task.harness} on ${machine} · ${task.workspaceMode} · ${task.task_id}`}</Meta>
+          <Meta>{`${task.harness} on ${machine} · ${task.priority} · ${task.elapsed} of ${task.budget} · ${task.task_id}`}</Meta>
         </div>
         <StateChip tone={view.tone}>{view.word}</StateChip>
       </header>
@@ -490,14 +492,6 @@ function TaskDecision({
           A pipeline gate for <strong>{task.title}</strong>. Approving marks the gate approved so work
           that depends on it can start.
         </p>
-        <KeyValue
-          rows={[
-            ['Agent', `${task.harness} on ${machine}`],
-            ['Verifier', task.verifier],
-            ['Priority', task.priority],
-            ['Time used', `${task.elapsed} of ${task.budget}`],
-          ]}
-        />
       </section>
 
       <section className={styles.section} aria-label="Files changed">
@@ -560,11 +554,6 @@ function TaskDecision({
         ) : (
           <p>Nothing in this pipeline waits on this gate.</p>
         )}
-        {pull ? (
-          <p>
-            {`Pull request #${pull.number} can move toward merge. A merge is a separate step, not a second approval here.`}
-          </p>
-        ) : null}
       </section>
 
       <p className={styles.warning} data-testid="g03-warning">
@@ -572,7 +561,7 @@ function TaskDecision({
         replayed. A stop may leave partial results.
       </p>
 
-      {!live ? (
+      {snapshot && !live ? (
         <Meta>
           <span id={reasonId} data-testid="g03-approve-reason">
             {`Cached · ${formatAge(snapshot.fetched_at, nowMs)}. Last confirmed ${formatUtcMinutes(
@@ -583,29 +572,36 @@ function TaskDecision({
       ) : null}
 
       <div className={styles.decisions}>
-        <div className={styles.decisionActions}>
-          <Btn
-            className={styles.bigBtn}
-            variant="chosen"
-            data-testid="g03-approve"
-            disabled={busy || !live}
-            aria-describedby={live ? undefined : reasonId}
-            onClick={() => {
-              void approve();
-            }}
-          >
-            Approve
-          </Btn>
-          <Btn
-            className={styles.bigBtn}
-            data-testid="g03-hold"
-            disabled={busy || !live}
-            aria-describedby={live ? undefined : reasonId}
-            onClick={hold}
-          >
-            Hold
-          </Btn>
-        </div>
+        {snapshot ? (
+          <div className={styles.decisionActions}>
+            <Btn
+              className={styles.bigBtn}
+              variant="chosen"
+              data-testid="g03-approve"
+              disabled={busy || !live}
+              aria-describedby={live ? undefined : reasonId}
+              onClick={() => {
+                void approve();
+              }}
+            >
+              Approve
+            </Btn>
+            <Btn
+              className={styles.bigBtn}
+              data-testid="g03-hold"
+              disabled={busy || !live}
+              aria-describedby={live ? undefined : reasonId}
+              onClick={hold}
+            >
+              Hold
+            </Btn>
+          </div>
+        ) : (
+          <Empty title="No decision yet">
+            <p>{unread}</p>
+            <Meta>Approve and Hold appear here once the run ledger is read, in the desktop app.</Meta>
+          </Empty>
+        )}
         {result ? (
           <p className={TONE_CLASS[result.tone]} role="status" data-testid="g03-choice-result">
             {result.text}
@@ -774,15 +770,17 @@ export function EngineApprovalView() {
   const runs = snapshot ? snapshot.runs : [];
   const tasks = status === 'denied' ? [] : allWorkspaceTasks;
   const waiting = tasks.filter((t) => t.gateState === AWAITING);
+  // The decision stays readable without a ledger; its buttons need a read.
+  const canShowTask = status !== 'denied';
   const selectedTask =
-    snapshot && selected?.kind === 'task'
+    canShowTask && selected?.kind === 'task'
       ? (tasks.find((t) => t.task_id === selected.id) ?? null)
       : null;
   const selectedRun =
     snapshot && selected?.kind === 'run'
       ? (runs.find((run) => run.run_id === selected.id) ?? null)
       : null;
-  const effectiveTask = snapshot
+  const effectiveTask = canShowTask
     ? (selectedTask ?? (selected?.kind === 'run' ? null : (waiting[0] ?? null)))
     : null;
   const effectiveRun = snapshot
@@ -960,7 +958,7 @@ export function EngineApprovalView() {
           </section>
         </Panel>
 
-        {effectiveTask && snapshot ? (
+        {effectiveTask ? (
           <TaskDecision
             key={effectiveTask.task_id}
             task={effectiveTask}
@@ -968,6 +966,7 @@ export function EngineApprovalView() {
             pull={taskPull}
             githubBridge={github.bridge}
             snapshot={snapshot}
+            unread={approvalState}
             nowMs={nowMs}
           />
         ) : effectiveRun && snapshot ? (
