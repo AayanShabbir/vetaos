@@ -96,7 +96,7 @@ def test_list_shows_each_request_with_its_state(env):
         "request_id": draft, "state": "draft", "reason": None, "checked": False, "kind": "change",
         "goal": "second", "repo": "vetaos", "lead_harness": "claude",
         "harnesses": ["antigravity", "claude", "codex", "opencode"], "runs_used": 0, "max_runs": 10,
-        "deadline_at": None,
+        "deadline_at": None, "run_states": [],
     }
     assert items[lead.request_id]["state"] == "active"
     assert items[lead.request_id]["runs_used"] == 1
