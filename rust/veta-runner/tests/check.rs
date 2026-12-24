@@ -184,6 +184,25 @@ fn test_d2x_junit_doctype_and_entity_are_refused_before_parsing() {
 }
 
 #[test]
+fn test_deeply_nested_junit_is_refused_without_overflowing() {
+    let depth = 1000;
+    let mut xml = String::new();
+    for _ in 0..depth {
+        xml.push_str("<a>");
+    }
+    xml.push_str("<testcase classname=\"c\" name=\"t\"/>");
+    for _ in 0..depth {
+        xml.push_str("</a>");
+    }
+    assert!(parse_junit_document(xml.as_bytes()).is_none());
+    let shallow = "<testsuite><testcase classname=\"c\" name=\"t\"/></testsuite>";
+    assert_eq!(
+        parse_junit_document(shallow.as_bytes()).unwrap().passing,
+        BTreeSet::from(["c::t".to_string()])
+    );
+}
+
+#[test]
 fn test_d2x_junit_oversized_missing_empty_or_broken_file_gives_no_names() {
     let tmp = tempfile::tempdir().unwrap();
     let results = tmp.path().join("results");

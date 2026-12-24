@@ -4,6 +4,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -1107,4 +1108,61 @@ async fn test_check_failed_old_tests_and_node_modules_refusal() {
         .filter(|call| call.first().map(String::as_str) == Some("run"))
         .count();
     assert_eq!(runs, 1, "only the base run may start");
+}
+
+#[test]
+fn test_non_ascii_deadline_is_an_error_not_a_panic() {
+    let meta = json!({
+        "run_id": "bad-deadline",
+        "harness": "fake",
+        "repo": "fixture",
+        "base_sha": "0",
+        "deadline_at": "2024-12-2é",
+    });
+    let err = match Run::new(&meta) {
+        Ok(_) => panic!("non-ASCII deadline accepted"),
+        Err(err) => err,
+    };
+    assert!(err.contains("invalid isoformat string"), "{err}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn test_slow_docker_call_does_not_stall_the_runtime() {
+    let world = World::new();
+    let slow_docker = world.tmp.path().join("slow-docker");
+    fs::write(&slow_docker, "#!/bin/sh\nsleep 1\nexit 0\n").unwrap();
+    fs::set_permissions(&slow_docker, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut runner = world.runner(None);
+    runner.docker_program = slow_docker.to_string_lossy().into_owned();
+    let runner = Arc::new(runner);
+
+    let max_gap_ms = Arc::new(AtomicU64::new(0));
+    let last = Arc::new(Mutex::new(Instant::now()));
+    let stop = Arc::new(AtomicBool::new(false));
+    let ticker = tokio::spawn({
+        let max_gap_ms = Arc::clone(&max_gap_ms);
+        let last = Arc::clone(&last);
+        let stop = Arc::clone(&stop);
+        async move {
+            while !stop.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                let gap = {
+                    let mut last = last.lock().unwrap();
+                    let gap = last.elapsed().as_millis() as u64;
+                    *last = Instant::now();
+                    gap
+                };
+                max_gap_ms.fetch_max(gap, Ordering::SeqCst);
+            }
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    runner.recover_startup().await;
+    stop.store(true, Ordering::SeqCst);
+    ticker.await.unwrap();
+    let max_gap = max_gap_ms.load(Ordering::SeqCst);
+    assert!(
+        max_gap < 500,
+        "the runtime stalled for {max_gap} ms during a blocking docker call"
+    );
 }
