@@ -33,7 +33,9 @@ A missing required variable exits 2 with a one-line message naming it.
 
 ## Labels
 
-Every container and network of a run has `vetaos.run_id=<run id>`. The harness
+Everything a runner creates has `vetaos.runner=<first 16 hex of sha256 of its state folder>`. At start it
+removes leftover containers with its own label only, so runners that share one Docker leave each other
+alone. `veta-stop` still ends every VetaOS container. Every container and network of a run has `vetaos.run_id=<run id>`. The harness
 container also has `vetaos.role=harness` and `vetaos.deadline=<epoch seconds>`; the
 proxy has `vetaos.role=proxy`; a check container has `vetaos.role=check` and its
 deadline. A check container uses `--network none`.
