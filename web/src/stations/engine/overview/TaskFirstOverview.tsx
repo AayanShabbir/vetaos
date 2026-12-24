@@ -329,27 +329,12 @@ export function TaskFirstOverview({
             <MapEarth workspace={false} reduced={optics.reducedMotion} tether={false} />
           </Panel>
           <div className={styles.toolbar} role="group" aria-label="Task-first actions">
-            <Btn data-testid="g02-new-task" disabled>
-              New task
-            </Btn>
-            <Btn data-testid="g02-grooming" disabled>
-              Grooming
-            </Btn>
             <Btn data-testid="g02-active-work" onClick={() => selectEngineTab('pipelines')}>
               Active work
-            </Btn>
-            <Btn data-testid="g02-all-tools" disabled>
-              All tools
             </Btn>
             <Btn data-testid="g02-review-plan" onClick={() => selectEngineTab('plan')}>
               Review plan
             </Btn>
-            <Meta className={styles.note}>
-              <span data-testid="g02-disabled-note" title="New task and Grooming disabled · no task creation or grooming transport. All tools disabled · no tool inventory is connected.">
-                New task and Grooming disabled · no task creation or grooming transport. All tools
-                disabled · no tool inventory is connected.
-              </span>
-            </Meta>
           </div>
           <div className={styles.float}>
             <div className={styles.floatGrid}>

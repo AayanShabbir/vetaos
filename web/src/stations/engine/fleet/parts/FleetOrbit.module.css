@@ -70,7 +70,7 @@
 
 .percent {
   fill: var(--hv-text-secondary);
-  font: 15px/1 var(--font-mono);
+  font: 16px/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

@@ -31,10 +31,8 @@ describe('G02 task-first Engine overview', () => {
     expect(screen.queryByText(/Live · as of/)).toBeNull();
     expect(screen.getByText(/Status comes only from a probed read/)).toBeInTheDocument();
 
-    // Unsupported actions stay visible with a plain-text reason.
-    expect(screen.getByTestId('g02-new-task')).toBeDisabled();
-    expect(screen.getByTestId('g02-grooming')).toBeDisabled();
-    expect(screen.getByText(/no task creation or grooming transport/i)).toBeInTheDocument();
+    // Only actions that work are on the toolbar; an alert that cannot act says why.
+    expect(screen.queryByTestId('g02-new-task')).toBeNull();
     expect(screen.getByTestId('g02-alert-action-06')).toBeDisabled();
     expect(screen.getByTestId('g02-dispatch-reason')).toHaveTextContent(
       'Disabled · no live dispatch target.',

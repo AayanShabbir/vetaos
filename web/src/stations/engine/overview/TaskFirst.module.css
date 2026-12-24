@@ -59,19 +59,6 @@
   z-index: 2;
 }
 
-.note {
-  overflow: hidden;
-  flex: 1 1 100%;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.stage .note {
-  padding: 0 8px;
-  background: color-mix(in srgb, var(--hv-surface) 72%, transparent);
-}
-
 /* The step log and the year of tokens float over the foot of the globe. */
 .float {
   position: absolute;
@@ -194,7 +181,7 @@
 
 .ringText {
   fill: var(--hv-text-primary);
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
 }
 
 .spark {
@@ -234,7 +221,7 @@
 
 .dagNode text {
   fill: var(--hv-text-primary);
-  font: 600 11px var(--font-ui);
+  font: 600 12px var(--font-ui);
 }
 
 .dagNode[data-stage='todo'] circle,
@@ -310,7 +297,7 @@ li > .tight > span:nth-child(3) {
 }
 
 .stepLine > time {
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   color: var(--hv-text-secondary);
 }
 
@@ -323,7 +310,7 @@ li > .tight > span:nth-child(3) {
 }
 
 .tag {
-  font: 11px/14px var(--font-mono);
+  font: 12px/14px var(--font-mono);
   text-transform: uppercase;
   color: var(--hv-accent);
 }
@@ -351,7 +338,7 @@ li > .tight > span:nth-child(3) {
 }
 
 .who {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hue);
 }
 

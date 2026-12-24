@@ -18,7 +18,7 @@
 }
 
 .stats dt {
-  font: 11px/14px var(--font-ui);
+  font: 12px/14px var(--font-ui);
   color: var(--hv-text-secondary);
 }
 
@@ -94,7 +94,7 @@
 
 .months {
   margin-top: 4px;
-  font: 11px/14px var(--font-ui);
+  font: 12px/14px var(--font-ui);
   color: var(--hv-text-secondary);
   white-space: nowrap;
 }

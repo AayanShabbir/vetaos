@@ -144,8 +144,8 @@
   --font-display: 'Geist', system-ui, sans-serif;
   --font-ui: 'Geist', system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, monospace;
-  --type-min: 11px;
-  --text-cockpit-micro: 11px;
+  --type-min: 12px;
+  --text-cockpit-micro: 12px;
   --text-cockpit-body: 13px;
   --text-cockpit-sub: 16px;
   --text-cockpit-metric: 24px;
@@ -319,7 +319,7 @@
   --type-data-size: 13px;
   --type-data-line: 20px;
   --type-data-weight: 400;
-  --type-micro-size: 11px;
+  --type-micro-size: 12px;
   --type-micro-line: 16px;
   --type-micro-weight: 500;
   --type-micro-tracking: 0.08em;
