@@ -1,6 +1,6 @@
 //! Claim loop, per-run container lifecycle, heartbeat, recovery and reporting.
 //! Mirrors runner/veta_runner/lifecycle.py.
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::ffi::OsString;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
@@ -492,6 +492,94 @@ fn run_credential_locations(
         found.push(("stored", root, relative));
     }
     found
+}
+
+fn patch_holds_secret(patch: &[u8], secrets: &[String]) -> bool {
+    secrets.iter().any(|secret| {
+        !secret.is_empty() && patch.windows(secret.len()).any(|w| w == secret.as_bytes())
+    })
+}
+
+fn collect_stored_rels(
+    stored_root: &Path,
+    folder: &Path,
+    home: &Path,
+    rels: &mut BTreeSet<PathBuf>,
+) {
+    let Ok(children) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in children.flatten() {
+        let path = entry.path();
+        let Ok(info) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if info.file_type().is_dir() && !info.file_type().is_symlink() {
+            collect_stored_rels(stored_root, &path, home, rels);
+        } else if let Ok(relative) = path.strip_prefix(stored_root)
+            && fs::symlink_metadata(home.join(relative)).is_ok()
+        {
+            rels.insert(relative.to_path_buf());
+        }
+    }
+}
+
+fn scratch_login_locations(
+    scratch: &Path,
+    state_dir: &Path,
+) -> Vec<(&'static str, PathBuf, PathBuf)> {
+    let home = scratch.join("home");
+    if !home.is_dir() {
+        return Vec::new();
+    }
+    let mut rels: BTreeSet<PathBuf> = BTreeSet::new();
+    let marker = scratch.join("credential_path");
+    if fs::symlink_metadata(&marker).is_ok() {
+        match fs::read_to_string(&marker) {
+            Ok(text) => {
+                let relative = PathBuf::from(text.trim());
+                if !relative.as_os_str().is_empty()
+                    && relative.is_relative()
+                    && !relative
+                        .components()
+                        .any(|part| matches!(part, Component::ParentDir))
+                {
+                    rels.insert(relative);
+                }
+            }
+            Err(exc) => log(&format!("evidence: credential_path not read: {exc}")),
+        }
+    }
+    let mut stored_roots: Vec<PathBuf> = Vec::new();
+    let creds = state_dir.join("creds");
+    if creds.is_dir() {
+        match fs::read_dir(&creds) {
+            Ok(children) => {
+                for entry in children.flatten() {
+                    let path = entry.path();
+                    let Ok(info) = fs::symlink_metadata(&path) else {
+                        continue;
+                    };
+                    if info.file_type().is_symlink() || !info.file_type().is_dir() {
+                        continue;
+                    }
+                    stored_roots.push(path.clone());
+                    collect_stored_rels(&path, &path, &home, &mut rels);
+                }
+            }
+            Err(exc) => log(&format!("evidence: cannot list stored logins: {exc}")),
+        }
+    }
+    let mut locations = Vec::new();
+    for relative in rels {
+        locations.push(("home", home.clone(), relative.clone()));
+        for stored in &stored_roots {
+            if fs::symlink_metadata(stored.join(&relative)).is_ok() {
+                locations.push(("stored", stored.clone(), relative.clone()));
+            }
+        }
+    }
+    locations
 }
 
 fn redact(text: &str, secrets: &[String]) -> String {
@@ -1535,18 +1623,15 @@ impl Runner {
             log(&format!("evidence {run_id}: cannot write reason: {exc}"));
             return;
         }
-        if let Err(exc) = fs::write(evidence.join("reason.txt"), "gone\n") {
-            log(&format!("evidence {run_id}: cannot write reason: {exc}"));
-            return;
-        }
         let mut container_log = String::new();
         if let Some(harness_id) = harness_id {
             container_log =
                 docker_logs_capped(&self.docker_program(), harness_id, MAX_EVIDENCE_LOG_BYTES)
                     .await;
         }
+        let mut redact_words: Vec<String> = Vec::new();
+        let mut notes: Vec<String> = Vec::new();
         if let Some(scratch) = scratch {
-            let mut redact_words: Vec<String> = Vec::new();
             for name in ["pass", "webgate_pass"] {
                 let veta_file = scratch.join("veta").join(name);
                 if name == "webgate_pass" && fs::symlink_metadata(&veta_file).is_err() {
@@ -1559,14 +1644,41 @@ impl Runner {
                         }
                     }
                     Err(exc) => {
-                        log(&format!("evidence {run_id}: {name} file not read: {exc}"));
+                        log(&format!(
+                            "evidence {run_id}: {name} file not read: {}",
+                            login_error_name(&exc)
+                        ));
                     }
                 }
             }
-            if !redact_words.is_empty() {
-                redact_words.sort_by_key(|word| std::cmp::Reverse(word.len()));
-                container_log = redact(&container_log, &redact_words);
+            for (label, root, relative) in scratch_login_locations(scratch, &self.state_dir) {
+                let (tokens, note) = self
+                    .read_login_tokens(&root, &relative, label, run_id, label == "home")
+                    .await;
+                redact_words.extend(tokens);
+                if let Some(note) = note
+                    && !notes.contains(&note)
+                {
+                    notes.push(note);
+                }
             }
+        }
+        redact_words.sort();
+        redact_words.dedup();
+        redact_words.sort_by_key(|word| std::cmp::Reverse(word.chars().count()));
+        if !redact_words.is_empty() {
+            container_log = redact(&container_log, &redact_words);
+        }
+        let mut reason = String::from("gone\n");
+        for note in &notes {
+            reason.push_str(note);
+            reason.push('\n');
+        }
+        if !redact_words.is_empty() {
+            reason = redact(&reason, &redact_words);
+        }
+        if let Err(exc) = fs::write(evidence.join("reason.txt"), reason) {
+            log(&format!("evidence {run_id}: cannot write reason: {exc}"));
         }
         if let Err(exc) = fs::write(evidence.join("container.log"), &container_log) {
             log(&format!(
@@ -1590,10 +1702,20 @@ impl Runner {
                 match outcome {
                     Ok(Ok(patch)) => {
                         if !patch.is_empty() {
-                            let write = fs::write(
-                                evidence.join("work.patch"),
-                                &patch[..patch.len().min(MAX_EVIDENCE_PATCH_BYTES)],
-                            );
+                            let write = if patch_holds_secret(&patch, &redact_words) {
+                                log(&format!(
+                                    "evidence {run_id}: work.patch not saved: secret value found"
+                                ));
+                                fs::write(
+                                    evidence.join("work.patch"),
+                                    b"work.patch not saved: it contained a secret value\n",
+                                )
+                            } else {
+                                fs::write(
+                                    evidence.join("work.patch"),
+                                    &patch[..patch.len().min(MAX_EVIDENCE_PATCH_BYTES)],
+                                )
+                            };
                             if let Err(exc) = write {
                                 log(&format!("evidence {run_id}: work.patch failed: {exc}"));
                             }
@@ -2053,6 +2175,7 @@ impl Runner {
                 fields.home_cred_path = Some(home_cred.clone());
             }
             let relative_string = relative.to_string_lossy().into_owned();
+            fs::write(scratch.join("credential_path"), &relative_string)?;
             let stored_relative = format!("creds/{}/{}", run.harness, relative_string);
             match check::read_regular_file(&self.state_dir, &stored_relative, MAX_CREDENTIAL_BYTES)
             {
@@ -2717,10 +2840,49 @@ impl Runner {
         }
     }
 
+    async fn read_login_tokens(
+        &self,
+        root: &Path,
+        relative: &Path,
+        label: &str,
+        run_id: &str,
+        open_private: bool,
+    ) -> (Vec<String>, Option<String>) {
+        if fs::symlink_metadata(root.join(relative)).is_err() {
+            return (Vec::new(), None);
+        }
+        let relative_text = relative.to_string_lossy().into_owned();
+        for attempt in 0..2 {
+            match read_login_file(root, &relative_text) {
+                Ok(tokens) => return (tokens, None),
+                Err(exc) => {
+                    if attempt == 0 && open_private && exc.0.contains("os error 13") {
+                        if let Err(open_exc) = self
+                            .open_login_to_runner(run_id, root, &relative_text)
+                            .await
+                        {
+                            log(&format!("run {run_id}: sign-in helper failed: {open_exc}"));
+                        }
+                        continue;
+                    }
+                    let kind = login_error_name(&exc);
+                    log(&format!(
+                        "run {run_id}: {label} login file not read for redaction: {kind}"
+                    ));
+                    return (
+                        Vec::new(),
+                        Some(format!("{label} login file not read: {kind}")),
+                    );
+                }
+            }
+        }
+        (Vec::new(), None)
+    }
+
     /// The tool replaced the file and kept it private: only the container's user can open it to us.
     async fn open_login_to_runner(
         &self,
-        run: &Run,
+        run_id: &str,
         home: &Path,
         relative: &str,
     ) -> Result<(), RunnerError> {
@@ -2750,8 +2912,8 @@ impl Runner {
         if proc.code != 0 {
             // chmod also fails on a folder the runner made itself; the read after this decides.
             log(&format!(
-                "run {}: sign-in helper exited {}",
-                run.run_id, proc.code
+                "run {run_id}: sign-in helper exited {}",
+                proc.code
             ));
         }
         Ok(())
@@ -2794,7 +2956,8 @@ impl Runner {
             .as_ref()
             .is_err_and(|exc| exc.0.contains("os error 13"))
         {
-            self.open_login_to_runner(run, &home, &relative).await?;
+            self.open_login_to_runner(&run.run_id, &home, &relative)
+                .await?;
             read = check::read_regular_file(&home, &relative, MAX_CREDENTIAL_BYTES);
         }
         let data = match read {

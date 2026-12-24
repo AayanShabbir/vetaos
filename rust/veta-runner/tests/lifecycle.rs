@@ -1218,11 +1218,7 @@ async fn test_startup_recovery_removes_a_leftover_run_folder_and_its_web_gate_li
     let world = World::new();
     let passes = world.tmp.path().join("passes");
     let other_line = format!("other-run {}\n", "d".repeat(64));
-    fs::write(
-        &passes,
-        format!("{other_line}crashed {}\n", "e".repeat(64)),
-    )
-    .unwrap();
+    fs::write(&passes, format!("{other_line}crashed {}\n", "e".repeat(64))).unwrap();
     let leftover = world.state_dir.join("runs/crashed");
     fs::create_dir_all(leftover.join("home/.fake")).unwrap();
     fs::write(leftover.join("home/.fake/creds.json"), "{}").unwrap();
@@ -1256,7 +1252,12 @@ async fn test_a_patch_holding_a_home_login_token_fails_with_secret_in_patch() {
         "harness_files": {"src/a.txt": format!("leak {token}\n")},
     }));
     let runner = Arc::new(world.runner(None));
-    let payload = claim_and_wait(&runner, &world.engine, world.meta("r-patch-home", json!({}))).await;
+    let payload = claim_and_wait(
+        &runner,
+        &world.engine,
+        world.meta("r-patch-home", json!({})),
+    )
+    .await;
     assert_eq!(payload["outcome"], "failed");
     assert_eq!(payload["code"], "secret_in_patch");
     assert!(payload["patch"].is_null());
@@ -1276,9 +1277,210 @@ async fn test_a_patch_holding_a_stored_login_token_fails_with_secret_in_patch() 
         "harness_files": {"src/a.txt": format!("leak {token}\n")},
     }));
     let runner = Arc::new(world.runner(None));
-    let payload = claim_and_wait(&runner, &world.engine, world.meta("r-patch-store", json!({}))).await;
+    let payload = claim_and_wait(
+        &runner,
+        &world.engine,
+        world.meta("r-patch-store", json!({})),
+    )
+    .await;
     assert_eq!(payload["outcome"], "failed");
     assert_eq!(payload["code"], "secret_in_patch");
     assert!(payload["patch"].is_null());
     assert!(payload["patch_sha256"].is_null());
+}
+
+fn clone_work(scratch: &Path, repo: &Path) {
+    let work = scratch.join("work");
+    let output = Command::new("git")
+        .args(["clone", "-q"])
+        .arg(repo)
+        .arg(&work)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let status = Command::new("cp")
+        .args(["-R"])
+        .arg(work.join(".git"))
+        .arg(scratch.join("git-host"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_evidence_redacts_login_tokens_from_home_and_store_and_withholds_secret_patch() {
+    let world = World::new();
+    let runner = world.runner(None);
+    let scratch = world.state_dir.join("runs/r-secret");
+    let renewed = format!("{}-{}", ["renewed", "login"].join("-"), "r".repeat(20));
+    let stored = format!("{}-{}", ["stored", "login"].join("-"), "s".repeat(20));
+    let home_creds = scratch.join("home/.fake/creds.json");
+    fs::create_dir_all(home_creds.parent().unwrap()).unwrap();
+    fs::write(
+        &home_creds,
+        json!({"token_type": "Bearer", "scope": "read:org", "access_token": renewed}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        world.state_dir.join("creds/fake/.fake/creds.json"),
+        json!({"refresh_token": stored}).to_string(),
+    )
+    .unwrap();
+    clone_work(&scratch, &world.repo_base.join("fixture"));
+    fs::write(scratch.join("work/src/a.txt"), format!("secret {stored}\n")).unwrap();
+    world.config(json!({
+        "log_lines": [format!("log {renewed} and {stored} scope read:org")],
+    }));
+    runner
+        .save_evidence("r-secret", Some("cid"), Some(&scratch))
+        .await;
+    let ev = world.state_dir.join("evidence/r-secret");
+    for entry in fs::read_dir(&ev).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            let text = fs::read_to_string(&path).unwrap_or_default();
+            assert!(
+                !text.contains(&renewed),
+                "{} leaks renewed login",
+                path.display()
+            );
+            assert!(
+                !text.contains(&stored),
+                "{} leaks stored login",
+                path.display()
+            );
+        }
+    }
+    let log = fs::read_to_string(ev.join("container.log")).unwrap();
+    assert!(
+        log.contains("[secret]") && log.contains("scope read:org"),
+        "{log}"
+    );
+    let patch = fs::read_to_string(ev.join("work.patch")).unwrap();
+    assert!(
+        !patch.contains("a.txt") && patch.contains("not saved"),
+        "{patch}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_evidence_notes_an_unreadable_login_and_does_not_crash() {
+    let world = World::new();
+    let runner = world.runner(None);
+    let scratch = world.state_dir.join("runs/r-unreadable");
+    let home = scratch.join("home/.fake");
+    fs::create_dir_all(&home).unwrap();
+    let host_secret = world.tmp.path().join("host-secret");
+    let host_token = format!("{}-{}", ["host", "token"].join("-"), "h".repeat(20));
+    fs::write(
+        &host_secret,
+        json!({"access_token": host_token}).to_string(),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&host_secret, home.join("creds.json")).unwrap();
+    let stored_token = format!("{}-{}", ["stored", "token"].join("-"), "s".repeat(20));
+    fs::write(
+        world.state_dir.join("creds/fake/.fake/creds.json"),
+        json!({"access_token": stored_token}).to_string(),
+    )
+    .unwrap();
+    world.config(json!({"log_lines": [format!("leak {stored_token}")]}));
+    runner
+        .save_evidence("r-unreadable", Some("cid"), Some(&scratch))
+        .await;
+    let ev = world.state_dir.join("evidence/r-unreadable");
+    let reason = fs::read_to_string(ev.join("reason.txt")).unwrap();
+    let lower = reason.to_lowercase();
+    assert!(
+        lower.contains("login") && lower.contains("not read"),
+        "{reason}"
+    );
+    assert!(!reason.contains(&host_token) && !reason.contains(&stored_token));
+    let logged = fs::read_to_string(ev.join("container.log")).unwrap();
+    assert!(
+        !logged.contains(&stored_token) && logged.contains("[secret]"),
+        "{logged}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_evidence_opens_a_renewed_private_login_before_redaction() {
+    let world = World::new();
+    let runner = world.runner(None);
+    let scratch = world.state_dir.join("runs/r-renewed");
+    let creds = scratch.join("home/.fake/creds.json");
+    fs::create_dir_all(creds.parent().unwrap()).unwrap();
+    let renewed = format!("{}-{}", ["renewed", "login"].join("-"), "r".repeat(20));
+    fs::write(&creds, json!({"accessToken": renewed}).to_string()).unwrap();
+    fs::set_permissions(&creds, fs::Permissions::from_mode(0o000)).unwrap();
+    fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
+    world.config(json!({"log_lines": [format!("renewed {renewed}")]}));
+    runner
+        .save_evidence("r-renewed", Some("cid"), Some(&scratch))
+        .await;
+    let ev = world.state_dir.join("evidence/r-renewed");
+    assert!(
+        world
+            .calls()
+            .iter()
+            .any(|call| call.iter().any(|arg| arg == "/usr/bin/chmod"))
+    );
+    let log = fs::read_to_string(ev.join("container.log")).unwrap();
+    assert!(!log.contains(&renewed) && log.contains("[secret]"), "{log}");
+    let reason = fs::read_to_string(ev.join("reason.txt")).unwrap();
+    assert!(!reason.to_lowercase().contains("not read"), "{reason}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_login_file_subscription_type_is_not_a_secret() {
+    let world = World::new();
+    let runner = world.runner(None);
+    let scratch = world.state_dir.join("runs/r-tier");
+    let creds = scratch.join("home/.fake/creds.json");
+    fs::create_dir_all(creds.parent().unwrap()).unwrap();
+    let token = format!("{}-{}", ["renewed", "login"].join("-"), "t".repeat(20));
+    fs::write(
+        &creds,
+        json!({
+            "subscriptionType": "enterprise-annual-subscription",
+            "rateLimitTier": "default_standard-tier",
+            "accessToken": token,
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
+    world.config(json!({
+        "log_lines": [format!(
+            "tier enterprise-annual-subscription tier default_standard-tier token {token}"
+        )],
+    }));
+    runner
+        .save_evidence("r-tier", Some("cid"), Some(&scratch))
+        .await;
+    let log = fs::read_to_string(world.state_dir.join("evidence/r-tier/container.log")).unwrap();
+    assert!(!log.contains(&token), "{log}");
+    assert!(
+        log.contains("tier enterprise-annual-subscription")
+            && log.contains("tier default_standard-tier"),
+        "{log}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_evidence_redacts_a_non_json_login_file() {
+    let world = World::new();
+    let runner = world.runner(None);
+    let scratch = world.state_dir.join("runs/r-plain");
+    let creds = scratch.join("home/.fake/creds.json");
+    fs::create_dir_all(creds.parent().unwrap()).unwrap();
+    let token = format!("{}-{}", ["plain", "line"].join("-"), "l".repeat(20));
+    fs::write(&creds, format!("short\n{token}\n")).unwrap();
+    fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
+    world.config(json!({"log_lines": [format!("plain {token}")]}));
+    runner
+        .save_evidence("r-plain", Some("cid"), Some(&scratch))
+        .await;
+    let log = fs::read_to_string(world.state_dir.join("evidence/r-plain/container.log")).unwrap();
+    assert!(!log.contains(&token) && log.contains("[secret]"), "{log}");
 }
