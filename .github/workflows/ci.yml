@@ -464,7 +464,8 @@ jobs:
         if: matrix.crate == 'veta-proxy'
         run: >-
           cargo build --locked && VETA_PROXY_BIN="$PWD/target/debug/veta-proxy"
-          env -u PYTHONPATH uv run -q --no-project --with pytest python -m pytest -q ../../runner/tests_unit/test_d3_proxy.py
+          env -u PYTHONPATH uv run -q --no-project --with pytest python -m pytest -q
+          ../../runner/tests_unit/test_d3_proxy.py ../../runner/tests_unit/test_webgate_proxy.py
 
       - name: Command tests against the Rust program
         if: matrix.crate == 'veta'

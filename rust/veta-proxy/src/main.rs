@@ -1,5 +1,6 @@
-//! The proxy of one run: CONNECT to listed hosts on port 443, and the engine's agent routes.
-//! Same rules as runner/proxy/proxy.py, and runner/tests_unit/test_d3_proxy.py runs against both.
+//! The proxy of one run: CONNECT to listed hosts on port 443, the engine's agent routes, and the
+//! web gate's fetch and search routes. Same rules as runner/proxy/proxy.py; runner/tests_unit/test_d3_proxy.py
+//! and runner/tests_unit/test_webgate_proxy.py run against both.
 //!
 //! `GET` and `POST` on `/agent/v1/...` go to the one engine address in PROXY_ENGINE_URL, which the runner
 //! sets. The path is not normalized: only a path that is already plain is accepted, so there is nothing
@@ -26,6 +27,15 @@ struct Proxy {
     allowed: Vec<String>,
     /// The engine address without a trailing slash, and its host.
     engine: Option<(String, String)>,
+    /// The web gate as PROXY_WEBGATE_URL gives it.
+    webgate: Option<Webgate>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Webgate {
+    host: String,
+    port: u16,
+    base: String,
 }
 
 fn normalize_host(host: &str) -> String {
@@ -46,16 +56,118 @@ fn parse_engine(url: &str) -> Result<Option<(String, String)>, String> {
     Ok(Some((url.trim_end_matches('/').to_owned(), host)))
 }
 
+/// The port urlsplit reads from an authority: none when absent or empty, an error when bad.
+fn port_of(authority: &str) -> Result<Option<u16>, ()> {
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, hp)| hp);
+    let port = if let Some(bracketed) = host_port.strip_prefix('[') {
+        let (_, rest) = bracketed.split_once(']').ok_or(())?;
+        match rest.split_once(':') {
+            Some((_, port)) => Some(port),
+            None if rest.is_empty() => None,
+            None => return Err(()),
+        }
+    } else {
+        host_port.split_once(':').map(|(_, port)| port)
+    };
+    let Some(port) = port else { return Ok(None) };
+    if port.is_empty() {
+        return Ok(None);
+    }
+    port.parse::<u16>().map(Some).map_err(|_| ())
+}
+
+/// `(lower host, port, base path)` of the gate as PROXY_WEBGATE_URL gives it, or None when empty.
+fn parse_webgate(url: &str) -> Result<Option<Webgate>, String> {
+    if url.is_empty() {
+        return Ok(None);
+    }
+    let bad = || "PROXY_WEBGATE_URL must be an http address".to_owned();
+    let uri: ureq::http::Uri = url.parse().map_err(|_| bad())?;
+    let authority = uri.authority().ok_or_else(bad)?;
+    if !matches!(uri.scheme_str(), Some(s) if s.eq_ignore_ascii_case("http"))
+        || authority.as_str().contains('@')
+    {
+        return Err(bad());
+    }
+    let host = normalize_host(uri.host().ok_or_else(bad)?);
+    let port = port_of(authority.as_str())
+        .map_err(|_| bad())?
+        .unwrap_or(80);
+    Ok(Some(Webgate {
+        host,
+        port,
+        base: uri.path().trim_end_matches('/').to_owned(),
+    }))
+}
+
+/// `GET` or `HEAD`, a printable ASCII target, and HTTP/1.0 or 1.1.
+fn gate_line(line: &[u8]) -> Option<(&str, &str)> {
+    let line = std::str::from_utf8(line).ok()?;
+    let line = line
+        .strip_suffix(" HTTP/1.1")
+        .or_else(|| line.strip_suffix(" HTTP/1.0"))?;
+    let (method, raw) = line.split_once(' ')?;
+    if !matches!(method, "GET" | "HEAD")
+        || raw.is_empty()
+        || !raw.bytes().all(|b| (0x21..=0x7e).contains(&b))
+    {
+        return None;
+    }
+    Some((method, raw))
+}
+
+/// `(method, path and query)` of an HTTP-proxy request for the gate's routes, or None.
+fn gate_request<'a>(line: &'a [u8], webgate: Option<&Webgate>) -> Option<(&'a str, String)> {
+    let webgate = webgate?;
+    let (method, raw) = gate_line(line)?;
+    if let Some((_, fragment)) = raw.split_once('#')
+        && !fragment.is_empty()
+    {
+        return None;
+    }
+    let uri: ureq::http::Uri = raw.parse().ok()?;
+    let authority = uri.authority()?;
+    if !matches!(uri.scheme_str(), Some(s) if s.eq_ignore_ascii_case("http"))
+        || authority.as_str().contains('@')
+        || normalize_host(uri.host()?) != webgate.host
+        || port_of(authority.as_str()).ok()?.unwrap_or(80) != webgate.port
+    {
+        return None;
+    }
+    let path = uri.path();
+    if path != format!("{}/v1/fetch", webgate.base) && path != format!("{}/v1/search", webgate.base)
+    {
+        return None;
+    }
+    let target = match uri.query() {
+        Some(query) if !query.is_empty() => format!("{path}?{query}"),
+        _ => path.to_owned(),
+    };
+    Some((method, target))
+}
+
 /// Says "done", then swallows what the client still sends: closing on unread bytes would reset the
 /// connection and lose the answer. Those bytes are never acted on.
-fn answer(mut conn: &TcpStream, code: u16, content_type: Option<&[u8]>, body: &[u8]) {
+fn answer(
+    mut conn: &TcpStream,
+    code: u16,
+    content_type: Option<&[u8]>,
+    body: &[u8],
+    extra: &[(&str, &[u8])],
+) {
     let reason = ureq::http::StatusCode::from_u16(code).ok();
     let reason = reason
         .and_then(|c| c.canonical_reason())
         .unwrap_or("Unknown");
     let mut message = format!("HTTP/1.1 {code} {reason}\r\n").into_bytes();
-    if let Some(value) = content_type {
+    if let Some(value) = content_type.filter(|v| !v.is_empty()) {
         message.extend_from_slice(b"Content-Type: ");
+        message.extend_from_slice(value);
+        message.extend_from_slice(b"\r\n");
+    }
+    for (name, value) in extra {
+        message.extend_from_slice(name.as_bytes());
+        message.extend_from_slice(b": ");
         message.extend_from_slice(value);
         message.extend_from_slice(b"\r\n");
     }
@@ -76,7 +188,7 @@ fn answer(mut conn: &TcpStream, code: u16, content_type: Option<&[u8]>, body: &[
 }
 
 fn refuse(conn: &TcpStream, code: u16) {
-    answer(conn, code, None, b"");
+    answer(conn, code, None, b"", &[]);
 }
 
 fn find(data: &[u8], needle: &[u8]) -> Option<usize> {
@@ -112,7 +224,7 @@ fn header_line(line: &[u8]) -> Option<(String, &[u8])> {
     Some((name, value.trim_ascii()))
 }
 
-/// Forwards one request for /agent/v1/ to the engine, or refuses it.
+/// Forwards one request for /agent/v1/ to the engine, a gate request to the gate, or refuses it.
 fn relay(proxy: &Proxy, mut conn: &TcpStream, data: &[u8]) {
     let Some(end) = find(data, b"\r\n\r\n") else {
         return refuse(conn, 403);
@@ -125,10 +237,39 @@ fn relay(proxy: &Proxy, mut conn: &TcpStream, data: &[u8]) {
         rest = &rest[at + 2..];
     }
     lines.push(rest);
-    let line = request_line(lines[0]);
+    let engine = request_line(lines[0]);
+    let gate = if engine.is_none() {
+        gate_request(lines[0], proxy.webgate.as_ref())
+    } else {
+        None
+    };
     let fields: Option<Vec<_>> = lines[1..].iter().map(|l| header_line(l)).collect();
-    let (Some((base, _)), Some((method, path)), Some(fields)) = (&proxy.engine, line, fields)
-    else {
+    let Some(fields) = fields else {
+        return refuse(conn, 403);
+    };
+    #[derive(Clone, Copy)]
+    enum Route<'a> {
+        Engine,
+        Gate { host: &'a str, port: u16 },
+    }
+    let (method, target, route) = if let Some((method, path)) = engine {
+        let Some((base, _)) = &proxy.engine else {
+            return refuse(conn, 403);
+        };
+        (method, format!("{base}{path}"), Route::Engine)
+    } else if let Some((method, target)) = gate {
+        let Some(webgate) = &proxy.webgate else {
+            return refuse(conn, 403);
+        };
+        (
+            method,
+            target,
+            Route::Gate {
+                host: &webgate.host,
+                port: webgate.port,
+            },
+        )
+    } else {
         return refuse(conn, 403);
     };
     let values = |name: &str| -> Vec<&[u8]> {
@@ -153,7 +294,7 @@ fn relay(proxy: &Proxy, mut conn: &TcpStream, data: &[u8]) {
         n <= MAX_BODY_BYTES
             && values("transfer-encoding").is_empty()
             && authorization.len() <= 1
-            && !(method == "GET" && n > 0)
+            && !(matches!(method, "GET" | "HEAD") && n > 0)
     }) else {
         return refuse(conn, 403);
     };
@@ -166,15 +307,19 @@ fn relay(proxy: &Proxy, mut conn: &TcpStream, data: &[u8]) {
     }
     body.truncate(length); // anything after it is a second request, and is dropped
 
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let agent_config = ureq::Agent::config_builder()
         .proxy(None)
         .max_redirects(0)
         .max_redirects_will_error(false)
         .http_status_as_error(false)
-        .timeout_global(Some(ENGINE_TIMEOUT))
-        .build()
-        .into();
-    let url = format!("{base}{path}");
+        .timeout_global(Some(ENGINE_TIMEOUT));
+    // the gate gets the same headers as the Python guard: none besides Host, Connection and Authorization
+    let agent: ureq::Agent = if matches!(route, Route::Gate { .. }) {
+        agent_config.user_agent("").accept("").build()
+    } else {
+        agent_config.build()
+    }
+    .into();
     let auth = authorization
         .first()
         .map(|v| ureq::http::HeaderValue::from_bytes(v));
@@ -182,14 +327,69 @@ fn relay(proxy: &Proxy, mut conn: &TcpStream, data: &[u8]) {
         Ok(auth) => auth,
         Err(_) => return refuse(conn, 403),
     };
+
+    if let Route::Gate { host, port } = route {
+        let host = if host.contains(':') {
+            format!("[{host}]")
+        } else {
+            host.to_owned()
+        };
+        let url = format!("http://{host}:{port}{target}");
+        let mut request = if method == "HEAD" {
+            agent.head(&url)
+        } else {
+            agent.get(&url)
+        }
+        .header("connection", "close");
+        if let Some(auth) = auth {
+            request = request.header("authorization", auth);
+        }
+        let Ok(mut response) = request.call() else {
+            return refuse(conn, 502);
+        };
+        let status = response.status().as_u16();
+        let content_type = response.headers().get("content-type").cloned();
+        let mut extra: Vec<(&str, Vec<u8>)> = Vec::new();
+        for name in ["x-veta-status", "x-veta-final-url"] {
+            if let Some(value) = response.headers().get(name) {
+                let bytes = value.as_bytes();
+                if !bytes.iter().any(|b| *b < 0x20 || *b == 0x7f) {
+                    extra.push((name, bytes.to_vec()));
+                }
+            }
+        }
+        let mut bytes = Vec::new();
+        let read = response
+            .body_mut()
+            .as_reader()
+            .take(MAX_ANSWER_BYTES + 1)
+            .read_to_end(&mut bytes);
+        if read.is_err() || bytes.len() as u64 > MAX_ANSWER_BYTES {
+            return refuse(conn, 502);
+        }
+        let extra: Vec<(&str, &[u8])> = extra
+            .iter()
+            .map(|(name, value)| (*name, value.as_slice()))
+            .collect();
+        return answer(
+            conn,
+            status,
+            content_type.as_ref().map(|v| v.as_bytes()),
+            &bytes,
+            &extra,
+        );
+    }
+
     let sent = if method == "POST" {
-        let mut request = agent.post(&url).header("content-type", "application/json");
+        let mut request = agent
+            .post(&target)
+            .header("content-type", "application/json");
         if let Some(auth) = auth {
             request = request.header("authorization", auth);
         }
         request.send(&body[..])
     } else {
-        let mut request = agent.get(&url);
+        let mut request = agent.get(&target);
         if let Some(auth) = auth {
             request = request.header("authorization", auth);
         }
@@ -211,6 +411,7 @@ fn relay(proxy: &Proxy, mut conn: &TcpStream, data: &[u8]) {
         status,
         content_type.as_ref().map(|v| v.as_bytes()),
         &bytes,
+        &[],
     );
 }
 
@@ -338,6 +539,7 @@ fn start() -> Result<(), String> {
             .map(normalize_host)
             .collect(),
         engine: parse_engine(&env("PROXY_ENGINE_URL", ""))?,
+        webgate: parse_webgate(&env("PROXY_WEBGATE_URL", ""))?,
     });
     // PROXY_BIND is for the tests, which must not listen beyond this computer
     let listener = TcpListener::bind((env("PROXY_BIND", "0.0.0.0").as_str(), port))
@@ -385,5 +587,61 @@ mod tests {
         }
         assert!(address::is_public("93.184.216.34".parse().unwrap()));
         assert!(resolve_public("localhost").is_empty());
+    }
+
+    #[test]
+    fn webgate_rules_match_the_python_guard() {
+        assert_eq!(
+            parse_webgate("http://Gate.test:7819/").unwrap(),
+            Some(Webgate {
+                host: "gate.test".to_owned(),
+                port: 7819,
+                base: String::new(),
+            })
+        );
+        let webgate = parse_webgate("http://gate.test:7819/").unwrap();
+        assert_eq!(
+            gate_request(
+                b"GET http://gate.test:7819/v1/fetch?url=http%3A%2F%2Fa.test HTTP/1.1",
+                webgate.as_ref(),
+            ),
+            Some(("GET", "/v1/fetch?url=http%3A%2F%2Fa.test".to_owned()))
+        );
+        assert_eq!(
+            gate_request(
+                b"HEAD http://gate.test:7819/v1/fetch?url=x HTTP/1.1",
+                webgate.as_ref(),
+            ),
+            Some(("HEAD", "/v1/fetch?url=x".to_owned()))
+        );
+        assert_eq!(
+            gate_request(
+                b"GET http://gate.test:7819/v1/search?q=x HTTP/1.1",
+                webgate.as_ref(),
+            ),
+            Some(("GET", "/v1/search?q=x".to_owned()))
+        );
+        let refused: [&[u8]; 7] = [
+            b"GET http://gate.test:7820/v1/fetch?url=x HTTP/1.1",
+            b"GET http://other.test:7819/v1/fetch?url=x HTTP/1.1",
+            b"GET http://gate.test:7819/agent/v1/status HTTP/1.1",
+            b"GET http://user:pass@gate.test:7819/v1/fetch?url=x HTTP/1.1",
+            b"GET http://gate.test:7819/v1/fetch?url=x#f HTTP/1.1",
+            b"POST http://gate.test:7819/v1/fetch?url=x HTTP/1.1",
+            b"GET /v1/fetch?url=x HTTP/1.1",
+        ];
+        for line in refused {
+            assert_eq!(
+                gate_request(line, webgate.as_ref()),
+                None,
+                "{}",
+                String::from_utf8_lossy(line)
+            );
+        }
+        assert_eq!(
+            gate_request(b"GET http://gate.test:7819/v1/fetch HTTP/1.1", None),
+            None
+        );
+        assert!(parse_webgate("https://gate.test:7819").is_err());
     }
 }
