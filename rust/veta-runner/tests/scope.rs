@@ -129,3 +129,22 @@ fn test_dangling_symlink_chain_escaping_work_dir_is_found() {
         "{found:?}"
     );
 }
+
+// APFS refuses such a name, so this row runs on Linux only.
+#[cfg(target_os = "linux")]
+#[test]
+fn test_a_file_name_that_is_not_utf8_is_refused() {
+    use std::os::unix::ffi::OsStrExt;
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::write(
+        tmp.path().join(std::ffi::OsStr::from_bytes(b"big\xff")),
+        b"x",
+    )
+    .unwrap();
+    let refused = veta_runner::scope::precheck_tree(tmp.path()).unwrap_err();
+    assert!(
+        refused.0.starts_with("file name is not UTF-8"),
+        "{}",
+        refused.0
+    );
+}

@@ -214,6 +214,13 @@ pub fn precheck_tree(work_dir: &Path) -> Result<(), ScopeViolation> {
             }
             rel.extend_from_slice(name.as_bytes());
             let rel_text = String::from_utf8_lossy(&rel);
+            // Paths are compared as text from here on. A lossy name would miss the size check and
+            // collide with others in the test restore, so such a tree is refused.
+            if name.to_str().is_none() {
+                return Err(ScopeViolation(format!(
+                    "file name is not UTF-8: {rel_text}"
+                )));
+            }
             let info = fs::symlink_metadata(&path).map_err(|exc| {
                 ScopeViolation(format!("cannot lstat {rel_text}: {}", os_message(&exc)))
             })?;
