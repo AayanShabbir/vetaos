@@ -1,0 +1,80 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ask,
+.result {
+  grid-column: 2 / -1;
+}
+
+.result {
+  grid-column-start: 3;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--hv-text-secondary);
+  font: var(--type-label-size)/16px var(--font-ui);
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  padding: 8px 12px;
+  color: var(--hv-text-primary);
+  font: var(--type-body-size)/18px var(--font-ui);
+  background: color-mix(in srgb, var(--hv-surface) 92%, transparent);
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: var(--cut-control) 0;
+  corner-shape: bevel;
+  resize: vertical;
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: 1px;
+}
+
+.runs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.runs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.output {
+  margin: 0;
+  overflow: auto;
+  color: var(--hv-text-primary);
+  font: var(--type-label-size)/18px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

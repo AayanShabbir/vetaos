@@ -25,6 +25,7 @@ import type { CheckState, Pull } from '../github/githubContract';
 import { useGitHub } from '../github/useGitHub';
 import { LaneGraph } from '../shared/FlowGraph';
 import { useWide } from '../shared/useWide';
+import { AskPane, RequestPane, RequestQueue, useRequests } from './Requests';
 import styles from './EngineApprovalView.module.css';
 
 type Status = 'live' | 'cached' | 'denied' | 'unavailable' | 'checking' | 'idle';
@@ -831,7 +832,8 @@ export function EngineApprovalView() {
   const { ledgerReadStatus, ledgerResult, refreshLedger, now, maxAgeMs } = useLedger();
   const { allWorkspaceTasks, activeWorkspace } = useEngine();
   const github = useGitHub();
-  const [selected, setSelected] = useState<{ kind: 'task' | 'run'; id: string } | null>(null);
+  const requests = useRequests();
+  const [selected, setSelected] = useState<{ kind: 'task' | 'run' | 'request' | 'ask'; id: string } | null>(null);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const nowMs = now();
   const loading = ledgerReadStatus === 'loading';
@@ -877,7 +879,7 @@ export function EngineApprovalView() {
       ? (runs.find((run) => run.run_id === selected.id) ?? null)
       : null;
   const effectiveTask = canShowTask
-    ? (selectedTask ?? (selected?.kind === 'run' ? null : (waiting[0] ?? null)))
+    ? (selectedTask ?? (selected && selected.kind !== 'task' ? null : (waiting[0] ?? null)))
     : null;
   const effectiveRun = snapshot
     ? (selectedRun ?? (selected?.kind === 'task' ? null : effectiveTask ? null : (runs[0] ?? null)))
@@ -949,6 +951,7 @@ export function EngineApprovalView() {
             ? 'Unprobed. Check the run ledger to read runs.'
             : 'No run selected. First run has no approval target yet.';
 
+  const requesting = selected?.kind === 'request' || selected?.kind === 'ask';
   const taskPull = effectiveTask ? linkedPullOf(effectiveTask, github.pulls) : undefined;
 
   return (
@@ -980,6 +983,13 @@ export function EngineApprovalView() {
       />
       <TabBody data-testid="g03-approval" className={styles.bodyLayout}>
         <Panel aria-label="Queue" title="Queue" className={styles.pane}>
+          <RequestQueue
+            requests={requests}
+            selectedId={selected?.kind === 'request' ? selected.id : null}
+            onPick={(id) => setSelected({ kind: 'request', id })}
+            onAsk={() => setSelected({ kind: 'ask', id: '' })}
+          />
+
           <section className={styles.section} aria-label="Waiting for a decision">
             <SectionTitle>Waiting for a decision</SectionTitle>
             <RowList>
@@ -1053,58 +1063,67 @@ export function EngineApprovalView() {
           </section>
         </Panel>
 
-        {effectiveTask ? (
-          <TaskDecision
-            key={effectiveTask.task_id}
-            task={effectiveTask}
-            tasks={allWorkspaceTasks}
-            pull={taskPull}
-            githubBridge={github.bridge}
-            snapshot={snapshot}
-            nowMs={nowMs}
-            wide={wide}
-            onPick={(id) => setSelected({ kind: 'task', id })}
-          />
-        ) : effectiveRun && snapshot ? (
-          <RunDecision
-            key={effectiveRun.run_id}
-            run={effectiveRun}
-            snapshot={snapshot}
-            nowMs={nowMs}
-            engineCancel={engineCancel}
-          />
-        ) : (
-          <Panel
-            aria-label="Request decision"
-            className={styles.pane}
-            bodyClassName={styles.cardEmpty}
-            data-testid="g03-detail"
-          >
-            <Empty title={status === 'denied' ? 'Denied' : 'No request'}>
-              <p>{approvalState}</p>
-            </Empty>
-          </Panel>
-        )}
-
-        <ProofPane task={proofTask} pull={proofPull} wide={wide} />
-
-        {wide ? (
-          <Panel
-            aria-label="Evidence"
-            title="Evidence"
-            meta={effectiveTask ? `Selected request · ${effectiveTask.task_id}` : 'No request selected'}
-            className={styles.pane}
-            data-testid="g03-evidence"
-          >
-            {effectiveTask ? (
-              <EvidenceSections task={effectiveTask} tasks={allWorkspaceTasks} pull={taskPull} />
-            ) : (
-              <Empty title="No request evidence">
-                <p>Run records have no files, checks or verdict.</p>
-              </Empty>
-            )}
-          </Panel>
+        {selected?.kind === 'ask' ? (
+          <AskPane requests={requests} onCreated={(id) => setSelected({ kind: 'request', id })} />
+        ) : selected?.kind === 'request' ? (
+          <RequestPane key={selected.id} requests={requests} requestId={selected.id} />
         ) : null}
+        {requesting ? null : (
+          <>
+          {effectiveTask ? (
+            <TaskDecision
+              key={effectiveTask.task_id}
+              task={effectiveTask}
+              tasks={allWorkspaceTasks}
+              pull={taskPull}
+              githubBridge={github.bridge}
+              snapshot={snapshot}
+              nowMs={nowMs}
+              wide={wide}
+              onPick={(id) => setSelected({ kind: 'task', id })}
+            />
+          ) : effectiveRun && snapshot ? (
+            <RunDecision
+              key={effectiveRun.run_id}
+              run={effectiveRun}
+              snapshot={snapshot}
+              nowMs={nowMs}
+              engineCancel={engineCancel}
+            />
+          ) : (
+            <Panel
+              aria-label="Request decision"
+              className={styles.pane}
+              bodyClassName={styles.cardEmpty}
+              data-testid="g03-detail"
+            >
+              <Empty title={status === 'denied' ? 'Denied' : 'No request'}>
+                <p>{approvalState}</p>
+              </Empty>
+            </Panel>
+          )}
+
+          <ProofPane task={proofTask} pull={proofPull} wide={wide} />
+
+          {wide ? (
+            <Panel
+              aria-label="Evidence"
+              title="Evidence"
+              meta={effectiveTask ? `Selected request · ${effectiveTask.task_id}` : 'No request selected'}
+              className={styles.pane}
+              data-testid="g03-evidence"
+            >
+              {effectiveTask ? (
+                <EvidenceSections task={effectiveTask} tasks={allWorkspaceTasks} pull={taskPull} />
+              ) : (
+                <Empty title="No request evidence">
+                  <p>Run records have no files, checks or verdict.</p>
+                </Empty>
+              )}
+            </Panel>
+          ) : null}
+          </>
+        )}
       </TabBody>
     </>
   );
