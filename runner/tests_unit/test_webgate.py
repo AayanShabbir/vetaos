@@ -176,6 +176,26 @@ def test_runner_restart_removes_the_line_of_a_recovered_run(tmp_path, monkeypatc
     assert passes.read_text() == existing
 
 
+def test_runner_restart_removes_its_own_leftover_helper_and_empty_network(tmp_path, monkeypatch):
+    runner = _runner(tmp_path)
+    calls = []
+
+    def fake_docker(args, timeout=120, quiet=False):
+        calls.append(list(args))
+        out = ""
+        if args[0] == "ps":
+            out = "cid-helper||||exited\n"
+        elif args[:2] == ["network", "ls"]:
+            out = "net-1|run-crashed\n"
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    monkeypatch.setattr(lifecycle, "docker", fake_docker)
+    runner._recover_startup()
+    assert ["rm", "-f", "cid-helper"] in calls
+    assert ["network", "rm", "net-1"] in calls
+    assert f"label={runner.owner_label}" in calls[-2]
+
+
 def test_a_change_run_gets_no_pass_and_no_gate(tmp_path, monkeypatch):
     base_sha = _setup(tmp_path)
     passes = tmp_path / "passes"

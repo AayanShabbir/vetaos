@@ -392,6 +392,8 @@ class Runner:
                 continue
             cid, run_id, role, deadline_text, state = parts
             if not run_id:
+                # a sign-in or scratch helper that outlived the runner that started it
+                docker(["rm", "-f", cid], timeout=60, quiet=True)
                 continue
             entry = entries.setdefault(
                 run_id, {"harness": [], "proxy": [], "check": [], "state": state or "missing"}
@@ -420,6 +422,7 @@ class Runner:
                 if len(probe) >= 2:
                     entry["state"] = "running" if probe[0] == "true" else probe[1]
         if not entries:
+            self._remove_labelled_networks()
             return
         runs_payload = [(run_id, entry["state"]) for run_id, entry in entries.items()]
         while True:
@@ -458,8 +461,11 @@ class Runner:
             self._remove_labelled_networks(run_id)
             self._remove_webgate_line(run_id)
             self._remove_scratch(scratch)
+        # A crash between "network create" and the first container leaves a network with no run to find.
+        # No run is live yet, so every network with our label is left over.
+        self._remove_labelled_networks()
 
-    def _remove_labelled_networks(self, run_id: str) -> None:
+    def _remove_labelled_networks(self, run_id: Optional[str] = None) -> None:
         proc = docker(
             # One filter, the owner; the run id is matched here.
             ["network", "ls", "--filter", f"label={self.owner_label}",
@@ -468,15 +474,15 @@ class Runner:
             quiet=True,
         )
         if proc.returncode != 0:
-            log(f"network lookup failed for run {run_id}")
+            log(f"network lookup failed for run {run_id or 'recovery'}")
             return
         for line in proc.stdout.splitlines():
             network_id, _, network_run = line.strip().partition("|")
-            if network_run != run_id:
+            if run_id is not None and network_run != run_id:
                 continue
             result = docker(["network", "rm", network_id], timeout=60)
             if result.returncode != 0:
-                log(f"could not remove network {network_id} for run {run_id}")
+                log(f"could not remove network {network_id} for run {network_run}")
 
     # ------------------------------------------------------------ heartbeat
     def _heartbeat_loop(self) -> None:

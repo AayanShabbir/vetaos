@@ -428,6 +428,11 @@ fn resolve_public(host: &str) -> Vec<SocketAddr> {
     }
 }
 
+/// The other direction can write a later second than the caller read, so this never goes below zero.
+fn idle_secs(now: u64, moved: &AtomicU64) -> u64 {
+    now.saturating_sub(moved.load(Ordering::Relaxed))
+}
+
 /// Copies one direction until that side ends, or until neither side moved a byte for too long.
 fn pipe(mut from: &TcpStream, mut to: &TcpStream, started: Instant, moved: &AtomicU64) {
     let mut chunk = [0; 16384];
@@ -446,8 +451,7 @@ fn pipe(mut from: &TcpStream, mut to: &TcpStream, started: Instant, moved: &Atom
                     io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                 ) =>
             {
-                let idle = started.elapsed().as_secs() - moved.load(Ordering::Relaxed);
-                if idle >= IDLE_TUNNEL.as_secs() {
+                if idle_secs(started.elapsed().as_secs(), moved) >= IDLE_TUNNEL.as_secs() {
                     break;
                 }
             }
@@ -587,6 +591,12 @@ mod tests {
         }
         assert!(address::is_public("93.184.216.34".parse().unwrap()));
         assert!(resolve_public("localhost").is_empty());
+    }
+
+    #[test]
+    fn a_byte_moved_after_the_clock_was_read_is_not_idle() {
+        assert_eq!(idle_secs(10, &AtomicU64::new(11)), 0);
+        assert_eq!(idle_secs(311, &AtomicU64::new(11)), 300);
     }
 
     #[test]
