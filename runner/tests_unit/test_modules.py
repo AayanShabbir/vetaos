@@ -71,6 +71,8 @@ def test_the_package_lock_holds_the_version_and_a_hash_for_every_package(name):
 def test_the_runner_refuses_a_disabled_module_even_with_an_image(name, tmp_path):
     _copy_unbuilt(name, tmp_path / name)
     _edit(tmp_path / name, 'image = ""', f'image = "{DIGEST}"')
+    toml = tmp_path / name / "module.toml"  # a tool that is switched on is switched off in the copy
+    toml.write_text(toml.read_text().replace("\nenabled = true\n", '\nenabled = false\ndisabled_reason = "off"\n'))
     with pytest.raises(ConfigError, match="disabled"):
         parse_module(str(tmp_path / name / "module.toml"))
 

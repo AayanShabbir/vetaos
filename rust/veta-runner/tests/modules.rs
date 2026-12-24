@@ -204,6 +204,11 @@ fn test_the_runner_refuses_a_disabled_module_even_with_an_image() {
             &format!("image = \"{}\"", digest()),
             "module.toml",
         );
+        // A tool that is switched on is switched off in the copy.
+        let toml = folder.join("module.toml");
+        let text = fs::read_to_string(&toml).unwrap();
+        let off = "\nenabled = false\ndisabled_reason = \"off\"\n";
+        fs::write(&toml, text.replace("\nenabled = true\n", off)).unwrap();
         let error = err_of(parse_module(&folder.join("module.toml")));
         assert!(error.contains("disabled"), "{name}: {error}");
     }
