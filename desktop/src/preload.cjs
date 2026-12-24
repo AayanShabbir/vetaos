@@ -8,6 +8,7 @@ const LEDGER_READ_CHANNEL = 'vetaos:ledger-read';
 const ENGINE_COMMAND_CHANNEL = 'vetaos:engine-command';
 const ENGINE_REQUEST_CHANNEL = 'vetaos:engine-request';
 const WORKSHOP_CAPTURE_CHANNEL = 'vetaos:workshop-capture';
+const MACHINE_READ_CHANNEL = 'vetaos:machine-read';
 
 function forwardWorkshopCaptureStop(_event, message) {
   if (
@@ -91,6 +92,7 @@ contextBridge.exposeInMainWorld(
       }),
     }),
     listRuns: (request) => ipcRenderer.invoke(LEDGER_READ_CHANNEL, request),
+    machine: () => ipcRenderer.invoke(MACHINE_READ_CHANNEL),
     engine: Object.freeze({
       getRun: (commandId) => ipcRenderer.invoke(ENGINE_COMMAND_CHANNEL, { operation: 'getRun', commandId }),
       cancel: (commandId) => ipcRenderer.invoke(ENGINE_COMMAND_CHANNEL, { operation: 'cancel', commandId }),
