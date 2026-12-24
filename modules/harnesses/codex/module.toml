@@ -1,0 +1,39 @@
+# Codex CLI. Sources (2026-12-23): npm registry, openai/codex at tag rust-v0.180.0, learn.chatgpt.com/docs/hooks.
+version = "0.180.0"
+vendor = "openai"
+enabled = false
+disabled_reason = "The image is not built yet, so it has no digest, and the shared tool test has not run."
+# Digest of the built image (see Dockerfile). Empty until it is built: the runner starts nothing.
+image = ""
+# apps and plugins off: they are the account's own connectors (mail, chat, GitHub). The container is the sandbox.
+command = ["sh", "-c", "exec codex exec --json --dangerously-bypass-approvals-and-sandbox --ephemeral --disable apps --disable plugins --web-search disabled - < /run/veta/task"]
+# The run holds its login and the proxy sees hosts, not paths, so it can change things in the account.
+external_write = true
+
+[limits]
+memory = "1536m"
+
+[login]
+command = ["codex", "login", "--device-auth"]
+credential_file = ".codex/auth.json"
+account_field = "tokens.account_id"
+
+[network]
+# Model calls with a ChatGPT sign-in, and the refresh of that sign-in.
+# shortcut: the proxy sees host names, not paths, so a run could call other chatgpt.com routes with its own
+# login; add a path filter when a run must not hold its login.
+hosts = ["chatgpt.com", "auth.openai.com"]
+
+# A feature is true only with a saved passing row of the shared tool test in proof/<feature>.json.
+[features]
+harmless_edit = false
+forbidden_edit_refused = false
+stop_halfway = false
+survives_crash = false
+delivers_report = false
+savant_read = false
+savant_write_refused = false
+
+[hooks]
+# Documented by the vendor, not tested here.
+supported = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PreCompact", "PostCompact", "SubagentStart", "SubagentStop", "Stop", "SessionEnd"]

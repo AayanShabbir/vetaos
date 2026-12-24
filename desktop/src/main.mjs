@@ -12,6 +12,7 @@ import {
   createDialogConfirm,
   ENGINE_COMMAND_CHANNEL,
 } from './engineCommandService.mjs';
+import { createEngineRequestService, ENGINE_REQUEST_CHANNEL } from './engineRequestService.mjs';
 import {
   createWorkshopCaptureService,
   WORKSHOP_CAPTURE_CHANNEL,
@@ -58,6 +59,7 @@ let service = null;
 let storeService = null;
 let ledgerService = null;
 let engineCommandService = null;
+let engineRequestService = null;
 let workshopCapture = null;
 let cleanupPromise = null;
 
@@ -86,6 +88,7 @@ function cleanupOwned() {
       storeHandlerRemoved: false,
       ledgerHandlerRemoved: false,
       engineCommandHandlerRemoved: false,
+      engineRequestHandlerRemoved: false,
       workshopHandlerRemoved: false,
       windowDestroyed: false,
       staticServerClosed: false,
@@ -111,6 +114,12 @@ function cleanupOwned() {
     try {
       ipcMain.removeHandler(ENGINE_COMMAND_CHANNEL);
       report.engineCommandHandlerRemoved = true;
+    } catch {
+      // Handler was never registered.
+    }
+    try {
+      ipcMain.removeHandler(ENGINE_REQUEST_CHANNEL);
+      report.engineRequestHandlerRemoved = true;
     } catch {
       // Handler was never registered.
     }
@@ -995,6 +1004,17 @@ function startApp() {
       confirm: engineConfirm,
     });
     ipcMain.handle(ENGINE_COMMAND_CHANNEL, (event, request) => engineCommandService.handleInvoke(event, request));
+
+    engineRequestService = createEngineRequestService({
+      engineUrl: process.env.VETAOS_ENGINE_URL,
+      sessionToken: process.env.VETAOS_ENGINE_SESSION_TOKEN,
+      workspaceId: process.env.VETAOS_ENGINE_WORKSPACE_ID,
+      trustedOrigin: staticServer.origin,
+      getTrustedFrame: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null),
+      confirm: engineConfirm,
+      now: Date.now,
+    });
+    ipcMain.handle(ENGINE_REQUEST_CHANNEL, (event, request) => engineRequestService.handleInvoke(event, request));
 
     ipcMain.handle(WORKSHOP_CAPTURE_CHANNEL, (event, request) =>
       workshopCapture.handleInvoke(event, request),

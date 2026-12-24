@@ -1,0 +1,532 @@
+{
+ "list": {
+  "requests": [
+   {
+    "request_id": "req-b5c4ae084c69b382",
+    "state": "done",
+    "reason": null,
+    "kind": "report",
+    "goal": "fix the thing",
+    "repo": "vetaos",
+    "lead_harness": "claude",
+    "harnesses": [
+     "antigravity",
+     "claude",
+     "codex",
+     "opencode"
+    ],
+    "runs_used": 2,
+    "max_runs": 10,
+    "created_at": "2026-12-23T18:15:34.443Z",
+    "deadline_at": "2026-12-23T19:15:34.452Z",
+    "checked": true,
+    "run_states": []
+   },
+   {
+    "request_id": "req-f15621d5491ea449",
+    "state": "done",
+    "reason": null,
+    "kind": "change",
+    "goal": "fix the thing",
+    "repo": "vetaos",
+    "lead_harness": "claude",
+    "harnesses": [
+     "antigravity",
+     "claude",
+     "codex",
+     "opencode"
+    ],
+    "runs_used": 3,
+    "max_runs": 10,
+    "created_at": "2026-12-23T18:15:34.303Z",
+    "deadline_at": "2026-12-23T19:15:34.312Z",
+    "checked": true,
+    "run_states": []
+   },
+   {
+    "request_id": "req-f0870cfd88812d6c",
+    "state": "draft",
+    "reason": null,
+    "kind": "change",
+    "goal": "fix the thing",
+    "repo": "vetaos",
+    "lead_harness": "claude",
+    "harnesses": [
+     "antigravity",
+     "claude",
+     "codex",
+     "opencode"
+    ],
+    "runs_used": 0,
+    "max_runs": 10,
+    "created_at": "2026-12-23T18:15:34.295Z",
+    "deadline_at": null,
+    "checked": false,
+    "run_states": []
+   }
+  ],
+  "next": null
+ },
+ "draft": {
+  "request_id": "req-f0870cfd88812d6c",
+  "state": "draft",
+  "reason": null,
+  "checked": false,
+  "kind": "change",
+  "goal": "fix the thing",
+  "repo": "vetaos",
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "lead_harness": "claude",
+  "harnesses": [
+   "antigravity",
+   "claude",
+   "codex",
+   "opencode"
+  ],
+  "paths": [
+   "src/",
+   "docs/"
+  ],
+  "max_runs": 10,
+  "max_minutes": 60,
+  "runs_used": 0,
+  "repair_rounds": 0,
+  "patch_sha256": null,
+  "digest": "d409c11b9019814b9eee662c33cdafd1a5e15e0008b672877cb1f72e615588bc",
+  "terms": {
+   "goal": "fix the thing",
+   "kind": "change",
+   "repo": "vetaos",
+   "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "lead_harness": "claude",
+   "harnesses": [
+    "antigravity",
+    "claude",
+    "codex",
+    "opencode"
+   ],
+   "paths": [
+    "src/",
+    "docs/"
+   ],
+   "max_runs": 10,
+   "max_minutes": 60,
+   "host": "test-host",
+   "accounts": {
+    "codex": "not verified",
+    "claude": "not verified",
+    "opencode": "not verified",
+    "antigravity": "not verified"
+   },
+   "roles_sha256": "3abf3c6c3c26bd8ee6734c28ba15a2b07c282176642b9a8448858fa2c5035b4c",
+   "harnesses_dir_sha256": "fc7440b7dbb746f91c0a561f1602d249e1a3dd0e5fe42b7eea450eefb1105930",
+   "repo_sha256": "6abb4fb433187407724feb2468ef21b26c8cfc0498558a894e73aea1271b659c"
+  },
+  "runs": [],
+  "usage": {
+   "tokens_in": {
+    "known": null,
+    "unknown_runs": 0
+   },
+   "tokens_out": {
+    "known": null,
+    "unknown_runs": 0
+   },
+   "tokens_cached": {
+    "known": null,
+    "unknown_runs": 0
+   },
+   "cost_usd": {
+    "known": null,
+    "unknown_runs": 0
+   },
+   "cost_sources": []
+  }
+ },
+ "change": {
+  "read": {
+   "request_id": "req-f15621d5491ea449",
+   "state": "done",
+   "reason": null,
+   "checked": true,
+   "kind": "change",
+   "goal": "fix the thing",
+   "repo": "vetaos",
+   "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "lead_harness": "claude",
+   "harnesses": [
+    "antigravity",
+    "claude",
+    "codex",
+    "opencode"
+   ],
+   "paths": [
+    "src/",
+    "docs/"
+   ],
+   "max_runs": 10,
+   "max_minutes": 60,
+   "runs_used": 3,
+   "repair_rounds": 0,
+   "patch_sha256": "bf368dcf57b9f3d7aecb5fa9eabcf7b1022aa8d31ef9d2d62a4d89c3d51cf6fd",
+   "digest": "d409c11b9019814b9eee662c33cdafd1a5e15e0008b672877cb1f72e615588bc",
+   "terms": {
+    "goal": "fix the thing",
+    "kind": "change",
+    "repo": "vetaos",
+    "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "lead_harness": "claude",
+    "harnesses": [
+     "antigravity",
+     "claude",
+     "codex",
+     "opencode"
+    ],
+    "paths": [
+     "src/",
+     "docs/"
+    ],
+    "max_runs": 10,
+    "max_minutes": 60,
+    "host": "test-host",
+    "accounts": {
+     "codex": "not verified",
+     "claude": "not verified",
+     "opencode": "not verified",
+     "antigravity": "not verified"
+    },
+    "roles_sha256": "3abf3c6c3c26bd8ee6734c28ba15a2b07c282176642b9a8448858fa2c5035b4c",
+    "harnesses_dir_sha256": "fc7440b7dbb746f91c0a561f1602d249e1a3dd0e5fe42b7eea450eefb1105930",
+    "repo_sha256": "6abb4fb433187407724feb2468ef21b26c8cfc0498558a894e73aea1271b659c"
+   },
+   "runs": [
+    {
+     "run_id": "run-237d349d6f3c024f",
+     "parent_run_id": null,
+     "harness": "claude",
+     "kind": "lead",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": 1000,
+      "tokens_out": 50,
+      "tokens_cached": 800,
+      "cost_usd": 0.1,
+      "cost_source": "tool"
+     }
+    },
+    {
+     "run_id": "run-567ee5a883caefc1",
+     "parent_run_id": "run-237d349d6f3c024f",
+     "harness": "check",
+     "kind": "check",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": null,
+      "tokens_out": null,
+      "tokens_cached": null,
+      "cost_usd": null,
+      "cost_source": null
+     }
+    },
+    {
+     "run_id": "run-ab7e6719aed5580e",
+     "parent_run_id": "run-237d349d6f3c024f",
+     "harness": "codex",
+     "kind": "review",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": null,
+      "tokens_out": null,
+      "tokens_cached": null,
+      "cost_usd": null,
+      "cost_source": null
+     }
+    }
+   ],
+   "usage": {
+    "tokens_in": {
+     "known": 1000,
+     "unknown_runs": 1
+    },
+    "tokens_out": {
+     "known": 50,
+     "unknown_runs": 1
+    },
+    "tokens_cached": {
+     "known": 800,
+     "unknown_runs": 1
+    },
+    "cost_usd": {
+     "known": 0.1,
+     "unknown_runs": 1
+    },
+    "cost_sources": [
+     "tool"
+    ]
+   }
+  },
+  "result": {
+   "request_id": "req-f15621d5491ea449",
+   "kind": "change",
+   "state": "done",
+   "reason": null,
+   "checked": true,
+   "run_id": "run-237d349d6f3c024f",
+   "harness": "claude",
+   "run_kind": "lead",
+   "code": null,
+   "report": null,
+   "patch": "diff --git a/src/a.txt b/src/a.txt\n--- a/src/a.txt\n+++ b/src/a.txt\n@@ -1 +1 @@\n-a\n+b\n",
+   "patch_sha256": "bf368dcf57b9f3d7aecb5fa9eabcf7b1022aa8d31ef9d2d62a4d89c3d51cf6fd",
+   "runs": [
+    {
+     "run_id": "run-237d349d6f3c024f",
+     "parent_run_id": null,
+     "harness": "claude",
+     "kind": "lead",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": 1000,
+      "tokens_out": 50,
+      "tokens_cached": 800,
+      "cost_usd": 0.1,
+      "cost_source": "tool"
+     }
+    },
+    {
+     "run_id": "run-567ee5a883caefc1",
+     "parent_run_id": "run-237d349d6f3c024f",
+     "harness": "check",
+     "kind": "check",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": null,
+      "tokens_out": null,
+      "tokens_cached": null,
+      "cost_usd": null,
+      "cost_source": null
+     }
+    },
+    {
+     "run_id": "run-ab7e6719aed5580e",
+     "parent_run_id": "run-237d349d6f3c024f",
+     "harness": "codex",
+     "kind": "review",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": null,
+      "tokens_out": null,
+      "tokens_cached": null,
+      "cost_usd": null,
+      "cost_source": null
+     }
+    }
+   ],
+   "usage": {
+    "tokens_in": {
+     "known": 1000,
+     "unknown_runs": 1
+    },
+    "tokens_out": {
+     "known": 50,
+     "unknown_runs": 1
+    },
+    "tokens_cached": {
+     "known": 800,
+     "unknown_runs": 1
+    },
+    "cost_usd": {
+     "known": 0.1,
+     "unknown_runs": 1
+    },
+    "cost_sources": [
+     "tool"
+    ]
+   }
+  }
+ },
+ "report": {
+  "read": {
+   "request_id": "req-b5c4ae084c69b382",
+   "state": "done",
+   "reason": null,
+   "checked": true,
+   "kind": "report",
+   "goal": "fix the thing",
+   "repo": "vetaos",
+   "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "lead_harness": "claude",
+   "harnesses": [
+    "antigravity",
+    "claude",
+    "codex",
+    "opencode"
+   ],
+   "paths": [
+    "src/",
+    "docs/"
+   ],
+   "max_runs": 10,
+   "max_minutes": 60,
+   "runs_used": 2,
+   "repair_rounds": 0,
+   "patch_sha256": null,
+   "digest": "f9af775c267268743d6de7c124b4708e508b79b7f12b55197afef9702070191b",
+   "terms": {
+    "goal": "fix the thing",
+    "kind": "report",
+    "repo": "vetaos",
+    "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "lead_harness": "claude",
+    "harnesses": [
+     "antigravity",
+     "claude",
+     "codex",
+     "opencode"
+    ],
+    "paths": [
+     "src/",
+     "docs/"
+    ],
+    "max_runs": 10,
+    "max_minutes": 60,
+    "host": "test-host",
+    "accounts": {
+     "codex": "not verified",
+     "claude": "not verified",
+     "opencode": "not verified",
+     "antigravity": "not verified"
+    },
+    "roles_sha256": "3abf3c6c3c26bd8ee6734c28ba15a2b07c282176642b9a8448858fa2c5035b4c",
+    "harnesses_dir_sha256": "fc7440b7dbb746f91c0a561f1602d249e1a3dd0e5fe42b7eea450eefb1105930",
+    "repo_sha256": "6abb4fb433187407724feb2468ef21b26c8cfc0498558a894e73aea1271b659c"
+   },
+   "runs": [
+    {
+     "run_id": "run-1bfaed6ec0efb8b6",
+     "parent_run_id": null,
+     "harness": "claude",
+     "kind": "lead",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": 1000,
+      "tokens_out": 50,
+      "tokens_cached": 800,
+      "cost_usd": 0.1,
+      "cost_source": "tool"
+     }
+    },
+    {
+     "run_id": "run-e19ae58e1f131a9d",
+     "parent_run_id": "run-1bfaed6ec0efb8b6",
+     "harness": "codex",
+     "kind": "review",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": null,
+      "tokens_out": null,
+      "tokens_cached": null,
+      "cost_usd": null,
+      "cost_source": null
+     }
+    }
+   ],
+   "usage": {
+    "tokens_in": {
+     "known": 1000,
+     "unknown_runs": 1
+    },
+    "tokens_out": {
+     "known": 50,
+     "unknown_runs": 1
+    },
+    "tokens_cached": {
+     "known": 800,
+     "unknown_runs": 1
+    },
+    "cost_usd": {
+     "known": 0.1,
+     "unknown_runs": 1
+    },
+    "cost_sources": [
+     "tool"
+    ]
+   }
+  },
+  "result": {
+   "request_id": "req-b5c4ae084c69b382",
+   "kind": "report",
+   "state": "done",
+   "reason": null,
+   "checked": true,
+   "run_id": "run-1bfaed6ec0efb8b6",
+   "harness": "claude",
+   "run_kind": "lead",
+   "code": null,
+   "report": "{\"text\": \"the answer\", \"claims\": [{\"claim\": \"claim a\", \"source\": \"https://example.invalid/a\"}]}",
+   "patch": null,
+   "patch_sha256": null,
+   "runs": [
+    {
+     "run_id": "run-1bfaed6ec0efb8b6",
+     "parent_run_id": null,
+     "harness": "claude",
+     "kind": "lead",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": 1000,
+      "tokens_out": 50,
+      "tokens_cached": 800,
+      "cost_usd": 0.1,
+      "cost_source": "tool"
+     }
+    },
+    {
+     "run_id": "run-e19ae58e1f131a9d",
+     "parent_run_id": "run-1bfaed6ec0efb8b6",
+     "harness": "codex",
+     "kind": "review",
+     "state": "succeeded",
+     "retry_of": null,
+     "usage": {
+      "tokens_in": null,
+      "tokens_out": null,
+      "tokens_cached": null,
+      "cost_usd": null,
+      "cost_source": null
+     }
+    }
+   ],
+   "usage": {
+    "tokens_in": {
+     "known": 1000,
+     "unknown_runs": 1
+    },
+    "tokens_out": {
+     "known": 50,
+     "unknown_runs": 1
+    },
+    "tokens_cached": {
+     "known": 800,
+     "unknown_runs": 1
+    },
+    "cost_usd": {
+     "known": 0.1,
+     "unknown_runs": 1
+    },
+    "cost_sources": [
+     "tool"
+    ]
+   }
+  }
+ }
+}

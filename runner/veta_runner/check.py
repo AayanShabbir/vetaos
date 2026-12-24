@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -21,6 +22,8 @@ from veta_runner.scope import git_environment, git_safe_command
 MAX_JUNIT_BYTES = 1024 * 1024
 MAX_REPORT_BYTES = 262144
 REPORT_NAME = "report.json"
+USAGE_NAME = "usage.json"
+MAX_USAGE_BYTES = 4096
 MAX_REPORT_NAMES = 200
 MAX_REPORT_NAME_CHARS = 300
 COMPARE_CHUNK = 65536
@@ -36,6 +39,7 @@ class CheckConfig:
     commands: List[str]
     results: List[str]
     tests: List[str]
+    untested: List[str] = field(default_factory=list)  # code that no command runs
 
 
 @dataclass
@@ -43,6 +47,7 @@ class JUnitSummary:
     passing: Set[str] = field(default_factory=set)
     failing: List[str] = field(default_factory=list)
     total: int = 0
+    missing: List[str] = field(default_factory=list)  # result files that were absent or not usable
 
 
 # ------------------------------------------------------------------ config
@@ -103,7 +108,24 @@ def parse_check_config(raw: bytes) -> CheckConfig:
     tests = check.get("tests")
     if not isinstance(tests, list) or not all(_valid_tests_entry(t) for t in tests):
         raise CheckError("check config tests must be a list of relative paths")
-    return CheckConfig(image=image, commands=list(commands), results=list(results), tests=list(tests))
+    untested = check.get("untested", [])
+    if not isinstance(untested, list) or not all(_valid_tests_entry(t) for t in untested):
+        raise CheckError("check config untested must be a list of relative paths")
+    return CheckConfig(
+        image=image, commands=list(commands), results=list(results), tests=list(tests), untested=list(untested)
+    )
+
+
+def join_commands(commands: List[str]) -> str:
+    """One `sh -c` text: every command runs, each from /work, and one failure fails the check.
+
+    With `&&` a failing first suite would hide the names of all later suites, also in the first run,
+    and then the old tests of those suites would guard nothing.
+    """
+    if len(commands) == 1:
+        return commands[0]
+    runs = "".join(f"(\n{command}\n) || rc=1\n" for command in commands)
+    return f"rc=0\n{runs}exit $rc"
 
 
 def read_base_config(repo: str, base_sha: str, git_host, work_dir):
@@ -138,6 +160,12 @@ def matches_tests(rel: str, tests: List[str]) -> bool:
         elif rel == entry:
             return True
     return False
+
+
+def installed_package_paths(changed: List[str]) -> List[str]:
+    """Changed paths in a node_modules folder at any depth. Node takes those before the packages of the image,
+    so they would run inside the test tools and could forge every result."""
+    return [rel for rel in changed if "node_modules" in rel.split("/")]
 
 
 def _safe_parts(rel: str) -> List[str]:
@@ -400,14 +428,18 @@ def read_junit_results(results_dir, result_paths: List[str]) -> JUnitSummary:
             data = read_regular_file(results_dir, relative, MAX_JUNIT_BYTES)
         except UnsafeFileError as exc:
             log(f"result {result_path} not read: {exc}")
+            summary.missing.append(result_path)
             continue
         parsed = parse_junit_document(data)
         if parsed is None:
             log(f"result {result_path} is empty or not usable")
+            summary.missing.append(result_path)
             continue
         summary.passing |= parsed.passing
         summary.failing.extend(parsed.failing)
         summary.total += parsed.total
+    # a name that failed once is not passing, however often a second test of that name passes
+    summary.passing -= set(summary.failing)
     return summary
 
 
@@ -425,6 +457,31 @@ def read_report_text(root) -> Optional[str]:
     except UnicodeDecodeError:
         log("report file not used: not UTF-8")
         return None
+
+
+def read_usage(root) -> Optional[dict]:
+    """What the run used, from usage.json below root. A wrong file means unknown: it never fails the run."""
+    try:
+        data = json.loads(read_regular_file(root, USAGE_NAME, MAX_USAGE_BYTES))
+    except (UnsafeFileError, ValueError, RecursionError) as exc:
+        log(f"usage file not used: {type(exc).__name__}")
+        return None
+    if not isinstance(data, dict):
+        return None
+    usage = {}
+    for name in ("tokens_in", "tokens_out", "tokens_cached"):
+        value = data.get(name)
+        if type(value) is int and 0 <= value <= 10**12:
+            usage[name] = value
+    cost, source = data.get("cost_usd"), data.get("cost_source")
+    if (
+        type(cost) in (int, float)
+        and 0 <= cost <= 10**6
+        and isinstance(source, str)
+        and re.fullmatch(r"[a-z_]{1,32}", source)
+    ):
+        usage["cost_usd"], usage["cost_source"] = cost, source
+    return usage or None
 
 
 # ------------------------------------------------------------------ outcome

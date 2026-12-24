@@ -7,15 +7,86 @@ hosts = []
 
 [check]
 # Digest-pinned image of the check container. It has no network and no harness.
-# Limit: this image carries no test dependencies yet. Until D6 builds one, a check of vetaos fails closed.
+# Limit: this is still the plain Python image, without test tools, so a check of vetaos fails closed.
+# Build runner/check_image on the Rig, prove it (runner/check_image/prove.py), then put its image id here.
 image = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
-# Run in /work with `sh -c`, in order. Each must write its JUnit result file; one result per test.
+# Each runs in /work with `sh`, in order, also after a failure; one failure fails the check.
+# Suites write a JUnit result file, one result per test. A skipped test counts as failed, so the one test
+# that needs a Docker bridge is left out; runner/tests needs Docker and runs in CI only.
+# -P keeps the current folder off the import path until pytest has started, so no file there can replace pytest.
 commands = [
-  "python -m pytest -q -p no:cacheprovider --junitxml=/results/runner-unit.xml runner/tests_unit",
+  "cd runner && python -P -m pytest -o pythonpath=. -q -p no:cacheprovider --junitxml=/results/runner-unit.xml tests_unit",
+  "cd engine && python -P -m pytest -o pythonpath=. -q -p no:cacheprovider --junitxml=/results/engine.xml --ignore=tests/test_compose_bridge_e2e.py tests",
+  "python -P -m pytest -o pythonpath=. -q -p no:cacheprovider --junitxml=/results/tests.xml tests",
+  "node --test --test-reporter=junit --test-reporter-destination=/results/cli.xml cli/veta.test.mjs",
+  "cd web && vitest run --reporter=junit --outputFile=/results/web.xml",
+  # One result per tool, so the run with the base settings judges them too, by name.
+  '''
+cd web && {
+  rc=0 cases=
+  for tool in 'tsc --noEmit' 'eslint --config eslint.config.js .' \
+      'stylelint --config stylelint.config.mjs "src/**/*.css"' 'vite build'; do
+    if sh -c "$tool"; then result=; else rc=1 result='<failure/>'; fi
+    cases="$cases<testcase classname=\"web-static\" name=\"${tool%% *}\">$result</testcase>"
+  done
+  echo "<testsuite>$cases</testsuite>" > /results/web-static.xml
+  exit $rc
+}''',
 ]
-results = ["/results/runner-unit.xml"]
+results = [
+  "/results/runner-unit.xml", "/results/engine.xml", "/results/tests.xml", "/results/cli.xml", "/results/web.xml",
+  "/results/web-static.xml",
+]
+# Code that no command above runs. A patch that touches it is not judged here: the owner decides.
+# shortcut: the image has no cargo and no Electron, take a folder out when a command runs its tests.
+untested = [
+  "rust/", "desktop/", "scripts/", "start.sh", "**/Dockerfile",
+  "engine/deploy/image-smoke.sh", "engine/deploy/rig/backup-drill.sh", "runner/check_image/prove.py",
+  "runner/tests_tools/", "web/scripts/test-headed.sh", "design/figma/",
+]
 # Test files and test settings. The second check run puts every one of them back to its base version.
+# A new web test outside these folders must be added here; runner/tests_unit/test_e1_check_image.py says so.
 tests = [
   "runner/tests_unit/", "runner/tests/", "engine/tests/", "tests/",
-  "**/conftest.py", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/pyproject.toml",
+  "**/conftest.py", "**/pytest.toml", "**/.pytest.toml", "**/pytest.ini", "**/.pytest.ini", "**/tox.ini", "**/setup.cfg", "**/pyproject.toml",
+  "cli/veta.test.mjs", "cli/index.js", "web/vitest.config.ts", "web/src/test-setup.ts",
+  # Settings of the web tools. A package.json steers imports too: a package can import itself by name.
+  "web/eslint.config.js", "web/tsconfig.json", "web/stylelint.config.mjs", "web/.stylelintignore",
+  "**/package.json",
+  # Vite takes the first of these names that exists. None of them searches for a PostCSS config, which is code too.
+  "web/vite.config.js", "web/vite.config.mjs", "web/vite.config.ts",
+  "web/src/components/__tests__/",
+  "web/src/data/__tests__/",
+  "web/src/hooks/__tests__/",
+  "web/src/ledger/__tests__/",
+  "web/src/shell/__tests__/",
+  "web/src/shell/solar/__tests__/",
+  "web/src/stations/__tests__/",
+  "web/src/stations/engine/__tests__/",
+  "web/src/stations/fitness/__tests__/",
+  "web/src/stations/knowledge/__tests__/",
+  "web/src/stations/life/__tests__/",
+  "web/src/stations/life/cameras/__tests__/",
+  "web/src/stations/life/clipping/__tests__/",
+  "web/src/stations/life/workshop/__tests__/",
+  "web/src/stations/money/__tests__/",
+  "web/src/stations/school/__tests__/",
+  "web/src/stations/settings/__tests__/",
+  "web/scripts/check-src-reachability.test.ts",
+  "web/scripts/gen-tokens.test.ts",
+  "web/scripts/scripts.test.ts",
+  "web/server/serve.test.mjs",
+  "web/src/App.test.tsx",
+  "web/src/desktop/bridge.test.ts",
+  "web/src/gallery/GalleryPage.test.tsx",
+  "web/src/ledger/ledgerContract.test.ts",
+  "web/src/ledger/ledgerReader.test.ts",
+  "web/src/tokens/lightEngineContrast.test.ts",
+  "web/src/tokens/radius.test.ts",
+  "web/src/workspace/readAdapter.test.ts",
+  "web/src/workspace/readContract.test.ts",
+  "web/src/requests/requestAdapter.test.ts",
+  "web/src/stations/engine/map/MapEarth.test.tsx",
+  "web/src/stations/engine/map/globe.test.ts",
+  "web/src/veta/firstSign.test.ts",
 ]

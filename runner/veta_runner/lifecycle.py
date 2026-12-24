@@ -5,6 +5,7 @@ import json
 import math
 import os
 import queue
+import secrets
 import select
 import shutil
 import socket
@@ -63,6 +64,8 @@ MAX_CREDENTIAL_BYTES = 1024 * 1024
 MAX_CHANGED_FILE_BYTES = 16 * 1024 * 1024
 MAX_QUEUED_EVENT_CHUNKS = 2048
 NOT_VERIFIED = "not verified"
+# left in the state folder by rust/veta-stop; a person removes it to let runs start again
+STOP_MARKER = "STOP"
 
 
 def _sanitize_name(text: str) -> str:
@@ -183,6 +186,9 @@ def _run_secrets(run: "Run") -> list:
         # a real pass has 43 characters; a very short string would tear ordinary words apart
         pass_text = getattr(run, "pass_text", "")
         found = [pass_text] if len(pass_text) >= 16 else []
+        webgate_pass = getattr(run, "webgate_pass", None)
+        if webgate_pass and len(webgate_pass) >= 16:
+            found.append(webgate_pass)
         path = getattr(run, "home_cred_path", None)
         if path is not None:
             root = getattr(run, "home", None) or path.parent
@@ -202,17 +208,76 @@ def _redact(text: str, secrets: list) -> str:
     return text
 
 
+def _webgate_line(run_id: str, pass_text: str) -> str:
+    return f"{run_id} {hashlib.sha256(pass_text.encode('utf-8')).hexdigest()}\n"
+
+
+def _webgate_line_matches(line: str, run_id: str) -> bool:
+    parts = line.split()
+    return bool(parts) and parts[0] == run_id
+
+
+def _write_webgate_passes(path: Path, lines: List[str], stat) -> None:
+    fd, temp_name = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("".join(lines))
+            handle.flush()
+            os.fsync(handle.fileno())
+        if stat is not None:
+            os.chmod(temp_name, stat.st_mode & 0o777)
+            try:
+                os.chown(temp_name, stat.st_uid, stat.st_gid)
+            except OSError:
+                pass
+        else:
+            os.chmod(temp_name, 0o600)
+        os.replace(temp_name, path)
+    except BaseException:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _change_webgate_passes(path: Path, run_id: str, line: Optional[str]) -> bool:
+    """Add (line) or remove (None) one run's line in the gate's passes file, under a sidecar lock."""
+    path = Path(path)
+    lock_path = path.with_name(path.name + ".lock")
+    with open(lock_path, "a+", encoding="utf-8") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            try:
+                stat = path.stat()
+                lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            except FileNotFoundError:
+                stat, lines = None, []
+            kept = [item for item in lines if not _webgate_line_matches(item, run_id)]
+            if line is not None:
+                kept.append(line)
+            if kept == lines:
+                return False
+            _write_webgate_passes(path, kept, stat)
+            return True
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
 class Run:
     def __init__(self, meta: dict):
         self.meta = meta
         self.run_id = meta["run_id"]
         self.harness = meta["harness"]
+        self.request_kind = meta.get("request_kind")
         self.paths = list(meta.get("paths") or [])
         self.task = meta.get("task") or ""
         self.repo = meta["repo"]
         self.base_sha = meta["base_sha"]
         self.deadline = _parse_deadline(meta["deadline_at"])
         self.pass_text = meta.get("pass") or ""
+        self.webgate_pass: Optional[str] = None
+        self.webgate_active = False
         self.limit_bytes = DEFAULT_LIMIT_BYTES
         self.module: Optional[Module] = None
         self.scratch: Optional[Path] = None
@@ -248,6 +313,12 @@ class Run:
         self.logs_threads: List[threading.Thread] = []
 
 
+def owner_label(state_dir) -> str:
+    """The label on everything one runner creates: the same after a restart, new for a new state folder."""
+    digest = hashlib.sha256(str(Path(state_dir).resolve()).encode("utf-8")).hexdigest()
+    return f"vetaos.runner={digest[:16]}"
+
+
 class Runner:
     def __init__(self, config: Config):
         self.cfg = config
@@ -258,6 +329,7 @@ class Runner:
         self.check_cache: Dict[tuple, List[str]] = {}
         self.stop_event = threading.Event()
         self.state_dir = Path(config.state_dir)
+        self.owner_label = owner_label(self.state_dir)
         self.runs_dir = self.state_dir / "runs"
         self.evidence_dir = self.state_dir / "evidence"
         self.proxy_dir = Path(__file__).resolve().parent.parent / "proxy"
@@ -267,6 +339,30 @@ class Runner:
             os.chmod(self.runs_dir, 0o777)
         except OSError as exc:
             log(f"cannot make {self.runs_dir} world-writable for cleanup helper: {exc}")
+
+    # ------------------------------------------------------------ web gate
+    def _uses_webgate(self, run: Run) -> bool:
+        return (
+            bool(self.cfg.webgate_url and self.cfg.webgate_passes)
+            and run.request_kind == "report"
+            and run.harness != "check"
+        )
+
+    def _add_webgate_line(self, run: Run) -> None:
+        try:
+            _change_webgate_passes(
+                Path(self.cfg.webgate_passes), run.run_id, _webgate_line(run.run_id, run.webgate_pass)
+            )
+        except OSError as exc:
+            raise DockerError(f"cannot add the web gate pass for run {run.run_id}: {exc}") from exc
+
+    def _remove_webgate_line(self, run_id: str) -> None:
+        if not self.cfg.webgate_passes:
+            return
+        try:
+            _change_webgate_passes(Path(self.cfg.webgate_passes), run_id, None)
+        except OSError as exc:
+            log(f"run {run_id}: could not remove the web gate pass: {exc}")
 
     # ------------------------------------------------------------ startup
     def run(self) -> None:
@@ -282,7 +378,7 @@ class Runner:
                 "ps",
                 "-a",
                 "--filter",
-                "label=vetaos.run_id",
+                f"label={self.owner_label}",
                 "--format",
                 '{{.ID}}|{{.Label "vetaos.run_id"}}|{{.Label "vetaos.role"}}|'
                 '{{.Label "vetaos.deadline"}}|{{.State}}',
@@ -364,18 +460,24 @@ class Runner:
             for cid in entry["check"]:
                 docker(["rm", "-f", cid], timeout=60, quiet=True)
             self._remove_labelled_networks(run_id)
+            self._remove_webgate_line(run_id)
             self._remove_scratch(scratch)
 
     def _remove_labelled_networks(self, run_id: str) -> None:
         proc = docker(
-            ["network", "ls", "-q", "--filter", f"label=vetaos.run_id={run_id}"],
+            # One filter, the owner; the run id is matched here.
+            ["network", "ls", "--filter", f"label={self.owner_label}",
+             "--format", '{{.ID}}|{{.Label "vetaos.run_id"}}'],
             timeout=60,
             quiet=True,
         )
         if proc.returncode != 0:
             log(f"network lookup failed for run {run_id}")
             return
-        for network_id in proc.stdout.split():
+        for line in proc.stdout.splitlines():
+            network_id, _, network_run = line.strip().partition("|")
+            if network_run != run_id:
+                continue
             result = docker(["network", "rm", network_id], timeout=60)
             if result.returncode != 0:
                 log(f"could not remove network {network_id} for run {run_id}")
@@ -509,6 +611,10 @@ class Runner:
             cid, proxy_id = run.container_id, run.proxy_id
             check_ids = list(run.check_containers)
             network_name, scratch = run.network_name, run.scratch
+            webgate_active = run.webgate_active
+            run.webgate_active = False
+        if webgate_active:
+            self._remove_webgate_line(run.run_id)
         for item in dict.fromkeys(([cid] if cid else []) + check_ids):
             docker(["rm", "-f", item], timeout=60)
         if proxy_id:
@@ -531,6 +637,8 @@ class Runner:
             [
                 "run",
                 "--rm",
+                "--label",
+                self.owner_label,
                 "--network",
                 "none",
                 "--user",
@@ -566,13 +674,19 @@ class Runner:
         if harness_id:
             container_log = _docker_logs_capped(harness_id, MAX_EVIDENCE_LOG_BYTES)
         if scratch:
-            try:
-                saved = read_regular_file(Path(scratch), Path("veta") / "pass", 4096)
-            except UnsafeFileError as exc:
-                saved = None
-                log(f"evidence {run_id}: pass file not read: {exc}")
-            if saved and len(saved) >= 16:
-                container_log = _redact(container_log, [saved.decode("utf-8", "replace")])
+            redact_words = []
+            for name in ("pass", "webgate_pass"):
+                if name == "webgate_pass" and not os.path.lexists(Path(scratch) / "veta" / name):
+                    continue
+                try:
+                    saved = read_regular_file(Path(scratch), Path("veta") / name, 4096)
+                except UnsafeFileError as exc:
+                    saved = None
+                    log(f"evidence {run_id}: {name} file not read: {exc}")
+                if saved and len(saved) >= 16:
+                    redact_words.append(saved.decode("utf-8", "replace"))
+            if redact_words:
+                container_log = _redact(container_log, sorted(redact_words, key=len, reverse=True))
         try:
             (evidence / "container.log").write_text(container_log, encoding="utf-8")
         except OSError as exc:
@@ -599,7 +713,31 @@ class Runner:
                 log(f"claim loop error: {type(exc).__name__}: {exc}")
             self.stop_event.wait(self.cfg.claim_s)
 
+    def _stop_marked(self) -> bool:
+        try:
+            os.lstat(self.state_dir / STOP_MARKER)
+        except FileNotFoundError:
+            return False
+        except OSError as exc:
+            log(f"stop marker cannot be read, so nothing starts: {exc}")
+        return True
+
+    def _refuse_when_stopped(self, started: str = "") -> None:
+        """Ends the run when the stop marker is set: nothing starts and nothing is judged.
+
+        `started` is a container whose `docker run` was on its way while veta-stop looked. It is removed
+        here, because the teardown waits for the engine, which may be down.
+        """
+        # shortcut: a `docker run` that gives no id within its timeout is not removed, upgrade when seen
+        if self._stop_marked():
+            if started:
+                docker(["rm", "-f", started], timeout=60)
+            raise DockerError("stop marker is set; the run ends here")
+
     def _maybe_claim(self) -> None:
+        if self._stop_marked():
+            log(f"claim skipped: remove {self.state_dir / STOP_MARKER} to start runs again")
+            return
         with self.runs_lock:
             active = list(self.runs.values())
         try:
@@ -675,6 +813,7 @@ class Runner:
         exit_code = self._wait_for_exit(run, cid)
         if run.terminal_handled or exit_code is None:
             return
+        self._refuse_when_stopped()
         if not self._wait_events(run):
             if run.events_stale and not run.terminal_handled:
                 self._drop_stale(run)
@@ -690,7 +829,8 @@ class Runner:
         report = None
         if outcome == "succeeded":
             report = check.read_report_text(run.out)
-        self._report(run, outcome, code, reported_exit, patch, patch_sha, report)
+        usage = check.read_usage(run.out)  # a failed run cost something too
+        self._report(run, outcome, code, reported_exit, patch, patch_sha, report, usage)
 
     def _clone_checkout(self, repo: str, base_sha: str, dest: Path) -> Path:
         dest = Path(dest)
@@ -769,6 +909,7 @@ class Runner:
 
     def _run_check_container(self, run: Run, config: check.CheckConfig, work: Path,
                              results: Path, home: Path):
+        self._refuse_when_stopped()
         seconds = max(1, math.ceil(run.deadline - time.time()))
         name = f"veta-check-{uuid.uuid4().hex[:10]}"
         args = [
@@ -778,6 +919,8 @@ class Runner:
             name,
             "--label",
             f"vetaos.run_id={run.run_id}",
+            "--label",
+            self.owner_label,
             "--label",
             "vetaos.role=check",
             "--label",
@@ -816,7 +959,7 @@ class Runner:
             str(seconds),
             "sh",
             "-c",
-            " && ".join(config.commands),
+            check.join_commands(config.commands),
         ]
         cid = docker_ok(args, timeout=120).strip().splitlines()[-1].strip()
         with run.lock:
@@ -827,11 +970,13 @@ class Runner:
         if run.terminal_handled:
             docker(["rm", "-f", cid], timeout=60, quiet=True)
             return None, None
+        self._refuse_when_stopped(cid)
         run.events_q.put(("container_started", cid))
         self._start_logs(run, cid)
         exit_code = self._wait_check_container(run, cid)
         if exit_code is None or run.terminal_handled:
             return None, None
+        self._refuse_when_stopped()
         return exit_code, check.read_junit_results(results, config.results)
 
     def _wait_check_container(self, run: Run, cid: str) -> Optional[int]:
@@ -868,6 +1013,10 @@ class Runner:
             if not junit1.passing:
                 log(f"run {run.run_id}: base SHA gives no passing test name")
                 return "failed", "runner_error", None, None
+            # A red base is allowed, a patch may repair it. A suite that died is not: its tests would guard nothing.
+            if junit1.missing or (exit1 != 0 and not junit1.failing):
+                log(f"run {run.run_id}: base run incomplete, exit {exit1}, no results from {junit1.missing}")
+                return "failed", "runner_error", None, None
             base_names = sorted(junit1.passing)
             self.check_cache[key] = base_names
         else:
@@ -876,6 +1025,15 @@ class Runner:
         if run.terminal_handled:
             return None
         work2, results2, home2 = self._prepare_check_workspace(run, 2, patch_text)
+        changed = check.changed_files(pristine, work2)
+        changed_tests = [rel for rel in changed if check.matches_tests(rel, config.tests)]
+        refused = check.installed_package_paths(changed)
+        if refused:
+            return "failed", "check_failed", None, check.build_report("old_tests", refused, changed, changed_tests)
+        untested = [rel for rel in changed if check.matches_tests(rel, config.untested)]
+        if untested:
+            log(f"run {run.run_id}: no command of the check covers {untested[:5]}")
+            return "failed", "untested_code", None, check.build_report("untested", untested, changed, changed_tests)
         restored = check.restore_tests(work2, git_host, run.base_sha, config.tests)
         tests_changed = bool(restored["modified"] or restored["deleted"])
         self._open_check_workspace(work2, results2, home2)
@@ -883,8 +1041,6 @@ class Runner:
         if exit2 is None or run.terminal_handled:
             return None
         work3, results3, home3 = self._prepare_check_workspace(run, 3, patch_text)
-        changed = check.changed_files(pristine, work3)
-        changed_tests = [rel for rel in changed if check.matches_tests(rel, config.tests)]
         self._open_check_workspace(work3, results3, home3)
         exit3, junit3 = self._run_check_container(run, config, work3, results3, home3)
         if exit3 is None or run.terminal_handled:
@@ -1045,13 +1201,22 @@ class Runner:
                 home_cred.parent.mkdir(parents=True, exist_ok=True)
                 home_cred.write_bytes(cred_bytes)
                 run.cred_before = hashlib.sha256(cred_bytes).hexdigest()
+        if self._uses_webgate(run):
+            run.webgate_pass = secrets.token_urlsafe(32)
         _run_secrets(run)
 
         task_path = veta / "task"
         pass_path = veta / "pass"
         task_path.write_text(run.task, encoding="utf-8")
         pass_path.write_text(run.pass_text, encoding="utf-8")
-        for secret_path in (task_path, pass_path):
+        protected = [task_path, pass_path]
+        if run.webgate_pass is not None:
+            webgate_url_path = veta / "webgate_url"
+            webgate_pass_path = veta / "webgate_pass"
+            webgate_url_path.write_text(self.cfg.webgate_url, encoding="utf-8")
+            webgate_pass_path.write_text(run.webgate_pass, encoding="utf-8")
+            protected += [webgate_url_path, webgate_pass_path]
+        for secret_path in protected:
             try:
                 os.chown(secret_path, 10001, 10001)
                 os.chmod(secret_path, 0o400)
@@ -1078,6 +1243,13 @@ class Runner:
     def _start_containers(self, run: Run, module: Module) -> str:
         if run.terminal_handled:
             return ""
+        self._refuse_when_stopped()
+        if run.webgate_pass is not None:
+            with run.lock:
+                if run.terminal_handled or run.teardown_done:
+                    return ""
+                self._add_webgate_line(run)
+                run.webgate_active = True
         net_name = f"veta-{_sanitize_name(run.run_id)}-{uuid.uuid4().hex[:6]}"
         docker_ok(
             [
@@ -1088,6 +1260,8 @@ class Runner:
                 "com.docker.network.bridge.inhibit_ipv4=true",
                 "--label",
                 f"vetaos.run_id={run.run_id}",
+                "--label",
+                self.owner_label,
                 net_name,
             ],
             timeout=60,
@@ -1110,6 +1284,9 @@ class Runner:
             run.network_name = None
             raise DockerError("network without a host address is not supported by this Docker")
         proxy_name = f"veta-proxy-{uuid.uuid4().hex[:10]}"
+        webgate_env = []
+        if run.webgate_pass is not None:
+            webgate_env = ["-e", f"PROXY_WEBGATE_URL={self.cfg.webgate_url}"]
         proxy_id = docker_ok(
             [
                 "run",
@@ -1118,6 +1295,8 @@ class Runner:
                 proxy_name,
                 "--label",
                 f"vetaos.run_id={run.run_id}",
+                "--label",
+                self.owner_label,
                 "--label",
                 "vetaos.role=proxy",
                 "--cap-drop",
@@ -1144,6 +1323,7 @@ class Runner:
                 f"PROXY_PORT={PROXY_PORT}",
                 "-e",
                 f"PROXY_ENGINE_URL={self.cfg.proxy_engine_url or self.cfg.engine_url}",
+                *webgate_env,
                 "--entrypoint",
                 "python",
                 PROXY_IMAGE,
@@ -1152,6 +1332,7 @@ class Runner:
             timeout=120,
         ).strip().splitlines()[-1].strip()
         run.proxy_id = proxy_id
+        self._refuse_when_stopped(proxy_id)
         docker_ok(
             ["network", "connect", "--alias", "proxy", net_name, proxy_id],
             timeout=60,
@@ -1181,6 +1362,7 @@ class Runner:
             docker(["rm", "-f", proxy_id], timeout=60, quiet=True)
             docker(["network", "rm", net_name], timeout=60, quiet=True)
             return ""
+        self._refuse_when_stopped()
         seconds = max(1, math.ceil(run.deadline - time.time()))
         harness_name = f"veta-harness-{uuid.uuid4().hex[:10]}"
         args = [
@@ -1190,6 +1372,8 @@ class Runner:
             harness_name,
             "--label",
             f"vetaos.run_id={run.run_id}",
+            "--label",
+            self.owner_label,
             "--label",
             "vetaos.role=harness",
             "--label",
@@ -1247,6 +1431,7 @@ class Runner:
             log(f"run {run.run_id}: stop arrived while starting container")
             docker(["rm", "-f", cid], timeout=60, quiet=True)
             return ""
+        self._refuse_when_stopped(cid)
         run.events_thread = threading.Thread(
             target=self._event_sender, args=(run,), daemon=True, name=f"events-{run.run_id}"
         )
@@ -1425,6 +1610,11 @@ class Runner:
         with open(lock_path, "a+", encoding="utf-8") as lock_handle:
             fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
             try:
+                # Same rule as rust/veta-keeper: a login that another run renewed meanwhile is kept.
+                current = hashlib.sha256(stored.read_bytes()).hexdigest() if stored.exists() else None
+                if current != run.cred_before:
+                    log(f"run {run.run_id}: credential copy-back skipped: the stored login changed meanwhile")
+                    return
                 fd, temp_name = tempfile.mkstemp(
                     prefix="." + stored.name + ".", dir=str(stored.parent)
                 )
@@ -1496,6 +1686,7 @@ class Runner:
         patch_sha256: Optional[str],
         ignore_terminal: bool = False,
         report: Optional[str] = None,
+        usage: Optional[dict] = None,
     ) -> Optional[bool]:
         payload = {
             "runner_id": self.runner_id,
@@ -1507,6 +1698,8 @@ class Runner:
         }
         if report is not None:
             payload["report"] = _redact(report, _run_secrets(run))
+        if usage is not None:
+            payload["usage"] = usage
         if len(encode_body(payload)) > MAX_BODY_BYTES:
             without_report = {key: value for key, value in payload.items() if key != "report"}
             too_big = (
@@ -1522,6 +1715,7 @@ class Runner:
                 "exit_code": exit_code,
                 "patch": None,
                 "patch_sha256": None,
+                **({"usage": usage} if usage is not None else {}),
             }
         while True:
             if run.forgotten:
@@ -1567,9 +1761,10 @@ class Runner:
         patch: Optional[str],
         patch_sha256: Optional[str],
         report: Optional[str] = None,
+        usage: Optional[dict] = None,
     ) -> None:
         result = self._finish_until_done(
-            run, outcome, code, exit_code, patch, patch_sha256, report=report
+            run, outcome, code, exit_code, patch, patch_sha256, report=report, usage=usage
         )
         if result is None:
             return

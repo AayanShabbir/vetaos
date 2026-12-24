@@ -6,6 +6,7 @@ const WORKSPACE_READ_CHANNEL = 'vetaos:workspace-read';
 const LOCAL_STORE_CHANNEL = 'vetaos:local-store';
 const LEDGER_READ_CHANNEL = 'vetaos:ledger-read';
 const ENGINE_COMMAND_CHANNEL = 'vetaos:engine-command';
+const ENGINE_REQUEST_CHANNEL = 'vetaos:engine-request';
 const WORKSHOP_CAPTURE_CHANNEL = 'vetaos:workshop-capture';
 
 function forwardWorkshopCaptureStop(_event, message) {
@@ -110,6 +111,31 @@ contextBridge.exposeInMainWorld(
           verdict: request && typeof request === 'object' ? request.verdict : undefined,
           evidence: request && typeof request === 'object' ? request.evidence : undefined,
         }),
+    }),
+    dispatch: Object.freeze({
+      create: (request) =>
+        ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, {
+          operation: 'create',
+          goal: request && typeof request === 'object' ? request.goal : undefined,
+          kind: request && typeof request === 'object' ? request.kind : undefined,
+          repo: request && typeof request === 'object' ? request.repo : undefined,
+          baseSha: request && typeof request === 'object' ? request.baseSha : undefined,
+          leadHarness: request && typeof request === 'object' ? request.leadHarness : undefined,
+          harnesses: request && typeof request === 'object' ? request.harnesses : undefined,
+          paths: request && typeof request === 'object' ? request.paths : undefined,
+          maxRuns: request && typeof request === 'object' ? request.maxRuns : undefined,
+          maxMinutes: request && typeof request === 'object' ? request.maxMinutes : undefined,
+        }),
+      list: (before) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'list', before }),
+      read: (requestId) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'read', requestId }),
+      result: (requestId) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'result', requestId }),
+      approve: (requestId) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'approve', requestId }),
+      watch: (requestId, after) =>
+        ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'watch', requestId, after }),
+      stopBranch: (runId) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'stopBranch', runId }),
+      stopRequest: (requestId) =>
+        ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'stopRequest', requestId }),
+      stopAll: () => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'stopAll' }),
     }),
   }),
 );
