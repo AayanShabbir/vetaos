@@ -392,6 +392,13 @@ fn build_commit(git: &Git, config: &Config, request: &Request, patch: &str) -> R
             "binary_file: {path:?} cannot be scanned for secrets"
         ));
     }
+    // git looks for a NUL only in the first 8000 bytes, so a later one passes as text
+    if patch
+        .lines()
+        .any(|l| l.starts_with('+') && l.contains('\0'))
+    {
+        return Err("binary_file: an added line holds a NUL byte".into());
+    }
     let message = format!(
         "veta: {}\n\nPatch-SHA256: {:x}\n",
         request.request_id,

@@ -348,6 +348,8 @@ fn no_scan_means_no_push() {
 fn a_file_that_the_scan_cannot_read_is_refused_and_may_still_be_deleted() {
     let hidden = |work: &Path| fs::write(work.join("src/k.txt"), "\0PRIVATE KEY fake\n").unwrap();
     Setup::new(hidden).refused("binary_file");
+    let late = "a\n".repeat(5000) + "\0PRIVATE KEY fake\n";
+    Setup::new(|work| fs::write(work.join("src/k.txt"), &late).unwrap()).refused("binary_file");
     let mut s = Setup::new(|work| {
         hidden(work);
         git(work, &["add", "-A"]);

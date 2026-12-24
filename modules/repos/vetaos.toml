@@ -39,7 +39,10 @@ results = [
 ]
 # Code that no command above runs. A patch that touches it is not judged here: the owner decides.
 # shortcut: the image has no cargo and no Electron, take a folder out when a command runs its tests.
-untested = ["rust/", "desktop/"]
+untested = [
+  "rust/", "desktop/", "scripts/", "start.sh", "**/Dockerfile",
+  "engine/deploy/image-smoke.sh", "engine/deploy/rig/backup-drill.sh", "runner/check_image/prove.py",
+]
 # Test files and test settings. The second check run puts every one of them back to its base version.
 # A new web test outside these folders must be added here; runner/tests_unit/test_e1_check_image.py says so.
 tests = [
