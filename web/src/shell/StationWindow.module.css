@@ -27,7 +27,7 @@
   padding: 4px;
   border-radius: 999px;
   font-family: var(--apple-font);
-  font-size: 13px;
+  font-size: var(--type-data-size);
   background: var(--apple-segmented-bg);
   box-shadow: var(--apple-segmented-shadow);
 }
@@ -54,7 +54,7 @@
   background: transparent;
   color: var(--apple-station-tab-color);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   cursor: pointer;
   transition: transform 120ms ease;

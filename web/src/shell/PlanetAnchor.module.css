@@ -69,7 +69,7 @@
   border: 1px solid var(--hv-edge);
   background: var(--hud-badge-bg);
   color: var(--hv-accent);
-  font: 700 11px/14px var(--font-mono);
+  font: 700 var(--type-label-size)/14px var(--font-mono);
 }
 
 .calloutMetrics {
@@ -80,15 +80,15 @@
 }
 
 .calloutTitle {
-  font: 700 11px/14px var(--font-mono);
+  font: 700 var(--type-label-size)/14px var(--font-mono);
   color: var(--hv-text-primary);
 }
 
 .calloutRow {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  font: 600 11px/14px var(--font-mono);
+  gap: 8px;
+  font: 600 var(--type-label-size)/14px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

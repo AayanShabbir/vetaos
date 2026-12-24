@@ -23,7 +23,7 @@
 
 .edgeChip text {
   fill: var(--hv-text-primary);
-  font: 600 15px var(--font-mono);
+  font: 600 var(--type-body-size) var(--font-mono);
 }
 
 .node {
@@ -68,11 +68,11 @@
 
 .title {
   fill: var(--hv-text-primary);
-  font: 600 15px var(--font-ui);
+  font: 600 var(--type-body-size) var(--font-ui);
 }
 
 .status {
-  font: 15px var(--font-mono);
+  font: var(--type-body-size) var(--font-mono);
   fill: var(--hv-text-secondary);
 }
 

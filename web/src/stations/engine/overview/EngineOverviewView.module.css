@@ -7,7 +7,7 @@
   grid-template-rows: minmax(0, 1fr);
   gap: 8px;
   min-height: 0;
-  font: 12px/16px var(--font-ui);
+  font: var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--hv-text-primary);
 }
@@ -140,7 +140,7 @@
   grid-template-columns: 80px minmax(0, 1fr) 16px;
   align-items: center;
   gap: 8px;
-  font: 12px/16px var(--font-mono);
+  font: var(--type-label-size)/16px var(--font-mono);
   color: var(--hv-text-secondary);
 }
 
@@ -161,12 +161,12 @@ span.push {
 }
 
 .readout {
-  font: 12px/16px var(--font-mono);
+  font: var(--type-label-size)/16px var(--font-mono);
   color: var(--hv-text-secondary);
 }
 
 .readout strong {
-  font-size: 20px;
+  font-size: var(--type-title-size);
   font-weight: 600;
   color: var(--hv-text-primary);
 }
@@ -210,7 +210,7 @@ span.push {
 .harness {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .harness > span:last-child {
@@ -234,7 +234,7 @@ span.push {
   flex-direction: column;
   justify-content: space-between;
   padding: 4px;
-  font: 12px/16px var(--font-mono);
+  font: var(--type-label-size)/16px var(--font-mono);
   color: var(--hv-text-primary);
   border: 1px solid var(--hv-edge-dim);
 }

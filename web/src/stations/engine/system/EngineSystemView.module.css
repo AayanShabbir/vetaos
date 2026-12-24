@@ -6,7 +6,7 @@
   grid-template-rows: minmax(0, 1fr);
   gap: 8px;
   min-height: 0;
-  font: 12px/16px var(--font-ui);
+  font: var(--type-label-size)/16px var(--font-ui);
   color: var(--hv-text-primary);
 }
 
@@ -34,7 +34,7 @@
 }
 
 .key {
-  font: 12px/16px var(--font-mono);
+  font: var(--type-label-size)/16px var(--font-mono);
   color: var(--hv-accent);
 }
 
@@ -50,7 +50,7 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font: 12px/16px var(--font-ui);
+  font: var(--type-label-size)/16px var(--font-ui);
 }
 
 .rolesTable th {
@@ -59,7 +59,7 @@
   overflow: hidden;
   border-bottom: 1px solid var(--hv-edge-dim);
   color: var(--hv-text-secondary);
-  font: 12px/16px var(--font-mono);
+  font: var(--type-label-size)/16px var(--font-mono);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -134,7 +134,7 @@
   margin-left: auto;
   overflow-wrap: anywhere;
   color: var(--hv-text-secondary);
-  font: 12px/16px var(--font-mono);
+  font: var(--type-label-size)/16px var(--font-mono);
 }
 
 .switches {
@@ -170,7 +170,7 @@
 
 .budgetLabel {
   color: var(--hv-text-secondary);
-  font: 12px/16px var(--font-mono);
+  font: var(--type-label-size)/16px var(--font-mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -180,11 +180,11 @@
   height: 26px;
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
-  border-radius: 6px 0;
+  border-radius: var(--cut-control) 0;
   corner-shape: bevel;
   background: color-mix(in srgb, var(--hv-surface) 66%, transparent);
   color: var(--hv-text-primary);
-  font: 12px/16px var(--font-mono);
+  font: var(--type-label-size)/16px var(--font-mono);
 }
 
 .budgetInput:focus-visible {
@@ -194,7 +194,7 @@
 
 .budgetRange {
   color: var(--hv-text-secondary);
-  font: 12px/16px var(--font-mono);
+  font: var(--type-label-size)/16px var(--font-mono);
 }
 
 .defaultsFoot {

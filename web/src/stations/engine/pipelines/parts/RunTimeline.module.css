@@ -6,14 +6,14 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-primary);
 }
 
 .empty {
   padding: 12px;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   color: var(--hv-text-secondary);
 }
 
@@ -31,7 +31,7 @@
 .tick {
   position: absolute;
   bottom: 2px;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-secondary);
   white-space: nowrap;
@@ -47,7 +47,7 @@
   position: absolute;
   bottom: 2px;
   left: 4px;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-accent);
   white-space: nowrap;
@@ -151,7 +151,7 @@
 .label {
   overflow: hidden;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 28px;
   color: var(--hv-text-primary);
   white-space: nowrap;
@@ -174,7 +174,7 @@
   top: 50%;
   left: 0;
   transform: translateY(-50%);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-secondary);
 }
@@ -201,7 +201,7 @@
   top: 2px;
   z-index: 2;
   margin-left: 4px;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 14px;
   color: var(--hv-text-secondary);
   white-space: nowrap;
@@ -244,7 +244,7 @@
   transform: translateX(-50%);
   background: var(--hv-surface);
   color: var(--hv-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 14px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -284,11 +284,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 10px;
+  gap: 2px 8px;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-secondary);
 }

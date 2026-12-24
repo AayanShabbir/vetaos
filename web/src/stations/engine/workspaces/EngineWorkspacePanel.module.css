@@ -11,7 +11,7 @@
   overflow: hidden;
   pointer-events: auto;
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: var(--type-body-size);
   line-height: 20px;
   color: var(--hv-text-primary);
   background: color-mix(in srgb, var(--hv-surface) 76%, transparent);
@@ -20,7 +20,7 @@
     inset 0 1px 0 var(--hv-edge-inner),
     var(--hv-glass-shadow);
   backdrop-filter: blur(18px) saturate(145%);
-  border-radius: var(--hv-chamfer-panel) 0;
+  border-radius: var(--cut-panel) 0;
   corner-shape: bevel;
 }
 
@@ -87,14 +87,14 @@
   padding: 8px 12px;
   border: 1px solid var(--hv-edge-dim);
   background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   flex: none;
 }
 
 .ageStamp {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-secondary);
   font-variant-numeric: tabular-nums;
@@ -126,7 +126,7 @@
 
 .stateHeading {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   line-height: 24px;
   font-weight: 600;
   color: var(--hv-text-primary);
@@ -134,7 +134,7 @@
 
 .stateCopy {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--type-body-size);
   line-height: 20px;
   color: var(--hv-text-secondary);
 }
@@ -147,7 +147,7 @@
 
 .workspaceId {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-secondary);
 }
@@ -164,7 +164,7 @@
 
 .detailHeading {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   line-height: 24px;
   font-weight: 600;
   color: var(--hv-text-primary);
@@ -172,7 +172,7 @@
 
 .detailDescription {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--type-body-size);
   line-height: 20px;
   color: var(--hv-text-secondary);
 }

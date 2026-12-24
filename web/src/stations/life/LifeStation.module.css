@@ -7,7 +7,7 @@
   overflow: visible;
   pointer-events: none;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-primary);
 }
@@ -51,7 +51,7 @@
   right: 16px;
   width: var(--engine-inspector);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 1.45;
   color: var(--hv-text-primary);
 }
@@ -136,7 +136,7 @@
 .lifeEarthLink {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 28px;
   padding: 2px 8px;
   border: 1px solid var(--hv-edge-dim);
@@ -144,7 +144,7 @@
   background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
   color: var(--hv-text-secondary);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   cursor: pointer;
 }
@@ -172,7 +172,7 @@
 .lifeWord,
 .lifeSectionTitle {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   font-weight: 600;
   line-height: 20px;
 }
@@ -182,13 +182,13 @@
 .lifeAgentStatus,
 .lifeDueDate {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   color: var(--hv-text-secondary);
 }
 
 .lifeSectionDate {
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -280,7 +280,7 @@
 
 .lifeGoalChartLabel {
   margin: 0 0 4px;
-  font: 600 11px/16px var(--font-ui);
+  font: 600 var(--type-label-size)/16px var(--font-ui);
   color: var(--hv-text-secondary);
 }
 
@@ -318,7 +318,7 @@
 .lifeClockTime {
   font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
-  font-size: 24px;
+  font-size: var(--type-title-size);
   font-weight: 700;
   line-height: 28px;
   letter-spacing: -0.02em;
@@ -330,13 +330,13 @@
 .lifeWidgetFoot,
 .lifeClassKind {
   color: var(--hv-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-label-size);
 }
 
 .lifeLabel,
 .lifeWidgetTitle {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--hv-text-secondary);
@@ -372,7 +372,7 @@
 
 .lifeCourse {
   color: var(--hv-accent);
-  font-size: 20px;
+  font-size: var(--type-title-size);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -380,13 +380,13 @@
 .lifeGlanceValue,
 .lifeSummaryItem strong {
   font-family: var(--font-mono);
-  font-size: 20px;
+  font-size: var(--type-title-size);
   font-weight: 600;
 }
 
 .inspectorValue {
   font-family: var(--font-mono);
-  font-size: 24px;
+  font-size: var(--type-title-size);
   font-weight: 400;
   line-height: 40px;
 }
@@ -443,7 +443,7 @@
   /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
   .lifeRings :global(.life-chart-ring-values) {
     gap: 4px;
-    font-size: 12px;
+    font-size: var(--type-label-size);
     line-height: 16px;
   }
 
@@ -483,7 +483,7 @@
   align-items: center;
   justify-content: end;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   color: var(--hv-text-secondary);
 }
 
@@ -517,7 +517,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   font-weight: 600;
   line-height: 16px;
   color: var(--hv-text-primary);
@@ -540,7 +540,7 @@
   margin-left: auto;
   padding: 0 8px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
 }
 
 .lifeStockChange.isUp {
@@ -557,7 +557,7 @@
   flex: none;
   padding: 0 8px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   color: var(--hv-accent);
   background: var(--hud-badge-bg);
 }
@@ -599,7 +599,7 @@
 }
 
 .lifeMoveDay small {
-  font-size: 11px;
+  font-size: var(--type-label-size);
 }
 
 .lifeStrip .lifeOption {
@@ -647,7 +647,7 @@
 }
 
 .lifeClassRow .lifeCourse {
-  font-size: 14px;
+  font-size: var(--type-body-size);
   line-height: 16px;
 }
 
@@ -703,14 +703,14 @@
 
 .lifeAgentsTitle {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--type-body-size);
   font-weight: 600;
   line-height: 20px;
   color: var(--hv-text-primary);
 }
 
 .lifeAgentsCount {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-secondary);
   font-variant-numeric: tabular-nums;
@@ -723,14 +723,14 @@
 
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
 .lifeBlock :global(.life-athena-title) {
-  font-size: 17px;
+  font-size: var(--type-heading-size);
   font-weight: 600;
   line-height: 24px;
 }
 
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
 .lifeBlock:global(.life-athena) p {
-  font-size: 14px;
+  font-size: var(--type-body-size);
   line-height: 20px;
 }
 
@@ -741,7 +741,7 @@
 
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
 .lifeAgent :global(.life-agent-status) {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--apple-secondary-label);
 }
@@ -784,7 +784,7 @@
 
 .lifeItemTitle {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   font-weight: 600;
   line-height: 20px;
   white-space: normal;
@@ -866,7 +866,7 @@
 
 .lifeTwoLine > .lifeRowText {
   grid-row: 1;
-  font: 400 12px/16px var(--font-ui);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .lifeTwoLine > .lifeRowMeta {
@@ -874,7 +874,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: 400 11px/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
   color: var(--hv-text-secondary);
 }
 
@@ -972,7 +972,7 @@
   align-items: center;
   gap: 4px 8px;
   color: var(--hv-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
 }
 
@@ -1011,7 +1011,7 @@
   width: calc(var(--tl-label) - 4px);
   color: var(--hv-text-secondary);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   text-align: right;
 }
@@ -1030,7 +1030,7 @@
   background: var(--apple-material-opaque);
   color: var(--hv-text-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   text-align: left;
   cursor: pointer;
@@ -1071,7 +1071,7 @@
   border-radius: 4px;
   background: var(--apple-material-opaque);
   color: var(--hv-text-primary);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   pointer-events: none;
 }
@@ -1107,7 +1107,7 @@
 }
 
 .lifeInspector .lifeLabel {
-  font-size: 11px;
+  font-size: var(--type-label-size);
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--apple-secondary-label);
@@ -1115,7 +1115,7 @@
 
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
 .lifeInspector .lifeBlock :global(.life-athena-title) {
-  font-size: 20px;
+  font-size: var(--type-title-size);
   font-weight: 700;
   line-height: 28px;
   letter-spacing: -0.02em;
@@ -1124,20 +1124,20 @@
 
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
 .lifeInspector .lifeBlock:global(.life-athena) p {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 19px;
   color: var(--hv-text-secondary);
 }
 
 .lifeInspector .lifeAgentsTitle {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   font-weight: 600;
   line-height: 18px;
   color: var(--apple-label);
 }
 
 .lifeInspector .lifeAgentName {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   font-weight: 600;
   line-height: 18px;
   color: var(--apple-label);
@@ -1146,13 +1146,13 @@
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global preserves existing hooks */
 .lifeInspector .lifeAgent :global(.life-agent-status) {
   font-family: var(--apple-font);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--apple-secondary-label);
 }
 
 .lifeInspector .lifeSectionTitle {
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   font-weight: 600;
   line-height: 22px;
   color: var(--apple-label);
@@ -1174,19 +1174,19 @@
 }
 
 .lifeInspector .lifeTimelineDue {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 18px;
   color: var(--apple-secondary-label);
 }
 
 .lifeInspector .lifeTimelineHourLabel {
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--apple-secondary-label);
 }
 
 .lifeInspector .lifeTimelineBlock {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 18px;
 }
 
@@ -1196,33 +1196,33 @@
 }
 
 .lifeInspector .lifeTimelineBlockMeta {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--apple-secondary-label);
   font-variant-numeric: tabular-nums;
 }
 
 .lifeInspector .lifeTimelineDetail {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 18px;
   color: var(--apple-label);
 }
 
 .lifeInspector .lifeItemTitle {
-  font-size: 17px;
+  font-size: var(--type-heading-size);
   font-weight: 600;
   line-height: 22px;
   color: var(--apple-label);
 }
 
 .lifeInspector .lifeMuted {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 18px;
   color: var(--apple-secondary-label);
 }
 
 .lifeInspector .lifeBack {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   font-weight: 600;
   line-height: 18px;
 }
@@ -1249,14 +1249,14 @@
   min-width: 56px;
   font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
-  font-size: 20px;
+  font-size: var(--type-title-size);
   font-weight: 700;
   line-height: 26px;
   color: var(--hv-edge);
 }
 
 .lifeGlanceUnit {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   font-weight: 600;
   color: var(--hv-accent);
 }
@@ -1269,7 +1269,7 @@
 .lifeGlanceLabel {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   font-weight: 500;
   color: var(--hv-text-secondary);
 }
@@ -1314,7 +1314,7 @@
 }
 
 .lifeScheduleKind {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   color: var(--hv-text-primary);
 }
 
@@ -1326,7 +1326,7 @@
   flex: none;
   padding: 0 8px;
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   font-weight: 600;
   line-height: 16px;
   color: var(--apple-blue-label);
@@ -1387,7 +1387,7 @@
 }
 
 .lifeDueMonth {
-  font-size: 11px;
+  font-size: var(--type-label-size);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--hv-text-secondary);
@@ -1402,7 +1402,7 @@
 }
 
 .lifeDueDay {
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   font-weight: 700;
   color: var(--hv-text-primary);
 }
@@ -1428,7 +1428,7 @@
   flex: none;
   padding: 0 8px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: var(--type-label-size);
   font-weight: 600;
   line-height: 15px;
   color: var(--hv-text-primary);
@@ -1467,7 +1467,7 @@
 .lifeInspector .lifeVetaEyebrow {
   align-self: center;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--type-label-size);
   font-weight: 600;
   letter-spacing: 0.16em;
   color: var(--hv-edge);
@@ -1478,7 +1478,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 0;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 19px;
   color: var(--hv-text-primary);
 }
@@ -1515,7 +1515,7 @@
 
 .lifeInspector .lifeAgentsCount {
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--type-label-size);
   font-weight: 600;
   line-height: 16px;
   color: var(--hv-text-secondary);
@@ -1526,7 +1526,7 @@
   padding: 0 8px;
   border-left: 1px solid var(--hv-edge-dim);
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   color: var(--hv-text-primary);

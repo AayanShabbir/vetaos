@@ -41,7 +41,7 @@
 
 .needs ul {
   flex: 1 0 auto;
-  gap: 6px;
+  gap: 8px;
 }
 
 /* Urgent cards: amber for approvals and idle, red for errors. */
@@ -60,7 +60,7 @@
   max-height: 112px;
   padding: 4px 0 4px 10px;
   border-left: 3px solid var(--alert-tone);
-  border-radius: 8px 0;
+  border-radius: var(--cut-control) 0;
   corner-shape: bevel;
   background: linear-gradient(
     90deg,
@@ -86,12 +86,12 @@
   grid-area: head;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
 .alertRank {
-  font: 600 12px/14px var(--font-mono);
+  font: 600 var(--type-label-size)/14px var(--font-mono);
   color: var(--alert-tone);
 }
 
@@ -123,7 +123,7 @@ button.alertBtn {
   height: 36px;
   min-height: 36px;
   padding: 0 6px;
-  border-radius: 6px 0;
+  border-radius: var(--cut-control) 0;
   corner-shape: bevel;
   font-weight: 600;
 }
@@ -225,7 +225,7 @@ button.alertBtn {
 }
 
 .projectLine > strong {
-  font: 600 13px/16px var(--font-ui);
+  font: 600 var(--type-data-size)/16px var(--font-ui);
 }
 
 .progressBar {
@@ -262,11 +262,11 @@ button.alertBtn {
   padding: 6px 8px;
   border: 1px solid color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
   border-left: 2px solid var(--hue, var(--hv-accent));
-  border-radius: 6px 0;
+  border-radius: var(--cut-control) 0;
   corner-shape: bevel;
   background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
   color: var(--hv-text-primary);
-  font: 12px/16px var(--font-ui);
+  font: var(--type-label-size)/16px var(--font-ui);
   text-align: left;
   cursor: pointer;
   transition:
@@ -300,7 +300,7 @@ button.alertBtn {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-height: 0;
 }
 
@@ -323,7 +323,7 @@ button.alertBtn {
 }
 
 .flowDetail > strong {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
 }
 
@@ -365,7 +365,7 @@ button.alertBtn {
 
 .askAnswer p {
   margin: 0;
-  font: 12px/16px var(--font-ui);
+  font: var(--type-label-size)/16px var(--font-ui);
 }
 
 /* Fleet cards */
@@ -377,7 +377,7 @@ button.alertBtn {
 .agentFacts {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ring {
@@ -412,7 +412,7 @@ button.alertBtn {
 
 .ringText {
   fill: var(--hv-text-primary);
-  font: 12px var(--font-mono);
+  font: var(--type-label-size) var(--font-mono);
 }
 
 .spark {
@@ -453,12 +453,12 @@ li > .tight > span:nth-child(3) {
   grid-template-columns: 36px 8px 56px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   font-weight: 400;
 }
 
 .stepLine > time {
-  font: 12px var(--font-mono);
+  font: var(--type-label-size) var(--font-mono);
   color: var(--hv-text-secondary);
 }
 
@@ -471,7 +471,7 @@ li > .tight > span:nth-child(3) {
 }
 
 .tag {
-  font: 12px/14px var(--font-mono);
+  font: var(--type-label-size)/14px var(--font-mono);
   text-transform: uppercase;
   color: var(--hv-accent);
 }
@@ -499,7 +499,7 @@ li > .tight > span:nth-child(3) {
 }
 
 .who {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   color: color-mix(in srgb, var(--hue) 45%, var(--hv-text-primary));
 }
 

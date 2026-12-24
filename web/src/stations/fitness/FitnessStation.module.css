@@ -118,7 +118,7 @@
   color: inherit;
   padding: 0;
   font: inherit;
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   line-height: 20px;
   font-variant-numeric: tabular-nums;
   text-align: left;
@@ -166,7 +166,7 @@
   .fitnessWorkoutMeta,
   .fitnessHistoryMeta {
   color: var(--apple-fitness-meta);
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   font-weight: 400;
 }
@@ -211,7 +211,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--hv-text-secondary);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   padding: 0 7px;
   cursor: pointer;
@@ -292,13 +292,13 @@
   position: absolute;
   display: flex;
   flex-direction: column;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--apple-secondary-label);
 }
 
 .fitnessCalloutText strong {
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   line-height: 20px;
   font-weight: 600;
   color: var(--apple-label);
@@ -401,7 +401,7 @@
 .inspector {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   max-width: 720px;
   padding: 14px 16px;
   border: 1px solid var(--hv-card-border);
@@ -421,7 +421,7 @@
 .eyebrow {
   margin: 0;
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -444,13 +444,13 @@
 .rowsProvenance {
   margin: 0;
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
 }
 
 .rows {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -492,7 +492,7 @@
   padding: 1px 6px;
   border: 1px solid var(--hv-card-border);
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
@@ -506,13 +506,13 @@
 .rowState {
   flex: none;
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
 }
 
 .rowMeta {
   flex: none;
   color: var(--hv-text-tertiary);
-  font: 400 var(--text-xs) / 16px var(--font-mono);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -538,26 +538,26 @@
 
 .kvRow dt {
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
 .kvRow dd {
   margin: 0;
   color: var(--hv-text-primary);
-  font: 400 var(--text-xs) / 16px var(--font-ui);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
   overflow-wrap: anywhere;
 }
 
 .routeLine {
   margin: 4px 0 0;
   color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / 16px var(--font-ui);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
 }
 
 .routeLabel {
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
@@ -566,7 +566,7 @@
   border: 0;
   background: transparent;
   color: var(--hv-text-primary);
-  font: 500 var(--text-xs) / 16px var(--font-ui);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-ui);
   text-align: left;
   text-decoration: underline;
   cursor: pointer;
@@ -585,7 +585,7 @@
   min-height: var(--hit-target-min);
   padding: 4px 12px;
   border: 1px solid var(--hv-selection-outline);
-  font: 500 var(--text-sm) / 20px var(--font-ui);
+  font: 500 var(--text-sm) / var(--type-title-size) var(--font-ui);
   cursor: pointer;
 }
 

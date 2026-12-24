@@ -55,7 +55,7 @@
   background-color: var(--apple-money-search-bg);
   color: var(--apple-focus-white);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   padding: 0 8px 0 28px;
 }
@@ -84,7 +84,7 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: 0;
   border-bottom: 1px solid var(--apple-money-row-divider);
   background: transparent;
@@ -122,7 +122,7 @@
   .moneyBudgetNote,
   .moneyPaperCash {
   color: var(--apple-secondary-label);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   font-weight: 400;
 }
@@ -146,7 +146,7 @@
 
 .moneyHeadline {
   white-space: normal;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 18px;
   max-height: 36px;
   color: var(--apple-focus-white);
@@ -156,7 +156,7 @@
 }
 
 .moneySource {
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 14px;
 }
 
@@ -196,7 +196,7 @@
 }
 
 .moneyLast {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   font-weight: 600;
   text-align: right;
@@ -211,7 +211,7 @@
   justify-content: center;
   color: var(--hv-text-primary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -267,7 +267,7 @@
 }
 
 .moneyPriceChange {
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   line-height: 20px;
   font-weight: 600;
 }
@@ -306,7 +306,7 @@
   background: transparent;
   color: var(--hv-text-secondary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   padding: 0 7px;
   cursor: pointer;
@@ -364,12 +364,12 @@
 }
 
 .moneyStatLabel {
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 14px;
 }
 
 .moneyStatValue {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   font-weight: 600;
 }
@@ -401,7 +401,7 @@
   flex: none;
   margin: 0;
   height: 24px;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 24px;
   font-weight: 600;
   color: var(--apple-money-card-title);
@@ -432,14 +432,14 @@
 }
 
 .moneyPairLabel {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   color: var(--apple-secondary-label);
 }
 
 .moneyPairValue {
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   font-weight: 600;
 }
@@ -471,7 +471,7 @@
 .moneyBudgetName {
   flex: none;
   width: 88px;
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   line-height: 20px;
   font-weight: 600;
 }
@@ -503,7 +503,7 @@
   flex: none;
   width: 148px;
   text-align: right;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
 }
 
@@ -548,7 +548,7 @@
 
 .moneyPaperH {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 14px;
   color: var(--hv-text-secondary);
 }
@@ -585,7 +585,7 @@
   }
 
   .moneyPriceChange {
-    font-size: 12px;
+    font-size: var(--type-label-size);
     line-height: 16px;
   }
 }
@@ -605,7 +605,7 @@
 .inspector {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   max-width: 720px;
   padding: 14px 16px;
   border: 1px solid var(--hv-card-border);
@@ -633,7 +633,7 @@
 .eyebrow {
   margin: 0;
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -654,7 +654,7 @@
   gap: 4px 12px;
   margin: 0;
   color: var(--hv-text-primary);
-  font: 500 var(--text-xs) / 16px var(--font-ui);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-ui);
 }
 
 .statusDot {
@@ -675,7 +675,7 @@
 .rowsProvenance {
   margin: 0;
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
 }
 
 .listHead {
@@ -688,12 +688,12 @@
 
 .listTitle {
   color: var(--hv-text-primary);
-  font: 600 var(--text-sm) / 20px var(--font-ui);
+  font: 600 var(--text-sm) / var(--type-title-size) var(--font-ui);
 }
 
 .listCue {
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
 }
 
 .rows {
@@ -745,7 +745,7 @@
 .rowMeta {
   flex: none;
   color: var(--hv-text-tertiary);
-  font: 400 var(--text-xs) / 16px var(--font-mono);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -755,7 +755,7 @@
   border: 1px solid var(--hv-card-border);
   border-radius: 0;
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
@@ -794,26 +794,26 @@
 
 .kvRow dt {
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
 .kvRow dd {
   margin: 0;
   color: var(--hv-text-primary);
-  font: 400 var(--text-xs) / 16px var(--font-ui);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
   overflow-wrap: anywhere;
 }
 
 .routeLine {
   margin: 4px 0 0;
   color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / 16px var(--font-ui);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
 }
 
 .routeLabel {
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
@@ -822,7 +822,7 @@
   border: 0;
   background: transparent;
   color: var(--hv-text-primary);
-  font: 500 var(--text-xs) / 16px var(--font-ui);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-ui);
   text-align: left;
   text-decoration: underline;
   cursor: pointer;
@@ -842,7 +842,7 @@
   padding: 4px 12px;
   border: 1px solid var(--hv-selection-outline);
   border-radius: 0;
-  font: 500 var(--text-sm) / 20px var(--font-ui);
+  font: 500 var(--text-sm) / var(--type-title-size) var(--font-ui);
   cursor: pointer;
 }
 

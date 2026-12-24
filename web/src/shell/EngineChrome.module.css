@@ -12,7 +12,7 @@
   background: var(--hv-engine-back-bg);
   color: var(--hv-text-primary);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   cursor: pointer;
   border-radius: var(--hv-chamfer-md);
@@ -48,7 +48,7 @@
   border: var(--hv-engine-back-kbd-border);
   color: var(--hv-text-secondary);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
 }
 
@@ -119,9 +119,9 @@
   background: transparent;
   border: 0;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   letter-spacing: -0.01em;
-  border-radius: var(--hv-chamfer-sm) 0;
+  border-radius: var(--cut-control) 0;
   corner-shape: bevel;
   cursor: pointer;
 }
@@ -181,7 +181,7 @@
   padding: 0 16px;
   border-radius: 0;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   font-variant-numeric: tabular-nums;
   color: var(--hv-text-primary);
   overflow: auto hidden;
@@ -213,7 +213,7 @@
 .footerStation {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .footerActions {
@@ -301,7 +301,7 @@
 
 .zoneLabel {
   color: var(--hv-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   letter-spacing: 0;
 }
 
@@ -323,7 +323,7 @@
 }
 
 .dockLabel {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
 }
 
@@ -340,7 +340,7 @@
 
   .statusZone {
     padding: 0 10px;
-    gap: 6px;
+    gap: 8px;
   }
 
   .zoneLabel {
@@ -388,7 +388,7 @@
     flex-wrap: nowrap;
     height: auto;
     padding: 0 6px;
-    gap: 6px;
+    gap: 8px;
   }
 
   .statusZone:nth-child(2) {

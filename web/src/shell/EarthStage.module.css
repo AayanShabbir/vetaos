@@ -65,7 +65,7 @@
   align-items: center;
   padding: 6px 10px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   background: color-mix(in srgb, var(--hv-surface) 72%, transparent);
   border: 1px solid color-mix(in srgb, var(--hv-accent) 24%, transparent);
 }

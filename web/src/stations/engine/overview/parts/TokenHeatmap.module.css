@@ -24,11 +24,11 @@
 
 .stats dd {
   margin: 0;
-  font: 600 13px/18px var(--font-ui);
+  font: 600 var(--type-data-size)/18px var(--font-ui);
 }
 
 .stats dt {
-  font: 12px/14px var(--font-ui);
+  font: var(--type-label-size)/14px var(--font-ui);
   color: var(--hv-text-secondary);
 }
 
@@ -104,7 +104,7 @@
 
 .months {
   margin-top: 4px;
-  font: 12px/14px var(--font-ui);
+  font: var(--type-label-size)/14px var(--font-ui);
   color: var(--hv-text-secondary);
   white-space: nowrap;
 }
@@ -127,7 +127,7 @@
   background: var(--hv-surface);
   border: 1px solid color-mix(in srgb, var(--hv-accent) 50%, transparent);
   box-shadow: 0 8px 32px color-mix(in srgb, var(--hv-accent) 20%, transparent);
-  font-size: 12px;
+  font-size: var(--type-label-size);
 }
 
 .split ul {
@@ -152,5 +152,5 @@
 
 .donut text {
   fill: var(--hv-text-primary);
-  font: 600 13px var(--font-ui);
+  font: 600 var(--type-data-size) var(--font-ui);
 }

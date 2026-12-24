@@ -9,7 +9,7 @@
   border: 1px solid var(--p2r3-edge);
   border-radius: 6px;
   font-family: var(--p2r3-font-ui);
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
@@ -24,7 +24,7 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   line-height: 24px;
   font-weight: 600;
 }
@@ -32,7 +32,7 @@
 .sectionMeta {
   margin: 0;
   color: var(--p2r3-ink-secondary);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
 }
 
@@ -63,7 +63,7 @@
 
 .chartTitle {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--type-body-size);
   line-height: 20px;
   font-weight: 600;
 }
@@ -71,7 +71,7 @@
 .chartSub {
   margin: 0;
   color: var(--p2r3-ink-secondary);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 16px;
 }
 
@@ -83,25 +83,25 @@
   border: 1px solid var(--p2r3-edge-strong);
   border-radius: 3px;
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
   letter-spacing: 0.04em;
 }
 
 .answer {
   margin: 0;
   color: var(--p2r3-ink-primary);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 18px;
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   color: var(--p2r3-ink-secondary);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   list-style: none;
 }
 
@@ -206,20 +206,20 @@
 .axisLabel {
   fill: var(--p2r3-ink-secondary);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .axisNote {
   margin: 0;
   color: var(--p2r3-ink-secondary);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .tick {
   fill: var(--p2r3-ink-tertiary);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .gridLine {
@@ -265,7 +265,7 @@
 .sloText {
   fill: var(--p2r3-data-slo);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .gapBand {
@@ -277,7 +277,7 @@
 .gapText {
   fill: var(--p2r3-ink-primary);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
   font-weight: 600;
 }
 
@@ -290,7 +290,7 @@
 .markText {
   fill: var(--p2r3-ink-primary);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
   paint-order: stroke;
   stroke: var(--p2r3-chart-label-halo);
   stroke-width: 3;
@@ -305,7 +305,7 @@
 .breachText {
   fill: var(--p2r3-state-danger-label);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .hatchBg {
@@ -321,7 +321,7 @@
 .laneLabel {
   fill: var(--p2r3-ink-secondary);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .runBar {
@@ -338,7 +338,7 @@
 .runBarText {
   fill: var(--p2r3-ink-inverse);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .runMarker {
@@ -348,7 +348,7 @@
 .runUnknownText {
   fill: var(--p2r3-ink-primary);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
   paint-order: stroke;
   stroke: var(--p2r3-chart-label-halo);
   stroke-width: 3;
@@ -373,12 +373,12 @@
 .heatHour {
   color: var(--p2r3-ink-secondary);
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .heatValue {
   font-family: var(--p2r3-font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   font-weight: 600;
 }
 
@@ -440,7 +440,7 @@
 
 .budgetName {
   grid-area: name;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   font-weight: 600;
 }
 
@@ -471,20 +471,20 @@
   color: var(--p2r3-ink-primary);
   background: repeating-linear-gradient(45deg, var(--p2r3-data-gap) 0 1px, transparent 1px 4px);
   font-family: var(--p2r3-font-mono);
-  font-size: 9px;
+  font-size: var(--type-label-size);
 }
 
 .budgetValue {
   grid-area: value;
   font-family: var(--p2r3-font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   white-space: nowrap;
 }
 
 .budgetMeta {
   grid-area: meta;
   color: var(--p2r3-ink-secondary);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .calGap {
@@ -522,7 +522,7 @@
 .calTextLight,
 .calTextDark {
   font-family: var(--p2r3-font-mono);
-  font-size: 10px;
+  font-size: var(--type-label-size);
 }
 
 .calTextMissing {
@@ -548,7 +548,7 @@
 
 .tableSummary {
   color: var(--p2r3-ink-secondary);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   cursor: pointer;
 }
 
@@ -562,7 +562,7 @@
   width: 100%;
   border-collapse: collapse;
   font-family: var(--p2r3-font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
 }
 
 .tableGrid caption {

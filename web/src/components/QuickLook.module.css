@@ -67,7 +67,7 @@
 
 .title {
   margin: 8px 0;
-  font-size: 17px;
+  font-size: var(--type-heading-size);
   line-height: 22px;
   font-weight: 600;
   color: var(--apple-ql-card-ink);
@@ -89,7 +89,7 @@
   background: var(--apple-ql-close-bg);
   color: var(--apple-ql-close-ink);
   font-family: inherit;
-  font-size: 24px;
+  font-size: var(--type-title-size);
   line-height: inherit;
   cursor: pointer;
 }

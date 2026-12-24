@@ -35,7 +35,7 @@
 
 .vetaAiTitle {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--type-body-size);
   font-weight: 600;
 }
 
@@ -43,7 +43,7 @@
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--apple-fill-tertiary);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   color: var(--apple-secondary-label);
 }
 
@@ -55,14 +55,14 @@
   background: transparent;
   color: var(--apple-label);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   cursor: pointer;
 }
 
 .vetaAiChips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   padding: 12px 16px 0;
 }
 
@@ -73,7 +73,7 @@
   background: var(--apple-fill-quaternary);
   color: var(--apple-secondary-label);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   cursor: pointer;
 }
 
@@ -83,14 +83,14 @@
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .vetaAiMsg {
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--apple-fill-quaternary);
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 18px;
 }
 
@@ -116,7 +116,7 @@
   color: var(--apple-label);
   border: 1px solid var(--apple-separator-opaque);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--type-data-size);
 }
 
 .vetaAiSend {
@@ -127,7 +127,7 @@
   background: var(--apple-system-blue);
   color: var(--apple-white);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   font-weight: 600;
   cursor: pointer;
 }
@@ -139,7 +139,7 @@
   z-index: 96;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 10px 14px;
   border-radius: 12px;
   background: var(--apple-drawer-bg);

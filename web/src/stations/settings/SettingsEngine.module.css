@@ -72,18 +72,18 @@
 .controlGroup {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .controlLabel {
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-ui);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-ui);
 }
 
 .buttonRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .optionBtn {
@@ -92,7 +92,7 @@
   border: 1px solid var(--hv-card-border);
   background: transparent;
   color: var(--hv-text-primary);
-  font: 500 var(--text-xs) / 16px var(--font-ui);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-ui);
   cursor: pointer;
 }
 
@@ -132,7 +132,7 @@
 .countLine {
   margin: 0;
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -187,7 +187,7 @@
 .rowIndex {
   flex: none;
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -207,15 +207,15 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / 16px var(--font-mono);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-mono);
 }
 
 .rowMeta {
   flex: none;
   color: var(--hv-text-tertiary);
-  font: 400 var(--text-xs) / 16px var(--font-mono);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-mono);
 }
 
 .rowChevron {
@@ -226,11 +226,11 @@
 .harnessChip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 1px 6px;
   border: 1px solid var(--hv-card-border);
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
@@ -277,7 +277,7 @@
 .panelEyebrow {
   margin: 0;
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -317,14 +317,14 @@
 
 .evidenceRow dt {
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
 .evidenceRow dd {
   margin: 0;
   color: var(--hv-text-primary);
-  font: 400 var(--text-xs) / 16px var(--font-ui);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
   overflow-wrap: anywhere;
 }
 
@@ -339,7 +339,7 @@
   border: 0;
   background: transparent;
   color: var(--planet-mercury);
-  font: 500 var(--text-xs) / 16px var(--font-ui);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-ui);
   text-align: left;
   text-decoration: underline;
   cursor: pointer;

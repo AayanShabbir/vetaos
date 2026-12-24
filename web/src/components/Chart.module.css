@@ -102,7 +102,7 @@
 }
 
 .hudBulletLabel {
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-primary);
   font-variant-numeric: tabular-nums;

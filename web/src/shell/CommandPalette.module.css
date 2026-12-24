@@ -23,7 +23,7 @@
 .cmdHeader {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 12px 16px;
   border-bottom: var(--apple-hairline);
 }
@@ -41,7 +41,7 @@
   background: transparent;
   color: var(--apple-label);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--type-body-size);
   outline: none;
 }
 
@@ -52,7 +52,7 @@
   background: transparent;
   color: var(--apple-secondary-label);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   cursor: pointer;
 }
 
@@ -64,7 +64,7 @@
 
 .cmdScopeBanner {
   padding: 4px 8px 8px;
-  font-size: 11px;
+  font-size: var(--type-label-size);
   color: var(--apple-secondary-label);
 }
 
@@ -88,7 +88,7 @@
   background: transparent;
   color: var(--apple-label);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   text-align: left;
   cursor: pointer;
 }
@@ -99,7 +99,7 @@
 }
 
 .cmdItemHint {
-  font-size: 11px;
+  font-size: var(--type-label-size);
   color: var(--apple-secondary-label);
   font-family: var(--font-mono);
 }
@@ -107,7 +107,7 @@
 .cmdEmpty {
   padding: 20px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   color: var(--apple-secondary-label);
 }
 
@@ -120,7 +120,7 @@
   gap: 16px;
   padding: 8px 16px;
   border-top: var(--apple-hairline);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   color: var(--apple-secondary-label);
   font-family: var(--font-mono);
 }

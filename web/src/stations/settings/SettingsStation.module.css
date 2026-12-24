@@ -10,7 +10,7 @@
   overflow: visible;
   pointer-events: none;
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
   color: var(--hv-text-primary);
@@ -21,7 +21,7 @@
   min-height: 0;
   pointer-events: none;
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 1.45;
   color: var(--hv-text-primary);
   font-variant-numeric: tabular-nums;
@@ -43,7 +43,7 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--hv-text-secondary);
-  font: 500 11px/14px var(--font-mono);
+  font: 500 var(--type-label-size)/14px var(--font-mono);
   letter-spacing: 0.04em;
   cursor: pointer;
 }
@@ -73,7 +73,7 @@
 .settingsProfile {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 8px;
   border: 1px solid var(--hud-row-divider);
   background: var(--surface-recessed-bg);
@@ -88,7 +88,7 @@
   border: 1px solid var(--hv-edge-dim);
   background: var(--hud-badge-bg);
   color: var(--planet-mercury);
-  font: 600 12px/16px var(--font-mono);
+  font: 600 var(--type-label-size)/16px var(--font-mono);
 }
 
 .settingsPerson,
@@ -104,14 +104,14 @@
 }
 
 .settingsPerson strong {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   color: var(--hv-text-primary);
 }
 
 .settingsPerson small,
   .settingsRowText small {
   color: var(--hv-text-secondary);
-  font: 400 11px/15px var(--font-mono);
+  font: 400 var(--type-label-size)/15px var(--font-mono);
 }
 
 .settingsSearch {
@@ -125,7 +125,7 @@
   color: var(--hv-text-primary);
   background: var(--surface-recessed-bg);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--type-label-size);
 }
 
 .settingsSearch:focus-visible {
@@ -136,7 +136,7 @@
 .settingsNav {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   flex: 1 0 auto;
   padding-bottom: 8px;
 }
@@ -154,7 +154,7 @@
 
 .settingsNavHeading {
   color: var(--hv-text-secondary);
-  font: 600 11px/14px var(--font-mono);
+  font: 600 var(--type-label-size)/14px var(--font-mono);
   letter-spacing: 0.08em;
   padding: 0 6px 2px;
 }
@@ -171,7 +171,7 @@
   background: transparent;
   text-align: left;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: normal;
   cursor: pointer;
 }
@@ -219,15 +219,15 @@
   background: var(--surface-recessed-bg);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 11px;
+  gap: 8px;
+  font-size: var(--type-label-size);
 }
 
 .settingsStorage {
   display: flex;
   justify-content: space-between;
   color: var(--hv-text-secondary);
-  font: 500 11px/14px var(--font-mono);
+  font: 500 var(--type-label-size)/14px var(--font-mono);
 }
 
 .settingsStorageBar {
@@ -244,7 +244,7 @@
 
 .settingsDescription {
   color: var(--hv-text-secondary);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 15px;
   margin: 0;
 }
@@ -252,7 +252,7 @@
 .settingsRowLabel {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
@@ -308,7 +308,7 @@
 .settingsFooter {
   margin: 0 2px;
   color: var(--hv-text-secondary);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 15px;
 }
 
@@ -351,7 +351,7 @@
 .settingsGlassSection {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 10px;
   border: 1px solid var(--hud-card-border);
   background: var(--surface-recessed-bg);
@@ -361,7 +361,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font: 600 11px/14px var(--font-mono);
+  font: 600 var(--type-label-size)/14px var(--font-mono);
   letter-spacing: 0.08em;
   color: var(--hv-text-secondary);
 }
@@ -378,7 +378,7 @@
   border: 1px solid var(--hud-row-divider);
   background: transparent;
   color: var(--hv-text-secondary);
-  font: 500 11px/14px var(--font-mono);
+  font: 500 var(--type-label-size)/14px var(--font-mono);
   cursor: pointer;
 }
 
@@ -395,7 +395,7 @@
 
 .settingsValue {
   color: var(--hv-text-secondary);
-  font: 500 11px/15px var(--font-mono);
+  font: 500 var(--type-label-size)/15px var(--font-mono);
   text-align: right;
 }
 
@@ -408,7 +408,7 @@
 .settingsLink {
   color: var(--planet-mercury);
   text-decoration: none;
-  font: 500 11px/15px var(--font-mono);
+  font: 500 var(--type-label-size)/15px var(--font-mono);
 }
 
 .settingsLink:focus-visible {
@@ -421,7 +421,7 @@
   padding: 6px 8px;
   border-top: 1px solid var(--hud-row-divider);
   color: var(--hv-text-secondary);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 15px;
 }
 
@@ -429,7 +429,7 @@
   display: inline;
   margin: 0 4px 0 0;
   color: var(--hv-text-primary);
-  font-size: 11px;
+  font-size: var(--type-label-size);
 }
 
 .settingsExtra,

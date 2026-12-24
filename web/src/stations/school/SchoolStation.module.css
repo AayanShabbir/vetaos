@@ -42,7 +42,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   flex: 1 1 auto;
   overflow: visible;
@@ -54,12 +54,12 @@
   height: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 0 10px;
   border: 0;
   background: var(--apple-school-chip-bg);
   color: var(--apple-secondary-label);
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   font-weight: 400;
   cursor: pointer;
@@ -91,7 +91,7 @@
   border: 0;
   background: var(--apple-school-chip-bg);
   color: inherit;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
@@ -186,7 +186,7 @@
   margin: 0;
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   line-height: 20px;
   font-weight: 600;
 }
@@ -196,7 +196,7 @@
 }
 
 .schoolColCountNum {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -228,7 +228,7 @@
   background-position: 8px 100%;
   background-repeat: no-repeat;
   color: inherit;
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -265,7 +265,7 @@
 .schoolRowMeta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -289,7 +289,7 @@
 
 .schoolTitle,
   .schoolDue {
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 16px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -316,7 +316,7 @@
 }
 
 .schoolTag {
-  font-size: 11px;
+  font-size: var(--type-label-size);
   line-height: 14px;
   padding: 2px 6px;
   white-space: nowrap;
@@ -336,7 +336,7 @@
 }
 
 .schoolRowAction .schoolDue {
-  font-size: 13px;
+  font-size: var(--type-data-size);
 }
 
 .schoolColEmpty {
@@ -348,7 +348,7 @@
   justify-content: center;
   gap: 8px;
   color: var(--apple-secondary-label);
-  font-size: 13px;
+  font-size: var(--type-data-size);
   line-height: 18px;
 }
 
@@ -363,7 +363,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--type-label-size);
   line-height: 16px;
   font-weight: 400;
 }
@@ -374,7 +374,7 @@
 
 .schoolNextDue {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--type-label-size);
   color: var(--apple-secondary-label);
 }
 
@@ -404,7 +404,7 @@
 }
 
 .schoolEmptyLine {
-  font-size: 16px;
+  font-size: var(--type-heading-size);
   line-height: 20px;
   font-weight: 400;
 }
@@ -422,7 +422,7 @@
 .inspector {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   max-width: 720px;
   padding: 14px 16px;
   border: 1px solid var(--hv-card-border);
@@ -442,7 +442,7 @@
 .eyebrow {
   margin: 0;
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -458,13 +458,13 @@
 .stateLine {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   align-self: flex-start;
   margin: 0;
   padding: 1px 6px;
   border: 1px solid color-mix(in srgb, var(--hv-status-idle) 45%, var(--hv-card-border));
   color: var(--hv-text-primary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
@@ -503,26 +503,26 @@
 
 .kvRow dt {
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
 .kvRow dd {
   margin: 0;
   color: var(--hv-text-primary);
-  font: 400 var(--text-xs) / 16px var(--font-ui);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
   overflow-wrap: anywhere;
 }
 
 .routeLine {
   margin: 4px 0 0;
   color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / 16px var(--font-ui);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
 }
 
 .routeLabel {
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
@@ -531,7 +531,7 @@
   border: 0;
   background: transparent;
   color: var(--planet-mercury);
-  font: 500 var(--text-xs) / 16px var(--font-ui);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-ui);
   text-align: left;
   text-decoration: underline;
   cursor: pointer;
@@ -550,7 +550,7 @@
   min-height: var(--hit-target-min);
   padding: 4px 12px;
   border: 1px solid var(--hv-selection-outline);
-  font: 500 var(--text-sm) / 20px var(--font-ui);
+  font: 500 var(--text-sm) / var(--type-title-size) var(--font-ui);
   cursor: pointer;
 }
 
@@ -586,7 +586,7 @@
 .listCol {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -594,7 +594,7 @@
 .rowsEmpty {
   margin: 0;
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
 }
 
 .rowsEmpty {
@@ -645,7 +645,7 @@
 .rowIndex {
   flex: none;
   color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -654,7 +654,7 @@
   padding: 1px 6px;
   border: 1px solid var(--hv-card-border);
   color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / 16px var(--font-mono);
+  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   letter-spacing: 0.04em;
 }
 
@@ -668,7 +668,7 @@
 .rowDue {
   flex: none;
   color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / 16px var(--font-mono);
+  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

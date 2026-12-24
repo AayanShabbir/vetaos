@@ -122,6 +122,8 @@
   --scroll-edge-mask: linear-gradient(to bottom, transparent 0%, #05070c 16px, #05070c calc(100% - 16px), transparent 100%);
   --scrollbar-thumb: rgb(218 226 238 / 24%);
   --scrollbar-thumb-hover: rgb(218 226 238 / 40%);
+  --cut-panel: 14px;
+  --cut-control: 6px;
   --radius-capsule: 24px;
   --radius-rail-item: 14px;
   --radius-island: 20px;
@@ -164,6 +166,8 @@
   --motion-base: 200ms;
   --motion-settle: 280ms;
   --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --screen-rail: clamp(300px, 19vw, 640px);
+  --screen-list: clamp(260px, 13vw, 420px);
   --rail-width: 62px;
   --topbar-height: 44px;
   --inspector-width: 340px;
