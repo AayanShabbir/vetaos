@@ -166,15 +166,60 @@ def _chmod_writable_tree(root: Path) -> None:
             os.chmod(path, 0o777 if mode & 0o111 else 0o666)
 
 
+NON_SECRET_KEYS = {"token_type", "type", "scope", "scopes", "account", "account_field", "email", "username", "name"}
+
+
 def _login_strings(value) -> list:
-    """Every string in a login file that can be a token. Names and mail addresses are not."""
+    """Every credential string in a login file. Names, mail addresses, token types and scopes are not."""
     if isinstance(value, dict):
-        value = list(value.values())
+        found = []
+        for key, item in value.items():
+            if str(key).lower() not in NON_SECRET_KEYS:
+                found += _login_strings(item)
+        return found
     if isinstance(value, list):
         return [found for item in value for found in _login_strings(item)]
-    if isinstance(value, str) and len(value) >= 16 and "@" not in value and not any(map(str.isspace, value)):
+    if isinstance(value, str) and len(value) >= 8 and "@" not in value and not any(map(str.isspace, value)):
         return [value]
     return []
+
+
+def _login_tokens(data: bytes) -> list:
+    text = data.decode("utf-8", "replace")
+    try:
+        return _login_strings(json.loads(text))
+    except (ValueError, RecursionError):
+        return [line.strip() for line in text.splitlines() if len(line.strip()) >= 8]
+
+
+def _read_login_tokens(root: Path, relative: Path, label: str, run_id: str):
+    """Return (tokens, note); `note` is set when a login file exists and could not be read."""
+    relative = Path(relative)
+    if not os.path.lexists(os.path.join(os.fspath(root), *relative.parts)):
+        return [], None
+    try:
+        data = read_regular_file(root, relative, MAX_CREDENTIAL_BYTES)
+    except (UnsafeFileError, OSError, ValueError) as exc:
+        log(f"run {run_id}: {label} login file not read for redaction: {type(exc).__name__}")
+        return [], f"{label} login file not read: {type(exc).__name__}"
+    return _login_tokens(data), None
+
+
+def _credential_locations(run) -> list:
+    found = []
+    path = getattr(run, "home_cred_path", None)
+    if path is not None:
+        path = Path(path)
+        root = Path(getattr(run, "home", None) or path.parent)
+        try:
+            found.append(("home", root, path.relative_to(root)))
+        except ValueError:
+            pass
+    path = getattr(run, "stored_cred_path", None)
+    if path is not None:
+        path = Path(path)
+        found.append(("stored", path.parent, Path(path.name)))
+    return found
 
 
 def _run_secrets(run: "Run") -> list:
@@ -186,17 +231,58 @@ def _run_secrets(run: "Run") -> list:
         webgate_pass = getattr(run, "webgate_pass", None)
         if webgate_pass and len(webgate_pass) >= 16:
             found.append(webgate_pass)
-        path = getattr(run, "home_cred_path", None)
-        if path is not None:
-            root = getattr(run, "home", None) or path.parent
-            try:
-                data = read_regular_file(root, path.relative_to(root), MAX_CREDENTIAL_BYTES)
-                if data is not None:
-                    found += _login_strings(json.loads(data))
-            except (UnsafeFileError, ValueError, RecursionError) as exc:
-                log(f"run {run.run_id}: login file not read for redaction: {type(exc).__name__}")
-        run.secrets = sorted(found, key=len, reverse=True)
+        for label, root, relative in _credential_locations(run):
+            tokens, _note = _read_login_tokens(root, relative, label, run.run_id)
+            found += tokens
+        run.secrets = sorted(set(found), key=len, reverse=True)
     return run.secrets
+
+
+def _scratch_login_locations(scratch: Path, state_dir) -> list:
+    """The home login copy and every stored login that matches it or the recorded path."""
+    home = scratch / "home"
+    if not home.is_dir():
+        return []
+    rels = set()
+    marker = scratch / "credential_path"
+    if os.path.lexists(marker):
+        try:
+            rel = Path(marker.read_text(encoding="utf-8").strip())
+            if rel.parts and not rel.is_absolute() and ".." not in rel.parts:
+                rels.add(rel)
+        except OSError as exc:
+            log(f"evidence: credential_path not read: {type(exc).__name__}")
+    stored_roots = []
+    creds = Path(state_dir) / "creds" if state_dir is not None else None
+    if creds is not None and creds.is_dir():
+        for harness_dir in sorted(creds.iterdir()):
+            if not harness_dir.is_dir() or harness_dir.is_symlink():
+                continue
+            stored_roots.append(harness_dir)
+            for dirpath, _dirnames, filenames in os.walk(harness_dir, followlinks=False):
+                for name in filenames:
+                    try:
+                        rel = (Path(dirpath) / name).relative_to(harness_dir)
+                    except ValueError:
+                        continue
+                    if os.path.lexists(home / rel):
+                        rels.add(rel)
+    locations = []
+    for rel in sorted(rels):
+        locations.append(("home", home, rel))
+        for harness_dir in stored_roots:
+            if os.path.lexists(harness_dir / rel):
+                locations.append(("stored", harness_dir, rel))
+    return locations
+
+
+def _fresh_run_secrets(run) -> list:
+    """Run secrets plus whichever login tokens the home and stored files hold now."""
+    found = list(_run_secrets(run))
+    for label, root, relative in _credential_locations(run):
+        tokens, _note = _read_login_tokens(root, relative, label, run.run_id)
+        found += tokens
+    return sorted(set(found), key=len, reverse=True)
 
 
 def _redact(text: str, secrets: list) -> str:
@@ -669,41 +755,62 @@ class Runner:
         evidence = self.evidence_dir / run_id
         try:
             evidence.mkdir(parents=True, exist_ok=True)
-            (evidence / "reason.txt").write_text("gone\n", encoding="utf-8")
         except OSError as exc:
             log(f"evidence {run_id}: cannot write reason: {exc}")
             return
         container_log = ""
         if harness_id:
             container_log = _docker_logs_capped(harness_id, MAX_EVIDENCE_LOG_BYTES)
+        redact_words = []
+        notes = []
         if scratch:
-            redact_words = []
+            scratch = Path(scratch)
             for name in ("pass", "webgate_pass"):
-                if name == "webgate_pass" and not os.path.lexists(Path(scratch) / "veta" / name):
+                if name == "webgate_pass" and not os.path.lexists(scratch / "veta" / name):
                     continue
                 try:
-                    saved = read_regular_file(Path(scratch), Path("veta") / name, 4096)
+                    saved = read_regular_file(scratch, Path("veta") / name, 4096)
                 except UnsafeFileError as exc:
                     saved = None
-                    log(f"evidence {run_id}: {name} file not read: {exc}")
+                    log(f"evidence {run_id}: {name} file not read: {type(exc).__name__}")
                 if saved and len(saved) >= 16:
                     redact_words.append(saved.decode("utf-8", "replace"))
-            if redact_words:
-                container_log = _redact(container_log, sorted(redact_words, key=len, reverse=True))
+            state_dir = getattr(self, "state_dir", None)
+            for label, root, relative in _scratch_login_locations(scratch, state_dir):
+                tokens, note = _read_login_tokens(root, relative, label, run_id)
+                redact_words += tokens
+                if note and note not in notes:
+                    notes.append(note)
+        secrets_found = sorted(set(redact_words), key=len, reverse=True)
+        if secrets_found:
+            container_log = _redact(container_log, secrets_found)
+        reason = "gone\n" + "".join(f"{note}\n" for note in notes)
+        if secrets_found:
+            reason = _redact(reason, secrets_found)
+        try:
+            (evidence / "reason.txt").write_text(reason, encoding="utf-8")
+        except OSError as exc:
+            log(f"evidence {run_id}: cannot write reason: {exc}")
         try:
             (evidence / "container.log").write_text(container_log, encoding="utf-8")
         except OSError as exc:
             log(f"evidence {run_id}: cannot write container.log: {exc}")
         if scratch:
-            work = Path(scratch) / "work"
-            git_host = Path(scratch) / "git-host"
+            work = scratch / "work"
+            git_host = scratch / "git-host"
             if git_host.is_dir() and not git_host.is_symlink():
                 try:
-                    patch = build_patch(work, Path(scratch) / "evidence.index", git_dir=git_host)
+                    patch = build_patch(work, scratch / "evidence.index", git_dir=git_host)
                     if patch:
-                        (evidence / "work.patch").write_bytes(
-                            patch[:MAX_EVIDENCE_PATCH_BYTES]
-                        )
+                        if any(secret.encode("utf-8") in patch for secret in secrets_found):
+                            (evidence / "work.patch").write_bytes(
+                                b"work.patch not saved: it contained a secret value\n"
+                            )
+                            log(f"evidence {run_id}: work.patch not saved: secret value found")
+                        else:
+                            (evidence / "work.patch").write_bytes(
+                                patch[:MAX_EVIDENCE_PATCH_BYTES]
+                            )
                 except (ScopeError, OSError) as exc:
                     log(f"evidence {run_id}: work.patch failed: {exc}")
 
@@ -1196,6 +1303,7 @@ class Runner:
             home_cred = home / relative
             run.stored_cred_path = stored
             run.home_cred_path = home_cred
+            (scratch / "credential_path").write_text(str(relative), encoding="utf-8")
             cred_bytes = None
             try:
                 cred_bytes = read_regular_file(
