@@ -28,6 +28,7 @@
     'totals totals totals'
     'table table table'
     'activity activity gates';
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .body[data-fleet-view='cards'] .work {
@@ -35,6 +36,7 @@
     'totals totals totals'
     'table table table'
     'table table table';
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .orbit {

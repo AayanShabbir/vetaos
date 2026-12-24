@@ -1,14 +1,30 @@
 {
   "name": "p10-fleet-overview",
   "route": "/?tab=fleet",
-  "viewport": [1440, 900],
+  "viewport": [
+    1440,
+    900
+  ],
   "steps": [
     {
       "action": "wait",
       "target": "#fleet-table-wrap",
       "expect": {
-        "visible": ["#panel-fleet.is-active", "#fleet-table-wrap"],
-        "countAtLeast": { "sel": "#fleet-table-wrap tbody tr.fleet-row", "n": 5 }
+        "visible": [
+          "#panel-fleet.is-active",
+          "#fleet-table-wrap"
+        ],
+        "countAtLeast": {
+          "sel": "#fleet-table-wrap tr[data-fleet-harness]",
+          "n": 5
+        }
+      }
+    },
+    {
+      "action": "click",
+      "target": "[data-testid=\"fleet-view-baseline\"]",
+      "expect": {
+        "visible": "[data-testid=\"fleet-view-cards\"]"
       }
     },
     {
@@ -18,36 +34,65 @@
       "expect": {
         "visible": "#fleet-grid",
         "hidden": "#fleet-table-wrap",
-        "countAtLeast": { "sel": "#fleet-grid .v4-fleet-card", "n": 5 }
+        "countAtLeast": {
+          "sel": "#fleet-grid .v4-fleet-card",
+          "n": 5
+        }
       }
     },
     {
       "action": "click",
       "target": "[data-testid=\"fleet-view-table\"]",
-      "expect": { "visible": "#fleet-table-wrap", "hidden": "#fleet-grid" }
+      "expect": {
+        "visible": "#fleet-table-wrap",
+        "hidden": "#fleet-grid"
+      }
     },
     {
       "action": "click",
       "target": "[data-fleet-sort=\"name\"]",
-      "expect": { "visible": "#fleet-table-wrap" }
+      "expect": {
+        "visible": "#fleet-table-wrap"
+      }
     },
     {
       "action": "click",
-      "target": "#fleet-table-wrap tbody tr.fleet-row",
-      "expect": { "visible": "#fleet-inspector" }
+      "target": "#fleet-table-wrap tr[data-fleet-harness] button",
+      "expect": {
+        "visible": "#fleet-inspector"
+      }
     },
     {
       "action": "click",
       "target": "[data-testid=\"engine-tab-overview\"]",
       "strip": true,
       "expect": {
-        "visible": ["#panel-overview.is-active", "#kpi-val-workspaces", "#kpi-val-tasks"]
+        "visible": [
+          "#panel-overview.is-active",
+          "[data-testid=\"overview-view-dashboard\"]"
+        ]
+      }
+    },
+    {
+      "action": "click",
+      "target": "[data-testid=\"overview-view-dashboard\"]"
+    },
+    {
+      "action": "wait",
+      "target": "#kpi-val-tasks",
+      "expect": {
+        "visible": [
+          "#kpi-val-workspaces",
+          "#kpi-val-tasks"
+        ]
       }
     },
     {
       "action": "click",
       "target": "#overview-status-queue .bento-queue-list .overview-row",
-      "expect": { "visible": "#panel-pipelines.is-active" }
+      "expect": {
+        "visible": "#panel-pipelines.is-active"
+      }
     }
   ]
 }

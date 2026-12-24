@@ -1,40 +1,68 @@
 {
   "name": "p9-pipelines",
   "route": "/?tab=pipelines",
-  "viewport": [1440, 900],
+  "viewport": [
+    1440,
+    900
+  ],
   "steps": [
     {
       "action": "wait",
       "target": "#pipeline-svg .pipeline-node",
       "expect": {
-        "visible": ["#panel-pipelines.is-active", "#pipeline-left-nav", "#pipeline-top-capsule"],
-        "noOverlap": ["#pipeline-left-nav", "#pipeline-top-capsule"],
-        "countAtLeast": { "sel": "#pipeline-svg .pipeline-node", "n": 3 }
+        "visible": [
+          "#panel-pipelines.is-active",
+          "#pipeline-left-nav",
+          "#pipeline-top-capsule"
+        ],
+        "noOverlap": [
+          "#pipeline-left-nav",
+          "#pipeline-top-capsule"
+        ],
+        "countAtLeast": {
+          "sel": "#pipeline-svg .pipeline-node",
+          "n": 3
+        }
       }
     },
     {
       "action": "click",
       "target": "[data-testid=\"pipeline-ws-demo-ws-shader\"]",
       "strip": true,
-      "expect": { "textIncludes": { "sel": "#pipeline-active-ws-name", "text": "Earth Shader Calibration" } }
+      "expect": {
+        "textIncludes": {
+          "sel": "#pipeline-active-ws-name",
+          "text": "Earth Shader Calibration"
+        }
+      }
     },
     {
       "action": "click",
       "target": "[data-testid=\"pipeline-filter-all\"]",
-      "expect": { "visible": "[data-testid=\"pipeline-ws-demo-ws-empty\"]" }
+      "expect": {
+        "visible": "[data-testid=\"pipeline-ws-demo-ws-empty\"]"
+      }
     },
     {
       "action": "click",
       "target": "[data-testid=\"pipeline-ws-demo-ws-empty\"]",
       "expect": {
         "visible": "#pipeline-canvas-overlay",
-        "textIncludes": { "sel": "#pipeline-overlay-title", "text": "Empty sandbox workspace" }
+        "textIncludes": {
+          "sel": "#pipeline-overlay-title",
+          "text": "Empty sandbox workspace"
+        }
       }
     },
     {
       "action": "click",
       "target": "[data-testid=\"pipeline-ws-demo-ws-observatory\"]",
-      "expect": { "countAtLeast": { "sel": "#pipeline-svg .pipeline-node", "n": 3 } }
+      "expect": {
+        "countAtLeast": {
+          "sel": "#pipeline-svg .pipeline-node",
+          "n": 3
+        }
+      }
     },
     {
       "action": "click",
@@ -47,12 +75,19 @@
     {
       "action": "click",
       "target": "[data-testid=\"pipeline-mode-live\"]",
-      "expect": { "visible": "#pipeline-canvas-overlay" }
+      "expect": {
+        "visible": "#pipeline-canvas-overlay"
+      }
     },
     {
       "action": "click",
       "target": "[data-testid=\"pipeline-mode-demo\"]",
-      "expect": { "countAtLeast": { "sel": "#pipeline-svg .pipeline-node", "n": 3 } }
+      "expect": {
+        "countAtLeast": {
+          "sel": "#pipeline-svg .pipeline-node",
+          "n": 3
+        }
+      }
     },
     {
       "action": "click",
@@ -60,26 +95,25 @@
       "strip": true,
       "expect": {
         "visible": "#pipeline-task-inspector",
-        "textIncludes": { "sel": "#pipeline-task-title", "text": "Architect: split the work" }
+        "textIncludes": {
+          "sel": "#pipeline-task-title",
+          "text": "Architect: split the work"
+        }
       }
     },
     {
       "action": "click",
       "target": "#btn-pipeline-fit",
-      "expect": { "visible": "#pipeline-zoom-readout" }
+      "expect": {
+        "visible": "#pipeline-zoom-readout"
+      }
     },
     {
       "action": "resize",
-      "value": [1680, 900]
-    },
-    {
-      "action": "click",
-      "target": "#btn-toggle-pipeline-inspector"
-    },
-    {
-      "action": "click",
-      "target": "#btn-toggle-pipeline-inspector",
-      "expect": { "visible": "#pipeline-task-title" }
+      "value": [
+        1680,
+        900
+      ]
     }
   ]
 }

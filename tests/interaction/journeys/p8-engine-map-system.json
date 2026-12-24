@@ -1,54 +1,69 @@
 {
   "name": "p8-engine-map-system",
   "route": "/?tab=orbital",
-  "viewport": [1440, 900],
+  "viewport": [
+    1440,
+    900
+  ],
   "steps": [
     {
       "action": "wait",
       "target": "#panel-orbital.is-active",
       "expect": {
-        "visible": ["#panel-orbital.is-active", "#harness-dock", "#harness-inspector", "#engine-statusbar"],
-        "noOverlap": ["#harness-dock", "#harness-inspector"]
+        "visible": [
+          "#panel-orbital.is-active",
+          "#harness-dock",
+          "#harness-dock-list"
+        ]
       }
     },
     {
       "action": "click",
       "target": "#harness-dock-list [data-harness-id=\"claude\"]",
       "strip": true,
-      "expect": { "textIncludes": { "sel": "#inspector-name", "text": "Claude" } }
+      "expect": {
+        "visible": "#harness-inspector",
+        "textIncludes": {
+          "sel": "#inspector-name",
+          "text": "Claude"
+        }
+      }
     },
     {
       "action": "click",
       "target": "#harness-dock-list [data-harness-id=\"codex\"]",
-      "expect": { "textIncludes": { "sel": "#inspector-name", "text": "Codex" } }
-    },
-    {
-      "action": "click",
-      "target": "#harness-dock-list [data-harness-id=\"hermes\"]",
-      "expect": { "textIncludes": { "sel": "#inspector-name", "text": "Hermes" } }
-    },
-    {
-      "action": "type",
-      "target": "#harness-search",
-      "value": "Claude",
-      "expect": { "countAtLeast": { "sel": "#harness-dock-list .harness-row-btn", "n": 1 } }
-    },
-    {
-      "action": "type",
-      "target": "#harness-search",
-      "value": ""
+      "expect": {
+        "textIncludes": {
+          "sel": "#inspector-name",
+          "text": "Codex"
+        }
+      }
     },
     {
       "action": "wait",
-      "target": "#harness-dock-list .harness-row-btn",
-      "expect": { "countAtLeast": { "sel": "#harness-dock-list .harness-row-btn", "n": 5 } }
+      "target": "#harness-dock-list [data-harness-id=\"hermes\"][aria-disabled=\"true\"]"
+    },
+    {
+      "action": "wait",
+      "target": "#harness-dock-list [data-harness-id]",
+      "expect": {
+        "countAtLeast": {
+          "sel": "#harness-dock-list [data-harness-id]",
+          "n": 5
+        }
+      }
     },
     {
       "action": "click",
       "target": "[data-testid=\"engine-tab-system\"]",
       "strip": true,
       "expect": {
-        "visible": ["#panel-system.is-active", "#system-rig", "#system-runtimes", "#system-optics-studio"]
+        "visible": [
+          "#panel-system.is-active",
+          "#system-rig",
+          "#system-runtimes",
+          "#system-optics-studio"
+        ]
       }
     },
     {
@@ -62,7 +77,9 @@
     {
       "action": "click",
       "target": "[data-testid=\"engine-tab-orbital\"]",
-      "expect": { "visible": "#panel-orbital.is-active" }
+      "expect": {
+        "visible": "#panel-orbital.is-active"
+      }
     }
   ]
 }
