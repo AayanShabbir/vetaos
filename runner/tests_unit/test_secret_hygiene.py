@@ -1,5 +1,6 @@
 """A run's login tokens stay out of evidence and patches, and a crash before the first container leaves no copy."""
 import json
+from pathlib import Path
 import shutil
 import subprocess
 
@@ -150,3 +151,46 @@ def test_recovery_removes_a_leftover_run_folder_and_its_web_gate_line(tmp_path, 
     runner._recover_startup()
     assert not leftover.exists()
     assert passes.read_text() == other_line
+
+
+def test_login_file_subscription_type_is_not_a_secret(tmp_path, monkeypatch):
+    runner = _runner(tmp_path)
+    scratch = tmp_path / "scratch"
+    home = scratch / "home"
+    (home / ".tool").mkdir(parents=True)
+    token = "-".join(("renewed", "login")) + "-" + "t" * 20
+    (home / ".tool" / "creds.json").write_text(json.dumps({
+        "subscriptionType": "enterprise", "rateLimitTier": "default_standard", "accessToken": token,
+    }))
+    (scratch / "credential_path").write_text(".tool/creds.json")
+    monkeypatch.setattr(lifecycle, "_docker_logs_capped", lambda *a: f"tier enterprise token {token}\n")
+    runner._save_evidence("r-tier", "cid", scratch)
+    log = (runner.evidence_dir / "r-tier" / "container.log").read_text()
+    assert token not in log and "tier enterprise" in log
+    assert lifecycle._login_strings({"subscriptionType": "enterprise", "accessToken": token}) == [token]
+
+
+def test_evidence_opens_a_renewed_private_login_before_redaction(tmp_path, monkeypatch):
+    runner = _runner(tmp_path)
+    scratch = tmp_path / "scratch"
+    home = scratch / "home"
+    creds = home / ".tool" / "creds.json"
+    creds.parent.mkdir(parents=True)
+    renewed = "-".join(("renewed", "login")) + "-" + "r" * 20
+    creds.write_text(json.dumps({"accessToken": renewed}))
+    creds.chmod(0o000)
+    (scratch / "credential_path").write_text(".tool/creds.json")
+    opened = []
+
+    def open_login(home_arg, relative):
+        opened.append((Path(home_arg), relative))
+        creds.chmod(0o600)
+
+    monkeypatch.setattr(runner, "_open_login_to_runner", open_login)
+    monkeypatch.setattr(lifecycle, "_docker_logs_capped", lambda *a: f"renewed {renewed}\n")
+    runner._save_evidence("r-renewed", "cid", scratch)
+    ev = runner.evidence_dir / "r-renewed"
+    assert opened
+    assert renewed not in (ev / "container.log").read_text()
+    assert "[secret]" in (ev / "container.log").read_text()
+    assert "not read" not in (ev / "reason.txt").read_text().lower()

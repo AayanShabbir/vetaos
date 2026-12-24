@@ -166,7 +166,8 @@ def _chmod_writable_tree(root: Path) -> None:
             os.chmod(path, 0o777 if mode & 0o111 else 0o666)
 
 
-NON_SECRET_KEYS = {"token_type", "type", "scope", "scopes", "account", "account_field", "email", "username", "name"}
+NON_SECRET_KEYS = {"token_type", "type", "scope", "scopes", "account", "account_field", "email", "username", "name",
+                  "subscriptiontype", "ratelimittier"}
 
 
 def _login_strings(value) -> list:
@@ -179,7 +180,7 @@ def _login_strings(value) -> list:
         return found
     if isinstance(value, list):
         return [found for item in value for found in _login_strings(item)]
-    if isinstance(value, str) and len(value) >= 8 and "@" not in value and not any(map(str.isspace, value)):
+    if isinstance(value, str) and len(value) >= 16 and "@" not in value and not any(map(str.isspace, value)):
         return [value]
     return []
 
@@ -189,20 +190,27 @@ def _login_tokens(data: bytes) -> list:
     try:
         return _login_strings(json.loads(text))
     except (ValueError, RecursionError):
-        return [line.strip() for line in text.splitlines() if len(line.strip()) >= 8]
+        return [line.strip() for line in text.splitlines() if len(line.strip()) >= 16]
 
 
-def _read_login_tokens(root: Path, relative: Path, label: str, run_id: str):
+def _read_login_tokens(root: Path, relative: Path, label: str, run_id: str, open_login=None):
     """Return (tokens, note); `note` is set when a login file exists and could not be read."""
     relative = Path(relative)
     if not os.path.lexists(os.path.join(os.fspath(root), *relative.parts)):
         return [], None
-    try:
-        data = read_regular_file(root, relative, MAX_CREDENTIAL_BYTES)
-    except (UnsafeFileError, OSError, ValueError) as exc:
-        log(f"run {run_id}: {label} login file not read for redaction: {type(exc).__name__}")
-        return [], f"{label} login file not read: {type(exc).__name__}"
-    return _login_tokens(data), None
+    for attempt in (0, 1):
+        try:
+            data = read_regular_file(root, relative, MAX_CREDENTIAL_BYTES)
+            return _login_tokens(data), None
+        except (UnsafeFileError, OSError, ValueError) as exc:
+            denied = isinstance(exc, PermissionError) or isinstance(
+                getattr(exc, "__cause__", None), PermissionError
+            )
+            if attempt == 0 and denied and open_login is not None:
+                open_login(root, str(relative))
+                continue
+            log(f"run {run_id}: {label} login file not read for redaction: {type(exc).__name__}")
+            return [], f"{label} login file not read: {type(exc).__name__}"
 
 
 def _credential_locations(run) -> list:
@@ -793,7 +801,10 @@ class Runner:
                     redact_words.append(saved.decode("utf-8", "replace"))
             state_dir = getattr(self, "state_dir", None)
             for label, root, relative in _scratch_login_locations(scratch, state_dir):
-                tokens, note = _read_login_tokens(root, relative, label, run_id)
+                tokens, note = _read_login_tokens(
+                    root, relative, label, run_id,
+                    self._open_login_to_runner if label == "home" else None,
+                )
                 redact_words += tokens
                 if note and note not in notes:
                     notes.append(note)
