@@ -135,6 +135,7 @@
   display: grid;
   flex: 1;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   min-height: 0;
 }
@@ -176,12 +177,12 @@
   color: var(--hv-accent);
 }
 
+/* Never shrinks: on a short window the whole column body scrolls, so the footer cannot cover a card. */
 .agents {
   display: flex;
-  flex: 1;
+  flex: none;
   flex-direction: column;
   gap: 8px;
-  min-height: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -406,10 +407,6 @@
 
   .field {
     gap: 12px;
-  }
-
-  .agents {
-    flex: none;
   }
 
   /* Width follows content: the machine with the most agents gets two across. */

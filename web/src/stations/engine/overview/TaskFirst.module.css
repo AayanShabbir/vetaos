@@ -584,6 +584,7 @@ li > .tight > span:nth-child(3) {
   .overview {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
+    grid-auto-rows: max-content;
     overflow: auto;
   }
 
