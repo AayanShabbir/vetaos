@@ -55,10 +55,10 @@ function applyTextFloor(group: SVGGElement | null, scale: number) {
   group.querySelectorAll('text').forEach((node) => {
     if (!node.dataset.baseFontPx) {
       node.style.fontSize = '';
-      node.dataset.baseFontPx = String(parseFloat(getComputedStyle(node).fontSize) || 11);
+      node.dataset.baseFontPx = String(parseFloat(getComputedStyle(node).fontSize) || 12);
     }
     const base = Number(node.dataset.baseFontPx);
-    node.style.fontSize = base * scale < 11 ? `${(11 / scale).toFixed(2)}px` : '';
+    node.style.fontSize = base * scale < 12 ? `${(12 / scale).toFixed(2)}px` : '';
   });
 }
 
@@ -238,7 +238,7 @@ export function PipelineCanvas({
     return () => el.removeEventListener('wheel', onWheel);
   }, [zoomBy]);
 
-  // Measure & wrap SVG node titles in real Chromium, and enforce 11px text floor
+  // Measure & wrap SVG node titles in real Chromium, and enforce 12px text floor
   useLayoutEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;

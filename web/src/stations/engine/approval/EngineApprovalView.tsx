@@ -622,7 +622,13 @@ export function EngineApprovalView() {
                 .slice(0, 6)
                 .map((t) => (
                   <li key={t.task_id}>
-                    <Row title={t.title} meta={`${t.harness} · checked by ${t.verifier}`} onClick={() => choose(t.task_id)} />
+                    <Row
+                      title={t.title}
+                      meta={`${t.harness} · checked by ${t.verifier}`}
+                      selected={selectedTask?.task_id === t.task_id}
+                      aria-current={selectedTask?.task_id === t.task_id ? 'true' : undefined}
+                      onClick={() => choose(t.task_id)}
+                    />
                   </li>
                 ))}
             </RowList>

@@ -19,14 +19,15 @@ const STATE = {
 /** Columns by dependency depth, so parallel tasks stack. */
 function byDepth(tasks: readonly PlanTask[]): PlanTask[][] {
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const depth = (task: PlanTask): number =>
+  // `seen` stops a plan whose dependencies loop from recursing for ever.
+  const depth = (task: PlanTask, seen: ReadonlySet<string> = new Set()): number =>
     Math.max(0, ...task.dependsOn.map((id) => {
       const dep = byId.get(id);
-      return dep ? depth(dep) + 1 : 0;
+      return dep && !seen.has(id) ? depth(dep, new Set([...seen, task.id])) + 1 : 0;
     }));
   const columns: PlanTask[][] = [];
   for (const task of tasks) (columns[depth(task)] ??= []).push(task);
-  return columns;
+  return columns.filter(Boolean);
 }
 
 function ConditionRing({ conditions }: { conditions: readonly PlanAcceptanceCriterion[] }) {
