@@ -445,7 +445,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [veta, veta-keeper, veta-proxy, veta-publisher, veta-runner, veta-stop, veta-webgate]
+        crate: [veta, veta-jev, veta-keeper, veta-proxy, veta-publisher, veta-runner, veta-stop, veta-webgate]
     defaults:
       run:
         working-directory: rust/${{ matrix.crate }}
