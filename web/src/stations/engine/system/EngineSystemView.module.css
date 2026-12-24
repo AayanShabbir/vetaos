@@ -115,5 +115,5 @@
 }
 
 .keyName {
-  color: var(--hue);
+  color: color-mix(in srgb, var(--hue) 45%, var(--hv-text-primary));
 }
