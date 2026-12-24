@@ -36,14 +36,8 @@
 }
 
 .hvGlassIsland {
-  clip-path: polygon(
-    var(--hv-chamfer-panel) 0,
-    100% 0,
-    100% calc(100% - var(--hv-chamfer-panel)),
-    calc(100% - var(--hv-chamfer-panel)) 100%,
-    0 100%,
-    0 var(--hv-chamfer-panel)
-  );
+  border-radius: var(--hv-chamfer-panel) 0;
+  corner-shape: bevel;
   transition:
     border-color var(--motion-fast) ease,
     background-color var(--motion-fast) ease,
@@ -119,17 +113,8 @@
   gap: var(--space-1);
   min-height: var(--hit-target-min);
   padding: var(--space-hairline) var(--space-2);
-  border-radius: 0;
-  clip-path: polygon(
-    6px 0,
-    calc(100% - 6px) 0,
-    100% 6px,
-    100% calc(100% - 6px),
-    calc(100% - 6px) 100%,
-    6px 100%,
-    0 calc(100% - 6px),
-    0 6px
-  );
+  border-radius: 6px;
+  corner-shape: bevel;
   border: 1px solid var(--border-hairline);
   background-color: var(--surface-control);
   color: var(--text-primary);
@@ -723,14 +708,8 @@
   align-items: center;
   gap: var(--space-hairline);
   padding: 2px var(--space-1);
-  clip-path: polygon(
-    var(--hv-chamfer-sm) 0,
-    100% 0,
-    100% calc(100% - var(--hv-chamfer-sm)),
-    calc(100% - var(--hv-chamfer-sm)) 100%,
-    0 100%,
-    0 var(--hv-chamfer-sm)
-  );
+  border-radius: var(--hv-chamfer-sm) 0;
+  corner-shape: bevel;
   border: 1px solid var(--border-hairline);
   font-family: var(--font-ui);
   font-size: 12px;
@@ -914,15 +893,8 @@
   border: 1px solid var(--hv-accent);
   color: var(--hv-accent);
   background: var(--pipeline-ws-active-bg);
-  border-radius: 0;
-  clip-path: polygon(
-    6px 0,
-    100% 0,
-    100% calc(100% - 6px),
-    calc(100% - 6px) 100%,
-    0 100%,
-    0 6px
-  );
+  border-radius: 6px 0;
+  corner-shape: bevel;
 }
 
 .obsBtn:hover:not(:disabled) {

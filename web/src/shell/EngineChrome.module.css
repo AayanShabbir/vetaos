@@ -9,49 +9,14 @@
   height: 32px;
   padding: 0 8px;
   border: 0;
-  border-radius: 0;
   background: var(--hv-engine-back-bg);
   color: var(--hv-text-primary);
   font-family: var(--font-ui);
   font-size: 12px;
   line-height: 16px;
   cursor: pointer;
-  clip-path: polygon(
-    var(--hv-chamfer-md) 0,
-    calc(100% - var(--hv-chamfer-md)) 0,
-    100% var(--hv-chamfer-md),
-    100% calc(100% - var(--hv-chamfer-md)),
-    calc(100% - var(--hv-chamfer-md)) 100%,
-    var(--hv-chamfer-md) 100%,
-    0 calc(100% - var(--hv-chamfer-md)),
-    0 var(--hv-chamfer-md)
-  );
-}
-
-.engineBack::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--hv-edge-dim);
-  clip-path: polygon(
-    var(--hv-chamfer-md) 0,
-    calc(100% - var(--hv-chamfer-md)) 0,
-    100% var(--hv-chamfer-md),
-    100% calc(100% - var(--hv-chamfer-md)),
-    calc(100% - var(--hv-chamfer-md)) 100%,
-    var(--hv-chamfer-md) 100%,
-    0 calc(100% - var(--hv-chamfer-md)),
-    0 var(--hv-chamfer-md),
-    1px var(--hv-chamfer-md),
-    1px calc(100% - var(--hv-chamfer-md) - 0.5px),
-    calc(var(--hv-chamfer-md) + 0.5px) calc(100% - 1px),
-    calc(100% - var(--hv-chamfer-md) - 0.5px) calc(100% - 1px),
-    calc(100% - 1px) calc(100% - var(--hv-chamfer-md) - 0.5px),
-    calc(100% - 1px) calc(var(--hv-chamfer-md) + 0.5px),
-    calc(100% - var(--hv-chamfer-md) - 0.5px) 1px,
-    calc(var(--hv-chamfer-md) + 0.5px) 1px
-  );
+  border-radius: var(--hv-chamfer-md);
+  corner-shape: bevel;
 }
 
 .engineBack:hover {
@@ -122,16 +87,8 @@
   border: 1px solid var(--hv-edge-dim);
   box-shadow: var(--hv-dock-shadow);
   text-shadow: var(--glass-text-shadow);
-  clip-path: polygon(
-    var(--hv-chamfer-lg) 0,
-    calc(100% - var(--hv-chamfer-lg)) 0,
-    100% var(--hv-chamfer-lg),
-    100% calc(100% - var(--hv-chamfer-md)),
-    calc(100% - var(--hv-chamfer-md)) 100%,
-    var(--hv-chamfer-md) 100%,
-    0 calc(100% - var(--hv-chamfer-md)),
-    0 var(--hv-chamfer-lg)
-  );
+  border-radius: var(--hv-chamfer-lg) var(--hv-chamfer-lg) var(--hv-chamfer-md) var(--hv-chamfer-md);
+  corner-shape: bevel;
 }
 
 .prismDock::after,
@@ -164,14 +121,8 @@
   font-family: var(--font-ui);
   font-size: 12px;
   letter-spacing: -0.01em;
-  clip-path: polygon(
-    var(--hv-chamfer-sm) 0,
-    100% 0,
-    100% calc(100% - var(--hv-chamfer-sm)),
-    calc(100% - var(--hv-chamfer-sm)) 100%,
-    0 100%,
-    0 var(--hv-chamfer-sm)
-  );
+  border-radius: var(--hv-chamfer-sm) 0;
+  corner-shape: bevel;
   cursor: pointer;
 }
 
@@ -191,16 +142,8 @@
 
 .dockTabActive {
   color: var(--hv-accent);
-  clip-path: polygon(
-    var(--hv-chamfer-sm) 0,
-    calc(100% - var(--hv-chamfer-sm)) 0,
-    100% var(--hv-chamfer-sm),
-    100% calc(100% - var(--hv-chamfer-sm)),
-    calc(100% - var(--hv-chamfer-sm)) 100%,
-    var(--hv-chamfer-sm) 100%,
-    0 calc(100% - var(--hv-chamfer-sm)),
-    0 var(--hv-chamfer-sm)
-  );
+  border-radius: var(--hv-chamfer-sm);
+  corner-shape: bevel;
   background: var(--hv-prism-tab-active-bg);
   font-weight: 600;
   outline: 1px solid var(--hv-selection-outline);

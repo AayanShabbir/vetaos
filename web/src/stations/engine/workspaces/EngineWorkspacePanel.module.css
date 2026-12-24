@@ -20,14 +20,8 @@
     inset 0 1px 0 var(--hv-edge-inner),
     var(--hv-glass-shadow);
   backdrop-filter: blur(18px) saturate(145%);
-  clip-path: polygon(
-    var(--hv-chamfer-panel) 0,
-    100% 0,
-    100% calc(100% - var(--hv-chamfer-panel)),
-    calc(100% - var(--hv-chamfer-panel)) 100%,
-    0 100%,
-    0 var(--hv-chamfer-panel)
-  );
+  border-radius: var(--hv-chamfer-panel) 0;
+  corner-shape: bevel;
 }
 
 .panel:focus-visible {
