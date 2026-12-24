@@ -29,16 +29,16 @@ describe('Fleet roster with a recorded Unavailable harness payload (G5)', () => 
     // R3: visible, but not an option: no role, focus, click or arrow-key target.
     expect(row!.closest('tr')).toBeNull();
     expect(row!.getAttribute('aria-disabled')).toBe('true');
-    expect(container.querySelectorAll('tbody tr').length).toBe(9);
+    expect(container.querySelectorAll('tbody tr').length).toBe(8);
     expect(container.querySelector('[data-harness="unavailable:Cursor"][aria-selected]')).toBeNull();
-    expect(container.querySelectorAll('[data-harness-sprite]').length).toBe(9);
-    // R1: header counts come from the fixture (6 mapped, 3 unmapped), not hardcoded text.
-    expect(screen.getByText('6 mapped · 3 unmapped')).toBeTruthy();
+    expect(container.querySelectorAll('[data-harness-sprite]').length).toBe(8);
+    // R1: header counts come from the fixture (5 mapped, 3 unmapped), not hardcoded text.
+    expect(screen.getByText('5 mapped · 3 unmapped')).toBeTruthy();
 
     // Filter pills stay the four fixed options, with counts from the fixture.
     const group = screen.getByRole('group', { name: 'Filter fleet harnesses' });
     const pills = within(group).getAllByRole('button').map((b) => b.textContent);
-    expect(pills).toEqual(['All · 9', 'Mapped · 6', 'Local · 3', 'Brand · 2']);
+    expect(pills).toEqual(['All · 8', 'Mapped · 5', 'Local · 3', 'Brand · 1']);
   });
 
   it('does not select an unavailable row on click, and it is not in the tab order', () => {

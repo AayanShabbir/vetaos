@@ -45,15 +45,15 @@ export const OVERVIEW_SAMPLE_SCHEDULE = [
   { pillClass: 'is-green', pillText: '✓ Done', title: 'Plan: lock goal and scope · Claude', phase: 'VERIFIED' },
   { pillClass: 'is-green', pillText: '✓ Done', title: 'Architect: split the work · Codex', phase: 'VERIFIED' },
   { pillClass: 'is-blue', pillText: '● Active', title: 'Engineer: worker core · Claude', phase: '1/3' },
-  { pillClass: 'is-neutral', pillText: '○ Ready', title: 'Engineer: shell polish · Antigravity', phase: 'UNVERIFIED' },
-  { pillClass: 'is-red', pillText: '▲ Blocked', title: 'Verifier: independent check · Gemini', phase: 'BLOCKED' },
+  { pillClass: 'is-neutral', pillText: '○ Ready', title: 'Engineer: shell polish · AGY', phase: 'UNVERIFIED' },
+  { pillClass: 'is-red', pillText: '▲ Blocked', title: 'Verifier: independent check · DeepSeek', phase: 'BLOCKED' },
   { pillClass: 'is-neutral', pillText: '○ Queued', title: 'Validate 2D SVG fallback label clearances · Codex', phase: '0/3' },
 ] as const;
 
 export const OVERVIEW_QUEUE_ITEMS = [
-  { harness: 'Gemini', title: 'Verifier: independent check', reason: 'Gemini · share', wsId: 'demo-ws-observatory', taskId: 'demo-t08' },
+  { harness: 'DeepSeek', title: 'Verifier: independent check', reason: 'DeepSeek · share', wsId: 'demo-ws-observatory', taskId: 'demo-t08' },
   { harness: 'Claude', title: 'Engineer: worker core', reason: 'Claude · 1/3', wsId: 'demo-ws-observatory', taskId: 'demo-t06' },
-  { harness: 'Antigravity', title: 'Engineer: shell polish', reason: 'Antigravity · share', wsId: 'demo-ws-observatory', taskId: 'demo-t07' },
+  { harness: 'AGY', title: 'Engineer: shell polish', reason: 'AGY · share', wsId: 'demo-ws-observatory', taskId: 'demo-t07' },
   { harness: 'Codex', title: 'Architect: merge findings', reason: 'Codex · inherit', wsId: 'demo-ws-observatory', taskId: 'demo-t05' },
   { harness: 'Claude', title: 'Plan: lock goal and scope', reason: 'Claude · inherit', wsId: 'demo-ws-observatory', taskId: 'demo-t01' },
 ] as const;

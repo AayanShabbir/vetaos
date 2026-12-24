@@ -58,7 +58,7 @@ describe('Engine Fleet', () => {
     vi.restoreAllMocks();
   });
 
-  it('T1: renders #panel-fleet, all 36 IDs, all 6 testids, and Antigravity selected by default', () => {
+  it('T1: renders #panel-fleet, all 36 IDs, all 6 testids, and AGY selected by default', () => {
     render(
       <MemoryRouter initialEntries={['/engine/fleet']}>
         <AppRoutes />
@@ -77,9 +77,9 @@ describe('Engine Fleet', () => {
       expect(screen.getByTestId(testId), `missing data-testid=${testId}`).toBeInTheDocument();
     }
 
-    expect(document.querySelector('#fleet-roster .panel-title')).toHaveTextContent('Roster · 9');
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(9);
-    expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Antigravity');
+    expect(document.querySelector('#fleet-roster .panel-title')).toHaveTextContent('Roster · 8');
+    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(8);
+    expect(document.getElementById('fleet-insp-name')).toHaveTextContent('AGY');
     expect(panel).toHaveTextContent(`${HARNESS_TOTAL_COUNT} harnesses ·`);
   });
 
@@ -95,7 +95,7 @@ describe('Engine Fleet', () => {
     expect(document.getElementById('fleet-grid')).not.toHaveAttribute('hidden');
     expect(document.getElementById('fleet-table-wrap')).toHaveAttribute('hidden');
     expect(document.getElementById('fleet-history')).toHaveAttribute('hidden');
-    expect(document.querySelectorAll('#fleet-grid .v4-fleet-card')).toHaveLength(9);
+    expect(document.querySelectorAll('#fleet-grid .v4-fleet-card')).toHaveLength(8);
 
     const thinkingBtn = document.querySelector('[data-fleet-sim-state="thinking"]')!;
     fireEvent.click(thinkingBtn);
@@ -127,14 +127,14 @@ describe('Engine Fleet', () => {
     expect(firstDesc).toHaveAttribute('data-fleet-harness', 'perplexity');
 
     fireEvent.click(screen.getByTestId('fleet-filter-mapped'));
-    expect(document.querySelector('#fleet-roster .panel-title')).toHaveTextContent('Roster · 6');
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(6);
+    expect(document.querySelector('#fleet-roster .panel-title')).toHaveTextContent('Roster · 5');
+    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(5);
 
     fireEvent.click(screen.getByTestId('fleet-filter-local'));
     expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(3);
 
     fireEvent.click(screen.getByTestId('fleet-filter-brand'));
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(2);
+    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(1);
   });
 
   it('T4: selects Claude, runs gate actions, collapses inspector, and syncs from Map -> Fleet', () => {
@@ -197,9 +197,9 @@ describe('Engine Fleet', () => {
     );
     fireEvent.click(screen.getByTestId('fleet-view-baseline'));
 
-    expect(document.querySelectorAll('#fleet-latency-chart li')).toHaveLength(9);
+    expect(document.querySelectorAll('#fleet-latency-chart li')).toHaveLength(8);
     // The offline harness has no latency reading, so it gets no line.
-    expect(document.querySelectorAll('#fleet-latency-chart polyline')).toHaveLength(8);
+    expect(document.querySelectorAll('#fleet-latency-chart polyline')).toHaveLength(7);
     fireEvent.click(screen.getByTestId('fleet-view-cards'));
     expect(document.getElementById('fleet-history')).toHaveAttribute('hidden');
 

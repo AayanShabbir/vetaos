@@ -34,16 +34,16 @@ describe('Unavailable harness on each surface family, from the recorded payload 
     const row = container.querySelector(`[data-harness="${RECORD_ID}"]`);
     expect(row).not.toBeNull();
     expect(row!.querySelector('[data-harness-sprite]')).toBeNull();
-    expect(screen.getByTestId('fleet-filter-all').textContent).toBe('All · 9');
+    expect(screen.getByTestId('fleet-filter-all').textContent).toBe('All · 8');
     expect(screen.getByTestId('fleet-filter-local').textContent).toBe('Local · 3');
   });
 
-  it('Map: lists only the nine roster harnesses, never the retired record', () => {
+  it('Map: lists only the eight roster harnesses, never the retired record', () => {
     const { container } = renderAt('/engine/map');
     const ids = [...container.querySelectorAll('#harness-dock-list [role="option"]')].map((el) =>
       el.getAttribute('data-harness-id'),
     );
-    expect(ids).toEqual(['claude', 'codex', 'deepseek', 'perplexity', 'gemini', 'antigravity', 'grok', 'opencode', 'hermes']);
+    expect(ids).toEqual(['claude', 'codex', 'deepseek', 'perplexity', 'antigravity', 'grok', 'opencode', 'hermes']);
     expect(container.querySelector(`[data-harness-id="${RECORD_ID}"]`)).toBeNull();
   });
 
@@ -54,7 +54,7 @@ describe('Unavailable harness on each surface family, from the recorded payload 
     const row = container.querySelector(`[data-harness="${RECORD_ID}"]`);
     expect(row).not.toBeNull();
     expect(row!.querySelector('[data-harness-sprite]')).toBeNull();
-    expect(screen.getByText('6 mapped · 3 unmapped')).toBeTruthy();
+    expect(screen.getByText('5 mapped · 3 unmapped')).toBeTruthy();
   });
 
   it('Settings: harness list ignores live records and lists only the static roster', () => {
@@ -64,6 +64,6 @@ describe('Unavailable harness on each surface family, from the recorded payload 
     const rows = [...container.querySelectorAll('[data-harness-sprite]')].map((el) => el.getAttribute('data-harness-sprite'));
     expect(rows).not.toContain('Cursor');
     expect(rows).toContain('antigravity');
-    expect(screen.getByTestId('settings-harness-rows').children).toHaveLength(9);
+    expect(screen.getByTestId('settings-harness-rows').children).toHaveLength(8);
   });
 });

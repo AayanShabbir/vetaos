@@ -13,7 +13,7 @@ const TABLE_ROWS: Record<(typeof KINDS)[number], number> = {
   throughput: 16,
   swimlane: 6,
   quota: 12,
-  budgets: 9,
+  budgets: 8,
   calendar: 28,
 };
 
@@ -99,7 +99,7 @@ describe('V5Charts (R4 rails + charts-v5 data semantics)', () => {
     expect(quota).toHaveTextContent('calls of cap');
 
     const rows = budgets.querySelectorAll<HTMLElement>('[data-budget-row]');
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(8);
     expect(rows[0]).toHaveTextContent('Hermes');
     const budgetRows = Array.from(budgets.querySelectorAll<HTMLElement>('[data-budget-row]'));
     expect(budgetRows.find((row) => row.textContent?.includes('Grok'))).toHaveTextContent('GAP');

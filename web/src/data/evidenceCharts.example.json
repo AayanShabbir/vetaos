@@ -212,7 +212,7 @@
       "id": "run-06",
       "label": "Publish",
       "lane": "queued",
-      "harness_id": "gemini",
+      "harness_id": "antigravity",
       "start_min": 68,
       "duration_min": 12,
       "depends_on": [
@@ -567,18 +567,8 @@
       "state_note": "Ready"
     },
     {
-      "id": "gemini",
-      "name": "Gemini",
-      "status": "ready",
-      "budget_used": 91,
-      "budget_limit": 180,
-      "unit": "calls",
-      "reset_utc": "2026-12-21T12:00Z",
-      "state_note": "Ready"
-    },
-    {
       "id": "antigravity",
-      "name": "Antigravity",
+      "name": "AGY",
       "status": "stale",
       "budget_used": 38,
       "budget_limit": 120,

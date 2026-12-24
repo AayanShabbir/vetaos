@@ -3,16 +3,16 @@ import { HARNESS_PROVENANCE, UNMAPPED_CLUSTER_IDS } from '../engineProvenance';
 import { HARNESS_SPECS, UNAVAILABLE_HARNESS_LABEL, resolveHarnessRecord } from '../harnesses';
 
 describe('harness roster and provenance (E2)', () => {
-  it('has 9 harnesses with no Cursor, and the 9 ids match the provenance table', () => {
+  it('has 8 harnesses with no Cursor, and the 8 ids match the provenance table', () => {
     const roster = HARNESS_SPECS.map((h) => h.id).sort();
-    expect(roster).toEqual(['antigravity', 'claude', 'codex', 'deepseek', 'gemini', 'grok', 'hermes', 'opencode', 'perplexity']);
+    expect(roster).toEqual(['antigravity', 'claude', 'codex', 'deepseek', 'grok', 'hermes', 'opencode', 'perplexity']);
     expect(HARNESS_PROVENANCE.map((h) => h.id).sort()).toEqual(roster);
     expect(roster).not.toContain('cursor');
   });
 
-  it('has 6 mapped harnesses and the unmapped cluster is antigravity, opencode, hermes', () => {
+  it('has 5 mapped harnesses and the unmapped cluster is antigravity, opencode, hermes', () => {
     const mapped = HARNESS_PROVENANCE.filter((h) => h.mapped).map((h) => h.id).sort();
-    expect(mapped).toEqual(['claude', 'codex', 'deepseek', 'gemini', 'grok', 'perplexity']);
+    expect(mapped).toEqual(['claude', 'codex', 'deepseek', 'grok', 'perplexity']);
     expect([...UNMAPPED_CLUSTER_IDS].sort()).toEqual(['antigravity', 'hermes', 'opencode']);
     expect(HARNESS_PROVENANCE.filter((h) => !h.mapped).map((h) => h.id).sort()).toEqual([...UNMAPPED_CLUSTER_IDS].sort());
   });

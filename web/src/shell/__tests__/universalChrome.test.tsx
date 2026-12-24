@@ -144,8 +144,8 @@ describe('universal Engine chrome', () => {
     fireEvent.click(document.getElementById('tab-btn-overview')!);
     expect(document.getElementById('engine-statusbar')).toBeNull();
     fireEvent.keyDown(document.getElementById('tab-btn-overview')!, { key: 'ArrowDown' });
-    expect(document.getElementById('panel-pipelines')).toBeInTheDocument();
-    expect(document.querySelector('[data-testid="engine-tab-pipelines"]')).toHaveAttribute(
+    expect(document.getElementById('panel-plan')).toBeInTheDocument();
+    expect(document.querySelector('[data-testid="engine-tab-plan"]')).toHaveAttribute(
       'aria-selected',
       'true',
     );

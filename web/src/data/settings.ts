@@ -345,7 +345,7 @@ export const SETTINGS_PAGE_GROUPS: Record<SettingsPageId, readonly SettingsGroup
         },
         {
           id: 'grok-antigravity',
-          label: 'Grok and Antigravity marks',
+          label: 'Grok and AGY marks',
           control: { kind: 'value', text: 'lobehub/lobe-icons · MIT' },
         },
       ],

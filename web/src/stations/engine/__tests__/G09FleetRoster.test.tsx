@@ -231,7 +231,7 @@ describe('G09 Engine fleet read-only example slice', () => {
     renderFleet();
     fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     expect(document.getElementById('fleet-table-wrap')).not.toHaveAttribute('hidden');
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(9);
+    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(8);
     expect(document.getElementById('btn-fleet-reject')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('fleet-view-readonly'));
     expect(screen.getByTestId('g09-fleet')).toBeInTheDocument();

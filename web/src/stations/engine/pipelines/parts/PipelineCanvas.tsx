@@ -40,7 +40,6 @@ const HARNESS_ACCENT_MAP: Record<string, string | undefined> = {
   claude: styles.isHarnessClaude,
   codex: styles.isHarnessCodex,
   hermes: styles.isHarnessHermes,
-  gemini: styles.isHarnessGemini,
   opencode: styles.isHarnessOpencode,
 };
 
@@ -725,7 +724,7 @@ export function PipelineCanvas({
                     const tid = String(task.task_id);
                     const priority = String(task.priority || 'medium').toLowerCase();
                     const cardNumber = hasTitleCollision ? cardNumbers.get(tid) : null;
-                    const hLabel = canonicalHarnessName(String(task.harness || 'Antigravity'));
+                    const hLabel = canonicalHarnessName(String(task.harness || 'AGY'));
                     const hSpec = HARNESS_SPECS.find((sp) => sp.name === hLabel);
                     const hSlug = hSpec?.id || 'antigravity';
                     const harnessCls = HARNESS_ACCENT_MAP[hSlug] || '';

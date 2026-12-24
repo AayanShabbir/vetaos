@@ -34,7 +34,7 @@ describe('StatusChip, ThinkingOrb, HarnessOrb', () => {
     expect(screen.getByTestId('t-a')).toHaveAttribute('aria-label', 'alert');
   });
 
-  it('renders all 9 HARNESS_SPECS with disc and offline support', () => {
+  it('renders all 8 HARNESS_SPECS with disc and offline support', () => {
     render(
       <div>
         {HARNESS_SPECS.map((h) => (
@@ -42,7 +42,7 @@ describe('StatusChip, ThinkingOrb, HarnessOrb', () => {
         ))}
       </div>,
     );
-    expect(HARNESS_SPECS).toHaveLength(9);
+    expect(HARNESS_SPECS).toHaveLength(8);
     expect(screen.getByLabelText('Codex, working')).toBeInTheDocument();
     expect(screen.getByLabelText('Hermes, offline')).toBeInTheDocument();
   });

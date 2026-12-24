@@ -31,8 +31,8 @@ afterAll(() => {
 });
 
 describe('HarnessSprite via HarnessOrb', () => {
-  it('renders 9 harnesses × 4 statuses with accessible status text', () => {
-    expect(HARNESS_SPECS).toHaveLength(9);
+  it('renders 8 harnesses × 4 statuses with accessible status text', () => {
+    expect(HARNESS_SPECS).toHaveLength(8);
     render(
       <div>
         {HARNESS_SPECS.flatMap((h) =>
@@ -40,7 +40,7 @@ describe('HarnessSprite via HarnessOrb', () => {
         )}
       </div>,
     );
-    expect(document.querySelectorAll('[data-harness-sprite]')).toHaveLength(36);
+    expect(document.querySelectorAll('[data-harness-sprite]')).toHaveLength(32);
     for (const h of HARNESS_SPECS) {
       for (const s of STATES) {
         expect(screen.getByLabelText(`${h.name}, ${s}`)).toHaveAttribute('data-state', s);

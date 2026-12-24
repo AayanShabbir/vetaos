@@ -515,7 +515,7 @@ describe('G08 Harnesses read-only slice', () => {
 
   it('renders K5 roster rows, honest counts, and model labels marked Label only', () => {
     renderSettings();
-    expect(screen.getByTestId('settings-harness-count')).toHaveTextContent('9 listed · approval status unknown');
+    expect(screen.getByTestId('settings-harness-count')).toHaveTextContent('8 listed · approval status unknown');
     expect(screen.getByTestId('settings-harness-count')).not.toHaveTextContent(/0 approved/);
     expect(screen.getByTestId('settings-harnesses-source')).toHaveTextContent(
       'VetaOS built-in roster · Static list · not live status',
@@ -573,14 +573,14 @@ describe('G08 Harnesses read-only slice', () => {
       'true',
     );
     fireEvent.keyDown(buttons[1]!, { key: 'End' });
-    expect(buttons[8]).toHaveFocus();
+    expect(buttons[7]).toHaveFocus();
     expect(screen.getByTestId('settings-harness-hermes').querySelector('button')).toHaveAttribute(
       'aria-current',
       'true',
     );
-    expect(buttons[8]).toHaveAttribute('tabindex', '0');
+    expect(buttons[7]).toHaveAttribute('tabindex', '0');
     expect(buttons[0]).toHaveAttribute('tabindex', '-1');
-    fireEvent.keyDown(buttons[8]!, { key: 'Home' });
+    fireEvent.keyDown(buttons[7]!, { key: 'Home' });
     expect(buttons[0]).toHaveFocus();
     fireEvent.keyDown(buttons[0]!, { key: 'ArrowUp' });
     expect(buttons[0]).toHaveFocus();
@@ -683,7 +683,6 @@ describe('P6b Settings station testid population (restored)', () => {
       'settings-harness-codex',
       'settings-harness-count',
       'settings-harness-deepseek',
-      'settings-harness-gemini',
       'settings-harness-grok',
       'settings-harness-hermes',
       'settings-harness-opencode',

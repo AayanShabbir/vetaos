@@ -1,0 +1,28 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { GitHubBridge, GitHubData, GitHubRead } from './githubContract';
+import { GITHUB_SAMPLE } from './githubSample';
+
+export type GitHubView =
+  | (GitHubData & { source: 'sample' | 'live' | 'cached'; fetchedAt: string | null; bridge: GitHubBridge | null })
+  | (GitHubData & { source: 'denied' | 'unavailable'; reason: string; bridge: GitHubBridge | null });
+
+const bridgeOf = (): GitHubBridge | null =>
+  (window as unknown as { vetaosDesktop?: { github?: GitHubBridge } }).vetaosDesktop?.github ?? null;
+
+const NONE: GitHubData = { pulls: [], commitsPerDay: [] };
+
+/** Real GitHub through the desktop app; the marked sample only where there is no bridge at all. */
+export function useGitHub(): GitHubView & { refresh: () => void } {
+  const [bridge] = useState(bridgeOf);
+  const [read, setRead] = useState<GitHubRead | null>(null);
+  const refresh = useCallback(() => {
+    void bridge?.read().then(setRead, () => setRead({ state: 'unavailable', reason: 'GitHub could not be read.' }));
+  }, [bridge]);
+  useEffect(refresh, [refresh]);
+
+  if (!bridge) return { ...GITHUB_SAMPLE, source: 'sample', fetchedAt: null, bridge, refresh };
+  if (!read) return { ...NONE, source: 'unavailable', reason: 'Reading GitHub…', bridge, refresh };
+  if ('reason' in read) return { ...NONE, source: read.state, reason: read.reason, bridge, refresh };
+  const { state, ...data } = read;
+  return { ...data, source: state, bridge, refresh };
+}

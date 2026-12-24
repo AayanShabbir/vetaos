@@ -74,7 +74,7 @@ export function PipelineTaskInspector({ open, onClose, onSelectDepTask }: Pipeli
   const gate = gateBadgeInfo(task?.gateState);
   const cleanHarness = task
     ? canonicalHarnessName(
-        String(task.harness || 'Antigravity').replace(/\s*\(Design Sample\)/i, '').trim(),
+        String(task.harness || 'AGY').replace(/\s*\(Design Sample\)/i, '').trim(),
       )
     : '';
   const hSpec =

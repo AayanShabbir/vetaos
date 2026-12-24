@@ -90,7 +90,7 @@ const EXAMPLE_ATTEMPTS: readonly ExampleAttempt[] = [
     id: 'attempt-04',
     number: '04',
     name: 'Attempt 04',
-    family: 'Gemini',
+    family: 'AGY',
     host: 'Example host · Rig',
     version: 'v2.5',
     stateWord: 'Working',

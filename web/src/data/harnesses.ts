@@ -13,8 +13,7 @@ export const HARNESS_SPECS: readonly HarnessSpec[] = [
   { id: 'claude', name: 'Claude', model: 'Claude Opus', holoStatus: 'working' },
   { id: 'codex', name: 'Codex', model: 'GPT-6.1 Terra', holoStatus: 'working', disc: true },
   { id: 'perplexity', name: 'Perplexity', model: 'Sonar Pro', holoStatus: 'idle' },
-  { id: 'gemini', name: 'Gemini', model: 'Gemini 3 Pro', holoStatus: 'working' },
-  { id: 'antigravity', name: 'Antigravity', model: 'Gemini 3 Pro', holoStatus: 'working' },
+  { id: 'antigravity', name: 'AGY', model: 'Gemini 3.8 Flash', holoStatus: 'working' },
   { id: 'deepseek', name: 'DeepSeek', model: 'DeepSeek V4', holoStatus: 'attention' },
   { id: 'grok', name: 'Grok', model: 'Grok 4.7', holoStatus: 'working', disc: true },
   { id: 'opencode', name: 'OpenCode', model: 'Local', holoStatus: 'offline', disc: true },
@@ -23,7 +22,11 @@ export const HARNESS_SPECS: readonly HarnessSpec[] = [
 
 const ALIASES: Record<string, string> = {
   'claude code': 'Claude',
-  'gemini cli': 'Gemini',
+  // AGY is the only way Gemini is run here.
+  agy: 'AGY',
+  antigravity: 'AGY',
+  gemini: 'AGY',
+  'gemini cli': 'AGY',
   'local ollama': 'OpenCode',
   'codex cli': 'Codex',
 };

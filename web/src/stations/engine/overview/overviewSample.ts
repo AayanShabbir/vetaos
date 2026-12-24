@@ -14,7 +14,6 @@ export const HARNESS_SAMPLE: Record<string, HarnessSample> = {
   claude: { machine: 'Mac', signedIn: true, used: 148, limit: 200, daily: 420, lastRun: '11:04 · OK', lastError: null },
   codex: { machine: 'Rig', signedIn: true, used: 112, limit: 160, daily: 260, lastRun: '10:48 · OK', lastError: null },
   perplexity: { machine: 'Cloud', signedIn: true, used: 64, limit: 100, daily: 40, lastRun: '09:32 · OK', lastError: null },
-  gemini: { machine: 'Mac', signedIn: true, used: 91, limit: 180, daily: 180, lastRun: '10:16 · Check', lastError: null },
   antigravity: { machine: 'Mac', signedIn: true, used: 38, limit: 120, daily: 90, lastRun: '09:52 · OK', lastError: null },
   deepseek: { machine: 'Rig', signedIn: true, used: 0, limit: 150, daily: 310, lastRun: '08:40 · OK', lastError: 'Rate limited at 08:12' },
   grok: { machine: 'Cloud', signedIn: true, used: null, limit: 100, daily: 30, lastRun: '09:04 · Check', lastError: null },

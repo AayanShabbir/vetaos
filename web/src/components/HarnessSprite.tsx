@@ -16,7 +16,6 @@ const MASCOT_IDS = new Set([
   'claude',
   'codex',
   'perplexity',
-  'gemini',
   'antigravity',
   'deepseek',
   'grok',

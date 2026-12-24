@@ -44,7 +44,7 @@ const LEGACY_PAGES = [
     label: 'About',
     rows: [
       { id: 'open-source-licenses', label: 'Open-source licenses' },
-      { id: 'grok-antigravity', label: 'Grok and Antigravity marks' },
+      { id: 'grok-antigravity', label: 'Grok and AGY marks' },
     ],
   },
 ] as const;

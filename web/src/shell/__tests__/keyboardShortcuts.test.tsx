@@ -44,7 +44,7 @@ describe('Global keyboard shortcuts', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.keyDown(window, { key: '1' });
+    fireEvent.keyDown(window, { key: '2' });
     expect(document.getElementById('panel-plan')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: '3' });

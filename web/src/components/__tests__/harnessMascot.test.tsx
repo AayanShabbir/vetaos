@@ -28,7 +28,7 @@ describe('plush mascot images (HarnessSprite)', () => {
         expect(existsSync(file), file).toBe(true);
       }
     }
-    expect(IDS).toHaveLength(9);
+    expect(IDS).toHaveLength(8);
   });
 
   it('renders a decorative image with a fixed box and async decoding', () => {

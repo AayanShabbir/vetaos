@@ -17,9 +17,9 @@ const details = () => within(document.getElementById('harness-inspector')!);
 describe('Engine Map', () => {
   beforeEach(() => resetMap());
 
-  it('shows all nine harnesses, marked once as example data, with the open work picked', () => {
+  it('shows all eight harnesses, marked once as example data, with the open work picked', () => {
     openMap();
-    expect(document.querySelectorAll('#harness-dock-list [role="option"]')).toHaveLength(9);
+    expect(document.querySelectorAll('#harness-dock-list [role="option"]')).toHaveLength(8);
     expect(screen.getByText('Example data')).toBeInTheDocument();
     expect(document.getElementById('inspector-name')).toHaveTextContent('Claude');
     expect(details().getByText('Fix the login page')).toBeInTheDocument();

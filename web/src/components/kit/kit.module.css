@@ -648,12 +648,8 @@
   --hue: var(--hv-harness-codex);
 }
 
-.hue[data-harness='gemini'] {
-  --hue: var(--hv-harness-gemini);
-}
-
 .hue[data-harness='antigravity'] {
-  --hue: var(--hv-harness-antigravity);
+  --hue: var(--hv-harness-gemini);
 }
 
 .hue[data-harness='hermes'] {

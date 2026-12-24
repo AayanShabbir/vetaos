@@ -53,7 +53,7 @@ describe('LifeStation (R4 1:1 port)', () => {
     const glanceValues = Array.from(panel?.querySelectorAll('.life-glance-value') ?? []).map(
       (n) => n.textContent,
     );
-    expect(glanceValues).toEqual(['48.4 h', '7', '5']);
+    expect(glanceValues).toEqual(['48.4 h', '7', '4']);
 
     expect(panel?.querySelector('.life-class .life-course')).toHaveTextContent('PHYS-131');
     expect(panel?.querySelector('.life-class .life-class-kind')).toHaveTextContent('ACT');
@@ -282,7 +282,7 @@ describe('LifeStation (R4 1:1 port)', () => {
     const glanceValues = Array.from(document.querySelectorAll('.life-glance-value')).map(
       (n) => n.textContent,
     );
-    expect(glanceValues).toEqual(['48.4 h', '6', '5']);
+    expect(glanceValues).toEqual(['48.4 h', '6', '4']);
     expect(document.querySelector('.life-athena p')).toHaveTextContent(
       '6 school items are open.',
     );
@@ -407,12 +407,12 @@ describe('LifeStation (R4 1:1 port)', () => {
     it('derives agent status tally counts against HARNESS_SPECS', () => {
       const tally = helpers.countHarnessStatuses?.(HARNESS_SPECS);
       expect(tally).toEqual({
-        running: 5,
+        running: 4,
         idle: 1,
         error: 2,
         offline: 1,
-        summary: '5 running · 1 idle · 2 error · 1 offline',
-        ariaLabel: '5 running, 1 idle, 2 error, 1 offline',
+        summary: '4 running · 1 idle · 2 error · 1 offline',
+        ariaLabel: '4 running, 1 idle, 2 error, 1 offline',
       });
     });
 
@@ -442,8 +442,8 @@ describe('LifeStation (R4 1:1 port)', () => {
         </MemoryRouter>,
       );
       const inspector = document.getElementById('life-inspector')!;
-      expect(inspector).toHaveTextContent('5 running · 1 idle · 2 error · 1 offline');
-      expect(inspector).toHaveTextContent('5 running, 1 idle, 2 error, 1 offline');
+      expect(inspector).toHaveTextContent('4 running · 1 idle · 2 error · 1 offline');
+      expect(inspector).toHaveTextContent('4 running, 1 idle, 2 error, 1 offline');
       const dueRows = document.querySelectorAll('.life-due .life-due-row');
       expect(dueRows).toHaveLength(4);
       expect(dueRows[0]).toHaveAttribute('data-urgency');

@@ -472,10 +472,6 @@
 }
 
 
-.pipelineNodeAccent.isHarnessGemini {
-  fill: var(--hv-harness-gemini);
-}
-
 .pipelineNodeAccent.isHarnessOpencode {
   fill: var(--hv-harness-opencode-bar);
 }
@@ -494,10 +490,6 @@
   stroke: var(--hv-harness-codex);
 }
 
-
-.pipelineHarnessOrb.isHarnessGemini {
-  stroke: var(--hv-harness-gemini);
-}
 
 .pipelineHarnessOrb.isHarnessAntigravity {
   stroke: var(--hv-harness-antigravity);

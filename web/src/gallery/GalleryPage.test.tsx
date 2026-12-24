@@ -37,7 +37,7 @@ const CHART_AND_WIDGET_IDS = [
 ] as const;
 
 describe('GalleryPage', () => {
-  it('renders all 19 sections, all 27 legacy IDs, and 36 harness sprites (4 states × roster)', () => {
+  it('renders all 19 sections, all 27 legacy IDs, and 32 harness sprites (4 states × roster)', () => {
     const { container } = render(<GalleryPage />);
     expect(container.querySelector('h1')).toHaveTextContent('VetaOS components');
 
@@ -50,7 +50,7 @@ describe('GalleryPage', () => {
 
     expect(container).toHaveTextContent(`${HARNESS_TOTAL_COUNT} harnesses × 4 statuses`);
     const orbs = container.querySelectorAll('#orb-gallery [data-harness]');
-    expect(orbs).toHaveLength(36);
+    expect(orbs).toHaveLength(32);
   });
 
   it('P6b state fixtures do not claim a real source returned or denied data', () => {

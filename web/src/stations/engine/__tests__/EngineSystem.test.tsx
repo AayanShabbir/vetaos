@@ -17,7 +17,7 @@ describe('Engine System', () => {
     expect(document.querySelectorAll('#system-rig [role="meter"]')).toHaveLength(0);
     expect(document.querySelectorAll('#system-load polyline')).toHaveLength(0);
     expect(document.getElementById('system-load')).toHaveTextContent('Not read yet');
-    expect(document.querySelectorAll('#system-runtime-rows tbody tr')).toHaveLength(9);
+    expect(document.querySelectorAll('#system-runtime-rows tbody tr')).toHaveLength(8);
     expect(document.querySelectorAll('#system-security-posture li')).toHaveLength(5);
     expect(document.getElementById('sys-switch-earth-backdrop')).toBeInTheDocument();
     expect(document.getElementById('system-snapshot-date')).toHaveTextContent('Not read yet');

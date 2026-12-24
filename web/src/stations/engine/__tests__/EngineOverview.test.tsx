@@ -56,7 +56,7 @@ describe('Engine Overview', () => {
     expect(document.getElementById('kpi-val-workspaces')).toHaveTextContent('4');
     expect(document.getElementById('kpi-val-tasks')).toHaveTextContent('14');
     expect(document.getElementById('kpi-val-edges')).toHaveTextContent('12');
-    expect(document.getElementById('kpi-val-harnesses')).toHaveTextContent('9');
+    expect(document.getElementById('kpi-val-harnesses')).toHaveTextContent('8');
     expect(document.getElementById('kpi-val-harnesses')).toHaveTextContent(String(HARNESS_TOTAL_COUNT));
 
     expect(document.querySelectorAll('#overview-workstreams tbody tr')).toHaveLength(4);
@@ -68,7 +68,7 @@ describe('Engine Overview', () => {
         'Unavailable · Engine ledger could not be read',
       ),
     );
-    expect(document.querySelectorAll('#overview-harness-matrix tbody tr')).toHaveLength(9);
+    expect(document.querySelectorAll('#overview-harness-matrix tbody tr')).toHaveLength(8);
     expect(document.querySelectorAll('#overview-schedule tbody tr')).toHaveLength(6);
   });
 

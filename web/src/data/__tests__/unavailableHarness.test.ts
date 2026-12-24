@@ -16,18 +16,18 @@ const RECORDED_PAYLOAD = [
 ];
 
 describe('harness counts derive from the roster (G4)', () => {
-  it('fixture totals are 9 total, 6 mapped, 3 unmapped, 2 brand, and Map local is 1', () => {
-    expect(HARNESS_PROVENANCE).toHaveLength(9);
-    expect(HARNESS_SPECS).toHaveLength(9);
-    expect(HARNESS_PROVENANCE.filter((h) => h.mapped)).toHaveLength(6);
+  it('fixture totals are 8 total, 5 mapped, 3 unmapped, 1 brand, and Map local is 1', () => {
+    expect(HARNESS_PROVENANCE).toHaveLength(8);
+    expect(HARNESS_SPECS).toHaveLength(8);
+    expect(HARNESS_PROVENANCE.filter((h) => h.mapped)).toHaveLength(5);
     expect(HARNESS_PROVENANCE.filter((h) => !h.mapped)).toHaveLength(3);
-    expect(HARNESS_PROVENANCE.filter((h) => h.brandSvg)).toHaveLength(2);
+    expect(HARNESS_PROVENANCE.filter((h) => h.brandSvg)).toHaveLength(1);
     expect(HARNESS_PROVENANCE.filter((h) => h.cluster === 'local')).toHaveLength(1);
   });
 
   it('roster counts come from the roster, not a hardcoded 10', () => {
-    expect(HARNESS_TOTAL_COUNT).toBe(9);
-    expect(HARNESS_MAPPED_COUNT).toBe(6);
+    expect(HARNESS_TOTAL_COUNT).toBe(8);
+    expect(HARNESS_MAPPED_COUNT).toBe(5);
   });
 });
 
@@ -38,7 +38,7 @@ describe('Unavailable harness from a recorded payload (G5 data)', () => {
 
   it('adds one unavailable record for Cursor and no record for a roster harness', () => {
     const records = harnessRecords(['Cursor', 'Claude', 'Cursor']);
-    expect(records).toHaveLength(10);
+    expect(records).toHaveLength(9);
     const unavailable = records.filter((r) => r.id.startsWith(UNAVAILABLE_ID_PREFIX));
     expect(unavailable.map((r) => r.id)).toEqual([`${UNAVAILABLE_ID_PREFIX}Cursor`]);
     expect(unavailable[0]).toMatchObject({ name: UNAVAILABLE_HARNESS_LABEL, mapped: false, brandSvg: null, cluster: 'unavailable' });
