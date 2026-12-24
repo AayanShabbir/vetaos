@@ -15,6 +15,12 @@ export interface PlanAcceptanceCriterion {
   met: boolean;
 }
 
+export interface PlanCheck {
+  id: string;
+  text: string;
+  result: string | null;
+}
+
 export interface PlanTask {
   id: string;
   title: string;
@@ -24,6 +30,15 @@ export interface PlanTask {
   scope: string;
   acceptance: PlanAcceptanceCriterion[];
   latestEdit: { role: PlanRole; revision: number; note: string };
+  /** Architect tasks: the decisions taken when the task closed. */
+  decisions?: readonly string[];
+  /** Researcher tasks: the questions this task answered. */
+  questionIds?: readonly string[];
+  /** Engineer tasks: harness and budget when assigned. */
+  harness?: string;
+  budget?: string;
+  /** Verifier tasks: each check and its recorded result. */
+  checks?: readonly PlanCheck[];
 }
 
 export type PlanQuestionStatus = 'open' | 'finding-ready';
@@ -111,6 +126,7 @@ export const PLAN_SAMPLE: PlanDataset = {
         { id: 'P-01-a1', text: 'Goal and limits are written down.', met: true },
       ],
       latestEdit: { role: 'Architect', revision: 1, note: 'Scope locked.' },
+      decisions: ['Export stays local to this machine.', 'Only files named in the manifest are exported.'],
     },
     {
       id: 'P-02',
@@ -123,6 +139,7 @@ export const PLAN_SAMPLE: PlanDataset = {
         { id: 'P-02-a1', text: 'Each question has an owner.', met: true },
       ],
       latestEdit: { role: 'Architect', revision: 1, note: 'Two research questions opened.' },
+      decisions: ['Two research questions, one per researcher task.', 'Every question names the task it feeds.'],
     },
     {
       id: 'P-03',
@@ -135,6 +152,7 @@ export const PLAN_SAMPLE: PlanDataset = {
         { id: 'P-03-a1', text: 'Name the common bundle files.', met: true },
       ],
       latestEdit: { role: 'Researcher', revision: 2, note: 'Attached the comparison finding.' },
+      questionIds: ['R-01'],
     },
     {
       id: 'P-04',
@@ -147,6 +165,7 @@ export const PLAN_SAMPLE: PlanDataset = {
         { id: 'P-04-a1', text: 'List the fields that can hold secrets.', met: true },
       ],
       latestEdit: { role: 'Researcher', revision: 2, note: 'Listed the risky fields.' },
+      questionIds: ['R-02'],
     },
     {
       id: 'P-05',
@@ -160,6 +179,7 @@ export const PLAN_SAMPLE: PlanDataset = {
         { id: 'P-05-a2', text: 'Specify how sensitive values are excluded.', met: false },
       ],
       latestEdit: { role: 'Architect', revision: 3, note: 'Added the manifest requirement.' },
+      decisions: ['Write the manifest before any bundle file.', 'Exclude every field identified as sensitive.'],
     },
     {
       id: 'P-06',
@@ -173,6 +193,8 @@ export const PLAN_SAMPLE: PlanDataset = {
         { id: 'P-06-a2', text: 'Failures leave no partial bundle.', met: false },
       ],
       latestEdit: { role: 'Engineer', revision: 3, note: 'Waiting on P-05.' },
+      harness: 'Codex',
+      budget: '2 h · 40k tokens',
     },
     {
       id: 'P-07',
@@ -185,6 +207,7 @@ export const PLAN_SAMPLE: PlanDataset = {
         { id: 'P-07-a1', text: 'Every file is listed before export.', met: false },
       ],
       latestEdit: { role: 'Engineer', revision: 3, note: 'Waiting on P-05.' },
+      harness: 'Claude',
     },
     {
       id: 'P-08',
@@ -197,6 +220,10 @@ export const PLAN_SAMPLE: PlanDataset = {
         { id: 'P-08-a1', text: 'Each file is checked and recorded.', met: false },
       ],
       latestEdit: { role: 'Verifier', revision: 3, note: 'Waiting on P-06 and P-07.' },
+      checks: [
+        { id: 'V-01', text: 'Every exported file is listed in the manifest.', result: null },
+        { id: 'V-02', text: 'No flagged sensitive field reaches the bundle.', result: null },
+      ],
     },
   ],
   questions: [

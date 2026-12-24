@@ -1,46 +1,17 @@
-/* Two columns only: the queue and one large decision card. No details column. */
+/* Three full-height panes: queue and history, one decision, example proof log. */
 .bodyLayout.bodyLayout {
-  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1.15fr) minmax(0, 1fr);
 }
 
-.queue {
-  min-height: 0;
-  overflow: auto;
-}
-
-/* The patch and its checks first, the gate decision beside them, the phone line under both. */
-.work {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 8px;
+.pane {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
 
-.pulls {
-  min-height: 0;
-}
-
-.work > :nth-child(n + 3) {
-  grid-column: 1 / -1;
-}
-
-@media (width < 1200px) {
-  .work {
-    display: flex;
-    flex-direction: column;
-    overflow: auto;
-  }
-
-  .pulls {
-    flex: none;
-  }
-}
-
 .timeline {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 8px;
 }
@@ -50,25 +21,17 @@
   color: var(--hv-text-secondary);
 }
 
-/* The one decision card fills the work area and scrolls inside when content is tall. */
-.card {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.cardBody.cardBody {
-  display: grid;
-  gap: 12px 16px;
-  align-content: start;
-}
-
-.cardEmpty {
-  align-content: start;
+.section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
 .cardHead {
   display: flex;
-  grid-column: 1 / -1;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
@@ -80,30 +43,52 @@
   color: var(--hv-text-primary);
 }
 
-.cardMain,
-.cardSide {
+.decisionBody.decisionBody {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-width: 0;
+  align-content: start;
 }
 
-.cardSide {
-  padding-top: 12px;
-  border-top: 1px solid var(--hv-edge-dim);
+.cardEmpty {
+  align-content: start;
 }
 
-.section {
+.files {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 0;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: baseline;
+  font: 12px/16px var(--font-mono);
+}
+
+.filePath {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add {
+  color: var(--hv-status-working);
+}
+
+.del {
+  color: var(--hv-status-offline);
 }
 
 .checks {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
+  gap: 6px 14px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -117,36 +102,146 @@
   color: var(--hv-text-secondary);
 }
 
+.unlocks {
+  margin: 0;
+  padding-left: 18px;
+  font: 12px/16px var(--font-ui);
+}
+
 .decisions {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
 }
 
 .decisionActions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 .bigBtn.bigBtn {
-  height: 40px;
+  height: 48px;
   padding: 0 20px;
-  font: 600 14px/16px var(--font-ui);
+  font: 600 15px/20px var(--font-ui);
 }
 
 .stopRow {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .warning {
+  flex: none;
   color: var(--hv-status-offline);
 }
 
-.wrap {
-  display: block;
-  white-space: normal;
+.toneOk {
+  color: var(--hv-status-working);
+}
+
+.toneWait {
+  color: var(--hv-status-idle);
+}
+
+.toneFail {
+  color: var(--hv-status-offline);
+}
+
+.toneIdle {
+  color: var(--hv-text-secondary);
+}
+
+/* Proof pane: monospace log in a cut-corner frame, no live terminal. */
+.proof {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--hv-accent) 9%, transparent), transparent 110px),
+    color-mix(in srgb, var(--hv-surface-obsidian) 72%, transparent);
+}
+
+.proofBody.proofBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.termLog {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: 12px 0;
+  corner-shape: bevel;
+  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--hv-edge-inner),
+    inset 0 0 24px color-mix(in srgb, var(--hv-accent) 6%, transparent);
+  font: 12px/18px var(--font-mono);
+  color: var(--hv-text-primary);
+  scrollbar-width: thin;
+}
+
+.termBanner {
+  margin: 0 0 8px;
+  color: var(--hv-text-secondary);
+  font: 12px/16px var(--font-mono);
+}
+
+.termLine {
+  display: flex;
+  gap: 8px;
+  white-space: pre-wrap;
+}
+
+.termTime {
+  flex: none;
+  color: var(--hv-text-secondary);
+}
+
+.termPrompt {
+  flex: none;
+  color: var(--hv-accent);
+}
+
+.termOut {
+  padding-left: 10px;
+  white-space: pre-wrap;
+  color: var(--hv-text-primary);
+}
+
+.outOk {
+  color: var(--hv-status-working);
+}
+
+.outWait {
+  color: var(--hv-status-idle);
+}
+
+.outFail {
+  color: var(--hv-status-offline);
+}
+
+.outIdle {
+  color: var(--hv-text-secondary);
+}
+
+@media (width < 1180px) {
+  .bodyLayout.bodyLayout {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .pane {
+    flex: none;
+    min-height: 340px;
+  }
 }

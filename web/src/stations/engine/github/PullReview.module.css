@@ -133,3 +133,9 @@
     animation: none;
   }
 }
+
+/* Wider than the default slide-in: the check grid and file map need the room. */
+.slide.slide {
+  width: 560px;
+  max-width: calc(100vw - 16px);
+}

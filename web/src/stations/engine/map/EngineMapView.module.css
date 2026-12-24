@@ -1,9 +1,9 @@
-/* Engine Map. Layout: list, Earth, details. Every column runs to the bottom edge. */
+/* Engine Map: three places over a calm backdrop, one picked agent or place beside them. */
 .map {
   position: relative;
   display: grid;
   flex: 1;
-  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 320px;
   grid-template-rows: minmax(0, 1fr);
   gap: 8px;
   min-height: 0;
@@ -26,10 +26,6 @@
   cursor: not-allowed;
 }
 
-.list {
-  min-height: 0;
-}
-
 .named {
   display: flex;
   align-items: center;
@@ -43,210 +39,6 @@
   white-space: nowrap;
 }
 
-.work {
-  min-width: 0;
-  min-height: 0;
-}
-
-/* The planet goes to the panel's edges. */
-.map .work {
-  padding: 0;
-}
-
-.earth {
-  position: relative;
-  overflow: hidden;
-}
-
-/* Thin grid ticks round the edges, a longer one every fifth. */
-.earth::after {
-  --tick: color-mix(in srgb, var(--hv-accent) 45%, transparent);
-  --across: repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 24px);
-  --down: repeating-linear-gradient(to bottom, var(--tick) 0 1px, transparent 1px 24px);
-  --across-long: repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 120px);
-  --down-long: repeating-linear-gradient(to bottom, var(--tick) 0 1px, transparent 1px 120px);
-
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    var(--across) top / 100% 5px no-repeat,
-    var(--across) bottom / 100% 5px no-repeat,
-    var(--down) left / 5px 100% no-repeat,
-    var(--down) right / 5px 100% no-repeat,
-    var(--across-long) top / 100% 10px no-repeat,
-    var(--across-long) bottom / 100% 10px no-repeat,
-    var(--down-long) left / 10px 100% no-repeat,
-    var(--down-long) right / 10px 100% no-repeat;
-  pointer-events: none;
-}
-
-.showAll {
-  position: absolute;
-  bottom: 16px;
-  left: 16px;
-}
-
-/* ---- planet ---- */
-
-.globe,
-.globeCanvas,
-.globeOverlay,
-.lines {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.globe {
-  background: var(--hv-surface);
-}
-
-.globeCanvas {
-  cursor: grab;
-  opacity: 0;
-  transition: opacity 700ms ease-out;
-  touch-action: none;
-}
-
-.globeCanvas:active {
-  cursor: grabbing;
-}
-
-.globe[data-phase='ready'] .globeCanvas {
-  opacity: 1;
-}
-
-.globeCanvas canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.globeOverlay {
-  pointer-events: none;
-}
-
-.globeOverlay[hidden] {
-  display: none;
-}
-
-.globeNotice {
-  position: absolute;
-  top: 40%;
-  left: 50%;
-  color: var(--hv-text-secondary);
-  transform: translateX(-50%);
-}
-
-.lines {
-  overflow: visible;
-}
-
-.lines path {
-  fill: none;
-  stroke-linecap: round;
-}
-
-.arcTrack {
-  stroke: color-mix(in srgb, var(--hv-accent) 42%, transparent);
-  stroke-width: 1.5;
-}
-
-.arcFlow {
-  stroke: var(--hv-text-primary);
-  stroke-width: 2.5;
-  stroke-dasharray: 9 91;
-  animation: map-flow 2.8s linear infinite;
-}
-
-.leader {
-  stroke: color-mix(in srgb, var(--hv-accent) 60%, transparent);
-  stroke-width: 1;
-}
-
-.tether {
-  stroke: var(--hv-edge);
-  stroke-width: 1.5;
-}
-
-.pinDot {
-  fill: var(--hv-text-primary);
-}
-
-.pinRing {
-  fill: color-mix(in srgb, var(--hv-surface) 45%, transparent);
-  stroke: var(--hv-text-primary);
-  stroke-width: 1.5;
-}
-
-.pinPulse {
-  fill: none;
-  stroke: var(--hv-text-primary);
-  stroke-width: 1.5;
-  opacity: 0;
-}
-
-g[data-state='working'] .pinPulse {
-  animation: map-pulse 2.4s ease-out infinite;
-}
-
-g[data-state='attention'] .pinRing {
-  stroke: var(--hv-status-attention);
-}
-
-.pinLabel {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: auto;
-  visibility: hidden;
-}
-
-.map .pinCity {
-  color: var(--hv-text-secondary);
-}
-
-/* ---- details ---- */
-
-.details {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-}
-
-.details > * {
-  flex: 1;
-}
-
-.details > .second {
-  display: none;
-}
-
-.runTitle {
-  margin: 0;
-  font: 600 13px/16px var(--font-ui);
-}
-
-.note {
-  margin: 0;
-  color: var(--hv-text-secondary);
-}
-
-.buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.buttons p {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--hv-text-secondary);
-}
-
 /* The shared workspace sheet keeps its own offsets (56px up and down, 88px left); this box cancels them. */
 .workspace {
   position: absolute;
@@ -255,57 +47,267 @@ g[data-state='attention'] .pinRing {
   pointer-events: none;
 }
 
-/* Angled glass leans towards the planet and never leaves its box. */
-:root[data-tilt='3d'] .list {
-  transform: var(--hv-tilt-left);
-  transform-origin: 0 50%;
+/* The Overview still puts the Earth panel's body here. */
+.earth {
+  position: relative;
+  overflow: hidden;
 }
 
-:root[data-tilt='3d'] .details {
-  transform: var(--hv-tilt-right);
-  transform-origin: 100% 50%;
+/* ---- place field ---- */
+
+.field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: 14px 0;
+  corner-shape: bevel;
+  background:
+    radial-gradient(85% 70% at 50% 0%, color-mix(in srgb, var(--hv-accent) 14%, transparent), transparent 68%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hv-accent) 6%, transparent), transparent 45%),
+    color-mix(in srgb, var(--hv-surface) 78%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--hv-edge-inner),
+    inset 0 0 64px color-mix(in srgb, var(--hv-accent) 7%, transparent),
+    var(--hv-glass-shadow);
+  backdrop-filter: blur(14px);
 }
 
-@media (width < 1600px) {
-  .details {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 20;
-    width: 300px;
-  }
+.field::before {
+  --tick: color-mix(in srgb, var(--hv-accent) 20%, transparent);
 
-  .details:not([data-open]) {
-    display: none;
-  }
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(to bottom, var(--tick) 0 1px, transparent 1px 32px);
+  opacity: 0.4;
+  pointer-events: none;
 }
 
-@media (width >= 1600px) {
+.lane {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 56px;
+  margin-bottom: 4px;
+}
+
+.links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 56px;
+  overflow: visible;
+}
+
+.linkTrack {
+  fill: none;
+  stroke: color-mix(in srgb, var(--hv-accent) 40%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.linkFlow {
+  fill: none;
+  stroke: var(--hv-status-working);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 7 93;
+  vector-effect: non-scaling-stroke;
+  animation: map-link 2.8s linear infinite;
+}
+
+.laneText {
+  position: absolute;
+  inset: 0 0 auto;
+  margin: 0;
+  overflow: hidden;
+  font: 12px/16px var(--font-mono);
+  color: var(--hv-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.places {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+}
+
+.place {
+  min-height: 0;
+}
+
+.place[data-picked] {
+  border-color: var(--hv-accent);
+  box-shadow:
+    inset 0 1px 0 var(--hv-edge-inner),
+    inset 0 -2px 0 var(--hv-accent),
+    inset 0 0 40px color-mix(in srgb, var(--hv-accent) 14%, transparent),
+    var(--hv-glass-shadow);
+}
+
+.placePick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.placeName {
+  font: 600 16px/20px var(--font-display);
+  letter-spacing: 0.01em;
+  transition: color 120ms ease;
+}
+
+.placePick:hover .placeName {
+  color: var(--hv-accent);
+}
+
+.agents {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--hv-text-primary) 16%, transparent);
+  border-left: 3px solid var(--hue, var(--hv-accent));
+  border-radius: 10px 0;
+  corner-shape: bevel;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--hue, var(--hv-accent)) 10%, transparent), transparent 68%),
+    color-mix(in srgb, var(--hv-surface) 66%, transparent);
+  color: var(--hv-text-primary);
+  font: 12px/16px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    translate 120ms ease;
+}
+
+.agent:hover {
+  border-color: var(--hue, var(--hv-edge));
+  translate: 0 -1px;
+}
+
+.agentChosen {
+  border-color: var(--hue, var(--hv-accent));
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--hue, var(--hv-accent)) 20%, transparent), transparent 74%),
+    color-mix(in srgb, var(--hv-accent) 10%, var(--hv-surface));
+  box-shadow:
+    inset 2px 0 0 var(--hue, var(--hv-accent)),
+    0 0 0 1px var(--hue, var(--hv-accent)),
+    inset 0 0 24px color-mix(in srgb, var(--hue, var(--hv-accent)) 22%, transparent);
+}
+
+.agentHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agentName {
+  overflow: hidden;
+  font: 600 13px/16px var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agentChip {
+  flex: none;
+  margin-left: auto;
+}
+
+.agentTask {
+  font: 500 12px/16px var(--font-ui);
+  color: var(--hv-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.agentFacts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.placeFoot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+/* ---- picked agent or place ---- */
+
+.inspector {
+  min-height: 0;
+}
+
+.step {
+  margin: 0;
+  padding: 8px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--hv-edge-dim);
+  border-radius: 8px 0;
+  corner-shape: bevel;
+  background: color-mix(in srgb, var(--hv-surface) 60%, transparent);
+  font: 12px/16px var(--font-mono);
+  color: var(--hv-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--hv-text-secondary);
+}
+
+@media (width < 1200px) {
   .map:not([data-workspace]) {
-    grid-template-columns: 288px minmax(0, 1fr) 300px;
-  }
-
-  .map .close {
-    display: none;
+    grid-template-columns: minmax(0, 1fr) 280px;
   }
 }
 
-@media (width >= 2200px) {
-  .details > * {
-    flex: none;
-  }
-
-  .details > .second {
-    display: flex;
-  }
-
-  .details > :last-child {
-    flex: 1;
-  }
-}
-
-/* Too small for columns, as at 200% zoom: one column that scrolls, the planet first. */
 @media (width <= 760px), (height <= 600px) {
   .map:not([data-workspace]) {
     display: flex;
@@ -317,27 +319,11 @@ g[data-state='attention'] .pinRing {
     flex: none;
   }
 
-  .map:not([data-workspace]) .work {
-    order: -1;
-    height: 240px;
-  }
-
-  .details {
-    position: static;
-    width: auto;
-  }
-
-  .globeCanvas {
-    touch-action: pan-y;
-  }
-
-  /* No room for names next to the pins. The list has them, and each label still says them to screen readers. */
-  .pinLabel > span:nth-child(n + 2) {
-    display: none;
+  .places {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* Forced colors drop tints and shadows, so what is picked gets an outline. */
 @media (forced-colors: active) {
   .map [aria-selected='true'],
   .map [aria-pressed='true'] {
@@ -346,14 +332,15 @@ g[data-state='attention'] .pinRing {
   }
 }
 
-@keyframes map-flow {
-  from { stroke-dashoffset: 9; }
-  to { stroke-dashoffset: -91; }
+/* Angled glass leans the side panel towards the field. */
+:root[data-tilt='3d'] .inspector {
+  transform: var(--hv-tilt-right);
+  transform-origin: 100% 50%;
 }
 
-@keyframes map-pulse {
-  from { opacity: 0.9; r: 7px; }
-  to { opacity: 0; r: 24px; }
+@keyframes map-link {
+  from { stroke-dashoffset: 7; }
+  to { stroke-dashoffset: -93; }
 }
 
 :root[data-motion='reduced'] .map *,

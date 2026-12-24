@@ -102,10 +102,8 @@ describe('G02 task-first Engine overview', () => {
     expect(screen.getAllByRole('img', { name: /types pass/ }).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByTestId('overview-pull-41'));
-    expect(screen.getByTestId('overview-pull-detail')).toHaveTextContent('#41 Engine worker core');
-    expect(screen.getByTestId('overview-pull-detail')).toHaveTextContent('Open in Approval');
-    fireEvent.click(screen.getByTestId('overview-pull-open'));
-    expect(document.getElementById('panel-approval')).toHaveClass('is-active');
+    expect(screen.getByTestId('pull-detail')).toHaveTextContent('Engine worker core');
+    expect(screen.getByTestId('pull-merge')).toBeDisabled();
   });
 
   it('switches the middle panel to the token heatmap', () => {

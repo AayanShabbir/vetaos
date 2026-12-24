@@ -203,73 +203,6 @@ button.alertBtn {
   gap: 8px;
 }
 
-.detailRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.checkList {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.checkRow {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.pullMap {
-  position: relative;
-  flex: none;
-  height: 150px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--hv-edge-dim);
-}
-
-.pullMap > li {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 4px;
-  border: 2px solid var(--hv-surface);
-  background: color-mix(in srgb, var(--hv-status-working) 24%, var(--hv-surface));
-  font: 12px/14px var(--font-mono);
-}
-
-.pullMap > li[data-test='true'] {
-  background-image: repeating-linear-gradient(
-    135deg,
-    transparent 0 6px,
-    color-mix(in srgb, var(--hv-text-primary) 9%, transparent) 6px 8px
-  );
-}
-
-.pullMap b,
-.pullMap small {
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.detailActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 /* Running now */
 .running {
   flex: 1 1 0;
@@ -492,53 +425,6 @@ button.alertBtn {
   fill: none;
   stroke: var(--hue, var(--hv-accent));
   stroke-width: 1.5;
-}
-
-/* Small dependency graphs (Approval and the Dashboard) */
-.dag {
-  display: block;
-  width: 100%;
-  max-height: 110px;
-}
-
-.dagEdge {
-  fill: none;
-  stroke: color-mix(in srgb, var(--hv-accent) 45%, transparent);
-  stroke-width: 1.5;
-}
-
-.dagNode {
-  cursor: pointer;
-}
-
-.dagNode circle {
-  fill: color-mix(in srgb, var(--hue) 35%, var(--hv-surface));
-  stroke: var(--hue);
-  stroke-width: 2;
-}
-
-.dagNode text {
-  fill: var(--hv-text-primary);
-  font: 600 13px var(--font-ui);
-}
-
-.dagNode[data-stage='todo'] circle,
-.dagNode[data-stage='blocked'] circle {
-  stroke-dasharray: 3 2;
-}
-
-.dagNode[data-stage='blocked'] circle {
-  stroke: var(--hv-status-offline);
-}
-
-.dagNode[data-stage='active'] circle {
-  filter: drop-shadow(0 0 6px var(--hue));
-  stroke-width: 3;
-}
-
-.dagNode:focus-visible circle {
-  stroke: var(--hv-accent);
-  stroke-width: 4;
 }
 
 /* Step rows (Dashboard step log) */

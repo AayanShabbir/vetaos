@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { DEMO_SNAPSHOT } from '../../../data/savant';
+import {
+  buildAgents,
+  buildLinks,
+  budgetText,
+  firstAgentForPlace,
+  openTaskForPlace,
+  summarizePlace,
+  taskStateText,
+} from './mapModel';
+
+const tasks = DEMO_SNAPSHOT.tasks;
+
+describe('map model', () => {
+  it('puts each harness on the machine the Overview sample gives it', () => {
+    const agents = buildAgents(tasks);
+    expect(agents).toHaveLength(8);
+    expect(agents.find((agent) => agent.id === 'claude')?.place).toBe('Mac');
+    expect(agents.find((agent) => agent.id === 'codex')?.place).toBe('Rig');
+    expect(agents.find((agent) => agent.id === 'perplexity')?.place).toBe('Cloud');
+  });
+
+  it('gives each agent one current task, its state and its budget used', () => {
+    const agents = buildAgents(tasks);
+    const claude = agents.find((agent) => agent.id === 'claude')!;
+    expect(claude.task?.task_id).toBe('demo-t06');
+    expect(claude.stateLabel).toBe('Needs you');
+    expect(claude.state).toBe('wait');
+    expect(claude.budgetPct).toBeCloseTo(74, 0);
+
+    const codex = agents.find((agent) => agent.id === 'codex')!;
+    expect(codex.task?.task_id).toBe('demo-s03');
+    expect(codex.stateLabel).toBe('Queued');
+
+    const opencode = agents.find((agent) => agent.id === 'opencode')!;
+    expect(opencode.stateLabel).toBe('Signed out');
+
+    const perplexity = agents.find((agent) => agent.id === 'perplexity')!;
+    expect(perplexity.task).toBeNull();
+    expect(perplexity.stateLabel).toBe('Idle');
+    expect(perplexity.budgetPct).toBeCloseTo(64, 0);
+    expect(perplexity.used).toBe(64);
+  });
+
+  it('draws a line only when an open task waits on a task running on another place', () => {
+    const links = buildLinks(tasks);
+    expect(links.map((link) => `${link.from}-${link.to}`)).toEqual(['Mac-Rig']);
+    expect(links[0]!.label).toContain('Engineer: worker core on Mac');
+    expect(links[0]!.label).toContain('Verifier: independent check on Rig');
+  });
+
+  it('sums the budget of the agents that report it and says how many do not', () => {
+    const mac = buildAgents(tasks).filter((agent) => agent.place === 'Mac');
+    const summary = summarizePlace(mac);
+    expect(summary.usedTotal).toBe(186);
+    expect(summary.limitTotal).toBe(320);
+    expect(summary.needs).toBe(2);
+    expect(budgetText(summary)).toBe('186 of 320');
+    const rig = summarizePlace(buildAgents(tasks).filter((agent) => agent.place === 'Rig'));
+    expect(budgetText(rig)).toBe('370 of 510 · 1 not reported');
+  });
+
+  it('picks the running task and the waiting agent a place hands to the other tabs', () => {
+    const agents = buildAgents(tasks);
+    expect(openTaskForPlace(tasks, agents, 'Mac')?.task_id).toBe('demo-t06');
+    expect(openTaskForPlace(tasks, agents, 'Rig')?.task_id).toBe('demo-s02');
+    expect(openTaskForPlace(tasks, agents, 'Cloud')).toBeNull();
+    expect(firstAgentForPlace(agents, 'Mac')?.id).toBe('claude');
+    expect(taskStateText(tasks.find((task) => task.task_id === 'demo-t06')!)).toBe(
+      'In progress · Awaiting approval',
+    );
+  });
+});

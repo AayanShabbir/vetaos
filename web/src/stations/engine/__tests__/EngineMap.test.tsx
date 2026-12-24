@@ -1,8 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { listActions, pressAction } from '../../../actions/namedActions';
+import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../../App';
-import { exampleState, getMap, resetMap, toolWord } from '../map/mapStore';
 
 function openMap() {
   return render(
@@ -12,143 +11,86 @@ function openMap() {
   );
 }
 
-const details = () => within(document.getElementById('harness-inspector')!);
+const agent = (id: string) => document.querySelector<HTMLElement>(`[data-harness-id="${id}"]`)!;
+const inspector = () => document.getElementById('harness-inspector')!;
 
 describe('Engine Map', () => {
-  beforeEach(() => resetMap());
-
-  it('shows all eight harnesses, marked once as example data, with the open work picked', () => {
+  it('shows the three places, eight agents on them, and marks example data once', () => {
     openMap();
+    const places = [...document.querySelectorAll('[data-place]')].map((el) => el.getAttribute('data-place'));
+    expect(places).toEqual(['Mac', 'Rig', 'Cloud']);
     expect(document.querySelectorAll('#harness-dock-list [role="option"]')).toHaveLength(8);
-    expect(screen.getByText('Example data')).toBeInTheDocument();
+    expect(screen.getAllByText('Example data')).toHaveLength(1);
+    expect(screen.queryByText(/San Francisco|Hangzhou|No runs|Stop/)).toBeNull();
+    expect(document.querySelector('[data-pin]')).toBeNull();
+  });
+
+  it('opens on the agent that needs you, with its task, state and budget used', () => {
+    openMap();
     expect(document.getElementById('inspector-name')).toHaveTextContent('Claude');
-    expect(details().getByText('Fix the login page')).toBeInTheDocument();
+    const panel = inspector();
+    expect(within(panel).getByText('Engineer: worker core')).toBeInTheDocument();
+    expect(within(panel).getByText('Needs you')).toBeInTheDocument();
+    expect(within(panel).getByText('148 of 200')).toBeInTheDocument();
+    expect(within(panel).getByText('14m 20s of 30m')).toBeInTheDocument();
   });
 
-  it('keeps harness list, run lists and details on the same run', () => {
+  it('shows the running task across places and a moving work mark on its line', () => {
     openMap();
-    fireEvent.click(document.querySelector('#harness-dock-list [data-harness-id="deepseek"]')!);
+    const link = document.querySelector('[data-link="Mac-Rig"]');
+    expect(link).not.toBeNull();
+    expect(link!.querySelectorAll('path')).toHaveLength(2);
+    expect(screen.getByText(/Engineer: worker core on Mac is still running for Verifier: independent check on Rig/)).toBeInTheDocument();
+  });
+
+  it('picks another agent and opens Fleet on that agent', () => {
+    openMap();
+    fireEvent.click(agent('deepseek'));
     expect(document.getElementById('inspector-name')).toHaveTextContent('DeepSeek');
-    fireEvent.click(document.querySelector('#harness-dock [data-action="map.selectRun"][data-action-arg="tidy"]')!);
-    expect(details().getByText('Tidy the build scripts')).toBeInTheDocument();
-    expect(document.querySelector('#harness-dock-list [aria-selected="true"]')).toHaveAttribute(
-      'data-harness-id',
-      'claude',
-    );
+    expect(within(inspector()).getByText('Blocked')).toBeInTheDocument();
+    fireEvent.click(within(inspector()).getByRole('button', { name: 'Open Fleet' }));
+    expect(document.getElementById('panel-fleet')).toBeInTheDocument();
+    expect(document.getElementById('fleet-insp-name')).toHaveTextContent('DeepSeek');
   });
 
-  it('moves through the tools with the arrow keys', () => {
+  it('opens Pipelines on the picked agent task', () => {
     openMap();
-    const first = document.querySelector<HTMLElement>('#harness-dock-list [data-harness-id="claude"]')!;
-    first.focus();
-    fireEvent.keyDown(first, { key: 'ArrowDown' });
-    expect(document.activeElement).toHaveAttribute('data-harness-id', 'codex');
-    expect(document.activeElement).toHaveAttribute('aria-selected', 'true');
-    // A harness without runs takes the focus but cannot be picked, and says why.
-    fireEvent.keyDown(first, { key: 'ArrowUp' });
-    expect(document.activeElement).toHaveAttribute('data-harness-id', 'hermes');
-    expect(document.activeElement).toHaveAttribute('aria-selected', 'false');
-    expect(document.activeElement).toHaveAttribute('aria-disabled', 'true');
-    expect(within(document.activeElement as HTMLElement).getByTitle('That tool has not joined yet')).toHaveTextContent('No runs');
+    fireEvent.click(agent('codex'));
+    expect(within(inspector()).getByText('Validate 2D SVG fallback label clearances')).toBeInTheDocument();
+    fireEvent.click(within(inspector()).getByRole('button', { name: 'Open Pipelines on task' }));
+    expect(document.getElementById('panel-pipelines')).toBeInTheDocument();
   });
 
-  it('jumps to the run that needs you, and says why Review cannot open yet', () => {
+  it('shows the picked place with its agents and hands both tabs a target', () => {
     openMap();
-    fireEvent.click(screen.getByRole('button', { name: /Needs you\s*1/ }));
-    expect(details().getByText('Check the login fix')).toBeInTheDocument();
-    fireEvent.click(details().getByRole('button', { name: 'Review' }));
-    expect(document.getElementById('panel-approval')).not.toBeInTheDocument();
-    expect(details().getByText('The run screen is not built yet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Mac/ }));
+    const place = screen.getByLabelText('Picked place');
+    expect(within(place).getByText('Agents on Mac')).toBeInTheDocument();
+    expect(within(place).getByText('186 of 320')).toBeInTheDocument();
+    fireEvent.click(within(place).getByRole('button', { name: 'Open Fleet' }));
+    expect(document.getElementById('panel-fleet')).toBeInTheDocument();
+    expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Claude');
   });
 
-  it('keeps a pick made in Fleet when you only pass through the Map', () => {
+  it('says so instead of offering a dead button when an agent or place has no open task', () => {
     openMap();
-    const go = (tab: string) => fireEvent.click(document.getElementById(`tab-btn-${tab}`)!);
-    const inFleet = () => {
-      go('fleet');
-      fireEvent.click(screen.getByTestId('fleet-view-baseline'));
-      return document.getElementById('fleet-insp-name');
-    };
-    fireEvent.click(document.querySelector('#harness-dock-list [data-harness-id="claude"]')!);
-    expect(inFleet()).toHaveTextContent('Claude');
-    fireEvent.click(document.querySelector('#panel-fleet [data-harness="codex"]')!);
-    go('orbital');
-    expect(inFleet()).toHaveTextContent('Codex');
-    go('orbital');
-    fireEvent.click(document.querySelector('#harness-dock-list [data-harness-id="claude"]')!);
-    expect(inFleet()).toHaveTextContent('Claude');
+    fireEvent.click(agent('perplexity'));
+    expect(within(inspector()).getByText(/no task to open in Pipelines/)).toBeInTheDocument();
+    expect(within(inspector()).queryByRole('button', { name: 'Open Pipelines on task' })).toBeNull();
+    expect(within(inspector()).getByRole('button', { name: 'Open Fleet' })).toBeInTheDocument();
+    fireEvent.click(agent('claude'));
+    fireEvent.click(screen.getByRole('button', { name: /^Cloud/ }));
+    const place = screen.getByLabelText('Picked place');
+    expect(within(place).getByText(/No open task on Cloud to open in Pipelines/)).toBeInTheDocument();
+    expect(within(place).queryByRole('button', { name: 'Open Pipelines on task' })).toBeNull();
   });
 
-  it('backs out of the stop question with Escape, without leaving the Map', () => {
+  it('keeps the workspace read reachable and returns to the places', () => {
     openMap();
-    fireEvent.click(details().getByRole('button', { name: 'Stop' }));
-    details().getByRole('button', { name: 'Stop all 3' }).focus();
-    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-    expect(document.getElementById('panel-orbital')).toBeInTheDocument();
-    expect(getMap().confirmStop).toBeNull();
-    expect(document.activeElement).toBe(details().getByRole('button', { name: 'Stop' }));
-  });
-
-  it('drops the stop question when you leave the Map', () => {
-    const view = openMap();
-    fireEvent.click(details().getByRole('button', { name: 'Stop' }));
-    view.unmount();
-    expect(getMap().confirmStop).toBeNull();
-  });
-
-  it('lists every run once, the waiting ones under Needs you', () => {
-    openMap();
-    const args = [...document.querySelectorAll('#harness-dock [data-action="map.selectRun"]')].map((row) =>
-      row.getAttribute('data-action-arg'),
-    );
-    expect(args).toEqual(['check', 'logs', 'fix', 'plan', 'review', 'compare', 'tidy']);
-  });
-
-  it('opens the details on a pick, and Close or Escape puts them away without leaving the Map', () => {
-    openMap();
-    const column = () => document.getElementById('harness-inspector')!.parentElement!;
-    const pick = () => fireEvent.click(document.querySelector('#harness-dock-list [data-harness-id="codex"]')!);
-    expect(column()).not.toHaveAttribute('data-open');
-    pick();
-    expect(column()).toHaveAttribute('data-open');
-    fireEvent.click(details().getByRole('button', { name: 'Close' }));
-    expect(column()).not.toHaveAttribute('data-open');
-    pick();
-    fireEvent.keyDown(document.activeElement!.closest('#harness-dock')!, { key: 'Escape' });
-    expect(column()).not.toHaveAttribute('data-open');
-    expect(document.getElementById('panel-orbital')).toBeInTheDocument();
-  });
-
-  it('says Failed, not Idle, when the last run of a tool failed', () => {
-    const map = exampleState(Date.now());
-    expect(toolWord({ ...map, runs: map.runs.filter((run) => run.id !== 'check') }, 'codex')).toBe('Failed');
-  });
-
-  it('asks before it stops a run and the work it handed over', () => {
-    openMap();
-    fireEvent.click(details().getByRole('button', { name: 'Stop' }));
-    expect(details().getByText('Stop this and 2 it handed over?')).toBeInTheDocument();
-    expect(getMap().runs.some((run) => run.state === 'stopped')).toBe(false);
-    details().getByRole('button', { name: 'Stop all 3' }).focus();
-    fireEvent.click(details().getByRole('button', { name: 'Stop all 3' }));
-    expect(document.activeElement).toHaveTextContent('Fix the login page');
-    expect(screen.getByText('Stopped Fix the login page and 2 more')).toHaveAttribute('role', 'status');
-    expect(getMap().runs.filter((run) => run.state === 'stopped').map((run) => run.id)).toEqual(['fix', 'logs', 'check']);
-    expect(details().getByRole('button', { name: 'Stop' })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByText('Nothing needs you')).toBeInTheDocument();
-  });
-
-  it('makes every Map button a named action that works without the mouse', () => {
-    openMap();
-    const unnamed = [...document.querySelectorAll('#panel-orbital button')].filter((el) => !el.hasAttribute('data-action'));
-    expect(unnamed).toEqual([]);
-    const frame = '#engine-back, #prism-dock-wrap button';
-    expect([...document.querySelectorAll(frame)].filter((el) => !el.hasAttribute('data-action'))).toEqual([]);
-    expect(pressAction('engine.openTab', 'nope')).toMatchObject({ ok: false });
-    expect(listActions()).toEqual(
-      expect.arrayContaining(['map.selectTool', 'map.selectRun', 'map.askStop', 'map.stopRun', 'map.openRun', 'look.setGlass']),
-    );
-    expect(pressAction('map.stopRun', 'fix')).toEqual({ ok: false, reason: 'Needs a confirm first' });
-    expect(pressAction('map.nope')).toMatchObject({ ok: false });
+    fireEvent.click(screen.getByTestId('earth-open-workspace'));
+    expect(screen.getByTestId('engine-workspace-panel')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('workspace-back-to-earth'));
+    expect(document.getElementById('harness-dock')).toBeInTheDocument();
+    expect(agent('claude')).toHaveAttribute('aria-selected', 'true');
   });
 });

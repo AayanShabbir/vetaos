@@ -1,17 +1,29 @@
-import { useEffect, useMemo, useState } from 'react';
-import { resolveStationReadState, type StationReadState } from '../../../components/StationReadout';
-import { Btn, Panel } from '../../../components/kit/kit';
+import { useEffect, useMemo } from 'react';
+import {
+  resolveStationReadState,
+  type StationDataState,
+  type StationReadState,
+} from '../../../components/StationReadout';
+import { Btn, Empty, Meta, Panel, type DiagnosticSource } from '../../../components/kit/kit';
 import { resolveHarness, useEngineMap } from '../../../data/engineMapStore';
 import { HARNESS_TOTAL_COUNT, harnessRecords } from '../../../data/engineProvenance';
 import { useEngine } from '../../../data/engineStore';
+import { useLedger } from '../../../ledger/ledgerStore';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
-import { HARNESS_SAMPLE } from '../overview/overviewSample';
+import { useStation } from '../../../shell/useStation';
+import { useGitHub } from '../github/useGitHub';
 import styles from './EngineFleetView.module.css';
-import { G09FleetRoster } from './G09FleetRoster';
-import { FleetHistoryCharts } from './parts/FleetHistoryCharts';
+import {
+  engineServiceReading,
+  githubServiceReading,
+  knowledgeServiceReading,
+  ledgerServiceReading,
+} from './fleetOverview';
 import { FleetInspector } from './parts/FleetInspector';
-import { FleetOrbit } from './parts/FleetOrbit';
-import { FleetPostureStrip } from './parts/FleetPostureStrip';
+import { FleetKnowledge } from './parts/FleetKnowledge';
+import { FleetMachines } from './parts/FleetMachines';
+import { FleetRuns } from './parts/FleetRuns';
+import { FleetServices, type ServiceEntry } from './parts/FleetServices';
 import { FleetTable } from './parts/FleetTable';
 
 const PROVENANCE = {
@@ -21,80 +33,95 @@ const PROVENANCE = {
   unavailable: 'Unavailable · no read transport',
 } as const;
 
+const STATE_COPY = {
+  denied: {
+    heading: 'Access denied',
+    body: 'Simulated example denied state. No read transport exists in this build, so no host denied this read. No fleet data is shown, and no cached data is kept.',
+    source: 'Example fixture · no source connected · Simulated denied · no read transport',
+  },
+  empty: {
+    heading: 'Empty',
+    body: 'Simulated example empty state. No read transport exists in this build, so no fleet read returned. No placeholder rows are shown.',
+    source: 'Example fixture · no source connected · Simulated empty · no read transport',
+  },
+  unavailable: {
+    heading: 'Unavailable',
+    body: 'Fleet telemetry is not reachable from this host. No read transport exists in this build. No fleet data is shown.',
+    source: 'Fleet telemetry · Unavailable · not connected',
+  },
+} as const;
+
 export function EngineFleetView({ readState }: { readState?: StationReadState } = {}) {
   const map = useEngineMap();
-  const { liveHarnessNames } = useEngine();
+  const { liveHarnessNames, workspaceReadStatus, liveWorkspaces, liveFetchedAt, refreshLiveWorkspaces } =
+    useEngine();
+  const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
+  const github = useGitHub();
+  const { selectEngineTab, selectSubTab, selectStation } = useStation();
   // readState prop is the source state; URL ?readState is a test scenario seam only, not authorization.
   const resolved = resolveStationReadState(readState, 'local');
   const isLocal = resolved === 'local';
-  const state = resolved === 'denied' || resolved === 'empty' || isLocal ? resolved : 'unavailable';
-  // One-shot intent restores the selected-harness control view for Overview/Map handoffs.
-  const [view, setView] = useState<'read-only' | 'baseline'>(() =>
-    map.fleetControlRequested ? 'baseline' : 'read-only',
-  );
-  const control = isLocal && view === 'baseline';
-  const isCards = control && map.fleetView === 'cards';
+  const state: StationDataState = isLocal ? 'unavailable' : resolved;
 
-  // Details stay open from 1600px; below that they open on choosing and lie over the work area.
-  const [open, setOpen] = useState(() => window.innerWidth >= 1600 || map.fleetControlRequested);
-
+  // Overview hands off the chosen harness with the one-shot control flag; the overview keeps the choice.
   useEffect(() => {
     if (map.fleetControlRequested) map.consumeFleetControl();
   }, [map]);
-
-  useEffect(() => {
-    let wide = window.innerWidth >= 1600;
-    const onResize = () => {
-      if (wide === window.innerWidth >= 1600) return;
-      wide = !wide;
-      setOpen(wide);
-    };
-    window.addEventListener('resize', onResize, { passive: true });
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   const harnesses = useMemo(
     () => harnessRecords(liveHarnessNames).map((h) => resolveHarness(h.id, map.overrides)),
     [map.overrides, liveHarnessNames],
   );
-  const filtered = useMemo(
-    () =>
-      harnesses.filter((h) => {
-        if (map.fleetFilter === 'mapped') return h.mapped;
-        if (map.fleetFilter === 'local') return !h.mapped && h.cluster !== 'unavailable';
-        if (map.fleetFilter === 'brand') return Boolean(h.brandSvg);
-        return true;
-      }),
-    [harnesses, map.fleetFilter],
-  );
-
-  useEffect(() => {
-    if (filtered.length > 0 && !filtered.some((h) => h.id === map.selectedHarnessId)) {
-      map.selectHarness(filtered[0]!.id);
-    }
-  }, [filtered, map]);
-
-  const focusChosenRow = () =>
-    document
-      .querySelector<HTMLElement>(`#fleet-table-wrap tr[data-fleet-harness="${map.selectedHarnessId}"] button`)
-      ?.focus();
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || window.innerWidth >= 1600 || !open) return;
-      event.stopPropagation();
-      setOpen(false);
-      focusChosenRow();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  });
-
-  const choose = (id: string) => {
-    map.selectHarness(id);
-    setOpen(true);
-  };
   const working = harnesses.filter((h) => h.holoStatus === 'working').length;
+
+  const knowledgeReading = knowledgeServiceReading(workspaceReadStatus, liveWorkspaces, liveFetchedAt);
+  const ledgerReading = ledgerServiceReading(ledgerReadStatus, ledgerResult);
+  const githubReading = githubServiceReading(github);
+  const engineReading = engineServiceReading();
+
+  const services: readonly ServiceEntry[] = [
+    { id: 'knowledge', name: 'Savant knowledge store', reading: knowledgeReading },
+    { id: 'engine', name: 'Engine', reading: engineReading },
+    { id: 'ledger', name: 'Run ledger', reading: ledgerReading },
+    { id: 'github', name: 'GitHub bridge', reading: githubReading },
+  ];
+
+  const sources: readonly DiagnosticSource[] = [
+    {
+      id: 'fleet',
+      name: 'Fleet telemetry',
+      tone: isLocal || state === 'empty' ? 'idle' : 'fail',
+      state: isLocal ? 'Not probed' : PROVENANCE[state],
+      detail: 'A fixed sample. No read transport exists in this build.',
+    },
+    ...(isLocal
+      ? [
+          {
+            id: 'knowledge',
+            name: 'Savant knowledge store',
+            tone: knowledgeReading.tone,
+            state: knowledgeReading.word,
+            detail: knowledgeReading.detail,
+            reread: () => void refreshLiveWorkspaces(),
+          },
+          {
+            id: 'github',
+            name: 'GitHub bridge',
+            tone: githubReading.tone,
+            state: githubReading.word,
+            detail: githubReading.detail,
+          },
+        ]
+      : []),
+  ];
+
+  const readAll = () => {
+    void refreshLiveWorkspaces();
+    void refreshLedger();
+    github.refresh();
+  };
+
+  const stateInfo = isLocal ? null : STATE_COPY[state];
 
   return (
     <>
@@ -103,97 +130,68 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
         facts={
           <>
             <span data-testid="g09-provenance" role="status" aria-live="polite">
-              {PROVENANCE[state]}
+              {isLocal ? PROVENANCE.local : PROVENANCE[state]}
             </span>
             {isLocal ? ` · ${HARNESS_TOTAL_COUNT} harnesses · ${working} working` : null}
           </>
         }
-        sources={[
-          {
-            id: 'fleet',
-            name: 'Fleet telemetry',
-            tone: isLocal || state === 'empty' ? 'idle' : 'fail',
-            state: isLocal ? 'Not probed' : PROVENANCE[state],
-            detail: 'A fixed sample. No read transport exists in this build.',
-          },
-        ]}
-        actions={
-          control ? (
-            <Btn data-testid="fleet-view-readonly" onClick={() => setView('read-only')}>
-              Read-only roster
-            </Btn>
-          ) : isLocal ? (
-            <Btn data-testid="fleet-view-baseline" onClick={() => setView('baseline')}>
-              Control view
-            </Btn>
-          ) : null
-        }
+        sources={sources}
       />
-      <div
-        className={styles.body}
-        data-mode={control ? 'control' : 'read'}
-        data-fleet-view={isCards ? 'cards' : 'table'}
-      >
-        <div className={styles.work}>
-          {isLocal ? (
-            <>
-              <FleetPostureStrip allHarnesses={harnesses} />
-              {control ? null : (
-                <Panel className={styles.orbit} aria-label="Fleet orbit by machine">
-                  <FleetOrbit
-                    harnesses={harnesses.map((h) => {
-                      const facts = HARNESS_SAMPLE[h.id];
-                      return {
-                        id: h.id,
-                        name: h.name,
-                        machine: facts?.machine ?? 'Cloud',
-                        signedIn: facts?.signedIn ?? false,
-                        share: facts?.used == null ? null : facts.used / facts.limit,
-                        state: h.holoLabel || 'Idle',
-                      };
-                    })}
-                    selectedId={map.selectedHarnessId}
-                    onSelect={choose}
-                  />
-                </Panel>
-              )}
-              <FleetTable
-                harnesses={filtered}
-                selectedHarnessId={map.selectedHarnessId}
-                fleetFilter={map.fleetFilter}
-                onFilterChange={map.setFleetFilter}
-                onSelectHarness={choose}
-                cards={
-                  control
-                    ? {
-                        view: map.fleetView,
-                        onViewChange: map.setFleetView,
-                        simState: map.fleetSimState,
-                        onSimStateChange: map.setFleetSimState,
-                      }
-                    : undefined
-                }
-              />
-              <FleetHistoryCharts
-                allHarnesses={harnesses}
-                selectedHarnessId={map.selectedHarnessId}
-                hidden={isCards}
-              />
-            </>
-          ) : null}
-          {control ? null : <G09FleetRoster readState={resolved} />}
-        </div>
-        {isLocal ? (
-          <FleetInspector
-            open={open}
-            control={control}
-            onToggle={() => {
-              setOpen((value) => !value);
-              if (open) focusChosenRow();
-            }}
+      {isLocal ? (
+        <div className={styles.body} data-testid="g09-fleet">
+          <FleetMachines harnesses={harnesses} />
+          <FleetTable
+            harnesses={harnesses}
+            selectedHarnessId={map.selectedHarnessId}
+            onSelectHarness={map.selectHarness}
           />
-        ) : null}
-      </div>
+          <div className={styles.lower}>
+            <FleetServices entries={services} onRead={readAll} />
+            <FleetRuns ledgerStatus={ledgerReadStatus} ledgerResult={ledgerResult} />
+          </div>
+          <div className={styles.detailCol}>
+            <FleetInspector />
+            <FleetKnowledge
+              status={workspaceReadStatus}
+              workspaces={liveWorkspaces}
+              fetchedAt={liveFetchedAt}
+              onRead={() => void refreshLiveWorkspaces()}
+            />
+            <Panel className={styles.dorm} data-testid="fleet-dorm" title="Dorm" meta="No source">
+              <p className={styles.dormText}>
+                The dorm has no source yet. Nothing is read here, and no camera tile is shown.
+              </p>
+            </Panel>
+          </div>
+        </div>
+      ) : stateInfo ? (
+        <div className={styles.stateBody} data-testid="g09-fleet">
+          <Panel className={styles.statePanel} title="Fleet">
+            <div data-testid="g09-state" data-state={state} role={state === 'denied' ? undefined : 'status'}>
+              <Empty title={stateInfo.heading} error={state === 'denied'}>
+                <p>{stateInfo.body}</p>
+                <Meta>{stateInfo.source}</Meta>
+              </Empty>
+            </div>
+            {state === 'denied' ? (
+              <Btn
+                data-testid="g09-open-connections"
+                onClick={() => {
+                  selectSubTab('settings', 'connections');
+                  selectStation('settings');
+                }}
+              >
+                Open Connections
+              </Btn>
+            ) : null}
+            {state === 'unavailable' ? (
+              <Btn data-testid="g09-open-system" onClick={() => selectEngineTab('system')}>
+                Open System
+              </Btn>
+            ) : null}
+          </Panel>
+        </div>
+      ) : null}
     </>
   );
 }

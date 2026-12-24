@@ -1,79 +1,59 @@
-/* Layout: work area and the chosen harness. Every column runs to the bottom edge. */
+/* One dense fleet overview: machines, harness table, services, runs, harness detail. */
 .body {
-  position: relative;
-  display: flex;
+  display: grid;
   flex: 1;
+  grid-template:
+    'machines machines' auto
+    'table detail' auto
+    'lower detail' minmax(0, 1fr)
+    / minmax(0, 1fr) 344px;
   gap: 8px;
+  min-width: 0;
   min-height: 0;
   color: var(--hv-text-primary);
   font: 12px/16px var(--font-ui);
 }
 
-.work {
+/* Machine cards: static facts and configured services from the fleet topology. */
+.machines {
   display: grid;
-  flex: 1;
-  grid-template:
-    'totals totals totals' auto
-    'orbit orbit orbit' minmax(240px, 1fr)
-    'table table attempts' auto
-    'activity gates status' minmax(0, 1fr)
-    / minmax(0, 1fr) 240px 400px;
+  grid-area: machines;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   min-width: 0;
-  min-height: 0;
 }
 
-.body[data-mode='control'] .work {
-  grid-template-areas:
-    'totals totals totals'
-    'table table table'
-    'activity activity gates';
-  grid-template-rows: auto minmax(0, 1fr) auto;
+.machine {
+  gap: 6px;
 }
 
-.body[data-fleet-view='cards'] .work {
-  grid-template-areas:
-    'totals totals totals'
-    'table table table'
-    'table table table';
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-
-.orbit {
-  grid-area: orbit;
-}
-
-.totals {
+.machineFacts {
   display: grid;
-  grid-area: totals;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 0;
 }
 
-.total {
-  gap: 4px;
-  overflow: hidden;
+.machineFacts dt {
+  font: 12px/16px var(--font-mono);
+  color: var(--hv-text-secondary);
 }
 
-.totalValue {
-  font: 600 20px/24px var(--font-mono);
-  font-variant-numeric: tabular-nums;
+.machineFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
-.table {
-  grid-area: table;
-}
-
-.tools {
+.machineHarnesses {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
+  margin-top: auto;
 }
 
-.sort {
-  display: flex;
-  flex: none;
+/* Harness table: machine, login, limit use, current task. */
+.tablePanel {
+  grid-area: table;
 }
 
 .tableWrap {
@@ -87,21 +67,26 @@
   min-width: 0;
 }
 
-.task {
-  display: block;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ctx {
+.limit {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.ctx > div {
-  width: 32px;
+.limit > div {
+  flex: none;
+  width: 64px;
+}
+
+.limitNone {
+  color: var(--hv-text-secondary);
+}
+
+.task {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .unavailable {
@@ -112,180 +97,134 @@
 }
 
 .unavailable li {
-  line-height: 28px;
+  line-height: 24px;
 }
 
-.cards {
+/* Lower row: services and recent runs. */
+.lower {
+  display: grid;
+  grid-area: lower;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.services,
+.runsPanel {
+  min-height: 0;
+}
+
+.serviceList {
   display: grid;
   flex: 1;
-  grid-auto-rows: minmax(96px, 1fr);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  min-height: 0;
-  overflow: auto;
-}
-
-.sort[hidden],
-.tableWrap[hidden],
-.cards[hidden],
-.history[hidden] {
-  display: none;
-}
-
-.cards .card {
-  width: auto;
-}
-
-.orbRing {
-  display: inline-grid;
-  place-items: center;
-}
-
-.orbRing[data-sim-state='listening'] {
-  outline: 1px solid var(--hv-accent);
-}
-
-.orbRing[data-sim-state='thinking'] {
-  outline: 1px solid var(--hv-status-idle);
-}
-
-.orbRing[data-sim-state='tool-use'] {
-  outline: 1px solid var(--hv-status-working);
-}
-
-.orbRing[data-sim-state='focused'] {
-  outline: 1px solid var(--hv-text-primary);
-}
-
-.history {
-  display: contents;
-}
-
-.activity {
-  grid-area: activity;
-}
-
-.days {
-  display: grid;
-  flex: 1;
-  overflow: auto;
-  min-height: 0;
-  grid-auto-rows: minmax(88px, 1fr);
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 8px;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
+  min-height: 0;
 }
 
-.day {
+.service {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+  justify-content: center;
+  gap: 2px;
   min-height: 0;
-  padding: 4px 8px;
-  border: 1px solid color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--hv-text-primary) 16%, transparent);
+  border-radius: 8px 0;
+  corner-shape: bevel;
+  background: color-mix(in srgb, var(--hv-surface) 58%, transparent);
 }
 
-.day[data-selected] {
-  border-color: var(--hv-accent);
-  box-shadow: inset 2px 0 0 var(--hv-accent);
+.serviceHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.end {
-  margin-left: auto;
+.serviceName {
+  font: 600 12px/16px var(--font-ui);
 }
 
-.meter {
-  width: 100%;
-  height: 8px;
-  accent-color: var(--hv-accent);
-}
-
-.trace {
+.serviceDetail {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.gates {
-  grid-area: gates;
-}
-
-.legend,
-.chips {
+.runList {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.bars {
-  display: grid;
   flex: 1;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 8px;
-  min-height: 96px;
-}
-
-.bar {
-  display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   min-height: 0;
+  overflow: auto;
 }
 
-.stack {
-  display: flex;
-  flex: 1;
-  flex-direction: column-reverse;
-  width: 100%;
-  min-height: 0;
+.runList li {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: 44px minmax(0, 1fr) auto 48px;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-height: 64px;
   border-bottom: 1px solid var(--hv-edge-dim);
 }
 
-.segVerified {
-  background: var(--hv-status-working);
+.runList time {
+  font: 12px/16px var(--font-mono);
+  color: var(--hv-text-secondary);
 }
 
-.segUnverified {
-  background: color-mix(in srgb, var(--hv-text-secondary) 60%, transparent);
+.runList time:last-child {
+  text-align: right;
 }
 
-.segBlocked {
-  background: var(--hv-status-offline);
+.runTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Details: a column from 1600px, over the work area below that */
+.runFoot {
+  margin-top: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Right column: harness detail, knowledge card, dorm card. */
+.detailCol {
+  display: flex;
+  grid-area: detail;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
 .details {
-  flex: none;
-  width: 300px;
-}
-
-.details[data-collapsed='true'] {
-  display: none;
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .detailsBody {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-height: 0;
 }
 
-.detailsScroll {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-
-.detailsScroll > * {
+.detailsBody > * {
   flex: none;
 }
 
@@ -305,61 +244,72 @@
   color: var(--hv-text-secondary);
 }
 
-.trail,
-.runs {
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.traceTitle {
+  margin: 0;
+  font: 600 12px/16px var(--font-ui);
+  color: var(--hv-text-secondary);
+}
+
+.trail {
+  flex: none;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .trail li {
-  padding: 4px 0;
   font: 12px/16px var(--font-mono);
   color: var(--hv-text-secondary);
 }
 
-.runs li {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto 48px;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  border-bottom: 1px solid var(--hv-edge-dim);
+.knowledge {
+  flex: none;
 }
 
-.runs li span:first-of-type {
+.knowledgeActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.knowledgeNames,
+.knowledgeNote {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.runs time {
-  font: 12px/16px var(--font-mono);
+.dorm {
+  flex: none;
+}
+
+.dormText {
+  margin: 0;
   color: var(--hv-text-secondary);
 }
 
-.runs time:last-child {
-  text-align: right;
+/* Honest denied, empty and unavailable states. */
+.stateBody {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  padding-top: 32px;
 }
 
-.actions {
-  display: grid;
-  flex: none;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+.statePanel {
+  align-self: flex-start;
+  width: min(560px, 100%);
 }
 
-@media (width <= 1599px) {
-  .details {
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 20;
-    background: var(--hv-surface);
-  }
-}
-
-@media (width >= 2400px) {
-  .work {
-    grid-template-columns: minmax(0, 1fr) 720px 560px;
+@media (width >= 1600px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) 396px;
   }
 }

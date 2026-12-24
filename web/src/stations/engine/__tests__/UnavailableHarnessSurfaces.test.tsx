@@ -27,24 +27,21 @@ function renderAt(path: string) {
 }
 
 describe('Unavailable harness on each surface family, from the recorded payload (G5)', () => {
-  it('Fleet: roster row labelled Unavailable harness, no sprite, counts stay at the fixture', () => {
+  it('Fleet: unavailable row labelled Unavailable harness, no sprite, counts stay at the fixture', () => {
     const { container } = renderAt('/engine/fleet');
-    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
     expect(screen.getAllByText(UNAVAILABLE_HARNESS_LABEL).length).toBeGreaterThan(0);
     const row = container.querySelector(`[data-harness="${RECORD_ID}"]`);
     expect(row).not.toBeNull();
     expect(row!.querySelector('[data-harness-sprite]')).toBeNull();
-    expect(screen.getByTestId('fleet-filter-all').textContent).toBe('All · 8');
-    expect(screen.getByTestId('fleet-filter-local').textContent).toBe('Local · 3');
+    expect(container.querySelectorAll('#fleet-table-wrap tbody tr').length).toBe(8);
+    expect(screen.getByText(/5 mapped · 3 unmapped/)).toBeTruthy();
   });
 
   it('Map: lists only the eight roster harnesses, never the retired record', () => {
     const { container } = renderAt('/engine/map');
-    const ids = [...container.querySelectorAll('#harness-dock-list [role="option"]')].map((el) =>
-      el.getAttribute('data-harness-id'),
-    );
-    expect(ids).toEqual(['claude', 'codex', 'deepseek', 'perplexity', 'antigravity', 'grok', 'opencode', 'hermes']);
-    expect(container.querySelector(`[data-harness-id="${RECORD_ID}"]`)).toBeNull();
+    const ids = [...container.querySelectorAll('[data-agent]')].map((el) => el.getAttribute('data-agent'));
+    expect([...ids].sort()).toEqual(['antigravity', 'claude', 'codex', 'deepseek', 'grok', 'hermes', 'opencode', 'perplexity']);
+    expect(container.querySelector(`[data-agent="${RECORD_ID}"]`)).toBeNull();
   });
 
   it('Overview: matrix row labelled Unavailable harness with no sprite; run stream shows the label, not Cursor', () => {

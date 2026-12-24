@@ -1,8 +1,8 @@
-/* Layout: machine facts and settings, then runtimes and load. Both columns run to the bottom edge. */
+/* Two columns of settings cards that fill the Engine frame without page scroll. */
 .body {
   display: grid;
   flex: 1;
-  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 8px;
   min-height: 0;
@@ -10,45 +10,139 @@
   color: var(--hv-text-primary);
 }
 
-.side,
-.main {
+.column {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 
-.side {
-  overflow: auto;
-  scrollbar-width: thin;
-}
-
-.panel {
+.card {
   flex: none;
 }
 
-.side > .panel:last-child {
-  flex: 1 0 auto;
+.grow {
+  flex: 1 1 auto;
 }
 
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
-.who {
+.key {
+  font: 12px/16px var(--font-mono);
+  color: var(--hv-accent);
+}
+
+.on {
+  color: var(--hv-accent);
+}
+
+.off {
+  color: var(--hv-text-secondary);
+}
+
+.rolesTable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font: 12px/16px var(--font-ui);
+}
+
+.rolesTable th {
+  height: 24px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  color: var(--hv-text-secondary);
+  font: 12px/16px var(--font-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rolesTable td {
+  height: 26px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-bottom: 1px solid color-mix(in srgb, var(--hv-text-primary) 10%, transparent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rolesTable th:nth-child(1),
+.rolesTable td:nth-child(1) {
+  width: 88px;
+}
+
+.rolesTable th:nth-child(3),
+.rolesTable td:nth-child(3) {
+  width: 104px;
+}
+
+.rolesTable th:nth-child(4),
+.rolesTable td:nth-child(4) {
+  width: 64px;
+}
+
+.rolesFoot {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.securityList {
+.factList {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
-  line-height: 20px;
+}
+
+.factRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--hv-text-primary) 10%, transparent);
+  line-height: 16px;
+}
+
+.factRow:last-child {
+  border-bottom: 0;
+}
+
+.factLabel {
+  flex: 1 1 auto;
+  color: var(--hv-text-secondary);
+}
+
+.factValue {
+  flex: none;
+  color: var(--hv-text-primary);
+  font-weight: 600;
+}
+
+.ref {
+  flex: none;
+  margin-left: auto;
+  overflow-wrap: anywhere;
+  color: var(--hv-text-secondary);
+  font: 12px/16px var(--font-mono);
+}
+
+.switches {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 8px;
 }
 
 .switchRow {
@@ -60,7 +154,6 @@
 
 .switchDesc {
   display: block;
-  font-size: 12px;
   color: var(--hv-text-secondary);
 }
 
@@ -68,52 +161,45 @@
   width: 48px;
 }
 
-.output {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 220px;
-}
-
-.machine {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 8px;
-  min-height: 0;
-  border-bottom: 1px solid var(--hv-edge-dim);
-}
-
-.machine > span {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-
-.columns {
-  display: flex;
-  gap: 8px;
-  min-height: 0;
-}
-
-.column {
-  display: flex;
-  flex: 1;
-  flex-direction: column-reverse;
-  min-width: 0;
-}
-
-.slice {
-  flex: none;
-  background: var(--hue);
-}
-
-.keys {
+.budgetRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  align-items: center;
+  gap: 8px;
 }
 
-.keyName {
-  color: color-mix(in srgb, var(--hue) 45%, var(--hv-text-primary));
+.budgetLabel {
+  color: var(--hv-text-secondary);
+  font: 12px/16px var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.budgetInput {
+  width: 72px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
+  border-radius: 6px 0;
+  corner-shape: bevel;
+  background: color-mix(in srgb, var(--hv-surface) 66%, transparent);
+  color: var(--hv-text-primary);
+  font: 12px/16px var(--font-mono);
+}
+
+.budgetInput:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: -2px;
+}
+
+.budgetRange {
+  color: var(--hv-text-secondary);
+  font: 12px/16px var(--font-mono);
+}
+
+.defaultsFoot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
 }

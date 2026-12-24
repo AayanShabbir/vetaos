@@ -1,210 +1,247 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../App';
 import { HARNESS_TOTAL_COUNT } from '../../../data/engineProvenance';
 
-const FLEET_IDS = [
-  'panel-fleet',
-  'fleet-roster',
-  'fleet-filter-group',
-  'btn-fleet-view-table',
-  'btn-fleet-view-cards',
-  'fleet-posture-strip',
-  'fleet-posture-working',
-  'fleet-posture-verified',
-  'fleet-posture-awaiting',
-  'fleet-posture-blocked',
-  'fleet-table-wrap',
-  'fleet-history',
-  'fleet-usage-list',
-  'fleet-gates-chart',
-  'fleet-cards-controls',
-  'fleet-grid',
-  'fleet-inspector',
-  'btn-toggle-fleet-inspector',
-  'fleet-inspector-body',
-  'fleet-insp-state-notice',
-  'fleet-insp-orb-wrap',
-  'fleet-insp-name',
-  'fleet-insp-role',
-  'fleet-insp-gate-badge',
-  'fleet-insp-model',
-  'fleet-insp-location',
-  'fleet-insp-latency',
-  'fleet-insp-repair-count',
-  'fleet-insp-verifier',
-  'fleet-insp-workspace-mode',
-  'fleet-insp-context-value',
-  'fleet-insp-context-fill',
-  'btn-fleet-approve',
-  'btn-fleet-reject',
-  'btn-fleet-pause',
-  'btn-fleet-dispatch',
-] as const;
+function renderFleet(path = '/engine/fleet') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+}
 
-const FLEET_TESTIDS = [
-  'fleet-filter-all',
-  'fleet-filter-mapped',
-  'fleet-filter-local',
-  'fleet-filter-brand',
-  'fleet-view-table',
-  'fleet-view-cards',
-] as const;
+type BridgeWindow = {
+  vetaosDesktop?: {
+    listWorkspaces?: () => Promise<unknown>;
+    listRuns?: () => Promise<unknown>;
+  };
+};
 
-describe('Engine Fleet', () => {
+function setDesktopBridge(bridge: BridgeWindow['vetaosDesktop']) {
+  (window as unknown as BridgeWindow).vetaosDesktop = bridge;
+}
+
+describe('Engine Fleet overview', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState({}, '', '/engine/fleet');
+  });
+
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    delete (window as unknown as BridgeWindow).vetaosDesktop;
+    window.history.replaceState({}, '', '/');
   });
 
-  it('T1: renders #panel-fleet, all 36 IDs, all 6 testids, and AGY selected by default', () => {
-    render(
-      <MemoryRouter initialEntries={['/engine/fleet']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
+  it('lays out machines, harnesses, services, runs, knowledge and dorm on one screen', async () => {
+    const { container } = renderFleet();
+    expect(screen.getByTestId('g09-provenance')).toHaveTextContent('Example data · Not live / Not probed');
+    expect(document.body.textContent?.match(/Example data/g)).toHaveLength(1);
+    expect(document.getElementById('panel-fleet')).toHaveTextContent(`${HARNESS_TOTAL_COUNT} harnesses ·`);
 
-    const panel = document.getElementById('panel-fleet');
-    expect(panel).toBeInTheDocument();
-    expect(panel).toHaveClass('is-active');
+    const machines = [...container.querySelectorAll('[data-machine]')].map((el) => el.getAttribute('data-machine'));
+    expect(machines).toEqual(['Mac', 'Rig', 'Cloud']);
+    const mac = container.querySelector('[data-machine="Mac"]')!;
+    expect(mac).toHaveTextContent('16 GB unified');
+    expect(mac).toHaveTextContent('Ollama :11434');
+    expect(mac).toHaveTextContent('Claude');
+    const rig = container.querySelector('[data-machine="Rig"]')!;
+    expect(rig).toHaveTextContent('thedon');
+    expect(rig).toHaveTextContent('Omarchy (Arch Linux)');
+    expect(rig).toHaveTextContent('GTX 1660 · 6 GB');
+    expect(rig).toHaveTextContent('Chamber :7811');
+    expect(rig).toHaveTextContent('Hermes');
+    const cloud = container.querySelector('[data-machine="Cloud"]')!;
+    expect(cloud).toHaveTextContent('Hosted model APIs');
+    expect(cloud).toHaveTextContent('Perplexity');
 
-    for (const id of FLEET_IDS) {
-      expect(document.getElementById(id), `missing #${id}`).toBeInTheDocument();
-    }
-    for (const testId of FLEET_TESTIDS) {
-      expect(screen.getByTestId(testId), `missing data-testid=${testId}`).toBeInTheDocument();
-    }
-
-    expect(document.querySelector('#fleet-roster .panel-title')).toHaveTextContent('Roster · 8');
     expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(8);
+    const headers = [...document.querySelectorAll('#fleet-table-wrap th')].map((th) => th.textContent);
+    expect(headers).toEqual(['Harness', 'Machine', 'Login', 'Limit use', 'Current task', 'State']);
+    const claudeRow = document.querySelector('#fleet-table-wrap tr[data-harness="claude"]')!;
+    expect(claudeRow).toHaveTextContent('Mac');
+    expect(claudeRow).toHaveTextContent('Signed in');
+    expect(claudeRow).toHaveTextContent('148 / 200');
+    expect(claudeRow).toHaveTextContent('Engineer: worker core');
+    expect(within(claudeRow as HTMLElement).getByRole('meter', { name: 'Claude plan limit used' })).toBeInTheDocument();
+    const opencodeRow = document.querySelector('#fleet-table-wrap tr[data-harness="opencode"]')!;
+    expect(opencodeRow).toHaveTextContent('Signed out');
+    expect(opencodeRow).toHaveTextContent('Not reported');
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('AGY');
-    expect(panel).toHaveTextContent(`${HARNESS_TOTAL_COUNT} harnesses ·`);
+
+    const services = [...container.querySelectorAll('[data-service]')].map((el) => [
+      el.getAttribute('data-service'),
+      el.getAttribute('data-state'),
+    ]);
+    expect(services.map(([id]) => id)).toEqual(['knowledge', 'engine', 'ledger', 'github']);
+    expect(container.querySelector('[data-service="knowledge"]')).toHaveTextContent('Not checked');
+    expect(container.querySelector('[data-service="engine"]')).toHaveTextContent('Not checked');
+    expect(container.querySelector('[data-service="github"]')).toHaveTextContent('Not checked');
+    // Entering Engine starts one ledger read with no bridge, so it settles on Down.
+    await waitFor(() => expect(container.querySelector('[data-service="ledger"]')).toHaveTextContent('Down'));
+    expect(container.querySelectorAll('[data-service]')).toHaveLength(4);
   });
 
-  it('T2: toggles between Table and Cards views and supports ?fleetView=cards', () => {
-    render(
-      <MemoryRouter initialEntries={['/engine/fleet']}>
-        <AppRoutes />
-      </MemoryRouter>,
+  it('shows example runs and the unread knowledge card until a reader answers', async () => {
+    const { container } = renderFleet();
+    await waitFor(() =>
+      expect(document.getElementById('fleet-runs')).toHaveTextContent('Example runs · ledger down'),
     );
+    expect(document.querySelectorAll('#fleet-runs ul[aria-label="Recent runs"] li')).toHaveLength(8);
+    expect(document.getElementById('fleet-runs')).toHaveTextContent('Verify pipeline');
+    expect(document.getElementById('fleet-knowledge')).toHaveTextContent('Not checked');
+    expect(document.getElementById('fleet-knowledge')).toHaveTextContent('Press Check to run the existing Savant read.');
+    expect(document.getElementById('fleet-services')).toHaveTextContent('Savant knowledge store');
+    expect(document.getElementById('fleet-services')).toHaveTextContent('GitHub bridge');
+    const ledger = container.querySelector('[data-service="ledger"]');
+    expect(ledger).toHaveTextContent('Down');
+    expect(ledger).toHaveTextContent('Engine ledger could not be read.');
 
-    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
-    fireEvent.click(screen.getByTestId('fleet-view-cards'));
-    expect(document.getElementById('fleet-grid')).not.toHaveAttribute('hidden');
-    expect(document.getElementById('fleet-table-wrap')).toHaveAttribute('hidden');
-    expect(document.getElementById('fleet-history')).toHaveAttribute('hidden');
-    expect(document.querySelectorAll('#fleet-grid .v4-fleet-card')).toHaveLength(8);
+    const dorm = screen.getByTestId('fleet-dorm');
+    expect(dorm).toHaveTextContent(/no source yet/i);
+    expect(dorm.querySelectorAll('img, video, canvas, [data-camera]')).toHaveLength(0);
 
-    const thinkingBtn = document.querySelector('[data-fleet-sim-state="thinking"]')!;
-    fireEvent.click(thinkingBtn);
-    expect(document.querySelector('.v4-fleet-orb-ring')).toHaveAttribute('data-sim-state', 'thinking');
-
-    fireEvent.click(screen.getByTestId('fleet-view-table'));
-    expect(document.getElementById('fleet-table-wrap')).not.toHaveAttribute('hidden');
-    expect(document.getElementById('fleet-grid')).toHaveAttribute('hidden');
+    for (const removed of [
+      'fleet-posture-strip',
+      'fleet-gates-chart',
+      'fleet-orbit',
+      'fleet-usage-list',
+      'fleet-history',
+    ]) {
+      expect(document.getElementById(removed), removed).toBeNull();
+    }
+    expect(screen.queryByTestId('g09-row-01')).toBeNull();
+    expect(screen.queryByTestId('fleet-view-baseline')).toBeNull();
+    for (const id of ['btn-fleet-approve', 'btn-fleet-reject', 'btn-fleet-pause', 'btn-fleet-dispatch']) {
+      expect(document.getElementById(id)).toBeNull();
+    }
   });
 
-  it('T3: sorts table columns and filters roster/table/cards', () => {
-    render(
-      <MemoryRouter initialEntries={['/engine/fleet']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
-    const nameSortBtn = document.querySelector('[data-fleet-sort="name"]')!;
-    fireEvent.click(nameSortBtn);
-    const nameHead = () => document.querySelector('#fleet-table-wrap th');
-    expect(nameHead()).toHaveAttribute('aria-sort', 'ascending');
-    const firstAsc = document.querySelector('#fleet-table-wrap tbody tr[data-fleet-harness]');
-    expect(firstAsc).toHaveAttribute('data-fleet-harness', 'antigravity');
-
-    fireEvent.click(nameSortBtn);
-    expect(nameHead()).toHaveAttribute('aria-sort', 'descending');
-    const firstDesc = document.querySelector('#fleet-table-wrap tbody tr[data-fleet-harness]');
-    expect(firstDesc).toHaveAttribute('data-fleet-harness', 'perplexity');
-
-    fireEvent.click(screen.getByTestId('fleet-filter-mapped'));
-    expect(document.querySelector('#fleet-roster .panel-title')).toHaveTextContent('Roster · 5');
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(5);
-
-    fireEvent.click(screen.getByTestId('fleet-filter-local'));
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(3);
-
-    fireEvent.click(screen.getByTestId('fleet-filter-brand'));
-    expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(1);
-  });
-
-  it('T4: selects Claude, runs gate actions, collapses inspector, and syncs from Map -> Fleet', () => {
-    render(
-      <MemoryRouter initialEntries={['/engine/map']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(document.querySelector('[data-harness-id="claude"]')!);
-    fireEvent.click(document.getElementById('tab-btn-fleet')!);
-    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
-
-    expect(document.getElementById('panel-fleet')).toHaveClass('is-active');
+  it('selects a harness row and shows read-only detail with no write controls', () => {
+    renderFleet();
+    fireEvent.click(document.querySelector('#fleet-table-wrap tr[data-harness="claude"]')!);
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Claude');
-    // Below 1600px the details open on choosing a row.
-    expect(document.getElementById('fleet-inspector')).toHaveAttribute('data-collapsed', 'true');
-    fireEvent.click(document.querySelector('#fleet-table-wrap [data-harness="claude"]')!);
-    expect(document.getElementById('fleet-inspector')).toHaveAttribute('data-collapsed', 'false');
+    expect(document.getElementById('fleet-insp-gate-badge')).toHaveTextContent('AWAITING APPROVAL');
+    const inspector = document.getElementById('fleet-inspector')!;
+    expect(inspector).toHaveTextContent('Claude Opus');
+    expect(inspector).toHaveTextContent('Signed in · 148 of 200 used');
+    expect(inspector).toHaveTextContent('14 ms');
+    expect(inspector).toHaveTextContent('42%');
+    expect(inspector).toHaveTextContent('11:04:12 Verified tokens.json 1:1 sync');
 
-    fireEvent.click(document.getElementById('btn-fleet-reject')!);
-    expect(document.getElementById('fleet-insp-gate-badge')).toHaveTextContent('BLOCKED');
+    fireEvent.click(document.querySelector('#fleet-table-wrap tr[data-harness="codex"]')!);
+    expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Codex');
 
-    fireEvent.click(document.getElementById('btn-fleet-approve')!);
-    expect(document.getElementById('fleet-insp-gate-badge')).toHaveTextContent('VERIFIED');
-
-    fireEvent.click(document.getElementById('btn-toggle-fleet-inspector')!);
-    expect(document.getElementById('fleet-inspector')).toHaveAttribute('data-collapsed', 'true');
+    const diagnostics = screen.getByRole('button', { name: /Diagnostics/ });
+    expect(diagnostics).toBeInTheDocument();
+    const panel = document.getElementById('panel-fleet')!;
+    for (const button of within(panel).getAllByRole('button')) {
+      expect(button.textContent ?? '').not.toMatch(/\b(approve|reject|pause|dispatch|install|rollback)\b/i);
+    }
+    expect(panel.querySelector('[data-sim-action]')).toBeNull();
   });
 
-  it('T5: draws a day per harness, hides it in Cards, and leaks no listeners on unmount', () => {
-    let netWindowListeners = 0;
-    let netDocListeners = 0;
-    const origWinAdd = window.addEventListener.bind(window);
-    const origWinRem = window.removeEventListener.bind(window);
-    const origDocAdd = document.addEventListener.bind(document);
-    const origDocRem = document.removeEventListener.bind(document);
-
-    vi.spyOn(window, 'addEventListener').mockImplementation((...args) => {
-      netWindowListeners += 1;
-      return origWinAdd(...(args as Parameters<typeof window.addEventListener>));
+  it('reads existing desktop readers for services, knowledge card and recent runs', async () => {
+    const now = new Date().toISOString();
+    const earlier = new Date(Date.now() - 62_000).toISOString();
+    setDesktopBridge({
+      listWorkspaces: async () => ({
+        state: 'live',
+        source: 'savant_live_snapshot',
+        fetched_at: now,
+        workspaces: [
+          { workspace_id: 'w1', name: 'VetaOS Engine', status: 'open' },
+          { workspace_id: 'w2', name: 'Fleet', status: 'open' },
+          { workspace_id: 'w3', name: 'Archive', status: 'closed' },
+        ],
+      }),
+      listRuns: async () => ({
+        state: 'live',
+        source: 'engine_ledger',
+        fetched_at: now,
+        runs: [
+          {
+            run_id: 'r1',
+            command_id: 'run-checks',
+            state: 'running',
+            started_at: now,
+            ended_at: null,
+            receipt_ref: null,
+          },
+          {
+            run_id: 'r2',
+            command_id: 'verify-pipeline',
+            state: 'succeeded',
+            started_at: earlier,
+            ended_at: now,
+            receipt_ref: 'rcpt-1',
+          },
+        ],
+      }),
     });
-    vi.spyOn(window, 'removeEventListener').mockImplementation((...args) => {
-      netWindowListeners -= 1;
-      return origWinRem(...(args as Parameters<typeof window.removeEventListener>));
-    });
-    vi.spyOn(document, 'addEventListener').mockImplementation((...args) => {
-      netDocListeners += 1;
-      return origDocAdd(...(args as Parameters<typeof document.addEventListener>));
-    });
-    vi.spyOn(document, 'removeEventListener').mockImplementation((...args) => {
-      netDocListeners -= 1;
-      return origDocRem(...(args as Parameters<typeof document.removeEventListener>));
-    });
 
-    const { unmount } = render(
-      <MemoryRouter initialEntries={['/?tab=fleet']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
+    const { container } = renderFleet();
+    expect(container.querySelector('[data-service="engine"]')).toHaveTextContent('Up');
+    expect(container.querySelector('[data-service="knowledge"]')).toHaveTextContent('Not checked');
 
-    expect(document.querySelectorAll('#fleet-usage-list li')).toHaveLength(8);
-    // A harness that reports no usage gets no meter.
-    expect(document.querySelectorAll('#fleet-usage-list progress')).toHaveLength(6);
-    fireEvent.click(screen.getByTestId('fleet-view-cards'));
-    expect(document.getElementById('fleet-history')).toHaveAttribute('hidden');
+    fireEvent.click(screen.getByTestId('fleet-services-read'));
 
-    unmount();
-    expect(netWindowListeners).toBe(0);
-    expect(netDocListeners).toBe(0);
+    await waitFor(() => {
+      expect(container.querySelector('[data-service="knowledge"]')).toHaveTextContent('Up');
+      expect(container.querySelector('[data-service="ledger"]')).toHaveTextContent('Up');
+    });
+    expect(container.querySelector('[data-service="knowledge"]')).toHaveTextContent('3 workspaces · 2 open');
+    expect(container.querySelector('[data-service="ledger"]')).toHaveTextContent('2 runs · 1 active · 0 queued');
+    expect(container.querySelector('[data-service="github"]')).toHaveTextContent('Not checked');
+
+    const knowledge = document.getElementById('fleet-knowledge')!;
+    expect(knowledge).toHaveTextContent('Live');
+    expect(knowledge).toHaveTextContent(/UTC/);
+    expect(knowledge).toHaveTextContent('3 total · 2 open');
+    expect(knowledge).toHaveTextContent('Not in the live read');
+    expect(knowledge).toHaveTextContent('Open: VetaOS Engine · Fleet');
+
+    const runs = document.getElementById('fleet-runs')!;
+    expect(runs).toHaveTextContent('Up · 2 runs');
+    expect(runs).toHaveTextContent('run-checks');
+    expect(runs).toHaveTextContent('running');
+    expect(runs).toHaveTextContent('verify-pipeline');
+    expect(runs).toHaveTextContent('succeeded');
+    expect(container.querySelectorAll('#fleet-runs ul[aria-label="Recent runs"] li')).toHaveLength(2);
+  });
+
+  it('keeps denied, empty and unavailable states honest with no rows or fixtures', () => {
+    window.history.replaceState({}, '', '/engine/fleet?readState=denied');
+    const denied = renderFleet();
+    const state = screen.getByTestId('g09-state');
+    expect(state).toHaveAttribute('data-state', 'denied');
+    expect(state).toHaveTextContent('Access denied');
+    expect(state).toHaveTextContent('Simulated example denied state');
+    expect(document.body.textContent).not.toMatch(/Attempt 01|148 \/ 200|Example data/);
+    expect(document.getElementById('fleet-table-wrap')).toBeNull();
+    fireEvent.click(screen.getByTestId('g09-open-connections'));
+    expect(screen.getByTestId('settings-tab-connections')).toHaveAttribute('aria-selected', 'true');
+    denied.unmount();
+
+    window.history.replaceState({}, '', '/engine/fleet?readState=unavailable');
+    const unavailable = renderFleet();
+    expect(screen.getByTestId('g09-state')).toHaveAttribute('data-state', 'unavailable');
+    expect(screen.getByTestId('g09-state')).toHaveTextContent('Unavailable');
+    expect(screen.getByTestId('g09-state')).toHaveTextContent(/No read transport exists in this build/);
+    fireEvent.click(screen.getByTestId('g09-open-system'));
+    expect(document.getElementById('panel-system')).toHaveClass('is-active');
+    unavailable.unmount();
+
+    window.history.replaceState({}, '', '/engine/fleet?readState=empty');
+    renderFleet();
+    expect(screen.getByTestId('g09-state')).toHaveAttribute('data-state', 'empty');
+    expect(screen.getByTestId('g09-state')).toHaveTextContent('Empty');
+    expect(screen.getByTestId('g09-state')).toHaveTextContent('Simulated example empty state');
+    expect(screen.queryByTestId('g09-state')).not.toHaveTextContent('not reachable');
+    expect(document.getElementById('fleet-table-wrap')).toBeNull();
   });
 });

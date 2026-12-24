@@ -1,84 +1,333 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { pressAction } from '../../../actions/namedActions';
-import { Btn, Count, Panel, Segments } from '../../../components/kit/kit';
+import { useMemo, useState } from 'react';
+import type { SpriteState } from '../../../components/HarnessSprite';
+import {
+  Btn,
+  Count,
+  hueProps,
+  KeyValue,
+  Meta,
+  Meter,
+  Panel,
+  Row,
+  RowList,
+  SectionTitle,
+  StateChip,
+  type Tone,
+} from '../../../components/kit/kit';
 import { useEngineMap } from '../../../data/engineMapStore';
-import { HARNESS_SPECS } from '../../../data/harnesses';
-import { useOptics } from '../../../hooks/useOptics';
+import { useEngine } from '../../../data/engineStore';
+import { DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
 import { EngineWorkspacePanel } from '../workspaces/EngineWorkspacePanel';
-import { MapEarth } from './MapEarth';
-import { selectRunAction, showAllAction, useMapActions } from './mapActions';
-import { askStop, findRun, MAP_TOOLS, useMap } from './mapStore';
-import { RunDetails } from './parts/RunDetails';
-import { ToolList } from './parts/ToolList';
+import {
+  agentsOn,
+  budgetText,
+  buildAgents,
+  buildLinks,
+  firstAgentForPlace,
+  openTaskForPlace,
+  PLACES,
+  summarizePlace,
+  taskStateText,
+  type AgentView,
+  type LinkView,
+  type Place,
+} from './mapModel';
+import { Mark } from './parts/Mark';
 import styles from './EngineMapView.module.css';
 
-export function EngineMapView() {
-  const { subView } = useStation();
-  const { selectHarness } = useEngineMap();
-  const { optics, setTilt } = useOptics();
-  const map = useMap();
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const hideDetails = useCallback(() => {
-    setDetailsOpen(false);
-    askStop(null);
-    document.querySelector<HTMLElement>('#harness-dock-list [aria-selected="true"]')?.focus({ preventScroll: true });
-  }, []);
-  const actions = useMapActions(setTilt, hideDetails);
-  const [now, setNow] = useState(() => Date.now());
-  const workspace = subView === 'workspace';
-  const tool = findRun(map, map.selectedRunId)?.tool;
-  const needs = map.runs.filter((run) => run.state === 'needs');
-  const working = map.runs.filter((run) => run.state === 'working').length;
-  // A stop question asked from outside the tab still has to be seen.
-  const open = detailsOpen || map.confirmStop !== null;
+type Pick = { kind: 'agent'; id: string } | { kind: 'place'; place: Place };
 
-  // A new pick opens the details.
-  const [seenTurn, setSeenTurn] = useState(map.turn);
-  if (map.turn !== seenTurn) {
-    setSeenTurn(map.turn);
-    if (map.focused) setDetailsOpen(true);
+const SPRITE: Record<Tone, SpriteState> = {
+  ok: 'working',
+  wait: 'attention',
+  fail: 'offline',
+  idle: 'idle',
+};
+
+function PlaceCard({
+  place,
+  agents,
+  links,
+  picked,
+  onPick,
+}: {
+  place: Place;
+  agents: readonly AgentView[];
+  links: readonly LinkView[];
+  picked: Pick;
+  onPick: (pick: Pick) => void;
+}) {
+  const summary = summarizePlace(agents);
+  const pickedPlace = picked.kind === 'place' && picked.place === place;
+  const incoming = links.filter((link) => link.to === place).length;
+  const outgoing = links.filter((link) => link.from === place).length;
+  return (
+    <Panel
+      className={styles.place}
+      data-place={place}
+      data-picked={pickedPlace || undefined}
+      title={
+        <button
+          type="button"
+          className={styles.placePick}
+          aria-pressed={pickedPlace}
+          onClick={() => onPick({ kind: 'place', place })}
+        >
+          <span className={styles.placeName}>{place}</span>
+          <Meta>{`${summary.agents} agents · ${summary.working} working · ${summary.needs} need you`}</Meta>
+        </button>
+      }
+    >
+      <ul className={styles.agents} aria-label={`${place} agents`} role="listbox">
+        {agents.map((agent) => {
+          const chosen = picked.kind === 'agent' && picked.id === agent.id;
+          const hue = hueProps(agent.id);
+          return (
+            <li key={agent.id}>
+              <button
+                type="button"
+                {...hue}
+                role="option"
+                aria-selected={chosen}
+                data-harness-id={agent.id}
+                data-agent={agent.id}
+                data-state={agent.state}
+                className={[hue.className, styles.agent, chosen && styles.agentChosen].filter(Boolean).join(' ')}
+                onClick={() => onPick({ kind: 'agent', id: agent.id })}
+              >
+                <span className={styles.agentHead}>
+                  <Mark id={agent.id} state={SPRITE[agent.state]} />
+                  <strong className={styles.agentName}>{agent.name}</strong>
+                  <StateChip tone={agent.state} className={styles.agentChip}>
+                    {agent.stateLabel}
+                  </StateChip>
+                </span>
+                <span className={styles.agentTask}>
+                  {agent.task ? agent.task.title : 'No task assigned'}
+                </span>
+                <span className={styles.agentFacts}>
+                  <Meta>
+                    {agent.task ? `${agent.task.elapsed} of ${agent.task.budget}` : 'No task budget'}
+                  </Meta>
+                  <Meta>
+                    {agent.used === null ? 'Budget not reported' : `Budget ${agent.used} of ${agent.limit}`}
+                  </Meta>
+                </span>
+                <Meter label={`${agent.name} budget used`} value={agent.budgetPct ?? 0} />
+                {agent.taskPct !== null ? (
+                  <Meter label={`${agent.name} task progress`} value={agent.taskPct} />
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <footer className={styles.placeFoot}>
+        <Meta>{`Budget used ${budgetText(summary)}`}</Meta>
+        <Meta>
+          {incoming || outgoing
+            ? `${incoming} waiting here · ${outgoing} feeding another place`
+            : 'No cross-place waits'}
+        </Meta>
+      </footer>
+    </Panel>
+  );
+}
+
+function LinkLane({ links }: { links: readonly LinkView[] }) {
+  const caption = links.length
+    ? links.map((link) => link.label).join(' · ')
+    : 'No task waits on a task running on another place.';
+  return (
+    <div className={styles.lane}>
+      <svg
+        className={styles.links}
+        viewBox="0 0 300 100"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {links.map((link) => {
+          const x1 = 50 + PLACES.indexOf(link.from) * 100;
+          const x2 = 50 + PLACES.indexOf(link.to) * 100;
+          const d = `M${x1} 100 C${x1} 30 ${x2} 30 ${x2} 100`;
+          return (
+            <g key={link.id} data-link={`${link.from}-${link.to}`}>
+              <path className={styles.linkTrack} d={d} />
+              <path className={styles.linkFlow} d={d} pathLength={100} />
+            </g>
+          );
+        })}
+      </svg>
+      <p className={styles.laneText} title={caption}>
+        {caption}
+      </p>
+    </div>
+  );
+}
+
+function AgentPanel({
+  agent,
+  onPipelines,
+  onFleet,
+}: {
+  agent: AgentView;
+  onPipelines: (task: SavantTask) => void;
+  onFleet: (id: string) => void;
+}) {
+  const task = agent.task;
+  const rows: Array<readonly [string, string]> = [
+    ['Machine', agent.place],
+    ['Current task', task ? task.title : 'No task assigned'],
+  ];
+  if (task) {
+    rows.push(['Task state', taskStateText(task)]);
+    rows.push(['Task time', `${task.elapsed} of ${task.budget}`]);
   }
+  rows.push(
+    ['Budget used', agent.used === null ? 'Not reported' : `${agent.used} of ${agent.limit}`],
+    ['Login', agent.signedIn ? 'Signed in' : 'Signed out'],
+    ['Last run', agent.lastRun],
+    ['Last error', agent.lastError ?? 'None'],
+  );
+  return (
+    <Panel
+      id="harness-inspector"
+      className={styles.inspector}
+      aria-label="Picked agent"
+      title={
+        <span className={styles.named}>
+          <Mark id={agent.id} state={SPRITE[agent.state]} size={20} />
+          <span id="inspector-name">{agent.name}</span>
+        </span>
+      }
+      meta={`${agent.model} · ${agent.place}`}
+    >
+      <StateChip tone={agent.state}>{agent.stateLabel}</StateChip>
+      <KeyValue rows={rows} />
+      {task && agent.taskPct !== null ? (
+        <Meter label={`${agent.name} task progress`} value={agent.taskPct} />
+      ) : null}
+      {agent.latestStep ? <p className={styles.step}>{agent.latestStep}</p> : null}
+      <div className={styles.actions}>
+        {task ? (
+          <Btn variant="chosen" onClick={() => onPipelines(task)}>
+            Open Pipelines on task
+          </Btn>
+        ) : (
+          <p className={styles.hint}>This agent has no task to open in Pipelines.</p>
+        )}
+        <Btn onClick={() => onFleet(agent.id)}>Open Fleet</Btn>
+      </div>
+    </Panel>
+  );
+}
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+function PlacePanel({
+  place,
+  agents,
+  tasks,
+  links,
+  onPick,
+  onPipelines,
+  onFleet,
+}: {
+  place: Place;
+  agents: readonly AgentView[];
+  tasks: readonly SavantTask[];
+  links: readonly LinkView[];
+  onPick: (pick: Pick) => void;
+  onPipelines: (task: SavantTask) => void;
+  onFleet: (id: string) => void;
+}) {
+  const summary = summarizePlace(agents);
+  const placeTask = openTaskForPlace(tasks, agents, place);
+  const fleetAgent = firstAgentForPlace(agents, place);
+  const running = agents.flatMap((agent) =>
+    agent.task && agent.task.status === 'in-progress' ? [agent] : [],
+  );
+  const waits = links.filter((link) => link.from === place || link.to === place);
+  const stateWord = summary.needs
+    ? `${summary.needs} waiting on you`
+    : summary.working
+      ? `${summary.working} working`
+      : 'No agent running';
+  return (
+    <Panel
+      className={styles.inspector}
+      aria-label="Picked place"
+      title={place}
+      meta={`${summary.agents} agents · ${summary.working} working · ${summary.needs} need you`}
+    >
+      <StateChip tone={summary.needs ? 'wait' : summary.working ? 'ok' : 'idle'}>{stateWord}</StateChip>
+      <KeyValue
+        rows={[
+          ['Agents', agents.map((agent) => agent.name).join(', ')],
+          ['Running tasks', running.length ? running.map((agent) => agent.task!.title).join(' · ') : 'None'],
+          ['Budget used', budgetText(summary)],
+          ['Cross-place waits', waits.length ? waits.map((link) => link.label).join(' · ') : 'None'],
+        ]}
+      />
+      <SectionTitle>Agents on {place}</SectionTitle>
+      <RowList aria-label={`Agents on ${place}`}>
+        {agents.map((agent) => (
+          <li key={agent.id}>
+            <Row
+              onClick={() => onPick({ kind: 'agent', id: agent.id })}
+              title={
+                <span className={styles.named}>
+                  <Mark id={agent.id} state={SPRITE[agent.state]} />
+                  <span>{agent.name}</span>
+                </span>
+              }
+              trailing={<StateChip tone={agent.state}>{agent.stateLabel}</StateChip>}
+              meta={agent.task ? agent.task.title : 'No task assigned'}
+            />
+          </li>
+        ))}
+      </RowList>
+      <div className={styles.actions}>
+        {placeTask ? (
+          <Btn variant="chosen" onClick={() => onPipelines(placeTask)}>
+            Open Pipelines on task
+          </Btn>
+        ) : (
+          <p className={styles.hint}>No open task on {place} to open in Pipelines.</p>
+        )}
+        {fleetAgent ? <Btn onClick={() => onFleet(fleetAgent.id)}>Open Fleet</Btn> : null}
+      </div>
+    </Panel>
+  );
+}
 
-  // Fleet opens on the tool that was picked here. Only a new pick counts: coming back must not undo a pick made in Fleet.
-  const syncedTurn = useRef(map.turn);
-  useEffect(() => {
-    if (map.turn === syncedTurn.current) return;
-    syncedTurn.current = map.turn;
-    if (map.focused && tool) selectHarness(tool);
-  }, [map.focused, map.turn, selectHarness, tool]);
-
-  // An open stop question does not outlive the screen that shows it.
-  useEffect(() => () => askStop(null), [workspace]);
-
-  // Show all removes itself when pressed; the keyboard moves on to the picked tool.
-  const canShowAll = map.focused || map.moved;
-  const couldShowAll = useRef(canShowAll);
-  useLayoutEffect(() => {
-    if (couldShowAll.current && !canShowAll && document.activeElement === document.body) {
-      document.querySelector<HTMLElement>('#harness-dock-list [aria-selected="true"]')?.focus({ preventScroll: true });
-    }
-    couldShowAll.current = canShowAll;
-  }, [canShowAll]);
-
-  // Under 1600 px the details lie over the planet, so Escape puts them away before it leaves Engine.
-  useEffect(() => {
-    if (workspace || !open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || window.innerWidth >= 1600) return;
-      event.preventDefault();
-      event.stopPropagation();
-      hideDetails();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+export function EngineMapView() {
+  const { subView, selectEngineTab, openEngineWorkspace } = useStation();
+  const { jumpToPipelineWorkspace } = useEngine();
+  const { selectHarness, requestFleetControl } = useEngineMap();
+  const workspace = subView === 'workspace';
+  const tasks = DEMO_SNAPSHOT.tasks;
+  const agents = useMemo(() => buildAgents(tasks), [tasks]);
+  const links = useMemo(() => buildLinks(tasks, agents), [tasks, agents]);
+  const [picked, setPicked] = useState<Pick>(() => {
+    const first = agents.find((agent) => agent.state === 'wait') ?? agents[0];
+    return first ? { kind: 'agent', id: first.id } : { kind: 'place', place: 'Mac' };
   });
+
+  const runningTasks = tasks.filter((task) => task.status === 'in-progress');
+  const needs = agents.filter((agent) => agent.state === 'wait');
+  const pickedAgent = picked.kind === 'agent' ? agents.find((agent) => agent.id === picked.id) : undefined;
+  const pickedPlace = picked.kind === 'place' ? picked.place : PLACES[0]!;
+
+  const openPipelines = (task: SavantTask) => {
+    jumpToPipelineWorkspace(task.workspace_id, task.task_id);
+    selectEngineTab('pipelines');
+  };
+  const openFleet = (id: string) => {
+    selectHarness(id);
+    requestFleetControl();
+    selectEngineTab('fleet');
+  };
 
   return (
     <>
@@ -86,67 +335,74 @@ export function EngineMapView() {
         title="Map"
         facts={
           <>
-            {`${working} working · ${MAP_TOOLS.length} of ${HARNESS_SPECS.length} harnesses have runs · `}
+            {`${PLACES.length} places · ${agents.length} agents · ${runningTasks.length} running · ${needs.length} need you · `}
             <span>Example data</span>
           </>
         }
         sources={[
           {
             id: 'map',
-            name: 'Map runs',
+            name: 'Map places and agents',
             tone: 'idle',
             state: 'Sample',
             detail:
-              'A fixed sample; nothing is read from a live source. A pin is the maker’s public head office, not where the model runs.',
+              'Example tasks and harness machines shared with the Overview. A place is the machine a harness runs on in the sample; nothing here is a live probe.',
           },
         ]}
         actions={
           workspace ? null : (
             <>
-              <Segments
-                ariaLabel="Glass"
-                value={optics.tilt === '3d' ? 'angled' : 'flat'}
-                onSelect={(look) => pressAction(actions.setGlass.name, look)}
-                options={(['flat', 'angled'] as const).map((look) => ({
-                  value: look,
-                  label: look === 'flat' ? 'Flat' : 'Angled',
-                  attrs: { 'data-action': actions.setGlass.name, 'data-action-arg': look },
-                }))}
-              />
               {needs[0] ? (
-                <Btn action={selectRunAction} arg={needs[0].id}>
+                <Btn onClick={() => setPicked({ kind: 'agent', id: needs[0]!.id })}>
                   Needs you <Count>{needs.length}</Count>
                 </Btn>
               ) : null}
+              <Btn
+                data-testid="earth-open-workspace"
+                onClick={() => openEngineWorkspace('[data-testid="earth-open-workspace"]')}
+              >
+                Workspace
+              </Btn>
             </>
           )
         }
       />
       <div className={styles.map} data-workspace={workspace || undefined}>
-        <p className="sr-only" role="status">
-          {map.news}
-        </p>
-        {workspace ? null : <ToolList openWorkspace={actions.openWorkspace} now={now} />}
-        <Panel
-          className={styles.work}
-          bodyClassName={styles.earth}
-          aria-label="Earth"
-          data-planet="earth"
-          data-hud="on"
-        >
-          <MapEarth workspace={workspace} details={open} reduced={optics.reducedMotion} />
-          {canShowAll && !workspace ? (
-            <Btn action={showAllAction} className={styles.showAll}>
-              Show all
-            </Btn>
-          ) : null}
-        </Panel>
         {workspace ? (
           <div className={styles.workspace}>
             <EngineWorkspacePanel />
           </div>
         ) : (
-          <RunDetails now={now} open={open} close={actions.closeDetails} />
+          <>
+            <div className={styles.field} id="harness-dock">
+              <LinkLane links={links} />
+              <div className={styles.places} id="harness-dock-list">
+                {PLACES.map((place) => (
+                  <PlaceCard
+                    key={place}
+                    place={place}
+                    agents={agentsOn(agents, place)}
+                    links={links}
+                    picked={picked}
+                    onPick={setPicked}
+                  />
+                ))}
+              </div>
+            </div>
+            {pickedAgent ? (
+              <AgentPanel agent={pickedAgent} onPipelines={openPipelines} onFleet={openFleet} />
+            ) : (
+              <PlacePanel
+                place={pickedPlace}
+                agents={agentsOn(agents, pickedPlace)}
+                tasks={tasks}
+                links={links}
+                onPick={setPicked}
+                onPipelines={openPipelines}
+                onFleet={openFleet}
+              />
+            )}
+          </>
         )}
       </div>
     </>

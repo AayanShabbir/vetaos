@@ -1,38 +1,49 @@
-import { RIG_SNAPSHOT } from '../../../data/engine';
+import { useState } from 'react';
+import { Segments } from '../../../components/kit/kit';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
-import { SystemOpticsCard, SystemSecurityCard, SystemStorageCard } from './parts/SystemOpticsCard';
-import { SystemLoadCard, SystemOutputCard, SystemRigCard, SystemRuntimesCard } from './parts/SystemRigCard';
-import { ServiceWall } from './parts/ServiceWall';
+import {
+  SystemAccessCard,
+  SystemAppearanceCard,
+  SystemDefaultsCard,
+  SystemHarnessRolesCard,
+  SystemIntegrationsCard,
+  SystemLimitsCard,
+  SystemMachineCard,
+} from './SystemCards';
+import { MACHINE_INFO, MACHINE_OPTIONS, type MachineId } from './systemData';
 import styles from './EngineSystemView.module.css';
 
 export function EngineSystemView() {
+  const [machine, setMachine] = useState<MachineId>('rig');
+  const machineName = MACHINE_INFO[machine].label;
   return (
     <>
       <EnginePageHeading
         title="System"
-        facts={`${RIG_SNAPSHOT.host} · Local snapshot · Example data`}
+        facts={`${machineName} machine · Local snapshot · Example data`}
         sources={[
           {
             id: 'system',
-            name: 'System snapshot',
+            name: 'System settings',
             tone: 'idle',
             state: 'Local snapshot',
-            detail: 'A fixed sample. Nothing is read from the rig.',
+            detail:
+              'Machine facts are checked in. No live reader is wired, so link, health and keys say Not checked or Not reported.',
           },
         ]}
+        actions={<Segments label="Machine" ariaLabel="Machine" value={machine} onSelect={setMachine} options={MACHINE_OPTIONS} />}
       />
       <div className={styles.body}>
-        <div className={styles.side}>
-          <SystemRigCard />
-          <SystemOpticsCard />
-          <SystemSecurityCard />
-          <SystemStorageCard />
+        <div className={styles.column}>
+          <SystemMachineCard machine={machine} />
+          <SystemHarnessRolesCard machine={machine} />
+          <SystemAppearanceCard />
         </div>
-        <div className={styles.main}>
-          <ServiceWall />
-          <SystemRuntimesCard />
-          <SystemOutputCard />
-          <SystemLoadCard />
+        <div className={styles.column}>
+          <SystemLimitsCard machine={machine} />
+          <SystemAccessCard machine={machine} />
+          <SystemIntegrationsCard machine={machine} />
+          <SystemDefaultsCard key={machine} machine={machine} />
         </div>
       </div>
     </>

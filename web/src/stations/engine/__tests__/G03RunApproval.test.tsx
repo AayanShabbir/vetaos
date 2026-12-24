@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../App';
+import { GITHUB_SAMPLE } from '../github/githubSample';
 
 const RUNS = [
   {
@@ -64,11 +65,12 @@ function ledgerBody(overrides: Record<string, unknown> = {}, fetchedAt = new Dat
   };
 }
 
-function setBridge(listRuns: ReturnType<typeof vi.fn>) {
+function setBridge(listRuns: ReturnType<typeof vi.fn>, extra: Record<string, unknown> = {}) {
   window.vetaosDesktop = {
     listWorkspaces: vi.fn(async () => ({})),
     listRuns: listRuns as unknown as NonNullable<Window['vetaosDesktop']>['listRuns'],
-  };
+    ...extra,
+  } as unknown as Window['vetaosDesktop'];
 }
 
 function renderApproval() {
@@ -84,6 +86,7 @@ const getRow = (id: string) => screen.getByTestId(`g03-run-${id}`);
 describe('G03 Run and approval slice', () => {
   afterEach(() => {
     cleanup();
+    localStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     delete window.vetaosDesktop;
@@ -122,32 +125,174 @@ describe('G03 Run and approval slice', () => {
     expect(getRow('run-f')).not.toHaveTextContent('Stop requested');
   });
 
-  it('keeps approval and stop visibly disabled with reasons and a safe readback', async () => {
+  it('shows three panes and one decision with agent, files, checks, verdict, unlocks and equal buttons', async () => {
     const listRuns = vi.fn(async () => ledgerBody());
     setBridge(listRuns);
 
     renderApproval();
     await screen.findByTestId('g03-run-run-a');
 
+    expect(screen.getByRole('region', { name: 'Queue' })).toBeInTheDocument();
+    expect(screen.getByTestId('g03-detail')).toBeInTheDocument();
+    expect(screen.getByTestId('proof-pane')).toBeInTheDocument();
+    expect(screen.getAllByText(/Example data/)).toHaveLength(1);
+    expect(screen.queryByTestId('g12-phone-approval')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Pull requests' })).toBeNull();
+
+    const detail = screen.getByTestId('g03-detail');
+    expect(detail).toHaveTextContent('Engineer: worker core');
+    expect(detail).toHaveTextContent('Claude on Mac');
+    expect(detail).toHaveTextContent('Files changed');
+    expect(detail).toHaveTextContent('engine/sort.py');
+    expect(detail).toHaveTextContent('+142');
+    expect(detail).toHaveTextContent('−31');
+    expect(detail).toHaveTextContent('Checks');
+    expect(detail).toHaveTextContent('e2e');
+    expect(detail).toHaveTextContent('Verifier verdict');
+    expect(detail).toHaveTextContent('DeepSeek · Awaiting');
+    expect(detail).toHaveTextContent('What approving unlocks');
+    expect(detail).toHaveTextContent('Verifier: independent check');
+    expect(screen.getByTestId('g03-warning')).toHaveTextContent(
+      'Irreversible effect. Approved runs cannot be replayed. A stop may leave partial results.',
+    );
+
+    const approve = screen.getByTestId('g03-approve');
+    const hold = screen.getByTestId('g03-hold');
+    expect(approve).toBeEnabled();
+    expect(hold).toBeEnabled();
+    expect(approve).toHaveTextContent('Approve');
+    expect(hold).toHaveTextContent('Hold');
+    expect(approve.className).toContain('bigBtn');
+    expect(hold.className).toContain('bigBtn');
+  });
+
+  it('records Approve and Hold locally as an example when no desktop bridge exists and sends nothing', async () => {
+    const listRuns = vi.fn(async () => ledgerBody());
+    setBridge(listRuns);
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+
+    fireEvent.click(screen.getByTestId('g03-approve'));
+    expect(screen.getByTestId('g03-choice-result')).toHaveTextContent(
+      'Example choice recorded locally · Approve. Nothing was sent.',
+    );
+    expect(JSON.parse(localStorage.getItem('vetaos.approval.choice.demo-t06') ?? '{}')).toMatchObject({
+      decision: 'approved',
+      sent: 'local',
+      example: true,
+    });
+
+    fireEvent.click(screen.getByTestId('g03-hold'));
+    expect(screen.getByTestId('g03-choice-result')).toHaveTextContent(
+      'Example choice recorded locally · Hold. Nothing was sent.',
+    );
+    expect(JSON.parse(localStorage.getItem('vetaos.approval.choice.demo-t06') ?? '{}')).toMatchObject({
+      decision: 'held',
+      sent: 'local',
+      example: true,
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('uses the GitHub approve action when the desktop bridge is present', async () => {
+    const listRuns = vi.fn(async () => ledgerBody());
+    const read = vi.fn(async () => ({
+      state: 'live',
+      fetchedAt: new Date().toISOString(),
+      pulls: GITHUB_SAMPLE.pulls,
+      commitsPerDay: [],
+    }));
+    const approve = vi.fn(async () => ({ ok: true as const }));
+    setBridge(listRuns, { github: { read, approve, merge: vi.fn() } });
+
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+    await waitFor(() => expect(read).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByTestId('g03-approve'));
+    await waitFor(() =>
+      expect(approve).toHaveBeenCalledWith({
+        repo: 'example/vetaos',
+        number: 41,
+        headSha: 'sample41',
+      }),
+    );
+    expect(await screen.findByTestId('g03-choice-result')).toHaveTextContent(
+      'Sent to GitHub · approval of #41 accepted.',
+    );
+    expect(JSON.parse(localStorage.getItem('vetaos.approval.choice.demo-t06') ?? '{}')).toMatchObject({
+      decision: 'approved',
+      sent: 'github:example/vetaos#41',
+    });
+  });
+
+  it('shows Engineer and Verifier proof tabs, sample commands and results, and follow tail', async () => {
+    const listRuns = vi.fn(async () => ledgerBody());
+    setBridge(listRuns);
+
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+
+    const proof = screen.getByTestId('proof-pane');
+    expect(proof).toHaveTextContent('Example output');
+    expect(proof).toHaveTextContent('not a live terminal');
+    const log = screen.getByTestId('proof-log');
+    expect(log).toHaveTextContent('build');
+    expect(log).toHaveTextContent('Topological sort in place');
+    expect(log).toHaveTextContent('Unit tests pass');
+
+    fireEvent.click(screen.getByTestId('proof-tab-verifier'));
+    expect(screen.getByTestId('proof-log')).toHaveTextContent('check e2e');
+    expect(screen.getByTestId('proof-log')).toHaveTextContent('running');
+    expect(screen.getByTestId('proof-log')).toHaveTextContent('DeepSeek · AWAITING APPROVAL');
+
+    const follow = screen.getByTestId('proof-follow');
+    expect(follow).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('proof-log')).toHaveAttribute('data-follow', 'true');
+    fireEvent.click(follow);
+    expect(follow).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('proof-log')).toHaveAttribute('data-follow', 'false');
+  });
+
+  it('keeps run records read-only with a disabled Approve and stop transport state', async () => {
+    const listRuns = vi.fn(async () => ledgerBody());
+    setBridge(listRuns);
+
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+
+    fireEvent.click(getRow('run-a'));
     const approve = screen.getByTestId('g03-approve');
     expect(approve).toBeDisabled();
     expect(approve).toHaveTextContent('Approve');
     expect(screen.getByTestId('g03-approve-reason')).toHaveTextContent(
-      'Approving or rejecting from this tab is not connected yet.',
+      'Runs are read-only ledger records here. Approve a queued request instead.',
     );
-    const decline = screen.getByTestId('g03-decline');
-    expect(decline).toBeDisabled();
-    expect(decline).toHaveAccessibleDescription('Approving or rejecting from this tab is not connected yet.');
     const stop = screen.getByTestId('g03-stop');
     expect(stop).toBeDisabled();
     expect(screen.getByTestId('g03-stop-reason')).toHaveTextContent(
       'Stop unavailable · no stop transport connected.',
     );
-    expect(screen.getByTestId('g03-detail')).toHaveTextContent(
-      'Content binding unavailable · no approval target is connected.',
-    );
-    expect(screen.getByTestId('g03-warning')).toHaveTextContent(
-      'Irreversible effect. Approved runs cannot be replayed. A stop may leave partial results.',
+  });
+
+  it('sends a stop request through the desktop Engine bridge when present', async () => {
+    const listRuns = vi.fn(async () => ledgerBody());
+    const cancel = vi.fn(async () => ({ state: 'accepted' }));
+    setBridge(listRuns, { engine: { cancel } });
+
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+
+    fireEvent.click(getRow('run-a'));
+    const stop = screen.getByTestId('g03-stop');
+    expect(stop).toBeEnabled();
+    fireEvent.click(stop);
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith('cmd-a'));
+    expect(await screen.findByTestId('g03-stop-result')).toHaveTextContent(
+      'Stop request accepted. A stop is confirmed only by the Engine ledger.',
     );
   });
 
@@ -159,6 +304,7 @@ describe('G03 Run and approval slice', () => {
     await screen.findByTestId('g03-run-run-a');
 
     const rowA = getRow('run-a');
+    fireEvent.click(rowA);
     expect(rowA).toHaveAttribute('aria-current', 'true');
     rowA.focus();
     fireEvent.keyDown(rowA, { key: 'ArrowDown' });
@@ -233,6 +379,7 @@ describe('G03 Run and approval slice', () => {
     expect(provenance).not.toHaveTextContent('Live · as of');
     expect(screen.getByTestId('g03-detail')).toHaveTextContent('Recheck before approving.');
     expect(screen.getByTestId('g03-approve')).toBeDisabled();
+    expect(screen.getByTestId('g03-hold')).toBeDisabled();
     expect(screen.getByTestId('g03-check-ledger')).toBeEnabled();
   });
 
