@@ -1,0 +1,91 @@
+.graph {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 340px;
+  overflow: visible;
+}
+
+.edge {
+  fill: none;
+  stroke: color-mix(in srgb, var(--hv-text-primary) 38%, transparent);
+  stroke-width: 1.5;
+}
+
+.arrowhead {
+  fill: var(--hv-text-secondary);
+}
+
+.edgeChip rect {
+  fill: var(--hv-surface);
+  stroke: color-mix(in srgb, var(--hv-accent) 55%, transparent);
+}
+
+.edgeChip text {
+  fill: var(--hv-text-primary);
+  font: 600 15px var(--font-mono);
+}
+
+.node {
+  cursor: pointer;
+  outline: none;
+}
+
+.box {
+  fill: color-mix(in srgb, var(--hv-surface) 86%, transparent);
+  stroke: color-mix(in srgb, var(--hv-text-primary) 28%, transparent);
+  stroke-width: 1.5;
+  transition:
+    stroke 120ms ease,
+    fill 120ms ease;
+}
+
+.node:hover .box {
+  stroke: var(--hv-accent);
+}
+
+.node:focus-visible .box {
+  stroke: var(--hv-focus-ring);
+  stroke-width: 2.5;
+}
+
+.node[data-selected='true'] .box {
+  stroke: var(--hv-accent);
+  fill: color-mix(in srgb, var(--hv-accent) 14%, var(--hv-surface));
+}
+
+.node[data-tone='ok'] .box {
+  stroke: color-mix(in srgb, var(--hv-status-working) 70%, var(--hv-edge-dim));
+}
+
+.node[data-tone='wait'] .box {
+  stroke: color-mix(in srgb, var(--hv-status-idle) 75%, var(--hv-edge-dim));
+}
+
+.node[data-tone='idle'] .box {
+  stroke-dasharray: 3 2;
+}
+
+.title {
+  fill: var(--hv-text-primary);
+  font: 600 15px var(--font-ui);
+}
+
+.status {
+  font: 15px var(--font-mono);
+  fill: var(--hv-text-secondary);
+}
+
+.node[data-tone='ok'] .status {
+  fill: var(--hv-status-working);
+}
+
+.node[data-tone='wait'] .status {
+  fill: var(--hv-status-idle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .box {
+    transition: none;
+  }
+}

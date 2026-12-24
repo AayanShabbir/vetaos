@@ -1,17 +1,17 @@
-/* Layout: what needs you on the left, the Earth filling the middle, the fleet and GitHub on the right. */
+/* Layout: Needs you over Fleet health, the Earth with one floating panel, Running now over Ask Veta. */
 .overview {
   display: grid;
   flex: 1;
   grid-column: 1 / -1;
   grid-row: 1 / -1;
-  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(280px, 340px);
+  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(420px, 540px);
   grid-template-rows: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
   min-height: 0;
 }
 
-.column {
+.side {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -19,13 +19,113 @@
   min-height: 0;
 }
 
-.fixed {
+.needs {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.fleet {
   flex: none;
 }
 
-.fill {
-  flex: 1 1 0;
-  min-height: 140px;
+.ledgerSlot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ledgerSlot:empty {
+  display: none;
+}
+
+.needs ul {
+  flex: 1 0 auto;
+  gap: 6px;
+}
+
+/* Urgent cards: amber for approvals and idle, red for errors. */
+.alert {
+  --alert-tone: var(--hv-status-idle);
+
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-areas:
+    'head action'
+    'row action';
+  grid-template-columns: minmax(0, 1fr) 108px;
+  align-items: center;
+  gap: 2px 8px;
+  align-content: center;
+  max-height: 112px;
+  padding: 4px 0 4px 10px;
+  border-left: 3px solid var(--alert-tone);
+  border-radius: 8px 0;
+  corner-shape: bevel;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--alert-tone) 16%, transparent),
+    transparent 80%
+  );
+  box-shadow: inset 0 0 20px color-mix(in srgb, var(--alert-tone) 9%, transparent);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.alert[data-tone='fail'] {
+  --alert-tone: var(--hv-status-offline);
+}
+
+.alert[data-tone='wait'],
+.alert[data-tone='idle'] {
+  --alert-tone: var(--hv-status-idle);
+}
+
+.alertHead {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.alertRank {
+  font: 600 12px/14px var(--font-mono);
+  color: var(--alert-tone);
+}
+
+.alert .alertRow {
+  grid-area: row;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-color: color-mix(in srgb, var(--alert-tone) 35%, transparent);
+  background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
+}
+
+.alert .alertRow:hover {
+  border-color: var(--alert-tone);
+}
+
+.alert .alertRow[aria-current='true'] {
+  background: color-mix(in srgb, var(--alert-tone) 12%, var(--hv-surface));
+  box-shadow:
+    inset 2px 0 0 var(--alert-tone),
+    inset 24px 0 32px -24px var(--alert-tone);
+}
+
+button.alertBtn {
+  grid-area: action;
+  justify-self: end;
+  width: 108px;
+  min-width: 108px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 6px;
+  border-radius: 6px 0;
+  corner-shape: bevel;
+  font-weight: 600;
 }
 
 .stage {
@@ -59,82 +159,280 @@
   z-index: 2;
 }
 
-/* The step log and the year of tokens float over the foot of the globe. */
+/* One panel over the foot of the globe: GitHub or Tokens. */
 .float {
   position: absolute;
   inset: auto 8px 8px;
   z-index: 2;
-  container-type: inline-size;
+  display: flex;
+  max-height: min(60%, 430px);
 }
 
-.floatGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: end;
-  gap: 8px;
-}
-
-.float .floatLog {
-  height: 146px;
-}
-
-.float .floatLog,
-.float .floatMap {
+.floatPanel {
+  flex: 1;
+  max-height: min(60vh, 430px);
   min-height: 0;
-  gap: 4px;
-  padding: 8px 12px;
-  background: color-mix(in srgb, var(--hv-surface) 72%, transparent);
+  background: color-mix(in srgb, var(--hv-surface) 78%, transparent);
   backdrop-filter: blur(14px);
 }
 
-.floatLog header > div {
+.yearBlock {
   display: flex;
-  align-items: baseline;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.commitBars {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 32px;
+}
+
+.floatPanel .commitBars > span {
+  flex: 1;
+  min-height: 2px;
+  background: color-mix(in srgb, var(--hv-accent) 60%, transparent);
+}
+
+.githubMeta {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
 }
 
-@container (width >= 960px) {
-  .floatGrid {
-    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  }
-
-  .floatMap {
-    grid-row: 1;
-    grid-column: 1;
-  }
-
-  .float .floatLog {
-    grid-row: 1;
-    grid-column: 2;
-    height: 100%;
-    contain: size;
-  }
-}
-
-.alert {
+.detailRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 8px;
-  border-left: 3px solid color-mix(in srgb, var(--hv-text-primary) 20%, transparent);
-  padding-left: 6px;
+  gap: 8px;
 }
 
-.alert[data-tone='wait'] {
-  border-left-color: var(--hv-status-idle);
+.checkList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.alert[data-tone='fail'] {
-  border-left-color: var(--hv-status-offline);
+.checkRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
 }
 
-.alert > :first-child {
+.pullMap {
+  position: relative;
+  flex: none;
+  height: 150px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--hv-edge-dim);
+}
+
+.pullMap > li {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 4px;
+  border: 2px solid var(--hv-surface);
+  background: color-mix(in srgb, var(--hv-status-working) 24%, var(--hv-surface));
+  font: 12px/14px var(--font-mono);
+}
+
+.pullMap > li[data-test='true'] {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    color-mix(in srgb, var(--hv-text-primary) 9%, transparent) 6px 8px
+  );
+}
+
+.pullMap b,
+.pullMap small {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Running now */
+.running {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.project {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.projectLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.projectLine > strong {
+  font: 600 13px/16px var(--font-ui);
+}
+
+.progressBar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--hv-edge-dim);
+  background: color-mix(in srgb, var(--hv-text-primary) 10%, transparent);
+}
+
+.project .progressBar > span,
+.runTask .progressBar > span {
+  display: block;
+  height: 100%;
+  background: var(--hue, var(--hv-accent));
+}
+
+.project .progressBar > span {
+  background: var(--hv-status-working);
+}
+
+.runList {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.runTask {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
+  border-left: 2px solid var(--hue, var(--hv-accent));
+  border-radius: 6px 0;
+  corner-shape: bevel;
+  background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
+  color: var(--hv-text-primary);
+  font: 12px/16px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.runTask:hover {
+  border-color: var(--hue, var(--hv-accent));
+  background: color-mix(in srgb, var(--hue, var(--hv-accent)) 9%, var(--hv-surface));
+}
+
+.runTask:focus-visible {
+  outline: 2px solid var(--hv-focus-ring);
+  outline-offset: -2px;
+}
+
+.runTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.runTop > strong {
+  font-weight: 600;
+}
+
+.runningView {
+  display: flex;
   flex: 1;
-  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
 }
 
-.reason {
-  flex-basis: 100%;
+.flowWrap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+}
+
+.flowDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  border-left: 2px solid var(--hv-accent);
+  background: color-mix(in srgb, var(--hv-accent) 8%, transparent);
+}
+
+.flowDetail > strong {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.taskList {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* Ask Veta */
+.ask {
+  flex: none;
+}
+
+.askQuestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.askQuestions .askBtn {
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding: 4px 8px;
+  font-weight: 500;
+  line-height: 15px;
+  text-align: left;
+  white-space: normal;
+  justify-content: flex-start;
+}
+
+.askAnswer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 48px;
+}
+
+.askAnswer p {
+  margin: 0;
+  font: 12px/16px var(--font-ui);
 }
 
 /* Fleet cards */
@@ -196,7 +494,7 @@
   stroke-width: 1.5;
 }
 
-/* Pipelines as small graphs */
+/* Small dependency graphs (Approval and the Dashboard) */
 .dag {
   display: block;
   width: 100%;
@@ -243,30 +541,7 @@
   stroke-width: 4;
 }
 
-/* Step log ledger */
-
-/* Plan gates */
-.gates {
-  display: flex;
-  gap: 3px;
-  margin-bottom: 6px;
-}
-
-.gates > span {
-  flex: 1;
-  height: 8px;
-  background: color-mix(in srgb, var(--hv-text-primary) 14%, transparent);
-}
-
-.gates > [data-state='complete'] {
-  background: var(--hv-status-working);
-}
-
-.gates > [data-state='ready'] {
-  background: var(--hv-status-idle);
-  box-shadow: 0 0 10px var(--hv-status-idle);
-}
-
+/* Step rows (Dashboard step log) */
 li > .step {
   min-height: 22px;
   padding: 1px 6px;
@@ -342,18 +617,17 @@ li > .tight > span:nth-child(3) {
   color: color-mix(in srgb, var(--hue) 45%, var(--hv-text-primary));
 }
 
-.rest {
-  display: none;
-}
-
-@media (width < 1200px) {
+@media (width < 1280px) {
   .overview {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
     overflow: auto;
   }
 
-  .fill {
+  .needs,
+  .fleet,
+  .running,
+  .ask {
     flex: none;
   }
 
@@ -362,39 +636,43 @@ li > .tight > span:nth-child(3) {
     min-height: 360px;
   }
 
-  .stage > .toolbar,
-  .float {
-    position: static;
-  }
-
   .stage {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
+
+  .stage > .toolbar,
+  .float {
+    position: static;
+    max-height: none;
+  }
+
+  .float .floatPanel {
+    max-height: none;
+  }
 }
 
-/* Ultrawide: wider sides, and room for the runs chart under the pipelines. */
 @media (width >= 2400px) {
   .overview {
-    grid-template-columns: 420px minmax(0, 1fr) 420px;
+    grid-template-columns: 360px minmax(0, 1fr) 600px;
   }
+}
 
-  .grow {
-    flex: 1;
-  }
+:root[data-motion='reduced'] .alert,
+:root[data-motion='reduced'] .runTask {
+  transition: none;
+}
 
-  .fill {
-    flex: none;
+@media (prefers-reduced-motion: reduce) {
+  .alert,
+  .runTask {
+    transition: none;
   }
+}
 
-  .rest {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-  }
-
-  .rest > * {
-    flex: 1;
-  }
+/* Last, so the wrapped alert title beats the kit's nowrap title on specificity. */
+.alert .alertRow > span:first-child {
+  white-space: normal;
+  line-height: 16px;
 }

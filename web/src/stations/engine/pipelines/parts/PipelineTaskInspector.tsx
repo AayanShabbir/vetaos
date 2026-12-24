@@ -86,12 +86,7 @@ export function PipelineTaskInspector({ open, onClose, onSelectDepTask }: Pipeli
   const statusGlyph =
     stageKey === 'done' ? '✓' : stageKey === 'blocked' ? '▲' : stageKey === 'active' ? '●' : '○';
 
-  const allLogLines = allWorkspaceTasks.flatMap((item) =>
-    Array.isArray(item.stepLog) ? item.stepLog : [],
-  );
-  const simLines = (task?.stepLog ?? []).filter((line) => line.includes('[sim:'));
-  const baseLines = allLogLines.filter((line) => !simLines.includes(line));
-  const logLines = [...baseLines, ...simLines].slice(-6);
+  const logLines = (Array.isArray(task?.stepLog) ? task.stepLog : []).slice(-6);
 
   const byId = new Map<string, SavantTask>(
     allWorkspaceTasks.map((t) => [String(t.task_id), t]),
@@ -194,15 +189,6 @@ export function PipelineTaskInspector({ open, onClose, onSelectDepTask }: Pipeli
             <dl
               className={`inspector-dl inspector-dl-grid ${styles.inspectorDl} ${styles.inspectorDlGrid}`}
             >
-              <div className={`inspector-dl-row ${styles.inspectorDlRow}`}>
-                <dt className={`inspector-dt ${styles.inspectorDt}`}>Task</dt>
-                <dd
-                  id="pipeline-task-id"
-                  className={`inspector-dd ${styles.inspectorDd} ${styles.inspectorDdWrap}`}
-                >
-                  {task?.title || tid || '—'}
-                </dd>
-              </div>
               <div className={`inspector-dl-row ${styles.inspectorDlRow}`}>
                 <dt className={`inspector-dt ${styles.inspectorDt}`}>Pipeline stage</dt>
                 <dd id="pipeline-task-stage" className={`inspector-dd ${styles.inspectorDd}`}>
@@ -323,7 +309,7 @@ export function PipelineTaskInspector({ open, onClose, onSelectDepTask }: Pipeli
 
           <section className={`inspector-well ${styles.inspectorWell}`} aria-label="Run log">
             <h4 className={`inspector-section-label ${styles.inspectorSectionLabel}`}>
-              Workspace log tail
+              Task log tail
             </h4>
             <pre
               id="pipeline-run-log"
@@ -337,27 +323,6 @@ export function PipelineTaskInspector({ open, onClose, onSelectDepTask }: Pipeli
         <footer
           className={`inspector-well inspector-footer ${styles.inspectorWell} ${styles.inspectorFooter}`}
         >
-          <div
-            className={`inspector-action-row pipeline-run-actions ${styles.inspectorActionRow} ${styles.pipelineRunActions}`}
-            aria-label="Run actions unavailable in sample mode"
-          >
-            <button
-              className={`obs-btn is-primary ${styles.obsBtn} ${styles.isPrimary}`}
-              type="button"
-              disabled
-              title="Read-only sample"
-            >
-              Retry
-            </button>
-            <button
-              className={`obs-btn ${styles.obsBtn}`}
-              type="button"
-              disabled
-              title="Read-only sample"
-            >
-              Cancel
-            </button>
-          </div>
           <div className={`inspector-action-row ${styles.inspectorActionRow}`}>
             <button
               id="btn-pipeline-approve"

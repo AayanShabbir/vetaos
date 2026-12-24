@@ -56,7 +56,9 @@ export function FleetHealth({ className }: { className?: string }) {
                   trailing={
                     <span className={styles.agentFacts}>
                       {facts?.signedIn ? null : <StateChip tone="fail">Signed out</StateChip>}
-                      <Spark values={tokensFor(h.id).slice(-7)} label={`${h.name} tokens, last 7 days`} />
+                      {facts?.signedIn ? (
+                        <Spark values={tokensFor(h.id).slice(-7)} label={`${h.name} tokens, last 7 days`} />
+                      ) : null}
                       <Ring
                         share={share}
                         label={share === null ? `${h.name} limit use not read` : `${h.name} ${Math.round(share * 100)}% of limit`}

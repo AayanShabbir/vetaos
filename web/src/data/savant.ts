@@ -60,7 +60,9 @@ export interface RecentRunItem {
   time: string;
   workspace: string;
   tone: 'green' | 'amber';
+  outcome: string;
   duration: string;
+  cause?: string;
 }
 
 export interface PipelineColHeader {
@@ -129,14 +131,28 @@ export const NODES_TOP_Y = 54;
 export const WORLD_PAD = 24;
 
 export const RECENT_RUNS: readonly RecentRunItem[] = [
-  { time: '11:04', workspace: 'Harness Orchestration', tone: 'green', duration: '14m' },
-  { time: '10:48', workspace: 'Earth Shader Calibration', tone: 'green', duration: '8m' },
-  { time: '10:16', workspace: 'Harness Orchestration', tone: 'amber', duration: '22m' },
-  { time: '09:52', workspace: 'Earth Shader Calibration', tone: 'green', duration: '6m' },
-  { time: '09:32', workspace: 'Harness Orchestration', tone: 'green', duration: '13m' },
-  { time: '09:04', workspace: 'Empty Sandbox Workspace', tone: 'amber', duration: '1m' },
-  { time: '08:40', workspace: 'Earth Shader Calibration', tone: 'green', duration: '9m' },
-  { time: '08:12', workspace: 'Harness Orchestration', tone: 'green', duration: '16m' },
+  { time: '11:04', workspace: 'Harness Orchestration', tone: 'green', outcome: 'Succeeded', duration: '14m' },
+  { time: '10:48', workspace: 'Earth Shader Calibration', tone: 'green', outcome: 'Succeeded', duration: '8m' },
+  {
+    time: '10:16',
+    workspace: 'Harness Orchestration',
+    tone: 'amber',
+    outcome: 'Stopped',
+    duration: '22m',
+    cause: 'Paused for approval at Engineer: worker core',
+  },
+  { time: '09:52', workspace: 'Earth Shader Calibration', tone: 'green', outcome: 'Succeeded', duration: '6m' },
+  { time: '09:32', workspace: 'Harness Orchestration', tone: 'green', outcome: 'Succeeded', duration: '13m' },
+  {
+    time: '09:04',
+    workspace: 'Empty Sandbox Workspace',
+    tone: 'amber',
+    outcome: 'Stopped',
+    duration: '1m',
+    cause: 'Workspace has no tasks to run',
+  },
+  { time: '08:40', workspace: 'Earth Shader Calibration', tone: 'green', outcome: 'Succeeded', duration: '9m' },
+  { time: '08:12', workspace: 'Harness Orchestration', tone: 'green', outcome: 'Succeeded', duration: '16m' },
 ];
 
 export const DEMO_SNAPSHOT: SavantSnapshot = {

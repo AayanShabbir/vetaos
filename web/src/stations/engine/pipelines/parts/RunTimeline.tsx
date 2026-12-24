@@ -2,45 +2,14 @@ import type { JSX } from 'react';
 import { hueProps } from '../../../../components/kit/kit';
 import { resolveHarnessRecord } from '../../../../data/harnesses';
 import type { SavantTask } from '../../../../data/savant';
+import { buildTimeline, fmtClock, fmtDuration } from './runTimelineModel';
 import styles from './RunTimeline.module.css';
 
 const LANE_H = 28;
+const BAR_Y = 9;
 const TICK_STEPS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 14400];
 
 const cx = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ');
-const two = (n: number) => String(n).padStart(2, '0');
-
-// Seconds of day from a stepLog line that starts "HH:MM:SS ".
-const parseClock = (line: string): number | null => {
-  const m = /^(\d{1,2}):(\d{2}):(\d{2})(?:\s|$)/.exec(line);
-  if (!m) return null;
-  const h = Number(m[1] ?? -1);
-  const min = Number(m[2] ?? -1);
-  const s = Number(m[3] ?? -1);
-  if (h < 0 || h > 23 || min < 0 || min > 59 || s < 0 || s > 59) return null;
-  return h * 3600 + min * 60 + s;
-};
-
-const firstClock = (task: SavantTask): number | null => {
-  const log: unknown = task.stepLog;
-  if (!Array.isArray(log)) return null;
-  for (const line of log) {
-    if (typeof line !== 'string') continue;
-    const t = parseClock(line);
-    if (t !== null) return t;
-  }
-  return null;
-};
-
-// "14m 20s" -> 860 seconds. Unparsable or empty values are zero.
-const parseElapsed = (raw: string): number => {
-  const m = /^(?:(\d+)\s*h\s*)?(?:(\d+)\s*m\s*)?(?:(\d+)\s*s\s*)?$/.exec(String(raw ?? '').trim());
-  if (!m) return 0;
-  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
-};
-
-const fmtClock = (sec: number) =>
-  `${two(Math.floor(sec / 3600) % 24)}:${two(Math.floor((sec % 3600) / 60))}`;
 
 const statusClass = (status: string): string => {
   const s = status.toLowerCase();
@@ -64,74 +33,57 @@ export function RunTimeline({
     return <div className={styles.empty}>No runs to plot.</div>;
   }
 
-  const rows = [...tasks]
-    .sort((a, b) => a.seq - b.seq)
-    .map((task) => {
-      const start = firstClock(task);
-      const end = start === null ? null : start + parseElapsed(task.elapsed);
-      return { task, start, end };
-    });
-
-  let minStart = Infinity;
-  let maxEnd = -Infinity;
-  for (const row of rows) {
-    if (row.start === null || row.end === null) continue;
-    minStart = Math.min(minStart, row.start);
-    maxEnd = Math.max(maxEnd, row.end);
-  }
-  const hasTime = Number.isFinite(minStart);
-  const span = hasTime ? Math.max(maxEnd - minStart, 600) : 1;
+  const { rows, hasTime, minStart, maxEnd, snapshot } = buildTimeline(tasks);
   const domainStart = hasTime ? minStart : 0;
-  const pct = (t: number) => ((t - domainStart) / span) * 100;
+  const rawSpan = hasTime ? Math.max(maxEnd - minStart, 600) : 1;
+  const pct = (t: number) => ((t - domainStart) / rawSpan) * 100;
 
   const ticks: number[] = [];
   if (hasTime) {
-    const step = TICK_STEPS.find((s) => span / s <= 6) ?? 14400;
-    for (let t = Math.ceil(domainStart / step) * step; t <= domainStart + span; t += step) {
+    const step = TICK_STEPS.find((s) => rawSpan / s <= 6) ?? 14400;
+    for (let t = Math.ceil(domainStart / step) * step; t <= maxEnd; t += step) {
       ticks.push(t);
     }
   }
 
-  const indexById = new Map(rows.map((row, index) => [row.task.task_id, index] as const));
+  const indexById = new Map(rows.map((row, index) => [String(row.task.task_id), index] as const));
 
   const connectors: JSX.Element[] = [];
-  if (hasTime) {
-    rows.forEach((row, laneIndex) => {
-      const start = row.start;
-      if (start === null) return;
-      for (const depId of row.task.depends_on) {
-        const depIndex = indexById.get(depId);
-        if (depIndex === undefined) continue;
-        const dep = rows[depIndex];
-        if (!dep || dep.end === null) continue;
-        const x1 = pct(dep.end);
-        const x2 = pct(start);
-        const y1 = depIndex * LANE_H + LANE_H / 2;
-        const y2 = laneIndex * LANE_H + LANE_H / 2;
-        const key = `${row.task.task_id}->${depId}`;
+  rows.forEach((row, laneIndex) => {
+    if (row.start === null) return;
+    for (const depId of row.task.depends_on ?? []) {
+      const depIndex = indexById.get(String(depId));
+      if (depIndex === undefined) continue;
+      const dep = rows[depIndex];
+      if (!dep || dep.end === null) continue;
+      const x1 = pct(dep.end);
+      const x2 = pct(row.start);
+      const y1 = depIndex * LANE_H + BAR_Y;
+      const y2 = laneIndex * LANE_H + BAR_Y;
+      const strong = row.critical && dep.critical;
+      const key = `${row.task.task_id}->${depId}`;
+      connectors.push(
+        <span
+          key={`${key}:h`}
+          className={cx(styles.connectorH, strong && styles.connectorStrong)}
+          style={{ left: `${Math.min(x1, x2)}%`, width: `${Math.abs(x2 - x1)}%`, top: y2 }}
+        />,
+      );
+      if (depIndex !== laneIndex) {
         connectors.push(
           <span
-            key={`${key}:h`}
-            className={styles.connectorH}
-            style={{ left: `${Math.min(x1, x2)}%`, width: `${Math.abs(x2 - x1)}%`, top: y2 }}
+            key={`${key}:v`}
+            className={cx(styles.connectorV, strong && styles.connectorStrong)}
+            style={{ left: `${x1}%`, top: Math.min(y1, y2), height: Math.abs(y1 - y2) }}
           />,
         );
-        if (depIndex !== laneIndex) {
-          connectors.push(
-            <span
-              key={`${key}:v`}
-              className={styles.connectorV}
-              style={{ left: `${x1}%`, top: Math.min(y1, y2), height: Math.abs(y2 - y1) }}
-            />,
-          );
-        }
       }
-    });
-  }
+    }
+  });
 
   return (
     <div className={styles.timeline} role="group" aria-label="Run timeline">
-      {ticks.length > 0 ? (
+      {hasTime || snapshot !== null ? (
         <div className={styles.axisRow} aria-hidden="true">
           <span />
           <div className={styles.axis}>
@@ -145,10 +97,28 @@ export function RunTimeline({
               );
             })}
           </div>
+          <div className={styles.axisGutter}>
+            {snapshot !== null ? (
+              <span className={styles.snapshotTag}>{`Snapshot ${fmtClock(snapshot)}`}</span>
+            ) : null}
+          </div>
         </div>
       ) : null}
-      <div className={styles.body}>
-        <div className={styles.connectors} aria-hidden="true">
+      <div className={styles.body} style={{ height: rows.length * LANE_H }}>
+        <div className={styles.plot} aria-hidden="true">
+          {ticks.map((t) => (
+            <span
+              key={`grid-${t}`}
+              className={styles.gridline}
+              style={{ left: `${pct(t)}%` }}
+            />
+          ))}
+          {snapshot !== null ? (
+            <span
+              className={styles.snapshotLine}
+              style={{ left: `${pct(snapshot)}%` }}
+            />
+          ) : null}
           {connectors}
         </div>
         {rows.map((row) => {
@@ -156,33 +126,78 @@ export function RunTimeline({
           const selected = task.task_id === selectedId;
           const { spec } = resolveHarnessRecord(task.harness);
           const hue = hueProps(spec?.id ?? '');
-          const width =
-            row.start !== null && row.end !== null ? Math.max(pct(row.end) - pct(row.start), 0) : 0;
+          const timed = row.start !== null && row.end !== null;
+          const waitWidth = row.wait ? pct(row.wait.to) - pct(row.wait.from) : 0;
           return (
             <button
               key={task.task_id}
               type="button"
-              className={cx(styles.lane, selected && styles.selected, hue.className)}
+              className={cx(
+                styles.lane,
+                selected && styles.selected,
+                row.critical && styles.criticalLane,
+                hue.className,
+              )}
               data-harness={hue['data-harness']}
               data-task-id={task.task_id}
+              data-critical={row.critical ? 'true' : undefined}
               aria-pressed={selected}
-              onClick={() => onSelect(task.task_id)}
+              onClick={() => onSelect(String(task.task_id))}
             >
               <span className={styles.label}>{task.title || task.task_id}</span>
               <span className={styles.track}>
-                {row.start === null ? (
-                  <span className={styles.noTime}>no time</span>
-                ) : (
+                {row.wait ? (
                   <span
-                    className={cx(styles.bar, statusClass(task.status))}
-                    style={{ left: `${pct(row.start)}%`, width: `${width}%` }}
-                  />
+                    className={cx(styles.wait, row.critical && styles.waitStrong)}
+                    style={{ left: `${pct(row.wait.from)}%`, width: `${waitWidth}%` }}
+                    title={`Wait ${fmtDuration(row.wait.seconds)}`}
+                  >
+                    {waitWidth >= 22 ? (
+                      <span className={styles.waitLabel}>{`wait ${fmtDuration(row.wait.seconds)}`}</span>
+                    ) : null}
+                  </span>
+                ) : null}
+                {timed ? (
+                  <>
+                    <span
+                      className={cx(
+                        styles.bar,
+                        statusClass(task.status),
+                        row.critical && styles.criticalBar,
+                      )}
+                      style={{
+                        left: `${pct(row.start!)}%`,
+                        width: `${Math.max(pct(row.end!) - pct(row.start!), 0)}%`,
+                      }}
+                    />
+                    <span
+                      className={cx(styles.duration, row.critical && styles.criticalText)}
+                      style={{ left: `${pct(row.end!)}%` }}
+                    >
+                      {row.wait && waitWidth < 22
+                        ? `${fmtDuration(row.duration)} · waited ${fmtDuration(row.wait.seconds)}`
+                        : fmtDuration(row.duration)}
+                    </span>
+                  </>
+                ) : (
+                  <span className={styles.noTime}>{row.queued ? 'queued' : 'no time'}</span>
                 )}
               </span>
+              <span className={styles.gutter} aria-hidden="true" />
             </button>
           );
         })}
       </div>
+      <ul className={styles.legend} aria-label="Timeline legend">
+        <li><span className={cx(styles.swatch, styles.done)} />Done</li>
+        <li><span className={cx(styles.swatch, styles.progress)} />In progress</li>
+        <li><span className={cx(styles.swatch, styles.ready)} />Ready</li>
+        <li><span className={cx(styles.swatch, styles.blocked)} />Blocked</li>
+        <li><span className={cx(styles.swatch, styles.todo)} />Queued</li>
+        <li><span className={cx(styles.swatch, styles.waitSwatch)} />Wait</li>
+        <li><span className={cx(styles.swatch, styles.criticalSwatch)} />Longest chain</li>
+        <li><span className={styles.snapshotSwatch} />Snapshot</li>
+      </ul>
     </div>
   );
 }

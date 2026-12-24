@@ -44,7 +44,7 @@ describe('G02 task-first Engine overview provenance', () => {
 
     expect(screen.getByTestId('g02-provenance')).toHaveTextContent(/^Live · as of \d{2}:\d{2}$/);
     expect(screen.getByTestId('g02-source-status')).toHaveTextContent(/^Live · as of/);
-    expect(screen.getByText('6 alerts')).toBeInTheDocument();
+    expect(screen.getByText(/5 alerts/)).toBeInTheDocument();
     expect(screen.getByTestId('page-heading').textContent).toContain('Example data');
     expect(screen.getAllByText(/example data/i)).toHaveLength(1);
   });

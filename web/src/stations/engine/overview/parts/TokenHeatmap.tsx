@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Btn, Panel, Segments } from '../../../../components/kit/kit';
 import { HARNESS_SPECS } from '../../../../data/harnesses';
 import { DEMO_SNAPSHOT } from '../../../../data/savant';
@@ -63,7 +63,7 @@ function cellValues(days: readonly number[], mode: Mode): number[] {
   });
 }
 
-export function TokenHeatmap({ className }: { className?: string }) {
+export function TokenHeatmap({ className, switcher }: { className?: string; switcher?: ReactNode }) {
   const [mode, setMode] = useState<Mode>('daily');
   const [by, setBy] = useState<By>('harness');
   const [picked, setPicked] = useState<string | null>(null);
@@ -131,16 +131,19 @@ export function TokenHeatmap({ className }: { className?: string }) {
       aria-label="Tokens per day"
       title="Tokens per day"
       actions={
-        <Segments<Mode>
-          ariaLabel="Heatmap range"
-          value={mode}
-          onSelect={setMode}
-          options={[
-            { value: 'daily', label: 'Daily' },
-            { value: 'weekly', label: 'Weekly' },
-            { value: 'cumulative', label: 'Cumulative' },
-          ]}
-        />
+        <div className={styles.headActions}>
+          {switcher}
+          <Segments<Mode>
+            ariaLabel="Heatmap range"
+            value={mode}
+            onSelect={setMode}
+            options={[
+              { value: 'daily', label: 'Daily' },
+              { value: 'weekly', label: 'Weekly' },
+              { value: 'cumulative', label: 'Cumulative' },
+            ]}
+          />
+        </div>
       }
     >
       <dl className={styles.stats}>

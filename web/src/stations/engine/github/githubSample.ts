@@ -77,3 +77,16 @@ export const GITHUB_SAMPLE: GitHubData = {
   ],
   commitsPerDay: [4, 7, 2, 0, 9, 12, 6, 3, 8, 11, 5, 1, 10, 7],
 };
+
+/**
+ * Sample only: a year of daily commits for the Overview GitHub heatmap, aligned
+ * to the 368 token-history days. A live read has only `commitsPerDay`.
+ */
+export const GITHUB_COMMITS_YEAR: number[] = Array.from({ length: 368 }, (_, day) => {
+  const wave = Math.abs(Math.sin(day * 12.9898 + 41) * 43758.5453);
+  const roll = wave - Math.floor(wave);
+  const weekend = day % 7 === 0 || day % 7 === 6;
+  if (weekend) return roll > 0.88 ? Math.round(roll * 8) : 0;
+  if (roll < 0.08) return 0;
+  return Math.round(2 + roll * 15);
+});
