@@ -26,8 +26,8 @@ export const HISTORY_DAYS = 368;
 const HISTORY_END = Date.UTC(2026, 11, 23);
 const DAY_MS = 86_400_000;
 
-export function historyDate(index: number): { month: string; label: string } {
-  const date = new Date(HISTORY_END - (HISTORY_DAYS - 1 - index) * DAY_MS);
+export function historyDate(index: number, end = HISTORY_END): { month: string; label: string } {
+  const date = new Date(end - (HISTORY_DAYS - 1 - index) * DAY_MS);
   const month = date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
   return { month, label: `${month} ${date.getUTCDate()} ${date.getUTCFullYear()}` };
 }

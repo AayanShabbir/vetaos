@@ -215,10 +215,13 @@
   gap: 8px;
   min-width: 0;
   min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
 }
 
+/* Keeps a readable height; the column scrolls when the panels below need the room. */
 .details {
-  flex: 1 1 0;
+  flex: 1 0 260px;
   min-height: 0;
 }
 
@@ -289,6 +292,21 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Tool rows are a name, facts that may wrap, and a state: not the four run columns. */
+.toolList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--hv-edge-dim);
+}
+
+.toolList li > :nth-child(2) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  overflow-wrap: anywhere;
 }
 
 /* Sample per-harness load, latency, queue, tools and trace. */

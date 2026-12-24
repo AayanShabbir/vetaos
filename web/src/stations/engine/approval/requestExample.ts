@@ -114,4 +114,6 @@ export const exampleRequestBridge: DesktopRequestBridge = {
   stopBranch: refused,
   stopRequest: refused,
   stopAll: refused,
+  tools: refused,
+  usage: refused,
 };

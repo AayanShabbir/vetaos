@@ -577,9 +577,9 @@ test('tools and usage reach the exact routes and are checked field by field', as
   await withEngine(
     ({ url }) => {
       if (url === '/engine/v1/tools') return [200, toolsBody];
-      const days = url.includes('days=') ? Number(url.slice(url.indexOf('days=') + 5)) : 30;
-      // A reply for another window is not believed.
-      return [200, days === 60 ? usageBody : { ...usageBody, days }];
+      // A reply echoes the asked window, except for 60: a reply for another window is not believed.
+      const asked = /days=(\d+)/.exec(url)?.[1];
+      return [200, asked && asked !== '60' ? { ...usageBody, days: Number(asked) } : usageBody];
     },
     async ({ invoke, hits }) => {
       assert.deepEqual(await invoke({ operation: 'tools' }), {

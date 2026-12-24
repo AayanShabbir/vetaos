@@ -26,6 +26,7 @@ import { FleetRuns } from './parts/FleetRuns';
 import { FleetSample } from './parts/FleetSample';
 import { FleetServices, type ServiceEntry } from './parts/FleetServices';
 import { FleetTable } from './parts/FleetTable';
+import { FleetTools } from './parts/FleetTools';
 
 const PROVENANCE = {
   local: 'Example data · Not live / Not probed',
@@ -153,6 +154,7 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
           </div>
           <div className={styles.detailCol}>
             <FleetInspector />
+            <FleetTools />
             <FleetKnowledge
               status={workspaceReadStatus}
               workspaces={liveWorkspaces}

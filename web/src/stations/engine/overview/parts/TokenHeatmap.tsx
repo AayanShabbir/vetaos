@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Btn, Panel, Segments } from '../../../../components/kit/kit';
+import { Btn, Empty, Meta, Panel, Segments } from '../../../../components/kit/kit';
 import { HARNESS_SPECS } from '../../../../data/harnesses';
 import { DEMO_SNAPSHOT } from '../../../../data/savant';
+import { noDataReason, useEngineData } from '../../../../requests/useEngineData';
+import type { UsageDaily } from '../../../../requests/requestContract';
+import type { createRequestAdapter } from '../../../../requests/requestAdapter';
 import { HISTORY_DAYS, historyDate, tokenHistory } from '../overviewSample';
 import styles from './TokenHeatmap.module.css';
 import { hued, seconds } from './hued';
@@ -17,13 +20,37 @@ interface Group {
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
-/** Sample values are in thousands. */
+/** Values are in thousands. */
 const tokens = (thousands: number) =>
   thousands >= 1e6
     ? `${(thousands / 1e6).toFixed(1)}B`
     : thousands >= 1000
       ? `${(thousands / 1000).toFixed(1)}M`
-      : `${thousands}K`;
+      : thousands >= 1 || thousands === 0
+        ? `${Math.round(thousands)}K`
+        : `${Math.round(thousands * 1000)}`;
+
+const readUsage = (adapter: ReturnType<typeof createRequestAdapter>) => adapter.usage(HISTORY_DAYS);
+
+/** The Engine's daily totals as one row of days per tool or model. Unreported counts add nothing. */
+function engineGroups(data: UsageDaily, by: By): Group[] {
+  const end = Date.parse(`${data.to}T00:00:00Z`);
+  const groups = new Map<string, Group>();
+  for (const total of data.totals) {
+    const index = HISTORY_DAYS - 1 - Math.round((end - Date.parse(`${total.day}T00:00:00Z`)) / 86_400_000);
+    if (!(index >= 0 && index < HISTORY_DAYS)) continue;
+    const spec = HARNESS_SPECS.find((s) => s.id === total.harness);
+    const name = by === 'harness' ? (spec?.name ?? total.harness) : (total.model ?? 'Model not known');
+    const group = groups.get(name) ?? {
+      name,
+      harness: total.harness,
+      days: Array.from({ length: HISTORY_DAYS }, () => 0),
+    };
+    group.days[index]! += ((total.tokens_in.known ?? 0) + (total.tokens_out.known ?? 0)) / 1000;
+    groups.set(name, group);
+  }
+  return [...groups.values()].sort((a, b) => sum(b.days) - sum(a.days));
+}
 
 function streaks(days: readonly number[]) {
   let longest = 0;
@@ -78,7 +105,12 @@ export function TokenHeatmap({
   const [picked, setPicked] = useState<string | null>(null);
   const [day, setDay] = useState<number | null>(null);
 
-  const groups = useMemo(() => groupsBy(by), [by]);
+  // In the desktop app only the Engine's numbers are shown, never the sample.
+  const { desktop, read } = useEngineData(readUsage);
+  const usage = read?.state === 'live' || read?.state === 'old' ? read.data : (read && 'last' in read ? (read.last?.data ?? null) : null);
+  const groups = useMemo(() => (desktop ? (usage ? engineGroups(usage, by) : []) : groupsBy(by)), [desktop, usage, by]);
+  const end = usage ? Date.parse(`${usage.to}T00:00:00Z`) : undefined;
+  const dayOf = (index: number) => historyDate(index, end);
   const chosen = groups.find((g) => g.name === picked) ?? null;
   const series = useMemo(
     () => chosen?.days ?? Array.from({ length: HISTORY_DAYS }, (_, i) => sum(groups.map((g) => g.days[i]!))),
@@ -87,15 +119,30 @@ export function TokenHeatmap({
   const levels = useMemo(() => cellValues(series, mode), [series, mode]);
   const streak = streaks(series);
   const longestTask = DEMO_SNAPSHOT.tasks.reduce((a, b) => (seconds(b.elapsed) > seconds(a.elapsed) ? b : a));
+  const unreported = usage
+    ? usage.totals.reduce((count, t) => count + Math.max(t.tokens_in.unknown_runs, t.tokens_out.unknown_runs), 0)
+    : 0;
+  // Runs exist but none reported a count: nothing below may read as zero.
+  const noCounts =
+    !!usage?.totals.length && usage.totals.every((t) => t.tokens_in.known === null && t.tokens_out.known === null);
+  const counted = (value: string) => (noCounts ? 'Not known' : value);
+  const longestRun = usage?.longest_run_seconds;
   const stats = [
-    ['Lifetime tokens', tokens(sum(series))],
-    ['Peak tokens', tokens(Math.max(...series))],
-    ['Longest task', longestTask.elapsed],
-    ['Longest streak', `${streak.longest} days`],
-    ['Current streak', `${streak.current} days`],
+    [desktop ? `Tokens, ${HISTORY_DAYS} days` : 'Lifetime tokens', counted(tokens(sum(series)))],
+    ['Peak tokens', counted(tokens(Math.max(0, ...series)))],
+    [
+      desktop ? 'Longest run' : 'Longest task',
+      desktop
+        ? longestRun == null
+          ? 'Not known'
+          : `${Math.floor(longestRun / 60)}m ${Math.round(longestRun % 60)}s`
+        : longestTask.elapsed,
+    ],
+    ['Longest streak', counted(`${streak.longest} days`)],
+    ['Current streak', counted(`${streak.current} days`)],
   ] as const;
   // A month is named over the week that holds its first day: the week whose last day is in it.
-  const monthEnding = (week: number) => historyDate(Math.min(week * 7 + 6, HISTORY_DAYS - 1)).month;
+  const monthEnding = (week: number) => dayOf(Math.min(week * 7 + 6, HISTORY_DAYS - 1)).month;
   const months = Array.from({ length: Math.ceil(HISTORY_DAYS / 7) }, (_, week) =>
     week > 0 && monthEnding(week - 1) !== monthEnding(week) ? monthEnding(week) : '',
   );
@@ -134,6 +181,16 @@ export function TokenHeatmap({
     from: (sum(split.slice(0, i).map((s) => s.value)) / total) * 100,
   }));
 
+  if (desktop && !usage) {
+    return (
+      <Panel className={className} aria-label="Tokens per day" title="Tokens per day" actions={switcher}>
+        <Empty title="Not known" loading={!read}>
+          <p>{noDataReason(read)}</p>
+        </Empty>
+      </Panel>
+    );
+  }
+
   return (
     <Panel
       className={className}
@@ -155,6 +212,11 @@ export function TokenHeatmap({
         </div>
       }
     >
+      {desktop && read ? (
+        <Meta>
+          {`${read.state === 'live' ? 'From the Engine' : `Old copy from ${read.state === 'old' ? read.fetched_at : 'an earlier read'}`}${unreported ? ` · ${unreported} runs without a count` : ''}`}
+        </Meta>
+      ) : null}
       <dl className={styles.stats}>
         {stats.map(([label, value]) => (
           <div key={label}>
@@ -201,8 +263,8 @@ export function TokenHeatmap({
               data-level={level}
               data-day={i}
               tabIndex={i === (day ?? HISTORY_DAYS - 1) ? 0 : -1}
-              aria-label={`${historyDate(i).label}: ${tokens(series[i]!)} tokens`}
-              title={`${historyDate(i).label} · ${tokens(series[i]!)}`}
+              aria-label={`${dayOf(i).label}: ${tokens(series[i]!)} tokens`}
+              title={`${dayOf(i).label} · ${tokens(series[i]!)}`}
               onClick={() => setDay(i)}
             />
           ))}
@@ -213,7 +275,7 @@ export function TokenHeatmap({
           ))}
         </div>
         {day !== null ? (
-          <div className={styles.split} role="dialog" aria-label={`Split for ${historyDate(day).label}`}>
+          <div className={styles.split} role="dialog" aria-label={`Split for ${dayOf(day).label}`}>
             <svg className={styles.donut} viewBox="0 0 84 84" aria-hidden="true">
               {arcs.map((arc) => (
                 <g key={arc.name} {...hued(arc.harness)}>
@@ -233,7 +295,7 @@ export function TokenHeatmap({
               </text>
             </svg>
             <div>
-              <strong>{historyDate(day).label}</strong>
+              <strong>{dayOf(day).label}</strong>
               <ul>
                 {split.map((s) => (
                   <li key={s.name}>
@@ -253,7 +315,7 @@ export function TokenHeatmap({
       {detail ? (
         <ul className={styles.totals} aria-label={`Tokens in the last year by ${by}`}>
           {groups.map((g) => {
-            const share = (sum(g.days) / sum(groups.map((other) => sum(other.days)))) * 100;
+            const share = (sum(g.days) / Math.max(1e-9, sum(groups.map((other) => sum(other.days))))) * 100;
             return (
               <li key={g.name} {...hued(g.harness, styles.total)}>
                 <span>{g.name}</span>
