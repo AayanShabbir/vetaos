@@ -104,8 +104,8 @@ describe('Engine Map', () => {
         expect(within(place(id)).getByRole('heading', { name: 'Work on this machine' })).toBeInTheDocument();
         expect(within(place(id)).getByRole('heading', { name: 'Services' })).toBeInTheDocument();
       }
-      expect(within(place('Mac')).getByText('Ollama :11434 · Savant API :8090 · Gateway :3100')).toBeInTheDocument();
-      expect(within(place('Rig')).getByText('Chamber :7811 · REST bridge :4740 · Broker :7815')).toBeInTheDocument();
+      expect(within(place('Mac')).getByText('Model server · Knowledge API · Gateway')).toBeInTheDocument();
+      expect(within(place('Rig')).getByText('Chamber · REST bridge · Broker')).toBeInTheDocument();
       expect(within(place('Cloud')).getByText('No sample tasks on this machine.')).toBeInTheDocument();
 
       const claude = agent('claude');

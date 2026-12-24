@@ -6,11 +6,11 @@ export {
   type HarnessProvenance,
 } from './engineProvenance';
 
-/** Only what is known about the rig. Nothing reads it live yet, so the rest says so. */
+/** Nothing reads the rig yet, and its real details stay out of the source (public repository). */
 export const RIG_SNAPSHOT = {
-  host: 'thedon',
-  os: 'Omarchy (Arch Linux)',
-  gpu: 'GTX 1660 · 6 GB',
+  host: 'Not read yet',
+  os: 'Linux',
+  gpu: 'Not read yet',
   uptime: 'Not read yet',
   link: 'Not read yet',
   load: 'Not read yet',

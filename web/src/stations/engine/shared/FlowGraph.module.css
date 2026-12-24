@@ -172,6 +172,31 @@
   font: 600 var(--type-body-size)/18px var(--font-ui);
 }
 
+.note {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--hv-text-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.checks {
+  display: flex;
+  flex-direction: column;
+  color: var(--hv-text-secondary);
+}
+
+.checks > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checks > span[data-met='true'] {
+  color: var(--hv-text-primary);
+}
+
 .conditions {
   display: inline-flex;
   align-items: center;

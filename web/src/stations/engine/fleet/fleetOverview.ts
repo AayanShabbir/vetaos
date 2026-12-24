@@ -17,9 +17,9 @@ export type MachineId = 'Mac' | 'Rig' | 'Cloud';
 export interface MachineInfo {
   id: MachineId;
   role: string;
-  /** Static hardware and OS facts from AGENTS.md and RIG_SNAPSHOT. Not a live probe. */
+  /** OS family only. Hardware and addresses come from a local read, never from the source. */
   known: string;
-  /** Services that run on this machine, from the AGENTS.md port registry. Not a live probe. */
+  /** Names of the services this machine runs. Ports come from a local read. */
   services: string;
   note?: string;
 }
@@ -28,14 +28,14 @@ export const MACHINE_FACTS: readonly MachineInfo[] = [
   {
     id: 'Mac',
     role: 'Owner workstation',
-    known: 'macOS · 16 GB unified · 65k context',
-    services: 'Ollama :11434 · Savant API :8090 · Gateway :3100',
+    known: 'macOS · hardware not read yet',
+    services: 'Model server · Knowledge API · Gateway',
   },
   {
     id: 'Rig',
     role: 'Linux worker',
-    known: `${RIG_SNAPSHOT.host} · ${RIG_SNAPSHOT.os} · ${RIG_SNAPSHOT.gpu}`,
-    services: 'Chamber :7811 · REST bridge :4740 · Broker :7815',
+    known: `${RIG_SNAPSHOT.os} · hardware not read yet`,
+    services: 'Chamber · REST bridge · Broker',
     note: `Uptime and link: ${RIG_SNAPSHOT.uptime.toLowerCase()}`,
   },
   {

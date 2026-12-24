@@ -28,8 +28,7 @@ describe('Engine System', () => {
     expect(document.getElementById('panel-system')).toBeInTheDocument();
 
     const rig = document.getElementById('system-rig')!;
-    expect(rig).toHaveTextContent('thedon');
-    expect(rig).toHaveTextContent('GTX 1660 · 6 GB');
+    expect(rig).not.toHaveTextContent('GTX');
     expect(rig).toHaveTextContent('Not checked');
     expect(document.querySelectorAll('#system-rig [role="meter"]')).toHaveLength(0);
     expect(document.getElementById('system-load')).toBeNull();
@@ -71,7 +70,7 @@ describe('Engine System', () => {
     renderSystem();
     fireEvent.click(document.getElementById('system-machine-mac')!);
     expect(document.getElementById('system-rig')).toHaveTextContent('desktop/src/ledgerReadService.mjs');
-    expect(document.getElementById('system-rig')).not.toHaveTextContent('thedon');
+    expect(document.getElementById('system-rig')).not.toHaveTextContent('compose.rig.yml');
     expect(document.getElementById('system-runtimes')).toHaveTextContent('On Mac');
     expect(document.getElementById('system-limits')).toHaveTextContent('desktop/src/ledgerReadService.mjs:4');
     expect(document.getElementById('system-security-posture')).toHaveTextContent('VETAOS_ENGINE_SESSION_TOKEN');

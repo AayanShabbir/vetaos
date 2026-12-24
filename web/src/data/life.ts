@@ -129,7 +129,7 @@ export const HEATMAP_DAYS: readonly LifeHeatmapDay[] = [
   { date: 'Nov 15', lvl: 3, summary: 'Study + Code + Primal · MATH-224/225 + $5 cap check' },
   { date: 'Nov 16', lvl: 4, summary: 'All 4 Pillars · Full combat block + Lab writeup' },
   { date: 'Nov 17', lvl: 4, summary: 'All 4 Pillars · MetricBridge baseline Day 1 + Study' },
-  { date: 'Nov 18', lvl: 2, summary: 'Code + Primal · Mac + thedon fleet sync' },
+  { date: 'Nov 18', lvl: 2, summary: 'Code + Primal · Mac + rig fleet sync' },
   { date: 'Nov 19', lvl: 3, summary: 'Study + Code + Primal · Exam 1 kinematics drill' },
 
   { date: 'Nov 20', lvl: 4, summary: 'All 4 Pillars · MetricBridge Day 2 + Upper Push' },

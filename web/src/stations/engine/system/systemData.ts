@@ -122,7 +122,7 @@ export const MACHINE_INFO: Record<MachineId, MachineInfo> = {
   rig: {
     id: 'rig',
     label: 'Rig',
-    host: 'thedon · Omarchy (Arch Linux) · GTX 1660 · 6 GB',
+    host: 'Not checked',
     link: 'compose.rig.yml · ~/veta-ops/engine.env (engine/deploy/rig/README.md:18)',
     healthEndpoint: 'GET /health/ready · 200/503 not_ready (engine/README.md)',
     healthNote:
