@@ -45,6 +45,8 @@ const KEYS = Object.freeze({
   stopBranch: ['operation', 'runId'],
   stopRequest: ['operation', 'requestId'],
   stopAll: ['operation'],
+  tools: ['operation'],
+  usage: ['operation', 'days'],
 });
 const KINDS = new Set(['change', 'report']);
 const REQUEST_STATES = new Set(['draft', 'active', 'checking', 'done', 'needs_owner', 'stopped']);
@@ -53,6 +55,7 @@ const BASE_SHA_RE = /^[0-9a-f]{40}$/;
 const CURSOR_RE = /^[A-Za-z0-9_-]{1,64}:[0-9]{1,9}(,[A-Za-z0-9_-]{1,64}:[0-9]{1,9})*$/;
 const MAX_CURSOR_CHARS = 4096;
 const MAX_GOAL_CODE_POINTS = 2000;
+const MAX_TEXT_CHARS = 256;
 const MAX_READ_BYTES = 4_194_304;
 const WATCH_MS = 20_000;
 const WATCH_SETTLE_MS = 100;
@@ -90,6 +93,12 @@ const isId = (value) => typeof value === 'string' && ID_RE.test(value);
 const isName = (value) => typeof value === 'string' && NAME_RE.test(value);
 const isDigest = (value) => typeof value === 'string' && DIGEST_RE.test(value);
 const isText = (value) => isNonBlankString(value) && value.isWellFormed() && !value.includes('\0');
+const isShortText = (value) => isText(value) && value.length <= MAX_TEXT_CHARS;
+const isDay = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
 const isCount = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const orNull = (check) => (value) => value === null || check(value);
 const isOneOf = (set) => (value) => typeof value === 'string' && set.has(value);
@@ -281,6 +290,49 @@ function projectResult(parsed, requestId) {
   return result;
 }
 
+const TOOL_CHECKS = Object.freeze({
+  harness: isName,
+  enabled: isBoolean,
+  version: orNull(isShortText),
+  queued: isTokens,
+  last_run_at: orNull(isValidUtcInstant),
+  last_run_ok: orNull(isBoolean),
+  last_error: orNull(isShortText),
+});
+
+const DAILY_TOTAL_CHECKS = Object.freeze({
+  day: isDay,
+  harness: isName,
+  model: orNull(isShortText),
+  runs: isTokens,
+  tokens_in: totalOf(isTokens),
+  tokens_out: totalOf(isTokens),
+  tokens_cached: totalOf(isTokens),
+  cost_usd: totalOf(isAmount),
+  cost_sources: (value) => Array.isArray(value) && value.every(isSource),
+});
+
+const USAGE_CHECKS = Object.freeze({
+  days: (value) => isCount(value, 1, 400),
+  from: isDay,
+  to: isDay,
+  longest_run_seconds: orNull(isAmount),
+  totals: (value) => Array.isArray(value) && value.every(nested(DAILY_TOTAL_CHECKS)),
+});
+
+function projectTools(parsed) {
+  const { tools } = project(parsed, { tools: Array.isArray });
+  const rows = tools.map((tool) => project(tool, TOOL_CHECKS));
+  if (new Set(rows.map((row) => row.harness)).size !== rows.length) throw new Error('malformed');
+  return { tools: rows };
+}
+
+function projectUsage(parsed, requestedDays) {
+  const usage = project(parsed, USAGE_CHECKS);
+  if (requestedDays !== null && usage.days !== requestedDays) throw new Error('malformed');
+  return usage;
+}
+
 // The dialog text is read back from the very string that is hashed, so both always agree.
 function approvalOf(request, workspaceId) {
   const canonical = canonicalTerms(project(request.terms, TERM_CHECKS));
@@ -416,6 +468,7 @@ function isValidPayload(operation, fields) {
   if (operation === 'stopBranch') return isId(fields.runId);
   if (operation === 'list') return fields.before === null || isId(fields.before);
   if (operation === 'watch') return fields.after === null || isCursor(fields.after);
+  if (operation === 'usage') return fields.days === null || isCount(fields.days, 1, 400);
   if (operation !== 'create') return true;
   return (
     isText(fields.goal) &&
@@ -566,6 +619,19 @@ export function createEngineRequestService({
     const { requestId } = fields;
     const requestPath = `/engine/v1/requests/${encodeURIComponent(requestId ?? '')}`;
 
+    if (operation === 'tools') {
+      return read(
+        () => send('GET', '/engine/v1/tools'),
+        (body) => projectTools(JSON.parse(body)),
+      );
+    }
+    if (operation === 'usage') {
+      const query = fields.days === null ? '' : `?days=${fields.days}`;
+      return read(
+        () => send('GET', `/engine/v1/usage/daily${query}`),
+        (body) => projectUsage(JSON.parse(body), fields.days),
+      );
+    }
     if (operation === 'list') {
       const query = fields.before === null ? '' : `?before=${encodeURIComponent(fields.before)}`;
       return read(

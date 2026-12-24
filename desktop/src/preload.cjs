@@ -136,6 +136,8 @@ contextBridge.exposeInMainWorld(
       stopRequest: (requestId) =>
         ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'stopRequest', requestId }),
       stopAll: () => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'stopAll' }),
+      tools: () => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'tools' }),
+      usage: (days) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'usage', days }),
     }),
   }),
 );
