@@ -118,11 +118,19 @@
   display: grid;
   grid-template:
     'controls hero' auto
-    'detail hero' minmax(0, 1fr)
+    'detail hero' auto
+    'register hero' minmax(0, 1fr)
     / minmax(320px, 376px) minmax(0, 1fr);
   gap: 16px;
   min-height: 100%;
   padding: 8px 16px 16px;
+}
+
+.pane:not(:has(> .detail)) {
+  grid-template:
+    'controls hero' auto
+    'register hero' minmax(0, 1fr)
+    / minmax(320px, 376px) minmax(0, 1fr);
 }
 
 .cell {
@@ -139,8 +147,8 @@
 }
 
 /* It stays in view while the controls scroll in a low window. */
-.heroCell,
-.register {
+.heroCell {
+  grid-area: hero;
   position: sticky;
   top: 8px;
   align-self: start;
@@ -160,27 +168,28 @@
   grid-area: detail;
 }
 
-.heroCell {
-  grid-area: hero;
-}
-
 .register {
   grid-area: register;
+  container: register / size;
 }
 
-/* Ultrawide: more columns, not wider rows. */
+/* No room for the whole list: then none of it. */
+@container register (height < 248px) {
+  .register > section {
+    display: none;
+  }
+}
+
+/* Ultrawide: the left column gets room for the read-outs of every setting. */
 @container settings (width >= 2120px) {
-  .pane {
-    grid-template:
-      'controls hero register' auto
-      'detail hero register' minmax(0, 1fr)
-      / minmax(440px, 17%) minmax(0, 1fr) minmax(400px, 15%);
+  .pane,
+  .pane:not(:has(> .detail)) {
+    grid-template-columns: minmax(440px, 26%) minmax(0, 1fr);
     gap: 24px;
     padding: 16px 24px 24px;
   }
 
-  .heroCell,
-  .register {
+  .heroCell {
     top: 16px;
     height: calc(100cqh - 40px);
   }
@@ -188,9 +197,14 @@
 
 /* Narrow or low: one column that scrolls, the preview first after the controls. */
 @container settings (width < 960px) {
-  .pane {
+  .pane,
+  .pane:not(:has(> .detail)) {
     grid-template: 'controls' auto 'hero' auto 'detail' auto / minmax(0, 1fr);
     min-height: 0;
+  }
+
+  .register {
+    display: none;
   }
 
   .heroCell {
@@ -263,8 +277,10 @@
 
 .registerRows > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
   align-content: center;
-  gap: 4px;
+  align-items: center;
   min-height: 0;
 }
 
@@ -297,7 +313,6 @@
 
 .registerRows .now {
   color: var(--text-primary);
-  font: 500 var(--type-display-size)/40px var(--font-mono);
 }
 
 .registerRows .now[data-default] {
@@ -305,7 +320,36 @@
 }
 
 .registerRows .low {
+  display: none;
   color: var(--text-tertiary);
+}
+
+.changed {
+  color: var(--text-tertiary);
+}
+
+/* Room for a second line: the name it is kept under. */
+@container register (height >= 480px) {
+  .registerRows .low {
+    display: block;
+    grid-column: 1 / -1;
+  }
+}
+
+/* The whole height of a wide window: a wall of read-outs. */
+@container register (height >= 840px) {
+  .registerRows > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .registerRows .now {
+    font: 500 var(--type-display-size)/40px var(--font-mono);
+  }
+
+  .registerRows .low {
+    display: block;
+  }
 }
 
 .fault {

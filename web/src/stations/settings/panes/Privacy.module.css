@@ -20,8 +20,15 @@
 .map {
   position: relative;
   flex: 1 1 200px;
-  min-height: 160px;
+  min-height: 176px;
+  max-height: 600px;
   overflow: hidden;
+}
+
+/* Nothing in it yet: then the names of what can come are worth more room than the squares. */
+.map[data-empty] {
+  flex: none;
+  height: 200px;
 }
 
 .map svg {
@@ -42,16 +49,25 @@
 }
 
 .block {
-  fill: var(--hv-status-working);
+  fill: color-mix(in srgb, var(--hv-status-working) 72%, var(--hv-surface));
 }
 
-.block[data-odd] {
-  fill: var(--border-hairline-strong);
+[data-odd] > .block {
+  fill: color-mix(in srgb, var(--border-hairline-strong) 72%, var(--hv-surface));
 }
 
-.block[data-on] {
+.map text {
+  fill: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+[data-on] > .block {
   fill: var(--hv-accent);
   filter: var(--deck-glow, none);
+}
+
+.map [data-on] text {
+  fill: var(--hv-accent);
 }
 
 .keys {
@@ -74,7 +90,11 @@
   overflow-wrap: anywhere;
 }
 
-.keys td:first-child {
+.keys :is(td, th):first-child {
+  width: 40px;
+}
+
+.keys td:nth-child(2) {
   color: var(--text-primary);
 }
 
@@ -83,10 +103,52 @@
   text-align: right;
 }
 
-.keys [data-empty] td {
-  color: var(--text-tertiary);
-}
-
 .keys [data-on] td {
   background: var(--surface-control-hover);
+}
+
+.none {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-hairline-strong);
+  color: var(--text-secondary);
+}
+
+.none h3 {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font: 500 var(--type-body-size)/20px var(--font-mono);
+}
+
+.none ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 4px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.none li {
+  display: grid;
+}
+
+.none li > :nth-child(2) {
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.none[data-alone] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.none[data-alone] ul {
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(max(240px, 30%), 1fr));
+  align-content: space-around;
+}
+
+.none[data-alone] li > :first-child {
+  color: var(--text-primary);
 }

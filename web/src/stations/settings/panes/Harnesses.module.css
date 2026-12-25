@@ -74,6 +74,13 @@
   flex: 1;
 }
 
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  align-items: baseline;
+}
+
 .title {
   margin: 0;
   font: 500 var(--type-title-size)/24px var(--font-mono);
@@ -91,13 +98,13 @@
 
 .evidence {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
 }
 
 .evidence > div {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: 96px auto minmax(0, 1fr);
   gap: 0 8px;
 }
 
@@ -110,7 +117,11 @@
 }
 
 .evidence dd + dd {
-  grid-column: 2;
+  grid-column: 2 / -1;
+}
+
+.evidence dd + [data-beside] {
+  grid-column: 3;
 }
 
 .evidence .route {
@@ -123,80 +134,116 @@
   display: grid;
   flex: 1;
   grid-template-rows: auto repeat(8, minmax(40px, 1fr));
-  gap: 8px;
   min-height: 0;
 }
 
 .heads,
 .bay {
   display: grid;
-  grid-template-columns: minmax(80px, 1fr) minmax(104px, 1.6fr) repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(80px, 1fr) minmax(136px, 1.4fr) repeat(6, minmax(0, 1fr));
 }
 
 .heads {
-  min-height: 32px;
-  color: var(--text-secondary);
+  padding-bottom: 8px;
+  color: var(--text-primary);
 }
 
 .heads > * {
-  display: flex;
-  align-items: end;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-hairline-strong);
+  display: grid;
+  align-content: start;
+  padding-right: 8px;
 }
 
-.heads > :first-child {
-  border-top-color: transparent;
+.heads > * > :last-child {
+  color: var(--text-secondary);
 }
 
-.heads [data-proof='owner'] {
-  border-top-color: var(--hv-status-attention);
+.heads [data-proof='owner'] > :last-child {
+  color: var(--hv-status-attention);
 }
 
 .bay {
+  position: relative;
   cursor: pointer;
 }
 
+.bay > * {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
 .bay > :first-child {
-  align-self: center;
   font: 500 var(--type-body-size)/20px var(--font-mono);
 }
 
-.slot {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding: 0 12px;
-  border: 1px dashed var(--border-hairline-strong);
+/* The line of one harness. It is whole as far as something is known: the name of its model. */
+.label::before,
+.gate::before {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: repeating-linear-gradient(90deg, var(--border-hairline-strong) 0 2px, transparent 2px 8px);
+  content: '';
+}
+
+.label::before {
+  height: 3px;
+  margin-top: -1px;
+  background: var(--hv-status-working);
+}
+
+.label {
   overflow-wrap: anywhere;
 }
 
-/* A label is there, but it proves nothing: half a fill. */
-.slot[data-proof='label'] {
-  border-style: solid;
-  border-left-width: 4px;
-  background: var(--hv-panel-elevated);
+/* The name stands on its line. */
+.bay > .label {
+  padding: 0 16px 28px 0;
 }
 
-.slot[data-proof='owner'] {
-  border: 1px solid var(--hv-edge-dim);
-  background:
-    linear-gradient(var(--hv-status-attention), var(--hv-status-attention)) 0 100% / 16px 2px no-repeat,
-    repeating-linear-gradient(-45deg, var(--hv-panel-elevated) 0 1px, transparent 1px 8px);
+.gate::after {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border-hairline-strong);
+  background: var(--hv-surface);
+  content: '';
 }
 
-.bay:hover .slot {
-  border-color: var(--border-hairline-strong);
+.gate[data-proof='owner']::after {
+  border-color: var(--hv-status-attention);
+  transform: rotate(45deg) scale(0.84);
 }
 
-.bay[data-on] .slot {
-  border-color: var(--hv-accent);
+/* The first gate is where every line stops. */
+.label + .gate::after {
+  width: 6px;
+  height: 32px;
+  border-color: var(--hv-status-working);
+}
+
+.bay:hover > :first-child {
+  color: var(--hv-accent);
+}
+
+.bay[data-on] {
+  background: linear-gradient(90deg, var(--surface-node-selected), transparent);
 }
 
 .bay[data-on] > :first-child {
   color: var(--hv-accent);
+}
+
+.bay[data-on] .label::before {
+  background: var(--hv-accent);
   filter: var(--deck-glow, none);
+}
+
+.bay[data-on] .label + .gate::after {
+  border-color: var(--hv-accent);
 }
 
 .key {
@@ -210,49 +257,39 @@
 }
 
 .key li::before {
-  width: 16px;
-  height: 12px;
-  border: 1px dashed var(--border-hairline-strong);
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--border-hairline-strong);
   content: '';
 }
 
 .key [data-proof='label']::before {
-  border-style: solid;
-  border-left-width: 4px;
-  background: var(--hv-panel-elevated);
+  width: 16px;
+  height: 3px;
+  border: 0;
+  background: var(--hv-status-working);
 }
 
 .key [data-proof='owner']::before {
-  border: 1px solid var(--hv-edge-dim);
-  border-bottom: 2px solid var(--hv-status-attention);
+  border-color: var(--hv-status-attention);
+  transform: rotate(45deg) scale(0.84);
 }
 
-@container (width < 640px) {
+@container (width < 800px) {
   .heads,
   .bay {
-    grid-template-columns: 80px 88px repeat(6, minmax(0, 1fr));
-    gap: 4px;
+    grid-template-columns: 84px 140px repeat(6, minmax(0, 1fr));
   }
 
   .heads {
     font-size: var(--type-label-size);
-    overflow-wrap: anywhere;
   }
 
-  .slot {
-    padding: 0 4px;
-  }
-}
-
-/* The empty columns give their room to the long words. */
-@container (width < 640px) {
-  .heads,
-  .bay {
-    grid-template-columns: 76px minmax(80px, 1fr) 40px 48px repeat(4, 73px);
-    gap: 4px;
+  .heads > * > :last-child {
+    display: none;
   }
 
-  .slot {
-    padding: 0 4px;
+  .bay > .label {
+    padding-right: 4px;
   }
 }

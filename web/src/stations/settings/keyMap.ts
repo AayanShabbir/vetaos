@@ -32,6 +32,12 @@ type Draft = Omit<KeyBinding, 'verdict' | 'note' | 'id'> & { later: boolean };
 
 const ARROWS: Record<string, string> = { '↑': 'arrowup', '↓': 'arrowdown', '←': 'arrowleft', '→': 'arrowright' };
 const NAMES: Record<string, string> = { esc: 'escape', space: ' ' };
+/** The way back: how a key of the browser is written here. */
+const FACES: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(ARROWS).map(([face, key]) => [key, face])),
+  escape: 'Esc',
+  ' ': 'Space',
+};
 
 /** "Ctrl+1 to 7" is seven keys, "↑ ↓" is two. */
 function readKeys(text: string): { mod: boolean; key: string; shown: string }[] {
@@ -109,6 +115,9 @@ export function buildKeyMap(
 }
 
 export interface KeyAnswer {
+  /** The key as the browser names it, in lower case, and whether Ctrl or Cmd was held. */
+  key: string;
+  mod: boolean;
   shown: string;
   /** Empty when nobody uses it. */
   uses: string[];
@@ -127,8 +136,8 @@ export function answerFor(
   if (MODIFIERS.includes(event.key)) return null;
   const mod = event.metaKey || event.ctrlKey;
   const key = event.key.toLowerCase();
-  const name = event.key === ' ' ? 'Space' : event.key === 'Escape' ? 'Esc' : event.key;
-  const shown = [mod ? MOD_KEY : null, event.altKey ? 'Alt' : null, mod ? name.toUpperCase().replace('SPACE', 'Space') : name]
+  const name = FACES[key] ?? (mod && event.key.length === 1 ? event.key.toUpperCase() : event.key);
+  const shown = [mod ? MOD_KEY : null, event.altKey ? 'Alt' : null, name]
     .filter(Boolean)
     .join('+');
   const mine = event.altKey ? [] : map.filter((line) => line.mod === mod && line.key === key);
@@ -142,7 +151,7 @@ export function answerFor(
   const worst = (['conflict', 'layers', 'shared', 'later', 'clear'] as const).find((verdict) =>
     mine.some((line) => line.verdict === verdict),
   );
-  return { shown, uses, verdict: worst ?? (outside ? (outside.taken ? 'conflict' : 'shared') : 'free') };
+  return { key, mod, shown, uses, verdict: worst ?? (outside ? (outside.taken ? 'conflict' : 'shared') : 'free') };
 }
 
 export interface Cap {

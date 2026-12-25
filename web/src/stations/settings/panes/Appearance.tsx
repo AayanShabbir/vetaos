@@ -5,6 +5,7 @@ import { Btn, Segments } from '../../../components/kit/kit';
 import { useOptics, type ThemeMode } from '../../../hooks/useOptics';
 import { MOVE, setCalmMotion, useMotionLevel, type MotionLevel } from '../../../motion';
 import { setEffectLevel, useEffectLevel, type EffectLevel } from '../effects';
+import { useLook, useSystemStill } from '../look';
 import { Field, PaneLayout, Switch, useActions, useBox, useLocalSource, type PaneProps } from '../parts';
 import { SPECIMEN } from '../sample';
 import styles from './Appearance.module.css';
@@ -103,7 +104,9 @@ function LanePlot({ lane, run, playing }: { lane: Lane; run: number; playing: bo
   const { width, height } = box;
   const end = Math.max(0, ...lane.curves.map((curve) => curve.from + curve.length));
   const line = lane.curves.map((curve) => curvePath(curve, width, height)).join('');
-  const area = lane.id === 'cut' ? '' : lane.curves.map((curve) => `${curvePath(curve, width, height)}V${height}H0Z`)[0];
+  const endX = (end / SPAN) * width;
+  // Filled only while something moves: after its end a move costs nothing.
+  const area = lane.off ? '' : `M0 0H${endX.toFixed(1)}V${height}H0Z`;
   return (
     <div ref={ref} className={styles.plot} data-off={lane.off ? '' : undefined}>
       <svg width={width} height={height} aria-hidden="true">
@@ -111,12 +114,12 @@ function LanePlot({ lane, run, playing }: { lane: Lane; run: number; playing: bo
           <path key={ms} className={styles.tick} d={`M${Math.min(width - 0.5, Math.round((ms / SPAN) * width) + 0.5)} 0V${height}`} />
         ))}
         {lane.off ? (
-          <path className={styles.flat} d={`M0.5 ${height}V1.5H${width}`} />
+          <path className={styles.curve} d={`M0.5 ${height}V1.5H${width}`} />
         ) : (
           <>
             {area ? <path className={styles.area} d={area} /> : null}
             <path className={styles.curve} d={line} />
-            <path className={styles.end} d={`M${((end / SPAN) * width).toFixed(1)} 0V${height}`} />
+            <path className={styles.end} d={`M${endX.toFixed(1)} 0V${height}`} />
           </>
         )}
       </svg>
@@ -125,7 +128,9 @@ function LanePlot({ lane, run, playing }: { lane: Lane; run: number; playing: bo
           <path d={line} />
         </svg>
       ) : null}
-      {lane.off ? null : (
+      {lane.off ? (
+        <span className={styles.offWord}>0 ms, {lane.off}</span>
+      ) : (
         <span className={styles.endWord} style={{ left: `${(end / SPAN) * 100}%` }} data-side={end > SPAN * 0.8 ? 'left' : undefined}>
           {end} ms
         </span>
@@ -139,12 +144,11 @@ const SAMPLE: Source = { state: 'sample', asOf: null, reason: 'Made-up numbers, 
 export function Appearance(pane: PaneProps) {
   const local = useLocalSource();
   const { optics, setTheme, setReducedMotion, setReduceTransparency, setHighContrast } = useOptics();
+  const look = useLook();
   const motion = useMotionLevel();
   const effects = useEffectLevel();
   const [run, setRun] = useState(0);
-  const [systemStill] = useState(
-    () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  );
+  const systemStill = useSystemStill();
 
   const actions = useMemo(() => {
     const system = 'Your system asks for reduced motion, and that wins';
@@ -207,7 +211,7 @@ export function Appearance(pane: PaneProps) {
           <Field label="Theme">
             <Segments<ThemeMode>
               ariaLabel="Theme"
-              value={optics.theme}
+              value={look.theme}
               onSelect={press(actions.theme)}
               options={[
                 { value: 'dark', label: 'Dark', testId: 'settings-theme-dark' },
@@ -275,7 +279,6 @@ export function Appearance(pane: PaneProps) {
                 <div className={styles.laneName}>
                   <strong>{lane.name}</strong>
                   <span>{lane.what}</span>
-                  {lane.off ? <span className={styles.off}>○ {lane.off}</span> : null}
                 </div>
                 <LanePlot lane={lane} run={run} playing={run > 0} />
               </li>

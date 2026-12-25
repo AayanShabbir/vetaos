@@ -5,11 +5,14 @@ import { Btn, Meta } from '../../../components/kit/kit';
 import { measure, type Measured } from '../../../lab/sound/measure';
 import { useMotionLevel } from '../../../motion';
 import { settingsFacts } from '../../../settingsMetadata';
-import { CEILING, play, setMuted, setVolume, SOUND_NAMES, useSound, VOICES, type SoundName } from '../../../sound';
+import { CEILING, play, readSound, setMuted, setVolume, SOUND_NAMES, useSound, VOICES, type SoundName } from '../../../sound';
 import { Facts, Field, PaneLayout, Switch, useActions, useBox, useLocalSource, type PaneProps } from '../parts';
 import styles from './Sound.module.css';
 
 type Reading = Measured | 'failed' | undefined;
+
+/** Measured once for the life of the page: the voices do not change. A failure is not kept, so it is tried again. */
+const measured: Partial<Record<SoundName, Measured>> = {};
 
 const isSound = (name: string): name is SoundName => SOUND_NAMES.some((known) => known === name);
 const length = (name: SoundName) => `${Math.round(VOICES[name].length * 1000)} ms`;
@@ -56,7 +59,7 @@ function Wave({ reading, volume, run, seconds }: { reading: Reading; volume: num
 export function Sound({ note, ...pane }: PaneProps & { note: string }) {
   const local = useLocalSource();
   const sound = useSound();
-  const [readings, setReadings] = useState<Partial<Record<SoundName, Measured | 'failed'>>>({});
+  const [readings, setReadings] = useState<Partial<Record<SoundName, Measured | 'failed'>>>(() => ({ ...measured }));
   const [last, setLast] = useState<{ name: SoundName; run: number; heard: boolean } | null>(null);
   const canDraw = typeof OfflineAudioContext === 'function';
 
@@ -65,7 +68,9 @@ export function Sound({ note, ...pane }: PaneProps & { note: string }) {
     let left = false;
     void (async () => {
       for (const name of SOUND_NAMES) {
+        if (measured[name]) continue;
         const reading = await measure([name]).catch(() => 'failed' as const);
+        if (reading !== 'failed') measured[name] = reading;
         if (left) return;
         setReadings((all) => ({ ...all, [name]: reading }));
       }
@@ -92,6 +97,8 @@ export function Sound({ note, ...pane }: PaneProps & { note: string }) {
         run: (name) => {
           if (!isSound(name)) return;
           const heard = play(name);
+          // The desk is awake, so it only turned down a second press that came too fast. The first one plays.
+          if (!heard && readSound().awake) return;
           setLast((before) => ({ name, run: (before?.run ?? 0) + 1, heard }));
         },
       },
@@ -102,9 +109,15 @@ export function Sound({ note, ...pane }: PaneProps & { note: string }) {
   const percent = Math.round(sound.volume * 100);
   const level = sound.muted ? 0 : sound.volume;
   const peaks = SOUND_NAMES.map((name) => peakAt(readings[name], level)).filter((peak) => peak !== null);
-  const loudest = peaks.length === SOUND_NAMES.length ? Math.max(...peaks) : null;
-  const failed = !canDraw || Object.values(readings).some((reading) => reading === 'failed');
-  const source: Source = failed ? { state: 'unknown', asOf: null, reason: 'This browser cannot draw a sound' } : local;
+  const failures = SOUND_NAMES.filter((name) => readings[name] === 'failed').length;
+  const settled = SOUND_NAMES.every((name) => readings[name] !== undefined);
+  const loudest = settled && peaks.length > 0 ? Math.max(...peaks) : null;
+  const none = !canDraw || failures === SOUND_NAMES.length;
+  const source: Source = none
+    ? { state: 'unknown', asOf: null, reason: canDraw ? 'No sound could be measured' : 'This browser cannot draw a sound' }
+    : failures > 0
+      ? { ...local, reason: `${failures} of ${SOUND_NAMES.length} sounds could not be measured` }
+      : local;
 
   return (
     <PaneLayout
@@ -159,11 +172,11 @@ export function Sound({ note, ...pane }: PaneProps & { note: string }) {
       hero={
         <Panel hero title="Every sound, at your volume" source={source}>
           <p className={styles.sum}>
-            <strong>{sound.muted ? 'Muted' : percent === 0 ? 'Silent' : (decibels(loudest) ?? 'Measuring')}</strong>
+            <strong>{sound.muted ? 'Muted' : percent === 0 ? 'Silent' : (decibels(loudest) ?? (none ? 'Not known' : 'Measuring'))}</strong>
             <span>
               {sound.muted || percent === 0
                 ? 'No sound will play'
-                : 'the loudest peak of all nine. None can pass −18 dB. Each lane shows one whole sound'}
+                : `the loudest peak of ${failures > 0 ? `the ${peaks.length} that were measured` : 'all nine'}. None can pass −18 dB. Each lane shows one whole sound`}
             </span>
           </p>
           <ol className={styles.lanes} data-testid="settings-sound-lanes" data-silent={level === 0 || undefined}>
@@ -185,7 +198,7 @@ export function Sound({ note, ...pane }: PaneProps & { note: string }) {
                 <span className={styles.figures}>
                   <span>{length(name)}</span>
                   <span>
-                    {decibels(peakAt(readings[name], level)) ?? (level === 0 ? 'silent' : failed ? 'not known' : '…')}
+                    {decibels(peakAt(readings[name], level)) ?? (level === 0 ? 'silent' : none || readings[name] === 'failed' ? 'not known' : '…')}
                   </span>
                 </span>
               </li>

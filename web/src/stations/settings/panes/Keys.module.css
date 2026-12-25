@@ -118,7 +118,8 @@ kbd {
   margin: 0 2px;
   padding: 4px 8px;
   overflow: hidden;
-  border: 1px solid var(--hv-edge-dim);
+  border: 1px solid transparent;
+  border-bottom-color: var(--hv-edge-dim);
   color: var(--text-tertiary);
 }
 
@@ -198,6 +199,10 @@ kbd {
   vertical-align: top;
 }
 
+.map [data-on] td {
+  background: var(--surface-node-selected);
+}
+
 .map td:first-child {
   color: var(--text-primary);
   white-space: nowrap;
@@ -229,9 +234,7 @@ kbd {
 
   .job {
     display: block;
-    padding-right: 16px;
-    overflow: hidden;
     color: var(--text-secondary);
-    text-overflow: ellipsis;
+    line-height: 16px;
   }
 }

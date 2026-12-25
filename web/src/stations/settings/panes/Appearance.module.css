@@ -58,10 +58,6 @@
   font: 500 var(--type-heading-size)/20px var(--font-mono);
 }
 
-.off {
-  color: var(--text-tertiary);
-}
-
 .plot {
   position: relative;
   min-width: 0;
@@ -92,9 +88,11 @@
   stroke: var(--hv-accent);
 }
 
-.flat {
-  stroke: var(--border-hairline-strong);
-  stroke-dasharray: 2 4;
+.offWord {
+  position: absolute;
+  bottom: 4px;
+  left: 8px;
+  color: var(--text-secondary);
 }
 
 .play {

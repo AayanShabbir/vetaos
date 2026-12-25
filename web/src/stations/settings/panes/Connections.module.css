@@ -21,11 +21,6 @@
   border-top: 1px solid var(--hv-edge-dim);
 }
 
-.reason {
-  grid-column: 1 / -1;
-  color: var(--text-tertiary);
-}
-
 .state {
   color: var(--text-secondary);
 }
@@ -38,8 +33,9 @@
   color: var(--hv-status-attention);
 }
 
+/* Refused is an answer, not a fault: nothing here is broken. */
 .state[data-state='denied'] {
-  color: var(--hv-status-offline);
+  color: var(--text-primary);
 }
 
 .sum {
@@ -59,7 +55,7 @@
 .board {
   position: relative;
   flex: 1;
-  min-height: 440px;
+  min-height: 0;
 }
 
 .board svg {
@@ -101,7 +97,6 @@
 
 .wire {
   stroke: var(--border-hairline-strong);
-  stroke-dasharray: 2 6;
 }
 
 .blade {
@@ -122,6 +117,44 @@
 
 .said {
   fill: var(--text-primary);
+}
+
+.why {
+  fill: var(--text-secondary);
+}
+
+.laterHead {
+  margin: 8px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+  font: 500 var(--type-body-size)/20px var(--font-mono);
+}
+
+.later {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.later > * {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 0 16px;
+}
+
+.later svg {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  stroke-width: 1.5;
+}
+
+.later > * > :last-child {
+  grid-column: 2;
+  color: var(--text-tertiary);
 }
 
 .board [data-state='connected'] .name {
@@ -145,7 +178,8 @@
   stroke: var(--hv-status-attention);
 }
 
-.board [data-state='denied'] .blade,
-.board [data-state='denied'] .pin {
-  stroke: var(--hv-status-offline);
+/* Shut from the other side: the blade is there, and a bar stands across it. */
+.board [data-state='denied'] .blade {
+  stroke: var(--text-primary);
+  stroke-width: 4;
 }
