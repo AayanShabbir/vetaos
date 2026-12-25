@@ -50,7 +50,7 @@
 }
 
 .ringFill {
-  fill: var(--hv-accent);
+  fill: var(--hv-status-working);
 }
 
 .rings .ringValues {
@@ -92,14 +92,6 @@
 
 .swatchEmpty {
   background: var(--hv-card-border);
-}
-
-.swatchLow {
-  background: var(--apple-blue-soft);
-}
-
-.swatchHigh {
-  background: var(--apple-system-blue);
 }
 
 .readout {

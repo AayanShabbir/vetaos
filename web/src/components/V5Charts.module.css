@@ -25,7 +25,7 @@
   margin: 0;
   font-size: var(--type-body-size);
   line-height: 20px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .sectionMeta {
@@ -37,7 +37,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -63,7 +63,7 @@
   margin: 0;
   font-size: var(--type-data-size);
   line-height: 20px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .chartSub {
@@ -277,7 +277,7 @@
   fill: var(--p2r3-ink-primary);
   font-family: var(--font-mono);
   font-size: var(--type-label-size);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .zeroRing {
@@ -373,7 +373,7 @@
 .heatValue {
   font-family: var(--font-mono);
   font-size: var(--type-label-size);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .heatGap {
@@ -431,7 +431,7 @@
 .budgetName {
   grid-area: name;
   font-size: var(--type-label-size);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .budgetTrack {
@@ -569,7 +569,7 @@
 
 .tableGrid th {
   color: var(--p2r3-ink-secondary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tableGrid td {

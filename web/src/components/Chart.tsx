@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CHART_PALETTE } from '../tokens/palette';
+import { HEAT_CSS, HEAT_STEPS, heatStep } from './deck/heat';
 import chamferStyles from './chamfer.module.css';
 import styles from './Chart.module.css';
 
@@ -122,7 +123,8 @@ declare global {
 }
 
 // SVG charts take the theme's own ink, so they follow dark and light.
-const SERIES = 'var(--hv-accent)';
+// Data is steel: ice is kept for what can be acted on.
+const SERIES = 'var(--hv-status-working)';
 const INK = 'var(--hv-text-primary)';
 const MUTED = 'var(--hv-text-secondary)';
 const GRID = 'var(--hv-card-border)';
@@ -297,7 +299,7 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
       const preview = yTicks(min, max, 4).map((v) => formatNum(v, spec.digits));
       const ySize = axisSize(preview, 56);
       const box = plotBox(containerWidth, ySize);
-      const accent = spec.accent || themeInk(plotEl, '--hv-accent', CHART_PALETTE.appleBlue);
+      const accent = spec.accent || themeInk(plotEl, '--hv-status-working', CHART_PALETTE.appleGreen);
       const opts = {
         width: box.width,
         height: box.height,
@@ -350,9 +352,7 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
         56,
       );
       const accent = spec.accent || CHART_PALETTE.appleGreen;
-      const fill =
-        spec.fill ||
-        (accent === CHART_PALETTE.appleRed ? CHART_PALETTE.priceDownFill : CHART_PALETTE.priceUpFill);
+      const fill = spec.fill || CHART_PALETTE.priceUpFill;
       const formatTick = (ts: number) => {
         if (spec.tickLabel) return spec.tickLabel(ts);
         return new Date(ts * 1000).toLocaleTimeString('en-US', {
@@ -700,7 +700,7 @@ function BarChart({ spec, classNames }: { spec: BarChartSpec; classNames?: Chart
                     y={height - 6}
                     fill={MUTED}
                     textAnchor="middle"
-                    fontSize="10"
+                    fontSize="12"
                   >
                     no data
                   </text>
@@ -871,10 +871,7 @@ function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
           const x = labelW + (i % cols) * cell;
           const y = 20 + Math.floor(i / cols) * cell;
           let fill: string = GRID;
-          if (value != null) {
-            const t = max ? value / max : 0;
-            fill = CHART_PALETTE.heatmapFill(t);
-          }
+          if (value != null) fill = HEAT_CSS[heatStep(value, max)] ?? GRID;
           return (
             <rect key={`cell-${i}`} x={x} y={y} width={cell - 4} height={cell - 4} fill={fill}>
               <title>{`${rowLabels[Math.floor(i / cols)] || ''} ${dateLabel(i % cols, spec)}: ${value == null ? 'No data' : formatNum(value, 0)}`}</title>
@@ -888,11 +885,11 @@ function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
           No data
         </span>
         <span className={styles.legendItem}>
-          <span className={`${styles.swatch} ${styles.swatchLow}`} />
+          <span className={styles.swatch} style={{ background: HEAT_CSS[1] }} />
           Low
         </span>
         <span className={styles.legendItem}>
-          <span className={`${styles.swatch} ${styles.swatchHigh}`} />
+          <span className={styles.swatch} style={{ background: HEAT_CSS[HEAT_STEPS] }} />
           High
         </span>
       </div>
@@ -970,7 +967,7 @@ function buildSummaryText(spec: ChartSpec): string {
     case 'heatmap': {
       const knownCount = spec.values.filter((v) => v != null).length;
       const missing = spec.values.filter((v) => v == null).length;
-      return `${spec.label || 'Heatmap'}: ${knownCount} filled cells, ${missing} missing. Darker blue is higher. Weekdays label the rows. Dates label the columns.`;
+      return `${spec.label || 'Heatmap'}: ${knownCount} filled cells, ${missing} missing. Brighter is higher. Weekdays label the rows. Dates label the columns.`;
     }
     case 'rings': {
       return `${spec.rings

@@ -5,10 +5,12 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
+import { pressAction, registerActions, type NamedAction } from '../../actions/namedActions';
+import { BigNumber, Panel, Spark, Truth, whole, type Source } from '../../components/deck';
+import { Btn, DataTable, Meta, Segments, StateChip } from '../../components/kit/kit';
 import {
   SourceLabel,
   StationPage,
-  StationRegion,
   StationStateView,
   resolveStationReadState,
   stationStateLabel,
@@ -16,6 +18,21 @@ import {
   type StationReadState,
 } from '../../components/StationReadout';
 import { useStation } from '../../shell';
+import { BudgetLadder, SubscriptionRadar } from './Budget';
+import { EquityHero } from './EquityHero';
+import { MovedToday, Treemap } from './Holdings';
+import { monthEnd, moved } from './model';
+import { MonthHero } from './MonthHero';
+import {
+  BUDGET,
+  CASH,
+  MONTH,
+  POSITIONS,
+  SPENT_BY_DAY,
+  SUBSCRIPTIONS,
+  UNIT,
+  sampleEquity,
+} from './sample';
 import styles from './MoneyStation.module.css';
 
 export interface MoneyStationProps {
@@ -38,23 +55,23 @@ const TABS: readonly { id: MoneyPaneId; label: string }[] = [
   { id: 'paper', label: 'Paper' },
 ];
 
-const PANES: Record<MoneyPaneId, { title: string; description: string; noun: string }> = {
-  stocks: {
-    title: 'Watchlist',
-    description: 'Symbols and quotes from the paper account.',
-    noun: 'quotes',
-  },
-  budget: {
-    title: 'Budget',
-    description: 'Spending categories from the paper account.',
-    noun: 'budget rows',
-  },
-  paper: {
-    title: 'Paper portfolio',
-    description: 'Positions and cash in the Alpaca paper account.',
-    noun: 'positions',
-  },
+const NOUNS: Record<MoneyPaneId, string> = {
+  stocks: 'quotes',
+  budget: 'budget rows',
+  paper: 'positions',
 };
+
+const RANGES = ['30', '60', '120'] as const;
+type Range = (typeof RANGES)[number];
+
+const HELD = POSITIONS.reduce((sum, item) => sum + item.value, CASH);
+const EQUITY = sampleEquity(
+  Math.round(HELD - POSITIONS.reduce((sum, item) => sum + moved(item), 0)),
+  HELD,
+);
+const MONTH_END = monthEnd(BUDGET, MONTH.day, MONTH.days);
+
+const SAMPLE: Source = { state: 'sample', asOf: null };
 
 /** Anonymized watchlist fixtures. No tickers, prices, balances, or live reads. */
 const WATCHLIST: readonly { id: string; index: string; title: string }[] = [
@@ -78,18 +95,16 @@ function stateBody(state: StationDataState, noun: string): string {
   if (state === 'empty') {
     return `Simulated example empty state. No read transport exists in this build, so no broker returned data. No ${noun} are shown.`;
   }
-  return 'Alpaca paper (unverified) is not connected in this build. This station is read only and makes no trades.';
+  return 'Alpaca paper (unverified) is not connected in this build. This station is read only and makes no trades. Every figure below is made up.';
 }
 
-/** Money on Jupiter: read-only station shell with honest unavailable, empty, and denied states. */
+/** Money: the account line, what is held, what moved and where the month ends. Read only. */
 export function MoneyStation({ readState }: MoneyStationProps) {
   const { activeSubTabs, selectSubTab, selectStation } = useStation();
   const resolved = resolveStationReadState(readState);
   const state: StationDataState = resolved === 'local' ? 'unavailable' : resolved;
   const pane = normalizeMoneyPane(activeSubTabs.money);
   const isLocal = resolved === 'local' && pane === 'stocks';
-  const tabs = useMemo(() => TABS, []);
-  const meta = PANES[pane];
   const stateLabel =
     state === 'denied'
       ? 'Simulated denied · no read transport'
@@ -98,6 +113,8 @@ export function MoneyStation({ readState }: MoneyStationProps) {
         : stationStateLabel(state);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [position, setPosition] = useState<string | null>(null);
+  const [range, setRange] = useState<Range>('120');
   const selectionKey = `${resolved}:${pane}`;
   const [selectionResolved, setSelectionResolved] = useState(selectionKey);
   const [recheckNote, setRecheckNote] = useState<string | null>(null);
@@ -109,13 +126,40 @@ export function MoneyStation({ readState }: MoneyStationProps) {
     setSelectionResolved(selectionKey);
     setSelectedId(null);
     setPanelOpen(false);
+    setPosition(null);
     setRecheckNote(null);
   }
 
-  const openConnections = () => {
-    selectSubTab('settings', 'connections');
-    selectStation('settings');
-  };
+  const actions = useMemo(() => {
+    const openConnections: NamedAction = {
+      name: 'money.openConnections',
+      label: () => 'Open Settings, Connections',
+      run: () => {
+        selectSubTab('settings', 'connections');
+        selectStation('settings');
+      },
+    };
+    const recheck: NamedAction = {
+      name: 'money.recheck',
+      label: () => 'Check the paper account again',
+      run: () => setRecheckNote(NO_TRANSPORT_NOTE),
+    };
+    const point: NamedAction = {
+      name: 'money.point',
+      label: (id) => `Show the position ${id}, or let it go`,
+      blocked: (id) => (POSITIONS.some((item) => item.id === id) ? null : `no position "${id}"`),
+      run: (id) => setPosition((old) => (old === id ? null : id)),
+    };
+    const show: NamedAction = {
+      name: 'money.range',
+      label: (count) => `Show the last ${count} sessions`,
+      blocked: (count) => (RANGES.some((item) => item === count) ? null : `no range "${count}"`),
+      run: (count) => setRange(count as Range),
+    };
+    return { openConnections, recheck, point, show };
+  }, [selectStation, selectSubTab]);
+
+  useEffect(() => registerActions(Object.values(actions)), [actions]);
 
   const closeDetails = () => {
     setPanelOpen(false);
@@ -163,21 +207,27 @@ export function MoneyStation({ readState }: MoneyStationProps) {
     }
   };
 
+  const known = state === 'unavailable';
+  const source: Source = known
+    ? SAMPLE
+    : {
+        state: 'unknown',
+        asOf: null,
+        reason:
+          state === 'denied' ? 'the read was denied (simulated)' : 'nothing came back (simulated)',
+      };
+  const positions = known ? POSITIONS : null;
+  const budget = known ? BUDGET : null;
+
   const routeButton = (
-    <button
-      type="button"
-      className={styles.routeBtn}
+    <Btn
+      variant="quiet"
+      className={styles.route}
       data-testid="money-route-connections"
-      onClick={openConnections}
+      action={actions.openConnections}
     >
       Settings, Connections
-    </button>
-  );
-
-  const routeRow = (
-    <p className={styles.routeLine}>
-      <span className={styles.routeLabel}>Route</span> {routeButton}
-    </p>
+    </Btn>
   );
 
   const isRecheck = isLocal || state === 'empty';
@@ -187,219 +237,335 @@ export function MoneyStation({ readState }: MoneyStationProps) {
       ? 'No order can be placed here. Opening Connections shows the access route. It does not restore access.'
       : state === 'empty'
         ? 'Simulated example empty state. No read transport exists in this build. No order can be placed here.'
-        : 'Alpaca paper (unverified) is not connected in this build. No order can be placed here.';
+        : 'No order can be placed here.';
 
   const decision = (
-    <div className={styles.decisionRow}>
+    <div className={styles.decision}>
       {isRecheck ? (
-        <button
-          type="button"
-          className={styles.secondaryBtn}
-          data-testid="money-recheck-paper"
-          onClick={() => setRecheckNote(NO_TRANSPORT_NOTE)}
-        >
+        <Btn data-testid="money-recheck-paper" action={actions.recheck}>
           Recheck Alpaca paper
-        </button>
+        </Btn>
       ) : (
-        <button
-          type="button"
-          className={styles.primaryBtn}
-          data-testid="money-open-connections"
-          onClick={openConnections}
-        >
+        <Btn data-testid="money-open-connections" action={actions.openConnections}>
           Open Connections
-        </button>
+        </Btn>
       )}
-      <p className={styles.actionScope} data-testid="money-scope-caption">
+      <p className={styles.caption} data-testid="money-scope-caption">
         {caption}
       </p>
       {recheckNote ? (
-        <p className={styles.actionScope} role="status" data-testid="money-recheck-note">
+        <p className={styles.caption} role="status" data-testid="money-recheck-note">
           {recheckNote}
         </p>
       ) : null}
     </div>
   );
 
+  const link = isLocal ? (
+    <>
+      <section className={styles.fixture} data-testid="money-source-panel" aria-label="Source">
+        <div>
+          <SourceLabel
+            source={EXAMPLE_SOURCE}
+            stateLabel={EXAMPLE_STATUS}
+            region={pane}
+            testId={`money-${pane}-source`}
+            age={null}
+          />
+          <p className={styles.accountLine} data-testid="money-account-line">
+            <span>Example paper account · Read only</span>
+            <span>{EXAMPLE_SOURCE}</span>
+          </p>
+        </div>
+        <div>
+          <p>{EXAMPLE_STATUS}</p>
+          <p className={styles.caption}>Every figure on this screen is made up.</p>
+        </div>
+        <dl className={styles.facts}>
+          <div>
+            <dt>Price origin</dt>
+            <dd>UNKNOWN</dd>
+          </div>
+          <div>
+            <dt>Cutoff</dt>
+            <dd>UNKNOWN</dd>
+          </div>
+          <div>
+            <dt>Route</dt>
+            <dd>{routeButton}</dd>
+          </div>
+        </dl>
+      </section>
+      {decision}
+    </>
+  ) : (
+    <>
+      <div className={styles.linkState}>
+        <StationStateView
+          state={state}
+          source={known ? SOURCE : EXAMPLE_SOURCE}
+          stateLabel={stateLabel}
+          region={pane}
+          testId={`money-${pane}-state`}
+          body={stateBody(state, NOUNS[pane])}
+        />
+        {state === 'denied' ? (
+          <p className={styles.caption} data-testid="money-denied-note">
+            Simulated example denied state. No rows shown. No cached fallback.
+          </p>
+        ) : null}
+      </div>
+      <div className={styles.linkSide}>
+        <Truth source={{ state: 'unknown', asOf: null, reason: 'never read' }} />
+        {routeButton}
+        {decision}
+      </div>
+    </>
+  );
+
+  const heldPanel = (hero?: boolean) => (
+    <Panel title="Positions" source={source} hero={hero} className={styles.held}>
+      <Treemap positions={positions} cash={CASH} chosen={position} action={actions.point} />
+    </Panel>
+  );
+  const movedPanel = (
+    <Panel title="What moved today" source={source} className={styles.moved}>
+      <MovedToday positions={positions} chosen={position} />
+    </Panel>
+  );
+  const subscriptionPanel = (
+    <Panel title="Subscriptions" source={source} className={styles.subscriptions}>
+      <SubscriptionRadar items={known ? SUBSCRIPTIONS : null} />
+    </Panel>
+  );
+  const ladder = <BudgetLadder rows={budget} day={MONTH.day} days={MONTH.days} />;
+
   return (
-    <StationPage
-      station="money"
-      title="Money"
-      lede="Watchlist, budget, and paper portfolio. Read only."
-      tabs={tabs}
-      activeTab={pane}
-      onSelectTab={(id) => selectSubTab('money', id)}
-      readState={resolved}
-    >
-      <StationRegion
-        title={meta.title}
-        description={
-          isLocal
-            ? 'Example fixture watchlist · no source connected.'
-            : state === 'empty'
-              ? 'Simulated empty state · no read transport.'
-              : meta.description
-        }
+    <div className={styles.ground}>
+      <StationPage
+        station="money"
+        title="Money"
+        lede="Watchlist, budget, and paper portfolio. Read only."
+        tabs={TABS}
+        activeTab={pane}
+        onSelectTab={(id) => selectSubTab('money', id)}
+        readState={resolved}
       >
-        {isLocal ? (
-          <>
-            <section
-              className={styles.sourcePanel}
-              data-testid="money-source-panel"
-              aria-label="Source"
-            >
-              <div className={styles.sourceTop}>
-                <div>
-                  <p className={styles.eyebrow}>Source</p>
-                  <h3 className={styles.panelTitle}>{EXAMPLE_SOURCE}</h3>
+        <div className={styles.deck} data-pane={pane} data-list={isLocal || undefined}>
+          <div className={styles.link} data-state={state}>
+            {link}
+          </div>
+          {pane === 'stocks' ? (
+            <>
+              <Panel title="Equity" source={source} hero className={styles.lead}>
+                <EquityHero
+                  source={source}
+                  values={known ? EQUITY : null}
+                  range={Number(range)}
+                  controls={
+                    <Segments
+                      label="Sessions"
+                      ariaLabel="Sessions in view"
+                      options={RANGES.map((value) => ({ value, label: value }))}
+                      value={range}
+                      onSelect={(value) => pressAction(actions.show.name, value)}
+                    />
+                  }
+                />
+              </Panel>
+              {heldPanel()}
+              {selected && panelOpen ? null : movedPanel}
+              <Panel title="Budget by category" source={source} className={styles.budget}>
+                <div className={styles.month}>
+                  <MonthFigure known={known} />
+                  {ladder}
                 </div>
-                <span className={styles.rowChip}>Example data</span>
-              </div>
-              <p className={styles.stateLine}>
-                <span className={styles.statusDot} aria-hidden="true" />
-                {EXAMPLE_STATUS}
-              </p>
-              <p className={styles.accountLine} data-testid="money-account-line">
-                <span>Example paper account · Read only</span>
-                <span>{EXAMPLE_SOURCE}</span>
-              </p>
-              <p className={styles.bodyCopy}>
-                These watchlist rows and the account line are an example fixture. No source is
-                connected in this build, and no balance or equity is shown.
-              </p>
-              <dl className={styles.kv}>
-                <div className={styles.kvRow}>
-                  <dt>Price origin</dt>
-                  <dd>UNKNOWN</dd>
-                </div>
-                <div className={styles.kvRow}>
-                  <dt>Cutoff</dt>
-                  <dd>UNKNOWN</dd>
-                </div>
-                <div className={styles.kvRow}>
-                  <dt>Route</dt>
-                  <dd>{routeButton}</dd>
-                </div>
-              </dl>
-              <SourceLabel
-                source={EXAMPLE_SOURCE}
-                stateLabel={EXAMPLE_STATUS}
-                region={pane}
-                testId={`money-${pane}-source`}
-                age={null}
-              />
-            </section>
-            {decision}
-            <p className={styles.rowsProvenance}>Sources: Example data</p>
-            <div className={styles.listHead}>
-              <span className={styles.listTitle}>Watchlist</span>
-              <span className={styles.listCue} data-testid="money-watchlist-cue">
-                Scroll for 1 more
-              </span>
-            </div>
-            <ul className={styles.rows} data-testid="money-watchlist" aria-label="Example watchlist">
-              {WATCHLIST.map((item, index) => {
-                const isSelected = selectedId === item.id;
-                const tabStop = isSelected || (!selectedId && index === 0);
-                return (
-                  <li key={item.id} className={styles.row} data-testid={`money-row-${item.id}`}>
-                    <button
-                      type="button"
-                      ref={(element) => {
-                        rowRefs.current[item.id] = element;
-                      }}
-                      className={styles.rowBtn}
-                      tabIndex={tabStop ? 0 : -1}
-                      aria-current={isSelected ? 'true' : undefined}
-                      onClick={() => {
-                        setSelectedId(item.id);
-                        setPanelOpen(true);
-                      }}
-                      onKeyDown={(event) => handleRowKeyDown(event, index)}
-                    >
-                      <span className={styles.rowIndex}>{item.index}</span>
-                      <span className={styles.rowChip}>Example</span>
-                      <span className={styles.rowTitle}>{item.title}</span>
-                      <span className={styles.rowMeta}>Not probed</span>
-                      <span className={styles.rowGo} aria-hidden="true">
-                        ›
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {selected && panelOpen ? (
-              <aside
-                className={styles.inspector}
-                aria-labelledby="money-inspector-title"
-                data-testid="money-inspector"
-              >
-                <p className={styles.eyebrow}>Selected row</p>
-                <h3 id="money-inspector-title" className={styles.inspectorTitle}>
-                  {selected.title}
-                </h3>
-                <p className={styles.bodyCopy}>Read only · No order can be placed here.</p>
-                <dl className={styles.kv}>
-                  <div className={styles.kvRow}>
-                    <dt>Provenance</dt>
-                    <dd>Example data</dd>
-                  </div>
-                  <div className={styles.kvRow}>
-                    <dt>Price time</dt>
-                    <dd>Not probed</dd>
-                  </div>
-                  <div className={styles.kvRow}>
-                    <dt>Price origin</dt>
-                    <dd>UNKNOWN</dd>
-                  </div>
-                  <div className={styles.kvRow}>
-                    <dt>Cutoff</dt>
-                    <dd>UNKNOWN</dd>
-                  </div>
-                </dl>
-                <p className={styles.bodyCopy}>
-                  Order path: None. This station cannot place orders.
-                </p>
-                <p className={styles.bodyCopy}>
-                  Selection updates this inspector only.
-                </p>
-                <div className={styles.decisionRow}>
-                  <button
-                    type="button"
-                    className={styles.secondaryBtn}
-                    data-testid="money-inspector-close"
-                    onClick={closeDetails}
+              </Panel>
+              {isLocal ? null : subscriptionPanel}
+              {isLocal ? (
+                <Panel title="Watchlist" source={SAMPLE} className={styles.watch}>
+                  <ul
+                    className={styles.rows}
+                    data-testid="money-watchlist"
+                    aria-label="Example watchlist"
                   >
-                    Close details
-                  </button>
-                  <p className={styles.actionScope}>
-                    Esc closes details. Focus returns to the selected row.
+                    {WATCHLIST.map((item, index) => {
+                      const isSelected = selectedId === item.id;
+                      const tabStop = isSelected || (!selectedId && index === 0);
+                      return (
+                        <li key={item.id} data-testid={`money-row-${item.id}`}>
+                          <Btn
+                            ref={(element) => {
+                              rowRefs.current[item.id] = element;
+                            }}
+                            className={styles.row}
+                            tabIndex={tabStop ? 0 : -1}
+                            aria-current={isSelected ? 'true' : undefined}
+                            onClick={() => {
+                              setSelectedId(item.id);
+                              setPanelOpen(true);
+                            }}
+                            onKeyDown={(event) => handleRowKeyDown(event, index)}
+                          >
+                            <span className={styles.rowIndex}>{item.index}</span>
+                            <span className={styles.rowTitle}>{item.title}</span>
+                            <span className={styles.rowMeta}>Example</span>
+                            <span aria-hidden="true">›</span>
+                          </Btn>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className={styles.cue} data-testid="money-watchlist-cue">
+                    {WATCHLIST.length} of {WATCHLIST.length} shown. No price was read for any of
+                    them.
                   </p>
-                </div>
-              </aside>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <StationStateView
-              state={state}
-              source={state === 'denied' || state === 'empty' ? EXAMPLE_SOURCE : SOURCE}
-              stateLabel={stateLabel}
-              region={pane}
-              testId={`money-${pane}-state`}
-              body={stateBody(state, meta.noun)}
-            />
-            {state === 'denied' ? (
-              <p className={styles.bodyCopy} data-testid="money-denied-note">
-                Simulated example denied state. No rows shown. No cached fallback.
-              </p>
-            ) : null}
-            {routeRow}
-            {decision}
-          </>
-        )}
-      </StationRegion>
-    </StationPage>
+                </Panel>
+              ) : null}
+              {selected && panelOpen ? (
+                <Panel
+                  title="Selected row"
+                  source={{
+                    state: 'unknown',
+                    asOf: null,
+                    reason: 'no price was read for this row',
+                  }}
+                  focused
+                  className={styles.inspector}
+                  data-testid="money-inspector"
+                >
+                  <div className={styles.inspectorHead}>
+                    <h3 className={styles.inspectorTitle}>{selected.title}</h3>
+                    <Btn data-testid="money-inspector-close" onClick={closeDetails}>
+                      Close details
+                    </Btn>
+                  </div>
+                  <dl className={styles.facts}>
+                    <div>
+                      <dt>Provenance</dt>
+                      <dd>Example data</dd>
+                    </div>
+                    <div>
+                      <dt>Price time</dt>
+                      <dd>Not probed</dd>
+                    </div>
+                    <div>
+                      <dt>Price origin</dt>
+                      <dd>UNKNOWN</dd>
+                    </div>
+                    <div>
+                      <dt>Cutoff</dt>
+                      <dd>UNKNOWN</dd>
+                    </div>
+                  </dl>
+                  <p className={styles.caption}>
+                    Read only · No order can be placed here. Order path: None. This station cannot
+                    place orders. Esc closes details.
+                  </p>
+                </Panel>
+              ) : null}
+            </>
+          ) : null}
+          {pane === 'budget' ? (
+            <>
+              <Panel title="This month" source={source} hero className={styles.lead}>
+                <MonthHero
+                  source={source}
+                  spentByDay={known ? SPENT_BY_DAY : null}
+                  days={MONTH.days}
+                  month={known ? MONTH_END : null}
+                />
+              </Panel>
+              <Panel title="Budget by category" source={source} className={styles.budget}>
+                {ladder}
+              </Panel>
+              {subscriptionPanel}
+            </>
+          ) : null}
+          {pane === 'paper' ? (
+            <>
+              {heldPanel(true)}
+              {movedPanel}
+              <Panel title="Account" source={source} className={styles.account}>
+                <BigNumber
+                  label="Equity now"
+                  value={known ? HELD : null}
+                  unit={UNIT}
+                  change={
+                    known
+                      ? { by: HELD - EQUITY[EQUITY.length - 2]!, over: 'since the last close' }
+                      : undefined
+                  }
+                />
+                <Spark
+                  label={known ? `Last ${EQUITY.length} sessions` : 'Sessions'}
+                  values={known ? EQUITY : []}
+                  height={56}
+                />
+              </Panel>
+              <Panel title="Ledger" source={source} className={styles.ledger}>
+                {positions ? (
+                  <DataTable
+                    label="Positions"
+                    rows={positions}
+                    rowKey={(row) => row.id}
+                    columns={[
+                      { key: 'name', label: 'Name', render: (row) => <span>{row.label}</span> },
+                      {
+                        key: 'about',
+                        label: 'What it is',
+                        render: (row) => <Meta>{row.about}</Meta>,
+                      },
+                      { key: 'value', label: UNIT, render: (row) => whole(row.value) },
+                      {
+                        key: 'share',
+                        label: 'Share',
+                        render: (row) => `${((row.value / HELD) * 100).toFixed(1)}%`,
+                      },
+                      { key: 'today', label: 'Today', render: (row) => signedPercent(row.today) },
+                      {
+                        key: 'since',
+                        label: 'Since bought',
+                        render: (row) => signedPercent(row.since),
+                      },
+                    ]}
+                  />
+                ) : (
+                  <Meta>No rows shown.</Meta>
+                )}
+              </Panel>
+            </>
+          ) : null}
+        </div>
+      </StationPage>
+    </div>
+  );
+}
+
+const signedPercent = (value: number) =>
+  `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}%`;
+
+function MonthFigure({ known }: { known: boolean }) {
+  const month = known ? MONTH_END : null;
+  const over = month ? Math.round(month.end - month.limit) : 0;
+  return (
+    <div className={styles.monthFigure}>
+      <BigNumber
+        label="At this pace the month ends at"
+        value={month ? Math.round(month.end) : null}
+        unit={UNIT}
+      />
+      {month ? (
+        <StateChip tone={over > 0 ? 'wait' : 'ok'}>
+          {whole(Math.abs(over))} {over > 0 ? 'over' : 'under'} the limit
+        </StateChip>
+      ) : null}
+      {month ? (
+        <Meta>
+          {whole(month.spent)} of {whole(month.limit)} spent by day {MONTH.day}. Flexible spending
+          goes on at {whole(month.daily)} a day; fixed bills count once.
+        </Meta>
+      ) : null}
+    </div>
   );
 }

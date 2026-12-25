@@ -86,27 +86,18 @@ export const DEMO_MONEY_RANGES: readonly MoneyRange[] = [
   'ALL',
 ];
 
-const OUTSTANDING: Record<string, number> = {
-  AAPL: 15300000000,
-  NVDA: 24400000000,
-  TSLA: 3220000000,
-  MSFT: 7430000000,
-  AMD: 1620000000,
-  AMZN: 10500000000,
-  GOOGL: 12300000000,
-};
-
+/**
+ * Made-up quotes. No price here was ever read from a market. Three symbols and their figures stay because
+ * the Life screen and its tests name them; their names say that they are samples.
+ */
 export const DEMO_MONEY_QUOTES: readonly MoneyQuote[] = [
-  { symbol: 'AAPL', company: 'Apple Inc.', venue: 'NASDAQ', price: 189.37, change: 2.36, changePct: 1.26, open: 187.42, high: 190.15, low: 186.80, vol: '48.2M', pe: '29.40', mkt: '2.89T', hi52: '237.23', lo52: '164.08', avg: '52.1M', yld: '0.52%', sharesOutstanding: OUTSTANDING.AAPL ?? null, ranges: { '1D': 1.26, '1W': 2.10, '1M': -1.40, '3M': 4.80, '6M': 8.20, YTD: 12.40, '1Y': 18.60, ALL: 42.00 } },
-  { symbol: 'NVDA', company: 'NVIDIA', venue: 'NASDAQ', price: 146.13, change: 5.14, changePct: 3.65, open: 143.60, high: 148.00, low: 140.88, vol: '38.21M', pe: '65.37', mkt: '1.79T', hi52: '174.21', lo52: '108.13', avg: '46.8M', yld: '0.03%', sharesOutstanding: OUTSTANDING.NVDA ?? null, ranges: { '1D': 3.65, '1W': 5.20, '1M': 8.10, '3M': -4.40, '6M': 22.50, YTD: 31.20, '1Y': 48.00, ALL: 120.00 } },
-  { symbol: 'TSLA', company: 'Tesla, Inc.', venue: 'NASDAQ', price: 212.08, change: -5.01, changePct: -2.31, open: 216.40, high: 217.12, low: 210.55, vol: '92.4M', pe: '62.10', mkt: '678.4B', hi52: '271.00', lo52: '138.80', avg: '88.2M', yld: '—', sharesOutstanding: OUTSTANDING.TSLA ?? null, ranges: { '1D': -2.31, '1W': -4.10, '1M': 6.20, '3M': 11.40, '6M': -8.50, YTD: 3.10, '1Y': -12.40, ALL: 35.00 } },
-  { symbol: 'MSFT', company: 'Microsoft', venue: 'NASDAQ', price: 418.41, change: 3.61, changePct: 0.87, open: 415.20, high: 419.80, low: 413.05, vol: '18.6M', pe: '35.12', mkt: '3.11T', hi52: '468.35', lo52: '344.79', avg: '21.4M', yld: '0.74%', sharesOutstanding: OUTSTANDING.MSFT ?? null, ranges: { '1D': 0.87, '1W': 1.40, '1M': -0.80, '3M': 3.20, '6M': 6.50, YTD: 9.10, '1Y': 14.20, ALL: 55.00 } },
-  { symbol: 'SPY', company: 'SPDR S&P 500 ETF', venue: 'NYSE', price: 608.24, change: 3.39, changePct: 0.56, open: 605.10, high: 609.40, low: 603.88, vol: '42.7M', pe: '—', mkt: '—', hi52: '612.00', lo52: '492.15', avg: '48.9M', yld: '1.24%', sharesOutstanding: null, ranges: { '1D': 0.56, '1W': 1.10, '1M': 2.40, '3M': 4.10, '6M': 7.80, YTD: 11.20, '1Y': 16.40, ALL: 38.00 } },
-  { symbol: 'QQQ', company: 'Invesco QQQ Trust', venue: 'NASDAQ', price: 528.40, change: 4.12, changePct: 0.79, open: 524.80, high: 529.15, low: 523.20, vol: '31.2M', pe: '—', mkt: '—', hi52: '540.20', lo52: '410.88', avg: '36.4M', yld: '0.56%', sharesOutstanding: null, ranges: { '1D': 0.79, '1W': 1.80, '1M': 3.10, '3M': 5.40, '6M': 9.20, YTD: 14.60, '1Y': 22.10, ALL: 61.00 } },
-  { symbol: 'AMD', company: 'AMD', venue: 'NASDAQ', price: 142.55, change: -1.88, changePct: -1.30, open: 144.10, high: 145.02, low: 141.60, vol: '44.8M', pe: '108.40', mkt: '230.6B', hi52: '227.30', lo52: '98.42', avg: '49.1M', yld: '—', sharesOutstanding: OUTSTANDING.AMD ?? null, ranges: { '1D': -1.30, '1W': -3.20, '1M': 4.50, '3M': -6.10, '6M': 12.40, YTD: 8.80, '1Y': -4.20, ALL: 28.00 } },
-  { symbol: 'AMZN', company: 'Amazon.com, Inc.', venue: 'NASDAQ', price: 214.72, change: 1.48, changePct: 0.69, open: 213.40, high: 215.60, low: 212.15, vol: '36.5M', pe: '42.18', mkt: '2.26T', hi52: '242.52', lo52: '151.61', avg: '39.8M', yld: '—', sharesOutstanding: OUTSTANDING.AMZN ?? null, ranges: { '1D': 0.69, '1W': 1.50, '1M': -2.10, '3M': 6.40, '6M': 10.20, YTD: 15.80, '1Y': 24.30, ALL: 48.00 } },
-  { symbol: 'GOOGL', company: 'Alphabet Inc.', venue: 'NASDAQ', price: 176.28, change: 0.92, changePct: 0.52, open: 175.40, high: 177.05, low: 174.80, vol: '22.1M', pe: '22.40', mkt: '2.17T', hi52: '207.05', lo52: '140.53', avg: '26.4M', yld: '0.44%', sharesOutstanding: OUTSTANDING.GOOGL ?? null, ranges: { '1D': 0.52, '1W': 0.90, '1M': 2.80, '3M': -1.20, '6M': 5.60, YTD: 9.40, '1Y': 18.10, ALL: 33.00 } },
-  { symbol: 'SMH', company: 'VanEck Semi ETF', venue: 'NASDAQ', price: 248.16, change: 5.62, changePct: 2.32, open: 243.40, high: 249.10, low: 242.88, vol: '6.8M', pe: '—', mkt: '—', hi52: '283.40', lo52: '170.12', avg: '7.4M', yld: '0.38%', sharesOutstanding: null, ranges: { '1D': 2.32, '1W': 3.40, '1M': 6.10, '3M': -2.80, '6M': 18.40, YTD: 26.10, '1Y': 41.20, ALL: 88.00 } },
+  { symbol: 'BROAD', company: 'Sample broad index', venue: 'SAMPLE', price: 100, change: 0.6, changePct: 0.6, open: 99.4, high: 101.0, low: 98.41, vol: '1.0M', pe: '—', mkt: '—', hi52: '120.00', lo52: '80.00', avg: '1.0M', yld: '—', sharesOutstanding: null, ranges: { '1D': 0.6, '1W': 1, '1M': 2, '3M': 4, '6M': 8, YTD: 11, '1Y': 16, ALL: 38 } },
+  { symbol: 'NVDA', company: 'Sample position A', venue: 'SAMPLE', price: 146.13, change: 5.14, changePct: 3.65, open: 143.60, high: 148.00, low: 140.88, vol: '38.21M', pe: '—', mkt: '—', hi52: '174.21', lo52: '108.13', avg: '46.8M', yld: '0.03%', sharesOutstanding: null, ranges: { '1D': 3.65, '1W': 5.20, '1M': 8.10, '3M': -4.40, '6M': 22.50, YTD: 31.20, '1Y': 48.00, ALL: 120.00 } },
+  { symbol: 'HEALTH', company: 'Sample health', venue: 'SAMPLE', price: 50, change: -0.56, changePct: -1.1, open: 50.56, high: 51.06, low: 49.5, vol: '1.0M', pe: '—', mkt: '—', hi52: '60.00', lo52: '40.00', avg: '1.0M', yld: '—', sharesOutstanding: null, ranges: { '1D': -1.1, '1W': -2, '1M': 1, '3M': 3, '6M': -4, YTD: 2, '1Y': -6, ALL: 20 } },
+  { symbol: 'MSFT', company: 'Sample position B', venue: 'SAMPLE', price: 418.41, change: 3.61, changePct: 0.87, open: 415.20, high: 419.80, low: 413.05, vol: '18.6M', pe: '—', mkt: '—', hi52: '468.35', lo52: '344.79', avg: '21.4M', yld: '0.74%', sharesOutstanding: null, ranges: { '1D': 0.87, '1W': 1.40, '1M': -0.80, '3M': 3.20, '6M': 6.50, YTD: 9.10, '1Y': 14.20, ALL: 55.00 } },
+  { symbol: 'ENERGY', company: 'Sample energy', venue: 'SAMPLE', price: 80, change: -2.14, changePct: -2.6, open: 82.14, high: 82.96, low: 79.2, vol: '1.0M', pe: '—', mkt: '—', hi52: '96.00', lo52: '64.00', avg: '1.0M', yld: '—', sharesOutstanding: null, ranges: { '1D': -2.6, '1W': -3, '1M': -2, '3M': 4, '6M': -6, YTD: 3, '1Y': -5, ALL: 15 } },
+  { symbol: 'QQQ', company: 'Sample position C', venue: 'SAMPLE', price: 528.40, change: 4.12, changePct: 0.79, open: 524.80, high: 529.15, low: 523.20, vol: '31.2M', pe: '—', mkt: '—', hi52: '540.20', lo52: '410.88', avg: '36.4M', yld: '0.56%', sharesOutstanding: null, ranges: { '1D': 0.79, '1W': 1.80, '1M': 3.10, '3M': 5.40, '6M': 9.20, YTD: 14.60, '1Y': 22.10, ALL: 61.00 } },
+  { symbol: 'INCOME', company: 'Sample income', venue: 'SAMPLE', price: 40, change: 0.16, changePct: 0.4, open: 39.84, high: 40.4, low: 39.44, vol: '1.0M', pe: '—', mkt: '—', hi52: '48.00', lo52: '32.00', avg: '1.0M', yld: '—', sharesOutstanding: null, ranges: { '1D': 0.4, '1W': 1, '1M': 1, '3M': 2, '6M': 3, YTD: 4, '1Y': 6, ALL: 18 } },
 ];
 
 export function moneyQuote(symbol: string): MoneyQuote {
@@ -119,7 +110,8 @@ const PAPER_HOLDINGS: Record<string, MoneyHolding> = {
   QQQ: { shares: 52, avg: 490 },
 };
 
-const PAPER_CASH = 79319.64;
+// Chosen so that the made-up account adds up to a round 100,000.
+const PAPER_CASH = 31_968.78;
 
 export const DEMO_MONEY_PAPER: MoneyPaperAccount = {
   cash: PAPER_CASH,
@@ -132,60 +124,61 @@ export const DEMO_MONEY_PAPER: MoneyPaperAccount = {
     ),
 };
 
+/** Placeholder lines. They name no publisher and report nothing that happened. */
 export const DEMO_MONEY_NEWS: readonly MoneyNewsItem[] = [
   {
     image: '/assets/generated/news-chips.webp',
-    source: 'Reuters',
+    source: 'Sample source A',
     time: '1h ago',
-    headline: 'Chip foundries stay bid as the night session leans on AI supply',
+    headline: 'Sample headline about technology',
   },
   {
     image: '/assets/generated/news-markets.webp',
-    source: 'Bloomberg',
+    source: 'Sample source B',
     time: '2h ago',
-    headline: 'City lights track a quiet green close across the major indexes',
+    headline: 'Sample headline about markets',
   },
   {
     image: '/assets/generated/news-ev.webp',
-    source: 'CNBC',
+    source: 'Sample source C',
     time: '4h ago',
-    headline: 'Charging networks draw a cool bid after the evening demand print',
+    headline: 'Sample headline about energy',
   },
 ];
 
+/** A made-up month in round numbers. */
 export const DEMO_MONEY_BUDGET: MoneyBudget = {
-  month: 'November',
-  income: 3200,
+  month: 'Sample month',
+  income: 2000,
   categories: [
-    { name: 'Rent', spent: 1450, budget: 1450 },
-    { name: 'Food', spent: 620, budget: 700 },
-    { name: 'Transit', spent: 90, budget: 150 },
-    { name: 'School', spent: 280, budget: 400 },
-    { name: 'Training', spent: 210, budget: 250 },
-    { name: 'Software', spent: 48, budget: 80 },
-    { name: 'Buffer', spent: 0, budget: 170 },
+    { name: 'Fixed bills', spent: 600, budget: 600 },
+    { name: 'Food', spent: 270, budget: 400 },
+    { name: 'Travel', spent: 130, budget: 150 },
+    { name: 'Tools', spent: 60, budget: 150 },
+    { name: 'Home', spent: 115, budget: 200 },
+    { name: 'Fun', spent: 140, budget: 200 },
   ],
   months: [
-    { label: 'Jun', spent: 2860 },
-    { label: 'Jul', spent: 3010 },
-    { label: 'Aug', spent: 2740 },
-    { label: 'Sep', spent: 3120 },
-    { label: 'Oct', spent: 2950 },
-    { label: 'Nov', spent: 2698 },
+    { label: 'M1', spent: 1600 },
+    { label: 'M2', spent: 1700 },
+    { label: 'M3', spent: 1500 },
+    { label: 'M4', spent: 1650 },
+    { label: 'M5', spent: 1550 },
+    { label: 'M6', spent: 1315 },
   ],
 };
 
 export const MONEY_EQUITY_SERIES: readonly MoneyEquityPoint[] = [
-  { label: 'T1', equity: 142800.0 },
-  { label: 'T2', equity: 144120.5 },
-  { label: 'T3', equity: 143650.0 },
-  { label: 'T4', equity: 146410.8 },
-  { label: 'T5', equity: 148920.4 },
-  { label: 'T6', equity: 147880.0 },
-  { label: 'T7', equity: 151340.15 },
-  { label: 'T8', equity: 153210.9 },
-  { label: 'T9', equity: 154890.6 },
-  { label: 'T10', equity: 147350.86 },
+  { label: 'T1', equity: 93_000 },
+  { label: 'T2', equity: 94_000 },
+  { label: 'T3', equity: 93_500 },
+  { label: 'T4', equity: 95_500 },
+  { label: 'T5', equity: 97_000 },
+  { label: 'T6', equity: 96_000 },
+  { label: 'T7', equity: 98_000 },
+  { label: 'T8', equity: 99_500 },
+  { label: 'T9', equity: 101_000 },
+  { label: 'T10', equity: 100_000 },
 ];
 
 export function moneyUpClass(value: number): 'is-up' | 'is-down' {

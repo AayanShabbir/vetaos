@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import fs, { readFileSync } from 'node:fs';
+import fs, { readdirSync, readFileSync } from 'node:fs';
 import path, { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -87,7 +87,14 @@ describe('P6b MoneyStation read-only shell', () => {
     expect(panel).toBeInTheDocument();
     expect(screen.getByTestId('money-tabs')).toBeInTheDocument();
     expect(panel!.querySelectorAll('[data-testid]')).toHaveLength(16);
-    expect(Array.from(panel!.querySelectorAll('[id]')).map((el) => el.id)).toEqual([]);
+    // The only ids are the ones that tie each deck panel to its own heading.
+    const ids = Array.from(panel!.querySelectorAll('[id]'));
+    expect(ids.length).toBeGreaterThan(0);
+    for (const el of ids) {
+      expect(el.tagName).toMatch(/^(H2|pattern)$/);
+      if (el.tagName === 'H2') expect(el.closest('section')).toHaveAttribute('aria-labelledby', el.id);
+    }
+    expect(new Set(ids.map((el) => el.id)).size).toBe(ids.length);
     expect(screen.getByTestId('money-tab-stocks')).toHaveAttribute('aria-selected', 'true');
     expect(panel?.querySelector('[data-testid="money-tab-stocks"]')).toHaveAttribute(
       'aria-selected',
@@ -116,7 +123,7 @@ describe('P6b MoneyStation read-only shell', () => {
 
   it('hygiene: no override flags, no raw colours, no unsafe DOM sinks or external URLs in Money files', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
-    const cssFiles = ['MoneyStation.module.css'];
+    const cssFiles = readdirSync(dir).filter((file) => file.endsWith('.css'));
     for (const file of cssFiles) {
       const text = readFileSync(join(dir, file), 'utf8');
       expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
@@ -127,7 +134,7 @@ describe('P6b MoneyStation read-only shell', () => {
       );
       expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
     }
-    const tsFiles = ['MoneyStation.tsx', 'index.ts'];
+    const tsFiles = readdirSync(dir).filter((file) => /\.tsx?$/.test(file));
     for (const file of tsFiles) {
       const text = readFileSync(join(dir, file), 'utf8');
       expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
@@ -152,7 +159,7 @@ describe('P6b MoneyStation read-only shell', () => {
 
   it('CSS regression guard: no --apple-font, no --apple-system-blue, no unintended border-radius', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
-    for (const cssFile of ['MoneyStation.module.css']) {
+    for (const cssFile of readdirSync(dir).filter((file) => file.endsWith('.css'))) {
       const css = readFileSync(join(dir, cssFile), 'utf8');
       expect(css, cssFile).not.toMatch(/var\(--apple-font\)/);
       expect(css, cssFile).not.toMatch(/var\(--apple-system-blue\)/);
@@ -175,7 +182,7 @@ describe('P6b MoneyStation read-only shell', () => {
   });
 
   it('T9-T12 data oracle: DEMO_MONEY_PAPER and moneyQuote NVDA', () => {
-    expect(DEMO_MONEY_PAPER.equity).toBeCloseTo(147350.86, 2);
+    expect(DEMO_MONEY_PAPER.equity).toBeCloseTo(100_000, 2);
     expect(moneyQuote('NVDA').price).toBe(146.13);
   });
 
@@ -418,7 +425,7 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
     );
   }
 
-  it('local fixture is labelled Example data and shows no prices, balances, or order controls', () => {
+  it('local fixture is labelled Example data, shows figures only under SAMPLE, and has no order controls', () => {
     renderMoneyState('local');
     expect(screen.getByTestId('money-station')).toHaveAttribute('data-station-state', 'local');
     const panel = screen.getByTestId('money-source-panel');
@@ -460,7 +467,8 @@ describe('G06 Money station slice (example fixture, denial, keyboard, route)', (
       expect(button).not.toHaveTextContent('14:02');
     }
     expect(buttons[0]).toHaveTextContent('Broad market index fund');
-    expect(screen.getByTestId('money-watchlist-cue')).toHaveTextContent('Scroll for 1 more');
+    expect(screen.getByTestId('money-watchlist-cue')).toHaveTextContent('4 of 4 shown');
+    expect(screen.getByTestId('money-station').querySelectorAll('[data-state="live"]')).toHaveLength(0);
     const text = screen.getByTestId('money-station').textContent ?? '';
     expect(text).not.toMatch(/\$\s?\d|€\s?\d|£\s?\d|\b(profit|loss)\b/i);
     for (const button of within(screen.getByTestId('money-station')).getAllByRole('button')) {
