@@ -111,7 +111,7 @@ fn quiet(last: u32, count: u32) -> String {
 fn report(base: &Path, body: &str) -> Value {
     let db = base.join("db").join("health.db");
     let _ = fs::remove_file(&db);
-    import(&put(base, body), &db).unwrap();
+    import(&put(base, body), &db, false).unwrap();
     serde_json::to_value(summary(&db, 90, NOW).unwrap()).unwrap()
 }
 
@@ -177,14 +177,14 @@ fn zip_and_xml_give_the_same_and_a_second_import_changes_nothing() {
         ],
     );
     let (one, two) = (base.join("a/health.db"), base.join("b/health.db"));
-    let first = import(&packed, &one).unwrap();
+    let first = import(&packed, &one, false).unwrap();
     assert_eq!((first.read["resting_hr"], first.added), (20, Some(80)));
-    import(&xml, &two).unwrap();
+    import(&xml, &two, false).unwrap();
     let text = |db: &Path| serde_json::to_string(&summary(db, 90, NOW).unwrap()).unwrap();
     assert_eq!(text(&one), text(&two));
 
     let before = fs::read(&one).unwrap();
-    assert_eq!(import(&xml, &one).unwrap().added, Some(0));
+    assert_eq!(import(&xml, &one, false).unwrap().added, Some(0));
     assert_eq!(fs::read(&one).unwrap(), before);
 }
 
@@ -218,7 +218,7 @@ fn a_file_cut_anywhere_imports_nothing_and_says_where() {
     let half = base.join("half.xml");
     for cut in (data..whole.trim_end().len()).step_by(7) {
         fs::write(&half, &whole.as_bytes()[..cut]).unwrap();
-        match import(&half, &db) {
+        match import(&half, &db, false) {
             Err(Error::Broken {
                 at: Some(Place { line, byte }),
                 ..
@@ -240,10 +240,13 @@ fn a_file_cut_anywhere_imports_nothing_and_says_where() {
     }
 
     // The same with data that is there already.
-    import(&put(&base, &quiet(10, 20)), &db).unwrap();
+    import(&put(&base, &quiet(10, 20)), &db, false).unwrap();
     let before = fs::read(&db).unwrap();
     fs::write(&half, &whole.as_bytes()[..whole.len() - 20]).unwrap();
-    assert!(matches!(import(&half, &db), Err(Error::Broken { .. })));
+    assert!(matches!(
+        import(&half, &db, false),
+        Err(Error::Broken { .. })
+    ));
     assert_eq!(fs::read(&db).unwrap(), before);
 }
 
@@ -256,7 +259,7 @@ fn a_damaged_or_hostile_zip_is_refused() {
     let good = export(&quiet(0, 20));
     let refuse = |entries: &[(&str, &[u8])]| {
         zip(&path, entries);
-        let err = import(&path, &db).unwrap_err();
+        let err = import(&path, &db, false).unwrap_err();
         assert!(!db.exists());
         err
     };
@@ -266,6 +269,9 @@ fn a_damaged_or_hostile_zip_is_refused() {
         assert!(matches!(err, Error::Unsafe(_)), "{bad}: {err}");
     }
     let err = refuse(&[("other/export.xml", good.as_bytes())]);
+    assert!(matches!(err, Error::NotHealth(_)));
+    // The clinical document is never taken for the export.
+    let err = refuse(&[("apple_health_export/export_cda.xml", good.as_bytes())]);
     assert!(matches!(err, Error::NotHealth(_)));
 
     // A bomb: 80 MB that pack to almost nothing.
@@ -287,12 +293,15 @@ fn a_damaged_or_hostile_zip_is_refused() {
         let mut bad = whole.clone();
         bad[at] ^= 0x10;
         fs::write(&path, &bad).unwrap();
-        let err = import(&path, &db).unwrap_err();
+        let err = import(&path, &db, false).unwrap_err();
         assert!(matches!(err, Error::Broken { .. }), "{at}: {err}");
         assert!(!db.exists());
     }
     fs::write(&path, &whole[..whole.len() / 2]).unwrap();
-    assert!(matches!(import(&path, &db), Err(Error::Broken { .. })));
+    assert!(matches!(
+        import(&path, &db, false),
+        Err(Error::Broken { .. })
+    ));
 }
 
 #[test]
@@ -354,7 +363,7 @@ fn private_types_are_never_read_and_only_counted() {
         + &quantity("BodyMass", "kg", 9999.0, "2026-06-02 05:00:00 +0000")
         + &quantity("BodyMass", "kg", 70.0, "yesterday");
     let db = base.join("db/health.db");
-    let receipt = import(&put(&base, &(body.to_string() + &own)), &db).unwrap();
+    let receipt = import(&put(&base, &(body.to_string() + &own)), &db, false).unwrap();
     let got = serde_json::to_value(&receipt).unwrap();
     assert_eq!(
         got["skipped"],
@@ -366,6 +375,104 @@ fn private_types_are_never_read_and_only_counted() {
         assert!(!stored.windows(secret.len()).any(|w| w == secret.as_bytes()));
         assert!(!got.to_string().contains(secret));
     }
+}
+
+#[test]
+fn a_zip_from_a_phone_in_another_language_is_read() {
+    let base = setup("language");
+    let packed = base.join("导出.zip");
+    let good = export(&quiet(0, 3));
+    let entries = [
+        ("apple_health_export/export_cda.xml", "never opened"),
+        ("apple_health_export/导出.xml", &good),
+    ];
+    zip(
+        &packed,
+        &entries.map(|(name, text)| (name, text.as_bytes())),
+    );
+    assert_eq!(check(&packed).unwrap().read["resting_hr"], 3);
+}
+
+#[test]
+fn a_failed_import_leaves_no_file_and_no_folder() {
+    let base = setup("nothing");
+    let bad = base.join("bad.xml");
+    fs::write(&bad, "<HealthData><Record>").unwrap();
+    fs::create_dir(base.join("mine")).unwrap();
+    let db = base.join("mine/new/deep/health.db");
+    assert!(import(&bad, &db, false).is_err());
+    assert!(base.join("mine").exists() && !base.join("mine/new").exists());
+
+    // A path that is too long for SQLite: the file is made, but cannot be opened as a database.
+    let long = base.join("new").join("a".repeat(200)).join("b".repeat(200));
+    let long = long.join("c".repeat(200)).join("health.db");
+    let good = put(&base, &quiet(0, 3));
+    assert!(matches!(
+        import(&good, &long, false),
+        Err(Error::Database(_))
+    ));
+    assert!(!base.join("new").exists());
+}
+
+#[test]
+fn two_imports_into_one_folder_wait_for_each_other() {
+    let base = setup("turns");
+    let good = put(&base, &quiet(0, 3));
+    let held = fs::File::open(&base).unwrap();
+    held.lock().unwrap();
+    let db = base.join("health.db");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_veta-health"))
+        .arg("import")
+        .args([good.as_path(), "--db".as_ref(), db.as_path()])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(child.try_wait().unwrap().is_none());
+    assert!(!db.exists());
+    drop(held);
+    assert!(child.wait().unwrap().success());
+    assert!(db.exists());
+}
+
+#[test]
+fn replace_follows_what_was_deleted_on_the_phone() {
+    let base = setup("replace");
+    let db = base.join("db/health.db");
+    let get = || serde_json::to_value(summary(&db, 90, NOW).unwrap()).unwrap();
+    // Enough of them to fill pages that the new data does not need. 171.3 is stored as it is in memory.
+    let mut wrong = String::new();
+    for minute in 0..600 {
+        let at = format!("2026-06-20 {:02}:{:02}:00 +0000", minute / 60, minute % 60);
+        wrong += &quantity("BodyMass", "kg", 171.3, &at);
+    }
+    let right = quantity("BodyMass", "kg", 71.0, "2026-06-21 05:00:00 +0000");
+    import(&put(&base, &(wrong + &right)), &db, false).unwrap();
+    let later = put(&base, &right);
+    import(&later, &db, false).unwrap();
+    assert_eq!(series(&get(), "weight").len(), 2);
+
+    // A damaged file does not take away anything either.
+    let before = fs::read(&db).unwrap();
+    let bad = base.join("bad.xml");
+    fs::write(&bad, "<HealthData><Record>").unwrap();
+    assert!(import(&bad, &db, true).is_err());
+    assert_eq!(fs::read(&db).unwrap(), before);
+
+    import(&later, &db, true).unwrap();
+    assert_eq!(series(&get(), "weight"), ["2026-06-21 71.0"]);
+    // Gone from the file too, not only from the tables.
+    let bytes = 171.3f64.to_be_bytes();
+    let holds = |file: &[u8]| file.windows(8).any(|w| w == bytes);
+    assert!(holds(&before) && !holds(&fs::read(&db).unwrap()));
+
+    // It also brings a database of an older version up to date.
+    let old = rusqlite::Connection::open(&db).unwrap();
+    old.pragma_update(None, "user_version", 1).unwrap();
+    drop(old);
+    assert!(matches!(import(&later, &db, false), Err(Error::Unsafe(_))));
+    import(&later, &db, true).unwrap();
+    assert_eq!(series(&get(), "weight"), ["2026-06-21 71.0"]);
 }
 
 #[test]
@@ -444,6 +551,119 @@ fn a_day_without_exercise_is_a_zero_only_if_the_watch_was_worn() {
 }
 
 #[test]
+fn rest_days_are_zero_also_when_the_last_exercise_is_long_ago() {
+    let base = setup("long-ago");
+    let energy = |day: &str| {
+        let at = format!("{day} 10:00:00 +0000");
+        quantity("ActiveEnergyBurned", "kcal", 300.0, &at)
+    };
+    let long_ago = quantity(
+        "AppleExerciseTime",
+        "min",
+        20.0,
+        "2026-01-10 10:00:00 +0000",
+    ) + &energy("2026-01-10")
+        + &energy("2026-04-02")
+        + &energy("2026-06-20");
+    let zeros = ["2026-04-02 0.0", "2026-06-20 0.0"];
+    assert_eq!(series(&report(&base, &long_ago), "exercise_minutes"), zeros);
+    let again = quantity(
+        "AppleExerciseTime",
+        "min",
+        30.0,
+        "2026-06-25 10:00:00 +0000",
+    );
+    assert_eq!(
+        series(&report(&base, &(long_ago + &again)), "exercise_minutes"),
+        [zeros[0], zeros[1], "2026-06-25 30.0"]
+    );
+}
+
+#[test]
+fn what_was_typed_in_comes_first() {
+    let base = setup("typed");
+    let at = |time: &str| format!("2026-06-20 {time}:00 +0000");
+    let typed = |entered: &str| {
+        steps("Health", 900, &at("10:00"), &at("11:00")).replace(
+            "/>\n",
+            &format!("><MetadataEntry key=\"HKWasUserEntered\" value=\"{entered}\"/></Record>\n"),
+        )
+    };
+    let watch = steps(WATCH, 100, &at("10:30"), &at("11:30"));
+    let got = report(&base, &(watch.clone() + &typed("1")));
+    assert_eq!(series(&got, "steps"), ["2026-06-20 950.0"]);
+    let got = report(&base, &(watch + &typed("0")));
+    assert_eq!(series(&got, "steps"), ["2026-06-20 550.0"]);
+}
+
+#[test]
+fn a_named_zone_gives_records_near_it_their_own_day() {
+    let base = setup("zones");
+    // The phone writes every date in the zone it is in at the export, here +0000.
+    let night = |from: &str, to: &str, zone: &str| {
+        sleep(WATCH, "AsleepCore", from, to).replace(
+            "/>\n",
+            &format!("><MetadataEntry key=\"HKTimeZone\" value=\"{zone}\"/></Record>\n"),
+        )
+    };
+    let heart = |value: f64, at: &str| quantity("RestingHeartRate", "count/min", value, at);
+    // A night in Tokyo, and the heart rate of the 20th from 00:00 there.
+    let mut body = night(
+        "2026-06-19 14:00:00 +0000",
+        "2026-06-19 21:00:00 +0000",
+        "Asia/Tokyo",
+    ) + &heart(51.0, "2026-06-19 15:00:00 +0000")
+        // Then home to New York.
+        + &night("2026-06-22 03:00:00 +0000", "2026-06-22 11:00:00 +0000", "America/New_York")
+        + &heart(52.0, "2026-06-23 03:30:00 +0000");
+    let got = report(&base, &body);
+    assert_eq!(
+        series(&got, "sleep_hours"),
+        ["2026-06-20 7.0", "2026-06-22 8.0"]
+    );
+    let hearts = ["2026-06-20 51.0", "2026-06-22 52.0"];
+    assert_eq!(series(&got, "resting_hr"), hearts);
+
+    // An offset that is not the one of the export was written for that record. In New York it is still the 23rd.
+    body += &heart(53.0, "2026-06-24 00:30:00 +0900");
+    let got = report(&base, &body);
+    assert_eq!(series(&got, "resting_hr")[2], "2026-06-24 53.0");
+
+    // A name that is no zone changes nothing.
+    let got = report(
+        &base,
+        &body
+            .replace("Asia/Tokyo", "SENTINEL")
+            .replace("America/New_York", ""),
+    );
+    assert_eq!(series(&got, "resting_hr")[0], "2026-06-19 51.0");
+}
+
+#[test]
+fn the_other_side_of_a_clock_change_keeps_its_days() {
+    let base = setup("winter");
+    // An export in winter writes a summer midnight in New York as 23:00 of the day before.
+    let mut body = String::new();
+    for day in 19..22 {
+        let at = format!("2026-06-{day} 23:00:00 -0500");
+        body += &quantity("RestingHeartRate", "count/min", f64::from(day + 30), &at);
+    }
+    let zone = "<MetadataEntry key=\"HKTimeZone\" value=\"America/New_York\"/>";
+    body += &format!(
+        "<Workout workoutActivityType=\"HKWorkoutActivityTypeYoga\" sourceName=\"{WATCH}\" startDate=\"2026-06-20 23:10:00 -0500\" endDate=\"2026-06-20 23:40:00 -0500\">{zone}</Workout>\n"
+    );
+    let xml = put(&base, &body);
+    let text = fs::read_to_string(&xml).unwrap();
+    fs::write(&xml, text.replace("09:00:00 +0000", "04:00:00 -0500")).unwrap();
+    let db = base.join("db/health.db");
+    import(&xml, &db, false).unwrap();
+    let got = serde_json::to_value(summary(&db, 90, NOW).unwrap()).unwrap();
+    let days = ["2026-06-20 49.0", "2026-06-21 50.0", "2026-06-22 51.0"];
+    assert_eq!(series(&got, "resting_hr"), days);
+    assert_eq!(got["workouts"][0]["day"], "2026-06-21");
+}
+
+#[test]
 fn a_night_over_midnight_with_stages_nap_and_phone() {
     let base = setup("night");
     let on = |time: &str| {
@@ -489,7 +709,7 @@ fn clock_changes_and_travel() {
         + &steps(WATCH, 10, "2026-04-10 23:30:00 -0700", "2026-04-10 23:40:00 -0700")
         + &steps(WATCH, 1, "2026-04-11 00:00:00 +0900", "2026-04-11 00:10:00 +0900");
     let db = base.join("db/health.db");
-    import(&put(&base, &body), &db).unwrap();
+    import(&put(&base, &body), &db, false).unwrap();
     let got = serde_json::to_value(summary(&db, 365, NOW).unwrap()).unwrap();
     assert_eq!(
         series(&got, "sleep_hours"),
@@ -578,6 +798,15 @@ fn workouts_of_old_and_new_exports() {
             "totalEnergyBurned=\"90\" totalEnergyBurnedUnit=\"Cal\"",
             "",
         );
+    // One without a number, before or after the good one, takes nothing away.
+    let empty =
+        "<WorkoutStatistics type=\"HKQuantityTypeIdentifierHeartRate\" unit=\"count/min\"/>";
+    for body in [
+        body.replace("<WorkoutActivity>", &format!("{empty}<WorkoutActivity>")),
+        body.replace("</Workout>", &format!("{empty}</Workout>")),
+    ] {
+        assert_eq!(report(&base, &body)["workouts"][0]["avg_hr"], 142.0);
+    }
     let got = report(&base, &body);
     assert_eq!(
         got["workouts"],
@@ -691,7 +920,7 @@ fn old_and_missing_data_say_so() {
     assert_eq!(none["signals"].as_array().unwrap().len(), 11);
     assert!(!db.exists());
 
-    import(&put(&base, &quiet(0, 28)), &db).unwrap();
+    import(&put(&base, &quiet(0, 28)), &db, false).unwrap();
     let old = serde_json::to_value(summary(&db, 90, NOW + 10 * 86_400).unwrap()).unwrap();
     assert_eq!(old["source"]["state"], "stale");
     assert_eq!(old["source"]["as_of"], "2026-06-30T09:00:00Z");
@@ -815,13 +1044,13 @@ fn the_database_is_private_or_refused() {
     let mode = |path: &Path| fs::metadata(path).unwrap().mode() & 0o777;
     let xml = put(&base, &quiet(0, 3));
     let db = base.join("new/deep/health.db");
-    import(&xml, &db).unwrap();
+    import(&xml, &db, false).unwrap();
     assert_eq!(mode(&db), 0o600);
     assert_eq!(mode(db.parent().unwrap()), 0o700);
     assert_eq!(mode(&base.join("new")), 0o700);
 
     let refused = |db: &Path| {
-        assert!(matches!(import(&xml, db), Err(Error::Unsafe(_))));
+        assert!(matches!(import(&xml, db, false), Err(Error::Unsafe(_))));
         assert!(matches!(summary(db, 90, NOW), Err(Error::Unsafe(_))));
     };
     fs::set_permissions(&db, fs::Permissions::from_mode(0o640)).unwrap();
@@ -836,7 +1065,7 @@ fn the_database_is_private_or_refused() {
     fs::create_dir(&open).unwrap();
     fs::set_permissions(&open, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(matches!(
-        import(&xml, &open.join("health.db")),
+        import(&xml, &open.join("health.db"), false),
         Err(Error::Unsafe(_))
     ));
     assert!(!open.join("health.db").exists());
@@ -890,6 +1119,8 @@ fn the_command_never_repeats_values_names_or_paths() {
         (vec!["import", "SENTINEL", "--db", db], 4),
         (vec!["import", bad], 2),
         (vec!["import", bad, "--db"], 2),
+        (vec!["import", good, "--check", "--replace"], 2),
+        (vec!["summary", "--db", db, "--replace"], 2),
         (vec!["import", good, "--db", good], 5),
         (vec!["summary", "--db", db, "--days", "0"], 2),
         (vec!["summary", "--db", db, "--days", "SENTINEL"], 2),

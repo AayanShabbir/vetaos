@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use crate::file::Meter;
 use crate::signal::{self, Day, Signal};
-use crate::stamp::{DAY, Stamp};
+use crate::stamp::{self, DAY, Stamp};
 use crate::{Error, Place};
 
 /// The type list at the top of a real export has about 10 KB.
@@ -36,6 +36,7 @@ pub struct Sample {
     pub signal: &'static Signal,
     pub start: Stamp,
     pub end: Stamp,
+    pub clock: Clock,
     pub source: Source,
     pub value: f64,
 }
@@ -43,6 +44,7 @@ pub struct Sample {
 pub struct Workout {
     pub start: Stamp,
     pub end: Stamp,
+    pub clock: Clock,
     pub source: Source,
     pub kind: String,
     pub minutes: f64,
@@ -56,13 +58,30 @@ pub enum Item {
     Workout(Workout),
 }
 
+/// Whose clock the offset of a record is from.
+///
+/// The Health app writes every date with the offset the phone has at the time of the export, also for a day
+/// in another country or on the other side of a clock change. Only some records, sleep above all, name their zone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Clock {
+    /// The offset of the export: nothing is known about this record.
+    Export,
+    /// Another offset than the export's, so it was written for this record.
+    Written,
+    /// The record names its zone, and the offset is the one of that zone.
+    Named(String),
+}
+
 /// The source's name often holds the person's name, so only a hash of it is kept.
 #[derive(Clone, Copy, Debug)]
 pub struct Source {
     pub id: i64,
-    /// Lower wins where two sources cover the same time.
+    /// `TYPED` or 0 to 4. Lower wins where two sources cover the same time.
     pub rank: i64,
 }
+
+/// What a person typed in comes first, as in the Health app.
+const TYPED: i64 = -1;
 
 impl Source {
     fn new(name: &str, device: Option<&str>) -> Self {
@@ -97,7 +116,10 @@ pub fn read<R: Read>(
     let top = skip_top(&mut xml)?;
     let mut xml = Reader::from_reader(Cursor::new(top).chain(xml));
     let mut skipped = Skipped::default();
-    let mut workout: Option<Workout> = None;
+    // The record that is open: more about it can be in elements inside.
+    let mut pending: Option<Item> = None;
+    // The list at the top puts the date of the export before all records.
+    let mut home: Option<i32> = None;
     let mut depth = 0;
     let mut done = false;
     let mut buf = Vec::new();
@@ -118,9 +140,9 @@ pub fn read<R: Read>(
             Event::End(_) => {
                 depth -= 1;
                 if depth == 1
-                    && let Some(workout) = workout.take()
+                    && let Some(item) = pending.take()
                 {
-                    take(Item::Workout(workout))?;
+                    take(item)?;
                 }
                 done = depth == 0;
                 continue;
@@ -148,30 +170,52 @@ pub fn read<R: Read>(
         if depth >= MAX_DEPTH {
             return Err(broken("too many elements inside each other"));
         }
-        match (depth, tag.name().as_ref()) {
-            (0, _) => done = !open,
+        let item = match (depth, tag.name().as_ref()) {
+            (0, _) => {
+                done = !open;
+                None
+            }
             (1, "ExportDate") => {
                 let [value] = attributes(tag, ["value"], at)?;
-                if let Some(stamp) = value.as_deref().and_then(Stamp::parse) {
-                    take(Item::Exported(stamp))?;
-                }
+                let stamp = value.as_deref().and_then(Stamp::parse);
+                home = stamp.map(|stamp| stamp.offset).or(home);
+                stamp.map(Item::Exported)
             }
-            (1, "Record") => match record(tag, at)? {
-                Ok(sample) => take(Item::Sample(sample))?,
-                Err(why) => skipped.count(why),
-            },
-            (1, "Workout") => match start_workout(tag, at)? {
-                Ok(new) if open => workout = Some(new),
-                Ok(new) => take(Item::Workout(new))?,
-                Err(why) => skipped.count(why),
-            },
+            (1, "Record") => skipped.or_count(record(tag, home, at)?.map(Item::Sample)),
+            (1, "Workout") => skipped.or_count(start_workout(tag, home, at)?.map(Item::Workout)),
             (2, "WorkoutStatistics") => {
-                if let Some(workout) = &mut workout {
+                if let Some(Item::Workout(workout)) = &mut pending {
                     add_statistics(workout, tag, at)?;
                 }
+                None
             }
-            (1, _) => skipped.not_used += 1,
-            _ => {}
+            (2, "MetadataEntry") => {
+                match &mut pending {
+                    Some(Item::Sample(Sample {
+                        start,
+                        end,
+                        clock,
+                        source,
+                        ..
+                    }))
+                    | Some(Item::Workout(Workout {
+                        start,
+                        end,
+                        clock,
+                        source,
+                        ..
+                    })) => add_metadata([start, end], clock, source, tag, at)?,
+                    _ => {}
+                }
+                None
+            }
+            (1, _) => skipped.or_count(Err(Skip::NotUsed)),
+            _ => None,
+        };
+        match item {
+            Some(item) if open => pending = Some(item),
+            Some(item) => take(item)?,
+            None => {}
         }
         if open {
             depth += 1;
@@ -188,12 +232,14 @@ enum Skip {
 }
 
 impl Skipped {
-    fn count(&mut self, why: Skip) {
-        match why {
-            Skip::NotUsed => self.not_used += 1,
-            Skip::Unreadable => self.unreadable += 1,
-            Skip::Implausible => self.implausible += 1,
+    fn or_count(&mut self, item: Result<Item, Skip>) -> Option<Item> {
+        match item {
+            Ok(item) => return Some(item),
+            Err(Skip::NotUsed) => self.not_used += 1,
+            Err(Skip::Unreadable) => self.unreadable += 1,
+            Err(Skip::Implausible) => self.implausible += 1,
         }
+        None
     }
 }
 
@@ -251,7 +297,50 @@ fn span(start: Option<&str>, again: Option<&str>, end: Option<&str>) -> Option<(
     (start.at <= end.at).then_some((start, end))
 }
 
-fn record(tag: &BytesStart<'_>, at: Place) -> Result<Result<Sample, Skip>, Error> {
+fn clock(start: Stamp, end: Stamp, home: Option<i32>) -> Clock {
+    if home == Some(start.offset) && start.offset == end.offset {
+        Clock::Export
+    } else {
+        Clock::Written
+    }
+}
+
+/// The two entries that matter for the numbers. Of any other only the name is looked at.
+fn add_metadata(
+    times: [&mut Stamp; 2],
+    clock: &mut Clock,
+    source: &mut Source,
+    tag: &BytesStart<'_>,
+    at: Place,
+) -> Result<(), Error> {
+    let [key] = attributes(tag, ["key"], at)?;
+    match key.as_deref() {
+        Some("HKWasUserEntered") => {
+            let [value] = attributes(tag, ["value"], at)?;
+            if value.as_deref() == Some("1") {
+                source.rank = TYPED;
+            }
+        }
+        Some("HKTimeZone") => {
+            let [name] = attributes(tag, ["value"], at)?;
+            let name = name.unwrap_or_default();
+            if let Some(zone) = stamp::zone(&name) {
+                for time in times {
+                    *time = time.moved(&zone);
+                }
+                *clock = Clock::Named(name.into_owned());
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn record(
+    tag: &BytesStart<'_>,
+    home: Option<i32>,
+    at: Place,
+) -> Result<Result<Sample, Skip>, Error> {
     let [kind] = attributes(tag, ["type"], at)?;
     let Some(signal) = kind.as_deref().and_then(Signal::find) else {
         return Ok(Err(Skip::NotUsed));
@@ -296,12 +385,17 @@ fn record(tag: &BytesStart<'_>, at: Place) -> Result<Result<Sample, Skip>, Error
         signal,
         start,
         end,
+        clock: clock(start, end, home),
         source: Source::new(source.as_deref().unwrap_or_default(), device.as_deref()),
         value,
     }))
 }
 
-fn start_workout(tag: &BytesStart<'_>, at: Place) -> Result<Result<Workout, Skip>, Error> {
+fn start_workout(
+    tag: &BytesStart<'_>,
+    home: Option<i32>,
+    at: Place,
+) -> Result<Result<Workout, Skip>, Error> {
     let names = [
         "workoutActivityType",
         "duration",
@@ -340,6 +434,7 @@ fn start_workout(tag: &BytesStart<'_>, at: Place) -> Result<Result<Workout, Skip
     Ok(Ok(Workout {
         start,
         end,
+        clock: clock(start, end, home),
         source: Source::new(source.as_deref().unwrap_or_default(), device.as_deref()),
         kind: plain_kind(kind.as_deref().unwrap_or_default()),
         minutes,
@@ -360,7 +455,8 @@ fn add_statistics(workout: &mut Workout, tag: &BytesStart<'_>, at: Place) -> Res
         Some("HKQuantityTypeIdentifierHeartRate") => {
             let [average, unit] = attributes(tag, ["average", "unit"], at)?;
             let rate = pair(average, unit, signal::per_minute);
-            workout.avg_hr = rate.filter(|rate| (20.0..=250.0).contains(rate));
+            let rate = rate.filter(|rate| (20.0..=250.0).contains(rate));
+            workout.avg_hr = rate.or(workout.avg_hr);
         }
         _ => {}
     }

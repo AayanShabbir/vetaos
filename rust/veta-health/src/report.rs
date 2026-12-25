@@ -171,7 +171,15 @@ pub fn build(store: Option<&Store>, days: u32, now: i64) -> Result<Summary, Erro
         days.retain(|day, _| *day <= last);
         all.insert(signal.id, days);
     }
-    fill_rest_days(&mut all);
+    // From the very first day with exercise on, which can be long before the range.
+    let exercise = SIGNALS
+        .iter()
+        .find(|signal| signal.id == "exercise_minutes");
+    if let (Some(store), Some(signal)) = (store.filter(|_| as_of.is_some()), exercise)
+        && let Some(first) = store.first_day(signal)?
+    {
+        fill_rest_days(&mut all, first);
+    }
 
     let findings: Vec<Finding> = SIGNALS
         .iter()
@@ -265,12 +273,11 @@ fn judge_source(as_of: Option<Stamp>, now: i64) -> SourceState {
 }
 
 /// The Watch writes no record for a day without exercise. Where it did count energy, that day is a zero.
-fn fill_rest_days(all: &mut BTreeMap<&str, Days>) {
-    let worn: Vec<i32> = all["active_energy"].keys().copied().collect();
-    if let Some(days) = all.get_mut("exercise_minutes")
-        && let Some(first) = days.keys().next().copied()
-    {
-        for day in worn.into_iter().filter(|day| *day >= first) {
+fn fill_rest_days(all: &mut BTreeMap<&str, Days>, first: i32) {
+    let worn = all["active_energy"].range(first..);
+    let worn: Vec<i32> = worn.map(|(day, _)| *day).collect();
+    if let Some(days) = all.get_mut("exercise_minutes") {
+        for day in worn {
             days.entry(day).or_insert(0.0);
         }
     }
