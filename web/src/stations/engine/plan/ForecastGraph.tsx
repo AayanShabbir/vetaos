@@ -6,7 +6,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Btn, Empty } from '../../../components/kit/kit';
 import { depths, ProofMarks, proofText, statusOf, type FlowTask } from '../shared/FlowGraph';
-import { doneBy, hoursText, loopsOf, type Forecast, type KnownForecast, type StepForecast } from './planForecast';
+import { doneBy, hoursText, loopsOf, missingOf, waitsForOwner, type Forecast, type KnownForecast, type StepForecast } from './planForecast';
 import styles from './ForecastGraph.module.css';
 
 /** Room for the words, in pixels. The type is mono, so a line is as long as its letters. */
@@ -131,7 +131,7 @@ function layoutWith(tasks: readonly FlowTask[], forecast: Forecast, { width, hei
   const floor = height - (known ? AXIS_H : 16);
   const words = (task: FlowTask) => {
     const waits = task.dependsOn.filter((id) => byId.get(id)?.status !== 'complete');
-    if (waits.length) return `waits for ${waits.join(', ')}`;
+    if (waits.length) return `waits for ${waits.map((id) => (byId.has(id) ? id : `${id} (not in this plan)`)).join(', ')}`;
     return task.status === 'ready' ? 'Ready, waits for you' : statusOf(task.status).label;
   };
   const lines = shown.map(({ task, from }) => {
@@ -313,6 +313,13 @@ function factsOf({ task, step }: Row, onPath: boolean, room: 'all' | 'some' | 'l
     .join(' · ');
 }
 
+/** The mark of an open step. A diamond only when the owner is all it waits for. */
+function markOf(task: FlowTask, tasks: readonly FlowTask[]) {
+  const { tone, glyph } = statusOf(task.status);
+  if (missingOf(task, tasks).length) return { tone: 'wait', glyph: '△' };
+  return task.status === 'ready' && !waitsForOwner(task, tasks) ? { tone: 'idle', glyph: '○' } : { tone, glyph };
+}
+
 function labelOf(task: FlowTask): string {
   const all = task.acceptance;
   const proof = !all
@@ -423,7 +430,7 @@ export function ForecastGraph({
   const finishY = Math.max(0, ...ends.map((node) => Math.round(node.y + node.h / 2)));
   const pace = tickStep(at.span, Math.floor((at.right - start) / 72));
   const ticks = known ? Array.from({ length: Math.floor(at.span / pace) + 1 }, (_, i) => i * pace) : [];
-  const held = rows.some((row) => row.task.status === 'ready');
+  const held = rows.some((row) => waitsForOwner(row.task, tasks));
   const nodeProps = (task: FlowTask) => ({
     'data-testid': `flow-node-${task.id}`,
     'data-dim': (chain && !chain.has(task.id)) || undefined,
@@ -478,7 +485,7 @@ export function ForecastGraph({
             <g
               key={task.id}
               className={styles.bar}
-              data-tone={loopOf(task.id) ? 'fail' : statusOf(task.status).tone}
+              data-tone={loopOf(task.id) ? 'fail' : markOf(task, tasks).tone}
               data-selected={selectedId === task.id}
               data-bare={!step || undefined}
             >
@@ -607,7 +614,7 @@ export function ForecastGraph({
 
         {rows.map((row) => {
           const { task, step } = row;
-          const { tone, glyph } = statusOf(task.status);
+          const { tone, glyph } = markOf(task, tasks);
           const times = step
             ? `Takes ${hoursText(step.end - step.start)} in the middle draw. On the critical path in ${percent(step.critical)} of draws.`
             : 'How long it takes is not known.';

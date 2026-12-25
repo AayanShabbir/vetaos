@@ -43,6 +43,14 @@ export type Forecast =
 const DRAWS = 5000;
 const isDone = (step: PlanStep) => step.status === 'complete';
 
+/** What the step depends on and the plan does not hold. Nothing is known about it, so it is not done. */
+export const missingOf = (step: PlanStep, steps: readonly PlanStep[]): string[] =>
+  step.dependsOn.filter((id) => !steps.some((item) => item.id === id));
+
+/** Ready, and everything it depends on is in the plan and done: only the owner is missing. */
+export const waitsForOwner = (step: PlanStep, steps: readonly PlanStep[]): boolean =>
+  step.status === 'ready' && step.dependsOn.every((id) => steps.some((item) => item.id === id && isDone(item)));
+
 /** The value that a share of the sorted values stays under. */
 export function quantile(sorted: ArrayLike<number>, share: number): number {
   const at = (sorted.length - 1) * share;
@@ -121,15 +129,15 @@ function seeded(seed: number) {
  * is as wide as the past was. Time counts from the moment the first open step starts.
  */
 export function forecastPlan(steps: readonly PlanStep[], past: PastRuns, draws = DRAWS): Forecast {
-  const all = new Set(steps.map((step) => step.id));
   const open = steps.filter((step) => !isDone(step));
   if (!open.length) return steps.length ? { state: 'done' } : { state: 'unknown', reason: 'The plan has no steps.' };
-  for (const step of open) {
-    const lost = step.dependsOn.find((id) => !all.has(id));
-    if (lost) return { state: 'unknown', reason: `${step.id} waits for ${lost}, and ${lost} is not in this plan.` };
-  }
+  // A loop is certain, whatever else is missing.
   const { order, stuck } = inOrder(open);
   if (stuck) return { state: 'stuck', ids: loopsOf(open).flat() };
+  for (const step of open) {
+    const lost = missingOf(step, steps)[0];
+    if (lost) return { state: 'unknown', reason: `${step.id} waits for ${lost}, and ${lost} is not in this plan.` };
+  }
   const bare = order.filter((step) => !past[step.id]?.length).map((step) => step.id);
   if (bare.length) return { state: 'unknown', reason: `No past runs to measure ${bare.join(', ')} by.` };
 
