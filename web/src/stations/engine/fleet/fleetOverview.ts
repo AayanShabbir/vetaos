@@ -99,6 +99,17 @@ export function formatDuration(startedAt: string, endedAt: string | null): strin
   return rem ? `${hours}h ${rem}m` : `${hours}h`;
 }
 
+function secondsBetween(startedAt: string, endedAt: string | null): number | null {
+  const seconds = endedAt ? (Date.parse(endedAt) - Date.parse(startedAt)) / 1000 : Number.NaN;
+  return seconds >= 0 ? seconds : null;
+}
+
+/** Seconds in an example text like "1m 12s". */
+function secondsIn(text: string): number | null {
+  const [, minutes, seconds] = /^(?:(\d+)m)? ?(?:(\d+)s)?$/.exec(text) ?? [];
+  return minutes || seconds ? Number(minutes ?? 0) * 60 + Number(seconds ?? 0) : null;
+}
+
 export interface RunRow {
   key: string;
   time: string;
@@ -106,6 +117,8 @@ export interface RunRow {
   state: string;
   tone: Tone;
   duration: string;
+  /** How long it took. Null while it runs, or when the end is not known. */
+  seconds: number | null;
 }
 
 const RUN_LIMIT = 8;
@@ -132,6 +145,7 @@ export function ledgerRunRows(result: LedgerReadResult | null, limit = RUN_LIMIT
       state: run.state,
       tone: RUN_TONES[run.state] ?? 'idle',
       duration: formatDuration(run.started_at, run.ended_at),
+      seconds: secondsBetween(run.started_at, run.ended_at),
     }));
 }
 
@@ -143,6 +157,7 @@ export function exampleRunRows(limit = RUN_LIMIT): RunRow[] {
     state: run.result,
     tone: run.result === 'fail' ? 'fail' : 'ok',
     duration: run.dur,
+    seconds: secondsIn(run.dur),
   }));
 }
 
@@ -211,7 +226,7 @@ export interface GithubReadInput {
 
 export function githubServiceReading(read: GithubReadInput): ServiceReading {
   if (read.source === 'sample') {
-    return { word: 'Not checked', tone: 'idle', detail: 'No GitHub bridge in this window; sample shown.' };
+    return { word: 'Not checked', tone: 'idle', detail: 'No GitHub bridge in this window.' };
   }
   if (read.source === 'denied') {
     return { word: 'Denied', tone: 'fail', detail: read.reason ?? 'GitHub refused the read.' };

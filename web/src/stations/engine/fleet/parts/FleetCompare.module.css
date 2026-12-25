@@ -136,16 +136,19 @@
 }
 
 .track[data-side='a'] {
-  justify-content: flex-end;
+  --from: right;
 }
 
 .track[data-known='false'] {
   background: repeating-linear-gradient(to right, var(--border-hairline-strong) 0 2px, transparent 2px 5px);
 }
 
+/* Scaled, not resized, so a moving bar needs no layout. */
 .track i {
+  width: 100%;
   background: var(--border-hairline-strong);
-  transition: width var(--motion-settle) var(--ease-settle);
+  transform-origin: var(--from, left);
+  transition: transform var(--motion-settle) var(--ease-settle);
 }
 
 .rung[data-lead='a'] .value[data-side='a'],
@@ -165,7 +168,17 @@
   }
 }
 
-/* The strips need the height of a tall window too. */
+/* The strips need the height too. */
+@media (width >= 1600px) and (width < 2400px) and (height >= 940px) {
+  .compare {
+    --day: 20px;
+  }
+
+  .mirror {
+    display: grid;
+  }
+}
+
 @media (width >= 2400px) and (height >= 1300px) {
   .compare {
     --day: 30px;

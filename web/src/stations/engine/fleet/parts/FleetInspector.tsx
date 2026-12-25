@@ -10,6 +10,9 @@ import { loadOf } from '../fleetRack';
 import { gateTone, HarnessMark, sample as sampleSource, statusTone, statusWord } from './harnessBits';
 import { Unknown } from './rackCells';
 
+/** A dash in a record stands for "nobody wrote it down", so it is said in words. */
+const given = (text: string | undefined) => (text && text !== '—' ? text : <Unknown />);
+
 /** The tool in place A: who it is, what it does now, and its last lines. Read-only. */
 export function FleetInspector() {
   const map = useEngineMap();
@@ -59,8 +62,8 @@ export function FleetInspector() {
               ),
             ],
             ['Context', <span id="fleet-insp-context-value">{context === null ? <Unknown /> : `${context}%`}</span>],
-            ['Workspace', <span id="fleet-insp-workspace-mode">{harness.workspaceMode || <Unknown />}</span>],
-            ['Verifier', <span id="fleet-insp-verifier">{harness.verifierName || <Unknown />}</span>],
+            ['Workspace', <span id="fleet-insp-workspace-mode">{given(harness.workspaceMode)}</span>],
+            ['Verifier', <span id="fleet-insp-verifier">{given(harness.verifierName)}</span>],
           ]}
         />
 
@@ -77,6 +80,11 @@ export function FleetInspector() {
           {harness.sampleTrace.map((line) => (
             <li key={line}>{line}</li>
           ))}
+          {harness.sampleTrace.length ? null : (
+            <li>
+              <Unknown />
+            </li>
+          )}
         </ul>
       </div>
     </Panel>

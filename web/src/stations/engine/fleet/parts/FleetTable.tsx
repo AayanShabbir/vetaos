@@ -135,7 +135,7 @@ function rackColumns({
     {
       key: 'queue',
       label: 'Queue',
-      render: (unit) => (unit.queue === null ? <Unknown /> : <Queue count={unit.queue} />),
+      render: (unit) => (unit.queue === null ? <span className={styles.wrap}><Unknown /></span> : <Queue count={unit.queue} />),
     },
     wide && {
       key: 'task',

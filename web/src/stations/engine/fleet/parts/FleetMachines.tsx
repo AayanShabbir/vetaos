@@ -16,8 +16,8 @@ export function FleetMachines({ harnesses }: { harnesses: readonly HarnessProven
       title="Machines"
       source={unknown(
         mac
-          ? 'Only this Mac was read. The rest is the checked-in list.'
-          : 'No machine was read. Roles and services are the checked-in list.',
+          ? 'Only this Mac was read. The rest is the checked-in list, and the tool states are samples.'
+          : 'No machine was read. Roles and services are the checked-in list, and the tool states are samples.',
       )}
     >
       <ul className={styles.machines} aria-label="Machines">

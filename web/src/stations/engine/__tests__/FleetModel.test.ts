@@ -52,7 +52,10 @@ describe('Rack model', () => {
 
   it('keeps a missing reading missing, and out of first place', () => {
     const opencode = unit('opencode');
-    expect(opencode).toMatchObject({ acceptedPct: null, medianSeconds: null, cost: null, limitLeftPct: null, hold: 'Signed out' });
+    expect(opencode).toMatchObject({ acceptedPct: null, medianSeconds: null, cost: null, limitLeftPct: null, queue: null, hold: 'Signed out' });
+    // The placeholder is still there. The rack must not read it as an empty queue.
+    expect(opencode.harness.sampleQueue).toBe(0);
+    expect(unit('perplexity').queue).toBe(0);
     const grok = unit('grok');
     const claude = unit('claude');
     expect(rankUnits([grok, claude], 'cost').map((item) => item.id)).toEqual(['claude', 'grok']);
@@ -74,7 +77,7 @@ describe('Rack model', () => {
     expect(leadOf(measure('accepted'), a, b)).toBe('even');
     expect(leadOf(measure('speed'), a, b)).toBe('a');
     expect(leadOf(measure('cost'), a, unit('grok'))).toBe('unknown');
-    expect(verdictOf(a, unit('opencode'))).toBe('Too little is known: 1 of 5 measures');
+    expect(verdictOf(a, unit('opencode'))).toBe('Too little is known: 0 of 5 measures');
     expect(verdictOf(a, { ...a, id: 'twin' })).toBe('Level: 0 each of 5');
   });
 
@@ -130,6 +133,8 @@ describe('Fleet overview model', () => {
     expect(rows.map((r) => r.key)).toEqual(['r1', 'r2']);
     expect(rows[0]).toMatchObject({ time: '01:02', title: 'run-checks', state: 'failed', tone: 'fail', duration: '30s' });
     expect(rows[1]).toMatchObject({ tone: 'ok', duration: '48s' });
+    expect(rows.map((r) => r.seconds)).toEqual([30, 48]);
+    expect(exampleRunRows().slice(0, 2).map((r) => r.seconds)).toEqual([24, 72]);
     expect(ledgerRunRows({ state: 'unavailable' })).toEqual([]);
     expect(exampleRunRows()).toHaveLength(8);
     expect(exampleRunRows()[2]).toMatchObject({ title: 'Run checks', tone: 'fail' });

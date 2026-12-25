@@ -23,6 +23,7 @@ import {
   ledgerServiceReading,
 } from './fleetOverview';
 import { isRank, rackUnit, RANKS, rankUnits, rivalOf, type RankBy } from './fleetRack';
+import { FleetBays } from './parts/FleetBays';
 import { FleetCompare } from './parts/FleetCompare';
 import { FleetInspector } from './parts/FleetInspector';
 import { FleetKnowledge } from './parts/FleetKnowledge';
@@ -33,6 +34,7 @@ import { FleetServices, type ServiceEntry } from './parts/FleetServices';
 import { FleetTable } from './parts/FleetTable';
 import { FleetTools } from './parts/FleetTools';
 import { unknown } from './parts/harnessBits';
+import { usePast } from './usePast';
 
 const PROVENANCE = {
   local: 'Example data · Not live / Not probed',
@@ -49,7 +51,7 @@ const STATE_COPY = {
   },
   empty: {
     heading: 'Empty',
-    body: 'Simulated example empty state. No read transport exists in this build, so no fleet read returned. The rack below is dark: no sample values are shown.',
+    body: 'Simulated example empty state. No read transport exists in this build, so no fleet read returned. The rack below is dark: names come from the roster, and no sample values are shown.',
     source: 'Example fixture · no source connected · Simulated empty · no read transport',
   },
   unavailable: {
@@ -59,26 +61,39 @@ const STATE_COPY = {
   },
 } as const;
 
+/** After this a service reading is old. It is the age the workspace store itself allows. */
+const SERVICE_MAX_AGE_MS = 60_000;
+
 type DockTab = 'runs' | 'machines' | 'services' | 'knowledge' | 'load' | 'rig';
 
 /** The oldest of the reads that answered, so the badge never claims more than the weakest one. */
 function servicesSource(entries: readonly ServiceEntry[], reads: readonly (Source | null)[]): Source {
-  if (!entries.some((entry) => entry.reading.word === 'Up')) return unknown('No service has answered yet.');
   const known = reads.filter((read) => read !== null);
+  if (!known.length) {
+    // A bridge that is present is not an answer, so it earns no LIVE.
+    const refused = entries.some((entry) => entry.reading.word === 'Down' || entry.reading.word === 'Denied');
+    return unknown(refused ? 'No service gave a reading. The lines say why.' : 'No service has answered a read yet.');
+  }
   const times = known.flatMap((read) => (read.asOf ? [read.asOf] : []));
   return {
     state: known.some((read) => read.state === 'stale') ? 'stale' : 'live',
     asOf: times.sort((x, y) => Date.parse(x) - Date.parse(y))[0] ?? null,
-    reason: entries.every((entry) => entry.reading.word === 'Up') ? undefined : 'Counts for the services marked Up only.',
+    reason: known.length === reads.length ? undefined : 'Counts only for the services that answered a read.',
   };
 }
 
 export function EngineFleetView({ readState }: { readState?: StationReadState } = {}) {
   const map = useEngineMap();
-  const { liveHarnessNames, workspaceReadStatus, liveWorkspaces, liveFetchedAt, refreshLiveWorkspaces } =
-    useEngine();
+  const engine = useEngine();
+  const { liveHarnessNames, liveWorkspaces, liveFetchedAt, refreshLiveWorkspaces } = engine;
+  // The workspace store checks the age once, when it reads. The ledger store keeps checking by itself.
+  const oldWorkspaces = usePast(liveFetchedAt, SERVICE_MAX_AGE_MS);
+  const workspaceReadStatus =
+    engine.workspaceReadStatus === 'live' && oldWorkspaces ? 'cached' : engine.workspaceReadStatus;
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
   const github = useGitHub();
+  const githubTime = 'fetchedAt' in github ? github.fetchedAt : null;
+  const oldGitHub = usePast(githubTime, SERVICE_MAX_AGE_MS);
   const { selectEngineTab, selectSubTab, selectStation } = useStation();
   // readState prop is the source state; URL ?readState is a test scenario seam only, not authorization.
   const resolved = resolveStationReadState(readState, 'local');
@@ -109,7 +124,9 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
 
   const knowledgeReading = knowledgeServiceReading(workspaceReadStatus, liveWorkspaces, liveFetchedAt);
   const ledgerReading = ledgerServiceReading(ledgerReadStatus, ledgerResult);
-  const githubReading = githubServiceReading(github);
+  const githubReading = githubServiceReading(
+    github.source === 'live' && oldGitHub ? { ...github, source: 'cached' } : github,
+  );
   const engineReading = engineServiceReading();
 
   const services: readonly ServiceEntry[] = [
@@ -154,7 +171,7 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
   const serviceSource = servicesSource(services, [
     read(workspaceReadStatus, liveFetchedAt),
     read(ledgerReadStatus, ledgerTime),
-    read(github.source, 'fetchedAt' in github ? github.fetchedAt : null),
+    read(github.source === 'live' && oldGitHub ? 'cached' : github.source, githubTime),
   ]);
 
   const { selectHarness, selectedHarnessId } = map;
@@ -328,7 +345,7 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
                 <span>{stateInfo.body}</span>
                 <span className={styles.stateSource}>
                   <StateChip tone={state === 'denied' ? 'fail' : 'idle'}>{state === 'denied' ? 'Denied' : 'No data'}</StateChip>
-                  {stateInfo.source}
+                  <span>{stateInfo.source}</span>
                 </span>
               </p>
               {state === 'denied' ? (
@@ -348,11 +365,7 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
                 </Btn>
               ) : null}
             </div>
-            <div className={styles.bays} aria-hidden="true">
-              {Array.from({ length: HARNESS_TOTAL_COUNT }, (_, bay) => (
-                <i key={bay} />
-              ))}
-            </div>
+            <FleetBays />
           </Panel>
         </div>
       ) : null}

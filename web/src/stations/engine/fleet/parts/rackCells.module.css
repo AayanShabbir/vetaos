@@ -65,13 +65,16 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* Two lines, like the cells beside it: the figure on the first, its bar on the second. */
 .figure {
   display: grid;
-  gap: 6px;
+  grid-template-rows: 16px 16px;
+  gap: 2px;
 }
 
 .bar {
   height: 2px;
+  margin-top: 5px;
   background: var(--rack-track, var(--hv-edge-dim));
 }
 

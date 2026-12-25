@@ -2,7 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { FleetTable } from '../fleet/parts/FleetTable';
 import { harnessRecords, liveHarnessNamesOf, UNAVAILABLE_ID_PREFIX } from '../../../data/engineProvenance';
-import { resolveHarness } from '../../../data/engineMapStore';
+import { useEffect } from 'react';
+import { EngineMapProvider, resolveHarness, useEngineMap } from '../../../data/engineMapStore';
+import { FleetInspector } from '../fleet/parts/FleetInspector';
 import { UNAVAILABLE_HARNESS_LABEL } from '../../../data/harnesses';
 
 // Recorded incoming payload (same shape as the live task feed): one task still attributed to Cursor.
@@ -40,6 +42,25 @@ describe('Fleet harnesses with a recorded Unavailable harness payload (G5)', () 
     fireEvent.click(row);
     expect(onSelect).not.toHaveBeenCalled();
     expect(row.querySelector('button, [tabindex]')).toBeNull();
+  });
+
+  it('says "not known" in the detail panel for everything the record does not hold', () => {
+    function Chosen() {
+      const { selectHarness } = useEngineMap();
+      useEffect(() => selectHarness(`${UNAVAILABLE_ID_PREFIX}Cursor`), [selectHarness]);
+      return <FleetInspector />;
+    }
+    const { container } = render(
+      <EngineMapProvider>
+        <Chosen />
+      </EngineMapProvider>,
+    );
+    expect(container.querySelector('#fleet-insp-name')).toHaveTextContent(UNAVAILABLE_HARNESS_LABEL);
+    for (const id of ['model', 'machine', 'context-value', 'workspace-mode', 'verifier']) {
+      expect(container.querySelector(`#fleet-insp-${id}`), id).toHaveTextContent('not known');
+    }
+    expect(container.querySelector('#fleet-inspector-body > ul:last-of-type')).toHaveTextContent('not known');
+    expect(container.querySelector('#fleet-inspector-body')).not.toHaveTextContent('—');
   });
 
   it('does not mention Cursor as a harness name in the table', () => {
