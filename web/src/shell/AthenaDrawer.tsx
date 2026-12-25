@@ -1,32 +1,41 @@
-import type { FormEvent } from 'react';
-import { SPOTLIGHT_ASKS, STATIONS } from '../data/shell';
+import { useLayoutEffect, useRef } from 'react';
+import { Btn } from '../components/kit/kit';
 import { useStation } from './useStation';
+import { VetaPanel, type RenderVetaAvatar } from './veta/VetaPanel';
+import vetaStyles from './veta/Veta.module.css';
 import styles from './AthenaDrawer.module.css';
 
-export function AthenaDrawer() {
-  const {
-    activeDomain,
-    athenaOpen,
-    athenaMessages,
-    closeAthena,
-    sendAthenaMessage,
-    draft,
-    setDraft,
-  } = useStation();
+/** The control that opened the drawer, or the Veta button when that control is gone. */
+function returnTarget(opener: Element | null): HTMLElement | null {
+  const usable =
+    opener instanceof HTMLElement &&
+    opener !== document.body &&
+    opener.isConnected &&
+    !opener.closest('[hidden], dialog:not([open])');
+  return usable ? opener : document.getElementById('btn-veta-ai-toggle');
+}
 
-  const stationLabel = STATIONS.find((s) => s.id === activeDomain)?.label ?? 'Life';
-  const chips = SPOTLIGHT_ASKS[activeDomain];
+export function AthenaDrawer({ renderAvatar }: { renderAvatar?: RenderVetaAvatar } = {}) {
+  const { activeDomain, athenaOpen, closeAthena, vetaScreen } = useStation();
+  const drawerRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!draft.trim()) return;
-    sendAthenaMessage(draft);
-    setDraft('');
-  };
+  useLayoutEffect(() => {
+    if (!athenaOpen) return;
+    const drawer = drawerRef.current;
+    const opener = document.activeElement;
+    inputRef.current?.focus({ preventScroll: true });
+    return () => {
+      // The page stays usable beside the drawer: a focus that already moved there is left alone.
+      const now = document.activeElement;
+      if (now === document.body || drawer?.contains(now)) returnTarget(opener)?.focus({ preventScroll: true });
+    };
+  }, [athenaOpen]);
 
   return (
     <>
       <aside
+        ref={drawerRef}
         id="veta-ai-drawer"
         className={`veta-ai-drawer g-drawer g-window ${athenaOpen ? 'is-open' : ''} ${styles.vetaAiDrawer}`}
         role="dialog"
@@ -38,74 +47,30 @@ export function AthenaDrawer() {
         aria-hidden={!athenaOpen}
         hidden={!athenaOpen}
       >
-        <header className={`veta-ai-header g-drawer-head ${styles.vetaAiHeader}`}>
-          <div id="veta-ai-living-sprite" className="veta-sprite is-idle" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-              <path d="M10 4 12 9l5 2-5 2-2 5-2-5-5-2 5-2zM18 15l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" />
-            </svg>
-          </div>
-          <h2 className={`panel-title ${styles.vetaAiTitle}`}>Veta</h2>
-          <span
-            id="veta-ai-context-pill"
-            className={`g-chip veta-ai-context-pill ${styles.vetaAiContextPill}`}
-          >
-            {stationLabel}
-          </span>
-          <button
-            id="veta-ai-close-btn"
-            className={`g-btn g-btn-ghost ${styles.vetaAiCloseBtn}`}
-            type="button"
-            data-ai-close="1"
-            data-testid="athena-close"
-            aria-label="Close Veta"
-            onClick={closeAthena}
-          >
-            Close
-          </button>
-        </header>
-
-        <div id="veta-ai-chips" className={`veta-ai-chips ${styles.vetaAiChips}`} role="group" aria-label="Station prompts">
-          {chips.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              className={styles.vetaAiChip}
-              onClick={() => sendAthenaMessage(chip)}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-
-        <div id="veta-ai-messages" className={`veta-ai-messages ${styles.vetaAiMessages}`} role="log" aria-live="polite">
-          {athenaMessages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`${styles.vetaAiMsg} ${msg.role === 'user' ? styles.vetaAiMsgUser : ''}`}
-            >
-              {msg.text}
-            </div>
-          ))}
-        </div>
-
-        <form id="veta-ai-form" className={`veta-ai-form g-chat ${styles.vetaAiForm}`} autoComplete="off" onSubmit={handleSubmit}>
-          <input
-            id="veta-ai-input"
-            className={`g-input veta-ai-input ${styles.vetaAiInput}`}
-            type="text"
-            placeholder="Ask about this station"
-            aria-label="Message Veta"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value, e.target.selectionStart ?? e.target.value.length)}
-          />
-          <button
-            id="veta-ai-send"
-            className={`g-btn g-btn-primary ${styles.vetaAiSend}`}
-            type="submit"
-          >
-            Send
-          </button>
-        </form>
+        <VetaPanel
+          size="dock"
+          active={athenaOpen}
+          renderAvatar={renderAvatar}
+          inputRef={inputRef}
+          header={
+            <>
+              <h2 className={`panel-title ${vetaStyles.title}`}>Veta</h2>
+              <span id="veta-ai-context-pill" className={`veta-ai-context-pill ${vetaStyles.pill}`}>
+                {vetaScreen.label}
+              </span>
+              <Btn
+                id="veta-ai-close-btn"
+                className={styles.vetaAiCloseBtn}
+                data-ai-close="1"
+                data-testid="athena-close"
+                aria-label="Close Veta"
+                onClick={closeAthena}
+              >
+                Close
+              </Btn>
+            </>
+          }
+        />
       </aside>
 
       <div

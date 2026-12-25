@@ -1,0 +1,198 @@
+import {
+  useCallback,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { Btn } from '../../components/kit/kit';
+import { SPOTLIGHT_ASKS } from '../../data/shell';
+import { useStation } from '../useStation';
+import { describeVeta } from './chat';
+import type { VetaState } from './client';
+import { useStickToEnd } from './useStickToEnd';
+import styles from './Veta.module.css';
+import { VetaTurnView } from './VetaTurnView';
+
+export interface VetaAvatarProps {
+  state: VetaState;
+  /** The same state in words. The avatar is hidden from screen readers; the line under it is not. */
+  words: string;
+  size: 'dock' | 'page';
+}
+
+export type RenderVetaAvatar = (props: VetaAvatarProps) => ReactNode;
+
+const STATE_MARK: Record<VetaState, string> = {
+  offline: '○',
+  idle: '●',
+  thinking: '▸',
+  working: '▸',
+  speaking: '▸',
+  waiting: '◆',
+  failed: '▲',
+};
+
+/** Holds the avatar's place: Veta's own mark, still, in the colour of a line. */
+function AvatarPlaceholder() {
+  return (
+    <svg className={styles.placeholder} viewBox="0 0 24 24" data-testid="veta-avatar-placeholder" aria-hidden="true">
+      <path d="M10 4 12 9l5 2-5 2-2 5-2-5-5-2 5-2zM18 15l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" />
+    </svg>
+  );
+}
+
+/** Avatar, state line, chat and input: the same four parts in the drawer and on the page. */
+export function VetaPanel({
+  size,
+  active = true,
+  renderAvatar,
+  header,
+  inputRef,
+}: {
+  size: 'dock' | 'page';
+  /** False while the panel is hidden: the avatar then leaves the page and draws nothing. */
+  active?: boolean;
+  renderAvatar?: RenderVetaAvatar;
+  header: ReactNode;
+  inputRef: RefObject<HTMLInputElement | null>;
+}) {
+  const { activeDomain, veta, vetaScreen, openPlace, draft, setDraft } = useStation();
+  const snapshot = useSyncExternalStore(veta.subscribe, veta.getSnapshot);
+  const { client, turns } = snapshot;
+  const { state, words } = describeVeta(snapshot);
+  const busy = turns.some((turn) => turn.status === 'running');
+  const [held, setHeld] = useState(false);
+  const { ref: log, onScroll, away, toEnd } = useStickToEnd(turns);
+  const id = size === 'dock' ? 'veta-ai' : 'veta-page';
+
+  const send = (text: string) => {
+    toEnd();
+    veta.send(text, vetaScreen);
+  };
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft.trim()) return;
+    setHeld(busy);
+    if (busy) return;
+    send(draft);
+    setDraft('');
+  };
+
+  const onStop = () => {
+    veta.stop();
+    inputRef.current?.focus({ preventScroll: true });
+  };
+
+  const onRetry = useCallback(
+    (turnId: string) => {
+      veta.retry(turnId, vetaScreen);
+      inputRef.current?.focus({ preventScroll: true });
+    },
+    [inputRef, veta, vetaScreen],
+  );
+  const onConfirm = useCallback((turnId: string, confirmId: string) => void veta.confirm(turnId, confirmId), [veta]);
+
+  return (
+    <>
+      <div className={styles.stage}>
+        <div id={`${id}-living-sprite`} className={`veta-sprite ${styles.avatar}`} data-state={state} aria-hidden="true">
+          {active ? (renderAvatar?.({ state, words, size }) ?? <AvatarPlaceholder />) : null}
+        </div>
+        <header id={`${id}-header`} className={styles.head}>
+          {header}
+        </header>
+      </div>
+
+      <div className={styles.stateLine}>
+        <p id={`${id}-state`} className={styles.state} role="status" data-state={state} title={words}>
+          <span aria-hidden="true">{STATE_MARK[state]}</span> {words}
+        </p>
+        <span className={styles.feed} data-feed={client.feed} data-testid="veta-feed">
+          {client.feed}
+        </span>
+      </div>
+
+      <div
+        ref={log}
+        id={`${id}-messages`}
+        className={styles.log}
+        role="log"
+        aria-label="Conversation with Veta"
+        aria-live="polite"
+        aria-busy={busy}
+        tabIndex={0}
+        onScroll={onScroll}
+      >
+        {turns.length ? (
+          turns.map((turn) => (
+            <VetaTurnView
+              key={turn.id}
+              turn={turn}
+              busy={busy}
+              onRetry={onRetry}
+              onConfirm={onConfirm}
+              onCancel={veta.cancel}
+              onOpenPlace={openPlace}
+            />
+          ))
+        ) : (
+          <div className={styles.empty}>
+            <p>No messages yet. The chat stays in memory until you reload.</p>
+            <div id={`${id}-chips`} className={styles.asks} role="group" aria-label="Station prompts">
+              {SPOTLIGHT_ASKS[activeDomain].map((ask) => (
+                <Btn key={ask} className={styles.askChip} onClick={() => send(ask)}>
+                  {ask}
+                </Btn>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <form id={`${id}-form`} className={styles.form} autoComplete="off" onSubmit={onSubmit}>
+        <div className={styles.line}>
+          <input
+            ref={inputRef}
+            id={`${id}-input`}
+            className={styles.input}
+            type="text"
+            placeholder="Ask about this station"
+            aria-label="Message Veta"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+          />
+          {busy ? (
+            <Btn key="stop" id={`${id}-stop`} variant="danger" onClick={onStop}>
+              ■ Stop
+            </Btn>
+          ) : (
+            <Btn key="send" id={`${id}-send`} variant="chosen" type="submit">
+              Send
+            </Btn>
+          )}
+        </div>
+        <div className={styles.line}>
+          <Btn id={`${id}-talk`} aria-disabled="true" aria-describedby={`${id}-talk-reason`}>
+            Hold to talk
+          </Btn>
+          <span id={`${id}-talk-reason`} className={styles.label}>
+            No voice yet
+          </span>
+          {away ? (
+            <Btn className={styles.toEnd} onClick={toEnd}>
+              Go to the end
+            </Btn>
+          ) : null}
+        </div>
+        {held && busy ? (
+          <p className={styles.label} role="alert">
+            Veta is still answering. Stop her or wait, your text stays here.
+          </p>
+        ) : null}
+      </form>
+    </>
+  );
+}
