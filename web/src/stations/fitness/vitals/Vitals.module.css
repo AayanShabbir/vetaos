@@ -1,0 +1,999 @@
+/* Diagnostics bay. Sizes follow the width of this panel, not of the window, because the Fitness screen
+   puts it beside other parts. */
+
+.root {
+  --gutter: 48px;
+
+  container: vitals / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 8px 16px 16px;
+  overflow: auto;
+  color: var(--hv-text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hv-card-border-hover) transparent;
+}
+
+.root p,
+.root dl,
+.root dd,
+.root ul,
+.root ol,
+.root h3 {
+  margin: 0;
+  padding: 0;
+}
+
+.root ul,
+.root ol {
+  list-style: none;
+}
+
+.root svg {
+  display: block;
+}
+
+/* The kit draws headings at 600; this screen uses 400 and 500 only. */
+.root h2,
+.root h3,
+.root strong {
+  font-weight: 500;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 32px;
+}
+
+.head h2 {
+  margin: 0;
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.head p {
+  color: var(--hv-text-secondary);
+}
+
+.headEnd {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+
+/* ---- Bays ---- */
+
+.bays {
+  display: grid;
+  flex: none;
+  grid-template: 'ready ready' 'rows rows' 'view view' 'sleep sleep' 'work notes' / minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ready {
+  grid-area: ready;
+}
+
+.rowsPanel {
+  grid-area: rows;
+}
+
+.view {
+  grid-area: view;
+  min-height: 400px;
+}
+
+.sleep {
+  grid-area: sleep;
+  height: 176px;
+}
+
+.work {
+  grid-area: work;
+}
+
+.notes {
+  grid-area: notes;
+}
+
+/* ---- Marks ---- */
+
+.sourceTag,
+.state,
+.noteMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--hv-text-secondary);
+  white-space: nowrap;
+}
+
+.sourceTag svg,
+.noteMark svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentcolor;
+}
+
+.sourceTag .solid,
+.noteMark .solid {
+  fill: currentcolor;
+}
+
+.sourceTag[data-source='live'] {
+  color: var(--hv-accent);
+}
+
+.sourceTag[data-source='stale'],
+.noteMark[data-level='watch'] {
+  color: var(--hv-status-attention);
+}
+
+.state svg {
+  width: 16px;
+  height: 16px;
+  fill: currentcolor;
+  stroke: currentcolor;
+}
+
+.state rect {
+  stroke: none;
+}
+
+.state path {
+  fill: none;
+}
+
+.state[data-tone='steel'] {
+  color: var(--hv-status-working);
+}
+
+.state[data-tone='amber'] {
+  color: var(--hv-status-attention);
+}
+
+/* A value that was known and is not any more. Once, 180 ms. */
+[data-broke] {
+  animation: vitals-break 180ms steps(3, end) 1;
+}
+
+@keyframes vitals-break {
+  0% {
+    transform: translateX(-3px);
+    clip-path: inset(0 0 55% 0);
+  }
+
+  50% {
+    transform: translateX(3px);
+    clip-path: inset(40% 0 0 0);
+  }
+
+  100% {
+    transform: none;
+    clip-path: inset(0);
+  }
+}
+
+/* ---- Readiness: the hero ---- */
+
+.score {
+  flex: none;
+  color: var(--hv-text-secondary);
+}
+
+.score strong {
+  color: var(--hv-text-primary);
+  font: 500 var(--type-display-size)/40px var(--font-mono);
+}
+
+.noScore {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--hv-text-secondary);
+}
+
+.noScore strong {
+  color: var(--hv-text-primary);
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.nights {
+  display: flex;
+  gap: 4px;
+}
+
+.nights i {
+  flex: 0 1 16px;
+  height: 16px;
+  border: 1px dashed var(--hv-text-tertiary);
+}
+
+.nights i[data-on] {
+  border: 0;
+  background: var(--hv-status-working);
+}
+
+.bay {
+  display: flex;
+  flex: 1;
+  min-height: 440px;
+  padding: 12px 0;
+}
+
+.ruler {
+  position: relative;
+  flex: none;
+  width: 40px;
+}
+
+.ruler span {
+  position: absolute;
+  right: 12px;
+  color: var(--hv-text-tertiary);
+  transform: translateY(50%);
+}
+
+.ruler span::after {
+  position: absolute;
+  top: 50%;
+  right: -10px;
+  width: 6px;
+  height: 1px;
+  background: var(--hv-card-border-hover);
+  content: '';
+}
+
+.ruler .pointer {
+  color: var(--hv-text-primary);
+  font-weight: 500;
+}
+
+.ruler .pointer::after {
+  background: var(--hv-text-primary);
+}
+
+.ladder {
+  position: relative;
+  flex: none;
+  width: 72px;
+  padding: 0 8px;
+  border: solid var(--hv-card-border-hover);
+  border-width: 0 1px;
+}
+
+/* Brackets: this is the hero. */
+.ladder::before,
+.ladder::after {
+  position: absolute;
+  right: -5px;
+  left: -5px;
+  height: 8px;
+  border: 1px solid var(--hv-text-secondary);
+  content: '';
+}
+
+.ladder::before {
+  top: -9px;
+  border-bottom: 0;
+}
+
+.ladder::after {
+  bottom: -9px;
+  border-top: 0;
+}
+
+.ladder svg {
+  width: 100%;
+  height: 100%;
+}
+
+.rung {
+  fill: var(--hv-status-working);
+}
+
+.rungChosen {
+  fill: var(--hv-accent);
+}
+
+.rungOff {
+  fill: var(--hv-card-border);
+}
+
+/* Where the score stands: the one glow of the screen, and only while there is a score. */
+.top {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--hv-text-primary);
+  box-shadow: 0 0 12px 1px var(--hv-accent);
+  transform: translateY(50%);
+}
+
+/* Scanlines at 3%, on the two graphics only. */
+.ladder[data-hero],
+.plot {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--hv-text-primary) 3%, transparent) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+.leaders {
+  flex: none;
+  width: 32px;
+  height: 100%;
+  fill: none;
+}
+
+.leader,
+.leaderChosen {
+  stroke: var(--hv-card-border-hover);
+  vector-effect: non-scaling-stroke;
+}
+
+.leaderChosen {
+  stroke: var(--hv-accent);
+}
+
+/* Same height for every part, so the leader lines meet the middle of each. The first part is the lowest. */
+.root .parts {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: 1fr;
+  min-width: 0;
+}
+
+.parts li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.part {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--hv-card-border-hover);
+  background: transparent;
+  color: var(--hv-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.part:hover {
+  background: var(--hv-card-bg-hover);
+}
+
+.part[aria-pressed='true'] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.partWhy {
+  grid-column: 1 / -1;
+  color: var(--hv-text-secondary);
+}
+
+.missing,
+.waits {
+  flex: none;
+  color: var(--hv-text-secondary);
+}
+
+.waits {
+  padding-left: 24px;
+}
+
+.waits h3 {
+  color: var(--hv-text-primary);
+  font: 500 var(--type-label-size)/24px var(--font-mono);
+}
+
+.waits li {
+  line-height: 24px;
+}
+
+/* ---- Signal rows ---- */
+
+.rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.rows > li {
+  display: flex;
+  flex: 1 0 auto;
+  border-bottom: 1px solid var(--hv-card-border);
+}
+
+.rows > :last-child {
+  border-bottom: 0;
+}
+
+.row {
+  display: grid;
+  flex: 1;
+  grid-template: 'name value spark state' minmax(24px, 1fr) 'why why why day' auto / 160px 104px minmax(80px, 1fr) 80px;
+  align-items: center;
+  gap: 0 12px;
+  min-width: 0;
+  padding: 4px 8px 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--hv-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--hv-card-bg-hover);
+}
+
+.row[aria-current='true'] {
+  border-left-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.rowName {
+  grid-area: name;
+}
+
+.rowValue {
+  grid-area: value;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row .state {
+  grid-area: state;
+}
+
+.rowWhy {
+  grid-area: why;
+  color: var(--hv-text-secondary);
+}
+
+.rowDay {
+  grid-area: day;
+  color: var(--hv-text-secondary);
+}
+
+.spark {
+  position: relative;
+  grid-area: spark;
+  align-self: stretch;
+}
+
+.spark svg,
+.plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sparkNone {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--hv-text-secondary);
+}
+
+.band {
+  fill: color-mix(in srgb, var(--hv-status-working) 20%, transparent);
+}
+
+.line {
+  fill: none;
+  stroke: var(--hv-text-primary);
+  stroke-width: 1.25;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+}
+
+.dots {
+  stroke: var(--hv-text-primary);
+  stroke-width: 3;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+}
+
+.lastDot {
+  stroke: var(--hv-text-primary);
+  stroke-width: 5;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The chosen day runs through every graphic. It shows only after the owner picks a day. */
+.cursor {
+  position: absolute;
+  inset-block: 0;
+  left: var(--day-x);
+  display: none;
+  width: 1px;
+  background: var(--hv-accent);
+  pointer-events: none;
+}
+
+[data-day] .cursor {
+  display: block;
+}
+
+/* ---- Large view ---- */
+
+.root .facts {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.facts dt,
+.facts .second {
+  color: var(--hv-text-secondary);
+}
+
+.facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 24px;
+}
+
+.facts .second {
+  min-height: 16px;
+}
+
+.bigValue {
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.why {
+  flex: none;
+  color: var(--hv-text-secondary);
+}
+
+.plotFrame {
+  display: grid;
+  flex: 1;
+  grid-template: minmax(48px, 1fr) 16px / var(--gutter) minmax(0, 1fr);
+  gap: 4px 0;
+  min-height: 0;
+  padding-top: 4px;
+}
+
+.yAxis,
+.dayAxis {
+  position: relative;
+  color: var(--hv-text-tertiary);
+}
+
+.yAxis span {
+  position: absolute;
+  right: 8px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.dayAxis {
+  grid-column: 2;
+}
+
+.dayAxis span {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--hv-card-border-hover);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.plot:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 0;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--hv-accent) 40%, transparent);
+}
+
+.grid {
+  stroke: var(--hv-card-border);
+  vector-effect: non-scaling-stroke;
+}
+
+.middle {
+  stroke: var(--hv-status-working);
+  stroke-dasharray: 2 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.plot .line {
+  stroke-width: 1.5;
+}
+
+.trend {
+  stroke: var(--hv-text-primary);
+  stroke-width: 1.5;
+  stroke-dasharray: 10 5;
+  vector-effect: non-scaling-stroke;
+}
+
+.hole {
+  position: absolute;
+  inset-block: 0;
+  display: grid;
+  place-content: center;
+  background: repeating-linear-gradient(135deg, var(--hv-card-border) 0 1px, transparent 1px 8px);
+  color: var(--hv-text-secondary);
+  text-align: center;
+  pointer-events: none;
+}
+
+.hole span {
+  background: var(--hv-panel-solid);
+}
+
+.cursorDot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--hv-accent);
+  background: var(--hv-panel-solid);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.readout {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--hv-text-secondary);
+}
+
+.legend i {
+  width: 16px;
+  height: 0;
+  margin-left: 8px;
+  border-top: 1px solid var(--hv-text-primary);
+}
+
+.legend [data-key='band'] {
+  height: 10px;
+  border: 0;
+  background: color-mix(in srgb, var(--hv-status-working) 20%, transparent);
+}
+
+.legend [data-key='middle'] {
+  border-top: 1px dotted var(--hv-status-working);
+}
+
+.legend [data-key='trend'] {
+  border-top-style: dashed;
+}
+
+.legend [data-key='night'],
+.legend [data-key='out'] {
+  width: 8px;
+  height: 10px;
+  border: 1px solid var(--hv-status-working);
+  background: var(--hv-status-working);
+}
+
+.legend [data-key='out'] {
+  border-color: var(--hv-text-primary);
+  background: transparent;
+}
+
+/* ---- Nights ---- */
+
+.night {
+  fill: var(--hv-status-working);
+}
+
+.nightOut {
+  fill: transparent;
+  stroke: var(--hv-text-primary);
+  vector-effect: non-scaling-stroke;
+}
+
+.noNight {
+  stroke: var(--hv-text-tertiary);
+  vector-effect: non-scaling-stroke;
+}
+
+/* ---- Workouts ---- */
+
+.months span {
+  width: 0;
+  white-space: nowrap;
+}
+
+.calendar {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  min-width: 0;
+}
+
+.weekdays,
+.cells {
+  display: grid;
+  grid-template-rows: repeat(7, 16px);
+  gap: 2px 4px;
+}
+
+.weekdays {
+  flex: none;
+  width: 24px;
+  color: var(--hv-text-secondary);
+}
+
+.weeks {
+  min-width: 0;
+}
+
+.cells {
+  grid-auto-columns: 16px;
+  grid-auto-flow: column;
+}
+
+.cell {
+  display: flex;
+  align-items: flex-end;
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+  border: 1px solid var(--hv-card-border-hover);
+  background: transparent;
+  cursor: pointer;
+}
+
+.cell > span {
+  width: 100%;
+  background: var(--hv-status-working);
+}
+
+.cell[data-outside] {
+  border-style: dotted;
+}
+
+.cell:hover {
+  background: var(--hv-card-bg-hover);
+}
+
+.cell[aria-pressed='true'] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.cell[aria-pressed='true'] > span {
+  background: var(--hv-accent);
+}
+
+.months {
+  display: grid;
+  grid-auto-columns: 16px;
+  grid-auto-flow: column;
+  gap: 4px;
+  height: 16px;
+  margin-top: 4px;
+  color: var(--hv-text-secondary);
+}
+
+.log {
+  display: none;
+}
+
+/* ---- Notes ---- */
+
+.noteList li {
+  display: flex;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.noteList .noteMark {
+  align-self: flex-start;
+}
+
+.noteSignals {
+  color: var(--hv-text-secondary);
+}
+
+/* ---- Nothing brought in yet ---- */
+
+.nothing {
+  flex: none;
+  width: 100%;
+  max-width: 880px;
+}
+
+.import {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 12px;
+}
+
+.importTitle {
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.steps {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-content: start;
+  gap: 0 16px;
+}
+
+.steps li > :nth-child(3) {
+  grid-column: 2;
+  color: var(--hv-text-secondary);
+}
+
+.stepNumber {
+  display: grid;
+  grid-row: 1 / span 2;
+  align-self: start;
+  place-content: center;
+  height: 32px;
+  border: 1px solid var(--hv-card-border);
+  color: var(--hv-text-secondary);
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 160px;
+  border: 1px dashed var(--hv-card-border-hover);
+}
+
+.drop[data-over] {
+  border: 1px solid var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.stays,
+.said {
+  min-height: 16px;
+  color: var(--hv-text-secondary);
+}
+
+/* ---- Sizes ---- */
+
+@container vitals (width < 640px) {
+  .bays {
+    grid-template: 'ready' 'rows' 'view' 'sleep' 'work' 'notes' / minmax(0, 1fr);
+  }
+
+  .row {
+    grid-template: 'name value' auto 'spark spark' 32px 'state day' auto 'why why' auto / minmax(0, 1fr) auto;
+  }
+
+  .root .facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container vitals (960px <= width < 1360px) {
+  .bays {
+    grid-template: 'ready rows rows' 'view view work' 'sleep sleep notes' / 344px minmax(0, 1fr) 400px;
+  }
+
+  .sleep {
+    height: auto;
+    min-height: 176px;
+  }
+}
+
+@container vitals (width >= 1360px) {
+  .bays {
+    flex: 1 0 auto;
+    grid-template:
+      'ready rows view' minmax(320px, 1fr)
+      'ready rows sleep' 160px
+      'ready rows work' 48px
+      'ready notes work' 168px / 344px minmax(0, 1.15fr) minmax(0, 1fr);
+    height: 0;
+    min-height: 780px;
+  }
+
+  .view,
+  .sleep {
+    height: auto;
+    min-height: 0;
+  }
+
+  .bay {
+    min-height: 400px;
+  }
+
+  .nothing {
+    max-width: 1408px;
+  }
+
+  .import {
+    display: grid;
+    grid-template: auto 1fr auto auto / minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px 32px;
+  }
+
+  .drop {
+    grid-area: 1 / 2 / 5 / 3;
+    min-height: 320px;
+  }
+}
+
+@container vitals (width >= 2200px) {
+  .bays {
+    grid-template:
+      'ready rows view work' minmax(0, 1fr)
+      'ready rows sleep notes' 320px / 480px minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 0.8fr);
+  }
+
+  .row {
+    grid-template: 'name value spark state why' minmax(32px, 1fr) 'name day spark state why' auto / 168px 112px minmax(240px, 1fr) 88px 300px;
+    gap: 0 24px;
+  }
+
+  .ladder {
+    width: 128px;
+  }
+
+  .rowDay {
+    text-align: right;
+  }
+
+  .log {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}
