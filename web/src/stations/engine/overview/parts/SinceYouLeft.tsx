@@ -20,7 +20,7 @@ export function SinceYouLeft({ read, runs }: { read: OverviewRuns; runs: readonl
       </div>
       {ended ? (
         <>
-          <HalfHours bins={ended.bins} zone={zone} />
+          <HalfHours bins={ended.bins} zone={zone} edge={read.edge} />
           {ended.broken.length ? (
             <ul className={styles.broken} aria-label="Runs that broke">
               {ended.broken.slice(0, SHOWN).map((run) => (

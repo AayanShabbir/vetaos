@@ -10,7 +10,7 @@
 /* The number is a column of its own, so the order explains itself from top to bottom. */
 .need {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr);
   gap: 4px;
   align-content: start;
   padding: 5px 8px;
@@ -97,6 +97,19 @@
   padding: 0 8px;
 }
 
+[data-roomy] .need {
+  flex: 1;
+  max-height: 112px;
+}
+
+[data-roomy] .need > .holds {
+  grid-row: 1 / span 3;
+}
+
+[data-roomy] .why {
+  display: block;
+}
+
 /* A taller window has the room to say why. */
 @media (width >= 1800px) and (height >= 1000px) {
   .need > .holds {
@@ -110,13 +123,13 @@
 
 /* The tallest also names what is held up. */
 @media (width >= 1800px) and (height >= 1200px) {
-  .need {
+  .panel .need {
     flex: 1;
     max-height: 144px;
     padding-block: 12px;
   }
 
-  .need > .holds {
+  .panel .need > .holds {
     grid-row: 1 / span 4;
   }
 

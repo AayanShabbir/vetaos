@@ -36,8 +36,9 @@ export const isAlive = (run: DeckRun) => run.state === 'running' || run.state ==
 
 const STATE_SIGNAL: Record<LedgerRunState, Signal> = {
   failed: { tone: 'fail', word: 'failed' },
-  unknown: { tone: 'idle', word: 'state not known' },
-  stopping: { tone: 'wait', word: 'stopping' },
+  unknown: { tone: 'idle', word: 'not known' },
+  // It waits for nobody, so it is not amber.
+  stopping: { tone: 'run', word: 'stopping' },
   running: { tone: 'run', word: 'running' },
   queued: { tone: 'idle', word: 'queued' },
   cancelled: { tone: 'idle', word: 'cancelled' },

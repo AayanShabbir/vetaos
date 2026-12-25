@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Panel, type Source } from '../../../../components/deck';
+import { Panel } from '../../../../components/deck';
 import { Verdict } from '../../../../components/deck/Frame';
 import { Meta, Row, RowList, StateChip } from '../../../../components/kit/kit';
 import { CheckDots } from '../../github/CheckDots';
@@ -7,8 +7,8 @@ import { GITHUB_COMMITS_YEAR } from '../../github/githubSample';
 import { PullSlide } from '../../github/PullSlide';
 import { listedPulls, pullKey, pullPick, pullStatus } from '../../github/pullStatus';
 import type { useGitHub } from '../../github/useGitHub';
+import { githubSource } from '../githubSource';
 import { HISTORY_DAYS, historyDate } from '../overviewSample';
-import { SAMPLE } from '../overviewStory';
 import heat from './TokenHeatmap.module.css';
 import styles from './GitHubActivity.module.css';
 
@@ -30,18 +30,11 @@ export function GitHubActivity({ github }: { github: ReturnType<typeof useGitHub
       : '',
   );
 
-  const source: Source =
-    github.source === 'sample'
-      ? SAMPLE
-      : github.source === 'live' || github.source === 'cached'
-        ? { state: github.source === 'live' ? 'live' : 'stale', asOf: github.fetchedAt }
-        : { state: 'unknown', asOf: null, reason: 'reason' in github ? github.reason : undefined };
-
   return (
     <>
       <Panel
         title="GitHub"
-        source={source}
+        source={githubSource(github)}
       >
         {failed ? null : <Meta>{open ? `${list.length} open pull requests` : 'No open pull requests'}</Meta>}
         {sample ? (

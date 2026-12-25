@@ -1,3 +1,4 @@
+import type { Source } from '../../../components/deck';
 import type { PlanDataset } from '../../../data/enginePlan';
 import type { Pull } from '../github/githubContract';
 import { seconds } from './parts/hued';
@@ -22,9 +23,15 @@ export interface AskData {
   /** Ranked most urgent first. */
   alerts: readonly AskAlert[];
   plan: PlanDataset;
-  running: readonly AskRunning[];
+  /** Null when the runs on screen have no budget, or were not read: then `noBudget` says why. */
+  running: readonly AskRunning[] | null;
+  noBudget?: string;
   pulls: readonly Pull[];
   githubUnavailable?: string;
+  /** The tool the screen is filtered by. */
+  only?: string | null;
+  /** How far each answer can be trusted. An answer that is not named here comes from the sample. */
+  trust?: Partial<Record<AskId, Source>>;
 }
 
 export interface AskAnswer {
@@ -51,7 +58,9 @@ export function askAnswer(id: AskId, data: AskData): AskAnswer {
       question,
       answer: top
         ? `${top.title} — ${top.state}. ${top.reason} Next: ${top.actionLabel}.`
-        : 'Nothing needs you right now.',
+        : data.only
+          ? `Nothing about ${data.only} needs you.`
+          : 'Nothing needs you right now.',
       source: 'Needs you · ranked alerts',
     };
   }
@@ -76,6 +85,7 @@ export function askAnswer(id: AskId, data: AskData): AskAnswer {
     };
   }
   if (id === 'budget') {
+    if (!data.running) return { id, question, answer: `Not known. ${data.noBudget ?? ''}`.trim(), source: 'Running · engine ledger' };
     const ranked = data.running
       .map((task) => ({
         task,
@@ -87,8 +97,10 @@ export function askAnswer(id: AskId, data: AskData): AskAnswer {
       question,
       answer: ranked
         ? `${ranked.task.title} (${ranked.task.harness}) is closest to its budget: ${ranked.task.elapsed} of ${ranked.task.budget} used (${Math.round(ranked.share * 100)}%).`
-        : 'No task is running.',
-      source: 'Running now · task progress',
+        : data.only
+          ? `No ${data.only} task is running.`
+          : 'No task is running.',
+      source: 'Running · example tasks',
     };
   }
   const failing = data.pulls.flatMap((pull) => {

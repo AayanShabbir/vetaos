@@ -41,11 +41,23 @@ describe('Ask Veta answers', () => {
     const budget = askAnswer('budget', data);
     expect(budget.answer).toContain('Engineer: worker core');
     expect(budget.answer).toContain('48%');
-    expect(budget.source).toContain('Running now');
+    expect(budget.source).toContain('Running');
 
     const checks = askAnswer('checks', data);
     expect(checks.answer).toContain('#42');
     expect(checks.answer).toContain('lint');
     expect(checks.source).toContain('GitHub');
+  });
+
+  it('gives no budget where the runs on screen have none, and says why', () => {
+    const budget = askAnswer('budget', { ...data, running: null, noBudget: '1 run is alive, and the ledger gives no budget for them.' });
+    expect(budget.answer).toBe('Not known. 1 run is alive, and the ledger gives no budget for them.');
+    expect(budget.source).toBe('Running · engine ledger');
+  });
+
+  it('names the tool when the filter leaves nothing', () => {
+    const nothing = { ...data, alerts: [], running: [], only: 'Codex' };
+    expect(askAnswer('needs', nothing).answer).toBe('Nothing about Codex needs you.');
+    expect(askAnswer('budget', nothing).answer).toBe('No Codex task is running.');
   });
 });

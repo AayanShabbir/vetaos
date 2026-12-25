@@ -18,15 +18,31 @@ const COLUMNS = 60;
 const NAME = 104;
 /** A lane without a tool is named after its run, and that is longer. */
 const LONG_NAME = 152;
-const MOST_LANES = 8;
+/** What fits under the rest at 1440 by 900; a wide window is also taller. */
+const MOST_LANES = 7;
+const MOST_LANES_WIDE = 8;
+/** The field keeps this height when fewer lanes are drawn, so the screen around it stays where it is. */
+const LEAST_LANES = 5;
 /** Room for the title of a run above its bar, and how wide a bar must be to carry one. */
 const TITLED = 1800;
 const TITLE_MIN = 96;
 const CHAR = 7.3;
 
-const when = (run: DeckRun, now: number, zone: string | undefined) => {
+/** The height of the axis and the line under it, which an hour nobody read does not have. */
+const UNREAD_FOOT = 24;
+
+/** How a run ended or stands, when it is neither done nor failed: its own shape and its own word. */
+const OPEN_STATES: Partial<Record<DeckRun['state'], string>> = {
+  cancelled: '× cancelled',
+  unknown: '? not known',
+  stopping: 'stopping',
+};
+/** What the longest of these words needs. */
+const WORD = 88;
+
+const when = (run: DeckRun, now: number, zone: string | undefined, edge: string) => {
   const to = drawnTo(run, now);
-  const end = run.end === null ? (to === null ? 'end not recorded' : 'now') : clockText(run.end, zone);
+  const end = run.end === null ? (to === null ? 'end not recorded' : edge) : clockText(run.end, zone);
   return `${clockText(run.start, zone)} to ${end}`;
 };
 
@@ -38,6 +54,7 @@ function Bar({
   to,
   from,
   titled,
+  room: space,
 }: {
   run: DeckRun;
   x: (time: number) => number;
@@ -46,6 +63,8 @@ function Bar({
   from: number;
   to: number;
   titled: boolean;
+  /** The width of the field. */
+  room: number;
 }) {
   const start = x(Math.max(from, run.start));
   const stop = x(Math.min(to, drawnTo(run, to) ?? run.start));
@@ -56,6 +75,9 @@ function Bar({
   const room = Math.floor(wide / CHAR);
   // A run that broke stops short of its end, and the last piece stands apart.
   const snap = Math.max(start + 2, stop - 12);
+  const word = OPEN_STATES[run.state];
+  // Inside the open bar when it fits there, else after it, else left to the cursor and the table.
+  const wordAt = wide >= WORD + 8 ? start + 8 : stop + 8 + WORD <= space ? stop + 8 : null;
   return (
     <g data-tone={signal.tone} data-state={run.state} data-testid={`waterfall-run-${run.id}`}>
       {titled && wide >= TITLE_MIN ? (
@@ -65,6 +87,15 @@ function Bar({
       ) : null}
       {run.state === 'queued' ? (
         <rect className={styles.queued} x={start + 0.5} y={y + 0.5} width={Math.max(4, wide - 1)} height={high - 1} />
+      ) : word ? (
+        <>
+          <rect className={styles.open} x={start + 0.5} y={y + 0.5} width={Math.max(4, wide - 1)} height={high - 1} />
+          {wordAt === null ? null : (
+            <text className={styles.openWord} x={wordAt} y={mid + 4}>
+              {word}
+            </text>
+          )}
+        </>
       ) : run.beat ? null : (
         <rect className={styles.plain} x={start} y={y} width={(waits ?? stop) - start || 3} height={high} />
       )}
@@ -104,13 +135,11 @@ export function RunWaterfall({
   read,
   runs,
   tool,
-  note,
   onTool,
 }: {
   read: OverviewRuns;
   runs: readonly DeckRun[] | null;
   tool: string | null;
-  note: string | null;
   onTool: (id: string) => void;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>(1100);
@@ -118,22 +147,25 @@ export function RunWaterfall({
   const to = Math.ceil(read.now / MINUTE) * MINUTE;
   const from = to - HOUR;
   const all = useMemo(() => (runs ? runLanes(runs, HARNESS_SPECS, from, to) : []), [runs, from, to]);
-  const lanes: readonly RunLane[] = all.slice(0, MOST_LANES);
+  const titled = width >= TITLED;
+  const lanes: readonly RunLane[] = all.slice(0, titled ? MOST_LANES_WIDE : MOST_LANES);
   const top = useMemo(
     () => roundUp(Math.max(0, ...lanes.flatMap((lane) => lane.runs.flatMap((run) => run.beat ?? [])))),
     [lanes],
   );
   const counted = lanes.some((lane) => lane.runs.some((run) => run.beat));
 
-  const titled = width >= TITLED;
   const high = 12;
   const above = titled ? 20 : 4;
   const pitch = high + above + (titled ? 4 : 2);
   const name = lanes.some((lane) => !lane.tool) ? LONG_NAME : NAME;
   const room = Math.max(1, width - name);
-  const height = Math.max(1, lanes.length) * pitch;
+  const rows = Math.max(LEAST_LANES, lanes.length);
+  const height = rows * pitch;
   const x = (time: number) => Math.round(((time - from) / (to - from)) * room);
   const { ticks } = timeTicks(from, to, room, 160);
+  // The end of the axis is always named; a tick too close to it gives way.
+  const named = [...ticks.filter((tick) => room - x(tick) >= 64), to];
 
   const layers = HEAT_CSS.map((fill, step) => ({
     fill,
@@ -164,7 +196,7 @@ export function RunWaterfall({
     if (!run) return `${lane.label} ${clockText(minute, read.zone)}: no run`;
     const beat = run.beat?.[Math.floor((minute + MINUTE / 2 - run.start) / MINUTE)];
     const who = lane.label === run.title ? run.title : `${lane.label}, ${run.title}`;
-    return `${who}: ${runSignal(run).word}, ${when(run, read.now, read.zone)}${beat === undefined ? '' : `, ${beat} events at ${clockText(minute, read.zone)}`}`;
+    return `${who}: ${runSignal(run).word}, ${when(run, read.now, read.zone, read.edge)}${beat === undefined ? '' : `, ${beat} events at ${clockText(minute, read.zone)}`}`;
   };
   const { cell, field } = useCursor({
     label: `${LABEL}, cursor`,
@@ -186,6 +218,14 @@ export function RunWaterfall({
     pick(cell);
   };
 
+  // An empty hour keeps its lines. An hour nobody read has the lanes too, but no times.
+  const blank = (marks: readonly number[]) => (
+    <svg className={styles.blank} style={{ left: name }} width={room} height={height} aria-hidden="true">
+      <path className={styles.grid} d={marks.map((tick) => `M${Math.min(room - 1, x(tick)) + 0.5} 0V${height}`).join('')} />
+      <path className={styles.track} d={Array.from({ length: rows }, (_, row) => `M0 ${row * pitch + above + high + 0.5}H${room}`).join('')} />
+    </svg>
+  );
+
   const total = all.reduce((sum, lane) => sum + lane.runs.length, 0);
   const summary = [
     `${total} ${total === 1 ? 'run' : 'runs'}`,
@@ -193,10 +233,10 @@ export function RunWaterfall({
     runs && !counted && total ? 'events a minute are not known' : null,
     counted ? '1 cell = 1 min' : null,
     lanes.some((lane) => lane.tool) ? 'press a lane to filter' : null,
+    read.source.state === 'stale' ? 'ends at the last read' : null,
   ];
   return (
     <Panel title={LABEL} source={read.source} className={styles.panel} data-testid="overview-waterfall">
-      {note ? <span className={styles.note}>{note}</span> : null}
       {runs ? (
         <Frame
           label={LABEL}
@@ -217,7 +257,7 @@ export function RunWaterfall({
                     <tr key={run.id}>
                       <th scope="row">{lane.label}</th>
                       <td>{run.title}</td>
-                      <td>{when(run, read.now, read.zone)}</td>
+                      <td>{when(run, read.now, read.zone, read.edge)}</td>
                       <td>{runSignal(run).word}</td>
                     </tr>
                   )),
@@ -255,7 +295,7 @@ export function RunWaterfall({
                     />
                     <path
                       className={styles.track}
-                      d={lanes.map((_, row) => `M0 ${row * pitch + above + high + 0.5}H${room}`).join('')}
+                      d={Array.from({ length: rows }, (_, row) => `M0 ${row * pitch + above + high + 0.5}H${room}`).join('')}
                     />
                     {layers.map((layer) => (layer.d ? <path key={layer.fill} d={layer.d} style={{ fill: layer.fill }} /> : null))}
                     {lanes.map((lane, row) =>
@@ -269,6 +309,7 @@ export function RunWaterfall({
                           from={from}
                           to={to}
                           titled={titled}
+                          room={room}
                         />
                       )),
                     )}
@@ -290,15 +331,18 @@ export function RunWaterfall({
                 </div>
               </>
             ) : (
-              <span className={styles.none}>{tool ? 'No run of this tool in the last 60 minutes' : 'No run in the last 60 minutes'}</span>
+              <>
+                {blank(ticks)}
+                <span className={styles.none} style={{ left: name + 8 }}>{tool ? 'No run of this tool in the last 60 minutes' : 'No run in the last 60 minutes'}</span>
+              </>
             )}
           </div>
           <div className={styles.axis} style={{ marginLeft: name, width: room }} aria-hidden="true">
-            {ticks.map((tick) => {
+            {named.map((tick) => {
               const px = x(tick);
               return (
                 <span key={tick} data-side={px < 24 ? 'start' : px > room - 24 ? 'end' : 'middle'} style={{ left: Math.min(room - 1, px) }}>
-                  {tick === to ? 'now' : clockText(tick, read.zone)}
+                  {tick === to ? read.edge : clockText(tick, read.zone)}
                 </span>
               );
             })}
@@ -310,7 +354,14 @@ export function RunWaterfall({
             {counted ? <HeatKey top={`${top} events a minute`} /> : null}
           </div>
         </Frame>
-      ) : null}
+      ) : (
+        <div ref={ref} className={styles.field} style={{ height: height + UNREAD_FOOT }}>
+          {blank([])}
+          <span className={styles.none} style={{ left: name + 8 }}>
+            not known
+          </span>
+        </div>
+      )}
     </Panel>
   );
 }

@@ -30,6 +30,8 @@ export function NeedsYou({
   toolName,
   now,
   liveNow,
+  unread,
+  roomy,
   selectedId,
   openedId,
   rowRef,
@@ -43,6 +45,10 @@ export function NeedsYou({
   toolName: string | null;
   now: number;
   liveNow: number;
+  /** Why no pull request could be read, so an approval may be missing from the list. */
+  unread: string | null;
+  /** There is room to say why. */
+  roomy: boolean;
   selectedId: string;
   openedId: string | null;
   rowRef: (id: string) => Ref<HTMLButtonElement>;
@@ -51,11 +57,12 @@ export function NeedsYou({
   onGo: (need: Need) => void;
 }) {
   return (
-    <Panel title={`Needs you · ${needs.length}`} source={SAMPLE} className={styles.panel}>
+    <Panel title={`Needs you · ${needs.length}`} source={SAMPLE} className={styles.panel} data-roomy={roomy || undefined}>
       <Meta>
         {`${needs.length} ${needs.length === 1 ? 'alert' : 'alerts'} · most held up first`}
         {hidden ? ` · ${hidden} not about ${toolName}` : ''}
       </Meta>
+      {unread ? <Meta>{`Pull requests not read, so an approval may be missing · ${unread}`}</Meta> : null}
       {needs.length ? (
         <RowList>
           {needs.map((need, index) => {

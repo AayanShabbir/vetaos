@@ -2,7 +2,7 @@ import type { Source } from '../../../components/deck';
 import type { Tone } from '../../../components/kit/kit';
 import type { PlanDataset } from '../../../data/enginePlan';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
-import type { EngineTabId } from '../../../data/shell';
+import { ENGINE_TAB_LABELS, type EngineTabId } from '../../../data/shell';
 import type { GitHubView } from '../github/useGitHub';
 import { pullKey } from '../github/pullStatus';
 import { heldBy } from './overviewRuns';
@@ -101,9 +101,9 @@ const FIXED: readonly Need[] = [
     state: 'Signed out',
     tone: 'wait',
     reason: 'No live connection; no rows are shown from it.',
-    actionLabel: 'Open Map',
+    actionLabel: `Open ${ENGINE_TAB_LABELS.orbital}`,
     target: 'orbital',
-    scope: 'Opens Map · read-only.',
+    scope: `Opens ${ENGINE_TAB_LABELS.orbital} · read-only.`,
     tool: 'opencode',
     holds: DEMO_SNAPSHOT.tasks.filter((task) => task.harness === 'OpenCode' && task.status !== 'done').map((t) => t.title),
     since: SAMPLE_WAITS.signIn,
@@ -142,10 +142,13 @@ const FIXED: readonly Need[] = [
 
 const TONE_RANK: Record<Tone, number> = { fail: 0, wait: 1, idle: 2, ok: 3 };
 
+/** Not known is not zero: it ranks below a need that is known to hold something up, and above one that holds up nothing. */
+const weight = ({ holds }: Need) => (holds === null ? 0.5 : holds.length);
+
 /** What holds up the most other work comes first. How long it has waited does not count. */
 export function rankNeeds(needs: readonly Need[]): Need[] {
   return [...needs].sort(
-    (a, b) => (b.holds?.length ?? 0) - (a.holds?.length ?? 0) || TONE_RANK[a.tone] - TONE_RANK[b.tone],
+    (a, b) => weight(b) - weight(a) || TONE_RANK[a.tone] - TONE_RANK[b.tone],
   );
 }
 

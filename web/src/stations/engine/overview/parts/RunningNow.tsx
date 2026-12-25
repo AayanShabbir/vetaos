@@ -18,11 +18,12 @@ const share = (task: SavantTask) =>
 /** The newest line of the task's own step log, without its clock time. */
 const lastLine = (task: SavantTask) => task.stepLog.at(-1)?.slice(9).replace(/^\[[^\]]+\]\s*/, '') ?? null;
 
-function Run({ run, now, onOpen }: { run: DeckRun; now: number; onOpen: (taskId: string) => void }) {
+function Run({ run, now, zone, onOpen }: { run: DeckRun; now: number; zone: string | undefined; onOpen: (taskId: string) => void }) {
   const task = DEMO_SNAPSHOT.tasks.find((item) => item.task_id === run.taskId);
   const signal = runSignal(run);
-  // A queued run has used nothing and said nothing yet, so it is one line.
+  // A ledger run has no budget and no words of its own, and a queued one has used nothing yet: one line each.
   const queued = run.state === 'queued';
+  const line = queued || !task;
   const time = task
     ? queued
       ? ''
@@ -30,14 +31,14 @@ function Run({ run, now, onOpen }: { run: DeckRun; now: number; onOpen: (taskId:
     : isAlive(run)
       ? `for ${spanShort(now - run.start)}`
       : run.end === null
-        ? `since ${clockText(run.start)}`
-        : `at ${clockText(run.end)}`;
+        ? `since ${clockText(run.start, zone)}`
+        : `at ${clockText(run.end, zone)}`;
   const body = (
     <>
-      <span className={styles.name}>{run.title}</span>
+      <span className={styles.name} title={run.title}>{run.title}</span>
       <span className={styles.facts}>
         <Verdict signal={signal} />
-        <Meta>{[run.tool ? toolName(run.tool) : '', time].filter(Boolean).join(' · ')}</Meta>
+        <Meta>{[run.tool && !line ? toolName(run.tool) : '', time].filter(Boolean).join(' · ')}</Meta>
       </span>
       {task && !queued ? (
         <span
@@ -55,7 +56,7 @@ function Run({ run, now, onOpen }: { run: DeckRun; now: number; onOpen: (taskId:
     </>
   );
   return (
-    <li className={styles.run} data-tone={signal.tone} data-queued={queued || undefined}>
+    <li className={styles.run} data-tone={signal.tone} data-line={line || undefined}>
       {task ? (
         <button
           type="button"
@@ -96,6 +97,7 @@ export function RunningNow({
   onOpen: (taskId: string) => void;
 }) {
   const alive = runs?.filter(isAlive) ?? [];
+  const running = alive.filter((run) => run.state === 'running').length;
   const queued = runs?.filter((run) => run.state === 'queued') ?? [];
   const finished = read.sample
     ? []
@@ -104,7 +106,7 @@ export function RunningNow({
         .sort((a, b) => b.start - a.start);
   return (
     <Panel
-      title={runs ? `Running · ${alive.length}` : 'Running'}
+      title={runs ? `Running · ${running}` : 'Running'}
       source={read.source}
       className={styles.panel}
       data-testid={read.sample ? 'overview-running' : 'engine-ledger-panel'}
@@ -123,20 +125,19 @@ export function RunningNow({
           {alive.length + queued.length ? (
             <RowList aria-label="Running tasks">
               {[...alive, ...queued].map((run) => (
-                <Run key={run.id} run={run} now={read.now} onOpen={onOpen} />
+                <Run key={run.id} run={run} now={read.now} zone={read.zone} onOpen={onOpen} />
               ))}
             </RowList>
           ) : null}
           {finished.length ? (
-            <>
-              <h3 className={styles.sub}>{`Finished · ${finished.length}`}</h3>
+            <div className={styles.finished}>
+              <h3 className={styles.sub}>{`Finished · ${finished.length}${finished.length > FINISHED ? `, the newest ${FINISHED} here` : ''}`}</h3>
               <RowList aria-label="Finished runs">
                 {finished.slice(0, FINISHED).map((run) => (
-                  <Run key={run.id} run={run} now={read.now} onOpen={onOpen} />
+                  <Run key={run.id} run={run} now={read.now} zone={read.zone} onOpen={onOpen} />
                 ))}
               </RowList>
-              {finished.length > FINISHED ? <Meta>{`${finished.length - FINISHED} older runs are in Dashboard.`}</Meta> : null}
-            </>
+            </div>
           ) : null}
         </>
       ) : null}
