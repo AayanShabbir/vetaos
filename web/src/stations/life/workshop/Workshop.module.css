@@ -68,17 +68,13 @@
   align-items: center;
   justify-content: center;
   color: var(--text-secondary);
-
-  /* The words in the middle stand on clear ground, not on a row of dots. */
-  background:
-    linear-gradient(var(--bg-void), var(--bg-void)) center / 176px 40px no-repeat,
-    radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px;
+  background: var(--bg-void);
 }
 
 /* No words stand on these two. */
 .savedPlate,
 .frozenPlate {
-  background: radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px;
+  background: transparent;
 }
 
 .statusRow {
@@ -145,9 +141,9 @@
 .stopButton,
 .discardButton,
 .pttPad {
-  border: 1px solid var(--border-hairline-strong);
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--text-primary);
   font: 500 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
@@ -204,7 +200,6 @@
 
 .discardButton:hover,
 .pttPad:hover {
-  border-color: var(--hv-accent);
   background: var(--surface-control-hover);
 }
 
@@ -217,7 +212,6 @@
 }
 
 .pttPad[aria-pressed='true'] {
-  border-color: var(--hv-status-attention);
   background: var(--apple-amber-soft);
 }
 
@@ -243,7 +237,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border: 1px solid var(--hv-edge-dim);
+  background: var(--hv-panel-elevated);
 }
 
 .draftTitle {

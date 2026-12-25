@@ -32,14 +32,15 @@ const SIDES = [
 ] as const;
 
 /** What each kind of thread looks like, with its count. It is the key and the score in one. */
+/** Each swatch is a small copy of the band it stands for, so the key does not lean on colour alone. */
 const KEY: ReadonlyArray<readonly [Outcome, string]> = [
-  ['on time', 'M4 1V15M8 1V15M12 1V15'],
-  ['late', 'M1 1C1 8 7 8 7 15M5 1C5 8 11 8 11 15M9 1C9 8 15 8 15 15'],
-  ['cut short', 'M4 1V15M8 1V6M12 1V6'],
-  ['not done', 'M4 1V8M8 1V8M12 1V8M2 8.5H14'],
+  ['on time', 'M2 1H14V15H2Z'],
+  ['late', 'M1 1H8C8 8 15 8 15 15H8C8 8 1 8 1 1Z'],
+  ['cut short', 'M2 1H14L7 15H2Z'],
+  ['not done', 'M2 1H14V7H2ZM2 9H14V10H2Z'],
   ['not planned', 'M2 9H14V15H2Z'],
-  ['runs', 'M4 1V15M8 1V15M12 1V4'],
-  ['ahead', 'M4 1V11M8 1V11M12 1V11'],
+  ['runs', 'M2 1H14L8 11H2Z'],
+  ['ahead', 'M2 1H14V6H2Z'],
 ];
 
 const missed = (block: DayBlock) => Number(block.outcome === 'not done');
@@ -60,6 +61,24 @@ export function DayLoom({
   const gutter = box.width < 900 ? 56 : 80;
   const hour = (box.width - gutter) / (DAY_TO - DAY_FROM);
   const x = (at: number) => gutter + (at - DAY_FROM) * hour;
+  /** One flat band from the plan down to what happened. The outer strands bound it. */
+  const band = (block: DayBlock, start: number, end: number) => {
+    const strands = [...threads(block, now)].sort((a, b) => a.from - b.from);
+    const left = strands[0];
+    const right = strands[strands.length - 1];
+    if (!left || !right) return '';
+    const low = (reach: number) => start + (end - start) * reach;
+    const bend = (y: number) => (start + y) / 2;
+    const pad = 2;
+    const [lowL, lowR] = [low(left.reach), low(right.reach)];
+    return [
+      `M${x(left.from) - pad} ${start}`,
+      `C${x(left.from) - pad} ${bend(lowL)} ${x(left.to) - pad} ${bend(lowL)} ${x(left.to) - pad} ${lowL}`,
+      `L${x(right.to) + pad} ${lowR}`,
+      `C${x(right.to) + pad} ${bend(lowR)} ${x(right.from) + pad} ${bend(lowR)} ${x(right.from) + pad} ${start}`,
+      'Z',
+    ].join('');
+  };
   const loom = Math.max(PLAN + DONE + 48, Math.floor((box.height - AXIS - BETWEEN) / 2));
   const height = AXIS + loom * 2 + BETWEEN;
   const counts = useMemo(() => tally(blocks), [blocks]);
@@ -123,20 +142,15 @@ export function DayLoom({
                           style={
                             { '--thread': TONE_COLOR[OUTCOME_TONE[block.outcome]] } as CSSProperties
                           }
-                          d={threads(block, now)
-                            .map(({ from, to, reach }) => {
-                              const low = start + (end - start) * reach;
-                              const bend = (start + low) / 2;
-                              const [a, b] = [x(from).toFixed(1), x(to).toFixed(1)];
-                              return `M${a} ${start}C${a} ${bend} ${b} ${bend} ${b} ${low}`;
-                            })
-                            .join('')
-                            .concat(
-                              missed(block)
-                                ? `M${x(block.plan![0])} ${(start + end) / 2}H${x(block.plan![1])}`
-                                : '',
-                            )}
+                          d={band(block, start, end)}
                         />
+                        {missed(block) ? (
+                          <path
+                            className={styles.gap}
+                            data-outcome={block.outcome}
+                            d={`M${x(block.plan![0])} ${(start + end) / 2}H${x(block.plan![1])}`}
+                          />
+                        ) : null}
                       </g>
                     ))}
                 </g>
@@ -272,7 +286,7 @@ export function DayLoom({
             {KEY.filter(([outcome]) => counts[outcome] > 0).map(([outcome, mark]) => (
               <li key={outcome} data-outcome={outcome}>
                 <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d={mark} style={{ stroke: TONE_COLOR[OUTCOME_TONE[outcome]] }} />
+                  <path d={mark} style={{ fill: TONE_COLOR[OUTCOME_TONE[outcome]], fillOpacity: 0.6 }} />
                 </svg>
                 <b>{counts[outcome]}</b> {outcome}
               </li>

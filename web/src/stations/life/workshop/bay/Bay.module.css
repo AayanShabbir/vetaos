@@ -7,9 +7,9 @@
   gap: 8px;
   height: 32px;
   padding: 0 12px;
-  border: 1px solid var(--border-hairline-strong);
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--text-primary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   white-space: nowrap;
@@ -27,7 +27,6 @@
 }
 
 .pin:hover:not(:disabled) {
-  border-color: var(--hv-accent);
   background: var(--surface-control-hover);
 }
 
@@ -186,10 +185,7 @@
   min-height: 128px;
   padding: 8px;
   overflow: hidden;
-  border: 1px solid var(--hv-edge-dim);
-  background:
-    radial-gradient(circle at 2px 8px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 16px,
-    var(--bg-void);
+  background: var(--bg-void);
 }
 
 .finderMarks {
@@ -259,10 +255,7 @@
   flex-direction: column;
   justify-content: center;
   padding: 24px 0;
-  border: 1px solid var(--hv-edge-dim);
-  background:
-    radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px,
-    var(--bg-void);
+  background: var(--bg-void);
 }
 
 .stateText,

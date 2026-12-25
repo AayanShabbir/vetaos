@@ -1,4 +1,4 @@
-import { useId, useMemo, type RefObject } from 'react';
+import { useMemo, type RefObject } from 'react';
 import type { SourceState } from '../../components/deck';
 import type { NamedAction } from '../../actions/namedActions';
 import { Btn } from '../../components/kit/kit';
@@ -178,7 +178,6 @@ const LANE = 64;
 /** With an empty queue the gate stands open for what was read, and shut for what was not. */
 export function OpenGate({ readers, look }: { readers: Inbox['readers']; look: NamedAction }) {
   const [ref, box] = useBox<HTMLDivElement>({ width: 800, height: 420 });
-  const hatch = useId();
   const lane = Math.min(168, Math.max(LANE, Math.floor((box.height - 28) / readers.length)));
   const names = Math.round(Math.min(480, Math.max(200, box.width * 0.26)));
   const gate = Math.round(box.width * 0.56);
@@ -195,15 +194,6 @@ export function OpenGate({ readers, look }: { readers: Inbox['readers']; look: N
       </div>
       <div className={styles.gateField} style={{ height }}>
         <svg className={styles.gateArt} width={box.width} height={height} aria-hidden="true">
-          <pattern
-            id={hatch}
-            width="8"
-            height="8"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <path className={styles.hatch} d="M0 0V8" />
-          </pattern>
           {readers.map((reader, index) => {
             const y = index * lane + lane / 2;
             const read = reader.asks !== null;
@@ -215,7 +205,6 @@ export function OpenGate({ readers, look }: { readers: Inbox['readers']; look: N
                   y={y - flow / 2}
                   width={(read ? box.width : gate - 12) - names}
                   height={flow}
-                  fill={read ? undefined : `url(#${hatch})`}
                 />
                 <path
                   className={read ? styles.jamb : styles.shut}

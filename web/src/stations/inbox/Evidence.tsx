@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { NamedAction } from '../../actions/namedActions';
 import { Ladder, Panel, Truth, type Source } from '../../components/deck';
 import { Btn, KeyValue, SectionTitle, StateChip } from '../../components/kit/kit';
+import kit from '../../components/kit/kit.module.css';
 import type { MoveProps } from '../../motion';
 import { latest } from '../../requests/useEngineData';
 import type { createRequestAdapter } from '../../requests/requestAdapter';
@@ -97,7 +98,7 @@ export function Evidence({
             {openLabel(ask.place)}
           </Btn>
           <span>
-            <kbd>Enter</kbd> does the same. Nothing is answered here.
+            <kbd className={kit.key}>Enter</kbd> does the same. Nothing is answered here.
           </span>
         </div>
       </div>
