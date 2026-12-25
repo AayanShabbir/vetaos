@@ -16,6 +16,7 @@ const BASE_HEADERS = Object.freeze({
 });
 
 const MIME_TYPES = Object.freeze({
+  '.bin': 'application/octet-stream',
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',

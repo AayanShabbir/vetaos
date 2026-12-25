@@ -11,6 +11,7 @@ const DEFAULT_UPSTREAM_TIMEOUT_MS = 12_000;
 const SHUTDOWN_DRAIN_MS = 5_000;
 
 const MIME_TYPES = Object.freeze({
+  '.bin': 'application/octet-stream',
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
