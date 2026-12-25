@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Tone } from '../../../components/kit/kit';
+import type { DeckTone } from '../../../components/deck';
 import styles from './FlowGraph.module.css';
 
 export interface FlowTask {
@@ -14,17 +14,25 @@ export interface FlowTask {
   note?: string;
 }
 
-const STATUS: Record<string, { label: string; tone: Tone; glyph: string }> = {
+export interface FlowState {
+  label: string;
+  tone: DeckTone;
+  glyph: string;
+}
+
+const STATUS: Record<string, FlowState> = {
   complete: { label: 'Done', tone: 'ok', glyph: '✓' },
   ready: { label: 'Ready', tone: 'wait', glyph: '◆' },
   waiting: { label: 'Waiting', tone: 'idle', glyph: '○' },
-  'in-progress': { label: 'Running', tone: 'ok', glyph: '●' },
-  blocked: { label: 'Blocked', tone: 'fail', glyph: '▲' },
+  'in-progress': { label: 'Running', tone: 'run', glyph: '●' },
+  // Held up by other steps. Not broken, so not red; not on the owner, so not amber.
+  blocked: { label: 'Blocked', tone: 'idle', glyph: '⊘' },
+  failed: { label: 'Failed', tone: 'fail', glyph: '▲' },
   approval: { label: 'Needs you', tone: 'wait', glyph: '◆' },
 };
 
-const statusOf = (status: string) =>
-  STATUS[status] ?? { label: status.charAt(0).toUpperCase() + status.slice(1), tone: 'idle' as Tone, glyph: '○' };
+export const statusOf = (status: string): FlowState =>
+  STATUS[status] ?? { label: status.charAt(0).toUpperCase() + status.slice(1), tone: 'idle', glyph: '○' };
 
 const metOf = (task: FlowTask) => task.acceptance?.filter((item) => item.met).length ?? 0;
 
@@ -59,16 +67,22 @@ const label = (task: FlowTask) =>
     task.acceptance?.length ? ` ${metOf(task)} of ${task.acceptance.length} pass conditions met.` : ''
   }`;
 
-/** One bar per pass condition, filled when met. */
+/** One mark per pass condition. It fills from the bottom when its proof arrives. */
+export function ProofMarks({ of: conditions }: { of: readonly { met: boolean }[] }) {
+  return (
+    <span className={styles.marks} aria-hidden="true">
+      {conditions.map((item, i) => (
+        <span key={i} className={styles.mark} data-met={item.met} />
+      ))}
+    </span>
+  );
+}
+
 function Conditions({ task }: { task: FlowTask }) {
   if (!task.acceptance?.length) return null;
   return (
     <span className={styles.conditions}>
-      <span className={styles.bars} aria-hidden="true">
-        {task.acceptance.map((item, i) => (
-          <span key={i} data-met={item.met} />
-        ))}
-      </span>
+      <ProofMarks of={task.acceptance} />
       {`${metOf(task)}/${task.acceptance.length}`}
     </span>
   );
@@ -200,11 +214,7 @@ export function LaneGraph({
     const y2 = b.y + cardH(to) / 2;
     // Turns just before the target, so lines into one task share a trunk.
     const turn = x2 - (column - card) / 2;
-    const r = Math.min(8, Math.abs(y2 - y1) / 2);
-    const s = Math.sign(y2 - y1);
-    return r
-      ? `M${x1} ${y1}H${turn - r}Q${turn} ${y1} ${turn} ${y1 + s * r}V${y2 - s * r}Q${turn} ${y2} ${turn + r} ${y2}H${x2}`
-      : `M${x1} ${y1}H${x2}`;
+    return y1 === y2 ? `M${x1} ${y1}H${x2}` : `M${x1} ${y1}H${turn}V${y2}H${x2}`;
   };
 
   if (!fits)
@@ -218,12 +228,12 @@ export function LaneGraph({
     <div ref={ref} className={styles.lanes} data-compact={compact || undefined}>
       <div className={styles.field} role="group" aria-label={name} data-testid="flow-graph" style={{ width, height }}>
         {lanes.map((role, i) => (
-          <div key={role} className={styles.lane} data-role={role} style={{ top: laneTop[i], height: need[i] }}>
+          <div key={role} className={styles.lane} style={{ top: laneTop[i], height: need[i] }}>
             {notes?.[role] && !compact ? (
               <button
                 type="button"
                 className={styles.laneHead}
-                data-testid={`plan-role-${role.toLowerCase()}`}
+                data-testid={`flow-lane-${role.toLowerCase()}`}
                 onClick={() => onLane?.(role)}
               >
                 <strong>{role}</strong>
@@ -257,7 +267,6 @@ export function LaneGraph({
               type="button"
               className={styles.card}
               data-tone={state.tone}
-              data-role={task.role}
               data-card={task.id}
               data-roomy={roomy || undefined}
               data-selected={selectedId === task.id}
@@ -276,7 +285,10 @@ export function LaneGraph({
               {roomy && task.acceptance?.some((item) => item.text) && (
                 <span className={styles.checks}>
                   {task.acceptance.map((item, i) => (
-                    <span key={i} data-met={item.met}>{`${item.met ? '✓' : '○'} ${item.text}`}</span>
+                    <span key={i} data-met={item.met}>
+                      <ProofMarks of={[item]} />
+                      {item.text}
+                    </span>
                   ))}
                 </span>
               )}
@@ -348,7 +360,6 @@ export function RailGraph({ tasks, label: name = 'Task dependency graph', select
         {edgesOf(rows).map(({ from, to }) => {
           const a = spot.get(from)!;
           const b = spot.get(to)!;
-          const bend = Math.min(ROW_H, b.y - a.y) / 2;
           return (
             <path
               key={`${from}-${to}`}
@@ -356,20 +367,25 @@ export function RailGraph({ tasks, label: name = 'Task dependency graph', select
               data-done={done.has(from)}
               className={styles.edge}
               // Runs down the source's track and crosses over in the last row.
-              d={`M${a.x} ${a.y}V${b.y - bend * 2}C${a.x} ${b.y - bend} ${b.x} ${b.y - bend} ${b.x} ${b.y}`}
+              d={`M${a.x} ${a.y}V${b.y - ROW_H / 2}H${b.x}V${b.y}`}
             />
           );
         })}
-        {rows.map((task) => (
-          <circle
-            key={task.id}
-            className={styles.dot}
-            data-tone={statusOf(task.status).tone}
-            cx={spot.get(task.id)!.x}
-            cy={spot.get(task.id)!.y}
-            r={selectedId === task.id ? 7 : 5}
-          />
-        ))}
+        {rows.map((task) => {
+          const { x, y } = spot.get(task.id)!;
+          const r = selectedId === task.id ? 6 : 4;
+          return (
+            <rect
+              key={task.id}
+              className={styles.dot}
+              data-tone={statusOf(task.status).tone}
+              x={x - r}
+              y={y - r}
+              width={r * 2}
+              height={r * 2}
+            />
+          );
+        })}
       </svg>
       <ul className={styles.rows}>
         {rows.map((task) => {
@@ -392,7 +408,7 @@ export function RailGraph({ tasks, label: name = 'Task dependency graph', select
                   <span className={styles.meta}>{`${task.id}${task.role ? ` · ${task.role}` : ''}`}</span>
                 </span>
                 <span className={styles.rowEnd}>
-                  <span className={styles.state}>{state.label}</span>
+                  <span className={styles.state}>{`${state.glyph} ${state.label}`}</span>
                   <Conditions task={task} />
                 </span>
               </button>

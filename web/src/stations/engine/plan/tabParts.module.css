@@ -8,7 +8,8 @@
   gap: 8px;
   min-height: 0;
   color: var(--hv-text-primary);
-  font: var(--type-label-size)/16px var(--font-ui);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .body p {
@@ -50,6 +51,7 @@
 .flow {
   --card: 184px;
   --half-card: 48px;
+  --wire: var(--border-hairline-strong);
 
   display: grid;
   flex: 1;
@@ -66,7 +68,7 @@
 }
 
 .flowColumn + .flowColumn {
-  border-left: 1px dashed var(--hv-edge-dim);
+  border-left: 1px solid var(--hv-edge-dim);
 }
 
 .body .flowEmpty {
@@ -86,9 +88,9 @@
   position: absolute;
   top: var(--half-card);
   bottom: var(--half-card);
-  width: 2px;
+  width: 1px;
+  background: var(--wire);
   content: '';
-  background: color-mix(in srgb, var(--hv-text-primary) 28%, transparent);
 }
 
 .stack[data-trunk~='into']::before {
@@ -108,11 +110,11 @@
 .slot[data-into]::before,
 .slot[data-out]::after {
   position: absolute;
-  top: calc(50% - 1px);
+  top: 50%;
   width: calc((100% - var(--card)) / 2);
-  height: 2px;
+  height: 1px;
+  background: var(--wire);
   content: '';
-  background: color-mix(in srgb, var(--hv-text-primary) 28%, transparent);
 }
 
 .slot[data-into]::before {
@@ -123,42 +125,17 @@
   right: 0;
 }
 
+/* A lit edge is on the path: thicker and in full ink. It does not move, because nothing on it does. */
 .slot[data-into='lit']::before,
 .slot[data-out='lit']::after {
-  background: repeating-linear-gradient(
-      90deg,
-      var(--hv-status-idle) 0 8px,
-      color-mix(in srgb, var(--hv-status-idle) 30%, transparent) 8px 12px
-    )
-    0 0 / 24px 100%;
-  animation: flow-move 1.8s linear infinite;
-}
-
-@keyframes flow-move {
-  to {
-    background-position: 24px 0;
-  }
+  top: calc(50% - 1px);
+  height: 3px;
+  background: var(--hv-text-primary);
 }
 
 @media (width >= 2400px) {
   .flow {
     --card: 276px;
     --half-card: 72px;
-  }
-
-  .slot > * {
-    zoom: 1.5;
-  }
-}
-
-:root[data-motion='reduced'] :is(.slot)::before,
-:root[data-motion='reduced'] :is(.slot)::after {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .slot::before,
-  .slot::after {
-    animation: none;
   }
 }

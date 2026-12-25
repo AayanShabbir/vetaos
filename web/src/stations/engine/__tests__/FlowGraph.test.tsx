@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PLAN_SAMPLE } from '../../../data/enginePlan';
-import { depths, LaneGraph, RailGraph } from '../shared/FlowGraph';
+import { depths, LaneGraph, ProofMarks, RailGraph, statusOf } from '../shared/FlowGraph';
 
 const edgeCount = PLAN_SAMPLE.tasks.reduce((sum, task) => sum + task.dependsOn.length, 0);
 const left = (id: string) => parseFloat(screen.getByTestId(`flow-node-${id}`).style.left);
@@ -31,6 +31,20 @@ describe('plan graphs', () => {
     expect(node).toHaveTextContent('0/2');
     fireEvent.click(node);
     expect(onPick).toHaveBeenCalledWith('P-05');
+  });
+
+  it('gives one mark for each pass condition and fills it when it is met', () => {
+    const { container, rerender } = render(<ProofMarks of={[{ met: true }, { met: false }]} />);
+    const marks = () => [...container.querySelectorAll('[data-met]')].map((mark) => mark.getAttribute('data-met'));
+    expect(marks()).toEqual(['true', 'false']);
+    rerender(<ProofMarks of={[{ met: true }, { met: true }]} />);
+    expect(marks()).toEqual(['true', 'true']);
+  });
+
+  it('keeps red for what failed', () => {
+    expect(statusOf('failed').tone).toBe('fail');
+    for (const status of ['complete', 'ready', 'waiting', 'in-progress', 'blocked', 'approval'])
+      expect(statusOf(status).tone).not.toBe('fail');
   });
 
   it('never runs off a narrow panel: it switches to the rail', () => {
