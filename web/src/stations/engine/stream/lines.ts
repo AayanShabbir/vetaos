@@ -1,3 +1,4 @@
+import { whole } from '../../../components/deck/format';
 import type { LedgerRun, LedgerRunState } from '../../../ledger/ledgerContract';
 
 export type LineKind = 'says' | 'call' | 'output' | 'done' | 'failed' | 'waits' | 'state';
@@ -62,10 +63,14 @@ export function clockText(at: number): string {
   return `${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}.${pad(time.getMilliseconds(), 3)}`;
 }
 
+/** A number of lines in words, so that one is not "1 lines". */
+export const linesText = (count: number) => `${whole(count)} ${count === 1 ? 'line' : 'lines'}`;
+
 export function tookText(took: number | null): string {
   if (took === null) return '';
   if (took < 1000) return `${Math.round(took)} ms`;
   if (took < 60_000) return `${(took / 1000).toFixed(1)} s`;
+  if (took >= 3_600_000) return `${Math.floor(took / 3_600_000)} h ${pad(Math.floor((took % 3_600_000) / 60_000))} m`;
   return `${Math.floor(took / 60_000)} m ${pad(Math.floor((took % 60_000) / 1000))} s`;
 }
 

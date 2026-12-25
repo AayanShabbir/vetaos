@@ -105,6 +105,10 @@ interface Told {
 }
 const nothingTold = (): Told => ({ state: [], since: [], failed: new Map(), open: new Set(), read: 0 });
 
+/** Whether two results are one read. Only its age makes a new object of a read, and two reads can fall in one second. */
+export const sameRead = (a: LedgerReadResult | null, b: LedgerReadResult | null) =>
+  a === b || (a !== null && b !== null && 'runs' in a && 'runs' in b && a.runs === b.runs);
+
 const readTime = (result: LedgerReadResult | null) => (result && 'runs' in result ? Date.parse(result.fetched_at) : null);
 
 export type StreamStore = ReturnType<typeof createStreamStore>;
@@ -302,7 +306,7 @@ export function createStreamStore({ sampleLines = SAMPLE_LINES } = {}) {
   async function showLedger() {
     const { result } = ledger;
     const runs = result && 'runs' in result ? result.runs : [];
-    if (state.pausedAt !== null && reels.ledger) return;
+    if (state.pausedAt !== null && reels.ledger?.lines.length) return;
     // The ledger says nothing about the time after it was read, so its clock stands there.
     const at = { read: result, now: readTime(result) ?? Date.now() };
     if (ledgerShown === result && reels.ledger) return ask(0, at);
@@ -323,6 +327,8 @@ export function createStreamStore({ sampleLines = SAMPLE_LINES } = {}) {
     ask(0, {
       ...at,
       loading: false,
+      // With no line there is nothing to hold, and a pause would only hide the read that brings the first one.
+      pausedAt: lines.length ? state.pausedAt : null,
       until: lines.length,
       question: { ...state.question, runs: kept.length ? new Set(kept) : null },
       chosen: from >= 0 && to >= 0 ? { from, to } : null,

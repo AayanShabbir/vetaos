@@ -84,7 +84,16 @@ const sum = (cells: Uint32Array, from: number, to: number) => {
   return total;
 };
 
-function readLanes(state: StreamState, cells: GridCells | null, broken: readonly Broken[], columns: number, most: number): Lane[] {
+/** A run that is at work, when the line that says so matches. It can have begun long before the time shown. */
+function atWork({ lines, names, doing, since, question }: StreamState, run: number): boolean {
+  // The ledger has one line for a run without an end, and that line says what the run does.
+  const unended = names.runs[run]?.span?.to === null;
+  if (doing[run] === 'quiet' && !unended) return false;
+  const line = unended ? lines.find((one) => one.run === run) : lines[since[run]!];
+  return line !== undefined && fitsGrid(line, names, question, 'run');
+}
+
+function readLanes(state: StreamState, cells: GridCells | null, broken: readonly Broken[], columns: number, most: number): { lanes: Lane[]; hidden: number } {
   const { by, names, doing, since, lines } = state;
   const list = by === 'tool' ? names.tools.map((name) => ({ name, by: null })) : names.runs;
   const lanes = list.map(({ name, by: who }, id): Lane => {
@@ -104,8 +113,16 @@ function readLanes(state: StreamState, cells: GridCells | null, broken: readonly
       doing: running ? 'running' : busy('waits') ? 'waits' : 'quiet',
     };
   });
-  // By run, only runs with lines in the time shown. The newest ones when there is no room for all.
-  return by === 'tool' ? lanes : lanes.filter((lane) => lane.lines || state.question.runs?.has(lane.id)).slice(-most);
+  if (by === 'tool') return { lanes, hidden: 0 };
+  // By run, only runs that are at work or have lines in the time shown.
+  const working = new Set(names.runs.flatMap((_, run) => (atWork(state, run) ? [run] : [])));
+  const shown = lanes.filter(({ id, lines: some }) => some || working.has(id) || state.question.runs?.has(id));
+  if (shown.length <= most) return { lanes: shown, hidden: 0 };
+  // No room for all: those at work first, then the newest. The ledger does not promise an order, its lines have one.
+  const byAge = state.feed === 'ledger' ? [...new Set(lines.map((line) => line.run))] : shown.map(({ id }) => id);
+  const wanted = byAge.reverse().filter((id) => shown.some((lane) => lane.id === id));
+  const kept = new Set([...wanted.filter((id) => working.has(id)), ...wanted.filter((id) => !working.has(id))].slice(0, most));
+  return { lanes: shown.filter(({ id }) => kept.has(id)), hidden: shown.length - most };
 }
 
 /** The place of the log in the time of the waterfall. */
@@ -195,9 +212,11 @@ export function StreamHero({
       }),
     [openOnes, lines, from, step, columns, names, question, by],
   );
-  const lanes = useMemo(() => (loading ? [] : readLanes(state, cells, broken, columns, most)), [loading, state, cells, broken, columns, most]);
+  const { lanes, hidden } = useMemo(() => (loading ? { lanes: [], hidden: 0 } : readLanes(state, cells, broken, columns, most)), [loading, state, cells, broken, columns, most]);
   const laneKey = lanes.map((lane) => lane.id).join();
-  const laneHeight = Math.min(lanes.length < 4 ? 160 : 72, Math.max(12, Math.floor((size.height - below) / Math.max(1, lanes.length)) - LANE_GAP));
+  // A few lanes share the room. Many stay slim.
+  const tallest = Math.min(240, Math.max(72, Math.floor(480 / Math.max(1, lanes.length))));
+  const laneHeight = Math.min(tallest, Math.max(12, Math.floor((size.height - below) / Math.max(1, lanes.length)) - LANE_GAP));
 
   const heat = useMemo<WaterfallLane[]>(() => {
     const ids = laneKey ? laneKey.split(',').map(Number) : [];
@@ -385,8 +404,9 @@ export function StreamHero({
             ))}
           </ul>
           {lanes.length ? (
-            <p className={styles.laneKey} aria-hidden="true">
-              ▲ open · {PAST_MARK} got past · lines
+            <p className={styles.laneKey}>
+              {hidden ? <span data-testid="stream-lanes-shown">{`${whole(lanes.length)}/${whole(lanes.length + hidden)} runs · `}</span> : null}
+              <span aria-hidden="true">▲ open · {PAST_MARK} got past · lines</span>
             </p>
           ) : null}
         </div>
