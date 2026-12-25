@@ -1,11 +1,33 @@
-import { anchorForId } from '../../shell/planetAnchor';
-import { createPlanetSelection } from '../../shell/planetSelection';
+import { useSyncExternalStore } from 'react';
 
-const life = createPlanetSelection('life-tab-today', anchorForId);
+const FIRST = 'life-tab-today';
+let selectedId: string = FIRST;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((listener) => listener());
 
-export const getLifeSelection = life.getSelection;
-export const setLifeSelection = life.setSelection;
-export const resetLifeSelection = life.resetSelection;
-export const useLifeSelection = life.useSelection;
-// Life shows the whole system: selecting never pins or yaws a planet, so it is a plain selection change.
-export const selectLife = life.setSelection;
+function watch(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export const getLifeSelection = (): string => selectedId;
+
+export function setLifeSelection(id: string): void {
+  if (selectedId === id) return;
+  selectedId = id;
+  emit();
+}
+
+export function resetLifeSelection(id: string = FIRST): void {
+  selectedId = id;
+  emit();
+}
+
+/** What is chosen in Life: a tab, or one item of it. */
+export function useLifeSelection(): { selectedId: string } {
+  return { selectedId: useSyncExternalStore(watch, getLifeSelection) };
+}
+
+export const selectLife = setLifeSelection;

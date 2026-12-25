@@ -1,19 +1,20 @@
-import { act, fireEvent, render, within } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
+import { buildAgents, summarizePlace } from '../../engine/map/mapModel';
 import { HARNESS_SPECS } from '../../../data/harnesses';
-import {
-  formatLifeClockDate,
-  formatLifeClockTime,
-  formatLifeWeekRange,
-} from '../../../data/life';
+import { formatLifeClockDate, formatLifeClockTime, formatLifeWeekRange } from '../../../data/life';
+import { INITIAL_SCHOOL_DUE_ITEMS, SCHOOL_TIMETABLE } from '../../../data/school';
+import { dueRows, engineNeeds } from '../lifeHomeModel';
 import { resetLifeSelection } from '../lifeSelection';
 import * as todayHelpers from '../lifeTodayHelpers';
 
 const FROZEN_NOW = new Date('2026-12-01T15:00:00.000Z');
+const NEEDS = String(engineNeeds().needs);
+const FIRST_DUE = INITIAL_SCHOOL_DUE_ITEMS.find((item) => item.id === 'sch-1')!;
 
-describe('LifeStation (R4 1:1 port)', () => {
+describe('LifeStation', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(FROZEN_NOW);
@@ -27,7 +28,7 @@ describe('LifeStation (R4 1:1 port)', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders Today pane with clock, 3 glance counters, and all 8 widgets', () => {
+  it('renders Today pane with clock, 3 glance counters and every panel', () => {
     render(
       <MemoryRouter initialEntries={['/?tab=life']}>
         <AppRoutes />
@@ -53,14 +54,19 @@ describe('LifeStation (R4 1:1 port)', () => {
     const glanceValues = Array.from(panel?.querySelectorAll('.life-glance-value') ?? []).map(
       (n) => n.textContent,
     );
-    expect(glanceValues).toEqual(['48.4 h', '7', '4']);
+    expect(glanceValues).toEqual(['48.4 h', '7', NEEDS]);
 
-    expect(panel?.querySelector('.life-class .life-course')).toHaveTextContent('PHYS-131');
-    expect(panel?.querySelector('.life-class .life-class-kind')).toHaveTextContent('ACT');
-    expect(panel?.querySelectorAll('.life-due .life-due-row')).toHaveLength(4);
-    expect(panel?.querySelector('.life-rings svg')).toBeInTheDocument();
-    expect(panel?.querySelectorAll('.life-move-day')).toHaveLength(0);
-    expect(panel?.querySelector('.life-due .life-due-row')).toBeInTheDocument();
+    const classes = SCHOOL_TIMETABLE.find((day) => day.day === 'Tue')!.blocks;
+    expect(panel?.querySelectorAll('[data-testid^="life-timeline-block-class-"]')).toHaveLength(
+      classes.length,
+    );
+    expect(panel?.querySelector('[data-testid="life-timeline-block-class-0"]')).toHaveTextContent(
+      classes[0]!.course,
+    );
+    expect(panel?.querySelectorAll('.life-due .life-due-row')).toHaveLength(
+      INITIAL_SCHOOL_DUE_ITEMS.length,
+    );
+    expect(panel?.querySelector('[data-testid="life-hero"]')).toBeInTheDocument();
 
     const stockRows = panel?.querySelectorAll('.life-stocks .life-stock-row') ?? [];
     expect(stockRows).toHaveLength(3);
@@ -71,16 +77,12 @@ describe('LifeStation (R4 1:1 port)', () => {
       'Total $68,031.22 · Day +$952.06',
     );
 
-    expect(panel?.querySelectorAll('.life-athena .life-priorities .life-detail-row')).toHaveLength(
-      3,
-    );
-    expect(panel?.querySelector('.life-athena .life-ask')).toBeInTheDocument();
+    expect(panel?.querySelectorAll('.life-athena li')).toHaveLength(3);
+    expect(panel?.querySelector('#life-inspector .life-ask')).toBeInTheDocument();
 
-    expect(panel?.querySelectorAll('.life-agents .life-agent')).toHaveLength(HARNESS_SPECS.length);
-    expect(panel?.querySelectorAll('.life-calendar .life-calendar-row')).toHaveLength(3);
-    expect(panel?.querySelectorAll('.life-recent .life-recent-row')).toHaveLength(4);
+    expect(panel?.querySelector('.life-activity')).toHaveTextContent('Move');
     fireEvent.click(panel?.querySelector('[data-life-id="activity"]') as Element);
-    expect(panel?.querySelectorAll('.life-move-day')).toHaveLength(7);
+    expect(document.getElementById('life-inspector')).toHaveTextContent('Move, this week');
   });
 
   it('syncs sub-tab switching across StationWindow after MenuBar removal', () => {
@@ -102,7 +104,9 @@ describe('LifeStation (R4 1:1 port)', () => {
     );
     expect(document.querySelectorAll('.life-week .life-day')).toHaveLength(7);
     expect(document.querySelector('.life-focus-chart')).not.toBeInTheDocument();
-    expect(document.querySelector('[data-testid="life-week-timeline"] h2')).toHaveTextContent('Today');
+    expect(document.querySelector('[data-testid="life-week-timeline"] h2')).toHaveTextContent(
+      'Today',
+    );
     expect(document.querySelector('[data-testid="menubar-word-week"]')).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -136,11 +140,17 @@ describe('LifeStation (R4 1:1 port)', () => {
     );
 
     fireEvent.click(document.querySelector('[data-life-id="due-sch-1"]')!);
-    expect(document.querySelector('[data-life-id="due-sch-1"]')).toHaveAttribute('aria-selected', 'true');
-    expect(document.getElementById('life-inspector')).toHaveTextContent('CQ9 Reactions & Stoichiometry check');
+    expect(document.querySelector('[data-life-id="due-sch-1"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(document.getElementById('life-inspector')).toHaveTextContent(FIRST_DUE.text);
 
     fireEvent.click(document.querySelector('[data-testid="life-tab-week"]')!);
-    expect(document.querySelector('[data-life-id="life-tab-week"]')).toHaveAttribute('aria-selected', 'true');
+    expect(document.querySelector('[data-life-id="life-tab-week"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(document.querySelector('.earth-marker-name')).not.toBeInTheDocument();
     expect(document.querySelectorAll('.tetherPath')).toHaveLength(0);
     expect(document.getElementById('life-tether-svg')).not.toBeInTheDocument();
@@ -166,7 +176,10 @@ describe('LifeStation (R4 1:1 port)', () => {
       </MemoryRouter>,
     );
 
-    expect(document.querySelector('[data-life-id="life-tab-week"]')).toHaveAttribute('aria-selected', 'true');
+    expect(document.querySelector('[data-life-id="life-tab-week"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(document.querySelector('.earth-marker-name')).not.toBeInTheDocument();
     expect(document.getElementById('life-strip')).not.toBeInTheDocument();
   });
@@ -181,39 +194,26 @@ describe('LifeStation (R4 1:1 port)', () => {
     fireEvent.click(document.querySelector('[data-life-id="due-sch-1"]')!);
     fireEvent.click(document.querySelector('.life-back')!);
 
-    expect(document.querySelector('[data-life-id="life-tab-today"]')).toHaveAttribute('aria-selected', 'true');
+    expect(document.querySelector('[data-life-id="life-tab-today"]')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(document.querySelector('.life-back')).not.toBeInTheDocument();
   });
 
-  it('titles the Running agents roster with a derived count and ordered status rows', async () => {
-    vi.useRealTimers();
-    const user = userEvent.setup();
+  it('shows agents as one needs-you line that opens Engine, with the number the Engine map counts', () => {
     render(
       <MemoryRouter initialEntries={['/?tab=life']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-
-    const roster = within(document.getElementById('life-inspector')!).getByRole('region', { name: 'Running agents' });
-    expect(within(roster).getByRole('heading', { name: 'Running agents' })).toBeInTheDocument();
-    const running = HARNESS_SPECS.filter((h) => h.holoStatus === 'working').length;
-    expect(roster).toHaveTextContent(`${running} running`);
-    expect(roster.querySelector('[aria-live]')).toBeNull();
-
-    const labels = { working: 'Running', idle: 'Idle', attention: 'Error', offline: 'Offline' } as const;
-    const rows = Array.from(roster.querySelectorAll<HTMLElement>('button[data-life-id^="agent-"]'));
-    expect(rows.map((r) => [r.dataset.lifeId, r.querySelector('.life-agent-status')?.textContent])).toEqual(
-      HARNESS_SPECS.map((h) => [`agent-${h.id}`, labels[h.holoStatus]]),
-    );
-
-    rows[1]!.focus();
-    expect(rows[1]).toHaveFocus();
-    await user.keyboard('{Enter}');
-    const inspector = document.getElementById('life-inspector')!;
-    expect(inspector).toHaveTextContent(HARNESS_SPECS[1]!.name);
-    await user.click(inspector.querySelector('.life-back')!);
-    expect(document.querySelector('.life-back')).not.toBeInTheDocument();
-    expect(document.querySelector('[data-life-id="agent-claude"]')).toBeInTheDocument();
+    const line = document.querySelector<HTMLElement>('[data-testid="life-open-earth"]')!;
+    const { needs } = summarizePlace(buildAgents());
+    expect(line).toHaveTextContent(`${needs} agents need you`);
+    expect(document.querySelectorAll('.life-glance-value')[2]).toHaveTextContent(String(needs));
+    fireEvent.click(line);
+    expect(document.documentElement.dataset.domain).toBe('engine');
+    expect(document.getElementById('panel-orbital')).toBeInTheDocument();
   });
 
   it('shows real due dates for Due Soon rows', () => {
@@ -223,11 +223,15 @@ describe('LifeStation (R4 1:1 port)', () => {
       </MemoryRouter>,
     );
 
-    const dates = Array.from(document.querySelectorAll('.life-due .life-due-row .life-due-date')).map(
-      (node) => node.textContent,
-    );
-    expect(dates).toHaveLength(4);
-    for (const date of dates) expect(date).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
+    const dates = Array.from(
+      document.querySelectorAll('.life-due .life-due-row .life-due-date'),
+    ).map((node) => node.textContent);
+    const { rows } = dueRows(INITIAL_SCHOOL_DUE_ITEMS, FROZEN_NOW);
+    expect(dates).toHaveLength(rows.length);
+    rows.forEach(({ days }, index) => {
+      if (days === null) expect(dates[index]).toBe('—');
+      else expect(dates[index]).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
+    });
   });
 
   it('keeps Due Soon rows in the Tab order and selects one with Enter', async () => {
@@ -244,7 +248,7 @@ describe('LifeStation (R4 1:1 port)', () => {
     row.focus();
     await user.keyboard('{Enter}');
     expect(row).toHaveAttribute('aria-selected', 'true');
-    expect(document.getElementById('life-inspector')).toHaveTextContent('CQ9 Reactions & Stoichiometry check');
+    expect(document.getElementById('life-inspector')).toHaveTextContent(FIRST_DUE.text);
   });
 
   it('opens AthenaDrawer from .life-ask and propagates goal toggles live to Today', () => {
@@ -282,10 +286,8 @@ describe('LifeStation (R4 1:1 port)', () => {
     const glanceValues = Array.from(document.querySelectorAll('.life-glance-value')).map(
       (n) => n.textContent,
     );
-    expect(glanceValues).toEqual(['48.4 h', '6', '4']);
-    expect(document.querySelector('.life-athena p')).toHaveTextContent(
-      '6 school items are open.',
-    );
+    expect(glanceValues).toEqual(['48.4 h', '6', NEEDS]);
+    expect(document.querySelector('.life-athena p')).toHaveTextContent('6 school items are open.');
   });
 
   it('toggles routine anchors and nutrition checklist items and updates progress', () => {
@@ -369,7 +371,9 @@ describe('LifeStation (R4 1:1 port)', () => {
     type TodayHelpers = {
       parseLeadingCourseCode?: (text: string) => { course: string | null; rest: string };
       coursePillTone?: (course: string | null | undefined) => 'blue' | 'teal';
-      countHarnessStatuses?: (specs: readonly { holoStatus: 'working' | 'idle' | 'attention' | 'offline' }[]) => {
+      countHarnessStatuses?: (
+        specs: readonly { holoStatus: 'working' | 'idle' | 'attention' | 'offline' }[],
+      ) => {
         running: number;
         idle: number;
         error: number;
@@ -377,7 +381,10 @@ describe('LifeStation (R4 1:1 port)', () => {
         summary: string;
         ariaLabel: string;
       };
-      computeDueUrgency?: (due: Date | null, now: Date) => {
+      computeDueUrgency?: (
+        due: Date | null,
+        now: Date,
+      ) => {
         tone: 'overdue' | 'today' | 'tomorrow' | 'neutral';
         badge: string;
         month: string;
@@ -387,15 +394,19 @@ describe('LifeStation (R4 1:1 port)', () => {
     const helpers = todayHelpers as TodayHelpers;
 
     it('parses leading course codes and maps prefix tones without inventing courses', () => {
-      expect(helpers.parseLeadingCourseCode?.('PHYS-131 Exam 1 review & Kinematics check')).toEqual({
-        course: 'PHYS-131',
-        rest: ' Exam 1 review & Kinematics check',
-      });
+      expect(helpers.parseLeadingCourseCode?.('PHYS-131 Exam 1 review & Kinematics check')).toEqual(
+        {
+          course: 'PHYS-131',
+          rest: ' Exam 1 review & Kinematics check',
+        },
+      );
       expect(helpers.parseLeadingCourseCode?.('CHEM-107 Partial Lab Report Methods')).toEqual({
         course: 'CHEM-107',
         rest: ' Partial Lab Report Methods',
       });
-      expect(helpers.parseLeadingCourseCode?.('Upper body push/pull + 45m hitting conditioning')).toEqual({
+      expect(
+        helpers.parseLeadingCourseCode?.('Upper body push/pull + 45m hitting conditioning'),
+      ).toEqual({
         course: null,
         rest: 'Upper body push/pull + 45m hitting conditioning',
       });
@@ -424,9 +435,15 @@ describe('LifeStation (R4 1:1 port)', () => {
         month: 'Dec',
         day: '3',
       });
-      expect(helpers.computeDueUrgency?.(new Date(2026, 11, 5, 1, 0, 0), base)?.badge).toBe('Today');
-      expect(helpers.computeDueUrgency?.(new Date(2026, 11, 6, 9, 0, 0), base)?.badge).toBe('Tomorrow');
-      expect(helpers.computeDueUrgency?.(new Date(2026, 11, 10, 9, 0, 0), base)?.badge).toBe('Dec 10');
+      expect(helpers.computeDueUrgency?.(new Date(2026, 11, 5, 1, 0, 0), base)?.badge).toBe(
+        'Today',
+      );
+      expect(helpers.computeDueUrgency?.(new Date(2026, 11, 6, 9, 0, 0), base)?.badge).toBe(
+        'Tomorrow',
+      );
+      expect(helpers.computeDueUrgency?.(new Date(2026, 11, 10, 9, 0, 0), base)?.badge).toBe(
+        'Dec 10',
+      );
       expect(helpers.computeDueUrgency?.(null, base)).toEqual({
         tone: 'neutral',
         badge: '—',
@@ -435,18 +452,17 @@ describe('LifeStation (R4 1:1 port)', () => {
       });
     });
 
-    it('renders split agent tally capsule and Due Soon urgency badges in Today view', () => {
+    it('marks late work with amber words and keeps the scroll areas in the Tab order', () => {
       render(
         <MemoryRouter initialEntries={['/?tab=life']}>
           <AppRoutes />
         </MemoryRouter>,
       );
       const inspector = document.getElementById('life-inspector')!;
-      expect(inspector).toHaveTextContent('4 running · 1 idle · 2 error · 1 offline');
-      expect(inspector).toHaveTextContent('4 running, 1 idle, 2 error, 1 offline');
       const dueRows = document.querySelectorAll('.life-due .life-due-row');
-      expect(dueRows).toHaveLength(4);
-      expect(dueRows[0]).toHaveAttribute('data-urgency');
+      expect(dueRows[0]).toHaveAttribute('data-urgency', 'overdue');
+      expect(dueRows[0]).toHaveTextContent('◆ 3 d late');
+      expect(dueRows[2]).toHaveTextContent('◇ Today');
 
       const scrollGrid = document.querySelector('.life-grid[data-life-pane="today"]');
       expect(scrollGrid).toHaveAttribute('tabindex', '0');

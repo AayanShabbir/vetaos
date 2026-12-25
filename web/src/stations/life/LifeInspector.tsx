@@ -1,181 +1,265 @@
-import type { CSSProperties } from 'react';
-import chamferStyles from '../../components/chamfer.module.css';
+import type { ReactNode } from 'react';
+import { decimals, Ladder, Panel, type Source } from '../../components/deck';
+import { Btn, KeyValue, StateChip } from '../../components/kit/kit';
 import { useDomains } from '../../data/domainsStore';
-import { DEMO_FITNESS_HISTORY, DEMO_FITNESS_WEEK } from '../../data/fitness';
-import { HARNESS_SPECS } from '../../data/harnesses';
-import { getTodaySchedule, LIFE_WEEK_DAYS, type LifePaneId } from '../../data/life';
+import { DEMO_FITNESS_WEEK } from '../../data/fitness';
+import {
+  computeFocusWeekHours,
+  getTodaySchedule,
+  lifeDayPlan,
+  LIFE_WEEK_DAYS,
+  type LifePaneId,
+} from '../../data/life';
 import { DEMO_MONEY_PAPER, moneyQuote, moneyUsd } from '../../data/money';
 import { SCHOOL_TIMETABLE, schoolDueDate } from '../../data/school';
-import { GoalBullet, LifeGoalsSummary, SelectedGoalChart, useGoalGroups } from './LifeGoalsPane';
-import { LifeAthenaBlock, LifeTodayInspector, statusLabel } from './LifeTodayPane';
+import type { LifeActions } from './LifeChrome';
+import { GoalPace, LifeGoalsSummary, useGoalGroups } from './LifeGoalsPane';
+import { LifeAthenaBlock, LifeDraft, LifeGlanceNumber } from './LifeTodayPane';
 import { weekRows } from './LifeWeekPane';
-import { LifeWeekTimeline } from './LifeWeekTimeline';
-import { selectLife, useLifeSelection } from './lifeSelection';
+import { clockText, LifeWeekTimeline } from './LifeWeekTimeline';
+import { engineNeeds, SAMPLE } from './lifeHomeModel';
+import { computeDueUrgency } from './lifeTodayHelpers';
+import { useLifeSelection } from './lifeSelection';
 import styles from './LifeStation.module.css';
 
-const CUT = { '--cut': 'var(--hv-chamfer-sm)' } as CSSProperties;
 const TAB_LABEL: Record<LifePaneId, string> = { today: 'Today', week: 'Week', goals: 'Goals' };
 
-function TabSummary({ pane, now }: { pane: LifePaneId; now: Date }) {
-  if (pane === 'week') return <LifeWeekTimeline now={now} />;
-  if (pane === 'goals') return <LifeGoalsSummary />;
-  return <LifeTodayInspector />;
+function Detail({
+  kind,
+  title,
+  rows,
+  children,
+}: {
+  kind: string;
+  title: string;
+  rows?: [string, ReactNode][];
+  children?: ReactNode;
+}) {
+  return (
+    <div className={styles.detail}>
+      <span className={styles.muted}>{kind}</span>
+      <p className={styles.itemTitle}>{title}</p>
+      {rows?.length ? <KeyValue rows={rows} /> : null}
+      {children}
+    </div>
+  );
 }
+
+const Gone = () => <p className={styles.muted}>This item is no longer in the list.</p>;
 
 function ItemDetail({ id, now }: { id: string; now: Date }) {
   const { schoolDueItems } = useDomains();
-  const groups = useGoalGroups();
-  const { day, footLabel } = getTodaySchedule(now);
-  const goal = groups.flatMap((group) => group.items.map((item) => ({ group, item }))).find((row) => id === `goal-${row.item.id}`);
-  if (goal) {
+  const groups = useGoalGroups(now);
+
+  if (id.startsWith('goal-')) {
+    const goal = groups
+      .flatMap((group) => group.items.map((item) => ({ group, item })))
+      .find((row) => id === `goal-${row.item.id}`);
+    if (!goal) return <Gone />;
     return (
-      <div>
-        <div className={styles.lifeLabel}>{goal.group.label}</div>
-        <div className={styles.lifeItemTitle}>{goal.item.text}</div>
-        <div className={styles.lifeMuted}>{goal.item.meta || '—'}</div>
-        <div className={goal.item.done ? styles.doneText : styles.lifeMuted}>{goal.item.done ? 'Done' : 'Open'}</div>
-        <SelectedGoalChart />
-      </div>
+      <Detail
+        kind={goal.group.label}
+        title={goal.item.text}
+        rows={[
+          ['About', goal.item.meta || 'Nothing noted'],
+          [
+            'State',
+            goal.item.done ? <StateChip tone="ok">Done</StateChip> : <StateChip>Open</StateChip>,
+          ],
+        ]}
+      >
+        <GoalPace group={goal.group} />
+      </Detail>
     );
   }
   if (id.startsWith('summary-')) {
     const group = groups[Number(id.slice('summary-'.length))];
-    if (!group) return null;
+    if (!group) return <Gone />;
     return (
-      <div>
-        <div className={styles.lifeLabel}>{group.label}</div>
-        <div className={styles.lifeItemTitle}>{`${group.value} / ${group.target}`}</div>
-        <GoalBullet group={group} />
-      </div>
+      <Detail kind="Goal" title={group.label}>
+        <GoalPace group={group} />
+      </Detail>
     );
   }
   if (id.startsWith('week-')) {
     const [, dayId, indexText] = id.split('-');
     const day = LIFE_WEEK_DAYS.find((item) => item.id === dayId);
     const row = day ? weekRows(day)[Number(indexText)] : undefined;
-    const schedule = SCHOOL_TIMETABLE.find((item) => item.day === day?.label);
+    if (!day || !row) return <Gone />;
+    const blocks = SCHOOL_TIMETABLE.find((item) => item.day === day.label)?.blocks ?? [];
     return (
-      <div>
-        <div className={styles.lifeItemTitle}>{row?.text ?? '—'}</div>
-        <div className={styles.lifeSectionTitle}>{day?.label ?? '—'}</div>
-        {schedule?.blocks.map((block) => (
-          <div key={`${block.course}-${block.time}`} className="life-detail-row">{`${block.time} · ${block.room}`}</div>
-        ))}
-        <div className={styles.lifeWrap}>{day?.focus ?? '—'}</div>
-      </div>
+      <Detail
+        kind={day.label}
+        title={row.text}
+        rows={[
+          ...blocks.map((block): [string, ReactNode] => [
+            block.time,
+            `${block.course} · ${block.kind} · ${block.room}`,
+          ]),
+          ['Besides', day.focus],
+        ]}
+      />
     );
   }
-  if (id.startsWith('glance-')) {
-    const agents = HARNESS_SPECS.filter((item) => item.holoStatus === 'working').length;
-    const value = id === 'glance-school'
-      ? String(schoolDueItems.filter((item) => !item.done).length)
-      : id === 'glance-agents'
-        ? String(agents)
-        : '';
+  if (id.startsWith('plan-')) {
+    const item = lifeDayPlan(now).find((row) => row.id === id);
+    if (!item) return <Gone />;
     return (
-      <div>
-        <div className={styles.inspectorValue}>{value || '—'}</div>
-        <div className={styles.lifeMuted}>{id.replace('glance-', '')}</div>
-      </div>
+      <Detail
+        kind={item.note}
+        title={item.title}
+        rows={[
+          ['From', clockText(item.start)],
+          ['To', clockText(item.end)],
+        ]}
+      />
     );
   }
-  if (id === 'class-next' || id.startsWith('class-block-') || id.startsWith('cal-')) {
-    const block = id === 'class-next'
-      ? day.blocks[0]
-      : id.startsWith('class-block-')
-        ? day.blocks[Number(id.slice('class-block-'.length))]
-        : day.blocks.find((b) => id === `cal-${b.course}-${b.time}`);
+  if (id === 'glance-school') {
+    const open = schoolDueItems.filter((item) => !item.done).length;
     return (
-      <div className="life-class">
-        <div className={`${styles.lifeCourse} life-course`}>{block?.course ?? '—'}</div>
-        <div className="life-class-kind">{block?.kind ?? '—'}</div>
-        <div className="life-muted">{block ? `${block.time} · ${block.room}` : footLabel}</div>
-      </div>
+      <Detail kind="School" title="Open items">
+        <LifeGlanceNumber value={open} label="Open school items" />
+      </Detail>
+    );
+  }
+  if (id === 'glance-agents') {
+    return (
+      <Detail kind="Engine" title="Agents that need you">
+        <LifeGlanceNumber value={engineNeeds().needs} label="Agents that need you" />
+        <p className={styles.muted}>The Engine map counts with the same function.</p>
+      </Detail>
+    );
+  }
+  if (id === 'glance-focus') {
+    const one = decimals(1);
+    return (
+      <Detail
+        kind="This week"
+        title={`${one(computeFocusWeekHours())} h of focus planned`}
+        rows={LIFE_WEEK_DAYS.map((day): [string, ReactNode] => [
+          day.label,
+          `${one(day.school + day.code)} h`,
+        ])}
+      />
     );
   }
   if (id.startsWith('due-')) {
     const item = schoolDueItems.find((row) => id === `due-${row.id}`);
+    if (!item) return <Gone />;
+    const due = schoolDueDate(item, now);
+    const urgency = computeDueUrgency(due, now);
     return (
-      <div className="life-due">
-        <div className="life-course-tag">{item?.course ?? '—'}</div>
-        <div className={`${styles.lifeItemTitle} life-row-text`}>{item?.text ?? '—'}</div>
-        <div className={`${styles.lifeDueDate} life-due-date`}>
-          {item ? schoolDueDate(item, now)?.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) ?? '—' : '—'}
-        </div>
-        <div className="life-muted">{item?.meta ?? '—'}</div>
-      </div>
+      <Detail
+        kind={item.course}
+        title={item.text}
+        rows={[
+          ['Due', due ? `${urgency.month} ${urgency.day}` : 'No date'],
+          [
+            'State',
+            urgency.tone === 'overdue' ? (
+              <StateChip tone="wait">{urgency.badge}</StateChip>
+            ) : due ? (
+              urgency.badge
+            ) : (
+              'Not dated'
+            ),
+          ],
+          ['About', item.meta || 'Nothing noted'],
+        ]}
+      />
     );
   }
   if (id === 'activity') {
     return (
-      <div className="life-activity">
-        <div className="life-widget-title">Activity</div>
-        <div className="life-move-week">
-          <div className="life-move-bars">
-            {DEMO_FITNESS_WEEK.map((d) => (
-              <div key={d.label} className="life-move-day">
-                <span className="life-move-bar" style={{ height: `${Math.max(4, Math.round((d.kcal / 640) * 24))}px` }} />
-                <small>{d.label}</small>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <Detail kind="Activity" title="Move, this week">
+        <Ladder
+          label="Move by day"
+          unit="kcal"
+          rows={DEMO_FITNESS_WEEK.map((day) => ({
+            id: day.label,
+            label: day.label,
+            value: day.kcal,
+          }))}
+        />
+      </Detail>
     );
   }
   if (id.startsWith('stock-')) {
     const symbol = id.slice('stock-'.length);
-    const holding = Object.entries(DEMO_MONEY_PAPER.holdings).find(([s]) => s === symbol)?.[1];
-    const quote = moneyQuote(symbol);
+    const holding = DEMO_MONEY_PAPER.holdings[symbol];
+    if (!holding) return <Gone />;
     return (
-      <div>
-        <div className={styles.lifeLabel}>Paper account</div>
-        <div className={styles.lifeItemTitle}>{symbol}</div>
-        <div className={styles.lifeMuted}>{holding ? `${holding.shares} sh · ${moneyUsd(holding.shares * quote.price)}` : '—'}</div>
-      </div>
+      <Detail
+        kind="Paper account"
+        title={symbol}
+        rows={[
+          ['Shares', holding.shares],
+          ['Value', moneyUsd(holding.shares * moneyQuote(symbol).price)],
+        ]}
+      />
     );
   }
-  if (id.startsWith('recent-')) {
-    const item = DEMO_FITNESS_HISTORY.find((row) => id === `recent-${row.title}`);
-    return (
-      <div>
-        <div className={styles.lifeLabel}>Recent</div>
-        <div className={styles.lifeItemTitle}>{item?.title ?? '—'}</div>
-        <div className={styles.lifeMuted}>{item?.meta ?? '—'}</div>
-      </div>
-    );
-  }
-  if (id.startsWith('agent-')) {
-    const harness = HARNESS_SPECS.find((h) => id === `agent-${h.id}`);
-    return (
-      <div>
-        <div className={styles.lifeLabel}>Running agents</div>
-        <div className={styles.lifeItemTitle}>{harness?.name ?? '—'}</div>
-        <div className={styles.lifeMuted}>{harness ? statusLabel(harness.holoStatus) : '—'}</div>
-      </div>
-    );
-  }
-  if (id === 'athena') return <LifeAthenaBlock />;
-  return <div className={styles.lifeMuted}>—</div>;
+  return <Gone />;
 }
 
-/** Tab selected: the tab's summary widgets. Item selected: its details plus a Back link to the tab. */
-export function LifeInspector({ now, pane }: { now: Date; pane: LifePaneId }) {
+/** Tab chosen: the tab's own summary. Item chosen: its details and a way back. On Today the draft stays under both. */
+export function LifeInspector({
+  now,
+  pane,
+  actions,
+  className,
+}: {
+  now: Date;
+  pane: LifePaneId;
+  actions: LifeActions;
+  className?: string;
+}) {
   const { selectedId } = useLifeSelection();
-  if (selectedId.startsWith('life-tab-')) {
-    return <TabSummary pane={selectedId.slice('life-tab-'.length) as LifePaneId} now={now} />;
-  }
+  const { isToday, footLabel } = getTodaySchedule(now);
+  const onTab = selectedId.startsWith('life-tab-');
+  const title = !onTab
+    ? 'Detail'
+    : pane === 'today'
+      ? 'Veta'
+      : pane === 'week'
+        ? 'Today by the hour'
+        : 'Pace';
+  const source: Source = SAMPLE;
   return (
-    <>
-      <button
-        type="button"
-        className={`${chamferStyles.chamfer} ${styles.lifeBack} life-back`}
-        style={CUT}
-        onClick={() => selectLife(`life-tab-${pane}`)}
-      >
-        {`Back to ${TAB_LABEL[pane]}`}
-      </button>
-      <ItemDetail id={selectedId} now={now} />
-    </>
+    <Panel
+      id="life-inspector"
+      tabIndex={0}
+      role="complementary"
+      aria-label="Life inspector"
+      title={title}
+      source={source}
+      className={[styles.inspector, className].filter(Boolean).join(' ')}
+    >
+      {onTab ? null : (
+        <>
+          <Btn
+            action={actions.back}
+            arg={pane}
+            variant="quiet"
+            className={`${styles.lifeBack} life-back`}
+          >
+            {`← ${TAB_LABEL[pane]}`}
+          </Btn>
+          <ItemDetail id={selectedId} now={now} />
+        </>
+      )}
+      {onTab && pane === 'today' ? <LifeAthenaBlock now={now} /> : null}
+      {onTab && pane === 'week' ? (
+        <>
+          {isToday ? null : (
+            <p className={styles.muted}>{`No classes today. Next: ${footLabel}.`}</p>
+          )}
+          <LifeWeekTimeline now={now} plan={lifeDayPlan(now)} />
+        </>
+      ) : null}
+      {onTab && pane === 'goals' ? <LifeGoalsSummary now={now} /> : null}
+      {pane === 'today' ? <LifeDraft actions={actions} /> : null}
+    </Panel>
   );
 }
