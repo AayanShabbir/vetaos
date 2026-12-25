@@ -228,11 +228,33 @@
 }
 
 .nodeTitle {
+  color: var(--text-primary);
   white-space: normal;
+}
+
+.nodeNote {
+  white-space: normal;
+}
+
+.nodeFoot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* No plan: where the picture will stand, and nothing in it. */
+.void {
+  position: absolute;
+  max-width: 480px;
 }
 
 .step.step {
   border: 0;
+}
+
+/* A long plan: the name and the state share one line. */
+.step.step[data-dense] {
+  flex-direction: row;
 }
 
 .name,
@@ -265,6 +287,10 @@
 
 .state {
   color: var(--text-secondary);
+}
+
+.step[data-dense] .second {
+  padding-left: 8px;
 }
 
 .step[data-tone='wait'] .state {
@@ -322,10 +348,6 @@
 .side > :first-child {
   min-height: 0;
   overflow: auto;
-}
-
-.side[data-roomy] > :first-child {
-  margin-block: auto;
 }
 
 .key {

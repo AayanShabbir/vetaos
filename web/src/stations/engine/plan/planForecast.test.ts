@@ -61,6 +61,23 @@ describe('plan forecast', () => {
     expect(blockChain(plan, null).at(-1)).toEqual({ ids: ['b', 'c'], waitsFor: [], loop: true });
   });
 
+  it('keeps a step that only waits for a loop out of the loop', () => {
+    const plan = [step('a', [], 'ready'), step('b', ['a', 'c']), step('c', ['b']), step('d', ['b'])];
+    expect(forecastPlan(plan, {})).toEqual({ state: 'stuck', ids: ['b', 'c'] });
+    expect(blockChain(plan, null)).toEqual([
+      { ids: ['a'], waitsFor: [] },
+      { ids: ['b', 'c'], waitsFor: [], loop: true },
+      { ids: ['d'], waitsFor: ['b'] },
+    ]);
+  });
+
+  it('tells two loops apart, and knows a step that waits for itself', () => {
+    const plan = [step('a', ['b']), step('b', ['a']), step('c', ['b', 'd']), step('d', ['c']), step('e', ['e'])];
+    expect(forecastPlan(plan, {})).toEqual({ state: 'stuck', ids: ['a', 'b', 'c', 'd', 'e'] });
+    expect(blockChain(plan, null).map((level) => level.ids)).toEqual([['a', 'b'], ['c', 'd'], ['e']]);
+    expect(blockChain(plan, null).every((level) => level.loop)).toBe(true);
+  });
+
   it('follows what blocks a step back to its root', () => {
     expect(blockChain(PLAN_SAMPLE.tasks, 'P-08')).toEqual([
       { ids: ['P-05'], waitsFor: [] },

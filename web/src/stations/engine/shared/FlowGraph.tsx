@@ -36,6 +36,14 @@ export const statusOf = (status: string): FlowState =>
 
 const metOf = (task: FlowTask) => task.acceptance?.filter((item) => item.met).length ?? 0;
 
+/** "1/2". A task without conditions, or without word of them, has no count to show. */
+export function proofText({ acceptance }: Pick<FlowTask, 'acceptance'>): string {
+  if (!acceptance) return 'conditions not known';
+  return acceptance.length
+    ? `${acceptance.filter((item) => item.met).length}/${acceptance.length}`
+    : 'no pass conditions';
+}
+
 /** How many prerequisites deep each task is, so parallel tasks line up. */
 export function depths(tasks: readonly FlowTask[]): Map<string, number> {
   const byId = new Map(tasks.map((task) => [task.id, task]));

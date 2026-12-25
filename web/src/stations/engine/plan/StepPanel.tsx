@@ -91,7 +91,7 @@ function Researcher({ plan, task, wide }: { plan: PlanDataset; task: PlanTask; w
           <div key={finding.id} className={styles.finding}>
             <strong>{`${finding.id} · ${finding.title}`}</strong>
             <p>{finding.body}</p>
-            <Meta>{`Adds a pass condition to ${finding.linkedTaskId}`}</Meta>
+            <Meta>{`Adds a pass condition to ${finding.linkedTaskId}: ${finding.criterionAdded}`}</Meta>
             <Meta>{`Limit: ${finding.limitation}`}</Meta>
           </div>
         ))
@@ -139,6 +139,16 @@ function RoleDetail({ plan, task, wide }: { plan: PlanDataset; task: PlanTask; w
   );
 }
 
+function StepNames({ steps }: { steps: readonly { id: string; title?: string }[] }) {
+  return (
+    <ul className={styles.names}>
+      {steps.map(({ id, title }) => (
+        <li key={id}>{`${id} · ${title ?? 'not in this plan'}`}</li>
+      ))}
+    </ul>
+  );
+}
+
 export function StepPanel({
   plan,
   task,
@@ -153,6 +163,7 @@ export function StepPanel({
 }) {
   const met = task.acceptance.filter((criterion) => criterion.met).length;
   const open = task.dependsOn.filter((id) => plan.tasks.find((item) => item.id === id)?.status !== 'complete');
+  const before = task.dependsOn.map((id) => ({ id, title: plan.tasks.find((item) => item.id === id)?.title }));
   const unlocks = plan.tasks.filter((item) => item.dependsOn.includes(task.id));
   const next = plan.dispatch.scopeTaskIds.includes(task.id) ? plan.dispatch : null;
   const sorted = runs ? [...runs].sort((a, b) => a - b) : [];
@@ -161,7 +172,7 @@ export function StepPanel({
       <div className={styles.badges}>
         <StatusChip status={task.status} />
         <Meta>{task.role}</Meta>
-        <Meta>{`${met} of ${task.acceptance.length} proven`}</Meta>
+        <Meta>{task.acceptance.length ? `${met} of ${task.acceptance.length} proven` : 'No pass conditions'}</Meta>
       </div>
       <p>{task.scope}</p>
 
@@ -183,7 +194,7 @@ export function StepPanel({
               format={decimals(1)}
               usual={[quantile(sorted, 0.1), quantile(sorted, 0.9)]}
               over={`${sorted.length} runs · half within ${hoursText(quantile(sorted, 0.5))}`}
-              height={48}
+              height={28}
             />
           ) : (
             <Meta>Past runs: not known. No earlier step of this kind is recorded.</Meta>
@@ -198,8 +209,8 @@ export function StepPanel({
       <SectionTitle>Links</SectionTitle>
       <KeyValue
         rows={[
-          ['After', task.dependsOn.length ? task.dependsOn.join(' · ') : 'No step before it'],
-          ['Unlocks', unlocks.length ? unlocks.map((item) => item.id).join(' · ') : 'The finish'],
+          ['After', before.length ? <StepNames steps={before} /> : 'No step before it'],
+          ['Unlocks', unlocks.length ? <StepNames steps={unlocks} /> : 'The finish'],
           ['Last edit', `Revision ${task.latestEdit.revision}, ${task.latestEdit.role}. ${task.latestEdit.note}`],
         ]}
       />
