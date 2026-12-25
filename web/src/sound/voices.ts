@@ -99,8 +99,8 @@ export const VOICES: Record<SoundName, Voice> = {
     length: 0.035,
     sign: 'The focus line moves',
     play: (desk) => {
-      noise(desk, { filter: 'bandpass', hz: 3400, q: 2.5, peak: 0.08, attack: 0.001, fall: 0.012 });
-      tone(desk, { hz: 1760, peak: 0.012, attack: 0.001, fall: 0.03 });
+      noise(desk, { filter: 'bandpass', hz: 3400, q: 2.5, peak: 0.11, attack: 0.001, fall: 0.012 });
+      tone(desk, { hz: 1760, peak: 0.016, attack: 0.001, fall: 0.03 });
     },
   },
   confirm: {
@@ -119,7 +119,9 @@ export const VOICES: Record<SoundName, Voice> = {
     sign: 'The reason is written beside the control',
     play: (desk) => {
       noise(desk, { filter: 'lowpass', hz: 420, to: 120, peak: 0.16, attack: 0.002, fall: 0.07 });
-      tone(desk, { hz: 185, to: 164, spread: 11, peak: 0.034, attack: 0.004, fall: 0.19 });
+      tone(desk, { hz: 185, to: 164, spread: 11, peak: 0.026, attack: 0.004, fall: 0.19 });
+      // The same pair an octave and a fifth up, so that small speakers have something to play.
+      tone(desk, { hz: 555, to: 492, spread: 14, peak: 0.03, attack: 0.004, fall: 0.15 });
     },
   },
   draw: {
@@ -175,10 +177,11 @@ export const VOICES: Record<SoundName, Voice> = {
     sign: 'The cold start ends and the app stands there',
     play: (desk) => {
       noise(desk, { filter: 'lowpass', hz: 90, to: 480, peak: 0.07, attack: 0.9, fall: 1.4 });
-      // 110 and 220 Hz carry the hum on small speakers, which cannot play 55.
-      tone(desk, { hz: 48, to: 55, spread: 0.7, peak: 0.028, attack: 0.8, fall: 1.6 });
-      tone(desk, { hz: 96, to: 110, spread: 0.9, peak: 0.016, attack: 0.9, fall: 1.5 });
-      tone(desk, { from: 0.25, hz: 192, to: 220, spread: 1.3, peak: 0.006, attack: 0.9, fall: 1.2 });
+      // 220 and 330 Hz carry the hum on small speakers, which play almost nothing below 150.
+      tone(desk, { hz: 48, to: 55, spread: 0.7, peak: 0.022, attack: 0.8, fall: 1.6 });
+      tone(desk, { hz: 96, to: 110, spread: 0.9, peak: 0.014, attack: 0.9, fall: 1.5 });
+      tone(desk, { from: 0.15, hz: 192, to: 220, spread: 1.3, peak: 0.02, attack: 0.9, fall: 1.3 });
+      tone(desk, { from: 0.3, hz: 288, to: 330, spread: 1.7, peak: 0.01, attack: 0.9, fall: 1.2 });
     },
   },
 };

@@ -184,6 +184,26 @@
   animation: show var(--move-draw) linear calc(var(--checks) - var(--held)) backwards;
 }
 
+/* Calm: the same start in fades. Nothing travels and nothing comes in one after another. */
+.boot[data-calm] .line {
+  animation:
+    show var(--frames) linear calc(0ms - var(--held)) backwards,
+    out var(--move-draw) linear calc(var(--frames) - var(--held)) forwards;
+}
+
+.boot[data-calm] .bloom {
+  animation-name: show, dim;
+}
+
+.boot[data-calm] .room,
+.boot[data-calm] .console {
+  animation: show var(--move-draw) linear calc(var(--frames) - var(--held)) backwards;
+}
+
+.boot[data-calm] .check {
+  animation-delay: calc(var(--checks) - var(--held));
+}
+
 /* Reduced motion: no cover and no movement, one line at the top. The app under it is usable all the time. */
 .quiet {
   position: fixed;
@@ -192,7 +212,7 @@
   z-index: 10000;
   max-width: calc(100vw - 32px);
   margin: 0;
-  padding: 5px 16px;
+  padding: 5px 12px;
   transform: translateX(-50%);
   border: 1px solid var(--hv-edge-dim);
   background: var(--hv-surface);

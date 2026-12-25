@@ -12,16 +12,23 @@ const CALM_EVENT = 'veta:calm-change';
 const EVENTS = ['storage', 'veta:motion-change', 'veta:optics-sync', CALM_EVENT] as const;
 const QUERY = '(prefers-reduced-motion: reduce)';
 
-// Used when storage is blocked, so the choice still holds until the page is closed.
-let calmInMemory = false;
+/** A choice that storage did not take (blocked or full). It wins over storage until the page is closed. */
+const unsaved = new Map<string, boolean>();
 
-function isOn(key: string, fallback = false): boolean {
+function isStored(key: string): boolean {
   try {
-    const value = window.localStorage.getItem(key);
-    return value === null ? fallback : value === 'true';
+    return window.localStorage.getItem(key) === 'true';
   } catch {
-    return fallback;
+    return false;
   }
+}
+
+const isOn = (key: string) => unsaved.get(key) ?? isStored(key);
+
+/** Call after the write: what storage does not give back is kept here. */
+function remember(key: string, on: boolean): void {
+  if (isStored(key) === on) unsaved.delete(key);
+  else unsaved.set(key, on);
 }
 
 const systemQuery = () => (typeof window.matchMedia === 'function' ? window.matchMedia(QUERY) : null);
@@ -29,18 +36,30 @@ const systemQuery = () => (typeof window.matchMedia === 'function' ? window.matc
 /** The system's reduced motion always wins: no setting here can turn it back on. */
 export function readMotionLevel(): MotionLevel {
   if (systemQuery()?.matches || isOn(REDUCED_KEY)) return 'still';
-  return isOn(CALM_KEY, calmInMemory) ? 'calm' : 'full';
+  return isOn(CALM_KEY) ? 'calm' : 'full';
 }
 
 export function setCalmMotion(on: boolean): void {
-  calmInMemory = on;
   try {
     window.localStorage.setItem(CALM_KEY, String(on));
   } catch {
-    // Kept in memory only.
+    // remember() keeps it.
   }
+  remember(CALM_KEY, on);
   window.dispatchEvent(new Event(CALM_EVENT));
 }
+
+// The switch announces its value after its write. Heard here at all times, because it can be pressed on a screen
+// that uses no motion. With the system's reduced motion on, the value is the system's and not the owner's choice.
+window.addEventListener('veta:motion-change', (event) => {
+  const reduced = (event as CustomEvent<{ reduced?: unknown } | null>).detail?.reduced;
+  if (typeof reduced === 'boolean' && !systemQuery()?.matches) remember(REDUCED_KEY, reduced);
+});
+// A choice made in another tab is newer than one this tab could not save.
+window.addEventListener('storage', (event) => {
+  if (event.key === null) unsaved.clear();
+  else unsaved.delete(event.key);
+});
 
 function subscribe(onChange: () => void): () => void {
   const query = systemQuery();

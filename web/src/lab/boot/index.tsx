@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Btn, KeyValue, PageHeading, Panel, Segments, StateChip } from '../../components/kit/kit';
 import { useOptics } from '../../hooks/useOptics';
-import { MOVE, moves, setCalmMotion, useAssemble, useCut, useMotionLevel, type MotionLevel } from '../../motion';
+import { MOVE, setCalmMotion, useAssemble, useCut, useMotionLevel, useMoves, type MotionLevel } from '../../motion';
 import { ColdStart, readOwnerName, Room, saveOwnerName, type BootCheck, type BootOutcome } from '../../shell/boot';
 import styles from './BootLab.module.css';
 
@@ -9,8 +9,16 @@ type Case = 'ok' | 'faults' | 'slow';
 type Hour = '08' | '14' | '20' | '02';
 type LabMode = 'full' | 'short' | 'auto';
 
+/** Sample answers on their way. They may outlive a start, as late answers, but not the page. */
+const waiting = new Set<number>();
 const answerIn = (ms: number, state: 'ok' | 'off') => () =>
-  new Promise<'ok' | 'off'>((resolve) => window.setTimeout(() => resolve(state), ms));
+  new Promise<'ok' | 'off'>((resolve) => {
+    const id = window.setTimeout(() => {
+      waiting.delete(id);
+      resolve(state);
+    }, ms);
+    waiting.add(id);
+  });
 
 /** Real reads of this page's own browser and server. The two other cases bend them on purpose and are marked SAMPLE. */
 const REAL: readonly BootCheck[] = [
@@ -48,13 +56,27 @@ export default function BootLab() {
   const [face, setFace] = useState(false);
   const [name, setName] = useState(() => readOwnerName() ?? '');
   const [run, setRun] = useState<{ id: number; holdAt?: number } | null>(null);
-  const [last, setLast] = useState<BootOutcome | null>(null);
+  const [last, setLast] = useState<(BootOutcome & { run: number }) | null>(null);
   const [assembly, setAssembly] = useState(0);
   const [value, setValue] = useState(38);
   const [broken, setBroken] = useState(false);
-  const cut = useCut(broken);
+  const cut = useCut(broken, styles.value);
+  const moves = useMoves();
+  // Counted apart from `run`: the press that starts again can also be the one that ends the run before it.
+  const runs = useRef(0);
 
-  const start = (holdAt?: number) => setRun((old) => ({ id: (old?.id ?? 0) + 1, holdAt }));
+  useEffect(
+    () => () => {
+      for (const id of waiting) window.clearTimeout(id);
+      waiting.clear();
+    },
+    [],
+  );
+
+  const start = (holdAt?: number) => {
+    runs.current += 1;
+    setRun({ id: runs.current, holdAt });
+  };
   const setLevel = (next: MotionLevel) => {
     setReducedMotion(next === 'still');
     setCalmMotion(next === 'calm');
@@ -183,7 +205,7 @@ export default function BootLab() {
                 ['Ended by', last.skipped ? 'key or click' : 'its own time'],
                 ['Answered ok', count('ok')],
                 ['Faults', count('off')],
-                ['Still checking at the end', count('pending')],
+                ['Still checking', count('pending')],
               ]}
             />
           ) : (
@@ -205,7 +227,7 @@ export default function BootLab() {
           <div className={styles.gauge}>
             <span className={moves.settle} style={{ transform: `scaleX(${value / 100})` }} />
           </div>
-          <div className={styles.value} {...cut}>
+          <div {...cut}>
             {broken ? <StateChip tone="fail">link lost</StateChip> : <StateChip tone="ok">{value}% used</StateChip>}
           </div>
         </Panel>
@@ -221,9 +243,16 @@ export default function BootLab() {
           holdAt={run.holdAt}
           renderFace={face ? FaceStandIn : undefined}
           onDone={(outcome) => {
-            setLast(outcome);
+            setLast({ ...outcome, run: run.id });
             setRun(null);
           }}
+          onLate={(late) =>
+            setLast((shown) =>
+              shown?.run === run.id
+                ? { ...shown, checks: shown.checks.map((check) => (check.id === late.id ? late : check)) }
+                : shown,
+            )
+          }
         />
       ) : null}
     </main>
@@ -235,14 +264,11 @@ function Assembly({ run }: { run: number }) {
   const panel = useAssemble(`lab-boot-${run}`);
   return (
     <div className={styles.assembly}>
-      {['One', 'Two', 'Three', 'Four'].map((label, i) => {
-        const { className, style } = panel(i);
-        return (
-          <div key={label} className={`${styles.tile} ${className ?? ''}`} style={style}>
-            {label}
-          </div>
-        );
-      })}
+      {['One', 'Two', 'Three', 'Four'].map((label, i) => (
+        <div key={label} {...panel(i, styles.tile)}>
+          {label}
+        </div>
+      ))}
     </div>
   );
 }

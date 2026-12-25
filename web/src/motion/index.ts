@@ -1,5 +1,5 @@
 import './motion.css';
 
 export { MOVE } from './timings';
-export { moves, useAssemble, useCut, type MoveProps } from './moves';
+export { useAssemble, useCut, useMoves, type MoveProps, type Moves } from './moves';
 export { readMotionLevel, setCalmMotion, useMotionLevel, type MotionLevel } from './useMotionLevel';

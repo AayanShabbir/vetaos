@@ -52,8 +52,11 @@ export default function SoundLab() {
       if (!left) setReadings((all) => ({ ...all, [key]: reading }));
     };
     void (async () => {
-      for (const name of SOUND_NAMES) await read(name, [name]);
-      await read('all', SOUND_NAMES);
+      for (const name of SOUND_NAMES) {
+        if (left) return;
+        await read(name, [name]);
+      }
+      if (!left) await read('all', SOUND_NAMES);
     })();
     return () => {
       left = true;
