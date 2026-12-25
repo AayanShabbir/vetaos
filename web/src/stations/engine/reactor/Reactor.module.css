@@ -375,6 +375,8 @@
 
 .reactor[data-beside] .key:not([data-chosen]) {
   gap: 4px;
+  font-size: var(--type-micro-size);
+  line-height: 14px;
 }
 
 /* The key is a small table, and the chosen tool's facts take its place in at most five short lines. */

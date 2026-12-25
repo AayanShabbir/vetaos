@@ -6,19 +6,12 @@ import { spanShort } from '../overviewRuns';
 import { SAMPLE } from '../overviewStory';
 import styles from './NeedsYou.module.css';
 
-const MARKS = 5;
-
-/** How much other work a need holds up: a number, and one block for each piece of work. */
+/** How much other work a need holds up: a number. */
 function Holds({ need }: { need: Need }) {
   const count = need.holds?.length ?? null;
   return (
     <span className={styles.holds} data-count={count ?? 'unknown'}>
       <span className={styles.figure}>{count ?? '?'}</span>
-      <span className={styles.blocks} aria-hidden="true">
-        {Array.from({ length: Math.min(MARKS, count ?? 0) }, (_, i) => (
-          <span key={i} />
-        ))}
-      </span>
       <span className="sr-only">{count === null ? 'work it holds up is not known' : `${count} held up`}</span>
     </span>
   );

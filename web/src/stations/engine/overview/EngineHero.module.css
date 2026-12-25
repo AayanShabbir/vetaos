@@ -166,8 +166,11 @@
 .tool.tool {
   justify-content: flex-start;
   width: 100%;
-  height: 24px;
-  min-height: 24px;
+  height: 28px;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   gap: 4px;
   padding: 0 8px;
   overflow: hidden;
@@ -175,17 +178,12 @@
 }
 
 .tool.tool[aria-pressed='true'] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
 }
 
 @container (width >= 900px) {
   .toolList {
     grid-template-columns: repeat(8, minmax(0, 1fr));
-  }
-
-  .tool.tool {
-    height: 32px;
   }
 
   .figures {

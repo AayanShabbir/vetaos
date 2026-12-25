@@ -175,7 +175,7 @@ describe('what three.js really allocates for the reactor', () => {
       vi.advanceTimersByTime(40);
       gpu.count.draws = 0;
       const { calls } = (vi.advanceTimersToNextFrame(), scene.stats());
-      expect(gpu.count.draws).toBeGreaterThan(10);
+      expect(gpu.count.draws).toBeGreaterThan(5);
       expect(gpu.count.draws).toBeLessThan(60);
       expect(calls).toBe(gpu.count.draws);
       expect(gpu.bytes()).toBeLessThan(60e6);

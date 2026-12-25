@@ -7,7 +7,6 @@ export const R = {
   stageCells: 0.606,
   stageText: 0.545,
   scaleText: 0.973,
-  core: 0.285,
 } as const;
 /** Half the radial size of a tool with no active run, and what each run adds. */
 export const ARC_HALF = 0.021;

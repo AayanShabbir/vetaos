@@ -7,7 +7,6 @@ precision highp float;
 precision highp int;
 const float TAU = 6.28318530718;
 const float R_ARC = ${f(R.arc)};
-const float R_CORE = ${f(R.core)};
 `;
 
 /**
@@ -45,11 +44,10 @@ float softBox(vec3 d, vec3 c, vec3 u, vec3 v, vec2 s, float b) {
 const vec3 KEY = vec3(-0.5388, 0.6735, 0.5051);
 
 vec3 studio(vec3 d, float b) {
-  // Key: a long box, high on the left. Rim: a thin strip, low on the right. The rest is almost dark.
+  // Key: a long box, high on the left. The rest is almost dark.
   float key = softBox(d, KEY, vec3(0.7809, 0.6247, 0.0), vec3(-0.3155, 0.3944, -0.8631), vec2(0.80, 0.15), b);
-  float rim = softBox(d, vec3(0.8192, -0.3823, 0.4275), vec3(0.4230, 0.9061, 0.0), vec3(-0.3874, 0.1808, 0.9040), vec2(0.9, 0.10), b);
   float top = 0.026 + 0.085 * smoothstep(-0.2, 1.0, d.y) + 0.012 * smoothstep(0.2, 1.0, d.z);
-  return vec3(0.93, 0.97, 1.0) * key * 13.0 + mix(vec3(1.0), uIce, 0.35) * rim * 9.0 + vec3(0.82, 0.92, 1.0) * top;
+  return vec3(0.93, 0.97, 1.0) * key * 13.0 + vec3(0.82, 0.92, 1.0) * top;
 }
 
 /** How much of the key light gets past the rings around a point. */
@@ -85,7 +83,7 @@ vec3 metal(vec3 P, vec3 N, vec3 along, float turned, float rough, float ao, floa
   vec3 broad = studio(uRot * n, 0.9);
   float nv = clamp(dot(n, V), 0.0, 1.0);
   vec3 F = tint + (vec3(1.0) - tint) * pow(1.0 - nv, 5.0) * 0.6;
-  return (F * sharp * mix(0.12, 1.0, shade) + tint * broad * 0.20 * mix(0.3, 1.0, shade)) * ao * uPower;
+  return (F * sharp * 0.35 * mix(0.12, 1.0, shade) + tint * broad * 0.20 * mix(0.3, 1.0, shade)) * ao * uPower;
 }
 
 /** Light that the machine itself gives: the tools' lines, the core, and events on their way. */
@@ -99,9 +97,6 @@ vec3 ownLight(vec3 P, vec3 N, vec3 tint) {
   float dist = max(abs(dr) - bar.x * 0.7, 0.0);
   vec3 toRing = normalize(vec3(radial * sign(dr) * (dist + 0.004), 0.075 - P.z));
   sum += ring.rgb * (0.25 + 0.75 * max(dot(N, toRing), 0.0)) * 0.00062 / (dist * dist + 0.0011);
-  vec3 toCore = normalize(vec3(radial * (R_CORE - 0.02 - r), 0.02 - P.z));
-  float dc = length(vec2(r - R_CORE, P.z + 0.06));
-  sum += uIce * uCore * (0.12 + 0.88 * max(dot(N, toCore), 0.0)) * 0.0034 / (dc * dc + 0.006);
   for (int i = 0; i < 8; i++) {
     if (uPulse[i].w <= 0.0) continue;
     vec3 d = uPulse[i].xyz - P;
@@ -311,8 +306,8 @@ void main() {
     lip = insideBox(p + light * 0.0026, size) * (1.0 - in0);
     if (k < 0.5) glow += uIce * insideBox(p - slope * 0.006, size - 0.001) * in0 * min(uCore, 1.0) * 0.9;
   } else if (vPart == 6) {
-    tint = uSteel * 0.62;
-    rough = 0.22;
+    tint = uGun * 0.8;
+    rough = 0.55;
     cut = line(abs(r - 0.3725), 0.0011) + line(abs(r - 0.3265), 0.0009);
     lip = line(abs(r - 0.3725 + light.y * 0.0020), 0.0010);
   } else if (vPart == 7) {
@@ -324,11 +319,9 @@ void main() {
     // Past 60 the gaps would close up, so the ring is drawn whole; the number says how many.
     float open1 = uAlive < 60.5 ? line(0.0095 - (0.5 - abs(ba)) * TAU / bars * r, 0.0) : 1.0;
     float any = step(0.5, uAlive);
-    float band = line(abs(r - 0.2735), 0.0045);
-    glow += mix(uIce, uHot, 0.55) * band * open1 * any * uCore * 2.6;
-    float wash = exp(-max(0.262 - r, 0.0) / 0.036) * smoothstep(0.2705, 0.258, r);
-    glow += uIce * (0.35 + 0.65 * open1) * wash * uCore * 0.048 * (0.8 + 0.4 * noise(r * 300.0));
-    // An event lands: the lamps flare where it came in, and a swell runs inward and round the well.
+    float band = line(abs(r - 0.2735), 0.0030);
+    glow += mix(uIce, uHot, 0.55) * band * open1 * any * min(uCore, 1.0) * 0.7;
+    // An event lands: the lamps flare where it came in, and the bars there show it.
     for (int h = 0; h < 4; h++) {
       float age = uHit[h].y;
       float force = uHit[h].z * (1.0 - age) * (1.0 - age);
@@ -336,8 +329,7 @@ void main() {
       float da = abs(mod(a - uHit[h].x + TAU * 0.5, TAU) - TAU * 0.5);
       float wide = mix(0.22, 2.4, age);
       float near = exp(-da * da / (wide * wide));
-      float swell = (r - mix(0.262, 0.150, age)) / mix(0.010, 0.026, age);
-      glow += uHitCol[h] * near * force * (band * mix(0.35, 1.0, open1) * 3.2 + wash * 0.62 + exp(-swell * swell) * 0.46 * smoothstep(0.13, 0.20, r));
+      glow += uHitCol[h] * near * force * band * mix(0.35, 1.0, open1) * 3.2;
     }
     float n = floor(a / TAU * 60.0 + 0.5);
     float d = (a - n * TAU / 60.0) * r;
@@ -633,33 +625,6 @@ void main() {
 }
 `;
 
-/** Half size down, 13 samples. The first step also holds back single very bright pixels, so nothing twinkles. */
-export const DOWN_FRAG = /* glsl */ `
-${HEAD}
-uniform sampler2D uFrom;
-uniform vec2 uTexel;
-uniform float uFirst;
-in vec2 vUv;
-out vec4 outColor;
-vec3 at(float x, float y) { return texture(uFrom, vUv + vec2(x, y) * uTexel).rgb; }
-vec3 bright(vec3 c) {
-  if (uFirst < 0.5) return c;
-  float m = max(c.r, max(c.g, c.b));
-  float k = clamp(m - 0.62, 0.0, 0.76);
-  c *= max(k * k / 1.52, m - 1.0) / max(m, 1e-4);
-  return c / (1.0 + max(c.r, max(c.g, c.b)) * 0.22);
-}
-void main() {
-  vec3 c = bright((at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0)) * 0.25) * 0.5;
-  vec3 m = at(0.0, 0.0);
-  c += bright((at(-2.0, -2.0) + at(-2.0, 0.0) + at(0.0, -2.0) + m) * 0.25) * 0.125;
-  c += bright((at(2.0, -2.0) + at(2.0, 0.0) + at(0.0, -2.0) + m) * 0.25) * 0.125;
-  c += bright((at(-2.0, 2.0) + at(-2.0, 0.0) + at(0.0, 2.0) + m) * 0.25) * 0.125;
-  c += bright((at(2.0, 2.0) + at(2.0, 0.0) + at(0.0, 2.0) + m) * 0.25) * 0.125;
-  outColor = vec4(c, 1.0);
-}
-`;
-
 /** Puts a finished tile in its place, pixel for pixel. */
 export const COPY_FRAG = /* glsl */ `
 ${HEAD}
@@ -669,28 +634,10 @@ out vec4 outColor;
 void main() { outColor = texture(uFrom, vUv); }
 `;
 
-export const UP_FRAG = /* glsl */ `
-${HEAD}
-uniform sampler2D uFrom;
-uniform vec2 uTexel;
-uniform float uGain;
-in vec2 vUv;
-out vec4 outColor;
-vec3 at(float x, float y) { return texture(uFrom, vUv + vec2(x, y) * uTexel).rgb; }
-void main() {
-  vec3 c = at(0.0, 0.0) * 4.0;
-  c += (at(-1.0, 0.0) + at(1.0, 0.0) + at(0.0, -1.0) + at(0.0, 1.0)) * 2.0;
-  c += at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0);
-  outColor = vec4(c / 16.0 * uGain, 0.0);
-}
-`;
-
 export const FINAL_FRAG = /* glsl */ `
 ${HEAD}
 uniform sampler2D uFrom;
-uniform sampler2D uBloom;
 uniform vec3 uGround;
-uniform float uStrength;
 in vec2 vUv;
 out vec4 outColor;
 /** Colours stay exact below 0.76. Above it they roll off, and only the very bright lose their colour. */
@@ -705,13 +652,10 @@ vec3 roll(vec3 c) {
 vec3 encode(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 void main() {
   vec4 s = texture(uFrom, vUv);
-  // Bloom fades before the edge of the canvas, so the canvas has no visible square.
-  float in1 = smoothstep(1.0, 0.86, length(vUv * 2.0 - 1.0));
-  vec3 light = s.rgb + texture(uBloom, vUv).rgb * uStrength * in1;
   // The ground is not light: it must match the panel around the canvas exactly.
-  vec3 c = min(roll(light) + uGround * (1.0 - s.a), vec3(1.0));
+  vec3 c = min(roll(s.rgb) + uGround * (1.0 - s.a), vec3(1.0));
   // Half a step of still noise hides the steps of an 8-bit screen in the dark falloff.
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-  outColor = vec4(encode(c) + n / 255.0 * step(1e-4, abs(s.a) + light.g), 1.0);
+  outColor = vec4(encode(c) + n / 255.0 * step(1e-4, abs(s.a) + s.g), 1.0);
 }
 `;

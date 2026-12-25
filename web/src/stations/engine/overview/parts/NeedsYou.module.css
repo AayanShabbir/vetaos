@@ -43,17 +43,6 @@
   font-weight: 400;
 }
 
-.blocks {
-  display: flex;
-  gap: 2px;
-}
-
-.blocks > span {
-  width: 4px;
-  height: 8px;
-  background: var(--hv-status-attention);
-}
-
 .need .row {
   min-height: 0;
   padding: 0;
