@@ -1,0 +1,32 @@
+veta.bin
+
+Shape of Veta's head, made for VetaOS with scripts/assets/veta/build.py.
+
+It is derived from these files of MakeHuman (https://github.com/makehumancommunity/makehuman,
+commit a8bc2d54ff0ac92e78ff71431b1023eda42bf482):
+
+  makehuman/data/3dobjs/base.obj
+  makehuman/data/targets/**            only the targets named in scripts/assets/veta/head.py and build.py
+
+Each of these files says in its header:
+
+  "This asset was explicitly released as CC0 in september 2020. The license
+  text for CC0 can be found in the root of this repository."
+
+  "Copyright (C) 2020 Data Collection AB, https://www.datacollection.se
+  Copyright (C) 2020 Joel Palmius
+  Copyright (C) 2020 Jonas Hauquier"
+
+MakeHuman LICENSE.md, section C, "The license for the bundled assets":
+
+  "The assets are defined as any data contributing to the graphical output of MakeHuman. This includes:
+  * The base mesh and proxies
+  * Targets and modifiers
+  [...]
+  These assets have been released under CC0 1.0 Universal. In summary this means that to the fullest extent
+  possible, it is the intention of the MakeHuman project that anyone can do whatever they want with it."
+
+Full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+No MakeHuman program code (AGPL) is used here or in the scripts. The hair, the collar, the baked light and the
+bits are made by the script. The result, veta.bin, is offered under CC0 1.0 as well.

@@ -1,0 +1,251 @@
+import { useEffect, useRef, useState } from 'react';
+import { loadBits, type VetaBits } from './bits';
+import { MODULES, STATES, type ModuleId, type VetaState, type Visemes } from './model';
+import { createVetaScene, type VetaPalette, type VetaScene, type VetaStats } from './scene';
+import type { ThreeLike } from './three';
+import styles from './VetaAvatar.module.css';
+import { VetaMark } from './VetaMark';
+
+const THREE_SPECIFIER = '/vendor/three.module.min.js';
+const loadVendoredThree = (): Promise<unknown> => import(/* @vite-ignore */ THREE_SPECIFIER);
+const loadVetaBits = (signal: AbortSignal): Promise<VetaBits> => loadBits(undefined, signal);
+
+const GLYPH: Record<VetaState, string> = {
+  offline: '○',
+  idle: '●',
+  listening: '◉',
+  thinking: '◆',
+  speaking: '▶',
+  alert: '▲',
+};
+
+export type Freshness = 'LIVE' | 'STALE' | 'SAMPLE' | 'UNKNOWN';
+
+export interface VetaAvatarProps {
+  state: VetaState;
+  /** Loudness of the voice, 0..1: the owner's while listening, hers while speaking. */
+  level?: number;
+  visemes?: Visemes;
+  /** Modules she reads right now. */
+  modules?: readonly ModuleId[];
+  /** Tool calls that run right now. */
+  toolCalls?: number;
+  /** One line about what she does, in place of the standard words. */
+  label?: string;
+  /** Where the state comes from. Says UNKNOWN until the caller knows better. */
+  freshness?: Freshness;
+  /** Overrides the system setting. */
+  reducedMotion?: boolean;
+  /** For the lab page and tests. */
+  onScene?: (stats: () => VetaStats) => void;
+  loadThree?: () => Promise<unknown>;
+  loadShape?: (signal: AbortSignal) => Promise<VetaBits>;
+}
+
+/** Light needs a dark room: in the light theme the darkest token is the ground, not the lightest. */
+function readPalette(element: Element): VetaPalette {
+  const css = getComputedStyle(element);
+  const token = (name: string) => css.getPropertyValue(name).trim() || 'black';
+  const light = document.documentElement.dataset.theme === 'light';
+  return {
+    ground: token(light ? '--text-primary' : '--bg-void'),
+    steel: token(light ? '--border-hairline' : '--hv-status-working'),
+    gun: token(light ? '--hv-status-working' : '--border-hairline-strong'),
+    key: token(light ? '--bg-void' : '--text-primary'),
+    ice: token(light ? '--surface-node-selected' : '--hv-accent'),
+    hot: token(light ? '--bg-void' : '--apple-blue'),
+    red: token('--hv-status-offline'),
+  };
+}
+
+const REDUCED = '(prefers-reduced-motion: reduce)';
+
+function useReducedMotion(override: boolean | undefined): boolean {
+  const [system, setSystem] = useState(() => window.matchMedia?.(REDUCED).matches ?? false);
+  useEffect(() => {
+    const query = window.matchMedia?.(REDUCED);
+    if (!query) return;
+    const change = () => setSystem(query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  return override ?? system;
+}
+
+/** Veta: head and shoulders made of bits, with her state in words under her. */
+export function VetaAvatar({
+  state,
+  level,
+  visemes,
+  modules = [],
+  toolCalls = 0,
+  label,
+  freshness = 'UNKNOWN',
+  reducedMotion,
+  onScene,
+  loadThree = loadVendoredThree,
+  loadShape = loadVetaBits,
+}: VetaAvatarProps) {
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const reduced = useReducedMotion(reducedMotion);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<VetaScene | null>(null);
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const latest = useRef({ state, level, visemes, modules, toolCalls, reduced, onScene });
+
+  useEffect(() => {
+    latest.current = { state, level, visemes, modules, toolCalls, reduced, onScene };
+    const scene = sceneRef.current;
+    if (!scene) return;
+    scene.setReducedMotion(reduced);
+    scene.update({ state, level, visemes, modules, toolCalls, pointer: pointer.current });
+  });
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    // A fresh canvas per mount: a WebGL context that was let go cannot be used again.
+    const canvas = document.createElement('canvas');
+    stage.append(canvas);
+    const stop = new AbortController();
+    let scene: VetaScene | null = null;
+    let onScreen = true;
+    const fail = () => {
+      if (!stop.signal.aborted) setPhase('failed');
+    };
+    const push = () => {
+      const { state, level, visemes, modules, toolCalls } = latest.current;
+      scene?.update({ state, level, visemes, modules, toolCalls, pointer: pointer.current });
+    };
+    const size = () => scene?.resize(stage.clientWidth, stage.clientHeight, window.devicePixelRatio);
+    // Nothing is drawn for nobody: a hidden tab or an avatar that is scrolled away costs no GPU time.
+    const gate = () => (onScreen && !document.hidden ? scene?.resume() : scene?.pause());
+    const move = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      const box = stage.getBoundingClientRect();
+      const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+      pointer.current = {
+        x: clamp((event.clientX - box.left - box.width / 2) / (window.innerWidth / 2)),
+        y: clamp(-(event.clientY - box.top - box.height * 0.45) / (window.innerHeight / 2)),
+      };
+      if (!latest.current.reduced) push();
+    };
+    const leave = () => {
+      pointer.current = null;
+      if (!latest.current.reduced) push();
+    };
+    // Without preventDefault the browser never restores a lost context.
+    const lost = (event: Event) => {
+      event.preventDefault();
+      // Freed now: after a restore the old objects would belong to a context that is gone.
+      scene?.dispose();
+      scene = null;
+      sceneRef.current = null;
+      fail();
+    };
+    const restored = () => {
+      setPhase('loading');
+      setAttempt((n) => n + 1);
+    };
+    canvas.addEventListener('webglcontextlost', lost);
+    canvas.addEventListener('webglcontextrestored', restored);
+    window.addEventListener('pointermove', move, { passive: true });
+    document.documentElement.addEventListener('pointerleave', leave);
+    document.addEventListener('visibilitychange', gate);
+    const box = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(size);
+    box?.observe(stage);
+    const seen =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(([entry]) => {
+            onScreen = entry?.isIntersecting ?? true;
+            gate();
+          });
+    seen?.observe(stage);
+
+    const probe = document.createElement('canvas').getContext('webgl2');
+    if (!probe?.getExtension('EXT_color_buffer_float') && !probe?.getExtension('EXT_color_buffer_half_float')) {
+      fail();
+    } else {
+      probe.getExtension('WEBGL_lose_context')?.loseContext();
+      Promise.all([loadThree(), loadShape(stop.signal)])
+        .then(([three, bits]) => {
+          if (stop.signal.aborted) return;
+          scene = createVetaScene(three as ThreeLike, canvas, {
+            bits,
+            palette: readPalette(stage),
+            onFrame: () => setPhase('ready'),
+          });
+          sceneRef.current = scene;
+          scene.setReducedMotion(latest.current.reduced);
+          push();
+          size();
+          gate();
+          latest.current.onScene?.(scene.stats);
+        })
+        .catch((error: unknown) => {
+          if (stop.signal.aborted) return;
+          console.warn('Veta could not be drawn', error);
+          fail();
+        });
+    }
+    return () => {
+      stop.abort();
+      box?.disconnect();
+      seen?.disconnect();
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', restored);
+      window.removeEventListener('pointermove', move);
+      document.documentElement.removeEventListener('pointerleave', leave);
+      document.removeEventListener('visibilitychange', gate);
+      scene?.dispose();
+      sceneRef.current = null;
+      canvas.remove();
+    };
+  }, [attempt, loadShape, loadThree]);
+
+  const words = STATES[state];
+  const reading = state === 'offline' ? [] : MODULES.filter((m) => modules.includes(m.id));
+  const calls = state === 'thinking' ? Math.max(0, Math.floor(toolCalls)) : 0;
+  const voice = state === 'listening' || state === 'speaking';
+  return (
+    <figure className={styles.avatar} data-state={state} data-phase={phase} data-testid="veta-avatar" aria-label="Veta">
+      <div ref={stageRef} className={styles.stage} aria-hidden="true" />
+      {phase === 'failed' ? (
+        <div className={styles.flat}>
+          <VetaMark size={128} modules={reading.map((m) => m.id)} title="Veta" />
+          <p>3D is off here. Her state is below.</p>
+        </div>
+      ) : null}
+      <figcaption className={styles.caption}>
+        <p className={styles.line} role="status">
+          <span className={styles.glyph} aria-hidden="true">
+            {GLYPH[state]}
+          </span>
+          <strong>{words.word}</strong>
+          <span>{label ?? words.says}</span>
+        </p>
+        {/* The same facts the ring and the streams show. It takes focus so that a keyboard can reach and read it. */}
+        <dl className={styles.facts} tabIndex={0} aria-label="What Veta is doing">
+          <div>
+            <dt>Reads</dt>
+            <dd>{reading.length ? reading.map((m) => m.label).join(', ') : 'Nothing'}</dd>
+          </div>
+          <div>
+            <dt>Tool calls</dt>
+            <dd>{calls}</dd>
+          </div>
+          <div>
+            <dt>{state === 'speaking' ? 'Her voice' : 'Your voice'}</dt>
+            <dd>{!voice ? 'Off' : level === undefined ? 'Unknown' : `${Math.round(Math.min(1, Math.max(0, level)) * 100)}%`}</dd>
+          </div>
+          <div>
+            <dt>Data</dt>
+            <dd>{freshness}</dd>
+          </div>
+        </dl>
+      </figcaption>
+    </figure>
+  );
+}
