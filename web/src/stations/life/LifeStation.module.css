@@ -126,8 +126,9 @@
   height: 32px;
   min-height: 32px;
   padding: 0 12px;
-  border-color: var(--border-hairline-strong);
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
@@ -136,7 +137,6 @@
 }
 
 .tools > button[data-testid$='-pinned-project']:disabled {
-  border-color: var(--hv-edge-dim);
   cursor: not-allowed;
 }
 
@@ -175,7 +175,6 @@
 
 .option[aria-selected='true'] {
   background: var(--surface-node-selected);
-  box-shadow: inset 2px 0 0 var(--hv-accent);
 }
 
 .option:focus-visible {
@@ -402,8 +401,7 @@ th[data-today] .dayNumber {
 .plan {
   left: 0;
   width: 100%;
-  border: 1px solid var(--border-hairline-strong);
-  border-bottom: 0;
+  background: var(--surface-control);
 }
 
 .real {
@@ -416,8 +414,10 @@ th[data-today] .dayNumber {
   background: var(--apple-blue);
 }
 
+/* Not started yet: an empty plan, so the hollow shape says so. */
 .cell[data-when='ahead'] .plan {
-  border-style: dashed;
+  border: 1px dashed var(--border-hairline-strong);
+  background: transparent;
 }
 
 .cell[data-when='past'][data-known='false'] .plan {
@@ -546,7 +546,7 @@ th[data-today] .dayNumber {
 }
 
 button.ladder {
-  border-color: var(--border-hairline-strong);
+  background: var(--surface-control);
   cursor: pointer;
 }
 
@@ -555,7 +555,6 @@ button.ladder:hover {
 }
 
 button.ladder[aria-pressed='true'] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
 }
 
@@ -572,14 +571,15 @@ button.ladder:focus-visible {
   flex-direction: column-reverse;
   width: min(100% - 32px, 160px);
   margin-bottom: 8px;
-  border: solid var(--border-hairline-strong);
+}
+
+/* No rungs yet: a dashed frame, so the empty ladder reads as unknown. */
+.poles:not(:has(.rung)) {
+  border: 1px dashed var(--border-hairline-strong);
   border-width: 0 1px;
 }
 
-.poles:not(:has(.rung)) {
-  border-style: dashed;
-}
-
+/* One rung is one step: a solid cell. Not climbed is an empty cell, and amber marks the one that waits. */
 .rung {
   position: relative;
   flex: 1;
@@ -587,27 +587,18 @@ button.ladder:focus-visible {
 
 .rung::before {
   position: absolute;
-  inset: 0 4px auto;
-  height: 1px;
-  background: var(--border-hairline-strong);
+  inset: 2px 0;
+  background: var(--surface-control);
   content: '';
 }
 
 .rung[data-climbed]::before {
-  bottom: 4px;
-  height: auto;
   background: var(--hv-status-working);
 }
 
 .rung[data-missed]::before {
-  bottom: 4px;
-  height: auto;
+  background: transparent;
   border: 1px solid var(--hv-status-attention);
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--hv-status-attention) 45%, transparent) 0 1px,
-    transparent 1px 6px
-  );
 }
 
 .paceMark {
@@ -842,29 +833,24 @@ button.summaryItem:hover {
   padding: 0 8px;
   overflow: hidden;
   container-type: size;
-  border: 1px solid var(--border-hairline-strong);
-  background: var(--hv-panel-elevated);
+
+  /* The panel colour as border: where two blocks touch, a 1px gap shows. */
+  border: 1px solid var(--hv-surface);
+  border-radius: var(--radius-row);
+  background: var(--surface-control-hover);
   color: var(--text-primary);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.timelineBlock:hover {
-  background: var(--surface-control-hover);
-}
-
 .timelineBlock[data-when='past'] {
-  background: var(--hv-surface);
+  background: var(--surface-control);
   color: var(--text-secondary);
 }
 
-.timelineBlock[data-when='now'] {
-  border-color: var(--apple-blue);
-}
-
+.timelineBlock:hover,
 .timelineBlock[aria-pressed='true'] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
   color: var(--text-primary);
 }
@@ -903,7 +889,6 @@ button.summaryItem:hover {
   flex-wrap: wrap;
   gap: 0 16px;
   padding: 8px;
-  border: 1px solid var(--border-hairline-strong);
   background: var(--hv-panel-elevated);
   pointer-events: none;
 }

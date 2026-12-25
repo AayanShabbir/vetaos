@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { registerActions, type NamedAction } from '../../actions/namedActions';
 import { Panel, Truth, type Source } from '../../components/deck';
+import kit from '../../components/kit/kit.module.css';
 import { useAssemble } from '../../motion';
 import { inboxWords, type Inbox, type Place } from './asks';
 import { Evidence, type ReadRequest } from './Evidence';
@@ -129,7 +130,8 @@ export function InboxView({
           {tools}
           {ask ? (
             <p>
-              <kbd>j</kbd> <kbd>k</kbd> move <kbd>Enter</kbd> opens
+              <kbd className={kit.key}>j</kbd> <kbd className={kit.key}>k</kbd> move{' '}
+              <kbd className={kit.key}>Enter</kbd> opens
             </p>
           ) : null}
         </div>

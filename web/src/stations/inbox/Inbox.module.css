@@ -20,13 +20,6 @@
   margin: 0;
 }
 
-.screen kbd {
-  padding: 0 4px;
-  border: 1px solid var(--hv-edge-dim);
-  color: var(--text-secondary);
-  font: 400 var(--type-label-size)/14px var(--font-mono);
-}
-
 .head {
   display: flex;
   flex: none;
@@ -120,13 +113,13 @@
   fill: color-mix(in srgb, var(--hv-status-working) 14%, var(--hv-surface));
 }
 
+/* The chosen one is lighter, not coloured. */
 [data-on] > .band {
-  fill: color-mix(in srgb, var(--hv-accent) 62%, var(--hv-surface));
+  fill: color-mix(in srgb, var(--hv-status-attention) 40%, var(--hv-surface));
 }
 
 [data-on] > .band[data-side='behind'] {
-  fill: color-mix(in srgb, var(--hv-accent) 26%, var(--hv-surface));
-  stroke: color-mix(in srgb, var(--hv-accent) 70%, var(--hv-surface));
+  fill: color-mix(in srgb, var(--hv-text-primary) 22%, var(--hv-surface));
 }
 
 .thread {
@@ -141,7 +134,7 @@
 }
 
 [data-on] > .thread {
-  stroke: var(--hv-accent);
+  stroke: var(--hv-text-primary);
 }
 
 .gateLine {
@@ -156,7 +149,7 @@
 }
 
 .lock[data-on] {
-  fill: var(--hv-accent);
+  fill: var(--hv-text-primary);
 }
 
 .queue {
@@ -173,9 +166,9 @@
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  border: 1px solid var(--border-hairline-strong);
-  border-radius: 0;
-  background: var(--hv-surface);
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--text-primary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
@@ -187,7 +180,6 @@
 }
 
 .ask[aria-current] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
 }
 
@@ -272,11 +264,11 @@
 }
 
 .self[data-on] {
-  border-left-color: var(--hv-accent);
+  border-left-color: var(--hv-text-primary);
 }
 
 .held[data-on] {
-  border-left-color: var(--hv-accent);
+  border-left-color: var(--hv-text-primary);
   color: var(--text-primary);
 }
 
@@ -327,12 +319,7 @@
 
 .blank {
   stroke: var(--border-hairline-strong);
-  stroke-dasharray: 4 4;
-}
-
-.hatch {
-  stroke: var(--hv-edge-dim);
-  stroke-width: 2;
+  stroke-dasharray: 1 5;
 }
 
 /* Where I looked */

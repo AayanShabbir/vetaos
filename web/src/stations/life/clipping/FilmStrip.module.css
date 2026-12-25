@@ -125,7 +125,6 @@
 }
 
 .caption[data-chosen] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
   color: var(--text-primary);
 }
@@ -140,7 +139,6 @@
   bottom: 0;
   left: 0;
   padding: 2px 8px;
-  border: 1px solid var(--border-hairline-strong);
   background: var(--hv-panel-elevated);
   color: var(--text-primary);
 }
@@ -165,7 +163,6 @@
 }
 
 .flag[data-chosen] > span {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
 }
 

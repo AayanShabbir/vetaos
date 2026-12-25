@@ -113,27 +113,28 @@
 }
 
 .threads {
-  fill: none;
-  stroke: var(--thread);
-  stroke-width: 1;
-  transition: stroke 80ms linear;
+  fill: var(--thread);
+  fill-opacity: 0.2;
+  transition: fill-opacity 80ms linear;
 }
 
 .threads[data-outcome='ahead'] {
-  stroke: var(--border-hairline-strong);
+  fill: var(--border-hairline-strong);
+}
+
+/* What was not done: one line across the plan, in the outcome's ink. */
+.gap {
+  fill: none;
+  stroke: var(--thread);
+  stroke-width: 1;
 }
 
 .mask {
   fill: var(--hv-surface);
 }
 
-.threads[data-outcome='runs'] {
-  stroke-width: 1.5;
-}
-
 .threads[data-on] {
-  stroke: var(--hv-accent);
-  stroke-width: 1.5;
+  fill-opacity: 0.4;
 }
 
 .now {
@@ -175,9 +176,9 @@
   box-sizing: border-box;
   padding: 0 6px;
   overflow: hidden;
-  border: 1px solid var(--border-hairline-strong);
-  border-radius: 0;
-  background: var(--hv-surface);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: var(--hv-panel-elevated);
   color: var(--text-secondary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
@@ -191,14 +192,13 @@
 }
 
 span.plan {
-  border-color: var(--hv-edge-dim);
   cursor: default;
 }
 
 .done {
   display: grid;
   align-content: center;
-  border-top: 2px solid var(--hv-status-working);
+  border-top: 3px solid var(--hv-status-working);
   background: var(--hv-panel-elevated);
   color: var(--text-primary);
 }
@@ -256,7 +256,6 @@ span.plan {
 
 .plan[data-on],
 .done[data-on] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
   color: var(--text-primary);
 }
