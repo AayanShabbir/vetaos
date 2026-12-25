@@ -38,7 +38,7 @@ describe('what a need holds up', () => {
     expect(heldBy([task('a', ['b']), task('b', ['a'])], 'a')).toEqual(['b']);
   });
 
-  it('ranks by that and not by age', () => {
+  it('ranks by that and not by age, with not known above none', () => {
     const need = (id: string, holds: string[] | null, since: number, tone: Need['tone'] = 'wait') => ({ id, holds, since, tone }) as Need;
     const ranked = rankNeeds([
       need('oldest', [], NOW - 90 * HOUR),
@@ -47,7 +47,7 @@ describe('what a need holds up', () => {
       need('two', ['x', 'y'], NOW),
       need('one', ['x'], NOW - HOUR),
     ]);
-    expect(ranked.map((item) => item.id)).toEqual(['two', 'one', 'broken', 'oldest', 'unknown']);
+    expect(ranked.map((item) => item.id)).toEqual(['two', 'one', 'unknown', 'broken', 'oldest']);
   });
 
   it('asks for no approval when no pull request was read, and never guesses what a real one holds up', () => {
@@ -57,6 +57,9 @@ describe('what a need holds up', () => {
     expect(overviewNeeds(plan, github({})).map((need) => need.number)).not.toContain('03');
     const real = overviewNeeds(plan, github({ pulls: [pull] })).find((need) => need.number === '03')!;
     expect(real).toMatchObject({ holds: null, tool: null, title: '#7 Seven', source: { state: 'live' } });
+    // Nobody knows what it holds up, so it is not put under the example that is known to hold up nothing.
+    const order = overviewNeeds(plan, github({ pulls: [pull] })).map((need) => need.number);
+    expect(order.indexOf('03')).toBeLessThan(order.indexOf('02'));
   });
 });
 

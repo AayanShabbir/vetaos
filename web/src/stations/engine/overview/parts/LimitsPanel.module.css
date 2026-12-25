@@ -7,14 +7,20 @@
 }
 
 .panel ul {
+  flex: 1 0 auto;
   margin: 0 -8px;
 }
 
+/* The rows share the height, so the list ends where the panel does. */
 .item {
+  flex: 1;
+  max-height: 48px;
   border-top: 1px solid var(--hv-edge-dim);
 }
 
 .item .row {
+  align-content: center;
+  height: 100%;
   min-height: 26px;
   padding: 4px 8px;
   border: 0;
@@ -142,18 +148,11 @@
 }
 
 @media (height >= 1000px) {
-  .panel ul {
-    flex: 1 0 auto;
-  }
-
   .item {
-    flex: 1;
-    max-height: 88px;
+    max-height: 104px;
   }
 
   .item .row {
-    align-content: center;
-    height: 100%;
     padding-block: 8px;
   }
 

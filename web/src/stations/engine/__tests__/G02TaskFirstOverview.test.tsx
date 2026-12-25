@@ -209,7 +209,7 @@ describe('G02 task-first Engine overview', () => {
 
     fireEvent.click(screen.getByTestId('ask-budget'));
     expect(screen.getByTestId('ask-answer')).toHaveTextContent('Engineer: worker core');
-    expect(screen.getByTestId('ask-source')).toHaveTextContent('Source: Running now');
+    expect(screen.getByTestId('ask-source')).toHaveTextContent('Source: Running · example tasks');
   });
 
   it('keeps bridge and ledger status visible on the default task-first view', async () => {

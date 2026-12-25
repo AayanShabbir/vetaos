@@ -14,6 +14,7 @@ import { useGitHub } from '../github/useGitHub';
 import { useWide } from '../shared/useWide';
 import { askDataOf } from './askData';
 import { overviewNeeds, type Need } from './overviewNeeds';
+import { isAlive } from './overviewRuns';
 import { SAMPLE_NOW } from './overviewStory';
 import { AskVeta } from './parts/AskVeta';
 import { EngineHero } from './parts/EngineHero';
@@ -54,13 +55,15 @@ export function TaskFirstOverview() {
     () => (every && tool && sample ? every.filter((run) => run.tool === tool) : every),
     [every, sample, tool],
   );
-  const note = tool && !sample && every ? `The ledger does not say which tool ran, so ${name} cannot be picked out here.` : null;
+  const note = tool && !sample && every ? 'Not filtered: the ledger does not name the tool of a run' : null;
+  // Said as the reason of the source, so each panel that shows runs says it.
+  const shown = note ? { ...read, source: { ...read.source, reason: note } } : read;
 
   const allNeeds = overviewNeeds(plan, github);
   const needs = tool ? allNeeds.filter((need) => need.tool === tool) : allNeeds;
   const selected = needs.find((need) => need.id === selectedId) ?? needs[0] ?? null;
   const inspected = needs.find((need) => need.id === inspectedId) ?? null;
-  const askData = askDataOf(allNeeds, github);
+  const askData = askDataOf(needs, github, shown, name);
 
   const openNeed = (id: string) => {
     setSelectedId(id);
@@ -161,13 +164,18 @@ export function TaskFirstOverview() {
     }
   };
 
+  // With nothing to list under Running, its room goes to what needs the owner.
+  const quiet = read.sample ? !runs?.some((run) => isAlive(run) || run.state === 'queued') : !runs?.length;
+
   const needsPanel = (
     <NeedsYou
       needs={needs}
       hidden={allNeeds.length - needs.length}
       toolName={name}
       now={SAMPLE_NOW}
-      liveNow={read.now}
+      liveNow={read.clock}
+      unread={github.source === 'denied' || github.source === 'unavailable' ? github.reason : null}
+      roomy={quiet}
       selectedId={selected?.id ?? ''}
       openedId={inspected?.id ?? null}
       rowRef={(id) => (element) => {
@@ -179,14 +187,14 @@ export function TaskFirstOverview() {
     />
   );
   const running = (
-    <RunningNow read={read} runs={runs} ledgerState={ledgerReadStatus} readAgain={named.ledger} onOpen={openRun} />
+    <RunningNow read={shown} runs={runs} ledgerState={ledgerReadStatus} readAgain={named.ledger} onOpen={openRun} />
   );
 
   return (
     <>
       <div className={styles.overview} data-testid="g02-task-first" data-tool={tool ?? undefined}>
         <div className={styles.left}>
-          <SinceYouLeft read={read} runs={runs} />
+          <SinceYouLeft read={shown} runs={runs} />
           <LimitsPanel
             tools={tools}
             tool={tool}
@@ -201,7 +209,7 @@ export function TaskFirstOverview() {
 
         <div className={styles.hero}>
           <EngineHero
-            read={read}
+            read={shown}
             runs={runs}
             tools={tools}
             tool={tool}
@@ -236,14 +244,14 @@ export function TaskFirstOverview() {
             </div>
           </>
         ) : (
-          <div className={styles.right}>
+          <div className={styles.right} data-quiet={quiet || undefined}>
             {needsPanel}
             {running}
           </div>
         )}
 
         <div className={styles.fall}>
-          <RunWaterfall read={read} runs={runs} tool={tool} note={note} onTool={filterBy} />
+          <RunWaterfall read={shown} runs={runs} tool={tool} onTool={filterBy} />
         </div>
       </div>
 

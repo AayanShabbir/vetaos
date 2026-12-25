@@ -7,7 +7,24 @@
 }
 
 .panel ul {
+  flex: none;
   margin: 0 -8px;
+}
+
+.finished {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 53px;
+}
+
+/* One row is 29 px, and the list ends on a whole one: no row is cut in half. */
+.finished ul {
+  flex: 0 1 auto;
+  max-height: round(down, 100% - 24px, 29px);
+  overflow: auto;
+  scrollbar-width: thin;
 }
 
 .panel .again {
@@ -41,7 +58,7 @@ button.open:hover {
   background: var(--hv-panel-elevated);
 }
 
-.run[data-queued] .open {
+.run[data-line] .open {
   flex-direction: row;
   justify-content: space-between;
   gap: 8px;
@@ -57,13 +74,13 @@ button.open:hover {
   gap: 0 8px;
 }
 
-.run[data-queued] .name {
+.run[data-line] .name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.run[data-queued] .facts {
+.run[data-line] .facts {
   flex: none;
 }
 
@@ -106,5 +123,12 @@ button.open:hover {
 @media (width >= 1800px) and (height >= 1200px) {
   .beat {
     display: block;
+  }
+}
+
+/* In the one long column the list has no height to fill, so it keeps to ten rows. */
+@media (width < 1280px) {
+  .finished ul {
+    max-height: 290px;
   }
 }

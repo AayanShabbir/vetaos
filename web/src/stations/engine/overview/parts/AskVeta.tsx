@@ -11,7 +11,7 @@ export function AskVeta({ data, className }: { data: AskData; className?: string
   const answer = useMemo(() => askAnswer(askId, data), [askId, data]);
 
   return (
-    <Panel title="Ask Veta" source={SAMPLE} className={className}>
+    <Panel title="Ask Veta" source={data.trust?.[askId] ?? SAMPLE} className={className}>
       <div className={styles.questions} role="group" aria-label="Questions">
         {ASK_QUESTIONS.map((item) => (
           <Btn

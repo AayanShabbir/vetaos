@@ -28,6 +28,13 @@ function formatLedgerAge(iso: string): string {
   return `${Math.floor(diffHours / 24)}d ago`;
 }
 
+/** Why there are no runs, in the words of the other panels. */
+const UNREAD: Record<string, string> = {
+  denied: 'The engine ledger denied access',
+  loading: 'Checking the engine ledger',
+  idle: 'Unprobed · no ledger read has run',
+};
+
 export function OverviewRunStreamCard() {
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
   const loading = ledgerReadStatus === 'loading';
@@ -66,7 +73,7 @@ export function OverviewRunStreamCard() {
 
   const source: Source = snapshot
     ? { state: snapshot.state === 'cached' ? 'stale' : 'live', asOf: snapshot.fetched_at }
-    : { state: 'unknown', asOf: null, reason: 'No ledger read to show' };
+    : { state: 'unknown', asOf: null, reason: UNREAD[snapshotState] ?? LEDGER_UNAVAILABLE_LABEL };
 
   return (
     <Panel

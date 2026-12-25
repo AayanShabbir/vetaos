@@ -27,6 +27,7 @@ import { PlanFlow } from './parts/PlanFlow';
 import { StepTimeline } from './parts/StepTimeline';
 import { TokenHeatmap } from './parts/TokenHeatmap';
 import { toolName } from './toolNames';
+import { useOverviewRuns } from './useOverviewRuns';
 
 const LANE_TONE: Record<string, Tone> = { completed: 'ok', running: 'ok', unknown: 'wait', queued: 'idle' };
 
@@ -120,6 +121,7 @@ export function OverviewRecords() {
   const { overrides, selectHarness, requestFleetControl } = useEngineMap();
   const { selectEngineTab } = useStation();
   const github = useGitHub();
+  const runs = useOverviewRuns();
   const plan = planFixture.getPlan();
   const tools = useMemo(
     () => harnessRecords(liveHarnessNames).map((item) => resolveHarness(item.id, overrides)),
@@ -162,7 +164,7 @@ export function OverviewRecords() {
         />
         <PlanLimitsPanel />
         <OverviewSignalCard />
-        <AskVeta data={askDataOf(overviewNeeds(plan, github), github)} />
+        <AskVeta data={askDataOf(overviewNeeds(plan, github), github, runs)} />
       </div>
     </div>
   );
