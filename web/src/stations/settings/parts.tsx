@@ -83,9 +83,12 @@ export function PaneLayout({
       </div>
       {detail ? <div {...place(1, styles.detail!)}>{detail}</div> : null}
       <div {...place(2, styles.heroCell!)}>{hero}</div>
-      <div {...place(3, styles.register!)}>
-        <Register />
-      </div>
+      {/* It shows values, and Privacy promises to show none. */}
+      {pane.page === 'privacy' ? null : (
+        <div {...place(3, styles.register!)}>
+          <Register />
+        </div>
+      )}
     </div>
   );
 }

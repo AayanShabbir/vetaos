@@ -234,28 +234,85 @@ describe('Copy and names', () => {
 });
 
 describe('The sources on the desktop', () => {
+  const at = new Date(2026, 5, 1, 12, 0, 0);
+  const machineAt = (checkedAt: string) => ({
+    reachable: true,
+    checkedAt,
+    host: 'demo',
+    os: { name: 'Demo OS', release: '1' },
+    cpu: null,
+    ramTotalGB: 16,
+    uptimeSeconds: 10,
+  });
+  const before = (seconds: number) => new Date(at.getTime() - seconds * 1000).toISOString();
+  const said = () => screen.getByTestId('settings-sources-text');
+  const reread = async () => {
+    act(() => void pressAction('settings.sources.reread'));
+    await act(async () => {});
+  };
+
   it('gives this machine the time the machine gave, and asks GitHub nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: at });
     const github = vi.fn();
-    const checkedAt = new Date(Date.now() - 5_000).toISOString();
+    const machine = vi.fn(async () => machineAt(before(47)));
     window.vetaosDesktop = {
       listWorkspaces: async () => ({ state: 'unavailable' }),
-      machine: async () => ({
-        reachable: true,
-        checkedAt,
-        host: 'demo',
-        os: { name: 'Demo OS', release: '1' },
-        cpu: null,
-        ramTotalGB: 16,
-        uptimeSeconds: 10,
-      }),
+      machine,
       github: { read: github },
     } as unknown as typeof window.vetaosDesktop;
     open('connections');
-    await waitFor(() => expect(screen.getByTestId('settings-connection-this-machine')).toHaveAttribute('data-status', 'connected'));
+    await waitFor(() => expect(said()).toHaveTextContent('This machineanswered 47s ago'));
+    expect(screen.getByTestId('settings-connection-this-machine')).toHaveAttribute('data-status', 'connected');
+    // The time is what the machine says, not when it was asked.
+    machine.mockResolvedValue(machineAt(before(23)));
+    await reread();
+    expect(said()).toHaveTextContent('This machineanswered 23s ago');
     expect(screen.getByTestId('settings-connection-github')).toHaveAttribute('data-status', 'unknown');
-    act(() => void pressAction('settings.sources.reread'));
-    await act(async () => {});
+    expect(said()).toHaveTextContent('GitHublast answer not known');
     expect(github).not.toHaveBeenCalled();
+  });
+
+  it('keeps the last answer of the machine when a later read fails, also after the page was closed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: at });
+    const machine = vi.fn(async (): Promise<unknown> => machineAt(before(60)));
+    window.vetaosDesktop = {
+      listWorkspaces: async () => ({ state: 'unavailable' }),
+      machine,
+    } as unknown as typeof window.vetaosDesktop;
+    const view = open('connections');
+    const body = () => screen.getByTestId('settings-body');
+    await waitFor(() => expect(body()).toHaveTextContent('2 of 7'));
+    machine.mockRejectedValue(new Error('away'));
+    await reread();
+    const check = () => {
+      expect(body()).toHaveTextContent('2 of 7');
+      expect(body()).toHaveTextContent('1 not the last time');
+      expect(screen.getByTestId('settings-connection-this-machine')).toHaveAttribute('data-status', 'silent');
+      expect(screen.getByTestId('settings-connection-this-machine')).toHaveTextContent('No answer now');
+      expect(said()).toHaveTextContent('This machineIt did not answer · last answered 1m ago');
+    };
+    check();
+    view.unmount();
+    open('connections');
+    await act(async () => {});
+    check();
+  });
+
+  it('keeps the last answer of the ledger when a later read fails', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: at });
+    const listRuns = vi.fn(async (): Promise<unknown> => ({ state: 'live', source: 'engine_ledger', fetched_at: before(12), runs: [] }));
+    window.vetaosDesktop = {
+      listWorkspaces: async () => ({ state: 'unavailable' }),
+      listRuns,
+    } as unknown as typeof window.vetaosDesktop;
+    open('connections');
+    await waitFor(() => expect(said()).toHaveTextContent('Run ledgeranswered 12s ago'));
+    listRuns.mockResolvedValue({ state: 'unavailable' });
+    await reread();
+    await waitFor(() => expect(said()).toHaveTextContent('Run ledgerIt did not answer · last answered 12s ago'));
+    listRuns.mockResolvedValue({ state: 'denied' });
+    await reread();
+    await waitFor(() => expect(said()).toHaveTextContent('Run ledgerIt refused this read · last answered 12s ago'));
   });
 
   it('does not call a machine that gave nonsense connected', async () => {
@@ -289,5 +346,81 @@ describe('Red', () => {
     open('connections');
     await waitFor(() => expect(screen.getByTestId('settings-connection-run-ledger')).toHaveTextContent('Refused'));
     expect(screen.getByTestId('settings-sources-text')).toHaveTextContent('Run ledgernever answered');
+  });
+});
+
+describe('What is kept, and where', () => {
+  const none = () => screen.getByTestId('settings-privacy-none');
+  const store = (savedAt: string) => ({
+    cache: {
+      read: vi.fn(async () => ({
+        state: 'cached',
+        savedAt,
+        snapshot: {
+          source: 'savant_live_snapshot',
+          fetched_at: savedAt,
+          workspaces: [{ workspace_id: 'w1', name: 'Secret workspace', status: 'active' }],
+        },
+      })),
+      write: vi.fn(),
+    },
+    draft: { read: vi.fn(async () => ({ state: 'absent' })), write: vi.fn(), delete: vi.fn() },
+  });
+
+  it('sees at once what this window itself has stored', async () => {
+    open('privacy');
+    expect(none()).toHaveTextContent('Mute');
+    fireEvent.keyDown(document.body, { key: 'm' });
+    expect(localStorage.getItem('vetaos.sound.muted')).toBe('true');
+    await waitFor(() => expect(screen.getByTestId('settings-privacy-keys')).toHaveTextContent('vetaos.sound.muted'), { timeout: 500 });
+    expect(none()).not.toHaveTextContent('Mute');
+    act(() => desk.setMuted(false));
+  });
+
+  it('sees within a second what was stored without a press', async () => {
+    vi.useFakeTimers();
+    open('privacy');
+    localStorage.setItem('vetaos.brief.lastVisit', '{}');
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.getByTestId('settings-privacy-keys')).toHaveTextContent('vetaos.brief.lastVisit');
+  });
+
+  it('shows no value of a setting on the page that promises none', () => {
+    localStorage.setItem('vetaos.v4.theme', 'light');
+    localStorage.setItem('vetaos.sound.volume', '0.85');
+    open('privacy');
+    expect(screen.getByTestId('settings-privacy-note')).toHaveTextContent('No value is shown on this page');
+    expect(screen.queryByText('Every setting')).toBeNull();
+    expect(within(screen.getByTestId('settings-body')).queryByText('light')).toBeNull();
+  });
+
+  it('says in the desktop app that it also keeps a file, how long, and that clearing the browser leaves it', async () => {
+    const savedAt = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    const files = store(savedAt);
+    window.vetaosDesktop = {
+      listWorkspaces: async () => ({ state: 'unavailable' }),
+      store: files,
+    } as unknown as typeof window.vetaosDesktop;
+    open('privacy');
+    const place = (id: string) => screen.getByTestId(`settings-privacy-place-${id}`);
+    await waitFor(() => expect(place('workspaces')).toHaveTextContent('saved 3h ago'));
+    expect(place('workspaces')).toHaveTextContent('Shown for 7 days');
+    // The app says the same for empty, too old and unreadable: so the page cannot say that there is none.
+    expect(place('recording')).toHaveTextContent('not known');
+    expect(screen.getByTestId('settings-privacy-places')).not.toHaveTextContent('none');
+    expect(place('recording')).toHaveTextContent('No end date');
+    const body = screen.getByTestId('settings-body');
+    expect(body).toHaveTextContent('clearing the browser does not touch it');
+    expect(body).not.toHaveTextContent('Secret workspace');
+    expect(screen.getByTestId('settings-privacy-row-data-storage')).toHaveTextContent('This browser and an app file');
+    expect(files.cache.write).not.toHaveBeenCalled();
+    expect(files.draft.delete).not.toHaveBeenCalled();
+  });
+
+  it('says in a browser that it cannot see the file of the desktop app, never that there is none', () => {
+    open('privacy');
+    expect(screen.getByTestId('settings-privacy-row-data-storage')).toHaveTextContent('In this browser');
+    expect(screen.getByTestId('settings-privacy-place-workspaces')).toHaveTextContent('not seen from here');
+    expect(screen.getByTestId('settings-privacy-places')).not.toHaveTextContent('none');
   });
 });

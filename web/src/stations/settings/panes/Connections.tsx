@@ -11,6 +11,7 @@ import styles from './Connections.module.css';
 const WORDS: Record<SourceLine['state'], { glyph: string; word: string }> = {
   connected: { glyph: '●', word: 'Connected' },
   old: { glyph: '◆', word: 'Old answer' },
+  silent: { glyph: '◆', word: 'No answer now' },
   denied: { glyph: '▲', word: 'Refused' },
   'not connected': { glyph: '○', word: 'Not connected' },
   unknown: { glyph: '◌', word: 'Not known' },
@@ -31,19 +32,27 @@ const along = (ms: number) => Math.log10(Math.min(FAR, Math.max(1_000, ms)) / 1_
 const NAME = 248;
 const FOOT = 28;
 
+/** Its last answer still counts: the line is closed. */
+const isOpen = (line: SourceLine) => line.state !== 'connected' && line.state !== 'old';
+
+/** What happened last, and when it last answered, in one line. */
+function say(line: SourceLine, now: number): string {
+  if (line.answeredAt === null) return line.reason ?? 'Never answered';
+  const age = ageText(line.answeredAt, now);
+  const when = age ? `answered ${age} ago` : 'answered at a time not known';
+  return isOpen(line) ? `${line.reason ?? 'No answer now'} · last ${when}` : when;
+}
+
 type Told = SourceLine & { x: number | null; said: string };
 
 /** What the board prints for each line now. Marks stand on whole pixels: until one has moved that far, nothing is painted. */
 function tell(lines: readonly SourceLine[], now: number, start: number, span: number): Told[] {
   return lines.map((line) => {
-    if (line.answeredAt === null) return { ...line, x: null, said: line.reason ?? 'Never answered' };
+    const said = say(line, now);
+    if (line.answeredAt === null) return { ...line, x: null, said };
     const age = Math.max(0, now - Date.parse(line.answeredAt));
-    const words = ageText(line.answeredAt, now);
-    return {
-      ...line,
-      x: Math.round(start + along(age) * span),
-      said: `${line.state === 'old' ? '◆ ' : ''}${words ? `answered ${words} ago` : 'time not known'}`,
-    };
+    const mark = line.state === 'old' || line.state === 'silent' ? '◆ ' : '';
+    return { ...line, x: Math.round(start + along(age) * span), said: mark + said };
   });
 }
 
@@ -81,6 +90,9 @@ function Board({ lines, now }: { lines: readonly SourceLine[]; now: number }) {
           const words = line.said.length * 7.3 + 24;
           // An answer long ago has its words before the mark: after it they would leave the board.
           const before = line.x !== null && line.x + words > width;
+          // Two facts are too long to stand at the mark: they go under the line, from its start.
+          const under = line.x !== null && isOpen(line);
+          const at = line.x === null || under ? start : line.x + (before ? -12 : 12);
           return (
             <g key={line.id} data-state={line.state}>
               <text className={styles.name} x={NAME - 16} y={y - 2} textAnchor="end">
@@ -90,15 +102,15 @@ function Board({ lines, now }: { lines: readonly SourceLine[]; now: number }) {
                 {line.gives}
               </text>
               <path className={styles.wire} d={`M${NAME} ${y}h16${line.x === null ? '' : `M${NAME + 48} ${y}H${line.x}`}`} />
-              <path className={styles.blade} d={`M${NAME + 16} ${y}${line.x === null ? 'l28 -16' : 'h32'}`} />
+              <path className={styles.blade} d={`M${NAME + 16} ${y}${isOpen(line) ? 'l28 -16' : 'h32'}`} />
               <circle className={styles.pin} cx={NAME + 16} cy={y} r="2.5" />
               <circle className={styles.pin} cx={NAME + 48} cy={y} r="2.5" />
               {line.x === null ? null : <path className={styles.hit} d={`M${line.x} ${y - 12}V${y + 12}`} />}
               <text
                 className={line.x === null ? styles.why : styles.said}
-                x={line.x === null ? start : line.x + (before ? -12 : 12)}
-                y={line.x === null ? y + 4 : y - 8}
-                textAnchor={before ? 'end' : 'start'}
+                x={at}
+                y={line.x === null ? y + 4 : under ? y + 26 : y - 8}
+                textAnchor={before && !under ? 'end' : 'start'}
               >
                 {line.said}
               </text>
@@ -123,6 +135,7 @@ export function Connections(pane: PaneProps) {
   const readers = lines.filter((line) => !line.planned);
   const later = lines.filter((line) => line.planned);
   const answered = answeredCount(lines);
+  const silent = lines.filter((line) => line.answeredAt !== null && isOpen(line)).length;
   const newest = lines.map((line) => line.answeredAt).filter((at) => at !== null).sort().pop() ?? null;
   const source: Source = newest ? { state: 'live', asOf: newest } : { state: 'unknown', asOf: null, reason: 'No source has answered' };
 
@@ -163,7 +176,10 @@ export function Connections(pane: PaneProps) {
             <strong>
               {answered} of {readers.length}
             </strong>
-            <span>readers have answered in this session</span>
+            <span>
+              readers have answered in this session
+              {silent > 0 ? <span className={styles.silent}> ◆ {silent} not the last time</span> : null}
+            </span>
           </p>
           <Board lines={readers} now={now} />
           <h3 className={styles.laterHead}>No reader is built for these {later.length} yet</h3>
@@ -184,7 +200,8 @@ export function Connections(pane: PaneProps) {
               rows={lines.map((line) => ({
                 id: line.id,
                 label: line.name,
-                value: line.answeredAt ? `answered ${ageText(line.answeredAt, now) ?? 'at a time not known'} ago` : 'never answered',
+                // Another screen reads it, so "never" would be a guess.
+                value: line.answeredAt ? say(line, now) : line.state === 'unknown' ? 'last answer not known' : 'never answered',
               }))}
             />
           </div>

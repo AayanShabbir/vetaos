@@ -169,6 +169,16 @@
   grid-area: detail;
 }
 
+/* No list of settings below it: this panel takes the rest of the column. */
+.pane[data-page='privacy'] > .detail {
+  grid-row: detail-start / register-end;
+  align-self: stretch;
+}
+
+.pane[data-page='privacy'] > .detail > section {
+  flex: 1;
+}
+
 .register {
   grid-area: register;
   container: register / size;
@@ -206,6 +216,10 @@
 
   .register {
     display: none;
+  }
+
+  .pane[data-page='privacy'] > .detail {
+    grid-row: detail;
   }
 
   .heroCell {

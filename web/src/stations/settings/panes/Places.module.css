@@ -1,0 +1,47 @@
+.places {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: minmax(min-content, 1fr);
+  margin: 0;
+}
+
+.places > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+  align-content: center;
+  align-items: baseline;
+  padding: 8px 0;
+}
+
+.places > div + div {
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.places dt {
+  color: var(--text-primary);
+  font: 500 var(--type-body-size)/20px var(--font-mono);
+}
+
+.places dd {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.places .state {
+  grid-column: 2;
+  color: var(--text-primary);
+}
+
+/* A tall window has room to set the three lines apart. */
+@media (height >= 1200px) {
+  .places > div {
+    row-gap: 16px;
+  }
+}
+
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+}

@@ -23,7 +23,8 @@ export interface SettingsNavSection {
 }
 
 export type SettingsRowControl =
-  | { kind: 'value'; text: string }
+  /** `desktop`: what is true instead in the desktop app, which also writes files. */
+  | { kind: 'value'; text: string; desktop?: string }
   | { kind: 'link'; text: string; href: string };
 
 export interface SettingsRowSpec {
@@ -45,7 +46,7 @@ export const SETTINGS_PAGES: readonly SettingsPageMeta[] = [
   { id: 'stations', label: 'Stations & keys', description: 'Where each station is, and what each key does.' },
   { id: 'wallpaper', label: 'Wallpaper', description: 'The flat ground, and how well text reads on it.' },
   { id: 'notifications', label: 'Notifications & sound', description: 'The sound mixer. Alerts are not built yet.' },
-  { id: 'privacy', label: 'Privacy & Security', description: 'What this browser keeps for VetaOS.' },
+  { id: 'privacy', label: 'Privacy & Security', description: 'What is kept for VetaOS, where, and until when.' },
   { id: 'about', label: 'About', description: 'What it is built from, and the notices.' },
 ] as const;
 
@@ -135,10 +136,14 @@ export const SETTINGS_PAGE_GROUPS: Record<SettingsPageId, readonly SettingsGroup
       rows: [
         { id: 'analytics', label: 'Analytics', control: { kind: 'value', text: 'Not built in' } },
         { id: 'share-diagnostics', label: 'Share diagnostic information', control: { kind: 'value', text: 'Not built in' } },
-        { id: 'local-data', label: 'Local data', control: { kind: 'value', text: 'In this browser' } },
+        { id: 'local-data', label: 'Local data', control: { kind: 'value', text: 'Choices, in this browser' } },
         notBuilt('permissions', 'Permissions'),
         notBuilt('security', 'Security'),
-        { id: 'data-storage', label: 'Data storage', control: { kind: 'value', text: 'In this browser' } },
+        {
+          id: 'data-storage',
+          label: 'Data storage',
+          control: { kind: 'value', text: 'In this browser', desktop: 'This browser and an app file' },
+        },
       ],
     },
   ],

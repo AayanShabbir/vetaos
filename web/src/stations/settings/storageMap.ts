@@ -1,5 +1,8 @@
 /* What this browser keeps for VetaOS: names and sizes only. The values never leave this file. */
 
+import { useSyncExternalStore } from 'react';
+import { useNow } from '../../components/deck/hooks';
+
 export interface StoredKey {
   key: string;
   /** Characters of the name and the value together. */
@@ -77,4 +80,41 @@ export function readStorageMap(): StorageReading {
   } catch {
     return { keys: null, readAt };
   }
+}
+
+let last: StorageReading | null = null;
+
+/** The same object as long as the names and sizes are the same, so that nothing is drawn again for no reason. */
+function readIfChanged(): StorageReading {
+  const next = readStorageMap();
+  if (last === null || JSON.stringify(last.keys) !== JSON.stringify(next.keys)) last = next;
+  return last;
+}
+
+/** A browser tells the other windows of a change, but not the window that made it. So look again after each press. */
+function watchStorage(onChange: () => void): () => void {
+  let timer: number | undefined;
+  const later = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(onChange);
+  };
+  const now = ['storage', 'focus'];
+  const after = ['keydown', 'click'];
+  for (const name of now) window.addEventListener(name, onChange);
+  for (const name of after) window.addEventListener(name, later, true);
+  return () => {
+    window.clearTimeout(timer);
+    for (const name of now) window.removeEventListener(name, onChange);
+    for (const name of after) window.removeEventListener(name, later, true);
+  };
+}
+
+/**
+ * What the browser keeps now, and when that was last checked. The clock of the ages on the page asks once a second,
+ * which finds a change that no press made.
+ */
+export function useStorageMap(): StorageReading {
+  const now = useNow();
+  const { keys } = useSyncExternalStore(watchStorage, readIfChanged);
+  return { keys, readAt: new Date(now).toISOString() };
 }

@@ -177,7 +177,8 @@ describe('The sources', () => {
     expect(screen.getByTestId('settings-connection-run-ledger')).toHaveTextContent('Only the desktop app has it');
     expect(screen.getByTestId('settings-body')).toHaveTextContent('1 of 7');
     const said = screen.getByTestId('settings-sources-text');
-    expect(said.textContent?.match(/never answered/g)).toHaveLength(13);
+    expect(said.textContent?.match(/never answered/g)).toHaveLength(12);
+    expect(said).toHaveTextContent('Engine workspaceslast answer not known');
   });
 
   it('has read again as a named action', () => {

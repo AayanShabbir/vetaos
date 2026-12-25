@@ -29,7 +29,8 @@
   color: var(--hv-status-working);
 }
 
-.state[data-state='old'] {
+.state:is([data-state='old'], [data-state='silent']),
+.silent {
   color: var(--hv-status-attention);
 }
 
@@ -123,6 +124,14 @@
   fill: var(--text-secondary);
 }
 
+/* The lines of the scale stop at the words, and do not run through them. */
+.said,
+.why {
+  stroke: var(--hv-surface);
+  stroke-width: 6px;
+  paint-order: stroke;
+}
+
 .laterHead {
   margin: 8px 0 0;
   padding-top: 16px;
@@ -174,8 +183,16 @@
 
 .board [data-state='old'] .wire,
 .board [data-state='old'] .blade,
-.board [data-state='old'] .hit {
+.board [data-state='old'] .hit,
+.board [data-state='silent'] .wire,
+.board [data-state='silent'] .blade,
+.board [data-state='silent'] .hit {
   stroke: var(--hv-status-attention);
+}
+
+/* The way it came is still drawn, but nothing passes now. */
+.board [data-state='silent'] .wire {
+  stroke-dasharray: 2 6;
 }
 
 /* Shut from the other side: the blade is there, and a bar stands across it. */
