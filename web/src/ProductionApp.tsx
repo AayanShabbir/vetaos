@@ -2,20 +2,17 @@ import { lazy } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { routerBase } from './publicPath';
 import { AppRouteTree } from './routes';
-import { DeferredViewportShell } from './shell/DeferredViewportShell';
-import type { SolarStageLoader } from './shell/DeferredSolarStage';
+import { renderVetaBody } from './shell/veta/VetaBody';
+import { ViewportShell } from './shell/ViewportShell';
 
 const GalleryRoute = lazy(() =>
   import('./App').then((mod) => ({ default: mod.GalleryRoute })),
 );
 
-export function App({ loadSolarStage }: { loadSolarStage?: SolarStageLoader } = {}) {
+export function App() {
   return (
     <BrowserRouter basename={routerBase()}>
-      <AppRouteTree
-        gallery={GalleryRoute}
-        shell={<DeferredViewportShell loadSolarStage={loadSolarStage} />}
-      />
+      <AppRouteTree gallery={GalleryRoute} shell={<ViewportShell renderAvatar={renderVetaBody} />} />
     </BrowserRouter>
   );
 }

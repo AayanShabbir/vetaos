@@ -57,6 +57,12 @@ export function CommandPalette() {
     then?.();
   }, [open]);
 
+  // Another face takes the focused element away with the old one. The focus stays in the dialog.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (open && dialog && !dialog.contains(document.activeElement)) dialog.querySelector<HTMLElement>('input, button')?.focus();
+  }, [mode, open]);
+
   /** Closes the dialog, then goes on: while it is open nothing behind it can take the focus. */
   const leave = useCallback(
     (then?: () => void) => {

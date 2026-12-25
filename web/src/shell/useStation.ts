@@ -15,6 +15,7 @@ import {
   DEFAULT_SUB_TABS,
   ENGINE_ROUTE_MAP,
   ENGINE_TAB_LABELS,
+  ENGINE_TAB_ORDER,
   STATIONS,
   STATION_ROUTE_MAP,
   type AppleStationId,
@@ -43,15 +44,12 @@ const APPLE_STATIONS: ReadonlySet<string> = new Set([
   'settings',
 ]);
 
-const ENGINE_TABS: ReadonlySet<string> = new Set([
-  'orbital',
-  'pipelines',
-  'plan',
-  'fleet',
-  'overview',
-  'system',
-  'approval',
-]);
+const ENGINE_TABS: ReadonlySet<string> = new Set(ENGINE_TAB_ORDER);
+const tabAt = (path: string) => ENGINE_TAB_ORDER.find((tab) => ENGINE_ROUTE_MAP[tab] === path);
+
+/** Veta on the whole screen. It is no station: the screen it was opened from stays below it. */
+export const VETA_PATH = '/veta';
+const isVetaPath = (pathname: string) => pathname.replace(/\/+$/, '') === VETA_PATH;
 
 function mapLegacyToken(
   rawToken: string | null,
@@ -117,12 +115,6 @@ export function resolveStationFromLocation(
       subView: 'workspace',
     };
   }
-  if (normalized === '/engine/pipelines') {
-    return { domain: 'engine', activeTab: 'pipelines', engineTab: 'pipelines' };
-  }
-  if (normalized === '/engine/plan') {
-    return { domain: 'engine', activeTab: 'plan', engineTab: 'plan' };
-  }
   if (normalized === '/engine/workspaces') {
     return {
       domain: 'engine',
@@ -131,18 +123,8 @@ export function resolveStationFromLocation(
       subView: 'workspaces',
     };
   }
-  if (normalized === '/engine/fleet') {
-    return { domain: 'engine', activeTab: 'fleet', engineTab: 'fleet' };
-  }
-  if (normalized === '/engine/overview') {
-    return { domain: 'engine', activeTab: 'overview', engineTab: 'overview' };
-  }
-  if (normalized === '/engine/system') {
-    return { domain: 'engine', activeTab: 'system', engineTab: 'system' };
-  }
-  if (normalized === '/engine/approval') {
-    return { domain: 'engine', activeTab: 'approval', engineTab: 'approval' };
-  }
+  const tab = tabAt(normalized);
+  if (tab) return { domain: 'engine', activeTab: tab, engineTab: tab };
 
   return { domain: 'life', activeTab: 'life', engineTab: lastEngineTab };
 }
@@ -182,6 +164,11 @@ export interface StationContextValue {
   activeEngineTab: EngineTabId;
   subView?: 'workspaces' | 'workspace';
   previousStation: AppleStationId;
+  /** True on the /veta page. Every `active…` field above then speaks of the screen below it. */
+  onVeta: boolean;
+  /** False when /veta was opened by its address, so that no screen is below it. */
+  hasScreen: boolean;
+  leaveVeta: () => void;
   activeSubTabs: Record<SubTabStation, string>;
   spotlightOpen: boolean;
   athenaOpen: boolean;
@@ -202,7 +189,7 @@ export interface StationContextValue {
   selectEngineTab: (tab: EngineTabId) => void;
   selectSubTab: (station: SubTabStation, subId: string) => void;
   openEngineWorkspace: (returnFocusSelector?: string) => void;
-  leaveWorkspaceToEarth: () => void;
+  leaveWorkspaceToMap: () => void;
   leaveStation: () => void;
   leaveEngine: () => void;
   openSpotlight: () => void;
@@ -302,6 +289,10 @@ export function StationProvider({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const onVeta = isVetaPath(location.pathname);
+  const [below, setBelow] = useState(() => (onVeta ? null : location));
+  if (!onVeta && below !== location) setBelow(location);
+  const place = onVeta ? below : location;
 
   const [lastEngineTab, setLastEngineTab] = useState<EngineTabId>('orbital');
   const [previousStation, setPreviousStation] = useState<AppleStationId>('life');
@@ -311,12 +302,12 @@ export function StationProvider({
   const [restoreState, setRestoreState] = useState<{
     seq: number;
     apple: Partial<Record<AppleStationId, SavedViewContext>>;
-    earth: SavedViewContext | null;
+    map: SavedViewContext | null;
     pending:
       | { seq: number; kind: 'apple'; station: AppleStationId }
-      | { seq: number; kind: 'earth' }
+      | { seq: number; kind: 'map' }
       | null;
-  }>({ seq: 0, apple: {}, earth: null, pending: null });
+  }>({ seq: 0, apple: {}, map: null, pending: null });
   const handledRestoreSeqRef = useRef(0);
   const [forwardFocus, setForwardFocus] = useState<{ seq: number; selector: string } | null>(null);
   const handledForwardFocusRef = useRef(0);
@@ -346,6 +337,8 @@ export function StationProvider({
   useEffect(() => {
     const onPop = () => {
       const { pathname, search, hash } = window.location;
+      // The screen below Veta keeps its pane, whatever her own address says.
+      if (isVetaPath(pathname)) return;
       const { domain } = resolveStationFromLocation(pathname, search, hash);
       const life = new URLSearchParams(search).get('life') ?? 'today';
       setActiveSubTabs((prev) => ({ ...subTabsAt(prev, domain, search), life }));
@@ -356,41 +349,39 @@ export function StationProvider({
 
   const resolution = useMemo(
     () =>
-      resolveStationFromLocation(
-        location.pathname,
-        location.search,
-        location.hash,
-        lastEngineTab,
-      ),
-    [location.pathname, location.search, location.hash, lastEngineTab],
+      resolveStationFromLocation(place?.pathname ?? '/', place?.search ?? '', place?.hash ?? '', lastEngineTab),
+    [place, lastEngineTab],
   );
 
   useEffect(() => veta.setClient(vetaClient), [veta, vetaClient]);
   useEffect(() => () => veta.stop(), [veta]);
 
   const vetaScreen = useMemo<VetaScreen>(() => {
+    if (!place) return { station: 'veta', tab: 'veta', label: 'Veta', path: VETA_PATH };
     const { domain, engineTab } = resolution;
     const label = STATIONS.find((station) => station.id === domain)?.label ?? 'Life';
     return {
       station: domain,
       tab: domain === 'engine' ? engineTab : activeSubTabs[domain],
       label: domain === 'engine' ? `${label} · ${ENGINE_TAB_LABELS[engineTab]}` : label,
-      path: location.pathname,
+      path: place.pathname,
     };
-  }, [activeSubTabs, location.pathname, resolution]);
+  }, [activeSubTabs, place, resolution]);
 
-  const prevDomainRef = useRef<StationId>(resolution.domain);
+  /** The place that the frame shows: Veta is one of her own. */
+  const shownDomain = onVeta ? 'veta' : resolution.domain;
+  const prevDomainRef = useRef(shownDomain);
   const leavingTimerRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
     const prev = prevDomainRef.current;
-    prevDomainRef.current = resolution.domain;
+    prevDomainRef.current = shownDomain;
 
-    root.dataset.domain = resolution.domain;
-    root.dataset.space = resolution.domain === 'engine' ? 'engine' : 'apple';
+    root.dataset.domain = shownDomain;
+    root.dataset.space = shownDomain === 'engine' ? 'engine' : 'apple';
 
-    if (prev === 'engine' && resolution.domain !== 'engine' && !isReducedMotionActive()) {
+    if (prev === 'engine' && !onVeta && shownDomain !== 'engine' && !isReducedMotionActive()) {
       if (leavingTimerRef.current !== null) {
         window.clearTimeout(leavingTimerRef.current);
       }
@@ -400,7 +391,7 @@ export function StationProvider({
         root.classList.remove('is-leaving-engine');
       }, 270);
     }
-  }, [resolution.domain]);
+  }, [onVeta, shownDomain]);
 
   useLayoutEffect(() => {
     const pending = restoreState.pending;
@@ -409,13 +400,13 @@ export function StationProvider({
       handledRestoreSeqRef.current = pending.seq;
       restoreSavedContext(restoreState.apple[pending.station] ?? null);
     } else if (
-      pending.kind === 'earth' &&
+      pending.kind === 'map' &&
       resolution.domain === 'engine' &&
       resolution.engineTab === 'orbital' &&
       resolution.subView !== 'workspace'
     ) {
       handledRestoreSeqRef.current = pending.seq;
-      restoreSavedContext(restoreState.earth);
+      restoreSavedContext(restoreState.map);
     }
   }, [resolution.domain, resolution.engineTab, resolution.subView, restoreState]);
 
@@ -504,7 +495,8 @@ export function StationProvider({
 
       if (normalized === 'engine') {
         noteDeparture('engine', opts?.returnFocusSelector);
-        const targetTab = opts?.subTab ?? lastEngineTab;
+        // Engine can be the screen below Veta: then its own tab is the way back to it.
+        const targetTab = opts?.subTab ?? (resolution.domain === 'engine' ? resolution.engineTab : lastEngineTab);
         setLastEngineTab(targetTab);
         if (targetTab === 'orbital') {
           setForwardFocus((prev) => ({
@@ -520,7 +512,7 @@ export function StationProvider({
       noteDeparture(appleId);
       navigateIfChanged(STATION_ROUTE_MAP[appleId]);
     },
-    [lastEngineTab, navigateIfChanged, noteDeparture],
+    [lastEngineTab, navigateIfChanged, noteDeparture, resolution.domain, resolution.engineTab],
   );
 
   const selectEngineTab = useCallback(
@@ -550,27 +542,40 @@ export function StationProvider({
   const openEngineWorkspace = useCallback(
     (returnFocusSelector?: string) => {
       noteDeparture('engine');
-      const earthSnapshot: SavedViewContext = {
+      const mapSnapshot: SavedViewContext = {
         focusSelector: captureFocusSelector(
           returnFocusSelector ?? '[data-testid="earth-open-workspace"]',
         ),
         scrollTops: captureScrollTops(['#dock-scroll-area', '.inspectorScroll']),
       };
-      setRestoreState((prev) => ({ ...prev, earth: earthSnapshot }));
+      setRestoreState((prev) => ({ ...prev, map: mapSnapshot }));
       setLastEngineTab('orbital');
       navigateIfChanged('/engine/workspace');
     },
     [navigateIfChanged, noteDeparture],
   );
 
-  const leaveWorkspaceToEarth = useCallback(() => {
+  const leaveWorkspaceToMap = useCallback(() => {
     setRestoreState((prev) => {
       const seq = prev.seq + 1;
-      return { ...prev, seq, pending: { seq, kind: 'earth' } };
+      return { ...prev, seq, pending: { seq, kind: 'map' } };
     });
     setLastEngineTab('orbital');
     navigateIfChanged(ENGINE_ROUTE_MAP.orbital);
   }, [navigateIfChanged]);
+
+  /** Back to the screen below, with the pane that is chosen there now. */
+  const leaveVeta = useCallback(() => {
+    const { domain } = resolution;
+    const params = new URLSearchParams(below?.search);
+    if (domain !== 'engine') {
+      const pane = activeSubTabs[domain];
+      if (pane === DEFAULT_SUB_TABS[domain]) params.delete(domain);
+      else params.set(domain, pane);
+    }
+    const query = params.toString();
+    navigate(`${below?.pathname ?? STATION_ROUTE_MAP.life}${query ? `?${query}` : ''}${below?.hash ?? ''}`);
+  }, [activeSubTabs, below, navigate, resolution]);
 
   const leaveEngine = useCallback(() => {
     const target = previousStation || 'life';
@@ -595,8 +600,8 @@ export function StationProvider({
         return {
           ...prev,
           seq,
-          earth: { focusSelector: '[data-testid="dock-engine"]', scrollTops: [] },
-          pending: { seq, kind: 'earth' },
+          map: { focusSelector: '[data-testid="dock-engine"]', scrollTops: [] },
+          pending: { seq, kind: 'map' },
         };
       });
       setLastEngineTab('orbital');
@@ -705,6 +710,9 @@ export function StationProvider({
       activeEngineTab: resolution.engineTab,
       subView: resolution.subView,
       previousStation,
+      onVeta,
+      hasScreen: place !== null,
+      leaveVeta,
       activeSubTabs,
       spotlightOpen,
       athenaOpen,
@@ -720,7 +728,7 @@ export function StationProvider({
       selectEngineTab,
       selectSubTab,
       openEngineWorkspace,
-      leaveWorkspaceToEarth,
+      leaveWorkspaceToMap,
       leaveStation,
       leaveEngine,
       openSpotlight,
@@ -740,6 +748,9 @@ export function StationProvider({
       resolution.engineTab,
       resolution.subView,
       previousStation,
+      onVeta,
+      place,
+      leaveVeta,
       activeSubTabs,
       spotlightOpen,
       athenaOpen,
@@ -752,7 +763,7 @@ export function StationProvider({
       selectEngineTab,
       selectSubTab,
       openEngineWorkspace,
-      leaveWorkspaceToEarth,
+      leaveWorkspaceToMap,
       leaveStation,
       leaveEngine,
       openSpotlight,

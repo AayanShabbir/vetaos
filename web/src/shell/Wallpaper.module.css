@@ -1,7 +1,0 @@
-.skyBackdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  background: var(--hv-surface-obsidian);
-  pointer-events: none;
-}

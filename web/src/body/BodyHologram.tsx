@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Btn, DataTable, Panel, Segments, StateChip, type Column, type Tone } from '../components/kit/kit';
+import { TURN_3D, use3dTurn } from '../hooks/use3dTurn';
 import { ago, overallText, percent, sourceWord, strainWord } from './bodyFacts';
 import { bodyLayout } from './bodyLayout';
 import { BODY_COLORS } from './bodyPalette';
@@ -63,6 +64,7 @@ export function BodyHologram({
 }: BodyHologramProps) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, setAttempt] = useState(0);
+  const turn = use3dTurn(TURN_3D.hero);
   const [chosen, setChosen] = useState<RegionId | null>(initial);
   const [view, setView] = useState<BodyView | null>('front');
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -83,7 +85,7 @@ export function BodyHologram({
 
   useEffect(() => {
     const host = slot.current;
-    if (!host) return;
+    if (!turn || !host) return;
     // A fresh canvas for each mount: a context that was let go cannot be used again.
     const canvas = document.createElement('canvas');
     host.append(canvas);
@@ -172,7 +174,7 @@ export function BodyHologram({
       scene.current = null;
       canvas.remove();
     };
-  }, [attempt, loadThree, makeScene]);
+  }, [attempt, loadThree, makeScene, turn]);
 
   const choose = useCallback(
     (id: RegionId | null) => {

@@ -157,18 +157,6 @@ describe('LifeStation', () => {
     expect(document.getElementById('life-anchor-layer')).not.toBeInTheDocument();
   });
 
-  it('does not set a planet anchor (no Earth yaw) when Life selection changes', () => {
-    delete window.__planetPendingAnchor;
-    render(
-      <MemoryRouter initialEntries={['/?tab=life']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-    fireEvent.click(document.querySelector('[data-life-id="due-sch-1"]')!);
-    fireEvent.click(document.querySelector('[data-testid="life-tab-goals"]')!);
-    expect(window.__planetPendingAnchor ?? null).toBeNull();
-  });
-
   it('selects the pane tab anchor on direct load of ?life=week', () => {
     render(
       <MemoryRouter initialEntries={['/?tab=life&life=week']}>

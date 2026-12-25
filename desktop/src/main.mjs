@@ -16,6 +16,7 @@ import {
 import { createEngineRequestService, ENGINE_REQUEST_CHANNEL } from './engineRequestService.mjs';
 import {
   createWorkshopCaptureService,
+  installCapturePermissions,
   WORKSHOP_CAPTURE_CHANNEL,
 } from './workshopCaptureService.mjs';
 import {
@@ -260,17 +261,22 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function measureRendererScript() {
   return `(() => {
-    const solar = window.__vetaSolar ? window.__vetaSolar.getState() : null;
+    const body = document.querySelector('[data-testid="veta-avatar"]');
     return {
       now: performance.now(),
       hidden: document.hidden,
       visibilityState: document.visibilityState,
       motion: document.documentElement.getAttribute('data-motion'),
-      solar,
+      veta: {
+        state: document.getElementById('veta-page-state')?.dataset.state ?? null,
+        // "ready" while the 3D picture is drawn, "failed" while her mark stands for it, null when only the mark is there.
+        phase: body?.dataset.phase ?? null,
+        mark: Boolean(document.querySelector('#veta-page-living-sprite svg')),
+        canvases: document.querySelectorAll('canvas').length,
+        frames: window.__vetaFrames ?? 0,
+      },
       rafTicks: window.__vetaRafTicks ?? null,
       rafRequests: window.__vetaRafRequests ?? null,
-      stageMode: document.getElementById('solar-stage')?.getAttribute('data-mode') ?? null,
-      fallbackHidden: document.getElementById('solar-fallback-still')?.hidden ?? null,
       // The clock that every CSS animation on the page runs on, and how many of them run now.
       cssClock: document.timeline.currentTime,
       cssRunning: document.getAnimations().filter((animation) => animation.playState === 'running').length,
@@ -310,6 +316,54 @@ async function readLifecycleSnapshot() {
   };
 }
 
+/**
+ * Counts the pictures of any 3D scene in the page: one run of WebGL draw calls is one frame. The first three of each
+ * context are drawn for real. After that the draw calls are only counted, because a software renderer needs up to a
+ * second for one picture of Veta, and the lifecycle checks measure her loop, not that renderer.
+ */
+const COUNT_FRAMES_SCRIPT = `(() => {
+  if (window.__vetaFrames !== undefined) return true;
+  window.__vetaFrames = 0;
+  const drawn = new WeakMap();
+  let inFrame = false;
+  const gl = WebGL2RenderingContext.prototype;
+  for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
+    const draw = gl[name];
+    gl[name] = function (...args) {
+      if (!inFrame) {
+        inFrame = true;
+        window.__vetaFrames += 1;
+        drawn.set(this, (drawn.get(this) ?? 0) + 1);
+        queueMicrotask(() => (inFrame = false));
+      }
+      return drawn.get(this) > 3 ? undefined : draw.apply(this, args);
+    };
+  }
+  return true;
+})()`;
+
+/** The app is served at / only, so Veta's page, the one screen that always has a 3D picture, is opened from the rail. */
+async function openVetaPage() {
+  // The headless platform opens windows of 1 x 1 px. Nothing of Veta would be in view there, and she would not draw.
+  mainWindow.setContentSize(800, 600);
+  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await waitForRenderer(
+    `(() => { document.querySelector('[data-testid="dock-veta"]')?.click(); return location.pathname === '/veta'; })()`,
+    15000,
+    'the page of Veta',
+  );
+}
+
+/** Waits until Veta is drawn and more frames than this were counted. */
+async function waitForVetaFrames(moreThan, timeoutMs, label) {
+  await mainWindow.webContents.executeJavaScript(COUNT_FRAMES_SCRIPT, true);
+  await waitForRenderer(
+    `document.querySelector('[data-testid="veta-avatar"]')?.dataset.phase === 'ready' && window.__vetaFrames > ${moreThan}`,
+    timeoutMs,
+    label,
+  );
+}
+
 const INSTALL_PROBE_SCRIPT = `(() => {
   if (window.__vetaLifecycleInstalled) return true;
   window.__vetaLifecycleInstalled = true;
@@ -339,12 +393,8 @@ async function runLifecycleSmoke({ smokeMode }) {
     upstreamPort: readUpstreamPort(),
   };
 
-  await mainWindow.loadURL(`${staticServer.origin}/`);
-  await waitForRenderer(
-    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > 5; })()`,
-    15000,
-    'solar first frames',
-  );
+  await openVetaPage();
+  await waitForVetaFrames(5, 15000, 'first frames of Veta');
   await waitForColdStart();
   await mainWindow.webContents.executeJavaScript(INSTALL_PROBE_SCRIPT, true);
   await sleep(250);
@@ -365,15 +415,7 @@ async function runLifecycleSmoke({ smokeMode }) {
     const hiddenEnd = await readLifecycleSnapshot();
     if (mainWindow.isMinimized()) mainWindow.restore();
     if (!mainWindow.isVisible()) mainWindow.show();
-    const framesBeforeRestore =
-      hiddenEnd.renderer.solar && typeof hiddenEnd.renderer.solar.frameCount === 'number'
-        ? hiddenEnd.renderer.solar.frameCount
-        : 0;
-    await waitForRenderer(
-      `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > ${framesBeforeRestore}; })()`,
-      10000,
-      `restore frames cycle ${cycle + 1}`,
-    );
+    await waitForVetaFrames(hiddenEnd.renderer.veta.frames, 10000, `restore frames cycle ${cycle + 1}`);
     await sleep(300);
     const visibleStart = await readLifecycleSnapshot();
     await sleep(600);
@@ -384,7 +426,7 @@ async function runLifecycleSmoke({ smokeMode }) {
   const beforeLoss = await readLifecycleSnapshot();
   const contextLoss = await mainWindow.webContents.executeJavaScript(
     `(() => {
-      const canvas = document.getElementById('solar-webgl-canvas');
+      const canvas = document.querySelector('[data-testid="veta-avatar"] canvas');
       if (!canvas) return { supported: false, reason: 'no-canvas' };
       const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
       if (!gl) return { supported: false, reason: 'no-context' };
@@ -401,17 +443,13 @@ async function runLifecycleSmoke({ smokeMode }) {
   let recoveredEnd = null;
   if (contextLoss.supported) {
     await waitForRenderer(
-      `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.fallbackReason === 'context-lost'; })()`,
+      `document.querySelector('[data-testid="veta-avatar"]')?.dataset.phase === 'failed'`,
       5000,
-      'context-lost fallback',
+      'the mark after a lost context',
     );
     contextFallback = await readLifecycleSnapshot();
     await mainWindow.webContents.executeJavaScript(`window.__vetaLoseContext.restoreContext(); true`, true);
-    await waitForRenderer(
-      `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && !s.fallbackReason && s.mode === 'webgl' && s.frameCount > 3; })()`,
-      15000,
-      'context recovery',
-    );
+    await waitForVetaFrames(contextFallback.renderer.veta.frames + 3, 15000, 'context recovery');
     await sleep(250);
     recoveredStart = await readLifecycleSnapshot();
     await sleep(500);
@@ -567,23 +605,16 @@ async function runIdleSmoke({ smokeMode }) {
     upstreamPort: readUpstreamPort(),
   };
 
-  await mainWindow.loadURL(`${staticServer.origin}/`);
-  await waitForRenderer(
-    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > 5; })()`,
-    15000,
-    'solar initial frames',
-  );
+  await openVetaPage();
+  await waitForVetaFrames(5, 15000, 'first frames of Veta');
 
-  const reducedLoaded = new Promise((resolve) => mainWindow.webContents.once('did-finish-load', resolve));
-  await mainWindow.webContents.executeJavaScript(
-    `localStorage.setItem('vetaos.v3.reducedMotion', 'true'); location.reload(); true`,
-    true,
-  );
-  await reducedLoaded;
+  await mainWindow.webContents.executeJavaScript(`localStorage.setItem('vetaos.v3.reducedMotion', 'true'); true`, true);
+  await openVetaPage();
+  await mainWindow.webContents.executeJavaScript(COUNT_FRAMES_SCRIPT, true);
   await waitForRenderer(
-    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount >= 1; })()`,
+    `document.documentElement.dataset.motion === 'reduced' && document.querySelector('#veta-page-living-sprite svg') !== null`,
     15000,
-    'reduced-motion solar ready',
+    'the still mark under reduced motion',
   );
   await waitForColdStart();
   await sleep(500);
@@ -612,17 +643,9 @@ async function runIdleSmoke({ smokeMode }) {
   await sleep(700);
   const idleEnd = await readLifecycleSnapshot();
 
-  const resumedLoaded = new Promise((resolve) => mainWindow.webContents.once('did-finish-load', resolve));
-  await mainWindow.webContents.executeJavaScript(
-    `localStorage.removeItem('vetaos.v3.reducedMotion'); location.reload(); true`,
-    true,
-  );
-  await resumedLoaded;
-  await waitForRenderer(
-    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > 5; })()`,
-    15000,
-    'resumed solar frames',
-  );
+  await mainWindow.webContents.executeJavaScript(`localStorage.removeItem('vetaos.v3.reducedMotion'); true`, true);
+  await openVetaPage();
+  await waitForVetaFrames(5, 15000, 'frames after reduced motion');
   await waitForColdStart();
   await mainWindow.webContents.executeJavaScript(INSTALL_PROBE_SCRIPT, true);
   await sleep(250);
@@ -660,7 +683,8 @@ async function runHiddenBootSmoke({ smokeMode }) {
     platform: process.platform,
     upstreamPort: readUpstreamPort(),
   };
-  await mainWindow.loadURL(`${staticServer.origin}/`);
+  await openVetaPage();
+  await mainWindow.webContents.executeJavaScript(COUNT_FRAMES_SCRIPT, true);
   await sleep(1500);
   await mainWindow.webContents.executeJavaScript(INSTALL_PROBE_SCRIPT, true);
   await sleep(250);
@@ -668,11 +692,7 @@ async function runHiddenBootSmoke({ smokeMode }) {
   await sleep(800);
   const hiddenEnd = await readLifecycleSnapshot();
   mainWindow.show();
-  await waitForRenderer(
-    `(() => { const s = window.__vetaSolar && window.__vetaSolar.getState(); return s && s.mode === 'webgl' && s.frameCount > 5; })()`,
-    15000,
-    'hidden-boot show frames',
-  );
+  await waitForVetaFrames(5, 15000, 'frames after a hidden start');
   await waitForColdStart();
   await sleep(250);
   const visibleStart = await readLifecycleSnapshot();
@@ -700,19 +720,14 @@ async function runHiddenBootSmoke({ smokeMode }) {
 
 async function waitForReducedQuiescence(timeoutMs = 12000) {
   const deadline = Date.now() + timeoutMs;
-  let lastFrameCount = -1;
+  let last = -1;
   let stableSince = 0;
   while (Date.now() < deadline) {
-    const snapshot = await readLifecycleSnapshot();
-    const solar = snapshot.renderer.solar;
-    if (solar && solar.texturedFrames > 0) {
-      if (solar.frameCount === lastFrameCount) {
-        if (stableSince > 0 && Date.now() - stableSince >= 600) return true;
-      } else {
-        lastFrameCount = solar.frameCount;
-        stableSince = Date.now();
-      }
-    }
+    const { rafRequests } = (await readLifecycleSnapshot()).renderer;
+    if (rafRequests !== last) {
+      last = rafRequests;
+      stableSince = Date.now();
+    } else if (Date.now() - stableSince >= 600) return true;
     await sleep(100);
   }
   return false;
@@ -961,26 +976,7 @@ function startApp() {
         mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null,
       now: Date.now,
     });
-    session.defaultSession.setPermissionRequestHandler(
-      (webContents, permission, callback, details) => {
-        callback(
-          workshopCapture.allowMediaPermissionRequest({ webContents, permission, details }),
-        );
-      },
-    );
-    session.defaultSession.setPermissionCheckHandler(
-      (webContents, permission, requestingOrigin, details) => {
-        // A check is only a question, and the sound of the app asks it too. It gets a no and leaves the
-        // one-shot grant for the capture itself, which always comes through the request handler above.
-        if (permission === 'media') return false;
-        return workshopCapture.allowMediaPermissionCheck({
-          webContents,
-          permission,
-          requestingOrigin,
-          details,
-        });
-      },
-    );
+    installCapturePermissions(session.defaultSession, workshopCapture);
 
     service = createWorkspaceReadService({
       upstreamHost: '127.0.0.1',

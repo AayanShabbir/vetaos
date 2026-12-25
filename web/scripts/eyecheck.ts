@@ -997,6 +997,8 @@ async function capturePage(
   await page
     .goto(targetUrl, { waitUntil: 'networkidle', timeout: 30000 })
     .catch(() => page.goto(targetUrl, { waitUntil: 'load', timeout: 30000 }));
+  // The cold start covers the app and takes the first clicks and keys.
+  await page.waitForSelector('[data-testid="cold-start"]', { state: 'detached' });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(waitMs);
   await page.screenshot({ path: outPngPath, fullPage: false, animations: 'disabled' });
@@ -1037,7 +1039,7 @@ async function main(): Promise<void> {
     const regionSelectors: Array<{ kind: string; selector: string }> = [
       { kind: 'topbar', selector: '#veta-menubar, [data-testid="menubar"], header' },
       { kind: 'dock', selector: '#veta-dock, #prism-dock, nav[role="tablist"]' },
-      { kind: 'hero', selector: '#earth-stage, main, [data-audit-area]' },
+      { kind: 'hero', selector: 'main, [data-audit-area]' },
       {
         kind: 'panel',
         selector: '.veta-station-window, .hv-glass-island, [role="tabpanel"]:not([hidden])',

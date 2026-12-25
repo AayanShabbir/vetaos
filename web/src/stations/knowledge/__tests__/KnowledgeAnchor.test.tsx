@@ -134,15 +134,15 @@ describe('Knowledge anchor helpers', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
-    const shell = container.querySelector('#v4-viewport-shell');
-    expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
     document.documentElement.setAttribute('data-motion', 'reduced');
     for (const hidden of [true, false]) {
       Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
       act(() => {
         document.dispatchEvent(new Event('visibilitychange'));
       });
-      expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
+      // The Atlas draws inside its own panel. The ground around the station has nothing to draw on.
+      const drawn = [...container.querySelectorAll('canvas')].filter((canvas) => !canvas.closest('#panel-knowledge'));
+      expect(drawn).toEqual([]);
     }
     expect(document.documentElement.getAttribute('data-motion')).toBe('reduced');
     document.documentElement.removeAttribute('data-motion');

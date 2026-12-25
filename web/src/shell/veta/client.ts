@@ -8,7 +8,8 @@ export type VetaRunState = Extract<VetaState, 'thinking' | 'working' | 'speaking
 
 /** Where the owner is when the question is asked. */
 export interface VetaScreen {
-  station: StationId;
+  /** "veta" when her page was opened by its address and no screen is below it. */
+  station: StationId | 'veta';
   tab: string;
   label: string;
   path: string;

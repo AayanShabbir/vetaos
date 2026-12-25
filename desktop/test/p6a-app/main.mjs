@@ -92,13 +92,12 @@ if (scenario) {
     );
   }
 
-  function earthReady() {
+  function mapReady() {
     const shell = document.getElementById('v4-viewport-shell');
     return (
       !!document.getElementById('panel-orbital') &&
       !!shell &&
-      shell.getAttribute('data-domain') === 'engine' &&
-      shell.getAttribute('data-backdrop-owner') === 'none'
+      shell.getAttribute('data-domain') === 'engine'
     );
   }
 
@@ -128,7 +127,7 @@ if (scenario) {
       orbital: !!document.getElementById('panel-orbital'),
       workspacePanel: !!el('[data-testid="engine-workspace-panel"]'),
       domain: shell ? shell.getAttribute('data-domain') : null,
-      backdrop: shell ? shell.getAttribute('data-backdrop-owner') : null,
+      canvases: [...document.querySelectorAll('canvas')].filter((canvas) => !canvas.closest('[data-v4-panel]')).length,
       theme: document.documentElement.getAttribute('data-theme'),
       motion: document.documentElement.getAttribute('data-motion'),
       ledgerState: ledger ? ledger.getAttribute('data-ledger-state') : null,
@@ -285,7 +284,7 @@ if (scenario) {
     }
   }
 
-  async function assertEarthSurface(win) {
+  async function assertMapSurface(win) {
     const surface = await evalIn(win, function () {
       const shell = document.getElementById('v4-viewport-shell');
       const openBtn = document.querySelector('[data-testid="earth-open-workspace"]');
@@ -304,21 +303,24 @@ if (scenario) {
       };
       return {
         shellDomain: shell ? shell.getAttribute('data-domain') : null,
-        backdrop: shell ? shell.getAttribute('data-backdrop-owner') : null,
+        canvases: [...document.querySelectorAll('canvas')].filter((canvas) => !canvas.closest('[data-v4-panel]')).length,
         openWorkspaceVisible: visible(openBtn),
         engineBackVisible: visible(backBtn),
         engineBackLabel: backBtn ? backBtn.getAttribute('aria-label') : null,
         harnessDock: !!document.getElementById('harness-dock'),
         harnessInspector: !!document.getElementById('harness-inspector'),
-        places: [...document.querySelectorAll('#harness-dock-list > [data-place]')].filter(visible).length,
+        // The topology places its parts one by one, so a machine is there when its heading is.
+        places: [...document.querySelectorAll('#harness-dock-list > [data-place]')].filter((place) =>
+          visible(place.firstElementChild),
+        ).length,
         activity: visible(document.querySelector('[aria-label="Activity across machines"]')),
         wide: matchMedia('(width >= 2400px)').matches,
       };
     });
-    assert(surface.shellDomain === 'engine', `Earth domain must be engine, got ${surface.shellDomain}`);
-    assert(surface.backdrop === 'none', `Map backdrop owner must be none, got ${surface.backdrop}`);
-    assert(surface.openWorkspaceVisible, 'earth-open-workspace must be visible on Earth');
-    assert(surface.engineBackVisible, 'engine-back must be visible on Earth');
+    assert(surface.shellDomain === 'engine', `the Map's domain must be engine, got ${surface.shellDomain}`);
+    assert(surface.canvases === 0, `nothing may be drawn behind the Map, got ${surface.canvases} canvases`);
+    assert(surface.openWorkspaceVisible, 'earth-open-workspace must be visible on the Map');
+    assert(surface.engineBackVisible, 'engine-back must be visible on the Map');
     assert(
       surface.engineBackLabel === 'Back to Life',
       `engine-back label must be "Back to Life", got ${surface.engineBackLabel}`,
@@ -333,7 +335,7 @@ if (scenario) {
       `Map activity timeline must be ${surface.wide ? 'shown' : 'left out'} at this width`,
     );
 
-    await waitFor(win, 'live ledger on Earth', ledgerLive, [], 12000);
+    await waitFor(win, 'live ledger on the Map', ledgerLive, [], 12000);
     // The ledger line is in the Diagnostics drawer. A scripted click leaves focus where it is.
     const toggleDiagnostics = () => document.querySelector('[data-testid="diagnostics-button"]').click();
     await evalIn(win, toggleDiagnostics);
@@ -346,7 +348,7 @@ if (scenario) {
     );
     const ledger = await evalIn(win, ledgerValue);
     await evalIn(win, toggleDiagnostics);
-    assert(ledger && ledger.visible, 'status-ledger must be visible on Earth');
+    assert(ledger && ledger.visible, 'status-ledger must be visible on the Map');
     assert(ledger.state === 'live', `ledger state must be live, got ${ledger.state}`);
     assert(/\bLive\b/.test(ledger.text), `ledger label must read Live, got "${ledger.text}"`);
     assert(
@@ -365,7 +367,7 @@ if (scenario) {
     };
   }
 
-  async function goLifeToEarth(win) {
+  async function goLifeToMap(win) {
     await waitFor(win, 'Life station', lifeReady, [], 15000);
     if (REDUCED) {
       await evalIn(win, function () {
@@ -381,7 +383,7 @@ if (scenario) {
     // The start leaves the focus on the page heading, and the rail stands just before it.
     await tabTo(win, 'life-open-earth', { backward: true });
     await pressKey(win, 'Enter');
-    await waitFor(win, 'Earth panel after Life -> Earth', earthReady, [], 10000);
+    await waitFor(win, 'the Map panel after Life -> Map', mapReady, [], 10000);
     if (REDUCED) {
       const immediate = await evalIn(win, function () {
         const running = document.getAnimations().filter((a) => a.playState === 'running');
@@ -418,7 +420,7 @@ if (scenario) {
     );
     await waitFor(
       win,
-      'focus [data-testid="earth-open-workspace"] after Life -> Earth',
+      'focus [data-testid="earth-open-workspace"] after Life -> Map',
       () => {
         const el = document.activeElement;
         return !!el && el.getAttribute('data-testid') === 'earth-open-workspace';
@@ -427,8 +429,8 @@ if (scenario) {
       4000,
     );
     if (!record.steps.includes('life')) record.steps.push('life');
-    await assertEarthSurface(win);
-    if (!record.steps.includes('earth')) record.steps.push('earth');
+    await assertMapSurface(win);
+    if (!record.steps.includes('map')) record.steps.push('map');
   }
 
   async function enterWorkspace(win) {
@@ -472,7 +474,7 @@ if (scenario) {
       return {
         path: location.pathname,
         orbital: !!document.getElementById('panel-orbital'),
-        backdrop: shell ? shell.getAttribute('data-backdrop-owner') : null,
+        canvases: [...document.querySelectorAll('canvas')].filter((canvas) => !canvas.closest('[data-v4-panel]')).length,
         panelPresent: !!panel,
         backVisible: visible(back),
         backLabel: back ? back.getAttribute('aria-label') : null,
@@ -481,13 +483,13 @@ if (scenario) {
       };
     });
     assert(wsState.path === '/engine/workspace', `route must be /engine/workspace, got ${wsState.path}`);
-    assert(wsState.orbital, 'Earth orbital panel must remain mounted under the workspace');
-    assert(wsState.backdrop === 'none', `workspace backdrop must be none, got ${wsState.backdrop}`);
+    assert(wsState.orbital, 'the Map panel must remain mounted under the workspace');
+    assert(wsState.canvases === 0, `nothing may be drawn behind the workspace, got ${wsState.canvases} canvases`);
     assert(wsState.panelPresent, 'engine-workspace-panel must be present');
     assert(wsState.backVisible, 'workspace-back-to-earth must be visible');
     assert(
-      wsState.backLabel === 'Back to Earth',
-      `workspace back label must be "Back to Earth", got ${wsState.backLabel}`,
+      wsState.backLabel === 'Back to Map',
+      `workspace back label must be "Back to Map", got ${wsState.backLabel}`,
     );
     assert(
       wsState.previewSelected === 'true' && wsState.liveSelected === 'false',
@@ -632,7 +634,7 @@ if (scenario) {
     return geo;
   }
 
-  async function backToEarthByVisibleControl(win) {
+  async function backToMapByVisibleControl(win) {
     await tabTo(win, 'workspace-back-to-earth', { backward: true });
     const focused = await activeTestId(win);
     assert(
@@ -642,15 +644,14 @@ if (scenario) {
     await pressKey(win, 'Enter');
     await waitFor(
       win,
-      'Earth restored after visible Back',
+      'the Map restored after visible Back',
       () => {
         const shell = document.getElementById('v4-viewport-shell');
         return (
           !document.querySelector('[data-testid="engine-workspace-panel"]') &&
           !!document.getElementById('panel-orbital') &&
           !!document.getElementById('harness-dock') &&
-          !!shell &&
-          shell.getAttribute('data-backdrop-owner') === 'none'
+          !!shell
         );
       },
       [],
@@ -674,7 +675,7 @@ if (scenario) {
     });
   }
 
-  async function backToEarthByEscape(win) {
+  async function backToMapByEscape(win) {
     await waitFor(
       win,
       'workspace panel focused before Escape',
@@ -688,15 +689,14 @@ if (scenario) {
     await pressKey(win, 'Escape');
     await waitFor(
       win,
-      'Earth restored after Escape',
+      'the Map restored after Escape',
       () => {
         const shell = document.getElementById('v4-viewport-shell');
         return (
           !document.querySelector('[data-testid="engine-workspace-panel"]') &&
           !!document.getElementById('panel-orbital') &&
           !!document.getElementById('harness-dock') &&
-          !!shell &&
-          shell.getAttribute('data-backdrop-owner') === 'none'
+          !!shell
         );
       },
       [],
@@ -723,7 +723,7 @@ if (scenario) {
   async function runJourneyScenario(win) {
     await applyPrefs(win);
     await setContentSize(win, WIDTH, HEIGHT);
-    await goLifeToEarth(win);
+    await goLifeToMap(win);
 
     if (scenario === 'reduced-motion') {
       await sleep(350);
@@ -761,7 +761,7 @@ if (scenario) {
         animateCalls: metrics.animateCalls,
         runningTransitions: metrics.runningTransitions,
       };
-      await captureScreenshot(win, 'reduced-motion-earth.png');
+      await captureScreenshot(win, 'reduced-motion-map.png');
       return;
     }
 
@@ -804,7 +804,7 @@ if (scenario) {
     await assertViewportGeometry(win, baseSize);
 
     // Back via the visible control, then reopen to prove the selection survived.
-    await backToEarthByVisibleControl(win);
+    await backToMapByVisibleControl(win);
     await pressKey(win, 'Enter');
     await waitFor(
       win,
@@ -831,7 +831,7 @@ if (scenario) {
     );
 
     // Back via Escape, then reopen once more to prove the selection survived.
-    await backToEarthByEscape(win);
+    await backToMapByEscape(win);
     await pressKey(win, 'Enter');
     await waitFor(
       win,
@@ -857,14 +857,14 @@ if (scenario) {
       5000,
     );
     await pressKey(win, 'Escape');
-    await waitFor(win, 'back at Earth after final Escape', earthReady, [], 8000);
+    await waitFor(win, 'back at the Map after final Escape', mapReady, [], 8000);
     if (!record.steps.includes('back')) record.steps.push('back');
   }
 
   async function runOfflineScenario(win) {
     await applyPrefs(win);
     await setContentSize(win, WIDTH, HEIGHT);
-    await goLifeToEarth(win);
+    await goLifeToMap(win);
     await enterWorkspace(win);
     await switchWorkspaceToLive(win);
     await waitFor(
@@ -928,7 +928,7 @@ if (scenario) {
   async function runDeniedScenario(win) {
     await applyPrefs(win);
     await setContentSize(win, WIDTH, HEIGHT);
-    await goLifeToEarth(win);
+    await goLifeToMap(win);
     await enterWorkspace(win);
     await switchWorkspaceToLive(win);
     await waitFor(

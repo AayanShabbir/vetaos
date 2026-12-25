@@ -1,20 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { registerActions } from '../actions/namedActions';
-import { useStation } from '../shell/useStation';
+import { useStation, VETA_PATH } from '../shell/useStation';
 
-const PATH = '/veta';
+/**
+ * A window over the whole app would stay on top of Veta, and her keys would not reach it. A window inside its own
+ * station, such as the Workshop with its camera, is covered together with that station. A native dialog never is.
+ */
+const isWindowOpen = () =>
+  [...document.querySelectorAll('[aria-modal="true"], [role="dialog"]:not(#veta-ai-drawer, [hidden])')].some(
+    (open) => open instanceof HTMLDialogElement || !open.closest('[data-v4-panel]'),
+  );
 
-/** The /veta page: Veta over the whole station area. It has no station of its own, so its way back lives here. */
-export function useVetaPage(): { onVeta: boolean; leaveVeta: () => void } {
-  const { pathname, search } = useLocation();
+/** The way to /veta by name, and the focus on arrival. Where it leads back to is in useStation. */
+export function useVetaPage(): void {
   const navigate = useNavigate();
-  const { athenaOpen, closeAthena, commandPaletteOpen } = useStation();
-  const onVeta = pathname.replace(/\/+$/, '') === PATH;
-
-  const here = pathname + search;
-  const [back, setBack] = useState('/life');
-  if (!onVeta && back !== here) setBack(here);
+  const { athenaOpen, closeAthena, commandPaletteOpen, onVeta } = useStation();
 
   useEffect(
     () =>
@@ -22,9 +23,14 @@ export function useVetaPage(): { onVeta: boolean; leaveVeta: () => void } {
         {
           name: 'veta.page',
           label: () => 'Open Veta on the whole screen',
-          blocked: () => (onVeta ? 'Veta is already on the whole screen.' : null),
+          blocked: () =>
+            onVeta
+              ? 'Veta is already on the whole screen.'
+              : isWindowOpen()
+                ? 'Close the open window first.'
+                : null,
           outside: false,
-          run: () => void navigate(PATH),
+          run: () => void navigate(VETA_PATH),
         },
       ]),
     [navigate, onVeta],
@@ -43,6 +49,4 @@ export function useVetaPage(): { onVeta: boolean; leaveVeta: () => void } {
     arrived.current = true;
     document.getElementById('veta-page-input')?.focus({ preventScroll: true });
   }, [athenaOpen, closeAthena, commandPaletteOpen, onVeta]);
-
-  return useMemo(() => ({ onVeta, leaveVeta: () => void navigate(back) }), [back, navigate, onVeta]);
 }

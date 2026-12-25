@@ -4,6 +4,7 @@ import {
   SETTINGS_PAGE_GROUPS,
   type SettingsPageId,
 } from './data/settings';
+import { publicUrl } from './publicPath';
 
 export type LegacySettingsPageId = Extract<
   SettingsPageId,
@@ -84,7 +85,7 @@ export const SETTINGS_LICENSE_HREF = (() => {
   ) {
     throw new Error(`Settings license link is not a shipped relative notice path: ${href}`);
   }
-  return `/${href.slice(2)}`;
+  return publicUrl(`/${href.slice(2)}`);
 })();
 
 /** Shipped attribution verified in public/LICENSES/THIRD_PARTY.md and public/assets/harness-logos. */

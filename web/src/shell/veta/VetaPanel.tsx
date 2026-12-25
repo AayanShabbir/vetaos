@@ -9,6 +9,7 @@ import {
 import { Btn } from '../../components/kit/kit';
 import { SPOTLIGHT_ASKS } from '../../data/shell';
 import { useStation } from '../useStation';
+import { AvatarPlaceholder } from './AvatarPlaceholder';
 import { describeVeta } from './chat';
 import type { VetaState } from './client';
 import { useStickToEnd } from './useStickToEnd';
@@ -33,15 +34,6 @@ const STATE_MARK: Record<VetaState, string> = {
   waiting: '◆',
   failed: '▲',
 };
-
-/** Holds the avatar's place: Veta's own mark, still, in the colour of a line. */
-function AvatarPlaceholder() {
-  return (
-    <svg className={styles.placeholder} viewBox="0 0 24 24" data-testid="veta-avatar-placeholder" aria-hidden="true">
-      <path d="M10 4 12 9l5 2-5 2-2 5-2-5-5-2 5-2zM18 15l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" />
-    </svg>
-  );
-}
 
 /** Avatar, state line, chat and input: the same four parts in the drawer and on the page. */
 export function VetaPanel({
@@ -82,6 +74,8 @@ export function VetaPanel({
     if (busy) return;
     send(draft);
     setDraft('');
+    // The Send button turns into Stop, and the focus must not go away with it.
+    inputRef.current?.focus({ preventScroll: true });
   };
 
   const onStop = () => {

@@ -10,8 +10,6 @@ import {
   SCHOOL_BOARD_EXTRAS,
   schoolCompareDue,
 } from '../../../data/school';
-import { createPlanetSelection } from '../../../shell/planetSelection';
-import { anchorForId } from '../../../shell/planetAnchor';
 import { StationProvider, useStation } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { SchoolStationHost } from '../../../shell/schoolBoard';
@@ -292,8 +290,7 @@ describe('P6b School station live store, data, and anchor contracts (review-07)'
     expect(panel().querySelector('[data-row-id="sch-1"]')).toHaveClass('is-done');
   });
 
-  it('ships sch-1 and resolves its anchor deterministically through the shared anchorForId', () => {
-    expect(anchorForId('row-sch-1')).toEqual({ lat: 47.85, lon: -54.55 });
+  it('ships sch-1', () => {
     expect(INITIAL_SCHOOL_DUE_ITEMS.some((item) => item.id === 'sch-1')).toBe(true);
   });
 });
@@ -301,10 +298,6 @@ describe('P6b School station live store, data, and anchor contracts (review-07)'
 describe('P6b School live store, shipped data, and anchor ownership contracts (review-08)', () => {
   beforeEach(() => {
     localStorage.clear();
-  });
-
-  afterEach(() => {
-    delete window.__planetPendingAnchor;
   });
 
   function SchoolStoreProbe() {
@@ -376,18 +369,6 @@ describe('P6b School live store, shipped data, and anchor ownership contracts (r
 
   it('ships sch-1 in INITIAL_SCHOOL_DUE_ITEMS', () => {
     expect(INITIAL_SCHOOL_DUE_ITEMS.some((item) => item.id === 'sch-1')).toEqual(true);
-  });
-
-  it('keeps the pending anchor owned by the station that set it', () => {
-    const a = createPlanetSelection('a', anchorForId);
-    const b = createPlanetSelection('b', anchorForId);
-    a.focusAnchor('a');
-    b.focusAnchor('b');
-    expect(window.__planetPendingAnchor).toEqual({ lat: 32.22, lon: -111.52 });
-    a.clearAnchor();
-    expect(window.__planetPendingAnchor).toEqual({ lat: 32.22, lon: -111.52 });
-    b.clearAnchor();
-    expect(window.__planetPendingAnchor).toBeNull();
   });
 });
 

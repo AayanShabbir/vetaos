@@ -98,7 +98,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     mascot: "/assets/sprites/mascots/clawd-idle.png",
     mascotActive: "/assets/sprites/mascots/clawd-typing.png",
     brandSvg: "/assets/sprites/brands/anthropic.svg",
-    modelAsset: "/assets/models/claude.glb",
+    modelAsset: null,
     mapped: true,
   },
   {
@@ -146,7 +146,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     orb: "/assets/sprites/orbs/dark-solving-64.png",
     mascot: "/assets/sprites/mascots/lh-codex.svg",
     brandSvg: null,
-    modelAsset: "/assets/models/codex.glb",
+    modelAsset: null,
     mapped: true,
   },
   {
@@ -243,7 +243,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     orb: "/assets/sprites/orbs/dark-working-64.png",
     mascot: "/assets/sprites/mascots/grokbot-blob-orange.svg",
     brandSvg: null,
-    modelAsset: "/assets/models/engine-core.glb",
+    modelAsset: null,
     mapped: false,
   },
   {
@@ -338,7 +338,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     orb: "/assets/sprites/orbs/dark-working-64.png",
     mascot: "/assets/sprites/mascots/grokbot-blob-orange.svg",
     brandSvg: null,
-    modelAsset: "/assets/models/engine-core.glb",
+    modelAsset: null,
     mapped: true,
   },
   {

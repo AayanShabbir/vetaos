@@ -226,7 +226,7 @@ describe('P6b Knowledge station shared-shell and motion contracts (restored)', (
     localStorage.clear();
   });
 
-  it('marks the Knowledge station shell with data-hud and data-planet saturn', () => {
+  it('marks the Knowledge station shell with data-hud and no data-planet', () => {
     render(
       <MemoryRouter initialEntries={['/knowledge']}>
         <StationProvider>
@@ -238,7 +238,7 @@ describe('P6b Knowledge station shared-shell and motion contracts (restored)', (
     );
     const win = document.querySelector('.veta-station-window[data-station="knowledge"]')!;
     expect(win).toHaveAttribute('data-hud', 'on');
-    expect(win).toHaveAttribute('data-planet', 'saturn');
+    expect(win).not.toHaveAttribute('data-planet');
   });
 
   it('renders no legacy motion-indicator on the P6b Knowledge station surface', () => {

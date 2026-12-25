@@ -287,10 +287,7 @@ const LIFE_LIGHT_ROOT: Record<string, string> = {
   'data-space': 'apple',
 };
 const LIFE_DARK_ROOT: Record<string, string> = { ...ENGINE_DARK_ROOT, 'data-space': 'apple' };
-const LIFE_HUD_SCOPE: Record<string, string> = {
-  'data-hud': 'on',
-  'data-planet': 'earth',
-};
+const LIFE_HUD_SCOPE: Record<string, string> = { 'data-hud': 'on' };
 
 const TEXT_PAIRS: Array<[string, string]> = [
   ['--text-primary', '--hv-surface'],

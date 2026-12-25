@@ -616,6 +616,8 @@ async function performAction(page, step, opts) {
     await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 }).catch(() =>
       page.goto(url, { waitUntil: 'load', timeout: 30000 })
     );
+    // The cold start covers the app and takes the first clicks and keys.
+    await page.waitForSelector('[data-testid="cold-start"]', { state: 'detached' });
     await page.evaluate(() => (document.fonts && document.fonts.ready) || null).catch(() => {});
     return;
   }
@@ -659,6 +661,7 @@ async function runJourney(page, journey, opts = {}) {
       await page.goto(startUrl, { waitUntil: 'networkidle', timeout: 30000 }).catch(() =>
         page.goto(startUrl, { waitUntil: 'load', timeout: 30000 })
       );
+      await page.waitForSelector('[data-testid="cold-start"]', { state: 'detached' });
       await page.evaluate(() => (document.fonts && document.fonts.ready) || null).catch(() => {});
       await page.waitForTimeout(opts.settleMs ?? 250);
     } else {

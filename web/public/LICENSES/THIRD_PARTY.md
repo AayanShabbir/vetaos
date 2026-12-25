@@ -14,7 +14,7 @@ Everything in the shipped web app that was not made for VetaOS. Paths are relati
 
 | Part | Files | Copyright | Licence text |
 | --- | --- | --- | --- |
-| three.js | `vendor/three.module.min.js`, `vendor/three.core.min.js`, `vendor/OrbitControls.js` | Copyright © 2010-2026 three.js authors | `assets/earth/LICENSE-threejs.txt` |
+| three.js | `vendor/three.module.min.js`, `vendor/three.core.min.js`, `vendor/OrbitControls.js` | Copyright © 2010-2026 three.js authors | the MIT text at the end |
 | uPlot 1.6.32 | `vendor/uplot/` | Copyright (c) 2022 Leon Sorokin | `vendor/uplot/LICENSE` |
 | gridstack.js | `vendor/gridstack/` | Copyright (c) 2019-2026 Alain Dumesny. v0.4.0 and older (c) 2014-2018 Pavel Reznikov, Dylan Weiss | `vendor/gridstack/LICENSE` |
 
@@ -26,21 +26,16 @@ Everything in the shipped web app that was not made for VetaOS. Paths are relati
 
 Source: https://github.com/lobehub/lobe-icons. Used for `assets/harness-logos/grok.svg` and `assets/harness-logos/antigravity.svg`. Copyright (c) LobeHub. Licensed under the MIT License.
 
+## Shapes of the 3D figures
+
+- **MakeHuman base mesh and targets**, reworked into `assets/veta/veta.bin` and `assets/body/`: Copyright (C) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier. Released under CC0 1.0. Sources and wording: `assets/veta/LICENSE.txt` and `assets/body/LICENSE`.
+
 ## Other pictures
 
-- **Planet, Sun and star textures** in `assets/planets/`: Solar System Scope, https://www.solarsystemscope.com/textures/, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Resized and converted; two normal maps are derived. Details for each file: `assets/planets/LICENSES.md`.
-- **Hubble image AM 0644-741**, `assets/hubble-backdrop.jpg`: credit NASA/ESA Hubble, CC BY 4.0. Notice: `assets/LICENSE-hubble.txt`.
 - **Thinking Orbs**, `assets/sprites/orbs/`: Copyright (c) 2026 Jakub Antalik, MIT. Licence text: `assets/sprites/orbs/LICENSE-thinking-orbs.txt`.
 - **Clawd sprites**, `assets/sprites/mascots/clawd-*.png`: Copyright (c) 2026 KebeliSamet0, MIT. Licence text: `assets/sprites/mascots/LICENSE-clawd.txt`.
 - **Simple Icons**, `assets/sprites/brands/`: CC0 1.0. Notice: `assets/sprites/brands/LICENSE-simple-icons-CC0.md`.
 - **Tool logos**, `assets/harness-logos/` and `assets/sprites/mascots/*.svg`: the marks belong to their owners. Known sources: `assets/harness-logos/SOURCES.md`.
-
-## Not settled
-
-The rights to these files are not proven. `PROVENANCE.md` in the repository says what is known.
-
-- `assets/earth/*.jpg` and `*.png`: the same bytes are in the three.js examples, but the rights to the pictures themselves are not proven. The MIT text beside them covers three.js code.
-- `assets/models/*.glb`: author and source are unknown.
 
 ## No longer shipped
 

@@ -38,6 +38,52 @@ describe('Global keyboard shortcuts', () => {
     expect(document.getElementById('command-palette')).toHaveAttribute('open');
   });
 
+  it('rests every single key while a button in the Veta drawer has the focus', () => {
+    render(
+      <MemoryRouter initialEntries={['/school?ai=open']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const { muted } = readSound();
+    const close = screen.getByTestId('athena-close');
+    close.focus();
+    for (const key of ['m', '1', ':', '?']) expect(fireEvent.keyDown(close, { key }), key).toBe(true);
+    expect(readSound().muted).toBe(muted);
+    expect(document.documentElement.dataset.domain).toBe('school');
+    expect(document.getElementById('command-palette')).not.toHaveAttribute('open');
+  });
+
+  it('keeps the focus in the dialog when the command line changes to the keys', () => {
+    render(
+      <MemoryRouter initialEntries={['/life']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.keyDown(window, { key: ':' });
+    const dialog = document.getElementById('command-palette')!;
+    const line = dialog.querySelector('input')!;
+    fireEvent.change(line, { target: { value: 'help' } });
+    fireEvent.keyDown(line, { key: 'Enter' });
+    expect(dialog).toHaveAttribute('data-mode', 'keys');
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('puts the focus on the new heading when the command line changes the section of a station', () => {
+    render(
+      <MemoryRouter initialEntries={['/life']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const heading = screen.getByRole('heading', { level: 1, name: 'Life' });
+    heading.tabIndex = -1;
+    heading.focus();
+    fireEvent.keyDown(window, { key: ':' });
+    const line = document.querySelector('#command-palette input')!;
+    fireEvent.change(line, { target: { value: 'go life goals' } });
+    fireEvent.keyDown(line, { key: 'Enter' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Goals' })).toHaveFocus();
+  });
+
   it('switches Engine tabs with bare 1..7 when not typing in an input', () => {
     render(
       <MemoryRouter initialEntries={['/engine/map']}>

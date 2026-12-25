@@ -95,7 +95,7 @@ function startStaticServer(rootDir) {
           #v4-stage-viewport > .v4-tab-panel:not(.is-active),
           #v4-stage-viewport > .v4-tab-panel:not(.is-active) *,
           #prism-dock-wrap, #engine-statusbar, #engine-back,
-          #earth-stage, #tether-svg, .v4-ambient-field, #sky-backdrop {
+          #tether-svg, .v4-ambient-field {
             display: none !important;
           }
         `

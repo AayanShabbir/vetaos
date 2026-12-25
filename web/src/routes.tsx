@@ -29,7 +29,7 @@ export function AppRouteTree({ shell, gallery: Gallery }: AppRouteTreeProps) {
     const prev = prevPathRef.current;
     const curr = location.pathname;
     prevPathRef.current = curr;
-    // Reload across the shell<->/gallery boundary because the Earth singleton lives in the shell.
+    // The workbenches start clean: nothing that the shell put on the window may still be there.
     if (isGalleryPath(prev) !== isGalleryPath(curr)) {
       window.location.reload();
     }

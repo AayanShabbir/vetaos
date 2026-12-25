@@ -1,4 +1,5 @@
 import { useStation } from '../useStation';
+import { vetaKeys } from '../veta/keys';
 import styles from '../CommandPalette.module.css';
 import { VERBS } from './grammar';
 import { screenKeys, SHELL_KEYS, type KeyLine } from './keys';
@@ -23,8 +24,8 @@ function KeyTable({ title, lines }: { title: string; lines: readonly KeyLine[] }
 
 /** The keys that work on the screen behind this dialog, and the words of the command line. */
 export function KeySheet() {
-  const { activeDomain, activeEngineTab, subView, previousStation } = useStation();
-  const here = screenKeys({ domain: activeDomain, tab: activeEngineTab, subView, previous: previousStation });
+  const { activeDomain, activeEngineTab, subView, previousStation, onVeta, vetaScreen } = useStation();
+  const here = onVeta ? vetaKeys(vetaScreen) : screenKeys({ domain: activeDomain, tab: activeEngineTab, subView, previous: previousStation });
   return (
     <div className={styles.sheet} data-testid="key-sheet">
       <KeyTable title={here.title} lines={here.lines} />
