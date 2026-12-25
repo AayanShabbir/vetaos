@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import { registerActions, type NamedAction } from '../../../actions/namedActions';
 import { Panel, Tick, Truth, type Source } from '../../../components/deck';
 import { Btn, Meta, PageHeading, Segments, type DiagnosticSource } from '../../../components/kit/kit';
 import { useWide } from '../shared/useWide';
 import { CommitsPanel } from './CommitsPanel';
-import { isDay, runsNote, shortRepo, shownPulls, staleNote, verdictOf, type DeckCommit, type DeckData, type DeckIssue } from './deckModel';
+import { isDay, runsNote, shortRepo, shownPulls, staleNote, verdictOf, wasRead, type DeckCommit, type DeckData, type DeckIssue } from './deckModel';
 import styles from './GitHubDeck.module.css';
 import { IssuesPanel } from './IssuesPanel';
 import { MergeLine } from './MergeLine';
@@ -66,6 +66,9 @@ function findRun(data: DeckData, id: string): RunFacts | null {
 
 const TONE: Record<Source['state'], DiagnosticSource['tone']> = { live: 'ok', stale: 'wait', sample: 'idle', unknown: 'wait' };
 
+/** One badge says enough for two parts when both are live, or are from the same moment. */
+const sameAge = (a: Source, b: Source) => a.state === b.state && (a.state === 'live' || a.asOf === b.asOf);
+
 /** What the app can do once a source for it exists. Until then the button is there and says why it is off. */
 export interface GitHubDeckLinks {
   /** The attempt is null when only the list of flaky jobs knows the run. It starts work on GitHub, so ask first. */
@@ -77,11 +80,13 @@ export interface GitHubDeckLinks {
 export interface GitHubDeckProps extends GitHubDeckLinks {
   /** What `veta-github deck` printed. Leave it out while nothing passes it on. */
   json?: unknown;
+  /** The heading of the tab. The Engine can give its own, which knows the ledger too. */
+  heading?: ComponentType<ComponentProps<typeof PageHeading>>;
   onClose?: () => void;
 }
 
 /** Engine, GitHub: what can be merged, what is stuck, and what is on main but not released. */
-export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitHubDeckProps) {
+export function GitHubDeck({ json, heading: Heading = PageHeading, onClose, runAgain, planTask, openDiff }: GitHubDeckProps) {
   const wide = useWide();
   const { view, bridge, refresh } = useGitHubDeck(json);
   const [repoChoice, setRepoChoice] = useState<string | null>(null);
@@ -103,6 +108,9 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
         ...shownPulls(all).list.map((pull) => pull.repo),
         ...(view.unreleased.data ?? []).map((line) => line.repo),
         ...(view.actions.data?.matrix ?? []).map((one) => one.repo),
+        // After what is open, so that the screen still opens on that.
+        ...all.map((pull) => pull.repo),
+        ...(view.issues.data?.items ?? []).map((issue) => issue.repo),
       ]),
     ],
     [all, view],
@@ -111,6 +119,7 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
   const wanted = repoChoice ?? pickedPull?.repo;
   const repo = wanted && repos.includes(wanted) ? wanted : (repos[0] ?? null);
   const { open, list } = shownPulls(all.filter((pull) => pull.repo === repo));
+  const known = list.length > 0 || wasRead(view.pulls, repo);
   // Without a choice the screen opens on what the owner can do now.
   const shownPull =
     pickedPull ?? list.find((pull) => verdictOf(pull).tone === 'ready') ?? list[0];
@@ -217,7 +226,8 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
 
   const id = (kind: Kind) => (picked?.kind === kind ? picked.id : null);
   const runs = view.actions.data?.matrix.find((one) => one.repo === repo)?.rows;
-  const issues = view.issues.data?.items.filter((issue) => issue.repo === repo);
+  const found = view.issues.data?.items.filter((issue) => issue.repo === repo);
+  const issues = found?.length || wasRead(view.issues, repo) ? found : undefined;
 
   const panels: Record<Tab, { source: Source; note: string; body: ReactNode }> = {
     actions: {
@@ -228,7 +238,7 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
     issues: {
       source: view.issues.source,
       note: issues ? `${issues.length} open, ${staleNote(issues)}` : 'not known',
-      body: issues ? <IssuesPanel issues={issues} staleAfter={view.issues.data?.staleAfterDays ?? null} picked={id('issue')} /> : null,
+      body: issues ? <IssuesPanel issues={issues} staleAfter={view.issues.data?.staleAfterDays ?? null} picked={id('issue')} /> : view.issues.data ? <Meta>The issues of this repository were not read.</Meta> : null,
     },
     year: {
       source: view.year.source,
@@ -267,7 +277,7 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
             body: shownPull ? (
               <PullDetail pull={shownPull} acts={acts} />
             ) : (
-              <Meta>{pullsKnown ? 'No pull requests.' : 'No pull request is shown.'}</Meta>
+              <Meta>{known ? 'No pull requests.' : pullsKnown ? 'The pull requests of this repository were not read.' : 'No pull request is shown.'}</Meta>
             ),
           };
 
@@ -288,16 +298,18 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
   // With nothing to show there is one picture that says so, not six empty frames.
   const nothing = PARTS.every(({ key }) => key === 'rate' || view[key].data === null);
   const lost = (name: Tab) => panels[name].source.state === 'unknown';
-  const facts = !pullsKnown ? 'Pull requests not known' : open ? `${list.length} open in ${shortRepo(repo ?? '')}` : list.length ? 'None open · recent' : 'No pull requests';
+  const facts = !known ? 'Pull requests not known' : open ? `${list.length} open in ${shortRepo(repo ?? '')}` : list.length ? 'None open · recent' : 'No pull requests';
   const tools = (
     <>
       {repos.length > 1 ? (
-        <Segments<string>
-          ariaLabel="Repository"
-          value={repo ?? ''}
-          onSelect={(value) => actions.repo.run(value)}
-          options={repos.map((name) => ({ value: name, label: shortRepo(name) }))}
-        />
+        <div className={styles.repos}>
+          <Segments<string>
+            ariaLabel="Repository"
+            value={repo ?? ''}
+            onSelect={(value) => actions.repo.run(value)}
+            options={repos.map((name) => ({ value: name, label: shortRepo(name) }))}
+          />
+        </div>
       ) : null}
       <span className={styles.rate}>
         <Meta>Calls left</Meta>
@@ -322,18 +334,18 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
           <div className={styles.tools}>{tools}</div>
         </header>
       ) : (
-        <PageHeading title="GitHub" facts={facts} sources={sources} actions={tools} />
+        <Heading title="GitHub" facts={facts} sources={sources} actions={tools} />
       )}
 
       <div className={styles.stage} data-parts={nothing ? 1 : wide && !lost('commits') ? 3 : 2}>
         <Panel hero className={styles.hero} title="On the way to main" source={view.pulls.source}>
           <MergeLine
             pulls={list}
-            known={pullsKnown}
+            known={known}
             open={open}
             line={line}
             lineSource={view.unreleased.source}
-            sameSource={view.unreleased.source.state === view.pulls.source.state}
+            sameSource={sameAge(view.unreleased.source, view.pulls.source)}
             picked={picked}
             day={day}
             page={page}

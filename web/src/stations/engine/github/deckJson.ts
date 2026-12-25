@@ -141,6 +141,17 @@ function matrix(value: unknown) {
   };
 }
 
+/** The repositories of a part that were read. One that failed is left out. */
+function readRepos(value: unknown): string[] {
+  const each = maybe(
+    list((item) => {
+      const one = object(item);
+      return { repo: text(one.repo), state: source(one.source).state };
+    }),
+  )(value);
+  return (each ?? []).filter((one) => one.state !== 'unknown').map((one) => one.repo);
+}
+
 function part<T>(value: unknown, read: (raw: Json) => T | null): Part<T> {
   try {
     const raw = object(value);
@@ -148,7 +159,7 @@ function part<T>(value: unknown, read: (raw: Json) => T | null): Part<T> {
     if (from.state === 'unknown') return { source: from, data: null };
     const data = read(raw);
     // A part that says it is live but has nothing in it is not known.
-    return data === null ? unknownPart(from.reason ?? 'GitHub gave no answer for this part') : { source: from, data };
+    return data === null ? unknownPart(from.reason ?? 'GitHub gave no answer for this part') : { source: from, data, repos: readRepos(raw.repos) };
   } catch (error) {
     if (error instanceof Shape) return unknownPart('this part of the deck has a shape the screen does not know');
     throw error;

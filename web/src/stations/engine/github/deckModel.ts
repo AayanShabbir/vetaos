@@ -6,7 +6,13 @@ import { pullKey } from './pullStatus';
 export interface Part<T> {
   source: Source;
   data: T | null;
+  /** The repositories that were read. One without a row in the data has none; any other is not known. */
+  repos?: readonly string[];
 }
+
+/** Whether "none" can be said of this repository, or only "not known". */
+export const wasRead = (part: Part<unknown>, repo: string | null) =>
+  part.data !== null && (repo === null || part.source.state === 'sample' || (part.repos?.includes(repo) ?? false));
 
 /** Null is always "not known". It never means none. */
 export interface DeckCheck {
