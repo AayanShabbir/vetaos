@@ -17,25 +17,28 @@ Last built from MakeHuman commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`.
 ## What it does
 
 1. Adds the face targets to the base mesh. Left and right weights differ a little.
-2. Makes eight blend shapes: blinkL, blinkR, browUp, browDown, jaw, wide, round, smile.
+2. Makes nine blend shapes: blinkL, blinkR, browUp, browDown, jaw, wide, round, smileL, smileR.
 3. Refines head, lashes and teeth once (Catmull-Clark) and builds the collar around her own neck.
-4. Bakes open sky and key light for the neutral face.
+4. Bakes open sky and key light for the neutral face, and how coarse the grains are at each point.
 5. Draws hair guide lines: swept hair, knot, loose strand.
-6. Scatters the bits as blue noise: fine on eyes, lids, brows and lips, coarser toward the back and the shoulders.
+6. Lays two sets of bits, `full` for a page and `dock` for a panel about 380 px wide. In each set the large cubes
+   are placed first on open skin (cheeks, forehead, neck), smaller ones fill the gaps, and eyes, lids and lips get
+   fine grains only. `SETS` holds the sizes. The dock set stays under 40,000 bits together with the bits that think.
+   Bits of the kinds brow, lash and lowlash are roots: the page grows a strand from each.
 
 ## File format
 
 One zlib stream. Inside, little-endian: `VETA`, a `uint32` length, that many bytes of JSON, then the planes that
-the JSON lists as `[name, bytes]`, with no gaps.
+the JSON lists as `[name, bytes]`, with no gaps. This is version 2; the page refuses any other.
 
 | Plane | Content |
 | --- | --- |
 | verts, guides | x, then y, then z, 16 bit, difference coded, `lo + value * step`; guides end with one kind byte each |
 | quads | four corner columns, 16 bit, difference coded |
-| light | open sky, then key light, 8 bit, difference coded |
-| eight shapes | signed 8 bit x, y, z columns times the scale in the header |
-| tri | triangle of each bit, 16 bit, difference coded; triangle `2q` is corners 0 1 2 of quad `q`, `2q+1` is 0 2 3 |
-| uv | place in that triangle, two 8 bit columns |
-| kind, size | 8 bit each; spacing is `size * sizeStep` |
+| light | open sky, key light, coarseness, 8 bit, difference coded |
+| nine shapes | signed 8 bit x, y, z columns times the scale in the header |
+| full.tri, dock.tri | triangle of each bit, 16 bit, difference coded; triangle `2q` is corners 0 1 2 of quad `q`, `2q+1` is 0 2 3 |
+| full.uv, dock.uv | place in that triangle, two 8 bit columns |
+| full.kind, full.size, dock.kind, dock.size | 8 bit each; spacing is `size * sizeStep` |
 
 "Difference coded" means: each value minus the one before, all low bytes first, then all high bytes.

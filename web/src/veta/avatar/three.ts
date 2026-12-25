@@ -19,6 +19,9 @@ export interface Geometry extends Disposable {
   setDrawRange: (start: number, count: number) => void;
   instanceCount: number;
 }
+export interface MeshLike extends Node3D {
+  geometry: Geometry;
+}
 export interface Node3D {
   add: (...items: Node3D[]) => Node3D;
   position: Vec3;
@@ -28,11 +31,14 @@ export interface Node3D {
 }
 export interface Camera extends Node3D {
   aspect: number;
+  near: number;
+  far: number;
   fov: number;
   updateProjectionMatrix: () => void;
   lookAt: (x: number, y: number, z: number) => void;
 }
 export interface Target extends Disposable {
+  samples: number;
   texture: Disposable;
   setSize: (w: number, h: number) => void;
 }
@@ -57,7 +63,7 @@ export interface ThreeLike {
   BufferAttribute: new (array: ArrayBufferView, size: number, normalized?: boolean) => unknown;
   InstancedBufferAttribute: new (array: ArrayBufferView, size: number, normalized?: boolean) => unknown;
   RawShaderMaterial: new (options: Record<string, unknown>) => Disposable & { uniforms: Uniforms };
-  Mesh: new (geometry: Geometry, material: Disposable) => Node3D;
+  Mesh: new (geometry: Geometry, material: Disposable) => MeshLike;
   DataTexture: new (
     data: ArrayBufferView,
     w: number,
@@ -67,16 +73,15 @@ export interface ThreeLike {
   ) => Disposable & { needsUpdate: boolean };
   Color: new (color: string) => { r: number; g: number; b: number };
   Vector3: new (x?: number, y?: number, z?: number) => Vec3;
-  DataUtils: { toHalfFloat: (value: number) => number };
   GLSL3: unknown;
   HalfFloatType: unknown;
+  UnsignedByteType: unknown;
+  UnsignedInt101111Type: unknown;
   RGBAFormat: unknown;
+  RGBFormat: unknown;
   LinearFilter: unknown;
   NoBlending: unknown;
-  CustomBlending: unknown;
-  OneFactor: unknown;
-  ZeroFactor: unknown;
-  MaxEquation: unknown;
+  NormalBlending: unknown;
   AdditiveBlending: unknown;
   DoubleSide: unknown;
 }

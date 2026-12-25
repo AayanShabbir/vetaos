@@ -1,20 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Btn, KeyValue, Meta, Panel, SectionTitle, Segments } from '../../components/kit/kit';
-import { MODULES, STATES, VetaAvatar, VetaMark, type ModuleId, type VetaState } from '../../veta/avatar';
+import { MODULES, STATES, VetaAvatar, VetaMark, type ModuleId, type VetaState, type VetaStats } from '../../veta/avatar';
+import { asLevel, asNumber, asReads, asState } from './query';
 import styles from './lab.module.css';
 
 const STATE_OPTIONS = (Object.keys(STATES) as VetaState[]).map((value) => ({ value, label: STATES[value].word }));
 const SAMPLE_READS: ModuleId[] = ['money', 'engine', 'school'];
 const MOUTH = ['open', 'wide', 'round'] as const;
 
-interface Stats {
-  drawCalls: number;
-  triangles: number;
-  bits: number;
-  strands: number;
-  gpuBytes: number;
-}
+const REDUCED = '(prefers-reduced-motion: reduce)';
 
 /** A made-up voice for this page only: syllables of uneven length with pauses. Marked SAMPLE wherever it is shown. */
 function sampleVoice(t: number) {
@@ -28,19 +23,20 @@ function sampleVoice(t: number) {
 /** /lab/veta?state=thinking&level=0.6&calls=3&reads=money,engine&motion=reduced&voice=off */
 export default function VetaLab() {
   const [query] = useSearchParams();
-  const asked = query.get('state') as VetaState | null;
-  const [state, setState] = useState<VetaState>(asked && asked in STATES ? asked : 'idle');
-  const [level, setLevel] = useState(Number(query.get('level') ?? 0.6));
+  const [state, setState] = useState<VetaState>(asState(query.get('state')));
+  const [level, setLevel] = useState(asLevel(query.get('level'), 0.6));
   const [voice, setVoice] = useState(query.get('voice') !== 'off');
   const [mouth, setMouth] = useState({ open: 0.5, wide: 0.3, round: 0 });
-  const [calls, setCalls] = useState(Number(query.get('calls') ?? 3));
-  const [reads, setReads] = useState<readonly ModuleId[]>(
-    query.has('reads') ? (query.get('reads')!.split(',') as ModuleId[]) : SAMPLE_READS,
+  const [calls, setCalls] = useState(Math.floor(asNumber(query.get('calls'), 3, 0, 12)));
+  const [reads, setReads] = useState<readonly ModuleId[]>(asReads(query.get('reads'), SAMPLE_READS));
+  // The button starts where the system is, and from then on it says and does the same thing.
+  const [reduced, setReduced] = useState(() =>
+    query.has('motion') ? query.get('motion') === 'reduced' : (window.matchMedia?.(REDUCED).matches ?? false),
   );
-  const [reduced, setReduced] = useState(query.get('motion') === 'reduced');
+  const [dock, setDock] = useState(query.get('size') === 'dock');
   const [sample, setSample] = useState(() => sampleVoice(0));
-  const [readStats, setReadStats] = useState<(() => Stats) | null>(null);
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [readStats, setReadStats] = useState<(() => VetaStats | null) | null>(null);
+  const [stats, setStats] = useState<VetaStats | null>(null);
 
   const talks = state === 'speaking' || state === 'listening';
   useEffect(() => {
@@ -60,7 +56,7 @@ export default function VetaLab() {
   const works = state === 'thinking';
   return (
     <main className={styles.page}>
-      <div className={styles.hero}>
+      <div className={styles.hero} data-size={dock ? 'dock' : 'page'}>
         <VetaAvatar
           state={state}
           level={voice ? sample.level : level}
@@ -68,7 +64,7 @@ export default function VetaLab() {
           modules={works ? reads : []}
           toolCalls={works ? calls : 0}
           freshness="SAMPLE"
-          reducedMotion={reduced || undefined}
+          reducedMotion={reduced}
           onScene={(read) => setReadStats(() => read)}
         />
       </div>
@@ -124,6 +120,16 @@ export default function VetaLab() {
         <Btn aria-pressed={reduced} variant={reduced ? 'chosen' : 'outline'} onClick={() => setReduced((on) => !on)}>
           {reduced ? 'Reduced motion is on' : 'Reduced motion is off'}
         </Btn>
+        <SectionTitle>Size</SectionTitle>
+        <Segments
+          ariaLabel="Size"
+          options={[
+            { value: 'page', label: 'Page' },
+            { value: 'dock', label: 'Dock, 380 px' },
+          ]}
+          value={dock ? 'dock' : 'page'}
+          onSelect={(value) => setDock(value === 'dock')}
+        />
         <SectionTitle>Icon</SectionTitle>
         <div className={styles.row}>
           <VetaMark />
@@ -135,11 +141,12 @@ export default function VetaLab() {
           rows={
             stats
               ? [
+                  ['Level', stats.level === 'dock' ? 'Dock' : 'Page'],
                   ['Draw calls', stats.drawCalls],
                   ['Triangles', stats.triangles.toLocaleString('en-US')],
                   ['Bits', stats.bits.toLocaleString('en-US')],
                   ['Hair strands', stats.strands.toLocaleString('en-US')],
-                  ['GPU memory', `${(stats.gpuBytes / 2 ** 20).toFixed(0)} MB`],
+                  ['GPU memory', `${(stats.gpuBytes / 1e6).toFixed(1)} MB`],
                 ]
               : [['Frame', 'Not measured']]
           }

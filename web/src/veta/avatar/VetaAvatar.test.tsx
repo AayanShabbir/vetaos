@@ -27,6 +27,17 @@ describe('VetaAvatar without WebGL2', () => {
     expect(facts).toHaveTextContent('DataUNKNOWN');
   });
 
+  it('says that calls and reads are unknown when nobody told her, and shows a real count in every state', () => {
+    const { rerender } = render(<VetaAvatar state="thinking" level={Number.NaN} />);
+    const facts = screen.getByLabelText('What Veta is doing');
+    expect(facts).toHaveTextContent('Tool callsUnknown');
+    expect(facts).toHaveTextContent('ReadsUnknown');
+    rerender(<VetaAvatar state="speaking" level={Number.NaN} toolCalls={2} modules={[]} />);
+    expect(facts).toHaveTextContent('Tool calls2');
+    expect(facts).toHaveTextContent('ReadsNothing');
+    expect(facts).toHaveTextContent('Her voiceUnknown');
+  });
+
   it('uses the label of the caller and removes its canvas on unmount', () => {
     const { container, unmount } = render(<VetaAvatar state="speaking" level={0.5} label="Reads the plan aloud" />);
     expect(screen.getByRole('status')).toHaveTextContent('Speaking');
