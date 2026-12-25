@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Btn, Panel, Row, RowList, StateChip, type Tone } from '../../../../components/kit/kit';
+import { Panel } from '../../../../components/deck';
+import { Btn, Row, RowList, StateChip, type Tone } from '../../../../components/kit/kit';
 // The kit table has no sortable headers, so this table borrows its look and adds them.
 import kit from '../../../../components/kit/kit.module.css';
 import { type SavantTask, type WorkspaceStats } from '../../../../data/savant';
+import { SAMPLE } from '../overviewStory';
 import styles from '../EngineOverviewView.module.css';
 
 type WorkstreamSortKey = 'name' | 'status' | 'tasks' | 'edges';
@@ -17,7 +19,6 @@ export interface OverviewWorkstreamsCardProps {
   workspaces: WorkspaceStats[];
   allTasks: readonly SavantTask[];
   onJumpToWorkspace: (workspaceId: string) => void;
-  className?: string;
 }
 
 function workstreamStatus(ws: WorkspaceStats): { tone: Tone; text: string } {
@@ -69,7 +70,6 @@ export function OverviewWorkstreamsCard({
   workspaces,
   allTasks,
   onJumpToWorkspace,
-  className,
 }: OverviewWorkstreamsCardProps) {
   const [sortKey, setSortKey] = useState<WorkstreamSortKey>('edges');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -100,23 +100,16 @@ export function OverviewWorkstreamsCard({
   return (
     <Panel
       id="overview-workstreams"
-      className={className}
-      aria-label="Active workstreams"
       title="Pipelines in progress"
-      meta={
-        <span id="overview-topology-meta">Click a workstream to open its dependency graph</span>
-      }
-      actions={
-        <>
-          <span id="overview-topology-badge" className={kit.meta}>
-            Snapshot
-          </span>
-          <span hidden>
-            <Btn id="btn-overview-retry">Retry</Btn>
-          </span>
-        </>
-      }
+      source={SAMPLE}
     >
+      <span className={kit.meta}>
+        <span id="overview-topology-badge">Snapshot</span> ·{' '}
+        <span id="overview-topology-meta">Click a workstream to open its dependency graph</span>
+        <span hidden>
+          <Btn id="btn-overview-retry">Retry</Btn>
+        </span>
+      </span>
       <table className={`${kit.table} ${styles.clipFirst}`} aria-label="Active workstreams">
         <thead>
           <tr>

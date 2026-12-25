@@ -1,20 +1,21 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Btn, Empty, Meta, Panel, Segments } from '../../../../components/kit/kit';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { Panel, type Source } from '../../../../components/deck';
+import { Btn, Empty, Meta, Segments } from '../../../../components/kit/kit';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
 import { DEMO_SNAPSHOT } from '../../../../data/savant';
 import { latest, noDataReason, useEngineData } from '../../../../requests/useEngineData';
 import type { UsageDaily } from '../../../../requests/requestContract';
 import type { createRequestAdapter } from '../../../../requests/requestAdapter';
 import { HISTORY_DAYS, historyDate, tokenHistory } from '../overviewSample';
+import { SAMPLE } from '../overviewStory';
 import styles from './TokenHeatmap.module.css';
-import { hued, seconds } from './hued';
+import { seconds } from './hued';
 
 type Mode = 'daily' | 'weekly' | 'cumulative';
 type By = 'harness' | 'model';
 
 interface Group {
   name: string;
-  harness: string;
   days: number[];
   /** Engine data only: day indexes with a run, and with a run whose count is missing. */
   ran?: Set<number>;
@@ -49,7 +50,6 @@ function engineGroups(data: UsageDaily, by: By): Group[] {
     const name = by === 'harness' ? (spec?.name ?? total.harness) : (total.model ?? 'Model not known');
     const group = groups.get(name) ?? {
       name,
-      harness: spec?.id ?? total.harness,
       days: Array.from({ length: HISTORY_DAYS }, () => 0),
       ran: new Set<number>(),
       missing: new Set<number>(),
@@ -83,7 +83,7 @@ function groupsBy(by: By): Group[] {
     const days = tokenHistory(spec.id);
     const group = groups.get(name);
     if (group) group.days = group.days.map((value, i) => value + days[i]!);
-    else groups.set(name, { name, harness: spec.id, days });
+    else groups.set(name, { name, days });
   }
   return [...groups.values()].filter((g) => sum(g.days) > 0).sort((a, b) => sum(b.days) - sum(a.days));
 }
@@ -104,16 +104,7 @@ function cellValues(days: readonly number[], mode: Mode): number[] {
   });
 }
 
-export function TokenHeatmap({
-  className,
-  switcher,
-  detail,
-}: {
-  className?: string;
-  switcher?: ReactNode;
-  /** Adds each row's year total where the panel has the height for it. */
-  detail?: boolean;
-}) {
+export function TokenHeatmap({ hero }: { hero?: boolean }) {
   const [mode, setMode] = useState<Mode>('daily');
   const [by, setBy] = useState<By>('harness');
   const [picked, setPicked] = useState<string | null>(null);
@@ -201,35 +192,20 @@ export function TokenHeatmap({
 
   if (desktop && !usage) {
     return (
-      <Panel className={className} aria-label="Tokens per day" title="Tokens per day" actions={switcher}>
+      <Panel title="Tokens per day" source={{ state: 'unknown', asOf: null, reason: noDataReason(read) }}>
         <Empty title="Not known" loading={!read}>
-          <p>{noDataReason(read)}</p>
+          <p>No count is shown.</p>
         </Empty>
       </Panel>
     );
   }
 
+  const source: Source = snapshot
+    ? { state: snapshot.state === 'live' ? 'live' : 'stale', asOf: snapshot.fetched_at }
+    : SAMPLE;
+
   return (
-    <Panel
-      className={className}
-      aria-label="Tokens per day"
-      title="Tokens per day"
-      actions={
-        <div className={styles.headActions}>
-          {switcher}
-          <Segments<Mode>
-            ariaLabel="Heatmap range"
-            value={mode}
-            onSelect={setMode}
-            options={[
-              { value: 'daily', label: 'Daily' },
-              { value: 'weekly', label: 'Weekly' },
-              { value: 'cumulative', label: 'Cumulative' },
-            ]}
-          />
-        </div>
-      }
-    >
+    <Panel title="Tokens per day" source={source} hero={hero}>
       {snapshot ? (
         <Meta>
           {`${snapshot.state === 'live' ? 'From the Engine' : `Old copy from ${snapshot.fetched_at}`}${unreported ? ` · counts missing for at least ${unreported} runs` : ''}`}
@@ -244,6 +220,16 @@ export function TokenHeatmap({
         ))}
       </dl>
       <div className={styles.filters} role="group" aria-label="Filter tokens">
+        <Segments<Mode>
+          ariaLabel="Heatmap range"
+          value={mode}
+          onSelect={setMode}
+          options={[
+            { value: 'daily', label: 'Daily' },
+            { value: 'weekly', label: 'Weekly' },
+            { value: 'cumulative', label: 'Cumulative' },
+          ]}
+        />
         <Segments<By>
           ariaLabel="Split tokens by"
           value={by}
@@ -266,12 +252,11 @@ export function TokenHeatmap({
             aria-pressed={picked === g.name}
             onClick={() => setPicked(picked === g.name ? null : g.name)}
           >
-            <span {...hued(g.harness, styles.swatch)} aria-hidden="true" />
             {g.name}
           </Btn>
         ))}
       </div>
-      <div {...(chosen ? hued(chosen.harness, styles.year) : { className: styles.year })}>
+      <div className={styles.year}>
         <div className={styles.grid} role="group" aria-label="Token activity, one square a day" onKeyDown={move}>
           {levels.map((level, i) => (
             <button
@@ -297,7 +282,7 @@ export function TokenHeatmap({
           <div className={styles.split} role="dialog" aria-label={`Split for ${dayOf(day).label}`}>
             <svg className={styles.donut} viewBox="0 0 84 84" aria-hidden="true">
               {arcs.map((arc) => (
-                <g key={arc.name} {...hued(arc.harness)}>
+                <g key={arc.name}>
                   <circle
                     cx="42"
                     cy="42"
@@ -318,7 +303,6 @@ export function TokenHeatmap({
               <ul>
                 {split.map((s) => (
                   <li key={s.name}>
-                    <span {...hued(s.harness, styles.swatch)} aria-hidden="true" />
                     {s.name} <b>{tokens(s.value)}</b>
                   </li>
                 ))}
@@ -332,12 +316,11 @@ export function TokenHeatmap({
           </div>
         ) : null}
       </div>
-      {detail ? (
-        <ul className={styles.totals} aria-label={`Tokens in the last year by ${by}`}>
+      <ul className={styles.totals} aria-label={`Tokens in the last year by ${by}`}>
           {groups.map((g) => {
             const share = (sum(g.days) / Math.max(1e-9, sum(groups.map((other) => sum(other.days))))) * 100;
             return (
-              <li key={g.name} {...hued(g.harness, styles.total)}>
+              <li key={g.name} className={styles.total}>
                 <span>{g.name}</span>
                 <span className={styles.totalTrack} aria-hidden="true">
                   <span style={{ width: `${share}%` }} />
@@ -346,8 +329,7 @@ export function TokenHeatmap({
               </li>
             );
           })}
-        </ul>
-      ) : null}
+      </ul>
     </Panel>
   );
 }

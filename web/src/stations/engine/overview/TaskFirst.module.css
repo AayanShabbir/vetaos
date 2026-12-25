@@ -1,17 +1,22 @@
-/* Layout: Needs you over Fleet health, the hero over GitHub and Tokens, Running now over Ask Veta. */
+/* What happened and the limits, the hero, what needs the owner and what runs; under them the last hour. */
 .overview {
   display: grid;
   flex: 1;
-  grid-column: 1 / -1;
-  grid-row: 1 / -1;
-  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) clamp(420px, 30vw, 540px);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template:
+    'left hero right' minmax(580px, 1fr)
+    'fall fall fall' auto / 280px minmax(0, 1fr) 320px;
   gap: 8px;
   min-width: 0;
   min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
 }
 
-.side {
+.left,
+.right,
+.far,
+.hero,
+.fall {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -19,590 +24,119 @@
   min-height: 0;
 }
 
-.needs {
-  flex: 1 1 0;
-  min-height: 240px;
+.left {
+  grid-area: left;
 }
 
-.fleet {
+.hero {
+  grid-area: hero;
+}
+
+.right {
+  grid-area: right;
+}
+
+.far {
+  grid-area: far;
+}
+
+.fall {
+  grid-area: fall;
+}
+
+.left > :first-child {
   flex: none;
 }
 
-/* A long ledger scrolls in its own panel. It never pushes Needs you off the screen. */
-.ledgerSlot {
-  display: flex;
+/* What needs the owner gives way last, but what runs always keeps room for two runs. */
+.right > :first-child {
   flex: 0 1 auto;
-  flex-direction: column;
-  min-height: 0;
 }
 
-.ledgerSlot:empty {
-  display: none;
+.right > :last-child {
+  min-height: 176px;
 }
 
-.needs ul {
-  flex: 1 0 auto;
-  gap: 8px;
-}
-
-/* Urgent cards: amber for approvals and idle, red for errors. */
-.alert {
-  --alert-tone: var(--hv-status-idle);
-
-  display: grid;
-  flex: 1 0 auto;
-  grid-template-areas:
-    'head head'
-    'row action'
-    'why why';
-  grid-template-columns: minmax(0, 1fr) 108px;
-  align-items: center;
-  gap: 2px 8px;
-  align-content: center;
-  max-height: 136px;
-  padding: 4px 0 4px 10px;
-  border-left: 3px solid var(--alert-tone);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--alert-tone) 16%, transparent),
-    transparent 80%
-  );
-  box-shadow: inset 0 0 20px color-mix(in srgb, var(--alert-tone) 9%, transparent);
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
-}
-
-.alert[data-tone='fail'] {
-  --alert-tone: var(--hv-status-offline);
-}
-
-.alert[data-tone='wait'],
-.alert[data-tone='idle'] {
-  --alert-tone: var(--hv-status-idle);
-}
-
-.alertHead {
-  grid-area: head;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.alertRank {
-  font: 600 var(--type-label-size)/14px var(--font-mono);
-  color: var(--alert-tone);
-}
-
-.alert .alertRow {
-  grid-area: row;
-  width: 100%;
-  min-height: 30px;
-  padding: 4px 8px;
-  border-color: color-mix(in srgb, var(--alert-tone) 35%, transparent);
-  background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
-}
-
-.alert .alertRow:hover {
-  border-color: var(--alert-tone);
-}
-
-.alert .alertRow[aria-current='true'] {
-  background: color-mix(in srgb, var(--alert-tone) 12%, var(--hv-surface));
-  box-shadow:
-    inset 2px 0 0 var(--alert-tone),
-    inset 24px 0 32px -24px var(--alert-tone);
-}
-
-button.alertBtn {
-  grid-area: action;
-  justify-self: end;
-  width: 108px;
-  min-width: 108px;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 6px;
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  font-weight: 600;
-}
-
-.stage {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  min-height: 0;
-}
-
-.toolbar {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
-/* GitHub or Tokens, under the hero. */
-.float {
-  display: flex;
-  flex: none;
-  height: min(36%, 380px);
-}
-
-.floatPanel {
-  flex: 1;
-  min-height: 0;
-}
-
-/* Ultrawide: both, side by side. */
-.data {
-  display: flex;
-  flex: 1 1 0;
-  gap: 8px;
-  min-height: 0;
-}
-
-.dataPanel {
-  flex: 1 1 0;
-}
-
-.pullDetail {
-  padding: 4px 8px 8px;
-}
-
-.pullDetail ul {
-  margin: 4px 0 0;
-  padding: 0;
-  font-family: var(--font-mono);
-  list-style: none;
-}
-
-.pullDetail li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 48px 48px;
-  text-align: right;
-}
-
-.pullDetail li > :first-child {
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.added {
-  color: var(--hv-status-working);
-}
-
-.removed {
-  color: var(--hv-status-offline);
-}
-
-.alertWhy {
-  grid-area: why;
-  color: var(--hv-text-secondary);
-}
-
-.yearBlock {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.commitBars {
-  display: flex;
-  flex: none;
-  align-items: flex-end;
-  gap: 2px;
-  height: 32px;
-}
-
-.floatPanel .commitBars > span {
-  flex: 1;
-  min-height: 2px;
-  background: color-mix(in srgb, var(--hv-accent) 60%, transparent);
-}
-
-.githubMeta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Running now */
-.running {
-  flex: 1 1 0;
-  min-height: 0;
-}
-
-.project {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.projectLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 8px;
-}
-
-.projectLine > strong {
-  font: 600 var(--type-data-size)/16px var(--font-ui);
-}
-
-.progressBar {
-  display: block;
-  height: 6px;
-  overflow: hidden;
-  border: 1px solid var(--hv-edge-dim);
-  background: color-mix(in srgb, var(--hv-text-primary) 10%, transparent);
-}
-
-.project .progressBar > span,
-.runTask .progressBar > span {
-  display: block;
-  height: 100%;
-  background: var(--hue, var(--hv-accent));
-}
-
-.project .progressBar > span {
-  background: var(--hv-status-working);
-}
-
-.runList {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.runTask {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
-  border-left: 2px solid var(--hue, var(--hv-accent));
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
-  color: var(--hv-text-primary);
-  font: var(--type-label-size)/16px var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
-}
-
-.runTask:hover {
-  border-color: var(--hue, var(--hv-accent));
-  background: color-mix(in srgb, var(--hue, var(--hv-accent)) 9%, var(--hv-surface));
-}
-
-.runTask:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: -2px;
-}
-
-.runTop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 8px;
-}
-
-.runTop > strong {
-  font-weight: 600;
-}
-
-.runningView {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-}
-
-.criteria {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.criteria li {
-  display: flex;
-  gap: 8px;
-}
-
-.criteria li[data-met='true'] > span {
-  color: var(--hv-status-working);
-}
-
-.flowWrap {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-
-.flowDetail {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px 6px;
-  border-left: 2px solid var(--hv-accent);
-  background: color-mix(in srgb, var(--hv-accent) 8%, transparent);
-}
-
-.flowDetail > strong {
-  font-size: var(--type-label-size);
-  line-height: 16px;
-}
-
-.taskList {
-  min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-
-/* Ask Veta */
-.ask {
-  flex: none;
-}
-
-.askQuestions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.askQuestions .askBtn {
-  width: 100%;
-  height: auto;
-  min-height: 36px;
-  padding: 4px 8px;
-  font-weight: 500;
-  line-height: 15px;
-  text-align: left;
-  white-space: normal;
-  justify-content: flex-start;
-}
-
-.askAnswer {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 48px;
-}
-
-.askAnswer p {
-  margin: 0;
-  font: var(--type-label-size)/16px var(--font-ui);
-}
-
-/* Fleet cards */
-.agent {
-  min-height: 40px;
-}
-
-.agentName,
-.agentFacts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.ring {
-  flex: none;
-  width: 32px;
-  height: 32px;
-}
-
-.ring circle {
-  fill: none;
-  stroke-width: 4;
-}
-
-.ringTrack {
-  stroke: color-mix(in srgb, var(--hv-text-primary) 14%, transparent);
-}
-
-.ringNone {
-  stroke: color-mix(in srgb, var(--hv-text-primary) 25%, transparent);
-  stroke-dasharray: 3 3;
-}
-
-.ringFill {
-  stroke: var(--hue, var(--hv-accent));
-  filter: drop-shadow(0 0 3px var(--hue, var(--hv-accent)));
-}
-
-.ringHot {
-  stroke: var(--hv-status-offline);
-  filter: drop-shadow(0 0 4px var(--hv-status-offline));
-}
-
-.ringText {
-  fill: var(--hv-text-primary);
-  font: var(--type-label-size) var(--font-mono);
-}
-
-.spark {
-  flex: none;
-  width: 48px;
-  height: 20px;
-}
-
-.spark polyline {
-  fill: none;
-  stroke: var(--hue, var(--hv-accent));
-  stroke-width: 1.5;
-}
-
-/* Step rows (Dashboard step log) */
-li > .step {
-  min-height: 22px;
-  padding: 1px 6px;
-  border-color: transparent;
-  background: transparent;
-}
-
-/* A two-line row with its gauge beside both lines, so it stays under 44px. */
-li > .tight {
-  padding-block: 3px;
-}
-
-li > .tight > span:nth-child(2) {
-  grid-area: 1 / 2 / span 2;
-}
-
-li > .tight > span:nth-child(3) {
-  grid-column: 1;
-}
-
-.stepLine {
-  display: grid;
-  grid-template-columns: 36px 8px 56px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--type-label-size);
-  font-weight: 400;
-}
-
-.stepLine > time {
-  font: var(--type-label-size) var(--font-mono);
-  color: var(--hv-text-secondary);
-}
-
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--hue);
-  box-shadow: 0 0 8px var(--hue);
-}
-
-.tag {
-  font: var(--type-label-size)/14px var(--font-mono);
-  text-transform: uppercase;
+.overview .only {
+  border-color: var(--hv-accent);
   color: var(--hv-accent);
 }
 
-.tag[data-tone='ok'] {
-  color: var(--hv-status-working);
+.only kbd {
+  font: inherit;
 }
 
-.tag[data-tone='wait'] {
-  color: var(--hv-status-idle);
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.tag[data-tone='fail'] {
-  color: var(--hv-status-offline);
-}
-
-.tag[data-tone='idle'] {
-  color: var(--hv-text-secondary);
-}
-
-.stepText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.who {
-  font-size: var(--type-label-size);
-  color: color-mix(in srgb, var(--hue) 45%, var(--hv-text-primary));
-}
-
-@media (width < 1280px) {
+@media (width >= 1800px) {
   .overview {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    grid-auto-rows: max-content;
-    overflow: auto;
+    grid-template-columns: 336px minmax(0, 1fr) 384px;
+  }
+}
+
+/* Ultrawide: needs and runs each get a column, with the questions and the plan under them. */
+@media (width >= 2400px) {
+  .overview {
+    grid-template:
+      'left hero right far' minmax(0, 1fr)
+      'fall fall fall fall' auto / 14.5% minmax(0, 1fr) 14.5% 15.5%;
   }
 
-  .needs,
-  .fleet,
-  .running,
-  .ask {
+  .right > :first-child {
+    flex: 1 1 auto;
+  }
+
+  .right > .rest {
+    flex: none;
+    min-height: 0;
+  }
+
+  .far > :first-child {
     flex: none;
   }
 
-  .ledgerSlot {
-    max-height: 320px;
-  }
-
-  .float {
-    height: auto;
+  .plan {
+    flex: 1 1 0;
   }
 }
 
-@media (width >= 2400px) {
+/* A narrow window is one column that scrolls: what needs the owner comes first. */
+@media (width < 1280px) {
   .overview {
-    grid-template-columns: var(--screen-list) minmax(0, 1fr) var(--screen-rail);
+    display: flex;
+    flex-direction: column;
   }
 
-  /* The room under the flow belongs to the chosen task. */
-  .flowDetail {
+  .overview > * {
+    flex: none;
+  }
+
+  .right {
+    order: -2;
+  }
+
+  .hero {
+    order: -1;
+    min-height: 480px;
+  }
+
+  .left,
+  .right {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  }
+
+  /* Each part takes the height it needs, and the page scrolls instead of the parts. */
+  .overview section,
+  .right > :last-child {
+    min-height: auto;
+  }
+
+  .overview section > div {
     flex: 1 0 auto;
   }
-}
-
-:root[data-motion='reduced'] .alert,
-:root[data-motion='reduced'] .runTask {
-  transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .alert,
-  .runTask {
-    transition: none;
-  }
-}
-
-/* Last, so the wrapped alert title beats the kit's nowrap title on specificity. */
-.alert .alertRow > span:first-child {
-  white-space: normal;
-  line-height: 16px;
 }

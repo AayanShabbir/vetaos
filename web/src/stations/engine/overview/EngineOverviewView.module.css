@@ -1,101 +1,37 @@
-/* Layout: list, work area, details. Every column runs to the bottom edge. */
+/* The Overview stands on its own plain ground. */
 .body {
   position: relative;
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-columns: 288px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 8px;
-  min-height: 0;
-  font: var(--type-label-size)/16px var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  color: var(--hv-text-primary);
-}
-
-.list,
-.side,
-.main,
-.work,
-.rest {
   min-width: 0;
   min-height: 0;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dashboard: the lists flow into as many columns as fit, so no column ends far above another. */
+.records {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: auto;
   scrollbar-width: thin;
 }
 
-.list,
-.side,
-.main,
-.work {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.year {
+  padding-bottom: 16px;
 }
 
-.list,
-.side,
-.work {
-  overflow: auto;
+.lists {
+  columns: 392px;
+  column-gap: 8px;
 }
 
-.list > *,
-.side > *,
-.work section {
-  flex: none;
-}
-
-.list > :last-child {
-  flex: 1 0 auto;
-}
-
-.side > :last-child {
-  flex: 1 0 300px;
-}
-
-.work {
-  flex: 1;
-}
-
-.colA,
-.rest,
-.colB,
-.colC {
-  display: contents;
-}
-
-/* One work column: Pipelines in progress, then Recent runs, then the rest. */
-.primary {
-  order: -3;
-}
-
-.runs {
-  order: -2;
-}
-
-.ledger {
-  order: -1;
-}
-
-.toolbar {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.side {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 20;
-  display: none;
-  width: 300px;
-}
-
-.side[data-open='true'] {
-  display: flex;
-  background: color-mix(in srgb, var(--hv-surface) 98%, transparent);
+.lists > section {
+  break-inside: avoid;
+  margin-bottom: 8px;
 }
 
 /* Tables: the long column gives way, the short ones keep their width. */
@@ -109,24 +45,17 @@
   text-overflow: ellipsis;
 }
 
-.clipFirst td:first-child button {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.clipThird {
+  overflow: auto;
 }
 
-.alert {
+.clipThird td:nth-child(3) {
+  min-width: 96px;
+}
+
+.ledger {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-bottom: 4px;
-}
-
-.alertAction {
-  display: flex;
-  align-items: center;
   gap: 8px;
 }
 
@@ -139,43 +68,32 @@
 .priority {
   display: grid;
   grid-template-columns: 80px minmax(0, 1fr) 16px;
-  align-items: center;
   gap: 8px;
-  font: var(--type-label-size)/16px var(--font-mono);
-  color: var(--hv-text-secondary);
+  align-items: center;
+  color: var(--text-secondary);
 }
 
 .miniTopology {
   display: block;
-  width: 48px;
-  height: 16px;
-  fill: var(--hv-accent);
+  width: 96px;
+  height: 32px;
+  fill: var(--hv-status-working);
 }
 
 .miniTopology path {
   fill: none;
-  stroke: var(--hv-text-secondary);
+  stroke: var(--border-hairline-strong);
 }
 
-span.push {
-  margin-left: auto;
-}
-
-.readout {
-  font: var(--type-label-size)/16px var(--font-mono);
-  color: var(--hv-text-secondary);
-}
-
-.readout strong {
-  font-size: var(--type-title-size);
-  font-weight: 600;
-  color: var(--hv-text-primary);
+section .inLine {
+  height: 16px;
+  padding: 0 8px;
 }
 
 /* The chart measures its frame, so the frame must not be sized by the chart. */
 .chartBox {
   position: relative;
-  flex: 1 0 120px;
+  height: 128px;
 }
 
 .chart {
@@ -190,14 +108,14 @@ span.push {
 
 .gates {
   display: grid;
-  flex: none;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 4px;
 }
 
+/* Verified is full, not verified is half, blocked is broken in two. */
 .gates span {
-  height: 6px;
-  background: var(--hv-text-secondary);
+  height: 8px;
+  background: linear-gradient(to top, var(--text-tertiary) 50%, var(--bg-transparent) 50%);
 }
 
 .gates [data-outcome='verified'] {
@@ -205,7 +123,12 @@ span.push {
 }
 
 .gates [data-outcome='blocked'] {
-  background: var(--hv-status-offline);
+  background: linear-gradient(
+    to right,
+    var(--hv-status-attention) 35%,
+    var(--bg-transparent) 35% 65%,
+    var(--hv-status-attention) 65%
+  );
 }
 
 .harness {
@@ -219,128 +142,13 @@ span.push {
   text-overflow: ellipsis;
 }
 
-.calendar {
-  display: grid;
-  flex: 1;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-template-rows: 16px repeat(4, minmax(36px, 1fr));
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.calendar li {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 4px;
-  font: var(--type-label-size)/16px var(--font-mono);
-  color: var(--hv-text-primary);
-  border: 1px solid var(--hv-edge-dim);
-}
-
-.calendar li[data-head] {
-  padding: 0 4px;
-  border: 0;
-  color: var(--hv-text-secondary);
-}
-
-.calendar li[data-level='1'] {
-  background: color-mix(in srgb, var(--hv-accent) 8%, transparent);
-}
-
-.calendar li[data-level='2'] {
-  background: color-mix(in srgb, var(--hv-accent) 16%, transparent);
-}
-
-.calendar li[data-level='3'] {
-  background: color-mix(in srgb, var(--hv-accent) 26%, transparent);
-}
-
-.calendar li[data-level='gap'] {
-  border-style: dashed;
-  color: var(--hv-text-secondary);
-}
-
-@media (width < 1920px) {
-  .work section:last-of-type {
-    flex-grow: 1;
-  }
-}
-
 @media (width <= 1120px) {
-  .body {
-    grid-template-columns: 240px minmax(0, 1fr);
+  .lists {
+    columns: 320px;
   }
 }
 
-@media (width >= 1600px) {
-  .body {
-    grid-template-columns: 288px minmax(0, 1fr) 300px;
-  }
-
-  .side,
-  .side[data-open='true'] {
-    position: static;
-    display: flex;
-    width: auto;
-    background: transparent;
-  }
-
-  button.sideToggle {
-    display: none;
-  }
-}
-
-/* Four columns on screen: list, two of work, details. */
-@media (width >= 1920px) {
-  .work {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(0, 1fr);
-    overflow: hidden;
-  }
-
-  .colA,
-  .rest,
-  .colB,
-  .colC {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    min-height: 0;
-    overflow: auto;
-    scrollbar-width: thin;
-  }
-
-  .colB,
-  .colC {
-    display: contents;
-  }
-
-  /* A fixed basis, so a chart's own height never sizes the panel. */
-  .work .grow {
-    flex: 1 0 260px;
-  }
-}
-
-@media (width >= 3000px) {
-  .work {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .rest {
-    display: contents;
-  }
-
-  .colB,
-  .colC {
-    display: flex;
-  }
-}
-
+/* Reduced motion: values still change, nothing moves between them. */
 :root[data-motion='reduced'] .body * {
   transition: none;
   animation: none;

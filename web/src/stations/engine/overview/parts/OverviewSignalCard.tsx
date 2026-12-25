@@ -1,7 +1,9 @@
 import { Chart } from '../../../../components/Chart';
-import { KeyValue, Panel, StateChip } from '../../../../components/kit/kit';
+import { Panel } from '../../../../components/deck';
+import { KeyValue, Meta, StateChip } from '../../../../components/kit/kit';
 import { ENGINE_SIGNAL_SAMPLE, type GateOutcome } from '../../../../data/engineSignals';
 import { CHART_PALETTE } from '../../../../tokens/palette';
+import { SAMPLE } from '../overviewStory';
 import styles from '../EngineOverviewView.module.css';
 import { gateTone } from './tones';
 
@@ -19,16 +21,11 @@ export function OverviewSignalCard() {
 
   return (
     <Panel
-      aria-label="Signal"
       data-testid="overview-signal"
       title="Today"
-      meta={`${sample.label} · last 24 h`}
-      actions={
-        <span className={styles.readout}>
-          <strong>{latest}</strong> {sample.unit}/h latest
-        </span>
-      }
+      source={SAMPLE}
     >
+      <Meta>{`${sample.label} · last 24 h · latest ${latest} ${sample.unit}/h`}</Meta>
       <div className={styles.chartBox}>
         <Chart
           spec={{
@@ -48,7 +45,7 @@ export function OverviewSignalCard() {
         />
       </div>
 
-      <div className={styles.gates} aria-label="Gate history" title="Gate history">
+      <div className={styles.gates} role="group" aria-label="Gate history" title="Gate history">
         {sample.gates.map((gate) => (
           <span
             key={gate.id}

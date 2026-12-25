@@ -1,0 +1,40 @@
+.panel {
+  max-height: 480px;
+}
+
+.step {
+  min-height: 24px;
+}
+
+.stepLine {
+  display: grid;
+  grid-template-columns: 40px 72px minmax(0, 1fr) auto;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.stepLine > time,
+.who {
+  color: var(--text-secondary);
+}
+
+.tag {
+  color: var(--text-primary);
+}
+
+.tag[data-tone='ok'] {
+  color: var(--hv-status-working);
+}
+
+.tag[data-tone='wait'] {
+  color: var(--hv-status-attention);
+}
+
+.tag[data-tone='idle'] {
+  color: var(--text-secondary);
+}
+
+.stepText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -1,4 +1,5 @@
-import { KeyValue, Meter, Panel, Row, RowList, StateChip } from '../../../../components/kit/kit';
+import { Panel } from '../../../../components/deck';
+import { KeyValue, Meta, Meter, Row, RowList, StateChip } from '../../../../components/kit/kit';
 import { OVERVIEW_QUEUE_ITEMS, getGateMeta } from '../../../../data/engine';
 import {
   HARNESS_MAPPED_COUNT,
@@ -7,6 +8,7 @@ import {
   type HarnessProvenance,
 } from '../../../../data/engineProvenance';
 import { DEMO_SNAPSHOT } from '../../../../data/savant';
+import { SAMPLE } from '../overviewStory';
 import styles from '../EngineOverviewView.module.css';
 import { gateTone } from './tones';
 
@@ -40,10 +42,10 @@ export function OverviewStatusQueueCard({
   return (
     <Panel
       id="overview-status-queue"
-      aria-label="Task status and blocked queue"
-      title="Needs you"
-      meta={`${OVERVIEW_QUEUE_ITEMS.length} of ${totalQueued} queued`}
+      title="Task queue"
+      source={SAMPLE}
     >
+      <Meta>{`${OVERVIEW_QUEUE_ITEMS.length} of ${totalQueued} queued`}</Meta>
       <div className="bento-queue-list">
         <RowList>
           {OVERVIEW_QUEUE_ITEMS.map((item) => {

@@ -1,13 +1,15 @@
-import { DataTable, Panel, StateChip, type Tone } from '../../../../components/kit/kit';
+import { Panel } from '../../../../components/deck';
+import { DataTable, Meta, StateChip, type Tone } from '../../../../components/kit/kit';
 import { OVERVIEW_SAMPLE_SCHEDULE } from '../../../../data/engine';
 import { canonicalHarnessName } from '../../../../data/harnesses';
+import { SAMPLE } from '../overviewStory';
 import styles from '../EngineOverviewView.module.css';
 
 const TONES: Record<string, Tone> = {
   'is-green': 'ok',
   'is-blue': 'ok',
   'is-amber': 'wait',
-  'is-red': 'fail',
+  'is-red': 'wait', // blocked: it waits on other steps
   'is-neutral': 'idle',
 };
 
@@ -23,10 +25,10 @@ export function OverviewScheduleCard() {
   return (
     <Panel
       id="overview-schedule"
-      aria-label="Upcoming schedule and queue summary"
       title="Upcoming schedule"
-      meta="Phase roadmap"
+      source={SAMPLE}
     >
+      <Meta>Phase roadmap</Meta>
       <div className={styles.clipSecond}>
         <DataTable
           label="Upcoming schedule"

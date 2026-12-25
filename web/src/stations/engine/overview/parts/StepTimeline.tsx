@@ -1,10 +1,11 @@
-import { Panel, Row, RowList } from '../../../../components/kit/kit';
+import { Panel } from '../../../../components/deck';
+import { Meta, Row, RowList } from '../../../../components/kit/kit';
 import { useEngine } from '../../../../data/engineStore';
 import { resolveHarnessRecord } from '../../../../data/harnesses';
 import { DEMO_SNAPSHOT } from '../../../../data/savant';
 import { useStation } from '../../../../shell/useStation';
-import styles from '../TaskFirst.module.css';
-import { hued } from './hued';
+import { SAMPLE } from '../overviewStory';
+import styles from './StepTimeline.module.css';
 
 // Snapshot step logs carry a clock time only; the task's update date orders them.
 const STEPS = DEMO_SNAPSHOT.tasks
@@ -26,25 +27,25 @@ const STEPS = DEMO_SNAPSHOT.tasks
   )
   .sort((a, b) => b.order.localeCompare(a.order));
 
-const TAG_TONE: Record<string, string> = { blocked: 'fail', gate: 'wait', ready: 'wait', queued: 'idle', done: 'ok' };
+const TAG_TONE: Record<string, string> = { blocked: 'wait', gate: 'wait', ready: 'wait', queued: 'idle', done: 'ok' };
 
-/** The step log as one dense ledger: a line a step, each in its harness colour. */
-export function StepTimeline({ className }: { className?: string }) {
+/** The step log as one dense ledger: a line a step, with the tool that took it. */
+export function StepTimeline() {
   const { jumpToPipelineWorkspace } = useEngine();
   const { selectEngineTab } = useStation();
   return (
-    <Panel className={className} aria-label="Step log" title="Step log" meta={`${STEPS.length} steps, newest first`}>
+    <Panel title="Step log" source={SAMPLE} className={styles.panel}>
+      <Meta>{`${STEPS.length} steps, newest first`}</Meta>
       <RowList>
         {STEPS.map((step) => {
           const harness = resolveHarnessRecord(step.harness);
           return (
-            <li key={step.id} {...hued(harness.spec?.id ?? '')}>
+            <li key={step.id}>
               <Row
                 className={styles.step}
                 title={
                   <span className={styles.stepLine}>
                     <time>{step.time}</time>
-                    <span className={styles.dot} aria-hidden="true" />
                     <span className={styles.tag} data-tone={TAG_TONE[step.tag] ?? 'info'}>
                       {step.tag}
                     </span>

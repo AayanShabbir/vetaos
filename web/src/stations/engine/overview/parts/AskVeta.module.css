@@ -1,0 +1,24 @@
+.questions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.questions .question {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 40px;
+  padding: 3px 8px;
+  text-align: left;
+  white-space: normal;
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.answer p {
+  margin: 0;
+}

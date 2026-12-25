@@ -1,146 +1,145 @@
-import { useState } from 'react';
-import { Meta, Panel, Row, RowList, Segments, StateChip } from '../../../../components/kit/kit';
-import type { PlanDataset } from '../../../../data/enginePlan';
-import type { SavantTask } from '../../../../data/savant';
-import { useStation } from '../../../../shell/useStation';
-import { RailGraph } from '../../shared/FlowGraph';
-import styles from '../TaskFirst.module.css';
-import { hued, seconds } from './hued';
+import { Panel, Spark } from '../../../../components/deck';
+import { Verdict } from '../../../../components/deck/Frame';
+import { Btn, Meta, RowList } from '../../../../components/kit/kit';
+import { DEMO_SNAPSHOT, type SavantTask } from '../../../../data/savant';
+import type { NamedAction } from '../../../../actions/namedActions';
+import { clockText, isAlive, runSignal, spanShort, type DeckRun } from '../overviewRuns';
+import type { OverviewRuns } from '../useOverviewRuns';
+import { toolName } from '../toolNames';
+import { seconds } from './hued';
+import styles from './RunningNow.module.css';
 
-type RunningView = 'flow' | 'tasks';
+/** Finished runs below the running ones, so a live read always shows what it read. */
+const FINISHED = 20;
 
-const STATUS = {
-  complete: ['ok', 'Complete'],
-  ready: ['wait', 'Ready'],
-  waiting: ['idle', 'Waiting'],
-} as const;
+const share = (task: SavantTask) =>
+  Math.min(100, (seconds(task.elapsed) / Math.max(1, seconds(task.budget))) * 100);
 
-const share = (elapsed: string, budget: string) =>
-  Math.min(100, (seconds(elapsed) / Math.max(1, seconds(budget))) * 100);
+/** The newest line of the task's own step log, without its clock time. */
+const lastLine = (task: SavantTask) => task.stepLog.at(-1)?.slice(9).replace(/^\[[^\]]+\]\s*/, '') ?? null;
 
-/** Project and plan progress, running tasks with budgets, and Flow or Tasks for the plan. */
-export function RunningNow({
-  plan,
-  running,
-  onJump,
-}: {
-  plan: PlanDataset;
-  running: readonly SavantTask[];
-  onJump: (task: SavantTask) => void;
-}) {
-  const { selectEngineTab } = useStation();
-  const [view, setView] = useState<RunningView>('flow');
-  const [pickedId, setPickedId] = useState<string | null>(null);
-  const complete = plan.tasks.filter((task) => task.status === 'complete').length;
-  const planPct = plan.tasks.length ? (complete / plan.tasks.length) * 100 : 0;
-  const picked =
-    plan.tasks.find((task) => task.id === pickedId) ??
-    plan.tasks.find((task) => task.status === 'ready') ??
-    plan.tasks[0] ??
-    null;
-  const pickedMet = picked ? picked.acceptance.filter((item) => item.met).length : 0;
-
-  return (
-    <Panel
-      className={styles.running}
-      aria-label="Running now"
-      title="Running now"
-      meta={`${running.length} running · ${plan.tasks.filter((task) => task.status === 'ready').length} ready`}
-    >
-      <div className={styles.project}>
-        <div className={styles.projectLine}>
-          <strong>{plan.project.name}</strong>
-          <Meta>{`${complete} of ${plan.tasks.length} plan tasks complete · revision ${plan.project.revision}`}</Meta>
-        </div>
-        <div
-          className={styles.progressBar}
+function Run({ run, now, onOpen }: { run: DeckRun; now: number; onOpen: (taskId: string) => void }) {
+  const task = DEMO_SNAPSHOT.tasks.find((item) => item.task_id === run.taskId);
+  const signal = runSignal(run);
+  // A queued run has used nothing and said nothing yet, so it is one line.
+  const queued = run.state === 'queued';
+  const time = task
+    ? queued
+      ? ''
+      : `${task.elapsed} of ${task.budget}`
+    : isAlive(run)
+      ? `for ${spanShort(now - run.start)}`
+      : run.end === null
+        ? `since ${clockText(run.start)}`
+        : `at ${clockText(run.end)}`;
+  const body = (
+    <>
+      <span className={styles.name}>{run.title}</span>
+      <span className={styles.facts}>
+        <Verdict signal={signal} />
+        <Meta>{[run.tool ? toolName(run.tool) : '', time].filter(Boolean).join(' · ')}</Meta>
+      </span>
+      {task && !queued ? (
+        <span
+          className={styles.budget}
           role="progressbar"
-          aria-label="Plan progress"
-          aria-valuenow={Math.round(planPct)}
+          aria-label={`${run.title}, budget used`}
+          aria-valuenow={Math.round(share(task))}
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <span style={{ width: `${planPct}%` }} />
+          <span style={{ width: `${share(task)}%` }} />
+        </span>
+      ) : null}
+      {task && !queued && lastLine(task) ? <Meta className={styles.line}>{`› ${lastLine(task)}`}</Meta> : null}
+    </>
+  );
+  return (
+    <li className={styles.run} data-tone={signal.tone} data-queued={queued || undefined}>
+      {task ? (
+        <button
+          type="button"
+          className={styles.open}
+          data-testid={`overview-running-${task.task_id}`}
+          data-action="overview.openRun"
+          title={`${run.title} · open in Pipelines`}
+          onClick={() => onOpen(task.task_id)}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className={styles.open} data-testid={`ledger-run-${run.id}`}>
+          {body}
         </div>
-      </div>
+      )}
+      {run.beat ? (
+        <div className={styles.beat}>
+          <Spark label="Events a minute" values={run.beat} over={`${run.beat.length} min`} height={32} />
+        </div>
+      ) : null}
+    </li>
+  );
+}
 
-      <div className={styles.runList} aria-label="Running tasks">
-        {running.map((task) => {
-          const pct = share(task.elapsed, task.budget);
-          return (
-            <button
-              key={task.task_id}
-              type="button"
-              {...hued(task.harness, styles.runTask)}
-              data-testid={`overview-running-${task.task_id}`}
-              title={`${task.title} · open in Pipelines`}
-              onClick={() => onJump(task)}
-            >
-              <span className={styles.runTop}>
-                <strong>{task.title}</strong>
-                <Meta>{`${task.harness} · ${task.elapsed} of ${task.budget}`}</Meta>
-              </span>
-              <span
-                className={styles.progressBar}
-                role="progressbar"
-                aria-label={`${task.title} progress`}
-                aria-valuenow={Math.round(pct)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <span style={{ width: `${pct}%` }} />
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className={styles.runningView}>
-        <Segments<RunningView>
-          kind="tab"
-          ariaLabel="Running now view"
-          value={view}
-          onSelect={setView}
-          options={[
-            { value: 'flow', label: 'Flow', testId: 'overview-running-flow' },
-            { value: 'tasks', label: 'Tasks', testId: 'overview-running-tasks' },
-          ]}
-        />
-        {view === 'flow' ? (
-          <div className={styles.flowWrap}>
-            <RailGraph tasks={plan.tasks} selectedId={picked?.id ?? null} onPick={setPickedId} />
-            {picked ? (
-              <div className={styles.flowDetail} aria-live="polite">
-                <strong>{`${picked.id} · ${picked.title}`}</strong>
-                <Meta>{`${picked.role} · ${pickedMet}/${picked.acceptance.length} pass conditions met · ${picked.scope}`}</Meta>
-                <ul className={styles.criteria} aria-label={`Pass conditions for ${picked.id}`}>
-                  {picked.acceptance.map((item) => (
-                    <li key={item.id} data-met={item.met}>
-                      <span aria-hidden="true">{item.met ? '✓' : '○'}</span>
-                      {item.text}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <RowList className={styles.taskList} aria-label="Plan tasks">
-            {plan.tasks.map((task) => (
-              <li key={task.id}>
-                <Row
-                  title={`${task.id} · ${task.title}`}
-                  aria-description={task.role}
-                  trailing={
-                    <StateChip tone={STATUS[task.status][0]}>{STATUS[task.status][1]}</StateChip>
-                  }
-                  onClick={() => selectEngineTab('plan')}
-                />
-              </li>
-            ))}
-          </RowList>
-        )}
-      </div>
+/** What runs at this moment. With a ledger read it also lists the newest finished runs. */
+export function RunningNow({
+  read,
+  runs,
+  ledgerState,
+  readAgain,
+  onOpen,
+}: {
+  read: OverviewRuns;
+  runs: readonly DeckRun[] | null;
+  ledgerState: string;
+  readAgain: NamedAction;
+  onOpen: (taskId: string) => void;
+}) {
+  const alive = runs?.filter(isAlive) ?? [];
+  const queued = runs?.filter((run) => run.state === 'queued') ?? [];
+  const finished = read.sample
+    ? []
+    : (runs ?? [])
+        .filter((run) => !isAlive(run) && run.state !== 'queued')
+        .sort((a, b) => b.start - a.start);
+  return (
+    <Panel
+      title={runs ? `Running · ${alive.length}` : 'Running'}
+      source={read.source}
+      className={styles.panel}
+      data-testid={read.sample ? 'overview-running' : 'engine-ledger-panel'}
+      data-ledger-state={read.sample ? undefined : ledgerState}
+      actions={
+        read.sample ? undefined : (
+          <Btn className={styles.again} data-testid="ledger-refresh" action={readAgain}>
+            Refresh
+          </Btn>
+        )
+      }
+    >
+      {runs ? (
+        <>
+          {alive.length ? null : <Meta>Nothing runs</Meta>}
+          {alive.length + queued.length ? (
+            <RowList aria-label="Running tasks">
+              {[...alive, ...queued].map((run) => (
+                <Run key={run.id} run={run} now={read.now} onOpen={onOpen} />
+              ))}
+            </RowList>
+          ) : null}
+          {finished.length ? (
+            <>
+              <h3 className={styles.sub}>{`Finished · ${finished.length}`}</h3>
+              <RowList aria-label="Finished runs">
+                {finished.slice(0, FINISHED).map((run) => (
+                  <Run key={run.id} run={run} now={read.now} onOpen={onOpen} />
+                ))}
+              </RowList>
+              {finished.length > FINISHED ? <Meta>{`${finished.length - FINISHED} older runs are in Dashboard.`}</Meta> : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
     </Panel>
   );
 }

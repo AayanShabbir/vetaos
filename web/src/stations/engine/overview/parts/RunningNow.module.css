@@ -1,0 +1,110 @@
+.panel {
+  flex: 1 1 0;
+}
+
+.panel > div {
+  gap: 8px;
+}
+
+.panel ul {
+  margin: 0 -8px;
+}
+
+.panel .again {
+  height: 16px;
+  padding: 0 8px;
+}
+
+.run {
+  padding: 2px 0;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.open {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  text-align: left;
+}
+
+button.open {
+  cursor: pointer;
+}
+
+button.open:hover {
+  background: var(--hv-panel-elevated);
+}
+
+.run[data-queued] .open {
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.name {
+  font-weight: 500;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.run[data-queued] .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run[data-queued] .facts {
+  flex: none;
+}
+
+.budget {
+  height: 4px;
+  background: var(--hv-edge-dim);
+}
+
+.budget > span {
+  display: block;
+  height: 100%;
+  background: var(--hv-status-working);
+}
+
+.run[data-tone='run'] .budget > span {
+  background: var(--apple-blue-label);
+}
+
+.run[data-tone='wait'] .budget > span {
+  background: var(--hv-status-attention);
+}
+
+.line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.beat {
+  display: none;
+  padding: 4px 8px;
+}
+
+.sub {
+  margin: 0;
+  color: var(--text-secondary);
+  font: 500 var(--type-label-size)/16px var(--font-mono);
+}
+
+@media (width >= 1800px) and (height >= 1200px) {
+  .beat {
+    display: block;
+  }
+}

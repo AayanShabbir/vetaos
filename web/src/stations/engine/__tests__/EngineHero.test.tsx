@@ -32,6 +32,8 @@ const ledger = (state: string, list: unknown[], fetched_at = new Date().toISOStr
   runs: list,
 });
 const number = (id: string) => screen.getByTestId(`hero-${id}`).querySelector('dd')!;
+/** A run count is drawn digit by digit for the eye and written once for a screen reader: this is the written one. */
+const read = (id: string) => number(id).querySelector('.sr-only')!;
 
 describe('Engine Overview hero slot', () => {
   afterEach(() => {
@@ -56,7 +58,7 @@ describe('Engine Overview hero slot', () => {
   it('shows a real 0, without red, when a live read has no failed run', async () => {
     const hero = openOverview(ledger('live', runs('running')));
     await waitFor(() => expect(hero).toHaveTextContent('LIVE'));
-    expect(number('runs-failed')).toHaveTextContent(/^0$/);
+    expect(read('runs-failed')).toHaveTextContent(/^0$/);
     expect(screen.getByTestId('hero-runs-failed')).not.toHaveAttribute('data-tone');
   });
 
@@ -64,19 +66,20 @@ describe('Engine Overview hero slot', () => {
     const hero = openOverview(ledger('cached', runs('succeeded'), '2026-12-20T10:00:00.000Z'));
     await waitFor(() => expect(hero).toHaveTextContent('STALE'));
     expect(hero).not.toHaveTextContent('LIVE');
-    expect(number('runs-done')).toHaveTextContent(/^1$/);
+    expect(read('runs-done')).toHaveTextContent(/^1$/);
     expect(hero).toHaveTextContent('1 run read at 10:00 UTC');
   });
 
   it.each([
-    ['unavailable', 'The engine ledger was not read'],
+    ['unavailable', 'Unavailable · Engine ledger could not be read'],
     ['denied', 'The engine ledger denied access'],
   ])('says UNKNOWN and never 0 when the ledger is %s', async (state, reason) => {
     const hero = openOverview({ state });
     await waitFor(() => expect(hero).toHaveTextContent(reason));
     expect(hero).toHaveTextContent('UNKNOWN');
     for (const id of ['runs-running', 'runs-queued', 'runs-done', 'runs-failed']) {
-      expect(number(id)).toHaveTextContent('—Unknown');
+      expect(read(id)).toHaveTextContent(/^not known$/);
+      expect(number(id)).not.toHaveTextContent('0');
     }
   });
 

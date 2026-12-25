@@ -1,376 +1,283 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import {
-  Btn,
-  KeyValue,
-  Meta,
-  Panel,
-  Row,
-  RowList,
-  Segments,
-  SlideIn,
-  StateChip,
-  type Tone,
-} from '../../../components/kit/kit';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { pressAction, registerActions, type NamedAction } from '../../../actions/namedActions';
+import { Btn, KeyValue, Meta, SlideIn, StateChip } from '../../../components/kit/kit';
+import { resolveHarness, useEngineMap } from '../../../data/engineMapStore';
+import { harnessRecords } from '../../../data/engineProvenance';
 import { planFixture } from '../../../data/enginePlan';
 import { useEngine } from '../../../data/engineStore';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
-import type { EngineTabId } from '../../../data/shell';
-import { useStation } from '../../../shell/useStation';
+import { ENGINE_TAB_LABELS } from '../../../data/shell';
 import { useLedger } from '../../../ledger/ledgerStore';
+import { useStation } from '../../../shell/useStation';
+import { pullPick } from '../github/pullStatus';
 import { useGitHub } from '../github/useGitHub';
+import { useWide } from '../shared/useWide';
+import { askDataOf } from './askData';
+import { overviewNeeds, type Need } from './overviewNeeds';
+import { SAMPLE_NOW } from './overviewStory';
 import { AskVeta } from './parts/AskVeta';
 import { EngineHero } from './parts/EngineHero';
-import { FleetHealth } from './parts/FleetHealth';
-import { GitHubActivity } from './parts/GitHubActivity';
-import { OverviewRunStreamCard } from './parts/OverviewRunStreamCard';
+import { LimitsPanel } from './parts/LimitsPanel';
+import { NeedsYou } from './parts/NeedsYou';
+import { PlanFlow } from './parts/PlanFlow';
 import { RunningNow } from './parts/RunningNow';
-import { TokenHeatmap } from './parts/TokenHeatmap';
-import { useWide } from '../shared/useWide';
+import { RunWaterfall } from './parts/RunWaterfall';
+import { SinceYouLeft } from './parts/SinceYouLeft';
+import { toolName } from './toolNames';
+import { useOverviewRuns } from './useOverviewRuns';
 import styles from './TaskFirst.module.css';
 
-const TAB_LABELS: Record<EngineTabId, string> = {
-  orbital: 'Map',
-  pipelines: 'Pipelines',
-  plan: 'Plan',
-  fleet: 'Fleet',
-  overview: 'Overview',
-  system: 'System',
-  approval: 'Run and approval',
-};
-
-interface OverviewAlert {
-  id: string;
-  number: string;
-  title: string;
-  state: string;
-  tone: 'warn' | 'danger' | 'neutral' | 'stale';
-  reason: string;
-  actionLabel: string;
-  target: EngineTabId;
-  scope: string;
-  primary?: boolean;
-}
-
-const TONES: Record<OverviewAlert['tone'], Tone> = {
-  warn: 'wait',
-  danger: 'fail',
-  neutral: 'idle',
-  stale: 'idle',
-};
-
-/** Most urgent first: approvals block work, then errors, stale reads, and the rest. */
-const URGENCY: Record<OverviewAlert['tone'], number> = {
-  warn: 0,
-  danger: 1,
-  stale: 2,
-  neutral: 3,
-};
-
-// Copy stays the accepted G02 example-data set; nothing here is a live probe result.
-const ALERTS: readonly OverviewAlert[] = [
-  {
-    id: 'alert-01',
-    number: '01',
-    title: 'Plan step 2 awaits approval',
-    state: 'Needs approval',
-    tone: 'warn',
-    reason: 'Human approval is required before dispatch.',
-    actionLabel: 'Open Plan',
-    target: 'plan',
-    scope: 'Opens Plan · nothing runs.',
-    primary: true,
-  },
-  {
-    id: 'alert-02',
-    number: '02',
-    title: 'History read failed',
-    state: 'Error',
-    tone: 'danger',
-    reason: 'Nothing was cached. Recovery starts in System.',
-    actionLabel: 'Open System',
-    target: 'system',
-    scope: 'Opens System · static snapshot.',
-  },
-  {
-    id: 'alert-03',
-    number: '03',
-    title: 'Harness 05 location unknown',
-    state: 'Unknown',
-    tone: 'neutral',
-    reason: 'No location was reported; no tether is drawn.',
-    actionLabel: 'Open Map',
-    target: 'orbital',
-    scope: 'Opens Map · no location change.',
-  },
-  {
-    id: 'alert-04',
-    number: '04',
-    title: 'Cached summary · Harness 02',
-    state: 'Cached · 2 days old',
-    tone: 'stale',
-    reason: 'Last sync worked; age is shown, not current.',
-    actionLabel: 'Open System',
-    target: 'system',
-    scope: 'Opens System · static snapshot.',
-  },
-  {
-    id: 'alert-05',
-    number: '05',
-    title: 'Harness 07 is not connected',
-    state: 'Unavailable',
-    tone: 'neutral',
-    reason: 'No live connection; no rows are shown from it.',
-    actionLabel: 'Open Map',
-    target: 'orbital',
-    scope: 'Opens Map · read-only.',
-  },
-];
-
-const RANKED_ALERTS = [...ALERTS].sort((a, b) => URGENCY[a.tone] - URGENCY[b.tone]);
-
-type CenterTab = 'github' | 'tokens';
-
-
-/** With no runs the ledger's state lives in Diagnostics; once it has shown runs the box stays, whatever happens next. */
-function LiveLedger() {
-  const { ledgerResult } = useLedger();
-  const [seen, setSeen] = useState(false);
-  const has = ledgerResult?.state === 'live' || ledgerResult?.state === 'cached';
-  if (has && !seen) setSeen(true);
-  return has || seen ? <OverviewRunStreamCard /> : null;
-}
-
-export function TaskFirstOverview({
-  onInspect,
-}: {
-  onInspect: () => void;
-}) {
+/** What needs the owner, and is it healthy. One tool can filter every panel at once. */
+export function TaskFirstOverview() {
   const { selectEngineTab } = useStation();
-  const { jumpToPipelineWorkspace } = useEngine();
+  const { jumpToPipelineWorkspace, liveHarnessNames } = useEngine();
+  const { overrides, selectHarness, requestFleetControl } = useEngineMap();
+  const { ledgerReadStatus, refreshLedger } = useLedger();
   const wide = useWide();
   const github = useGitHub();
-  const [selectedId, setSelectedId] = useState<string>(RANKED_ALERTS[0]!.id);
+  const read = useOverviewRuns();
+  const plan = planFixture.getPlan();
+  const [tool, setTool] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [inspectedId, setInspectedId] = useState<string | null>(null);
-  const [center, setCenter] = useState<CenterTab>('github');
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const plan = planFixture.getPlan();
-  const selectedAlert = RANKED_ALERTS.find((alert) => alert.id === selectedId) ?? RANKED_ALERTS[0]!;
-  const running = DEMO_SNAPSHOT.tasks.filter((task) => task.status === 'in-progress');
+  const tools = useMemo(
+    () => harnessRecords(liveHarnessNames).map((item) => resolveHarness(item.id, overrides)),
+    [liveHarnessNames, overrides],
+  );
+  const name = tool ? toolName(tool) : null;
 
-  const jump = (workspaceId: string, taskId: string) => {
-    jumpToPipelineWorkspace(workspaceId, taskId);
-    selectEngineTab('pipelines');
-  };
+  // A ledger run does not name its tool, so a filter cannot reach it: its rows stay, and the screen says why.
+  const { runs: every, sample } = read;
+  const runs = useMemo(
+    () => (every && tool && sample ? every.filter((run) => run.tool === tool) : every),
+    [every, sample, tool],
+  );
+  const note = tool && !sample && every ? `The ledger does not say which tool ran, so ${name} cannot be picked out here.` : null;
 
-  const askData = {
-    alerts: RANKED_ALERTS.map(({ title, state, reason, actionLabel }) => ({
-      title,
-      state,
-      reason,
-      actionLabel,
-    })),
-    plan,
-    running,
-    pulls: github.pulls,
-    githubUnavailable:
-      github.source === 'denied' || github.source === 'unavailable' ? github.reason : undefined,
-  };
+  const allNeeds = overviewNeeds(plan, github);
+  const needs = tool ? allNeeds.filter((need) => need.tool === tool) : allNeeds;
+  const selected = needs.find((need) => need.id === selectedId) ?? needs[0] ?? null;
+  const inspected = needs.find((need) => need.id === inspectedId) ?? null;
+  const askData = askDataOf(allNeeds, github);
 
-  const openAlert = (id: string) => {
-    onInspect();
+  const openNeed = (id: string) => {
     setSelectedId(id);
     setInspectedId(id);
     rowRefs.current[id]?.focus();
   };
-
-  const closeInspector = () => {
-    const focusId = inspectedId ?? selectedId;
+  const closeNeed = () => {
     setInspectedId(null);
-    rowRefs.current[focusId]?.focus();
+    if (selected) rowRefs.current[selected.id]?.focus();
+  };
+  const go = (need: Need) => {
+    if (need.pull) pullPick.key = need.pull;
+    selectEngineTab(need.target);
+  };
+  const openRun = (taskId: string) => {
+    const task = DEMO_SNAPSHOT.tasks.find((item) => item.task_id === taskId);
+    if (!task) return;
+    jumpToPipelineWorkspace(task.workspace_id, taskId);
+    selectEngineTab('pipelines');
   };
 
+  // The actions keep their identity; what they do follows the last render.
+  const latest = useRef({ allNeeds, tools, openNeed, openRun, refreshLedger });
   useEffect(() => {
-    if (!inspectedId) return;
+    latest.current = { allNeeds, tools, openNeed, openRun, refreshLedger };
+  });
+  const named = useMemo(() => {
+    const filter: NamedAction = {
+      name: 'overview.filterTool',
+      label: (id) => `Show only ${toolName(id)}, or everything again`,
+      blocked: (id) => (latest.current.tools.some((item) => item.id === id) ? null : 'There is no such tool'),
+      run: (id) => {
+        setInspectedId(null);
+        setTool((now) => (now === id ? null : id));
+      },
+    };
+    const clear: NamedAction = { name: 'overview.clearFilter', label: () => 'Show every tool', run: () => setTool(null) };
+    const need: NamedAction = {
+      name: 'overview.openNeed',
+      label: (number) => `Open alert ${number}`,
+      blocked: (number) => (latest.current.allNeeds.some((item) => item.number === number) ? null : 'There is no such alert'),
+      run: (number) => {
+        const found = latest.current.allNeeds.find((item) => item.number === number)!;
+        setTool((now) => (now && found.tool !== now ? null : now));
+        latest.current.openNeed(found.id);
+      },
+    };
+    const run: NamedAction = {
+      name: 'overview.openRun',
+      label: (taskId) => `Open ${DEMO_SNAPSHOT.tasks.find((task) => task.task_id === taskId)?.title ?? 'this run'} in Pipelines`,
+      blocked: (taskId) => (DEMO_SNAPSHOT.tasks.some((task) => task.task_id === taskId) ? null : 'There is no such task'),
+      run: (taskId) => latest.current.openRun(taskId),
+    };
+    const ledger: NamedAction = {
+      name: 'overview.readLedger',
+      label: () => 'Read the engine ledger again',
+      run: () => void latest.current.refreshLedger(),
+    };
+    return { filter, clear, need, run, ledger };
+  }, []);
+  useEffect(() => registerActions(Object.values(named)), [named]);
+
+  const filterBy = (id: string) => pressAction(named.filter.name, id);
+
+  useEffect(() => {
+    if (!inspectedId && !tool) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      setInspectedId(null);
-      rowRefs.current[selectedId]?.focus();
+      // The detail is on top, so it closes first; the next Escape lets the filter go.
+      if (inspectedId) {
+        setInspectedId(null);
+        rowRefs.current[inspectedId]?.focus();
+      } else setTool(null);
     };
-    // Capture so Escape closes the inspector before the shell leaves Engine.
+    // Capture so Escape works here before the shell leaves Engine.
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [inspectedId, selectedId]);
+  }, [inspectedId, tool]);
 
-  const moveSelection = (index: number) => {
-    const next = RANKED_ALERTS[(index + RANKED_ALERTS.length) % RANKED_ALERTS.length]!;
-    setSelectedId(next.id);
-    rowRefs.current[next.id]?.focus();
-  };
-
-  const onRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number, id: string) => {
-    if (event.key === 'ArrowDown') {
+  const onNeedKey = (event: KeyboardEvent<HTMLButtonElement>, id: string) => {
+    const index = needs.findIndex((need) => need.id === id);
+    const to = {
+      ArrowDown: (index + 1) % needs.length,
+      ArrowUp: (index - 1 + needs.length) % needs.length,
+      Home: 0,
+      End: needs.length - 1,
+    }[event.key];
+    if (to !== undefined) {
       event.preventDefault();
-      moveSelection(index + 1);
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      moveSelection(index - 1);
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      moveSelection(0);
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      moveSelection(RANKED_ALERTS.length - 1);
+      const next = needs[to]!;
+      setSelectedId(next.id);
+      rowRefs.current[next.id]?.focus();
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      openAlert(id);
+      openNeed(id);
     }
   };
 
-  const centerSwitch = (
-    <Segments<CenterTab>
-      kind="tab"
-      ariaLabel="Middle panel"
-      value={center}
-      onSelect={setCenter}
-      options={[
-        { value: 'github', label: 'GitHub', testId: 'overview-center-github' },
-        { value: 'tokens', label: 'Tokens', testId: 'overview-center-tokens' },
-      ]}
+  const needsPanel = (
+    <NeedsYou
+      needs={needs}
+      hidden={allNeeds.length - needs.length}
+      toolName={name}
+      now={SAMPLE_NOW}
+      liveNow={read.now}
+      selectedId={selected?.id ?? ''}
+      openedId={inspected?.id ?? null}
+      rowRef={(id) => (element) => {
+        rowRefs.current[id] = element;
+      }}
+      onOpen={openNeed}
+      onKey={onNeedKey}
+      onGo={go}
     />
+  );
+  const running = (
+    <RunningNow read={read} runs={runs} ledgerState={ledgerReadStatus} readAgain={named.ledger} onOpen={openRun} />
   );
 
   return (
     <>
-      <div className={styles.overview} data-testid="g02-task-first">
-        <div className={styles.side}>
-          <Panel
-            className={styles.needs}
-            aria-label="Needs you"
-            title="Needs you"
-            meta={`${RANKED_ALERTS.length} alerts · most urgent first`}
-          >
-            <RowList>
-              {RANKED_ALERTS.map((alert, index) => {
-                const selected = alert.id === selectedId;
-                return (
-                  <li key={alert.id} className={styles.alert} data-tone={TONES[alert.tone]}>
-                    <div className={styles.alertHead}>
-                      <span className={styles.alertRank}>{String(index + 1).padStart(2, '0')}</span>
-                      <StateChip tone={TONES[alert.tone]} data-testid={`g02-alert-state-${alert.number}`}>
-                        {alert.state}
-                      </StateChip>
-                    </div>
-                    <Row
-                      ref={(el) => {
-                        rowRefs.current[alert.id] = el;
-                      }}
-                      className={styles.alertRow}
-                      selected={selected}
-                      data-testid={`g02-alert-row-${alert.number}`}
-                      aria-current={selected ? 'true' : undefined}
-                      aria-expanded={inspectedId === alert.id}
-                      aria-controls={inspectedId === alert.id ? 'g02-alert-detail' : undefined}
-                      tabIndex={selected ? 0 : -1}
-                      onClick={() => openAlert(alert.id)}
-                      onKeyDown={(event) => onRowKeyDown(event, index, alert.id)}
-                      title={alert.title}
-                    />
-                    {wide ? <span className={styles.alertWhy}>{alert.reason}</span> : null}
-                    <Btn
-                      variant={alert.primary ? 'chosen' : alert.tone === 'danger' ? 'danger' : 'outline'}
-                      className={styles.alertBtn}
-                      data-testid={`g02-alert-action-${alert.number}`}
-                      title={alert.scope}
-                      onClick={() => selectEngineTab(alert.target)}
-                    >
-                      {alert.actionLabel}
-                    </Btn>
-                  </li>
-                );
-              })}
-            </RowList>
-          </Panel>
-          <FleetHealth className={styles.fleet} />
-          <div className={styles.ledgerSlot}>
-            <LiveLedger />
-          </div>
+      <div className={styles.overview} data-testid="g02-task-first" data-tool={tool ?? undefined}>
+        <div className={styles.left}>
+          <SinceYouLeft read={read} runs={runs} />
+          <LimitsPanel
+            tools={tools}
+            tool={tool}
+            onTool={filterBy}
+            onFleet={(id) => {
+              selectHarness(id);
+              requestFleetControl();
+              selectEngineTab('fleet');
+            }}
+          />
         </div>
 
-        <div className={styles.stage}>
+        <div className={styles.hero}>
           <EngineHero
+            read={read}
+            runs={runs}
+            tools={tools}
+            tool={tool}
+            onTool={filterBy}
             actions={
-              <div className={styles.toolbar} role="group" aria-label="Task-first actions">
+              <>
+                {name ? (
+                  <Btn action={named.clear} className={styles.only}>
+                    Only {name} · show all <kbd aria-hidden="true">Esc</kbd>
+                  </Btn>
+                ) : null}
                 <Btn data-testid="g02-active-work" onClick={() => selectEngineTab('pipelines')}>
                   Active work
                 </Btn>
                 <Btn data-testid="g02-review-plan" onClick={() => selectEngineTab('plan')}>
                   Review plan
                 </Btn>
-              </div>
+              </>
             }
           />
-          {wide ? (
-            <div className={styles.data} data-testid="overview-data-column">
-              <GitHubActivity className={styles.dataPanel} github={github} detail />
-              <TokenHeatmap className={styles.dataPanel} detail />
-            </div>
-          ) : (
-            <div className={styles.float}>
-              {center === 'github' ? (
-                <GitHubActivity className={styles.floatPanel} github={github} switcher={centerSwitch} />
-              ) : (
-                <TokenHeatmap className={styles.floatPanel} switcher={centerSwitch} />
-              )}
-            </div>
-          )}
         </div>
 
-        <div className={styles.side}>
-          <RunningNow
-            plan={plan}
-            running={running}
-            onJump={(task) => jump(task.workspace_id, task.task_id)}
-          />
-          <AskVeta data={askData} />
+        {wide ? (
+          <>
+            <div className={styles.right}>
+              {needsPanel}
+              <AskVeta data={askData} className={styles.rest} />
+            </div>
+            <div className={styles.far}>
+              {running}
+              <PlanFlow plan={plan} className={styles.plan} />
+            </div>
+          </>
+        ) : (
+          <div className={styles.right}>
+            {needsPanel}
+            {running}
+          </div>
+        )}
+
+        <div className={styles.fall}>
+          <RunWaterfall read={read} runs={runs} tool={tool} note={note} onTool={filterBy} />
         </div>
       </div>
 
-      {inspectedId ? (
+      {inspected ? (
         <SlideIn
           open
-          onClose={closeInspector}
+          onClose={closeNeed}
           id="g02-alert-detail"
           aria-label="Alert detail"
           data-testid="g02-alert-detail"
-          title={selectedAlert.title}
-          meta={`Alert ${selectedAlert.number} of ${String(RANKED_ALERTS.length).padStart(2, '0')}`}
+          title={inspected.title}
+          meta={inspected.verb}
         >
-          <StateChip tone={TONES[selectedAlert.tone]}>{selectedAlert.state}</StateChip>
+          <StateChip tone={inspected.tone}>{inspected.state}</StateChip>
           <KeyValue
             rows={[
-              ['Why', selectedAlert.reason],
-              ['Next', `Opens ${TAB_LABELS[selectedAlert.target]} for this alert.`],
-              ['Action', `${selectedAlert.actionLabel} · ${selectedAlert.scope}`],
+              ['Why', inspected.reason],
+              [
+                'Holds up',
+                inspected.holds === null ? 'Not known' : inspected.holds.length ? inspected.holds.join(', ') : 'No other work',
+              ],
+              ['Next', `Opens ${ENGINE_TAB_LABELS[inspected.target]} for this alert.`],
+              ['Action', `${inspected.actionLabel} · ${inspected.scope}`],
             ]}
           />
           <div className={styles.detailActions}>
             <Btn
-              variant={selectedAlert.primary ? 'chosen' : 'outline'}
-              className={styles.alertBtn}
+              variant="chosen"
               data-testid="g02-inspector-action"
-              onClick={() => selectEngineTab(selectedAlert.target)}
+              onClick={() => go(inspected)}
             >
-              {selectedAlert.actionLabel}
+              {inspected.actionLabel}
             </Btn>
-            <Btn
-              variant="quiet"
-              className={styles.alertBtn}
-              data-testid="g02-alert-close"
-              onClick={closeInspector}
-            >
+            <Btn variant="quiet" data-testid="g02-alert-close" onClick={closeNeed}>
               Back to the list
             </Btn>
           </div>
