@@ -36,6 +36,12 @@ pub fn preview(log: &Text, plan: &Text) -> Result<String, JsError> {
 }
 
 #[wasm_bindgen]
+pub fn overview(log: &Text, at: &Text, region: &Text, plan: &Text) -> Result<String, JsError> {
+    let (log, at) = (copy(log)?, copy(at)?);
+    Ok(json::overview(&log, &at, &copy(region)?, &copy(plan)?)?)
+}
+
+#[wasm_bindgen]
 pub fn lifts() -> Result<String, JsError> {
     Ok(json::lifts()?)
 }

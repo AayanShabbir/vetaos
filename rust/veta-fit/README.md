@@ -13,8 +13,13 @@ not advice.
     veta_fit::day(&log, at)             how every region stands at that moment
     veta_fit::history(&log, at, weeks)  7-day blocks, oldest first, the last one ends at `at`
     veta_fit::preview(&log, &plan)      what planned sets would add, read at the time of the last one
+    veta_fit::overview(&log, at, region, &plan)   all that a screen shows of one log at one moment
 
-`veta_fit::json` has the same three with JSON text in and out, and `lifts()`, the table.
+`overview` has the day, the preview, the strain of the last 12 weeks, the usual strain, the recovery of the last
+14 days, and one region from close by: its lifts, its heaviest sets, what is still felt, the load of each of 28
+days and the recovery every 4 hours until 4 days from now. Nothing in it uses another formula than the rest.
+
+`veta_fit::json` has the same four with JSON text in and out, and `lifts()`, the table.
 
 ```json
 {
@@ -148,5 +153,6 @@ The build uses one thread, so the page needs no special isolation headers. A con
 the worker file must allow `'wasm-unsafe-eval'` in `script-src`.
 The app calls it through `web/src/wasm`, and `/lab/wasm` shows every function.
 
-It exports `day(log, at)`, `history(log, at, weeks)`, `preview(log, plan)` and `lifts()`. All take and return
+It exports `day(log, at)`, `history(log, at, weeks)`, `preview(log, plan)`,
+`overview(log, at, region, plan)` and `lifts()`. All take and return
 text, and throw an `Error` that never quotes the input. A text over 32 MB is refused before it is copied in.

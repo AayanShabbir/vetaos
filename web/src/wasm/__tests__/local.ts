@@ -41,3 +41,10 @@ export async function valueOf<T>(
   if ('value' in given) return given.value;
   throw new Error(`${given.state}: ${given.reason}`);
 }
+
+/** For the tests of a screen: `vi.stubGlobal('Worker', LocalWorker)` before the first question to the module. */
+export class LocalWorker {
+  constructor() {
+    return localWorker().worker as unknown as LocalWorker;
+  }
+}

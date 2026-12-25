@@ -2,7 +2,7 @@
 use serde::{Serialize, de::DeserializeOwned};
 use time::{OffsetDateTime, serde::rfc3339};
 
-use crate::{Error, LIFTS, Set};
+use crate::{Error, LIFTS, Region, Set};
 
 /// 100000 sets need about half of this. A longer text is refused before anything is read from it.
 pub const MAX_TEXT: usize = 32 * 1024 * 1024;
@@ -25,6 +25,15 @@ pub fn history(log: &str, at: &str, weeks: u32) -> Result<String, Error> {
 /// `plan` is a list of [`Set`]. Returns a [`crate::Preview`].
 pub fn preview(log: &str, plan: &str) -> Result<String, Error> {
     write(&crate::preview(&read(log)?, &read::<Vec<Set>>(plan)?)?)
+}
+
+/// `region` is an id such as `glute_max`, `plan` a list of [`Set`] that can be empty.
+/// Returns a [`crate::Overview`].
+pub fn overview(log: &str, at: &str, region: &str, plan: &str) -> Result<String, Error> {
+    let bad = Error::BadInput("there is no such region");
+    let region = serde_json::from_value::<Region>(region.into()).map_err(|_| bad)?;
+    let plan = read::<Vec<Set>>(plan)?;
+    write(&crate::overview(&read(log)?, time(at)?, region, &plan)?)
 }
 
 /// The table: a list of [`crate::Lift`].

@@ -3,7 +3,6 @@ import { REGION_NAMES, type BodyState } from '../../body/bodyTypes';
 import { decimals, NOT_KNOWN, whole } from '../../components/deck';
 import { say } from '../../components/deck/format';
 import type { RequestEvent, RequestRow, RequestRun } from '../../requests/requestContract';
-import type { FitLog, FitSet } from '../../stations/fitness/fit/fit';
 import { SAMPLE_AT, SAMPLE_LOG } from '../../stations/fitness/fit/sampleLog';
 import {
   FIT_REASONS,
@@ -12,6 +11,8 @@ import {
   type Autopsy,
   type BlastInput,
   type ChangeFacts,
+  type FitLog,
+  type FitSet,
   type ForecastInput,
   type HeldEvents,
   type PathTask,
@@ -265,6 +266,14 @@ export function callsFor(kind: SampleKind): LabCall[] {
       (maths) => maths.bodyHistory(given.log, given.at, given.weeks),
       (weeks: Given<'bodyHistory'>) =>
         `${weeks.length} weeks. Load of the last one: ${say(weeks.at(-1)?.overall.load, 'kg x reps')}`,
+    ),
+    call(
+      'Overview',
+      'veta-fit',
+      { log: given.log, at: given.at, region: 'quads', plan: given.plan },
+      (maths) => maths.bodyOverview(given.log, given.at, 'quads', given.plan),
+      ({ detail }: Given<'bodyOverview'>) =>
+        `${REGION_NAMES[detail.region]}: ${number(detail.sets)} sets in 7 days, ${detail.felt.filter((set) => set.left > 0).length} still felt`,
     ),
     call(
       'Autopsy',
