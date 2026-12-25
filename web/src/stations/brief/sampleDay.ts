@@ -26,11 +26,11 @@ export const SAMPLE_DAY: readonly DayItem[] = [
     real: [7.05, 7.65],
     place: LIFE,
   },
-  { id: 'you-2', side: 'you', title: 'Chem', plan: [8.5, 9.5], real: [8.5, 9.5], place: SCHOOL },
+  { id: 'you-2', side: 'you', title: 'TIDE-101', plan: [8.5, 9.5], real: [8.5, 9.5], place: SCHOOL },
   {
     id: 'you-3',
     side: 'you',
-    title: 'Calculus',
+    title: 'MAPS-210',
     plan: [9.75, 11.25],
     real: [9.8, 11.25],
     place: SCHOOL,
@@ -54,7 +54,7 @@ export const SAMPLE_DAY: readonly DayItem[] = [
   {
     id: 'you-6',
     side: 'you',
-    title: 'Physics',
+    title: 'KITE-120',
     plan: [14.75, 15.75],
     real: [14.75, 15.75],
     place: SCHOOL,

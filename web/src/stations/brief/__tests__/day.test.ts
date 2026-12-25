@@ -83,7 +83,7 @@ describe('the words', () => {
   });
 
   it('look ahead in the morning and back at night', () => {
-    expect(dayWords(dayAt(SAMPLE_DAY, 7.7))).toMatch(/lie ahead\. Chem is next, at 08:30\.$/);
+    expect(dayWords(dayAt(SAMPLE_DAY, 7.7))).toMatch(/lie ahead\. TIDE-101 is next, at 08:30\.$/);
     expect(dayWords(dayAt(SAMPLE_DAY, 21.5))).toMatch(/^6 of 13 plans went on time\./);
     expect(dayWords([])).toBe('No plan is recorded for today.');
   });
