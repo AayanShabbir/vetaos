@@ -1,4 +1,7 @@
 import type { HoloStatus } from '../../data/harnesses';
+import { lifeDayPlan } from '../../data/life';
+import type { WeekModel } from './lifeHomeModel';
+import { clockText } from './LifeWeekTimeline';
 
 export interface ParsedPriority {
   course: string | null;
@@ -81,4 +84,38 @@ export function computeDueUrgency(due: Date | null, now: Date): DueUrgency {
     return { tone: 'tomorrow', badge: 'Tomorrow', month, day };
   }
   return { tone: 'neutral', badge: `${month} ${day}`, month, day };
+}
+
+const span = (minutes: number) =>
+  [
+    Math.floor(minutes / 60) && `${Math.floor(minutes / 60)} h`,
+    minutes % 60 && `${minutes % 60} min`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+/** What speaks for school work now: how the week stands, and when its focus block is. */
+export function nextReasons(week: WeekModel, now: Date): [string, string][] {
+  const school = week.areas.find((area) => area.id === 'school')!;
+  const gap = school.real - school.plan;
+  const standing =
+    week.today === 0
+      ? 'School starts today'
+      : school.missing === week.today
+        ? 'School hours not read'
+        : Math.abs(gap) <= 0.05
+          ? 'School on plan'
+          : `School ${Math.abs(gap).toFixed(1)} h ${gap < 0 ? 'behind' : 'ahead of'} plan`;
+  const focus = lifeDayPlan(now).find((item) => item.id === 'plan-focus')!;
+  const minute = now.getHours() * 60 + now.getMinutes();
+  const block =
+    minute < focus.start
+      ? `${clockText(focus.start)}, in ${span(focus.start - minute)}`
+      : minute < focus.end
+        ? `now, until ${clockText(focus.end)}`
+        : `tomorrow, ${clockText(focus.start)}`;
+  return [
+    ['This week', standing],
+    ['Focus block', block],
+  ];
 }

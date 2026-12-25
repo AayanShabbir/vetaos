@@ -34,6 +34,7 @@ function isSameLocalDay(a: Date, b: Date): boolean {
 }
 
 export function summarizeSchoolHome(items: readonly SchoolDueItem[], now: Date): SchoolHomeSummary {
+  const source = schoolSource(items);
   const open = items.filter((item) => !item.done);
   let overdue = 0;
   let dueToday = 0;
@@ -82,7 +83,7 @@ export function summarizeSchoolHome(items: readonly SchoolDueItem[], now: Date):
     stationShort:
       [dueToday && `${dueToday} today`, overdue && `${overdue} late`].filter(Boolean).join(' · ') ||
       (items.length === 0 ? 'No list' : `${open.length} open`),
-    stationRight: stateWord(schoolSource(items)),
+    stationRight: source.state === 'stale' ? staleWord(source.asOf, now) : stateWord(source),
   };
 }
 
@@ -113,10 +114,7 @@ function engineStation(
     return {
       meta: `${active} active run${active === 1 ? '' : 's'}. Queue ${queued}.`,
       short: `${active} run${active === 1 ? '' : 's'} · queue ${queued}`,
-      right:
-        result.state === 'live'
-          ? 'Live'
-          : `Stale ${ageText(result.fetched_at, now.getTime()) ?? 'age not known'}`,
+      right: result.state === 'live' ? 'Live' : staleWord(result.fetched_at, now),
     };
   }
   if (status === 'idle')
@@ -202,6 +200,12 @@ export const SAMPLE: Source = { state: 'sample', asOf: null };
 export const stateWord = (source: Source): string =>
   source.state[0]!.toUpperCase() + source.state.slice(1);
 
+/** Old data says its age, or that nobody knows it. The words after the comma stay together when they wrap. */
+function staleWord(asOf: string | null, now: Date): string {
+  const age = ageText(asOf, now.getTime());
+  return age ? `Stale ${age}` : 'Stale, age\u00a0not\u00a0known';
+}
+
 /** Shipped rows are samples. Other rows are the owner's own, but nothing records when they were written. */
 function rowsSource(total: number, shipped: number): Source {
   if (total === 0) return { state: 'unknown', asOf: null, reason: 'no list to read' };
@@ -226,7 +230,8 @@ export const listSource = (items: readonly { id: string; text: string }[]): Sour
 /** A panel that counts from several lists is a sample as long as one of them is, and says what else is in it. */
 export function mixedSource(...sources: readonly Source[]): Source {
   const states = new Set(sources.map((source) => source.state));
-  if (states.size === 1) return sources[0]!;
+  // One state for all can still hide a mix: a sample that says so keeps its reason.
+  if (states.size === 1) return sources.find((source) => source.reason) ?? sources[0]!;
   if (!states.has('sample'))
     return sources.find((source) => source.state === 'stale') ?? sources[0]!;
   if (states.has('stale') || sources.some((source) => source.state === 'sample' && source.reason)) {
@@ -427,7 +432,7 @@ export function lifeBrief(
         ? 'No school items are open.'
         : `${rows.length} school ${rows.length === 1 ? 'item is' : 'items are'} open.${late ? ` ${late} ${late === 1 ? 'is' : 'are'} late: start there.` : ' None is late.'}`;
   const rest = body.spare
-    ? `${body.spare.label} is at ${body.spare.recovered}%. Keep it out of today’s training.`
+    ? `Spare the ${body.spare.label.toLowerCase()} today: ${body.spare.recovered}% recovered.`
     : body.recovered === null
       ? 'I have no reading of your body.'
       : 'Every region that was read can train.';

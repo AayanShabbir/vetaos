@@ -145,7 +145,7 @@ export function LifeWeekList({ now }: { now: Date }) {
     <>
       <Panel hero title="Plan against real" source={SAMPLE} className={styles.weekHero}>
         <header className={styles.paneHead}>
-          <div>
+          <div className={styles.paneName}>
             <h1 className={`${styles.paneTitle} life-section-title`}>This week</h1>
             <span className={`${styles.muted} life-section-date`}>{formatLifeWeekRange(now)}</span>
           </div>

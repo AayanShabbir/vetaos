@@ -16,6 +16,7 @@ import { bodyVerdict, readLifeBody, type LifeBodyModel } from '../lifeBody';
 import { LifeWeekTimeline } from '../LifeWeekTimeline';
 import {
   buildLifeStations,
+  dayLineSource,
   lifeBrief,
   listSource,
   mixedSource,
@@ -26,6 +27,7 @@ import {
   weekModel,
 } from '../lifeHomeModel';
 import { resetLifeSelection } from '../lifeSelection';
+import { nextReasons } from '../lifeTodayHelpers';
 
 /** A body of which no region was read. */
 function unreadBody(): LifeBodyModel {
@@ -81,8 +83,8 @@ describe('Life tells what it knows', () => {
     resetLifeSelection();
   });
   afterEach(() => {
-    vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('gives the afternoon block the kind of the thing that is in it, on every day', () => {
@@ -110,7 +112,7 @@ describe('Life tells what it knows', () => {
     const right = (items: Parameters<typeof summarizeSchoolHome>[0]) =>
       summarizeSchoolHome(items, TUESDAY).stationRight;
     expect(right(INITIAL_SCHOOL_DUE_ITEMS)).toBe('Sample');
-    expect(right([OWN])).toBe('Stale');
+    expect(right([OWN])).toBe('Stale, age\u00a0not\u00a0known');
     expect(right([])).toBe('Unknown');
   });
 
@@ -142,6 +144,57 @@ describe('Life tells what it knows', () => {
     expect(listSource([]).state).toBe('unknown');
     expect(mixedSource(SAMPLE, schoolSource([OWN])).reason).toBe('samples and your own rows');
     expect(mixedSource(SAMPLE, schoolSource([]))).toEqual(SAMPLE);
+  });
+
+  it('keeps the reason of a sample that has your own rows in it', () => {
+    const mixed = [INITIAL_SCHOOL_DUE_ITEMS[0]!, OWN];
+    const said = { state: 'sample', reason: 'samples and your own rows' };
+    expect(dayLineSource(mixed)).toMatchObject(said);
+    expect(mixedSource(SAMPLE, SAMPLE, schoolSource(mixed), SAMPLE)).toMatchObject(said);
+    expect(mixedSource(SAMPLE, SAMPLE)).toEqual(SAMPLE);
+  });
+
+  it('calls Now a sample while its focus hours and agents are, whatever School holds', () => {
+    show();
+    load({ schoolDueItems: [{ ...OWN, origin: undefined }], schoolBoardExtras: [] });
+    const now = panelOf('Now');
+    expect(now).toHaveTextContent('My own row');
+    expect(now).toHaveTextContent(/48\.4 h ?Planned focus/);
+    expect(badge(now)).toBe('sample');
+    expect(now).toHaveTextContent('samples and your own rows');
+    expect(screen.getByTestId('life-home-station-school')).toHaveTextContent('Stale, age not known');
+    load({ schoolDueItems: [], schoolBoardExtras: [] });
+    expect(badge(panelOf('Now'))).toBe('sample');
+    expect(badge(panelOf('Due'))).toBe('unknown');
+  });
+
+  it('says in Now how School stands and when the focus block is', () => {
+    const at = (day: number, hour: number, minute = 0) => {
+      const now = new Date(2026, 11, day, hour, minute);
+      return nextReasons(weekModel(LIFE_WEEK_DAYS, now), now).map(([, text]) => text);
+    };
+    expect(at(1, 8, 50)).toEqual(['School 0.9 h behind plan', '11:00a, in 2 h 10 min']);
+    expect(at(1, 11)).toEqual(['School 0.9 h behind plan', 'now, until 12:30p']);
+    expect(at(1, 12, 30)[1]).toBe('tomorrow, 11:00a');
+    expect(at(7, 10)).toEqual(['School starts today', '11:00a, in 1 h']);
+    const week = weekModel(LIFE_WEEK_DAYS, TUESDAY);
+    const unread = { ...week, areas: week.areas.map((area) => ({ ...area, plan: 0, real: 0, missing: 1 })) };
+    expect(nextReasons(unread, TUESDAY)[0]![1]).toBe('School hours not read');
+    show();
+    expect(screen.getByTestId('life-next-reasons')).toHaveTextContent('School 0.9 h behind plan');
+  });
+
+  it.each(['week', 'goals'])('frames the title of %s together with its date', (pane) => {
+    show(`/?tab=life&life=${pane}`);
+    const title = document.querySelector('#life-list h1, .life-section-title')!;
+    expect(title.parentElement!.className).toContain('paneName');
+    expect(title.parentElement).toContainElement(document.querySelector('.life-section-date'));
+    const css = readFileSync(
+      join(process.cwd(), 'src/stations/life/LifeStation.module.css'),
+      'utf8',
+    );
+    expect(css).toMatch(/\.paneTitle:focus-visible \{\s*outline: none;/);
+    expect(css).toMatch(/\.paneName:has\(> \.paneTitle:focus-visible\) \{\s*outline: 1px solid/);
   });
 
   it('shows the source of the chosen item in the inspector', () => {
@@ -243,7 +296,6 @@ describe('Life tells what it knows', () => {
     show();
     load({ schoolDueItems: [], schoolBoardExtras: [] });
     expect(document.querySelectorAll('.life-glance-value')[1]).toHaveTextContent('—');
-    expect(badge(panelOf('Now'))).toBe('unknown');
     expect(badge(panelOf('Due'))).toBe('unknown');
   });
 
@@ -271,7 +323,21 @@ describe('Life tells what it knows', () => {
   });
 
   it('changes nothing between two minutes and keeps no timer in a hidden tab', async () => {
+    // Every interval that Life itself started and has not cleared. Other parts of the page have clocks of their own.
+    const running = new Set<unknown>();
+    const start = window.setInterval.bind(window);
+    const stop = window.clearInterval.bind(window);
+    vi.spyOn(window, 'setInterval').mockImplementation(((run: TimerHandler, ms?: number) => {
+      const id = start(run, ms);
+      if (new Error().stack?.includes('LifeStation.tsx')) running.add(id);
+      return id;
+    }) as typeof window.setInterval);
+    vi.spyOn(window, 'clearInterval').mockImplementation((id) => {
+      running.delete(id);
+      stop(id);
+    });
     show();
+    expect(running.size).toBe(1);
     const panel = document.getElementById('panel-life')!;
     // The body model comes in on its own. The watch starts when it stands.
     await act(async () => void (await vi.dynamicImportSettled()));
@@ -293,11 +359,13 @@ describe('Life tells what it knows', () => {
     let hidden = true;
     vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(running.size).toBe(0);
     await act(() => vi.advanceTimersByTimeAsync(180_000));
     expect(clock()).toMatch(/2:31/);
     hidden = false;
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
     expect(clock()).toMatch(/2:34/);
+    expect(running.size).toBe(1);
     watcher.disconnect();
   });
 });
