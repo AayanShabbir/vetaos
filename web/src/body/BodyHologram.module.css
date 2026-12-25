@@ -32,16 +32,11 @@
   padding: 0;
 }
 
-.facts,
-.actions {
+.facts {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
   align-items: center;
-}
-
-.actions {
-  gap: 4px 8px;
 }
 
 .stage {
@@ -135,6 +130,14 @@
   color: var(--hv-text-secondary);
 }
 
+/* Without 3D it stands under the bars. */
+.flat .label {
+  position: static;
+  visibility: visible;
+  width: 100%;
+  margin-top: 16px;
+}
+
 /* No room beside the figure: a strip of four columns under the feet. */
 .overlay[data-dock] .label {
   display: grid;
@@ -191,13 +194,12 @@
   color: var(--hv-text-secondary);
 }
 
+/* The usual range has the line between the number and the ladder. The other gauge keeps the same line free. */
 .gauge small {
-  position: absolute;
+  align-self: flex-end;
+  height: 1.35em;
+  margin-right: -16px;
   font-size: 1em;
-}
-
-.gauge[data-edge='right'] small {
-  right: -16px;
 }
 
 /* The room stays dark in the light theme, so words on it bring their own ground. */
@@ -218,24 +220,65 @@
   transform: translateX(-50%);
 }
 
-.hologram[data-compact] .heart {
-  top: 4px;
+/* No room for it between the buttons: it stands under them. */
+.stage:has([data-dock]) .heart {
+  top: 40px;
 }
 
+/* The buttons stand in the two upper corners. The head and the words of the ladders stay clear of them. */
+.tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.tool {
+  display: flex;
+  gap: 8px;
+  background: var(--bg-void);
+  pointer-events: auto;
+}
+
+.source {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--hv-text-secondary);
+  white-space: nowrap;
+  background: var(--bg-void);
+  transform: translateX(-50%);
+}
+
+.source[data-low] {
+  top: auto;
+  bottom: 24px;
+}
+
+/* Under the line of the source, between the numbers of the two ladders. */
 .flat {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  inset: 40px 0 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
   width: min(440px, 48%);
+  margin: 0 auto;
+  overflow: auto;
   color: var(--hv-text-secondary);
-  transform: translate(-50%, -50%);
 }
 
 .flat p {
   margin: 0 0 24px;
 }
 
-.flat ol {
+.flat ol,
+.hurts {
   display: grid;
   gap: 8px;
   margin: 0;
@@ -243,18 +286,23 @@
   list-style: none;
 }
 
-.flat li {
+.bar {
   display: grid;
   grid-template-columns: 112px 1fr 56px;
   gap: 8px;
   align-items: center;
 }
 
-.flat li > :last-child {
+.bar > :last-child {
   text-align: right;
 }
 
 /* Thin bars, as on the ladders. */
+.flat .hurts {
+  margin-bottom: 16px;
+  color: var(--apple-red-label);
+}
+
 .flat i {
   height: 16px;
   background: repeating-linear-gradient(90deg, var(--hv-text-secondary) 0 1px, transparent 1px 4px) 0 0 / var(--load)
@@ -297,5 +345,12 @@
   .parts {
     grid-template: 76cqh auto / minmax(0, 1fr);
     overflow: auto;
+  }
+}
+
+/* The bars come up beside the numbers here, so they take less width. */
+@container (height < 480px) {
+  .flat {
+    width: min(296px, 40%);
   }
 }

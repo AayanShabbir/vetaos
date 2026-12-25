@@ -27,10 +27,16 @@ const EDGE = 24;
 /** The label beside the figure is at least this wide. */
 const LABEL = 216;
 
+/** The row of view buttons at the top, with the room around it. */
+const TOOLS = 44;
+/** Under this width the head would stand between the buttons. */
+const NARROW = 480;
+
 /** Text on the stage: 12 px, and larger on a tall stage. Same sum as --hud in the style sheet. */
 export const hudSize = (height: number): number => Math.max(12, height * 0.0135);
 
-export function bodyLayout(width: number, height: number): BodyLayout {
+/** `pulse`: a line of words stands above the head as well. */
+export function bodyLayout(width: number, height: number, pulse = false): BodyLayout {
   const text = hudSize(height);
   const barWidth = Math.round(clamp(height * 0.075, 28, 96));
   const reach = Math.round(Math.min(Math.max(height * 0.6, 250), width / 2 - EDGE - barWidth / 2));
@@ -38,9 +44,13 @@ export function bodyLayout(width: number, height: number): BodyLayout {
   const labelEnd = reach - Math.round(barWidth / 2) - 16;
   const dock = labelEnd - labelGap < LABEL * (text / 12) ? Math.round(text * 5) : 0;
   const free = height - dock;
-  // On a short stage the words above and below a ladder still need their lines.
-  const y = Math.round(Math.max(free * 0.19, 12 + text * 4.5));
-  const tall = Math.round(Math.min(free * 0.66, free - y - 24 - text * 1.5));
+  // On a short stage the buttons and the three lines of words above a ladder still need their room.
+  const words = text * 2.7 + Math.max(28, height * 0.03) * 1.15;
+  const y = Math.round(Math.max(free * 0.19, TOOLS + words + 12));
+  const tall = Math.round(Math.min(free * 0.66, free - y - 16));
+  // Between the buttons there is room for the head, but on a narrow stage not for the pulse beside them as well.
+  const above = width < NARROW ? TOOLS : 0;
+  const line = pulse && dock ? TOOLS + text * 1.35 : text * 2 + 10;
   const middle = Math.round(width / 2);
   return {
     recovered: { x: middle - reach - Math.round(barWidth / 2), y, width: barWidth, height: tall },
@@ -48,7 +58,7 @@ export function bodyLayout(width: number, height: number): BodyLayout {
     labelGap,
     labelEnd,
     dock,
-    crown: Math.round(Math.max(0, text * 2 + 10 - free * 0.05)),
+    crown: Math.round(Math.max(above, line - free * 0.05)),
     rungs: 8 * Math.round(clamp(tall / 6.8, 32, 72) / 8),
   };
 }

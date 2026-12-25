@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { Btn, DataTable, Panel, Segments, StateChip, type Column, type Tone } from '../components/kit/kit';
 import { TURN_3D, use3dTurn } from '../hooks/use3dTurn';
-import { ago, overallText, percent, share, sourceWord, strainWord } from './bodyFacts';
+import { ago, overallText, percent, share, sourceLine, sourceWord, strainWord } from './bodyFacts';
 import { bodyLayout } from './bodyLayout';
 import { BODY_COLORS } from './bodyPalette';
 import { createBodyScene, type BodyFrame, type BodyScene, type BodySceneOptions, type BodyStats } from './bodyScene';
@@ -32,9 +41,14 @@ type SceneFactory = (three: ThreeLike, canvas: HTMLCanvasElement, options: BodyS
 export interface BodyHologramProps {
   state: BodyState;
   reduced: boolean;
-  /** The muscle chosen when the screen opens. */
+  /** The muscle chosen when the screen opens. After that the hologram keeps the choice itself. */
   initial?: RegionId | null;
-  /** Only the figure, its label and the two gauges, for a panel of 500 to 900 px that has its own frame and table. */
+  /**
+   * The chosen muscle when the screen around it keeps the choice. `onSelect` then only asks for another one:
+   * nothing moves until this changes. Leave it out to let the hologram keep the choice.
+   */
+  chosen?: RegionId | null;
+  /** Only the figure, its view buttons, its label and the two gauges, for a panel of 500 to 900 px that has its own frame and table. */
   compact?: boolean;
   onSelect?: (id: RegionId | null) => void;
   /** For the lab page and tests. */
@@ -67,6 +81,7 @@ export function BodyHologram({
   state,
   reduced,
   initial = null,
+  chosen: given,
   compact = false,
   onSelect,
   onStats,
@@ -76,7 +91,9 @@ export function BodyHologram({
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, setAttempt] = useState(0);
   const turn = use3dTurn(TURN_3D.hero);
-  const [chosen, setChosen] = useState<RegionId | null>(isRegion(initial) ? initial : null);
+  const [kept, setKept] = useState<RegionId | null>(isRegion(initial) ? initial : null);
+  const wish = given === undefined ? kept : given;
+  const chosen = isRegion(wish) ? wish : null;
   const [view, setView] = useState<BodyView | null>('front');
   /** A view asked for before the scene was there. */
   const asked = useRef<BodyView | null>(null);
@@ -117,11 +134,18 @@ export function BodyHologram({
       setPhase('failed');
     };
     const flow = () => (onScreen && !document.hidden ? made?.resume() : made?.pause());
+    let away = false;
     const lost = (event: Event) => {
       event.preventDefault(); // without this the browser never gives the context back
+      away = true;
       fail(); // lets go now: once the context is back, the old objects no longer belong to it
     };
     const again = () => {
+      // The next try gets a fresh canvas, so the context that came back on this one is let go.
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', again);
+      canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+      if (gone) return;
       setPhase('loading');
       setAttempt((n) => n + 1);
     };
@@ -161,6 +185,7 @@ export function BodyHologram({
         .then((three) => {
           if (gone) return;
           let frames = 0;
+          setPhase('loading');
           made = makeScene(three as ThreeLike, canvas, {
             reducedMotion: live.current.reduced,
             onReady: () => !gone && setPhase('ready'),
@@ -189,16 +214,18 @@ export function BodyHologram({
       document.removeEventListener('visibilitychange', flow);
       host.removeEventListener('wheel', wheel);
       canvas.removeEventListener('webglcontextlost', lost);
-      canvas.removeEventListener('webglcontextrestored', again);
+      // A context that is away now may still come back to this canvas. It is let go when it does.
+      if (!away) canvas.removeEventListener('webglcontextrestored', again);
       made?.dispose();
       scene.current = null;
       canvas.remove();
     };
-  }, [attempt, loadThree, makeScene, turn]);
+    // The compact form is another tree with another place for the canvas.
+  }, [attempt, compact, loadThree, makeScene, turn]);
 
   const choose = useCallback(
     (id: RegionId | null) => {
-      setChosen(id);
+      setKept(id);
       onSelect?.(id);
       root.current?.querySelector(`[data-region="${id}"]`)?.scrollIntoView?.({ block: 'nearest' });
     },
@@ -218,7 +245,7 @@ export function BodyHologram({
     if (step) {
       const from = chosen ? REGION_IDS.indexOf(chosen) : step > 0 ? -1 : 0;
       choose(REGION_IDS[(from + step + REGION_IDS.length) % REGION_IDS.length]!);
-    } else if (side) show(side);
+    } else if (side && phase !== 'failed') show(side);
     else if (event.key === 'Escape' && chosen) choose(null);
     else return;
     event.preventDefault();
@@ -256,10 +283,34 @@ export function BodyHologram({
     [state, now],
   );
 
-  const layout = bodyLayout(size.width || 960, size.height || 720);
+  const layout = bodyLayout(size.width || 960, size.height || 720, !compact && Boolean(state.heart));
   const { recovered, strain, usual } = state.overall;
   const region = chosen ? state.regions[chosen] : null;
   const injured = REGION_IDS.filter((id) => state.regions[id].injured);
+
+  /** On a narrow stage the source has no room between the buttons: it stands in the strip under the feet. */
+  const low = compact && layout.dock > 0 && phase !== 'failed';
+  const from = `${sourceLine(state.source, now)} · estimate`;
+  const plate =
+    chosen && region ? (
+      <div className={styles.label} data-label="" data-testid="body-label">
+        <strong>{REGION_NAMES[chosen]}</strong>
+        <dl>
+          <dt>Strain</dt>
+          <dd>
+            {percent(region.strain)}{' '}
+            <span>{share(region.strain) === null && !region.injured ? '' : strainWord(region)}</span>
+          </dd>
+          <dt>Recovery</dt>
+          <dd>{percent(region.recovery)}</dd>
+          <dt>Trained</dt>
+          <dd>{ago(region.lastTrained, now)}</dd>
+        </dl>
+        <span className={styles.estimate} data-testid={low ? 'body-source' : undefined}>
+          {low ? from : 'estimate'}
+        </span>
+      </div>
+    ) : null;
 
   const stage = (
     <div className={styles.stage}>
@@ -283,15 +334,34 @@ export function BodyHologram({
         edge="right"
         note={usual ? `usual ${percent(usual[0])} to ${percent(usual[1])}` : 'usual range unknown'}
       />
+      {phase === 'failed' ? null : (
+        <div className={styles.tools}>
+          <div className={styles.tool}>
+            <Segments ariaLabel="View of the body" options={VIEWS} value={(view ?? '') as BodyView} onSelect={show} />
+          </div>
+          <div className={styles.tool}>
+            <Btn icon aria-label="Zoom out" onClick={() => scene.current?.zoomBy(1 / 1.3)}>
+              −
+            </Btn>
+            <Btn icon aria-label="Zoom in" onClick={() => scene.current?.zoomBy(1.3)}>
+              +
+            </Btn>
+          </div>
+        </div>
+      )}
       {compact ? (
-        <p className={styles.heart} data-testid="body-source">
-          {sourceWord(state.source)} · estimate
-        </p>
+        low && plate ? null : (
+          <p className={styles.source} data-low={low || undefined} data-testid="body-source">
+            {from}
+          </p>
+        )
       ) : state.heart ? (
         <Heart heart={state.heart} />
       ) : null}
       {phase === 'failed' ? (
-        <Flat state={state} />
+        <Flat state={state} injured={injured} compact={compact} height={size.height}>
+          {compact ? plate : null}
+        </Flat>
       ) : (
         <div
           ref={overlay}
@@ -309,23 +379,7 @@ export function BodyHologram({
               ▲ {REGION_NAMES[id]} injured<span data-away=""> · on the far side</span>
             </span>
           ))}
-          {chosen && region ? (
-            <div className={styles.label} data-label="" data-testid="body-label">
-              <strong>{REGION_NAMES[chosen]}</strong>
-              <dl>
-                <dt>Strain</dt>
-                <dd>
-                  {percent(region.strain)}{' '}
-                  <span>{share(region.strain) === null && !region.injured ? '' : strainWord(region)}</span>
-                </dd>
-                <dt>Recovery</dt>
-                <dd>{percent(region.recovery)}</dd>
-                <dt>Trained</dt>
-                <dd>{ago(region.lastTrained, now)}</dd>
-              </dl>
-              <span className={styles.estimate}>estimate</span>
-            </div>
-          ) : null}
+          {plate}
         </div>
       )}
     </div>
@@ -363,17 +417,6 @@ export function BodyHologram({
               <span>
                 {state.source.asOf ? `as of ${ago(state.source.asOf, now)}` : (state.source.reason ?? 'no time given')}
               </span>
-            </span>
-          }
-          actions={
-            <span className={styles.actions}>
-              <Segments ariaLabel="View of the body" options={VIEWS} value={(view ?? '') as BodyView} onSelect={show} />
-              <Btn icon aria-label="Zoom out" onClick={() => scene.current?.zoomBy(1 / 1.3)}>
-                −
-              </Btn>
-              <Btn icon aria-label="Zoom in" onClick={() => scene.current?.zoomBy(1.3)}>
-                +
-              </Btn>
             </span>
           }
         >
@@ -423,7 +466,7 @@ function Gauge({
     >
       <span>{name}</span>
       <b data-unknown={value === null ? '' : undefined}>{percent(value)}</b>
-      {note ? <small style={{ top: `calc(100% + ${box.height + 24}px)` }}>{note}</small> : null}
+      <small>{note}</small>
     </div>
   );
 }
@@ -464,23 +507,51 @@ function PlainTable({ state, now }: { state: BodyState; now: number }) {
 
 const FLAT_ROWS = 10;
 
-/** The picture without 3D: the most strained muscles as bars. The table has all of them. */
-function Flat({ state }: { state: BodyState }) {
+/** The picture without 3D: every injury, then the most strained muscles as bars. The table has all of them. */
+function Flat({
+  state,
+  injured,
+  compact,
+  height,
+  children,
+}: {
+  state: BodyState;
+  injured: readonly RegionId[];
+  compact: boolean;
+  height: number;
+  children: ReactNode;
+}) {
+  // A short stage has room for fewer bars. The injuries and the chosen muscle are never left out.
+  const room = (height || 720) - 96 - (injured.length ? injured.length * 24 + 16 : 0) - (children ? 136 : 0);
   const known = REGION_IDS.filter((id) => share(state.regions[id].strain) !== null)
-    .sort((a, b) => state.regions[b].strain! - state.regions[a].strain!)
-    .slice(0, FLAT_ROWS);
+    .sort((a, b) => share(state.regions[b].strain)! - share(state.regions[a].strain)!)
+    .slice(0, Math.max(0, Math.min(FLAT_ROWS, Math.floor(room / 24))));
   return (
     <div className={styles.flat}>
-      <p role="status">3D is off here. The numbers and the table show the same facts.</p>
+      <p role="status">
+        {compact
+          ? '3D is off here. The numbers stay.'
+          : '3D is off here. The numbers and the table show the same facts.'}
+      </p>
+      {injured.length ? (
+        <ul className={styles.hurts} aria-label="Injured">
+          {injured.map((id) => (
+            <li key={id}>
+              ▲ {REGION_NAMES[id]} injured, strain {percent(state.regions[id].strain)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <ol aria-hidden="true">
         {known.map((id) => (
-          <li key={id}>
+          <li key={id} className={styles.bar}>
             <span>{REGION_NAMES[id]}</span>
             <i style={{ ['--load' as string]: percent(state.regions[id].strain) }} />
             <Load region={state.regions[id]} />
           </li>
         ))}
       </ol>
+      {children}
     </div>
   );
 }

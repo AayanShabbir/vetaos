@@ -30,10 +30,20 @@ const SOURCE_WORDS: Record<Source['state'], string> = {
 };
 export const sourceWord = (source: Source): string => SOURCE_WORDS[source.state];
 
+/** The source in one short line. An old reading always says how old it is. */
+export function sourceLine(source: Source, now: number): string {
+  const word = sourceWord(source);
+  if (source.state !== 'stale') return word;
+  const age = ago(source.asOf, now);
+  return age === UNKNOWN ? `${word} · age unknown` : `${word} · ${age.replace(' ago', '')}`;
+}
+
 export const strainWord = (region: RegionState): string => {
   if (region.injured) return 'Injured';
-  const strain = share(region.strain);
-  if (strain === null) return UNKNOWN;
+  const known = share(region.strain);
+  if (known === null) return UNKNOWN;
+  // By the number as it is shown, so 50% never has two different words.
+  const strain = Math.round(known * 100) / 100;
   if (strain < 0.2) return 'Rested';
   if (strain < 0.5) return 'Light';
   return strain < 0.75 ? 'Loaded' : 'High';

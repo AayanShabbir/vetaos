@@ -272,8 +272,188 @@ describe('BodyHologram', () => {
     expect(wheelOn(container)).toBe(false);
   });
 
+  it.each([true, false])(
+    'keeps its buttons on the stage and the usual range above the ladder (compact: %s)',
+    (compact) => {
+      withWebGL();
+      const { makeScene } = fakeScene();
+      render(
+        <BodyHologram
+          state={sampleBody('push', NOW)}
+          reduced
+          compact={compact}
+          loadThree={loadThree}
+          makeScene={makeScene}
+        />,
+      );
+      // Life and Fitness move the heading of the panel over the figure. The buttons must not go with it.
+      for (const name of ['Back B', 'Zoom in'])
+        expect(screen.getByRole('button', { name }).closest('header')).toBeNull();
+      const note = screen.getByText('usual 38% to 62%');
+      expect(note.previousElementSibling).toHaveTextContent('54%');
+      expect(note).not.toHaveAttribute('style');
+    },
+  );
+
+  describe('a lost context', () => {
+    /** Each canvas gets one context that remembers whether it was let go. */
+    const contexts = () => {
+      const made = new Map<HTMLCanvasElement, { lost: number }>();
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        const own = made.get(this) ?? { lost: 0 };
+        made.set(this, own);
+        return { getExtension: () => ({ loseContext: () => void (own.lost += 1) }) } as unknown as null;
+      });
+      return made;
+    };
+    const lose = (canvas: HTMLCanvasElement) =>
+      act(() => void canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+    const restore = (canvas: HTMLCanvasElement) =>
+      act(() => void canvas.dispatchEvent(new Event('webglcontextrestored')));
+
+    it('is let go when it comes back, because the next try has a new canvas', async () => {
+      const made = contexts();
+      const { makeScene } = fakeScene();
+      const { container } = render(
+        <BodyHologram state={sampleBody('push', NOW)} reduced loadThree={loadThree} makeScene={makeScene} />,
+      );
+      await waitFor(() => expect(makeScene).toHaveBeenCalledTimes(1));
+      const old = container.querySelector('canvas')!;
+      lose(old);
+      expect(made.get(old)?.lost ?? 0).toBe(0);
+      restore(old);
+      expect(made.get(old)?.lost).toBe(1);
+      await waitFor(() => expect(makeScene).toHaveBeenCalledTimes(2));
+      expect(container.querySelector('canvas')).not.toBe(old);
+    });
+
+    it('is let go when it comes back after the hologram has left the page', async () => {
+      const made = contexts();
+      const { makeScene } = fakeScene();
+      const { container, unmount } = render(
+        <BodyHologram state={sampleBody('push', NOW)} reduced loadThree={loadThree} makeScene={makeScene} />,
+      );
+      await waitFor(() => expect(makeScene).toHaveBeenCalledTimes(1));
+      const old = container.querySelector('canvas')!;
+      lose(old);
+      unmount();
+      restore(old);
+      expect(made.get(old)?.lost).toBe(1);
+      expect(makeScene).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('moves to a new canvas when the size changes between full and compact, both ways', async () => {
+    withWebGL();
+    const { scene, makeScene } = fakeScene();
+    const show = (compact: boolean) => (
+      <BodyHologram
+        state={sampleBody('push', NOW)}
+        reduced
+        compact={compact}
+        loadThree={loadThree}
+        makeScene={makeScene}
+      />
+    );
+    const { container, rerender } = render(show(false));
+    await waitFor(() => expect(makeScene).toHaveBeenCalledTimes(1));
+    for (const [turn, compact] of [true, false].entries()) {
+      rerender(show(compact));
+      await waitFor(() => expect(makeScene).toHaveBeenCalledTimes(turn + 2));
+      expect(scene.dispose).toHaveBeenCalledTimes(turn + 1);
+      expect(container.querySelectorAll('canvas')).toHaveLength(1);
+      expect(makeScene.mock.lastCall![1]).toBe(container.querySelector('canvas'));
+    }
+  });
+
+  describe('a choice kept by the screen around it', () => {
+    it('moves the label and the leader line, and nothing else moves them', async () => {
+      withWebGL();
+      const { scene, makeScene } = fakeScene();
+      const onSelect = vi.fn();
+      const show = (chosen: 'quads' | 'calves' | null) => (
+        <BodyHologram
+          state={sampleBody('push', NOW)}
+          reduced
+          compact
+          initial="neck"
+          chosen={chosen}
+          onSelect={onSelect}
+          loadThree={loadThree}
+          makeScene={makeScene}
+        />
+      );
+      const { container, rerender } = render(show('quads'));
+      await waitFor(() => expect(scene.select).toHaveBeenLastCalledWith('quads'));
+      expect(screen.getByTestId('body-label')).toHaveTextContent('Quads');
+      rerender(show('calves'));
+      expect(scene.select).toHaveBeenLastCalledWith('calves');
+      expect(screen.getByTestId('body-label')).toHaveTextContent('Calves');
+      expect(onSelect).not.toHaveBeenCalled();
+
+      // A press on the body asks. The screen has not agreed yet, so nothing moves.
+      const slot = container.querySelector('canvas')!.parentElement!;
+      const at = { clientX: 10, clientY: 10, button: 0, isPrimary: true, pointerId: 1 };
+      fireEvent.pointerDown(slot, at);
+      fireEvent.pointerUp(slot, at);
+      expect(onSelect).toHaveBeenCalledExactlyOnceWith('lats');
+      expect(screen.getByTestId('body-label')).toHaveTextContent('Calves');
+      expect(scene.select).toHaveBeenLastCalledWith('calves');
+      // The keys step on from the choice of the screen.
+      fireEvent.keyDown(screen.getByTestId('body-hologram'), { key: '[' });
+      expect(onSelect).toHaveBeenLastCalledWith('adductors');
+
+      rerender(show(null));
+      expect(screen.queryByTestId('body-label')).toBeNull();
+      expect(scene.select).toHaveBeenLastCalledWith(null);
+    });
+  });
+
+  describe('without 3D', () => {
+    it.each([true, false])('still names every injury, also one it cannot rank (compact: %s)', async (compact) => {
+      withoutWebGL();
+      const state = sampleBody('injured', NOW);
+      state.regions = { ...state.regions, neck: { ...state.regions.neck, strain: null, injured: true } };
+      render(<BodyHologram state={state} reduced compact={compact} />);
+      await screen.findByRole('status');
+      const list = within(screen.getByRole('list', { name: 'Injured' }));
+      expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        '▲ Neck injured, strain Unknown',
+        '▲ Front delts injured, strain 82%',
+        '▲ Hamstrings injured, strain 36%',
+      ]);
+    });
+
+    it('has no injury list on a healthy body', async () => {
+      withoutWebGL();
+      render(<BodyHologram state={sampleBody('push', NOW)} reduced compact />);
+      await screen.findByRole('status');
+      expect(screen.queryByRole('list', { name: 'Injured' })).toBeNull();
+    });
+
+    it('takes away the buttons and keys that turn the body, and keeps those that choose a muscle', async () => {
+      withoutWebGL();
+      render(<BodyHologram state={sampleBody('push', NOW)} reduced />);
+      await screen.findByRole('status');
+      for (const name of ['Front F', 'Side S', 'Back B', 'Zoom out', 'Zoom in'])
+        expect(screen.queryByRole('button', { name })).toBeNull();
+      const root = screen.getByTestId('body-hologram');
+      for (const key of ['f', 's', 'b']) expect(fireEvent.keyDown(root, { key })).toBe(true); // not used up
+      expect(fireEvent.keyDown(root, { key: ']' })).toBe(false);
+      expect(rowOf('Neck')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('still shows the numbers of the chosen muscle in the compact form', async () => {
+      withoutWebGL();
+      render(<BodyHologram state={sampleBody('push', NOW)} reduced compact chosen="calves" />);
+      await screen.findByRole('status');
+      expect(screen.getByTestId('body-label')).toHaveTextContent('Calves');
+      expect(screen.getByTestId('body-label')).toHaveTextContent('Recovery90%');
+    });
+  });
+
   describe('compact', () => {
-    it('shows only the figure, its label and the gauges, and keeps every fact for a screen reader', async () => {
+    it('shows only the figure, its view buttons, its label and the gauges, and keeps every fact for a screen reader', async () => {
       withWebGL();
       const { scene, makeScene } = fakeScene();
       const { container } = render(
@@ -287,7 +467,9 @@ describe('BodyHologram', () => {
         />,
       );
       await waitFor(() => expect(scene.update).toHaveBeenCalled());
-      expect(screen.queryAllByRole('button')).toHaveLength(0);
+      expect(
+        screen.getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent),
+      ).toEqual(['Front F', 'Side S', 'Back B', 'Zoom out', 'Zoom in']);
       expect(screen.getByTestId('body-source')).toHaveTextContent('SAMPLE · estimate');
       expect(screen.getByTestId('body-label')).toHaveTextContent('Lats');
       expect(container).toHaveTextContent('usual 38% to 62%');
@@ -311,6 +493,22 @@ describe('BodyHologram', () => {
       act(() => screen.getByTestId('body-hologram').focus());
       expect(wheelOn(container)).toBe(true);
       expect(scene.zoomBy).toHaveBeenCalledTimes(1);
+    });
+
+    it('says how old a stale reading is, with and without a chosen muscle', async () => {
+      withWebGL();
+      const { makeScene } = fakeScene();
+      const old = (hours: number) => ({
+        ...sampleBody('push', NOW),
+        source: { state: 'stale' as const, asOf: new Date(NOW - hours * 3_600_000).toISOString() },
+      });
+      const props = { reduced: true, compact: true, loadThree, makeScene };
+      const { rerender } = render(<BodyHologram state={old(26)} {...props} />);
+      expect(screen.getByTestId('body-source')).toHaveTextContent('STALE · 26 h · estimate');
+      rerender(<BodyHologram state={old(72)} chosen="quads" {...props} />);
+      expect(screen.getAllByTestId('body-source')).toHaveLength(1);
+      expect(screen.getByTestId('body-source')).toHaveTextContent('STALE · 3 days · estimate');
+      await waitFor(() => expect(makeScene).toHaveBeenCalled());
     });
   });
 });
