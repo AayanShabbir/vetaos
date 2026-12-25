@@ -1,6 +1,6 @@
 import { Btn, Meta } from '../../../components/kit/kit';
 import { Ago } from './Ago';
-import { stationsOf, checkColumns, verdictOf, type DeckPull } from './deckModel';
+import { stationsOf, checkColumns, many, verdictOf, type DeckPull } from './deckModel';
 import type { PullFile } from './githubContract';
 import { HoldBtn } from './HoldBtn';
 import { Mark } from './Mark';
@@ -55,7 +55,7 @@ export function PullDetail({ pull, acts }: { pull: DeckPull; acts: PullActs }) {
         <Verdicts key={pull.key} verdict={verdictOf(pull)} />
         <Meta>
           {pull.branch} → {pull.base}
-          {pull.behind === null ? '' : ` · ${pull.behind} behind`}
+          {pull.behind !== null ? ` · ${pull.behind} behind` : pull.state === 'open' || pull.state === 'draft' ? ' · how far behind is not known' : ''}
         </Meta>
         <Meta>
           {pull.author ? `by ${pull.author} · ` : ''}
@@ -75,7 +75,7 @@ export function PullDetail({ pull, acts }: { pull: DeckPull; acts: PullActs }) {
       <div className={styles.files}>
         <Meta>
           {files
-            ? `${files.length} files · ${files.filter((f) => isTestFile(f.path)).length} test files${files.length > TILES ? ` · ${TILES} largest shown` : ''}`
+            ? `${many(files.length, 'file')} · ${many(files.filter((f) => isTestFile(f.path)).length, 'test file')}${files.length > TILES ? ` · ${TILES} largest shown` : ''}`
             : 'Files not known: only the desktop app sends them.'}
         </Meta>
         {files?.length ? <FileMap pull={pull} files={files} /> : null}
@@ -95,7 +95,9 @@ export function PullDetail({ pull, acts }: { pull: DeckPull; acts: PullActs }) {
         >
           Approve
         </Btn>
+        {/* Another pull request or another commit under the finger ends the hold. */}
         <HoldBtn
+          key={`${pull.key} ${pull.headSha}`}
           action={acts.merge.name}
           arg={pull.key}
           data-testid="pull-merge"

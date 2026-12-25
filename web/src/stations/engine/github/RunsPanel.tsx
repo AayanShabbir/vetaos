@@ -1,24 +1,36 @@
 import { pressAction } from '../../../actions/namedActions';
 import { Ladder } from '../../../components/deck';
 import { useCursor } from '../../../components/deck/cursor';
-import { useWidth } from '../../../components/deck/hooks';
 import { Meta, Row, RowList } from '../../../components/kit/kit';
 import { clock, shortSha, type DeckData, type RunMatrix } from './deckModel';
 import { Mark, MarkShape } from './Mark';
 import styles from './panels.module.css';
+import { useBox } from './useBox';
 
-const ROW = 22;
 const NAME = 136;
+/** Under the middle of the mark, as long as the run took. */
+const timeLine = (x: number, y: number, long: number) => `M${(x - long / 2).toFixed(1)} ${y}h${long.toFixed(1)}`;
+
+/** The line of words over the runs and the one under them. */
+const WORDS = 56;
+
+/** As high as the panel lets the rows be, so that no room is left over under them. */
+export const rowHeight = (height: number, rows: number, least: number, most = 40) =>
+  Math.min(most, Math.max(least, Math.floor(height / Math.max(1, rows))));
 
 /**
  * Workflows down, commits across, the newest at the right. The deck's Heatgrid shades numbers and its Strip
  * has no cursor, so this small one draws states and can be pressed.
  */
 function Matrix({ matrix, picked }: { matrix: RunMatrix; picked: string | null }) {
-  const [ref, width] = useWidth<HTMLDivElement>(620);
+  const [ref, { width, height }] = useBox<HTMLElement>(620, 0);
   const { rows, columns } = matrix;
   const count = columns.length;
   const size = Math.min(40, Math.max(18, Math.floor((width - NAME) / Math.max(1, count))));
+  const ROW = rowHeight(height - WORDS, rows.length, 22);
+  // With room for it, a line under each mark says how long the run took.
+  const timed = ROW >= 28;
+  const longest = Math.max(1, ...rows.flatMap((row) => row.cells.slice(0, count).map((run) => run?.seconds ?? 0)));
   // A very narrow panel still shows the newest commit.
   const shown = Math.min(count, Math.max(1, Math.floor((width - NAME) / size)));
   // GitHub lists the newest first; time runs to the right here.
@@ -44,7 +56,8 @@ function Matrix({ matrix, picked }: { matrix: RunMatrix; picked: string | null }
   const press = () => under && pressAction('github.pick', `run ${under.id}`);
   return (
     <figure ref={ref} className={styles.matrix} aria-label="Runs by workflow and commit">
-      <div className={styles.names} style={{ width: NAME }} aria-hidden="true">
+      <Meta className={styles.words}>Runs by workflow, the newest commit at the right</Meta>
+      <div className={styles.names} style={{ width: NAME, lineHeight: `${ROW}px` }} aria-hidden="true">
         {rows.map((row, i) => (
           <span key={`${row.workflow} ${row.event}`} data-on={cell?.row === i || undefined} style={{ height: ROW }}>
             {row.workflow} <i>{row.event === 'pull_request' ? 'pull' : row.event}</i>
@@ -67,20 +80,23 @@ function Matrix({ matrix, picked }: { matrix: RunMatrix; picked: string | null }
               run ? (
                 <g key={run.id}>
                   {String(run.id) === picked ? (
-                    <rect className={styles.chosen} x={at(column) * size + size / 2 - 9} y={y * ROW + 2} width="18" height="18" />
+                    <rect className={styles.chosen} x={at(column) * size + size / 2 - 9} y={y * ROW + ROW / 2 - 9} width="18" height="18" />
                   ) : null}
                   <MarkShape state={run.state ?? 'unknown'} x={at(column) * size + size / 2} y={y * ROW + ROW / 2} />
+                  {timed && run.seconds !== null ? (
+                    <path className={styles.time} d={timeLine(at(column) * size + size / 2, y * ROW + ROW / 2 + 11, Math.max(2, ((size - 6) * run.seconds) / longest))} />
+                  ) : null}
                 </g>
               ) : null,
             ),
           )}
           {cell ? (
-            <rect className={styles.cursor} x={cell.column * size + size / 2 - 9.5} y={cell.row * ROW + 1.5} width="19" height="19" />
+            <rect className={styles.cursor} x={cell.column * size + size / 2 - 9.5} y={cell.row * ROW + ROW / 2 - 9.5} width="19" height="19" />
           ) : null}
         </svg>
       </div>
       <figcaption className={styles.caption} aria-hidden="true">
-        {cell ? field['aria-valuetext'] : `${shown} newest commits, the newest at the right · jobs read for ${matrix.runsWithJobs} of ${matrix.runsRead} runs`}
+        {cell ? field['aria-valuetext'] : `${shown} newest commits${timed ? ' · line: how long it ran' : ''} · jobs read for ${matrix.runsWithJobs} of ${matrix.runsRead} runs`}
       </figcaption>
     </figure>
   );

@@ -267,6 +267,31 @@ export function frontOf(stations: readonly Station[]): number {
   return at < 0 ? stations.length - 1 : at;
 }
 
+/** Only a day that is in the calendar: 2026-02-30 is not one. */
+export function isDay(text: string): boolean {
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN;
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(text);
+}
+
+export const many = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
+
+/** What the newest run of each workflow says. One that is not known is not a good one. */
+export function runsNote(rows: RunMatrix['rows']): string {
+  const newest = rows.flatMap((row) => row.cells.find((cell) => cell !== null) ?? []);
+  const failed = newest.filter((run) => run.state === 'fail').length;
+  const unknown = newest.filter((run) => run.state === null).length;
+  if (failed) return `${failed} failing now`;
+  if (unknown) return `${unknown} not known`;
+  return newest.length ? 'none failing now' : 'no runs';
+}
+
+export function staleNote(issues: readonly DeckIssue[]): string {
+  const stale = issues.filter((issue) => issue.stale).length;
+  const unknown = issues.filter((issue) => issue.stale === null).length;
+  if (unknown && unknown === issues.length) return 'stale not known';
+  return `${stale} stale${unknown ? `, ${unknown} not known` : ''}`;
+}
+
 export const shortSha = (sha: string) => sha.slice(0, 7);
 export const shortRepo = (repo: string) => repo.split('/').pop() ?? repo;
 

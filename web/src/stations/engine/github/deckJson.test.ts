@@ -42,6 +42,14 @@ describe('the deck JSON', () => {
     expect(verdictOf(fromDeckJson(raw).pulls.data![0]!)).toEqual({ tone: 'idle', word: 'checks not known' });
   });
 
+  it('does not take a day or a time that is not in the calendar', () => {
+    const raw = copy();
+    raw.commits.by_repo[0].days[0].date = '2026-02-30';
+    raw.generated_at = 'soon';
+    expect(fromDeckJson(raw).year.source.state).toBe('unknown');
+    expect(fromDeckJson(raw).generatedAt).toBeNull();
+  });
+
   it('tells an empty list from a part that was not read', () => {
     const raw = copy();
     raw.pulls.items = [];

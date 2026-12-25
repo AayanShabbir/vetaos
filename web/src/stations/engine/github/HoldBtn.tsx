@@ -7,7 +7,8 @@ export const HOLD_MS = 900;
 
 /**
  * A button that has to be held, with the pointer or with Enter or Space. A short press does nothing. A press
- * that comes from neither, such as from a screen reader, counts at once: the desktop app still asks.
+ * that comes from neither, such as from a screen reader, counts at once: the desktop app still asks. A real
+ * mouse click always has a click count, so it never counts without its hold.
  */
 export function HoldBtn({
   action,
@@ -80,8 +81,8 @@ export function HoldBtn({
         stop();
       }}
       onBlur={stop}
-      onClick={() => {
-        if (!touched.current) pressAction(action, arg);
+      onClick={(event) => {
+        if (!touched.current && event.detail === 0) pressAction(action, arg);
         touched.current = false;
       }}
     >

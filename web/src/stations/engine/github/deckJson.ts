@@ -1,7 +1,7 @@
 import type { Source, SourceState } from '../../../components/deck';
 import type { CheckState, PullState, ReviewState } from './githubContract';
 import type { DeckData, DeckDay, DeckPull, DeckRun, Part, Who } from './deckModel';
-import { unknownPart } from './deckModel';
+import { isDay, unknownPart } from './deckModel';
 import { pullKey } from './pullStatus';
 
 /**
@@ -35,8 +35,8 @@ function time(value: unknown): string {
   return value as string;
 }
 function date(value: unknown): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text(value))) throw new Shape();
-  return time(value);
+  if (!isDay(text(value))) throw new Shape();
+  return value as string;
 }
 const list =
   <T>(read: (value: unknown) => T) =>
@@ -162,7 +162,7 @@ export function fromDeckJson(value: unknown): DeckData {
     return { generatedAt: null, pulls: none, issues: none, actions: none, year: none, unreleased: none, rate: none };
   }
   return {
-    generatedAt: typeof raw.generated_at === 'string' ? raw.generated_at : null,
+    generatedAt: typeof raw.generated_at === 'string' && !Number.isNaN(Date.parse(raw.generated_at)) ? raw.generated_at : null,
     pulls: part(raw.pulls, (p) => maybe(list(pull))(p.items)),
     issues: part(raw.issues, (p) => {
       const items = maybe(
