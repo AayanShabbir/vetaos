@@ -1,429 +1,332 @@
-/* Settings station Engine HUD styles — zero legacy tokens or raw color literals. */
-
-.settingsShell {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  height: 100%;
-  min-height: 0;
-  padding: 0;
-  overflow: visible;
-  pointer-events: none;
-  font-family: var(--font-ui);
-  font-size: var(--type-data-size);
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  color: var(--hv-text-primary);
-}
+/* Settings: groups left, the controls of one group beside them, and its live preview at the right. */
 
 .settingsRoot {
-  flex: 1 1 auto;
-  min-height: 0;
-  pointer-events: none;
-  font-family: var(--font-ui);
-  font-size: var(--type-data-size);
-  line-height: 1.45;
-  color: var(--hv-text-primary);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 208px minmax(0, 1fr);
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-.hudStrip {
+.head {
   display: flex;
+  grid-column: 1 / -1;
   flex-wrap: wrap;
-  gap: 4px;
-  flex: none;
-  padding: 2px;
-  background: var(--surface-recessed-bg);
-  color: var(--hv-text-primary);
-}
-
-.hudTab {
-  min-height: 24px;
-  padding: 3px 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--hv-text-secondary);
-  font: 500 var(--type-label-size)/14px var(--font-mono);
-  letter-spacing: 0.04em;
-  cursor: pointer;
-}
-
-@media (forced-colors: none) {
-  :root[data-theme='light'] .hudTab[aria-pressed='false'] {
-    color: var(--text-secondary);
-  }
-}
-
-.hudTab[aria-pressed='true'] {
-  background: var(--hv-prism-tab-active-bg);
-  border-color: var(--hv-selection-outline);
-  color: var(--planet-mercury);
-}
-
-.hudTab:focus-visible,
-  .hudTab[aria-pressed='true']:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-.hudTab:active {
-  transform: scale(0.97);
-}
-
-.settingsProfile {
-  display: flex;
+  gap: 4px 16px;
   align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--hud-row-divider);
-  background: var(--surface-recessed-bg);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hv-edge-dim);
 }
 
-.settingsAvatar {
-  width: 32px;
-  height: 32px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--hv-edge-dim);
-  background: var(--hud-badge-bg);
-  color: var(--planet-mercury);
-  font: 600 var(--type-label-size)/16px var(--font-mono);
-}
-
-.settingsPerson,
-  .settingsRowText {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.settingsRowText {
-  flex: 1;
-}
-
-.settingsPerson strong {
-  font-size: var(--type-data-size);
-  color: var(--hv-text-primary);
-}
-
-.settingsPerson small,
-  .settingsRowText small {
-  color: var(--hv-text-secondary);
-  font: 400 var(--type-label-size)/15px var(--font-mono);
-}
-
-.settingsSearch {
-  display: block;
-  width: 100%;
-  height: 28px;
-  flex: none;
-  padding: 0 8px;
-  border: 1px solid var(--hud-card-border);
-  outline: none;
-  color: var(--hv-text-primary);
-  background: var(--surface-recessed-bg);
-  font-family: var(--font-ui);
-  font-size: var(--type-label-size);
-}
-
-.settingsSearch:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-.settingsNav {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1 0 auto;
-  padding-bottom: 8px;
-}
-
-.settingsNavSection {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.settingsNavSection[hidden] {
-  display: none;
-}
-
-.settingsNavHeading {
-  color: var(--hv-text-secondary);
-  font: 600 var(--type-label-size)/14px var(--font-mono);
-  letter-spacing: 0.08em;
-  padding: 0 6px 2px;
-}
-
-.settingsNavRow {
-  width: 100%;
-  min-height: 30px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  color: var(--hv-text-primary);
-  background: transparent;
-  text-align: left;
-  font-family: var(--font-ui);
-  font-size: var(--type-label-size);
-  line-height: normal;
-  cursor: pointer;
-}
-
-.settingsNavRow[hidden] {
-  display: none;
-}
-
-.settingsNavRow[aria-current='page'] {
-  background: var(--hv-prism-tab-active-bg);
-  border-color: var(--hv-selection-outline);
-  color: var(--planet-mercury);
-}
-
-.settingsNavRow:hover {
-  background: var(--hud-card-bg-hover);
-}
-
-.settingsNavRow:focus-visible,
-  .settingsNavRow[aria-current='page']:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-.settingsChip {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--hv-edge-dim);
-  background: var(--hud-badge-bg);
-  color: var(--planet-mercury);
-}
-
-.settingsChip svg {
-  width: 14px;
-  height: 14px;
-}
-
-.settingsStatus {
-  margin-top: auto;
-  padding: 8px;
-  border: 1px solid var(--hud-card-border);
-  background: var(--surface-recessed-bg);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: var(--type-label-size);
-}
-
-.settingsStorage {
-  display: flex;
-  justify-content: space-between;
-  color: var(--hv-text-secondary);
-  font: 500 var(--type-label-size)/14px var(--font-mono);
-}
-
-.settingsStorageBar {
-  height: 4px;
-  background: var(--chart-track);
-}
-
-.settingsStorageBar span {
-  display: block;
-  width: 42%;
-  height: 100%;
-  background: var(--planet-mercury);
-}
-
-.settingsDescription {
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: 15px;
+.head h1 {
   margin: 0;
+  font: 500 var(--type-title-size)/24px var(--font-mono);
 }
 
-.settingsRowLabel {
-  display: flex;
-  align-items: center;
+.head p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.back {
+  display: inline-flex;
   gap: 8px;
-  min-width: 0;
-  flex: 1;
-}
-
-.settingsRowLabel .settingsOrb {
-  flex: none;
-  width: 26px;
-  height: 26px;
-}
-
-.settingsRowLabel .settingsOrb[data-harness='claude'] {
-  --orb-brand: var(--hv-harness-claude);
-}
-
-.settingsRowLabel .settingsOrb[data-harness='codex'] {
-  --orb-brand: var(--hv-harness-codex);
-}
-
-.settingsRowLabel .settingsOrb[data-harness='gemini'] {
-  --orb-brand: var(--hv-harness-gemini);
-}
-
-.settingsRowLabel .settingsOrb[data-harness='antigravity'] {
-  --orb-brand: var(--hv-harness-antigravity);
-}
-
-.settingsRowLabel .settingsOrb[data-harness='hermes'] {
-  --orb-brand: var(--hv-harness-hermes);
-}
-
-.settingsRowLabel .settingsOrb[data-harness='deepseek'] {
-  --orb-brand: var(--hv-accent);
-}
-
-.settingsRowLabel .settingsOrb[data-harness='perplexity'] {
-  --orb-brand: var(--planet-mercury);
-}
-
-.settingsRowLabel .settingsOrb[data-harness='grok'] {
-  --orb-brand: var(--hv-text-primary);
-}
-
-.settingsRowLabel .settingsOrb[data-harness='opencode'] {
-  --orb-brand: var(--hv-harness-ollama);
-}
-
-.settingsRowText > span {
-  white-space: normal;
-  overflow-wrap: break-word;
-  line-height: 16px;
-}
-
-.settingsFooter {
-  margin: 0 2px;
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: 15px;
-}
-
-.settingsSwitch {
-  position: relative;
-  flex: none;
-  width: 36px;
-  height: 20px;
-  padding: 2px;
-  border: 1px solid var(--hud-card-border);
-  background: var(--chart-track);
-  color: inherit;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border-hairline-strong);
+  background: transparent;
+  color: var(--text-primary);
   font: inherit;
   cursor: pointer;
 }
 
-.settingsSwitch[aria-checked='true'] {
-  background: var(--hv-edge);
-  border-color: var(--hv-edge);
+.back:hover {
+  border-color: var(--hv-accent);
+  background: var(--surface-control-hover);
 }
 
-.settingsSwitch:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px 0 16px;
+  overflow: auto;
+  border-right: 1px solid var(--hv-edge-dim);
+  scrollbar-width: thin;
 }
 
-.settingsSwitchKnob {
-  display: block;
-  width: 14px;
-  height: 14px;
-  background: var(--hv-text-primary);
-  transition: transform 0.14s;
+.group {
+  display: grid;
 }
 
-.settingsSwitch[aria-checked='true'] .settingsSwitchKnob {
-  transform: translateX(16px);
-  background: var(--hv-surface);
+.groupName {
+  padding: 0 16px 8px;
+  color: var(--text-tertiary);
 }
 
-.settingsValue {
-  color: var(--hv-text-secondary);
-  font: 500 var(--type-label-size)/15px var(--font-mono);
+.tab {
+  position: relative;
+  min-height: 32px;
+  padding: 0 8px 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--surface-control-hover);
+  color: var(--text-primary);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--surface-node-selected);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.tab[aria-selected='true']::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--hv-accent);
+  content: '';
+}
+
+.back:focus-visible,
+.tab:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.body {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  container: settings / size;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.pane {
+  display: grid;
+  grid-template:
+    'controls hero' auto
+    'detail hero' minmax(0, 1fr)
+    / minmax(320px, 376px) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 100%;
+  padding: 8px 16px 16px;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A panel is as tall as what it holds. Only the preview takes the whole height. */
+.controls,
+.detail {
+  align-self: start;
+}
+
+/* It stays in view while the controls scroll in a low window. */
+.heroCell,
+.register {
+  position: sticky;
+  top: 8px;
+  align-self: start;
+  height: calc(100cqh - 24px);
+}
+
+.heroCell > section,
+.register > section {
+  flex: 1;
+}
+
+.controls {
+  grid-area: controls;
+}
+
+.detail {
+  grid-area: detail;
+}
+
+.heroCell {
+  grid-area: hero;
+}
+
+.register {
+  grid-area: register;
+}
+
+/* Ultrawide: more columns, not wider rows. */
+@container settings (width >= 2120px) {
+  .pane {
+    grid-template:
+      'controls hero register' auto
+      'detail hero register' minmax(0, 1fr)
+      / minmax(440px, 17%) minmax(0, 1fr) minmax(400px, 15%);
+    gap: 24px;
+    padding: 16px 24px 24px;
+  }
+
+  .heroCell,
+  .register {
+    top: 16px;
+    height: calc(100cqh - 40px);
+  }
+}
+
+/* Narrow or low: one column that scrolls, the preview first after the controls. */
+@container settings (width < 960px) {
+  .pane {
+    grid-template: 'controls' auto 'hero' auto 'detail' auto / minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .heroCell {
+    position: relative;
+    top: 0;
+    height: auto;
+    min-height: 560px;
+  }
+}
+
+.field {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.field > * {
+  max-width: 100%;
+}
+
+.field > :nth-child(2) {
+  justify-self: stretch;
+}
+
+.fieldLabel {
+  color: var(--text-primary);
+  font: 500 var(--type-body-size)/20px var(--font-mono);
+}
+
+.switch {
+  justify-content: flex-start;
+  width: 100%;
+  height: 28px;
+}
+
+.switchMark {
+  position: relative;
+  width: 24px;
+  height: 12px;
+  border: 1px solid var(--border-hairline-strong);
+}
+
+.switchMark::after {
+  position: absolute;
+  inset: 1px auto 1px 1px;
+  width: 8px;
+  background: var(--text-secondary);
+  content: '';
+}
+
+.switch[aria-checked='true'] .switchMark {
+  border-color: var(--hv-accent);
+}
+
+.switch[aria-checked='true'] .switchMark::after {
+  inset: 1px 1px 1px auto;
+  background: var(--hv-accent);
+}
+
+.facts,
+.registerRows {
+  display: grid;
+  margin: 0;
+}
+
+.registerRows {
+  flex: 1;
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.registerRows > div {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-height: 0;
+}
+
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+}
+
+.facts > div + div,
+.registerRows > div + div {
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.facts dt,
+.registerRows dt {
+  color: var(--text-secondary);
+}
+
+.facts dd,
+.registerRows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.facts dd {
   text-align: right;
 }
 
-.settingsRowControls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.registerRows .now {
+  color: var(--text-primary);
+  font: 500 var(--type-display-size)/40px var(--font-mono);
 }
 
-.settingsLink {
-  color: var(--planet-mercury);
-  text-decoration: none;
-  font: 500 var(--type-label-size)/15px var(--font-mono);
+.registerRows .now[data-default] {
+  color: var(--text-secondary);
 }
 
-.settingsLink:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
+.registerRows .low {
+  color: var(--text-tertiary);
 }
 
-.settingsPageNote {
-  flex: none;
-  padding: 6px 8px;
-  border-top: 1px solid var(--hud-row-divider);
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: 15px;
+.fault {
+  max-width: 760px;
+  margin: 8px 16px;
 }
 
-.settingsPageNote strong {
-  display: inline;
-  margin: 0 4px 0 0;
-  color: var(--hv-text-primary);
-  font-size: var(--type-label-size);
+/* The panel around it is the frame already. */
+.fault [role='alert'],
+.fault [role='status'] {
+  padding: 0;
+  border: 0;
 }
 
-.settingsExtra,
-  .settingsLimits {
-  margin-top: 0;
+.way {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
 }
 
-.settingsRoot :focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-.settingsRoot button {
-  transition: transform 120ms ease;
-}
-
-.settingsRoot button:active {
-  transform: scale(0.97);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .settingsSwitchKnob {
-    transition: none;
-  }
-
-  .settingsRoot button {
-    transition: none;
-  }
-
-  .settingsRoot button:active {
-    transform: none;
-  }
-}
-
-:root[data-motion='reduced'] .settingsSwitchKnob,
-  :root[data-motion='reduced'] .settingsRoot button {
-  transition: none;
-}
-
-:root[data-motion='reduced'] .settingsRoot button:active {
-  transform: none;
+.way p {
+  margin: 0;
+  color: var(--text-secondary);
 }

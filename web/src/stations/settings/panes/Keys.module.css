@@ -1,0 +1,237 @@
+.stations {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stations li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 64px;
+  gap: 16px;
+  align-items: center;
+  min-height: 32px;
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+}
+
+.stations li + li {
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+kbd {
+  font: inherit;
+}
+
+.stations kbd {
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.check {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+
+.check [data-listening] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+  color: var(--hv-accent);
+}
+
+.answer {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  margin: 0 0 8px;
+}
+
+.answer kbd {
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.verdict {
+  color: var(--hv-status-working);
+  white-space: nowrap;
+}
+
+.verdict[data-verdict='shared'],
+.verdict[data-verdict='layers'] {
+  color: var(--text-secondary);
+}
+
+.verdict[data-verdict='later'],
+.verdict[data-verdict='free'] {
+  color: var(--text-tertiary);
+}
+
+.verdict[data-verdict='conflict'] {
+  color: var(--hv-status-attention);
+}
+
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.sum strong {
+  color: var(--text-primary);
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.sum [data-conflict] {
+  color: var(--hv-status-attention);
+}
+
+.board {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  flex: none;
+}
+
+.board::after {
+  position: absolute;
+  inset: 0;
+  background: var(--deck-scan, none);
+  pointer-events: none;
+  content: '';
+}
+
+.boardRow {
+  display: grid;
+  grid-template-columns: repeat(60, minmax(0, 1fr));
+  gap: 0;
+  margin: 0 -2px;
+}
+
+.cap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: clamp(40px, 7.4cqw, 112px);
+  margin: 0 2px;
+  padding: 4px 8px;
+  overflow: hidden;
+  border: 1px solid var(--hv-edge-dim);
+  color: var(--text-tertiary);
+}
+
+.cap[data-verdict] {
+  border-color: var(--border-hairline-strong);
+  background: var(--hv-panel-elevated);
+  color: var(--text-primary);
+}
+
+.cap[data-verdict='shared'] {
+  background: repeating-linear-gradient(-45deg, var(--hv-edge-dim) 0 1px, var(--hv-panel-elevated) 1px 6px);
+}
+
+.cap[data-verdict='later'] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.cap[data-verdict='conflict'] {
+  border-color: var(--hv-status-attention);
+}
+
+.cap[data-held] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+  color: var(--hv-accent);
+}
+
+.cap[data-pressed] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+  filter: var(--deck-glow, none);
+}
+
+.mark {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+}
+
+.cap[data-verdict='conflict'] .mark {
+  color: var(--hv-status-attention);
+}
+
+.job {
+  display: none;
+}
+
+.list {
+  flex: 1 1 160px;
+  min-height: 160px;
+  overflow: auto;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.map {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.map th {
+  position: sticky;
+  top: 0;
+  background: var(--hv-surface);
+  padding: 0 16px 8px 0;
+  color: var(--text-tertiary);
+  font-weight: 400;
+  text-align: left;
+}
+
+.map td {
+  padding: 6px 16px 6px 0;
+  border-top: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+  vertical-align: top;
+}
+
+.map td:first-child {
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.map :is(th, td):last-child {
+  width: 44%;
+  padding-right: 0;
+}
+
+.map td:nth-child(3) {
+  white-space: nowrap;
+}
+
+.map td:nth-child(2) {
+  color: var(--text-primary);
+}
+
+.note {
+  margin-left: 16px;
+  color: var(--text-tertiary);
+}
+
+/* Room on the caps for the words. */
+@container (width >= 1200px) {
+  .cap {
+    padding: 8px 12px;
+  }
+
+  .job {
+    display: block;
+    padding-right: 16px;
+    overflow: hidden;
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+  }
+}

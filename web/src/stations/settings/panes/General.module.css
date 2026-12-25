@@ -1,0 +1,118 @@
+.nameLine {
+  display: flex;
+  gap: 8px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-hairline-strong);
+  border-radius: 0;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font: 400 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.name::placeholder {
+  color: var(--text-tertiary);
+  opacity: 1;
+}
+
+.name:hover {
+  border-color: var(--hv-accent);
+}
+
+.nameLine button {
+  height: 40px;
+}
+
+.hours {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.hours > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.hours dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hours [data-now] {
+  color: var(--text-primary);
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 360px;
+  margin: 0 -16px -16px;
+  overflow: hidden;
+  background: var(--bg-void);
+}
+
+.stage > svg {
+  position: absolute;
+  inset: 0;
+}
+
+.stage::after {
+  position: absolute;
+  inset: 0;
+  background: var(--deck-scan, none);
+  pointer-events: none;
+  content: '';
+}
+
+.console {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24px;
+  padding: 16px 24px;
+  background: var(--bg-void);
+  transform: translate(-50%, -50%);
+}
+
+.greeting {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.greeting strong {
+  color: var(--accent-ice);
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+  overflow-wrap: anywhere;
+  filter: var(--deck-glow, none);
+}
+
+.checks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checks li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.checks li > :first-child {
+  color: var(--text-tertiary);
+}

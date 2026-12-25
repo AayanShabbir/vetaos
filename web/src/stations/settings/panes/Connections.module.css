@@ -1,0 +1,151 @@
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+  padding: 8px 0;
+}
+
+.list li + li {
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.reason {
+  grid-column: 1 / -1;
+  color: var(--text-tertiary);
+}
+
+.state {
+  color: var(--text-secondary);
+}
+
+.state[data-state='connected'] {
+  color: var(--hv-status-working);
+}
+
+.state[data-state='old'] {
+  color: var(--hv-status-attention);
+}
+
+.state[data-state='denied'] {
+  color: var(--hv-status-offline);
+}
+
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.sum strong {
+  color: var(--text-primary);
+  font: 500 var(--type-display-size)/40px var(--font-mono);
+}
+
+.board {
+  position: relative;
+  flex: 1;
+  min-height: 440px;
+}
+
+.board svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+}
+
+.board::after {
+  position: absolute;
+  inset: 0;
+  background: var(--deck-scan, none);
+  pointer-events: none;
+  content: '';
+}
+
+.grid {
+  stroke: var(--hv-edge-dim);
+}
+
+.scale,
+.gives {
+  fill: var(--text-tertiary);
+}
+
+.board text {
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.board .name {
+  fill: var(--text-secondary);
+  font: 500 var(--type-body-size)/20px var(--font-mono);
+}
+
+.bus {
+  stroke: var(--hv-status-working);
+  stroke-width: 3;
+}
+
+.wire {
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 2 6;
+}
+
+.blade {
+  stroke: var(--border-hairline-strong);
+  stroke-width: 2;
+}
+
+.pin {
+  fill: var(--hv-surface);
+  stroke: var(--border-hairline-strong);
+}
+
+.hit {
+  stroke: var(--hv-accent);
+  stroke-width: 3;
+  filter: var(--deck-glow, none);
+}
+
+.said {
+  fill: var(--text-primary);
+}
+
+.board [data-state='connected'] .name {
+  fill: var(--text-primary);
+}
+
+.board [data-state='connected'] .wire,
+.board [data-state='connected'] .blade,
+.board [data-state='connected'] .pin {
+  stroke: var(--hv-accent);
+  stroke-dasharray: none;
+}
+
+.board [data-state='unknown'] .blade {
+  stroke-dasharray: 3 3;
+}
+
+.board [data-state='old'] .wire,
+.board [data-state='old'] .blade,
+.board [data-state='old'] .hit {
+  stroke: var(--hv-status-attention);
+}
+
+.board [data-state='denied'] .blade,
+.board [data-state='denied'] .pin {
+  stroke: var(--hv-status-offline);
+}

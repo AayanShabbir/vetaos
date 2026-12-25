@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -7,7 +7,6 @@ import { AppRoutes } from '../../../App';
 import { HARNESS_SPECS } from '../../../data/harnesses';
 import { StationProvider, useStation } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
-import { PlanetAnchorLayer } from '../../../shell/PlanetAnchorLayer';
 import { SettingsStation } from '../SettingsStation';
 import { settingsStyles } from '../index';
 import * as settingsSelection from '../settingsSelection';
@@ -17,6 +16,15 @@ import {
   selectSettings,
   useSettingsSelection,
 } from '../settingsSelection';
+
+const SETTINGS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Every file of the screen, so that a new one cannot slip past a rule. */
+function sourceFiles(kind: RegExp): string[] {
+  return (readdirSync(SETTINGS_DIR, { recursive: true }) as string[])
+    .filter((name) => kind.test(name) && !name.startsWith('__tests__'))
+    .map((name) => join(SETTINGS_DIR, name));
+}
 
 function renderSettings(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
@@ -85,7 +93,7 @@ describe('P6b SettingsStation read-only shell', () => {
       'Not connected',
     );
     expect(screen.getByTestId('settings-connections-note')).toHaveTextContent(
-      'Connection status is not tracked yet. Sources VetaOS will read:',
+      'A source counts as connected after it has answered.',
     );
     expect(screen.getByTestId('settings-connections-note')).not.toHaveTextContent(
       new RegExp(['connectors', 'inventory'].join('-')),
@@ -94,11 +102,9 @@ describe('P6b SettingsStation read-only shell', () => {
   });
 
   it('Harnesses come only from the static roster and never from engineStore or demo state', () => {
-    const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), '..', 'SettingsStation.tsx'),
-      'utf8',
-    );
-    expect(source).not.toMatch(/useEngine|DEMO_SNAPSHOT|engineStore/);
+    for (const file of sourceFiles(/\.tsx?$/)) {
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(/useEngine\b|DEMO_SNAPSHOT|engineStore/);
+    }
     renderSettings();
     expect(screen.getByTestId('settings-harness-rows').children).toHaveLength(HARNESS_SPECS.length);
     expect(document.querySelectorAll('[data-testid^="settings-harness-unavailable-"]')).toHaveLength(0);
@@ -163,10 +169,10 @@ describe('P6b SettingsStation read-only shell', () => {
   });
 
   it('T9: Settings files contain zero forbidden CSS/DOM patterns and zero --apple-* tokens', () => {
-    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
-    const cssFiles = ['SettingsStation.module.css', 'SettingsEngine.module.css'];
+    const cssFiles = sourceFiles(/\.css$/);
+    expect(cssFiles.length).toBeGreaterThan(5);
     for (const file of cssFiles) {
-      const css = readFileSync(join(dir, file), 'utf8');
+      const css = readFileSync(file, 'utf8');
       expect(css, file).not.toMatch(new RegExp(`!${'important'}`));
       expect(css, file).not.toMatch(/#[A-Za-z_-]/);
       expect(css, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
@@ -181,35 +187,18 @@ describe('P6b SettingsStation read-only shell', () => {
       new RegExp(`insertAdjacent${'HTML'}`),
       new RegExp(`eval${'\\('}`),
     ];
-    const tsxFiles = [
-      'SettingsStation.tsx',
-      'settingsAnchor.ts',
-      'settingsSelection.ts',
-      'index.ts',
-    ];
-    for (const file of tsxFiles) {
-      const src = readFileSync(join(dir, file), 'utf8');
+    const codeFiles = sourceFiles(/\.tsx?$/);
+    expect(codeFiles.length).toBeGreaterThan(10);
+    for (const file of codeFiles) {
+      const src = readFileSync(file, 'utf8');
       expect(src, file).not.toMatch(/--apple-/);
-      expect(src, file).not.toMatch(forbidden[0]!);
-      expect(src, file).not.toMatch(forbidden[1]!);
-      expect(src, file).not.toMatch(forbidden[2]!);
-      expect(src, file).not.toMatch(forbidden[3]!);
+      for (const rx of forbidden) expect(src, file).not.toMatch(rx);
     }
-    for (const file of ['SettingsStation.module.css']) {
-      const css = readFileSync(join(dir, file), 'utf8');
-      expect(css).not.toMatch(new RegExp(`!${'important'}`));
-      expect(css).not.toMatch(/#[A-Za-z_-]/);
-      expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-      expect(css).not.toMatch(/rgba?\(/);
-      expect(css).not.toMatch(/https?:\/\//);
-      expect(css).not.toMatch(/--apple-/);
-    }
-    for (const file of ['SettingsStation.tsx']) {
-      const src = readFileSync(join(dir, file), 'utf8');
-      expect(src).not.toMatch(/--apple-/);
-      for (const rx of forbidden) {
-        expect(src).not.toMatch(rx);
-      }
+  });
+
+  it('imports nothing of the planet backdrop, which is removed next', () => {
+    for (const file of sourceFiles(/\.tsx?$/)) {
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(/from '[^']*(planet|Planet|solar|Solar)[^']*'/);
     }
   });
 
@@ -353,76 +342,7 @@ describe('P6b Settings station shared-shell and tab label contracts (restored)',
   });
 });
 
-describe('P6b Settings anchor layer and selection probe contracts (review-08)', () => {
-  afterEach(() => {
-    delete window.__vetaSolar;
-    vi.unstubAllGlobals();
-  });
-
-  it('renders the shared earth-marker-dot under #settings-anchor-layer within the compact top bound', () => {
-    const origW = window.innerWidth;
-    const origH = window.innerHeight;
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
-    let rafId = 0;
-    const rafMap = new Map<number, FrameRequestCallback>();
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-      rafId += 1;
-      rafMap.set(rafId, cb);
-      return rafId;
-    });
-    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
-      rafMap.delete(id);
-    });
-    const flushRaf = (time = 16) => {
-      const entries = Array.from(rafMap.entries());
-      rafMap.clear();
-      for (const [, cb] of entries) cb(time);
-    };
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
-      function (this: HTMLElement) {
-        if (this.id === 'settings-list') {
-          return { left: 88, right: 368, top: 64, bottom: 556, width: 280, height: 492, x: 88, y: 64, toJSON: () => ({}) } as DOMRect;
-        }
-        if (this.id === 'settings-inspector') {
-          return { left: 668, right: 1008, top: 64, bottom: 556, width: 340, height: 492, x: 668, y: 64, toJSON: () => ({}) } as DOMRect;
-        }
-        if (this.id === 'settings-strip') {
-          return { left: 384, right: 652, top: 400, bottom: 556, width: 268, height: 156, x: 384, y: 400, toJSON: () => ({}) } as DOMRect;
-        }
-        if (this.id === 'settings-mercury-caption') {
-          return { left: 384, right: 652, top: 260, bottom: 300, width: 268, height: 40, x: 384, y: 260, toJSON: () => ({}) } as DOMRect;
-        }
-        return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-      },
-    );
-    window.__vetaSolar = {
-      getAnchor: () => ({ yaw: 0, bearing: 0, restYaw: 0, anchor: { lat: -54, lon: 0 } }),
-    } as unknown as typeof window.__vetaSolar;
-    render(
-      <>
-        <div id="settings-mercury-caption" />
-        <PlanetAnchorLayer
-          prefix="settings"
-          selectedId="settings-page-about"
-          tabLabels={{}}
-          compactGapDiameter
-          pinDetail={{ value: '9 ITEMS', delta: 'CRYSTAL', tone: 'neutral', badge: 'ABT' }}
-        />
-      </>,
-    );
-    act(() => {
-      flushRaf(16);
-    });
-    const dot = document.querySelector<HTMLElement>('#settings-anchor-layer .earth-marker-dot');
-    expect(dot).toBeInTheDocument();
-    const topPx = Number.parseFloat(dot!.style.top);
-    expect(topPx).toBeLessThanOrEqual(246);
-    rectSpy.mockRestore();
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
-  });
-
+describe('P6b Settings selection probe contract (review-08)', () => {
   it('useSettingsSelection reflects selection state through a probe variable', () => {
     function Probe() {
       const { selectedId } = useSettingsSelection();

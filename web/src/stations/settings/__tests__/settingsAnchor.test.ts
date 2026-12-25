@@ -1,55 +1,16 @@
-import { readInitialOptics } from '../../../hooks/useOptics';
-import {
-  MERCURY_FACTS,
-  SETTINGS_TAB_LABELS,
-  settingsAnchorForId,
-  settingsLabelForId,
-  settingsPageAnchorId,
-  settingsPinDetail,
-} from '../settingsAnchor';
+import { SETTINGS_TAB_LABELS, settingsLabelForId, settingsPageAnchorId } from '../settingsAnchor';
 
 describe('settingsAnchor helpers', () => {
-  it('exposes Mercury constants and all 8 page labels', () => {
-    expect(MERCURY_FACTS.orbitalDistance).toBe('0.387 AU');
-    expect(MERCURY_FACTS.orbitalPeriod).toBe('87.969 d');
+  it('has a label for each of the 8 pages', () => {
     expect(Object.keys(SETTINGS_TAB_LABELS)).toHaveLength(8);
     expect(SETTINGS_TAB_LABELS['settings-page-harnesses']).toBe('Harnesses');
     expect(SETTINGS_TAB_LABELS['settings-page-privacy']).toBe('Privacy & Security');
   });
 
-  it('resolves anchor ids, coordinates, labels, and pin details', () => {
+  it('resolves anchor ids and labels', () => {
     const id = settingsPageAnchorId('appearance');
     expect(id).toBe('settings-page-appearance');
     expect(settingsLabelForId(id)).toBe('Appearance');
     expect(settingsLabelForId('settings-custom-item')).toBe('Custom item');
-
-    const coord = settingsAnchorForId(id);
-    expect(coord.lat).toBeGreaterThanOrEqual(-90);
-    expect(coord.lat).toBeLessThanOrEqual(90);
-
-    const optics = readInitialOptics();
-    expect(settingsPinDetail('harnesses', optics)).toMatchObject({
-      badge: 'MERCURY',
-      value: '8 LISTED',
-      delta: 'APPROVAL UNKNOWN',
-      tone: 'neutral',
-    });
-    expect(settingsPinDetail('appearance', { ...optics, theme: 'dark', reducedMotion: false })).toMatchObject({
-      badge: 'OPTICS',
-      value: 'DARK',
-      delta: 'ON',
-      tone: 'up',
-    });
-    expect(settingsPinDetail('appearance', { ...optics, theme: 'light', reducedMotion: true })).toMatchObject({
-      badge: 'OPTICS',
-      value: 'LIGHT',
-      delta: 'REDUCED',
-      tone: 'neutral',
-    });
-    expect(settingsPinDetail('about', optics)).toMatchObject({
-      badge: 'ABO',
-      value: '9 ITEMS',
-      tone: 'neutral',
-    });
   });
 });
