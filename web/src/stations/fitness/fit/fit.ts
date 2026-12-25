@@ -1,6 +1,8 @@
 /**
- * The load model of rust/veta-fit in the browser, until its wasm build is part of the app. Same
- * formulas, same names, same JSON shape; the README there has them in plain words. No clock in here.
+ * The load model of rust/veta-fit in script. The screens draw their first frame with numbers, and the module in
+ * web/src/wasm answers only after that: it is loaded and asked through a worker. It also gives sums only, not the
+ * single sets behind them, which the formula and the tape show. web/src/wasm/__tests__/body.test.ts holds the two
+ * equal. Same formulas, names and JSON shape; the README of the crate has them in plain words. No clock in here.
  * What is not known is null, with a reason. It is never 0. The crate also reads `weigh_ins` and own `lifts`;
  * nothing on this screen writes them yet, so they are not in here.
  */

@@ -101,6 +101,11 @@
 }
 
 @container body-stage (width >= 620px) {
+  /* The label lies under the feet there, so the view buttons leave that place to it. */
+  .stage [data-testid='body-hologram']:has([data-dock]) header {
+    inset: 0 0 auto auto;
+  }
+
   .aim {
     display: none;
   }

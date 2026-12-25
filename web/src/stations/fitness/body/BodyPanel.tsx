@@ -3,7 +3,7 @@ import { ActionButton } from '../../../actions/ActionButton';
 import { Panel } from '../../../components/deck';
 import { Segments } from '../../../components/kit/kit';
 import { bodyStateFrom } from '../fit/bodyState';
-import { FRESH, REST_WORD, restOf, TIRED } from '../fit/facts';
+import { FRESH, hitBy, REASON_WORDS, REST_WORD, restOf, TIRED } from '../fit/facts';
 import { REGION_NAMES, REGIONS, type RegionId } from '../fit/regions';
 import type { Fitness, Lens } from '../useFitness';
 import { BodyHero } from './BodyHero';
@@ -27,18 +27,28 @@ function answer({ day, planned, source }: Fitness): { tired: boolean; head: stri
     (unknown ? `, ${unknown} not known` : '') +
     (day.overall.reason === 'unknown_exercise' ? '. A lift in the log is not in the table' : '');
   if (planned) {
-    const hit = REGIONS.filter((id) => (planned.regions[id].added ?? 0) > 0);
+    const hit = hitBy(planned);
+    if (!hit.length) return { tired: false, head: 'The plan adds no load', more: 'Its weights come to 0 kg' };
+    const blind = hit.filter((id) => day.regions[id].recovery === null).length;
     const both = hit.filter((id) => tired.includes(id));
     return {
       tired: both.length > 0,
       head: both.length
         ? `The plan hits ${both.length} tired ${both.length === 1 ? 'region' : 'regions'}`
         : `The plan hits ${hit.length} ${hit.length === 1 ? 'region' : 'regions'}`,
-      more: (both.length ? list(both) : hit.length ? list(hit) : 'nothing in the table') + gap,
+      more:
+        list(both.length ? both : hit) +
+        (blind ? `. Recovery not known for ${blind} of ${hit.length}` : '') +
+        (planned.overall.added === null ? '. Load not known without your body weight' : ''),
     };
   }
   if (unknown === REGIONS.length) {
-    return { tired: false, head: 'Recovery is not known', more: source.state === 'unknown' ? 'Log a set to begin' : 'The log is younger than 14 days' };
+    const { reason } = day.overall;
+    return {
+      tired: false,
+      head: 'Recovery is not known',
+      more: source.state === 'unknown' || !reason ? 'Log a set to begin' : REASON_WORDS[reason],
+    };
   }
   return {
     tired: tired.length > 0,
@@ -54,6 +64,7 @@ function answer({ day, planned, source }: Fitness): { tired: boolean; head: stri
 function Rail({ side, fitness }: { side: Side; fitness: Fitness }) {
   const { actions, day, lens, planned, region: selected } = fitness;
   const rail = RAILS[side];
+  const hits = planned ? hitBy(planned) : [];
   // One stop for the Tab key in each rail; the arrows walk through it.
   const stop = rail.includes(selected) ? selected : rail[0];
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -78,7 +89,7 @@ function Rail({ side, fitness }: { side: Side; fitness: Fitness }) {
         const { recovery, strain } = day.regions[id];
         const rest = restOf(recovery);
         const change = planned?.regions[id];
-        const hit = (change?.added ?? 0) > 0;
+        const hit = hits.includes(id);
         const value = lens === 'recovery' ? recovery : strain;
         const after = lens === 'recovery' ? change?.recovery_after : change?.strain_after;
         const say = (n: number) => `${percent(n)}%`;
@@ -100,11 +111,11 @@ function Rail({ side, fitness }: { side: Side; fitness: Fitness }) {
             </span>
             <span className={styles.value}>
               <span className={styles.before}>{value === null ? '—' : say(value)}</span>
-              {hit && value !== null && after !== null && after !== undefined ? (
+              {hit ? (
                 <span className={styles.after}>
                   <span aria-hidden="true"> → </span>
                   <span className="sr-only"> after the plan </span>
-                  {say(after)}
+                  {after == null ? '—' : say(after)}
                 </span>
               ) : null}
             </span>

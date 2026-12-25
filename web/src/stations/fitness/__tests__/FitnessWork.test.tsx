@@ -229,6 +229,54 @@ describe('Fitness: the body and the work behind it', () => {
     expect(status()).not.toHaveTextContent('Planned');
   });
 
+  it('offers Undo only beside the words about what was removed', () => {
+    show();
+    type('lift', 'back_squat');
+    type('weight', '100');
+    type('sets', '1');
+    fireEvent.click(screen.getByTestId('fitness-log-set'));
+    press('fitness.setRemove', '0');
+    const bench = () => within(screen.getByTestId('fitness-bench')).getByRole('status');
+    expect(bench()).toHaveTextContent('Removed 1 set.');
+    expect(within(bench()).getByRole('button')).toHaveTextContent('Undo');
+    type('lift', 'bench_press');
+    type('weight', '80');
+    fireEvent.click(screen.getByTestId('fitness-plan'));
+    expect(bench()).toHaveTextContent('Planned: Bench press, 1 set.');
+    expect(within(bench()).queryByRole('button')).toBeNull();
+    // The removed set can still come back, where it is named.
+    fireEvent.click(screen.getByTestId('fitness-tab-workouts'));
+    const sets = within(screen.getByTestId('fitness-sets')).getByRole('status');
+    expect(sets).toHaveTextContent('Removed 1 set.');
+    expect(sets).not.toHaveTextContent('Planned');
+    fireEvent.click(within(sets).getByRole('button'));
+    expect(saved().sets).toHaveLength(1);
+  });
+
+  it('shows what a plan hits when its load is not known', () => {
+    show('empty');
+    type('lift', 'pull_up');
+    fireEvent.click(screen.getByTestId('fitness-plan'));
+    expect(body()).toHaveTextContent('The plan hits 5 regions');
+    expect(body()).toHaveTextContent('Recovery not known for 5 of 5. Load not known without your body weight');
+    expect(body()).not.toHaveTextContent('nothing in the table');
+    expect(screen.getByTestId('fitness-region-lats')).toHaveTextContent(/after the plan\s*—.*in the plan/);
+    expect(screen.getByTestId('fitness-region-quads')).not.toHaveTextContent('in the plan');
+    const table = screen.getByRole('table', { name: 'What the plan hits' });
+    expect(within(table).getAllByRole('row')).toHaveLength(6);
+    expect(table).toHaveTextContent(/Lats\s*not known/);
+    expect(table).not.toHaveTextContent('+0');
+    expect(screen.getByTestId('fitness-bench')).toHaveTextContent('your body weight is not typed in');
+  });
+
+  it('says that a plan without weight adds no load', () => {
+    show();
+    type('weight', '0');
+    fireEvent.click(screen.getByTestId('fitness-plan'));
+    expect(body()).toHaveTextContent('The plan adds no load');
+    expect(screen.queryByRole('table', { name: 'What the plan hits' })).toBeNull();
+  });
+
   describe('with a log that has gaps', () => {
     const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
     const set = (exercise: string, days: number, weight_g: number) => ({ exercise, weight_g, reps: 8, effort: null, time: daysAgo(days) });
@@ -251,6 +299,16 @@ describe('Fitness: the body and the work behind it', () => {
       expect(muscle).toHaveTextContent('no estimate');
       expect(muscle).toHaveTextContent(/Nothing felt after\s*not known/);
       expect(muscle).not.toHaveTextContent(/recovered/);
+    });
+
+    it('gives the true reason when no region is known', () => {
+      const lifts = ['back_squat', 'bench_press', 'incline_bench_press', 'overhead_press', 'lat_pulldown', 'barbell_row', 'face_pull', 'deadlift',
+        'hip_abduction', 'standing_calf_raise', 'tibialis_raise', 'cable_crunch', 'neck_extension'];
+      keep(set('back_squat', 20, 100_000), ...lifts.map((id) => ({ ...set(id, 0.1, 0), weight_g: null })));
+      show();
+      expect(body()).toHaveTextContent('Recovery is not known');
+      expect(body()).toHaveTextContent('A set that counts here has no weight.');
+      expect(body()).not.toHaveTextContent('younger than 14 days');
     });
 
     it('feels nothing of a set without load', () => {

@@ -71,6 +71,8 @@ function readDraft(draft: Draft, unit: WeightUnit, last: number | null): Planned
   return wrong ? `${wrong.charAt(0).toUpperCase()}${wrong.slice(1)}.` : planned;
 }
 
+const sayRemoved = (count: number) => (count ? `Removed ${count} ${count === 1 ? 'set' : 'sets'}.` : '');
+
 /** A place in a list, as text. An empty text is not the first place. */
 const isPlace = (text: string) => /^\d+$/.test(text);
 
@@ -264,7 +266,7 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
         run: (id) => {
           const out = new Set(id.split(',').map(Number));
           setRemoved(typed.log.sets.filter((_, i) => out.has(i)));
-          setSaid(`Removed ${sets(out.size)}.`);
+          setSaid(sayRemoved(out.size));
           save({ ...typed.log, sets: typed.log.sets.filter((_, i) => !out.has(i)) });
           // The list the owner is looking at stays, also when it is now empty.
           setPicked('typed');
@@ -318,7 +320,8 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
     planned,
     problem: typeof ready === 'string' ? ready : null,
     region,
-    removed,
+    /** What Undo puts back. Undo stands only beside these words. */
+    removedWords: sayRemoved(removed.length),
     said,
     setBodyWeight,
     setDraft,
