@@ -37,15 +37,16 @@
 }
 
 .tag {
-  border: 1px solid var(--border-hairline-strong);
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   line-height: 18px;
   text-align: center;
 }
 
 .side[data-place='A'] .tag {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
 }
 
 .name {
@@ -131,7 +132,7 @@
 
 .track {
   display: flex;
-  height: 4px;
+  height: 3px;
   background: var(--hv-edge-dim);
 }
 

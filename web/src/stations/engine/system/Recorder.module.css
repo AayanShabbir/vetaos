@@ -116,7 +116,7 @@
 }
 
 .state[data-run] {
-  --hv-status-working: var(--apple-blue-label);
+  --hv-status-working: var(--hv-text-primary);
 }
 
 .well {
@@ -124,7 +124,7 @@
 }
 
 .work {
-  fill: var(--apple-blue-label);
+  fill: var(--hv-text-primary);
 }
 
 .wait {
@@ -208,7 +208,7 @@
 .now {
   right: 0;
   width: 1px;
-  background: linear-gradient(var(--apple-blue-label), var(--apple-blue-label)) 0 20px / 1px calc(100% - 40px) no-repeat;
+  background: linear-gradient(var(--hv-text-primary), var(--hv-text-primary)) 0 20px / 1px calc(100% - 40px) no-repeat;
 }
 
 .now[data-known='false'] {

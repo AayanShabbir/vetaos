@@ -49,7 +49,7 @@
 }
 
 .roles thead th {
-  border-bottom-color: var(--border-hairline-strong);
+  border-bottom-color: var(--hv-edge-dim);
   color: var(--text-tertiary);
 }
 

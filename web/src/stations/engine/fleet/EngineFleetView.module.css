@@ -152,7 +152,7 @@
   --plate: var(--hv-panel-elevated);
   --plate-line: transparent;
   --plate-style: solid;
-  --plate-edge: var(--border-hairline-strong);
+  --plate-edge: var(--hv-edge-dim);
 }
 
 /* A tool that cannot take work is a flat plate: no blade ground, a broken edge. */
@@ -172,7 +172,7 @@
   --plate: var(--surface-node-selected);
   --plate-line: var(--surface-node-selected);
   --plate-style: solid;
-  --plate-edge: var(--hv-accent);
+  --plate-edge: transparent;
   --rack-low: var(--text-secondary);
   --rack-track: var(--border-hairline-strong);
 }
@@ -269,20 +269,32 @@
 
 .placeA {
   display: inline-block;
-  border: 1px solid var(--hv-accent);
-  color: var(--hv-accent);
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-node-selected);
+  color: var(--hv-text-primary);
   line-height: 22px;
   text-align: center;
 }
 
-.rack table td .placeB {
-  padding: 0;
+.placeB {
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
+}
+
+.placeB:hover {
+  background: var(--surface-control-hover);
 }
 
 .placeB[aria-pressed='true'] {
-  border-color: var(--text-primary);
-  background: var(--surface-control-hover);
+  background: var(--surface-node-selected);
+  color: var(--hv-text-primary);
   font-weight: 500;
+}
+
+.rack table td .placeB {
+  padding: 0;
 }
 
 .unavailable {
@@ -323,7 +335,7 @@
 }
 
 .legend [data-mark='running']::before {
-  background: var(--apple-blue-label);
+  background: var(--hv-text-primary);
 }
 
 .legend [data-mark='pace']::before {
@@ -386,7 +398,7 @@
 
 .trail li {
   padding-left: 8px;
-  border-left: 1px solid var(--border-hairline-strong);
+  border-left: 1px solid var(--hv-edge-dim);
   overflow-wrap: anywhere;
 }
 
@@ -464,7 +476,7 @@
 /* The divider under a run is also its time. */
 .runLine {
   grid-column: 1 / -1;
-  height: 2px;
+  height: 3px;
   background: var(--hv-edge-dim);
 }
 
@@ -474,7 +486,7 @@
 
 .runLine i {
   display: block;
-  height: 2px;
+  height: 3px;
   background: var(--border-hairline-strong);
   transform-origin: left;
 }
