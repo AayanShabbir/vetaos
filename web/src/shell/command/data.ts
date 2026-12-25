@@ -1,7 +1,7 @@
 import type { SavantTask } from '../../data/savant';
 import { canonicalHarnessName } from '../../data/harnesses';
 import type { LedgerReadResult } from '../../ledger/ledgerContract';
-import type { RequestRead } from '../../requests/requestAdapter';
+import type { RequestRead, Snapshot } from '../../requests/requestAdapter';
 import type { RequestDetail, RequestPage } from '../../requests/requestContract';
 import { latest, noDataReason } from '../../requests/useEngineData';
 
@@ -22,6 +22,8 @@ export interface Thing {
   needsOwner: boolean;
   /** The row that shows it, by its test id, and the screen that has the row. */
   row: string | null;
+  /** The words that row starts with, should its test id ever change. */
+  rowText?: string;
   screen: 'approval' | 'pipelines';
   workspaceId?: string;
   requestId?: string;
@@ -34,6 +36,10 @@ export interface Shelf {
   /** Why it is unknown or old, or what the list leaves out. */
   note: string | null;
   things: Thing[];
+  /** More of it is still on its way, so an empty list is not an answer yet. */
+  reading?: boolean;
+  /** Older records exist that were not read. */
+  more?: boolean;
 }
 
 export interface CommandData {
@@ -46,10 +52,16 @@ export interface CommandData {
 /** One read of the Engine's requests: the page, and the runs of its newest rows. */
 export interface RequestsRead {
   page: RequestRead<RequestPage>;
-  details: RequestDetail[];
-  /** Rows whose runs were not read: over the limit, or the read failed. */
+  /** A copy kept from an earlier read is marked old. */
+  details: Snapshot<RequestDetail>[];
+  /** Rows whose runs could not be read. */
   unread: number;
+  /** Rows whose runs were not asked for yet. */
+  waiting: number;
 }
+
+/** A read counts as live for this long. */
+export const MAX_AGE_MS = 30_000;
 
 export interface DataInput {
   /** True in the desktop app. Samples are never shown there as if they were its records. */
@@ -59,6 +71,8 @@ export interface DataInput {
   ledger: LedgerReadResult | null;
   /** Null when no task list is loaded. */
   tasks: readonly SavantTask[] | null;
+  /** The time to measure ages against. */
+  now: number;
 }
 
 const RUN_WORDS: Record<string, [word: string, tone: Tone]> = {
@@ -88,22 +102,28 @@ const wordsOf = (words: Record<string, [string, Tone]>, state: string): [string,
   Object.hasOwn(words, state) ? words[state]! : ['State not known', 'idle'];
 
 /** Request text comes from outside: one line, no characters that hide or turn text around. */
-const clean = (text: string) => text.replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim() || 'No title';
+export const clean = (text: string) => text.replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim() || 'No title';
 
 const time = (iso: string | undefined | null) => {
   const ms = Date.parse(iso ?? '');
   return Number.isFinite(ms) ? ms : null;
 };
 const newestFirst = (a: Thing, b: Thing) => (b.at ?? -Infinity) - (a.at ?? -Infinity) || 0;
-const joined = (...notes: (string | null | false)[]) => notes.filter(Boolean).join(' ') || null;
+const joined = (...notes: (string | null | undefined | false)[]) => notes.filter(Boolean).join(' ') || null;
+const requestCount = (n: number) => `${n} request${n === 1 ? '' : 's'}`;
 const unknown = (note: string): Shelf => ({ source: 'unknown', readAt: null, note, things: [] });
 
-function requestShelf({ desktop, hasRequests, requests }: DataInput): Shelf {
+const isLive = (copy: { state: string; fetched_at: string }, now: number) =>
+  copy.state === 'live' && now - Date.parse(copy.fetched_at) <= MAX_AGE_MS;
+
+function requestShelf({ desktop, hasRequests, requests, now }: DataInput): Shelf {
   if (desktop && !hasRequests) return unknown('This app has no link to the Engine’s requests.');
   const snapshot = latest(requests?.page ?? null);
   if (!requests || !snapshot) return unknown(noDataReason(requests?.page ?? null));
   const things = snapshot.data.requests.map((row): Thing => {
-    const [word, tone] = wordsOf(REQUEST_WORDS, row.state);
+    // A finished report can be unchecked, and nothing unchecked may read as plain “Done”.
+    const unchecked = row.state === 'done' && !row.checked;
+    const [word, tone] = unchecked ? (['Not checked', 'wait'] as const) : wordsOf(REQUEST_WORDS, row.state);
     return {
       kind: 'request',
       id: row.request_id,
@@ -115,12 +135,14 @@ function requestShelf({ desktop, hasRequests, requests }: DataInput): Shelf {
       at: time(row.created_at),
       needsOwner: row.state === 'draft' || row.state === 'needs_owner',
       row: `request-row-${row.request_id}`,
+      rowText: clean(row.goal),
       screen: 'approval',
     };
   });
   const failed = requests.page.state !== 'live' && requests.page.state !== 'old';
   return {
-    source: !desktop ? 'sample' : requests.page.state === 'live' ? 'live' : 'stale',
+    source: !desktop ? 'sample' : requests.page.state === 'live' && isLive(snapshot, now) ? 'live' : 'stale',
+    more: snapshot.data.next !== null,
     readAt: desktop ? snapshot.fetched_at : null,
     note: joined(
       failed && noDataReason(requests.page),
@@ -131,11 +153,12 @@ function requestShelf({ desktop, hasRequests, requests }: DataInput): Shelf {
 }
 
 function runShelf(input: DataInput, requests: Shelf): Shelf {
-  const { requests: read, ledger, desktop } = input;
+  const { requests: read, ledger, desktop, now } = input;
   const created = new Map(requests.things.map((item) => [item.id, item.at]));
   const runs = new Map<string, Thing>();
-  if (requests.source !== 'unknown') {
-    for (const request of read?.details ?? []) {
+  const details = requests.source === 'unknown' ? [] : (read?.details ?? []);
+  if (details.length) {
+    for (const { data: request } of details) {
       for (const run of request.runs) {
         const [word, tone] = wordsOf(RUN_WORDS, run.state);
         runs.set(run.run_id, {
@@ -149,6 +172,7 @@ function runShelf(input: DataInput, requests: Shelf): Shelf {
           at: created.get(request.request_id) ?? null,
           needsOwner: false,
           row: `request-row-${request.request_id}`,
+          rowText: clean(request.goal),
           screen: 'approval',
           requestId: request.request_id,
         });
@@ -175,20 +199,30 @@ function runShelf(input: DataInput, requests: Shelf): Shelf {
       at,
       needsOwner: false,
       row: `g03-run-${run.run_id}`,
+      rowText: run.run_id,
       screen: 'approval',
     });
   }
   if (requests.source === 'unknown' && !book) return unknown(requests.note ?? 'No run list was read.');
-  const stale = requests.source === 'stale' || book?.state === 'cached';
-  const reads = [requests.readAt, book?.fetched_at ?? null].filter((at): at is string => at !== null).sort();
+  const oldCopies = details.filter((copy) => !isLive(copy, now));
+  const stale = requests.source === 'stale' || book?.state === 'cached' || oldCopies.length > 0;
+  const reads = [requests.readAt, book?.fetched_at ?? null, ...(desktop ? details.map((copy) => copy.fetched_at) : [])]
+    .filter((at): at is string => at !== null)
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+  const waiting = requests.source === 'unknown' ? 0 : (read?.waiting ?? 0);
+  const unread = requests.source === 'unknown' ? 0 : (read?.unread ?? 0);
   return {
     source: !desktop && !book ? 'sample' : stale ? 'stale' : 'live',
-    // The older of the two reads is the age of the list.
+    reading: waiting > 0,
+    more: requests.more,
+    // The oldest of the reads is the age of the list.
     readAt: reads[0] ?? null,
     note: joined(
       desktop && !book && 'The run ledger was not read.',
       requests.source === 'unknown' && 'Requests were not read, so tools are not known.',
-      (read?.unread ?? 0) > 0 && `The runs of ${read!.unread} requests were not read.`,
+      waiting > 0 && `Still reading the runs of ${requestCount(waiting)}.`,
+      unread > 0 && `The runs of ${requestCount(unread)} could not be read.`,
+      requests.more && `Runs of requests older than the newest ${requests.things.length} are missing here, unless the ledger has them.`,
     ),
     things: [...runs.values()].sort(newestFirst),
   };
@@ -229,7 +263,7 @@ export function buildData(input: DataInput): CommandData {
     requests.source === 'sample'
       ? tasks.things
           .filter((task) => task.needsOwner)
-          .map((task): Thing => ({ ...task, screen: 'approval', row: `approval-task-${task.id}` }))
+          .map((task): Thing => ({ ...task, screen: 'approval', row: `approval-task-${task.id}`, rowText: task.title }))
       : [];
   return {
     requests,

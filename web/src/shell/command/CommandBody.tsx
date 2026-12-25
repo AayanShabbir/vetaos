@@ -5,12 +5,14 @@ import { catalog, search, thingEntry, type Entry } from './catalog';
 import { complete, parse } from './grammar';
 import { readHistory, remember } from './history';
 import { onInnerEscape, setMode, type CommandMode } from './mode';
-import { openPlan, planOf, type Effect, type Plan, type PlanContext } from './plan';
+import { openPlan, planOf, type Plan, type PlanContext } from './plan';
 import { LIST_ID, Results, rowId, type ResultGroup, type ResultRow } from './Results';
-import type { Outcome } from './usePerform';
+import type { Perform } from './usePerform';
 
 const SAY_ID = 'command-palette-say';
 const COMPLETIONS_SHOWN = 6;
+
+const TOP = { id: null, index: 0 };
 
 const toRow = (entry: Entry): ResultRow => ({ ...entry, off: entry.plan.effect === null });
 
@@ -18,7 +20,7 @@ interface Props {
   mode: Exclude<CommandMode, 'keys'>;
   start: string;
   context: PlanContext;
-  perform: (effect: Effect) => Promise<Outcome>;
+  perform: Perform;
   /** Shows a result that outlives this dialog. */
   tell: (text: string) => void;
 }
@@ -26,7 +28,8 @@ interface Props {
 /** The line and what is under it: the search list, or the command line with its completions and lists. */
 export function CommandBody({ mode, start, context, perform, tell }: Props) {
   const [line, setLine] = useState(start);
-  const [active, setActive] = useState(0);
+  /** The chosen row by its id: a list that is read again may put it in another place. */
+  const [picked, setPicked] = useState<{ id: string | null; index: number }>(TOP);
   /** The question that waits for a second Enter: what was asked, word for word. */
   const [armed, setArmed] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -36,6 +39,7 @@ export function CommandBody({ mode, start, context, perform, tell }: Props) {
   const [inList, setInList] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
+  const work = useRef<AbortController | null>(null);
   const command = mode === 'command';
 
   useEffect(() => {
@@ -43,6 +47,7 @@ export function CommandBody({ mode, start, context, perform, tell }: Props) {
     input.current?.focus();
     return () => {
       alive.current = false;
+      work.current?.abort();
     };
   }, []);
 
@@ -56,9 +61,10 @@ export function CommandBody({ mode, start, context, perform, tell }: Props) {
     [armed],
   );
 
+  const everything = useMemo(() => (command ? [] : catalog(context)), [command, context]);
   const groups = useMemo(
-    () => (command ? [] : search(line, catalog(context), context.data.needs)),
-    [command, context, line],
+    () => (command ? [] : search(line, everything, context.data.needs)),
+    [command, context.data.needs, everything, line],
   );
   const entries = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
 
@@ -82,13 +88,20 @@ export function CommandBody({ mode, start, context, perform, tell }: Props) {
   );
   const listed = useMemo(() => typedPlan?.list?.things.map(thingEntry) ?? [], [typedPlan]);
 
-  const chosen = command ? (inList ? listed[active] : undefined) : entries[Math.min(active, entries.length - 1)];
+  const rows = command ? listed : entries;
+  const at = picked.id === null ? -1 : rows.findIndex((entry) => entry.id === picked.id);
+  const active = at >= 0 ? at : Math.max(0, Math.min(picked.index, rows.length - 1));
+  const pick = (index: number) => setPicked({ id: rows[index]?.id ?? null, index });
+  const chosen = command && !inList ? undefined : rows[active];
   const chosenThing = inList ? typedPlan?.list?.things[active] : undefined;
   const plan: Plan | null = command ? (chosenThing ? openPlan(chosenThing) : typedPlan) : (chosen?.plan ?? null);
 
   const change = (text: string) => {
+    // Another line means the last one is not wanted any more.
+    work.current?.abort();
+    setBusy(false);
     setLine(text);
-    setActive(0);
+    setPicked(TOP);
     setArmed(null);
     setTrouble(null);
     setCycle(null);
@@ -108,15 +121,24 @@ export function CommandBody({ mode, start, context, perform, tell }: Props) {
     setPast(null);
     if (command && !inList) remember(line);
     if (next.effect.do === 'list') {
-      setActive(0);
+      pick(0);
       setInList(true);
       return;
     }
+    const mine = new AbortController();
+    work.current = mine;
     setBusy(true);
-    const outcome = await perform(next.effect);
-    if (alive.current) setBusy(false);
+    let outcome: Awaited<ReturnType<Perform>>;
+    try {
+      outcome = await perform(next.effect, mine.signal);
+    } catch (error) {
+      outcome = { failed: `It broke off with an error. ${error instanceof Error ? error.message : ''}`.trim() };
+    }
+    const wanted = work.current === mine && !mine.signal.aborted;
+    if (alive.current && wanted) setBusy(false);
+    if ('dropped' in outcome) return;
     if ('failed' in outcome) {
-      if (alive.current) setTrouble(outcome.failed);
+      if (alive.current && wanted) setTrouble(outcome.failed);
       else tell(outcome.failed);
     } else if (outcome.done) tell(outcome.done);
   };
@@ -134,11 +156,11 @@ export function CommandBody({ mode, start, context, perform, tell }: Props) {
   };
 
   const move = (step: 1 | -1) => {
-    const total = command ? listed.length : entries.length;
+    const total = rows.length;
     if (!total) return;
     setArmed(null);
     setTrouble(null);
-    setActive((now) => (Math.min(now, total - 1) + step + total) % total);
+    pick((active + step + total) % total);
   };
 
   const fill = (step: 1 | -1): boolean => {
@@ -183,13 +205,13 @@ export function CommandBody({ mode, start, context, perform, tell }: Props) {
       const thing = typedPlan?.list?.things[index];
       if (!thing) return;
       setInList(true);
-      setActive(index);
+      pick(index);
       void run(openPlan(thing), askedOf(id));
       return;
     }
     const index = entries.findIndex((entry) => entry.id === id);
     if (index < 0) return;
-    setActive(index);
+    pick(index);
     void run(entries[index]!.plan, askedOf(id));
   };
 
@@ -198,11 +220,11 @@ export function CommandBody({ mode, start, context, perform, tell }: Props) {
   if (command) {
     if (completions.length && !inList) {
       const from = Math.max(0, (cycle?.index ?? 0) - COMPLETIONS_SHOWN + 1);
-      const rows = line.trim() || cycle ? completions.slice(from, from + COMPLETIONS_SHOWN) : completions;
+      const words = line.trim() || cycle ? completions.slice(from, from + COMPLETIONS_SHOWN) : completions;
       shown.push({
         title: 'Tab fills in',
-        rows: rows.map((item) => ({ id: `fill-${item.line}`, label: item.label, detail: item.about })),
-        more: completions.length - from - rows.length,
+        rows: words.map((item) => ({ id: `fill-${item.line}`, label: item.label, detail: item.about })),
+        more: completions.length - from - words.length,
       });
       if (cycle) activeId = `fill-${completions[cycle.index]?.line}`;
     }

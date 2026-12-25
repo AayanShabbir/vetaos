@@ -177,6 +177,41 @@ describe('named actions', () => {
     await waitFor(() => expect(stop).toHaveBeenCalledOnce());
   });
 
+  it('does not take a double click for the second yes', async () => {
+    await start('/life', 'k');
+    type('test.stop');
+    const row = screen.getByRole('option', { selected: true });
+    fireEvent.click(row, { detail: 1 });
+    fireEvent.click(row, { detail: 2 });
+    await act(async () => {});
+    expect(stop).not.toHaveBeenCalled();
+    expect(say()).toHaveTextContent('Press Enter again');
+  });
+
+  it('says so when an action breaks, and can be used again', async () => {
+    stop.mockImplementationOnce(() => {
+      throw new Error('No link');
+    });
+    await start();
+    type('test.stop');
+    press('Enter');
+    press('Enter');
+    await waitFor(() => expect(say()).toHaveTextContent('It broke off with an error. No link'));
+    press('Enter');
+    press('Enter');
+    await waitFor(() => expect(stop).toHaveBeenCalledTimes(2));
+  });
+
+  it('refuses a word the action does not know, instead of doing nothing', async () => {
+    await start('/engine/plan');
+    type('page.reread nonsense');
+    expect(say()).toHaveTextContent(/There is no “nonsense” here\. Say which one: .*ledger/);
+    type('theme.toggle now');
+    expect(say()).toHaveTextContent('“theme.toggle” takes nothing after it.');
+    type('shell.sidebar now');
+    expect(say()).toHaveTextContent('“shell.sidebar” takes nothing after it.');
+  });
+
   it('gives the reason of the action’s own check, also after the second Enter', async () => {
     blocked = 'Nothing is running';
     await start();

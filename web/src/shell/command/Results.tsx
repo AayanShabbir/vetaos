@@ -115,7 +115,10 @@ export function Results({
               data-row={row.id}
               // The line keeps the focus, so typing goes on after a click.
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onPick(row.id)}
+              // The second half of a double click is no answer to “press again”.
+              onClick={(event) => {
+                if (event.detail < 2) onPick(row.id);
+              }}
             >
               <span className={styles.rowLabel}>
                 <Marked text={row.label} at={row.at} />
