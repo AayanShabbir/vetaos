@@ -694,6 +694,7 @@ interface RankedBudget {
   ratio: number;
   missing: boolean;
   zero: boolean;
+  over: boolean;
 }
 
 function BudgetsChart({ data }: { data: EvidenceChartsData }) {
@@ -704,14 +705,15 @@ function BudgetsChart({ data }: { data: EvidenceChartsData }) {
       !missing && isNum(row.budget_used) && row.budget_limit > 0
         ? row.budget_used / row.budget_limit
         : -1;
-    return { row, ratio, missing, zero };
+    const over = isNum(row.budget_used) && row.budget_used > row.budget_limit;
+    return { row, ratio, missing, zero, over };
   });
   ranked.sort((a, b) => b.ratio - a.ratio);
   const unit = data.roster[0]?.unit ?? 'calls';
   const answer = `Ranked by share of ${unit} limit used · ${ranked.length} harnesses · reset times in UTC; missing and zero stay distinct.`;
 
   const rows = ranked.map((item, index) => {
-    const { row, missing, zero } = item;
+    const { row, missing, zero, over } = item;
     return [
       String(index + 1),
       row.name,
@@ -719,7 +721,7 @@ function BudgetsChart({ data }: { data: EvidenceChartsData }) {
       String(row.budget_limit),
       row.unit,
       resetLabel(row.reset_utc),
-      missing ? 'GAP (missing)' : zero ? 'measured zero' : 'Measured',
+      missing ? 'GAP (missing)' : zero ? 'measured zero' : over ? 'over the limit' : 'Measured',
     ];
   });
 
@@ -738,15 +740,18 @@ function BudgetsChart({ data }: { data: EvidenceChartsData }) {
       />
       <p className={styles.axisNote}>Budget used of limit (%) · reset time in UTC</p>
       <ol className={styles.budgetList}>
-        {ranked.map(({ row, ratio, missing, zero }) => {
-          const pct = missing ? 0 : Math.min(100, Math.max(0, Math.round(ratio * 100)));
+        {ranked.map(({ row, ratio, missing, zero, over }) => {
+          // The bar ends at its track, but the words say how far over the limit it is.
+          const share = Math.max(0, Math.round(ratio * 100));
+          const pct = missing ? 0 : over ? 100 : Math.min(100, share);
+          const shareText = ratio < 0 ? 'share not known' : `${share}%`;
           const valueText = missing
             ? `GAP · ${row.budget_limit} ${row.unit} limit`
             : zero
               ? `measured zero · 0 / ${row.budget_limit} ${row.unit}`
-              : `${fmtNum(row.budget_used as number)} / ${row.budget_limit} ${row.unit} · ${pct}%`;
+              : `${fmtNum(row.budget_used as number)} / ${row.budget_limit} ${row.unit} · ${shareText}`;
           return (
-            <li key={row.name} className={styles.budgetRow} data-budget-row={row.name}>
+            <li key={row.name} className={styles.budgetRow} data-budget-row={row.name} data-over={over || undefined}>
               <span className={styles.budgetName}>{row.name}</span>
               <span className={styles.budgetTrack}>
                 {missing ? (
@@ -757,6 +762,7 @@ function BudgetsChart({ data }: { data: EvidenceChartsData }) {
               </span>
               <span className={styles.budgetValue}>{valueText}</span>
               <span className={styles.budgetMeta}>
+                {over ? <strong className={styles.budgetOver}>◆ over the limit · </strong> : null}
                 Resets {resetLabel(row.reset_utc)} · {row.state_note}
               </span>
             </li>

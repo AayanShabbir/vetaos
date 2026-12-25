@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { BigNumber, decimals, whole, type Source } from '../../components/deck';
-import { drawdown, scaleLines, wayOf, WAY_MARK } from './model';
+import { scaleText } from '../../components/deck/format';
+import { drawdown, gainOf, scaleLines, signed, wayOf, WAY_MARK } from './model';
 import { Hatch, Plot } from './Plot';
 import { UNIT } from './sample';
 import styles from './Graphics.module.css';
@@ -41,11 +42,18 @@ export function EquityHero({
   const read = source.state !== 'unknown' && count > 0;
   const known = read && count > 1;
   const fell = floor < 0;
-  const gain = known ? (equity[last]! / equity[0]! - 1) * 100 : 0;
+  /** A close under a peak of zero or less is a real fall that no percentage can tell. */
+  const untold = (index: number) => peak[index]! <= 0 && equity[index]! < peak[index]!;
+  const change = known ? equity[last]! - equity[0]! : 0;
+  const gain = known ? gainOf(equity[0]!, equity[last]!) : null;
 
   const describe = (index: number) =>
     `${ago(last - index)} · ${whole(equity[index]!)} ${UNIT} · ${
-      depth[index]! < 0 ? `${one(-depth[index]!)}% below the peak` : 'at a new peak'
+      depth[index]! < 0
+        ? `${one(-depth[index]!)}% below the peak`
+        : untold(index)
+          ? 'below the peak, % not reported'
+          : 'at the peak'
     }`;
 
   return (
@@ -67,16 +75,18 @@ export function EquityHero({
           <dl className={styles.facts}>
             <div>
               <dt>Below peak now</dt>
-              <dd>{one(-depth[last]!)}%</dd>
+              <dd>{untold(last) ? 'not reported' : `${one(-depth[last]!)}%`}</dd>
             </div>
             <div>
               <dt>Deepest</dt>
-              <dd>{one(-floor)}%</dd>
+              <dd>{equity.some((_, i) => untold(i)) ? 'not reported' : `${one(-floor)}%`}</dd>
             </div>
             <div>
               <dt>In {count} sessions</dt>
               <dd>
-                {WAY_MARK[wayOf(gain)]} {one(Math.abs(gain))}%
+                {gain === null
+                  ? `${WAY_MARK[wayOf(change)]} ${signed(change).replace(/^[+−]/, '')} ${UNIT}, % not reported`
+                  : `${WAY_MARK[wayOf(gain)]} ${one(Math.abs(gain))}%`}
               </dd>
             </div>
           </dl>
@@ -158,7 +168,7 @@ export function EquityHero({
                     <line className={styles.rule} x1={left} x2={right} y1={at} y2={at} />
                     {Math.abs(at - nowY) > 16 ? (
                       <text className={styles.scale} x={right + 12} y={at + 4}>
-                        {whole(value)}
+                        {scaleText(value, whole)}
                       </text>
                     ) : null}
                   </g>
