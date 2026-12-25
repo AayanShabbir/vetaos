@@ -129,12 +129,13 @@ pub fn check(source: &Path) -> Result<Receipt, Error> {
 }
 
 /// All or nothing: any error leaves the database as it was. A second import of the same file changes nothing.
-pub fn import(source: &Path, db: &Path) -> Result<Receipt, Error> {
+/// With `replace` the database holds exactly this export afterwards, so what was deleted on the phone goes too.
+pub fn import(source: &Path, db: &Path, replace: bool) -> Result<Receipt, Error> {
     let mut tally = Tally::default();
     let mut added = 0;
     let skipped = file::with_xml(source, |xml| {
         let mut store = Store::create(db)?;
-        let done = store.fill(|put| {
+        store.fill(replace, |put| {
             let skipped = export::read(xml, &mut |item| {
                 tally.count(&item);
                 added += put.item(&item)?;
@@ -144,9 +145,7 @@ pub fn import(source: &Path, db: &Path) -> Result<Receipt, Error> {
                 put.as_of(as_of)?;
             }
             Ok(skipped)
-        });
-        store.close(done.is_ok());
-        done
+        })
     })?;
     Ok(tally.receipt(skipped, Some(added)))
 }

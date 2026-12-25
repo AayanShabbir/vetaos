@@ -1,62 +1,112 @@
 //! The private database: one SQLite file (0600) in a folder of its own (0700).
-use std::fs::DirBuilder;
+use std::fs::{DirBuilder, File};
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use jiff::tz::TimeZone;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Statement, TransactionBehavior, params};
 use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags};
 use rustix::io::Errno;
 
 use crate::Error;
-use crate::export::{Item, Source};
-use crate::signal::{Day, Signal};
-use crate::stamp::Stamp;
+use crate::export::{Clock, Item, Sample, Source, Workout};
+use crate::signal::Signal;
+use crate::stamp::{self, Stamp};
 
 /// "VeHe", so that no other program's database is ever written to.
 const APP: i64 = 0x5665_4865;
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 // The key is what makes a record the same record: type, time and source. A later export of the same
 // record then changes nothing, also when the unit setting or the time zone of the phone has changed.
+// `own` is 0 when `offset` is only the one of the export. `zones` says where the person was, by the hour.
 const TABLES: &str = "
     CREATE TABLE samples (
         signal INTEGER NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL, source INTEGER NOT NULL,
-        rank INTEGER NOT NULL, offset INTEGER NOT NULL, value REAL NOT NULL,
+        rank INTEGER NOT NULL, own INTEGER NOT NULL, offset INTEGER NOT NULL, value REAL NOT NULL,
         PRIMARY KEY (signal, start, end, source)
     ) WITHOUT ROWID, STRICT;
     CREATE TABLE workouts (
         start INTEGER NOT NULL, end INTEGER NOT NULL, source INTEGER NOT NULL, kind TEXT NOT NULL,
-        rank INTEGER NOT NULL, offset INTEGER NOT NULL, minutes REAL NOT NULL, kcal REAL, avg_hr REAL,
+        rank INTEGER NOT NULL, own INTEGER NOT NULL, offset INTEGER NOT NULL,
+        minutes REAL NOT NULL, kcal REAL, avg_hr REAL,
         PRIMARY KEY (start, end, source, kind)
     ) WITHOUT ROWID, STRICT;
+    CREATE TABLE zones (at INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (at, name)) WITHOUT ROWID, STRICT;
     CREATE TABLE state (
         id INTEGER PRIMARY KEY CHECK (id = 1), as_of INTEGER NOT NULL, offset INTEGER NOT NULL
     ) STRICT;";
 
+const CLEAR: &str = "
+    DROP TABLE IF EXISTS samples; DROP TABLE IF EXISTS workouts;
+    DROP TABLE IF EXISTS zones; DROP TABLE IF EXISTS state;";
+
 // Two records with the same key: the larger value stays, so the order in the file does not matter.
 const PUT_SAMPLE: &str = "
-    INSERT INTO samples (signal, start, end, source, rank, offset, value) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-    ON CONFLICT DO UPDATE SET value = max(value, excluded.value), rank = min(rank, excluded.rank)
-    WHERE excluded.value > value OR excluded.rank < rank";
+    INSERT INTO samples (signal, start, end, source, rank, own, offset, value)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+    ON CONFLICT DO UPDATE SET
+        value = max(value, excluded.value), rank = min(rank, excluded.rank), own = max(own, excluded.own),
+        offset = iif(excluded.own > own, excluded.offset, offset)
+    WHERE excluded.value > value OR excluded.rank < rank OR excluded.own > own";
 
 // A newer iOS can add numbers to an old workout. -1 stands for a missing number while comparing.
 const PUT_WORKOUT: &str = "
-    INSERT INTO workouts (start, end, source, kind, rank, offset, minutes, kcal, avg_hr)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+    INSERT INTO workouts (start, end, source, kind, rank, own, offset, minutes, kcal, avg_hr)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
     ON CONFLICT DO UPDATE SET
-        rank = min(rank, excluded.rank), minutes = max(minutes, excluded.minutes),
+        rank = min(rank, excluded.rank), own = max(own, excluded.own),
+        offset = iif(excluded.own > own, excluded.offset, offset), minutes = max(minutes, excluded.minutes),
         kcal = nullif(max(ifnull(kcal, -1), ifnull(excluded.kcal, -1)), -1),
         avg_hr = nullif(max(ifnull(avg_hr, -1), ifnull(excluded.avg_hr, -1)), -1)
-    WHERE excluded.rank < rank OR excluded.minutes > minutes
+    WHERE excluded.rank < rank OR excluded.own > own OR excluded.minutes > minutes
         OR ifnull(excluded.kcal, -1) > ifnull(kcal, -1) OR ifnull(excluded.avg_hr, -1) > ifnull(avg_hr, -1)";
 
+/// The fields go in this order: the database is closed, then what was made for nothing is taken away,
+/// and only then may the next import start.
 pub struct Store {
     db: Connection,
-    path: PathBuf,
-    /// This run made the file.
-    new: bool,
+    made: Made,
+    _lock: Option<File>,
+}
+
+/// What this run made on the disk. Taken away again when it is dropped, unless something was imported.
+#[derive(Default)]
+struct Made {
+    file: Option<PathBuf>,
+    /// The deepest one first.
+    folders: Vec<PathBuf>,
+}
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        if let Some(file) = &self.file {
+            let _ = std::fs::remove_file(file);
+        }
+        for folder in &self.folders {
+            // Fails, as it should, when something else is in there by now.
+            let _ = std::fs::remove_dir(folder);
+        }
+    }
+}
+
+/// Where the person was: moments with the zone that a record named then, by time.
+struct Travels(Vec<(i64, TimeZone)>);
+
+impl Travels {
+    /// The clock at the place of the record that is nearest in time.
+    fn offset(&self, at: i64, written: i32) -> i32 {
+        let next = self.0.partition_point(|stop| stop.0 < at);
+        let near = self.0[next.saturating_sub(1)..].iter().take(2);
+        let zone = near.min_by_key(|stop| (stop.0 - at).abs());
+        let stamp = Stamp {
+            at,
+            offset: written,
+        };
+        zone.map_or(written, |(_, zone)| stamp.moved(zone).offset)
+    }
 }
 
 /// One stored record.
@@ -83,34 +133,58 @@ pub struct WorkoutRow {
 }
 
 impl Store {
-    /// Opens the database, or makes it with its folder.
+    /// Opens the database, or makes it with its folder. Waits while another import into this folder runs.
     pub fn create(path: &Path) -> Result<Self, Error> {
+        let mut made = Made::default();
         let folder = folder(path);
+        let missing = folder.ancestors().take_while(|folder| {
+            !folder.as_os_str().is_empty() && folder.symlink_metadata().is_err()
+        });
+        made.folders.extend(missing.map(Path::to_path_buf));
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(folder)?;
         let (dir, path) = private(path)?;
+        // Without it, an import that fails could take away the file that another one just filled.
+        let lock = File::from(dir.try_clone()?);
+        lock.lock()?;
         let name = path
             .file_name()
             .ok_or(Error::Unsafe("no database file name"))?;
         let flags =
             OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        let new = match rustix::fs::openat(&dir, name, flags, Mode::RUSR | Mode::WUSR) {
-            Ok(_) => true,
-            Err(Errno::EXIST) => false,
+        match rustix::fs::openat(&dir, name, flags, Mode::RUSR | Mode::WUSR) {
+            Ok(_) => made.file = Some(path.clone()),
+            Err(Errno::EXIST) => {}
             Err(err) => return Err(err.into()),
+        }
+        let db = match Self::connect(&dir, &path) {
+            Ok(db) => db,
+            Err(err) => {
+                // While the lock is still held.
+                drop(made);
+                return Err(err);
+            }
         };
-        Self::connect(&dir, path, new)
+        Ok(Self {
+            db,
+            made,
+            _lock: Some(lock),
+        })
     }
 
     /// Opens a database that exists. Makes nothing.
     pub fn open(path: &Path) -> Result<Self, Error> {
         let (dir, path) = private(path)?;
-        Self::connect(&dir, path, false)
+        Ok(Self {
+            db: Self::connect(&dir, &path)?,
+            made: Made::default(),
+            _lock: None,
+        })
     }
 
-    fn connect(dir: &OwnedFd, path: PathBuf, new: bool) -> Result<Self, Error> {
+    fn connect(dir: &OwnedFd, path: &Path) -> Result<Connection, Error> {
         let name = path
             .file_name()
             .ok_or(Error::Unsafe("no database file name"))?;
@@ -127,11 +201,14 @@ impl Store {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_NO_MUTEX
             | OpenFlags::SQLITE_OPEN_NOFOLLOW;
-        let db = Connection::open_with_flags(&path, flags)?;
+        let db = Connection::open_with_flags(path, flags)?;
         db.busy_timeout(Duration::from_secs(5))?;
         // Nothing of the content goes to a shared temporary folder.
-        db.execute_batch("PRAGMA temp_store = MEMORY; PRAGMA cache_size = -4096;")?;
-        Ok(Self { db, path, new })
+        // What is taken out of the database is overwritten.
+        db.execute_batch(
+            "PRAGMA temp_store = MEMORY; PRAGMA cache_size = -4096; PRAGMA secure_delete = ON;",
+        )?;
+        Ok(db)
     }
 
     fn pragma(&self, name: &str) -> Result<i64, Error> {
@@ -150,25 +227,30 @@ impl Store {
         }
         if self.pragma("user_version")? != VERSION {
             return Err(Error::Unsafe(
-                "the database was made by another version of this program",
+                "the database was made by another version of this program, import again with --replace",
             ));
         }
         Ok(())
     }
 
-    /// Runs `work` in one transaction. An error undoes all of it.
+    /// Runs `work` in one transaction. An error undoes all of it. `replace` starts from nothing.
     pub fn fill<T>(
         &mut self,
+        replace: bool,
         work: impl FnOnce(&mut Put<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let empty = self.is_empty()?;
-        if !empty {
+        let clear = replace && !empty && self.pragma("application_id")? == APP;
+        if !empty && !clear {
             self.check_ours()?;
         }
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if empty {
+        if clear {
+            tx.execute_batch(CLEAR)?;
+        }
+        if empty || clear {
             tx.execute_batch(TABLES)?;
             tx.pragma_update(None, "application_id", APP)?;
             tx.pragma_update(None, "user_version", VERSION)?;
@@ -177,18 +259,26 @@ impl Store {
             db: &tx,
             sample: tx.prepare(PUT_SAMPLE)?,
             workout: tx.prepare(PUT_WORKOUT)?,
+            zone: tx.prepare("INSERT OR IGNORE INTO zones (at, name) VALUES (?1, ?2)")?,
         })?;
         tx.commit()?;
+        // From here on there is something to keep.
+        self.made.file = None;
+        self.made.folders.clear();
         Ok(done)
     }
 
-    /// Takes away the file again if this run made it for nothing.
-    pub fn close(self, keep: bool) {
-        let Self { db, path, new } = self;
-        drop(db);
-        if new && !keep {
-            let _ = std::fs::remove_file(path);
+    fn travels(&self) -> Result<Travels, Error> {
+        let mut ask = self
+            .db
+            .prepare("SELECT at, name FROM zones ORDER BY at, name")?;
+        let stops = ask.query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))?;
+        let mut travels = Vec::new();
+        for stop in stops {
+            let (at, name) = stop?;
+            travels.extend(stamp::zone(&name).map(|zone| (at, zone)));
         }
+        Ok(Travels(travels))
     }
 
     /// The moment the data is from; `None` for a database without an import.
@@ -209,34 +299,55 @@ impl Store {
 
     /// All records of a signal that start at or after `from`, by start.
     pub fn rows(&self, signal: &Signal, from: i64) -> Result<Vec<Row>, Error> {
+        self.some_rows(signal, from, -1)
+    }
+
+    /// The day of the very first record of a signal.
+    pub fn first_day(&self, signal: &Signal) -> Result<Option<i32>, Error> {
+        let first = self.some_rows(signal, i64::MIN, 1)?;
+        let day = |row: &Row| Stamp {
+            at: row.start,
+            offset: row.offset,
+        };
+        Ok(first.first().map(|row| day(row).day()))
+    }
+
+    fn some_rows(&self, signal: &Signal, from: i64, most: i64) -> Result<Vec<Row>, Error> {
+        let travels = self.travels()?;
         let mut ask = self.db.prepare(
-            "SELECT start, end, source, rank, offset, value FROM samples WHERE signal = ?1 AND start >= ?2
-             ORDER BY start, end, source",
+            "SELECT start, end, source, rank, own, offset, value FROM samples WHERE signal = ?1 AND start >= ?2
+             ORDER BY start, end, source LIMIT ?3",
         )?;
-        let rows = ask.query_map(params![signal.number(), from], |row| {
+        let rows = ask.query_map(params![signal.number(), from, most], |row| {
+            let (start, end, mut offset) = (row.get(0)?, row.get(1)?, row.get(5)?);
+            if !row.get::<_, bool>(4)? {
+                offset = travels.offset(if signal.is_night() { end } else { start }, offset);
+            }
             Ok(Row {
-                start: row.get(0)?,
-                end: row.get(1)?,
+                start,
+                end,
                 source: row.get(2)?,
                 rank: row.get(3)?,
-                offset: row.get(4)?,
-                value: row.get(5)?,
+                offset,
+                value: row.get(6)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
     pub fn workouts(&self, from: i64) -> Result<Vec<WorkoutRow>, Error> {
+        let travels = self.travels()?;
         let mut ask = self.db.prepare(
-            "SELECT start, offset, end, rank, kind, minutes, kcal, avg_hr FROM workouts WHERE start >= ?1
+            "SELECT start, offset, end, rank, kind, minutes, kcal, avg_hr, own FROM workouts WHERE start >= ?1
              ORDER BY rank, start, end, source, kind",
         )?;
         let rows = ask.query_map([from], |row| {
+            let (at, mut offset) = (row.get(0)?, row.get(1)?);
+            if !row.get::<_, bool>(8)? {
+                offset = travels.offset(at, offset);
+            }
             Ok(WorkoutRow {
-                start: Stamp {
-                    at: row.get(0)?,
-                    offset: row.get(1)?,
-                },
+                start: Stamp { at, offset },
                 end: row.get(2)?,
                 rank: row.get(3)?,
                 kind: row.get(4)?,
@@ -253,26 +364,48 @@ pub struct Put<'a> {
     db: &'a Connection,
     sample: Statement<'a>,
     workout: Statement<'a>,
+    zone: Statement<'a>,
 }
 
 impl Put<'_> {
     /// How many records are new or have changed: 0 or 1.
     pub fn item(&mut self, item: &Item) -> Result<u64, Error> {
+        if let Item::Sample(Sample { start, clock, .. })
+        | Item::Workout(Workout { start, clock, .. }) = item
+            && let Clock::Named(name) = clock
+        {
+            let hour = start.at - start.at.rem_euclid(3600);
+            self.zone.execute(params![hour, name])?;
+        }
         let changed = match item {
             Item::Exported(_) => 0,
             Item::Sample(s) => {
                 let Source { id, rank } = s.source;
-                let night = s.signal.day == Day::Sleep || s.signal.id == "wrist_temp";
-                let offset = if night { s.end.offset } else { s.start.offset };
-                let number = s.signal.number();
-                let key = params![number, s.start.at, s.end.at, id, rank, offset, s.value];
-                self.sample.execute(key)?
+                let time = if s.signal.is_night() { s.end } else { s.start };
+                self.sample.execute(params![
+                    s.signal.number(),
+                    s.start.at,
+                    s.end.at,
+                    id,
+                    rank,
+                    s.clock != Clock::Export,
+                    time.offset,
+                    s.value
+                ])?
             }
             Item::Workout(w) => {
                 let Source { id, rank } = w.source;
-                let (start, end, offset) = (w.start.at, w.end.at, w.start.offset);
                 self.workout.execute(params![
-                    start, end, id, w.kind, rank, offset, w.minutes, w.kcal, w.avg_hr
+                    w.start.at,
+                    w.end.at,
+                    id,
+                    w.kind,
+                    rank,
+                    w.clock != Clock::Export,
+                    w.start.offset,
+                    w.minutes,
+                    w.kcal,
+                    w.avg_hr
                 ])?
             }
         };

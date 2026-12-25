@@ -1,9 +1,9 @@
 //! Moments with their own offset. A day is a count of days since 1970-01-01 on the local calendar.
-use time::format_description::well_known::Rfc3339;
-use time::{Date, Month, OffsetDateTime, UtcOffset};
+use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::{Offset, TimeZone, TimeZoneDatabase};
 
 pub const DAY: i64 = 86_400;
-const JULIAN_1970: i32 = 2_440_588;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {
@@ -22,13 +22,15 @@ impl Stamp {
             return None;
         }
         let num = |from: usize, to: usize| {
-            b[from..to].iter().try_fold(0i32, |sum, c| {
-                c.is_ascii_digit().then(|| sum * 10 + i32::from(c - b'0'))
+            b[from..to].iter().try_fold(0i16, |sum, c| {
+                c.is_ascii_digit().then(|| sum * 10 + i16::from(c - b'0'))
             })
         };
-        let month = Month::try_from(u8::try_from(num(5, 7)?).ok()?).ok()?;
-        let date = Date::from_calendar_date(num(0, 4)?, month, u8::try_from(num(8, 10)?).ok()?);
-        let day = date.ok()?.to_julian_day() - JULIAN_1970;
+        let small = |from, to| i8::try_from(num(from, to)?).ok();
+        let date = Date::new(num(0, 4)?, small(5, 7)?, small(8, 10)?).ok()?;
+        let midnight = Offset::UTC.to_timestamp(date.to_datetime(jiff::civil::Time::midnight()));
+        let midnight = midnight.ok()?.as_second();
+        let num = |from, to| num(from, to).map(i32::from);
         let (hour, minute, second) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
         let (off_hour, off_minute) = (num(21, 23)?, num(23, 25)?);
         if hour > 23 || minute > 59 || second > 60 || off_hour > 15 || off_minute > 59 {
@@ -39,7 +41,7 @@ impl Stamp {
             b'-' => -(off_hour * 60 + off_minute),
             _ => return None,
         };
-        let local = i64::from(day) * DAY + i64::from(hour * 3600 + minute * 60 + second);
+        let local = midnight + i64::from(hour * 3600 + minute * 60 + second);
         Some(Self {
             at: local - i64::from(offset) * 60,
             offset,
@@ -59,18 +61,33 @@ impl Stamp {
     }
 
     pub fn rfc3339(self) -> Option<String> {
-        let offset = UtcOffset::from_whole_seconds(self.offset * 60).ok()?;
-        let at = OffsetDateTime::from_unix_timestamp(self.at).ok()?;
-        at.checked_to_offset(offset)?.format(&Rfc3339).ok()
+        let at = Timestamp::from_second(self.at).ok()?;
+        if self.offset == 0 {
+            return Some(at.to_string());
+        }
+        let offset = Offset::from_seconds(self.offset * 60).ok()?;
+        Some(at.display_with_offset(offset).to_string())
+    }
+
+    /// The same moment on the clocks of `zone`.
+    pub fn moved(self, zone: &TimeZone) -> Self {
+        let there = Timestamp::from_second(self.at).map(|at| zone.to_offset(at).seconds() / 60);
+        let offset = there.unwrap_or(self.offset);
+        Self { offset, ..self }
     }
 }
 
 /// `YYYY-MM-DD`
 pub fn iso(day: i32) -> String {
-    match Date::from_julian_day(day.saturating_add(JULIAN_1970)) {
-        Ok(date) => date.to_string(),
+    match Timestamp::from_second(i64::from(day) * DAY) {
+        Ok(at) => Offset::UTC.to_datetime(at).date().to_string(),
         Err(_) => "0000-00-00".to_string(),
     }
+}
+
+/// A zone by its name, `Europe/Berlin`, from the list that is built in. No file is read.
+pub fn zone(name: &str) -> Option<TimeZone> {
+    TimeZoneDatabase::bundled().get(name).ok()
 }
 
 #[cfg(test)]
@@ -95,6 +112,20 @@ mod tests {
             "2026-01-0é 01:00:00 +000",
         ] {
             assert_eq!(Stamp::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_zone_knows_its_summer_time() {
+        let zone = zone("America/New_York").unwrap();
+        for (text, offset) in [
+            ("2026-03-08 06:59:59 +0000", -300),
+            ("2026-03-08 07:00:00 +0000", -240),
+        ] {
+            assert_eq!(Stamp::parse(text).unwrap().moved(&zone).offset, offset);
+        }
+        for bad in ["", "Made/Up", "../../etc/passwd"] {
+            assert!(super::zone(bad).is_none());
         }
     }
 

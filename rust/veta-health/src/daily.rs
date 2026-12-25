@@ -1,8 +1,8 @@
 //! One number per local day.
 //!
-//! The rule for time that two sources cover: every moment counts once, from the first of Watch, other app
-//! on the Watch, iPhone, other app on the iPhone, anything else. A record that is partly covered counts for
-//! its free part. The day of a record is the day on the clock where it started, in its own offset.
+//! The rule for time that two sources cover: every moment counts once, from the first of typed in by hand,
+//! Watch, other app on the Watch, iPhone, other app on the iPhone, anything else. A record that is partly
+//! covered counts for its free part. The day of a record is the day on the clock where it started.
 use std::collections::BTreeMap;
 
 use crate::signal::{ASLEEP, AWAKE, CORE, DEEP, Day, REM, Signal};
@@ -31,7 +31,7 @@ pub struct Night {
 pub fn numbers(signal: &Signal, rows: Vec<Row>) -> Days {
     let day = |row: &Row| {
         // One temperature stands for a whole night, which belongs to the morning.
-        let at = if signal.id == "wrist_temp" {
+        let at = if signal.is_night() {
             row.end
         } else {
             row.start
@@ -50,13 +50,17 @@ pub fn numbers(signal: &Signal, rows: Vec<Row>) -> Days {
             }
             days.extend(sums.iter().map(|(day, (sum, count))| (*day, sum / count)));
         }
-        Day::Sum => once(rows, |row, start, end| {
-            let share = match row.end - row.start {
-                0 => 1.0,
-                whole => (end - start) as f64 / whole as f64,
-            };
-            *days.entry(day(row)).or_default() += row.value * share;
-        }),
+        Day::Sum => once(
+            rows,
+            |_| false,
+            |row, start, end| {
+                let share = match row.end - row.start {
+                    0 => 1.0,
+                    whole => (end - start) as f64 / whole as f64,
+                };
+                *days.entry(day(row)).or_default() += row.value * share;
+            },
+        ),
         Day::Sleep => days.extend(nights(rows).iter().map(|(day, night)| (*day, night.total))),
     }
     for value in days.values_mut() {
@@ -67,7 +71,9 @@ pub fn numbers(signal: &Signal, rows: Vec<Row>) -> Days {
 
 pub fn nights(rows: Vec<Row>) -> BTreeMap<i32, Night> {
     let mut pieces = Vec::new();
-    once(rows, |row, start, end| {
+    // Within one source, stages and waking come before a plain "asleep" over the whole night.
+    let plain = |row: &Row| row.value == ASLEEP;
+    once(rows, plain, |row, start, end| {
         if start < end {
             pieces.push((start, end, row.offset, row.value));
         }
@@ -102,10 +108,10 @@ pub fn nights(rows: Vec<Row>) -> BTreeMap<i32, Night> {
 }
 
 /// Calls `keep` with every stretch of a record that no record before it in the order covers.
+/// The order is by rank, then source, and within a source `later` records come after the rest.
 /// Records without a length are kept unless another source covers that moment.
-fn once(mut rows: Vec<Row>, mut keep: impl FnMut(&Row, i64, i64)) {
-    // Within one source, sleep stages and waking come before a plain "asleep" over the whole night.
-    let group = |row: &Row| (row.rank, row.source, row.value == ASLEEP);
+fn once(mut rows: Vec<Row>, later: impl Fn(&Row) -> bool, mut keep: impl FnMut(&Row, i64, i64)) {
+    let group = |row: &Row| (row.rank, row.source, later(row));
     rows.sort_by_key(|row| (group(row), row.start, row.end));
     // Sorted and apart from each other.
     let mut covered: Vec<(i64, i64)> = Vec::new();
@@ -152,12 +158,15 @@ fn once(mut rows: Vec<Row>, mut keep: impl FnMut(&Row, i64, i64)) {
 /// A workout that a better source covers for half of its time or more is the same workout. Comes sorted by rank.
 pub fn workouts_once(rows: Vec<WorkoutRow>) -> Vec<WorkoutRow> {
     let mut kept: Vec<WorkoutRow> = Vec::new();
+    // Also the ones that are left out: a copy of a copy is a copy.
+    let mut seen: Vec<(i64, i64, i64)> = Vec::new();
     for row in rows {
         let (start, end) = (row.start.at, row.end);
-        let same = kept.iter().any(|other| {
-            let both = end.min(other.end) - start.max(other.start.at);
-            other.rank < row.rank && both > 0 && both * 2 >= end - start
+        let same = seen.iter().any(|other| {
+            let both = end.min(other.2) - start.max(other.1);
+            other.0 < row.rank && both > 0 && both * 2 >= end - start
         });
+        seen.push((row.rank, start, end));
         if !same {
             kept.push(row);
         }
@@ -219,6 +228,15 @@ mod tests {
     }
 
     #[test]
+    fn the_total_does_not_depend_on_a_value_of_two() {
+        // Two is also the number of a plain "asleep", which has its own place in the order.
+        for value in [1.0, 2.0, 3.0] {
+            let rows = [row(0, 0, 600, value), row(0, 300, 900, 10.0)];
+            assert_eq!(steps(&rows), value + 5.0);
+        }
+    }
+
+    #[test]
     fn a_short_workout_is_not_a_copy_of_a_long_one_before_it() {
         let make = |rank, start, end| WorkoutRow {
             start: Stamp {
@@ -240,5 +258,9 @@ mod tests {
         ]);
         let starts: Vec<_> = kept.iter().map(|row| row.start.at).collect();
         assert_eq!(starts, [0, 90, 300]);
+
+        // The second is a copy of the first, and the third a copy of the second.
+        let chain = [make(0, 0, 100), make(1, 40, 140), make(2, 90, 190)];
+        assert_eq!(workouts_once(chain.into()).len(), 1);
     }
 }

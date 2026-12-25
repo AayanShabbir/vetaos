@@ -168,6 +168,11 @@ impl Signal {
         place.map_or(-1, |place| place as i64)
     }
 
+    /// One record stands for a night, which belongs to the morning: its end counts, not its start.
+    pub fn is_night(&self) -> bool {
+        self.day == Day::Sleep || self.id == "wrist_temp"
+    }
+
     pub fn round(&self, value: f64) -> f64 {
         round(value, self.decimals)
     }

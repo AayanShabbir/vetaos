@@ -9,7 +9,7 @@ use zip::result::ZipError;
 
 use crate::{Error, Place};
 
-const NAME: &str = "apple_health_export/export.xml";
+const FOLDER: &[u8] = b"apple_health_export/";
 /// No single tag, text or comment of a real export comes near this.
 const MAX_PIECE: usize = 1024 * 1024;
 
@@ -77,13 +77,7 @@ fn with_limits<T>(
         ));
     }
     // Only this one entry is ever opened: no clinical records, routes or ECG files.
-    let named = |name: &[u8]| name.eq_ignore_ascii_case(NAME.as_bytes());
-    let place = zip
-        .file_names_raw()
-        .position(named)
-        .ok_or(Error::NotHealth(
-            "the zip has no apple_health_export/export.xml, unpack it and give that file",
-        ))?;
+    let place = find(zip.file_names_raw())?;
     let entry = zip
         .by_index(place)
         .map_err(|err| zip_error(err, "the entry of export.xml is unreadable"))?;
@@ -100,6 +94,32 @@ fn with_limits<T>(
 }
 
 const TOO_BIG: &str = "the file unpacks to far more than an export does";
+
+/// The phone names the file in its own language: `export.xml`, `exportar.xml`, `导出.xml`. The clinical document
+/// next to it is always `export_cda.xml`. If there is any doubt, nothing is opened.
+fn find<'a>(names: impl Iterator<Item = &'a [u8]>) -> Result<usize, Error> {
+    let mut found = None;
+    for (place, name) in names.enumerate() {
+        let Some(name) = name.strip_prefix(FOLDER) else {
+            continue;
+        };
+        let low = name.to_ascii_lowercase();
+        if low == b"export.xml" {
+            return Ok(place);
+        }
+        if name.contains(&b'/') || !low.ends_with(b".xml") || low.ends_with(b"_cda.xml") {
+            continue;
+        }
+        if found.replace(place).is_some() {
+            return Err(Error::NotHealth(
+                "the zip has several files that could be the export, unpack it and give the right one",
+            ));
+        }
+    }
+    found.ok_or(Error::NotHealth(
+        "the zip has no export in apple_health_export",
+    ))
+}
 
 fn is_odd(name: &[u8]) -> bool {
     name.first() == Some(&b'/')
@@ -216,8 +236,35 @@ mod tests {
         ] {
             assert!(is_odd(bad.as_bytes()), "{bad}");
         }
-        for good in [NAME, "apple_health_export/workout-routes/a..b.gpx"] {
+        for good in [
+            "apple_health_export/export.xml",
+            "apple_health_export/workout-routes/a..b.gpx",
+        ] {
             assert!(!is_odd(good.as_bytes()), "{good}");
+        }
+    }
+
+    #[test]
+    fn the_export_is_found_in_every_language() {
+        let look = |names: &[&str]| {
+            let paths = names
+                .iter()
+                .map(|name| format!("apple_health_export/{name}"));
+            let paths: Vec<String> = paths.collect();
+            find(paths.iter().map(String::as_bytes))
+        };
+        let cda = "export_cda.xml";
+        for name in [
+            "export.xml",
+            "Export.xml",
+            "exportacio\u{301}n.xml",
+            "导出.xml",
+        ] {
+            assert_eq!(look(&["a/b.xml", cda, name]).unwrap(), 2);
+        }
+        assert_eq!(look(&["other.xml", "export.xml"]).unwrap(), 1);
+        for bad in [&[cda][..], &[cda, "a/b.xml", "c.gpx"], &["a.xml", "b.xml"]] {
+            assert!(matches!(look(bad), Err(Error::NotHealth(_))));
         }
     }
 
