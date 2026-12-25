@@ -14,11 +14,19 @@ use support::*;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
-const PATHS: [&str; 6] = [
+const PATHS: [&str; 14] = [
     "/v1/health",
     "/v1/snapshot/runs",
     "/v1/stream?topics=runs",
     "/v1/audit",
+    "/v1/health/summary",
+    "/v1/health/import",
+    "/v1/fit/body",
+    "/v1/fit/sets",
+    "/v1/github/deck",
+    "/v1/runs/run-1/autopsy",
+    "/v1/since?topic=runs&seq=1",
+    "/v1/veta/ask",
     "/health/live",
     "/no/such/route",
 ];

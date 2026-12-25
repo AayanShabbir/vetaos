@@ -15,11 +15,14 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
+#[cfg(feature = "veta")]
+use tokio::sync::{OwnedSemaphorePermit, oneshot};
 use tokio::time::Instant;
 
 use crate::audit::Subject;
 use crate::engine::{Call, Engine, MAX_BODY};
 use crate::error::Refusal;
+use crate::guard::Owner;
 use crate::secret::random_hex;
 use crate::wire::{
     AuditEvent, BranchTarget, CommandApproval, CommandTarget, Done, EverythingTarget, Prepared,
@@ -74,9 +77,24 @@ impl Waiting {
 }
 
 struct Ready {
-    input: Value,
-    plan: Plan,
+    work: Work,
     subject: Subject,
+}
+
+enum Work {
+    /// Boxed, because a plan is large.
+    Engine(Box<(Value, Plan)>),
+    /// The question of Veta that waits for the owner's yes to one report.
+    #[cfg(feature = "veta")]
+    Report(oneshot::Sender<Grant>),
+}
+
+/// The owner's yes to one report of the engine. Only a confirmed action makes one, and it is used up by it.
+#[cfg(feature = "veta")]
+pub struct Grant {
+    subject: Subject,
+    /// So that a stop of the gateway waits until the report is told to stop too.
+    _place: OwnedSemaphorePermit,
 }
 
 /// One engine call.
@@ -156,6 +174,15 @@ impl Actions {
         self.lock().remove(id);
     }
 
+    /// Takes back an action that nobody has confirmed yet.
+    #[cfg(feature = "veta")]
+    pub fn withdraw(&self, id: &str) {
+        let mut waiting = self.lock();
+        if waiting.get(id).is_some_and(|found| found.ready.is_some()) {
+            waiting.remove(id);
+        }
+    }
+
     /// Gives each id away once, whatever happens to it then.
     fn take(&self, id: &str) -> Result<Ready, Refusal> {
         let mut waiting = self.lock();
@@ -207,23 +234,49 @@ pub async fn prepare(
     } else {
         serde_json::from_slice(&body).map_err(|_| bad_input())?
     };
+    prepare_action(&app, name, input).await.map(Json)
+}
+
+/// Says what the action will do, and does nothing. Also what Veta's tools call.
+pub async fn prepare_action(app: &App, name: String, input: Value) -> Result<Prepared, Refusal> {
     let plan = plan(&app.engine, &name, &input).await?;
-    let confirm_id = random_hex::<16>().map_err(|_| {
-        Refusal::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "no_random_numbers",
-            "The system gave no random numbers.",
-        )
-    })?;
+    let (will, target) = (plan.will.clone(), plan.target.clone());
+    let target_id = plan.target_id.clone();
+    let work = Work::Engine(Box::new((input, plan)));
+    show(app, name, will, target, target_id, work).await
+}
+
+/// Asks the owner for one report. The receiver gets the yes when it is confirmed, and ends when it is not.
+#[cfg(feature = "veta")]
+pub async fn offer_report(
+    app: &App,
+    ask_id: &str,
+    will: String,
+    target: Value,
+) -> Result<(Prepared, oneshot::Receiver<Grant>), Refusal> {
+    let (yes, answer) = oneshot::channel();
+    let (name, work) = ("veta_report".into(), Work::Report(yes));
+    let shown = show(app, name, will, target, Some(ask_id.into()), work).await?;
+    Ok((shown, answer))
+}
+
+/// Keeps the action for its confirmation and gives what the owner needs to see.
+async fn show(
+    app: &App,
+    name: String,
+    will: String,
+    target: Value,
+    target_id: Option<String>,
+    work: Work,
+) -> Result<Prepared, Refusal> {
+    let confirm_id = new_id()?;
     let subject = Subject {
         name: name.clone(),
         confirm_ref: confirm_id[..8].into(),
-        target_id: plan.target_id.clone(),
+        target_id,
     };
-    let (will, target) = (plan.will.clone(), plan.target.clone());
     let ready = Ready {
-        input,
-        plan,
+        work,
         subject: subject.clone(),
     };
     // Kept first, so that the list never names a preparation that did not get a place. Nobody knows
@@ -234,16 +287,28 @@ pub async fn prepare(
         app.actions.forget(&confirm_id);
         return Err(refusal);
     }
-    Ok(Json(Prepared {
+    Ok(Prepared {
         confirm_id,
         expires_at: humantime::format_rfc3339_millis(expires_at).to_string(),
         name,
         will,
         target,
-    }))
+    })
 }
 
+pub fn new_id() -> Result<String, Refusal> {
+    random_hex::<16>().map_err(|_| {
+        Refusal::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "no_random_numbers",
+            "The system gave no random numbers.",
+        )
+    })
+}
+
+/// The one door to every effect. `Owner` comes only with a request over HTTP that had the token.
 pub async fn confirm(
+    _owner: Owner,
     State(app): State<Arc<App>>,
     Path(id): Path<String>,
 ) -> Result<Json<Done>, Refusal> {
@@ -259,11 +324,7 @@ pub async fn confirm(
     let place = place.try_acquire_owned().map_err(|_| busy())?;
     // Looked at with the place in hand: `finish` waits for this one, or this one sees the end.
     if app.actions.closed.load(Ordering::SeqCst) {
-        return Err(Refusal::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "gateway_stopping",
-            "The gateway is stopping. Nothing was done.",
-        ));
+        return Err(stopping());
     }
     let ready = app.actions.take(&id)?;
     // A task of its own: a client that hangs up now must not cut the action in half.
@@ -272,6 +333,14 @@ pub async fn confirm(
         carry_out(&app, id, ready).await
     });
     work.await.unwrap_or_else(|_| Err(unknown())).map(Json)
+}
+
+fn stopping() -> Refusal {
+    Refusal::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "gateway_stopping",
+        "The gateway is stopping. Nothing was done.",
+    )
 }
 
 fn unknown() -> Refusal {
@@ -283,22 +352,28 @@ fn unknown() -> Refusal {
 }
 
 async fn carry_out(app: &App, confirm_id: String, ready: Ready) -> Result<Done, Refusal> {
-    let (event, result) = attempt(app, &ready).await;
+    let subject = ready.subject.clone();
+    let (event, result) = attempt(app, ready).await;
     let code = result.as_ref().err().map(|refusal| refusal.1.code.as_str());
     // The answer stays true when this line cannot be written; `add` puts that into the log.
-    let _ = app.audit.add(event, &ready.subject, code).await;
+    let _ = app.audit.add(event, &subject, code).await;
     result.map(|result| Done {
         confirm_id,
-        name: ready.subject.name,
+        name: subject.name,
         at: now(),
         result,
     })
 }
 
-async fn attempt(app: &App, ready: &Ready) -> (AuditEvent, Result<Value, Refusal>) {
+async fn attempt(app: &App, ready: Ready) -> (AuditEvent, Result<Value, Refusal>) {
     let refused = |refusal| (AuditEvent::Refused, Err(refusal));
-    let new = match plan(&app.engine, &ready.subject.name, &ready.input).await {
-        Ok(new) if ready.plan.covers(&new) => new,
+    let (input, plan_shown) = match ready.work {
+        Work::Engine(work) => *work,
+        #[cfg(feature = "veta")]
+        Work::Report(yes) => return grant(app, &ready.subject, yes).await,
+    };
+    let new = match plan(&app.engine, &ready.subject.name, &input).await {
+        Ok(new) if plan_shown.covers(&new) => new,
         // Also when the action is no longer possible at all: the target is not what was shown.
         Ok(_) => return refused(changed()),
         Err(refusal) if refusal.0.is_client_error() => return refused(changed()),
@@ -313,6 +388,107 @@ async fn attempt(app: &App, ready: &Ready) -> (AuditEvent, Result<Value, Refusal
         [step] if !new.may_shrink => act(&app.engine, step).await,
         steps => act_on_each(app, &ready.subject, steps).await,
     }
+}
+
+/// Lets the waiting question go on. Its request to the engine has its own lines in the list.
+#[cfg(feature = "veta")]
+async fn grant(
+    app: &App,
+    subject: &Subject,
+    yes: oneshot::Sender<Grant>,
+) -> (AuditEvent, Result<Value, Refusal>) {
+    let refused = |refusal| (AuditEvent::Refused, Err(refusal));
+    let Ok(place) = app.actions.running.clone().try_acquire_owned() else {
+        return refused(conflict(
+            "too_many_running",
+            "Too many actions are under way.",
+        ));
+    };
+    if let Err(refusal) = app.audit.add(AuditEvent::Confirmed, subject, None).await {
+        return refused(refusal);
+    }
+    let grant = Grant {
+        subject: subject.clone(),
+        _place: place,
+    };
+    match yes.send(grant) {
+        Ok(()) => (
+            AuditEvent::Done,
+            Ok(json!({ "ask_id": subject.target_id, "state": "goes_on" })),
+        ),
+        Err(_) => refused(conflict(
+            "ask_over",
+            "This question has ended. Nothing was sent to the engine.",
+        )),
+    }
+}
+
+/// Makes the one request that the owner said yes to, and starts it. `body` has every term that was shown,
+/// and the goal. With an error comes the id of a request that may run all the same: stop it.
+#[cfg(feature = "veta")]
+pub async fn start_report(
+    app: &App,
+    grant: &Grant,
+    body: Value,
+) -> Result<String, (Option<String>, Refusal)> {
+    let path = "/engine/v1/requests";
+    let nothing = |refusal: Refusal| (None, refusal);
+    let made = app.engine.call(Call::post(path, Some(&body))).await;
+    let made = made.map_err(|trouble| nothing(trouble.into()))?;
+    if !made.status.is_success() {
+        return Err(nothing(made.refusal()));
+    }
+    #[derive(Deserialize)]
+    struct Draft {
+        request_id: String,
+        digest: String,
+        terms: Value,
+    }
+    let draft: Draft = serde_json::from_slice(&made.body).map_err(|_| nothing(malformed()))?;
+    let same = |(key, value): (&String, &Value)| draft.terms.get(key) == Some(value);
+    let as_shown = body.as_object().is_some_and(|body| body.iter().all(same));
+    if !is_id(&draft.request_id) || !as_shown || terms_digest(&draft.terms) != draft.digest {
+        return Err(nothing(conflict(
+            "digest_mismatch",
+            "The engine made another request than the one that was confirmed. It stays a draft.",
+        )));
+    }
+    if app.actions.closed.load(Ordering::SeqCst) {
+        return Err(nothing(stopping()));
+    }
+    let id = draft.request_id;
+    let subject = Subject {
+        target_id: Some(id.clone()),
+        ..grant.subject.clone()
+    };
+    let confirmed = AuditEvent::Confirmed;
+    let listed = app.audit.add(confirmed, &subject, None).await;
+    listed.map_err(nothing)?;
+    let step = Step {
+        path: format!("/engine/v1/requests/{id}/approve"),
+        body: Some(json!({ "digest": draft.digest })),
+        target_id: Some(id.clone()),
+    };
+    let (event, result) = act(&app.engine, &step).await;
+    let code = result.as_ref().err().map(|refusal| refusal.1.code.as_str());
+    let _ = app.audit.add(event, &subject, code).await;
+    match result {
+        Ok(_) => Ok(id),
+        Err(refusal) => Err(((event == AuditEvent::Unknown).then_some(id), refusal)),
+    }
+}
+
+/// The owner's yes was for one question. When that ends early, so does its request, and no other.
+#[cfg(feature = "veta")]
+pub async fn stop_report(app: &App, grant: &Grant, id: &str) {
+    let (event, result) = act(&app.engine, &stop_step(id)).await;
+    let code = result.err().map(|refusal| refusal.1.code);
+    let subject = Subject {
+        name: "stop_request".into(),
+        confirm_ref: grant.subject.confirm_ref.clone(),
+        target_id: Some(id.into()),
+    };
+    let _ = app.audit.add(event, &subject, code.as_deref()).await;
 }
 
 async fn act(engine: &Engine, step: &Step) -> (AuditEvent, Result<Value, Refusal>) {
@@ -403,7 +579,7 @@ fn bad_input() -> Refusal {
     Refusal::bad("bad_input", "The action does not take this input.")
 }
 
-fn conflict(code: &str, say: &str) -> Refusal {
+pub fn conflict(code: &str, say: &str) -> Refusal {
     Refusal::new(StatusCode::CONFLICT, code, say)
 }
 
@@ -528,7 +704,7 @@ struct TaskView {
     task_key: String,
 }
 
-async fn get<T: DeserializeOwned>(engine: &Engine, path: &str) -> Result<T, Refusal> {
+pub async fn get<T: DeserializeOwned>(engine: &Engine, path: &str) -> Result<T, Refusal> {
     let answer = engine.call(Call::get(path)).await?;
     if answer.status != StatusCode::OK {
         return Err(answer.refusal());

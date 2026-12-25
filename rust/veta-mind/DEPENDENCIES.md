@@ -50,3 +50,15 @@ unicode-ident also includes Unicode-3.0. Preserve the upstream notices when dist
 | [winnow 0.7.15](https://docs.rs/crate/winnow/0.7.15/source/) | [LICENSE-MIT](https://docs.rs/crate/winnow/0.7.15/source/LICENSE-MIT) |
 | [winnow 1.0.5](https://docs.rs/crate/winnow/1.0.5/source/) | [LICENSE-MIT](https://docs.rs/crate/winnow/1.0.5/source/LICENSE-MIT) |
 | [zmij 1.0.23](https://docs.rs/crate/zmij/1.0.23/source/) | [LICENSE-MIT](https://docs.rs/crate/zmij/1.0.23/source/LICENSE-MIT) |
+
+Only for the TypeScript bindings, with the feature `ts` that no program turns on:
+
+| Package source | Licence text |
+| --- | --- |
+| [syn 2.0.119](https://docs.rs/crate/syn/2.0.119/source/) | [LICENSE-MIT](https://docs.rs/crate/syn/2.0.119/source/LICENSE-MIT) |
+| [termcolor 1.4.1](https://docs.rs/crate/termcolor/1.4.1/source/) | [LICENSE-MIT](https://docs.rs/crate/termcolor/1.4.1/source/LICENSE-MIT) |
+| [thiserror 2.0.24](https://docs.rs/crate/thiserror/2.0.24/source/) | [LICENSE-MIT](https://docs.rs/crate/thiserror/2.0.24/source/LICENSE-MIT) |
+| [thiserror-impl 2.0.24](https://docs.rs/crate/thiserror-impl/2.0.24/source/) | [LICENSE-MIT](https://docs.rs/crate/thiserror-impl/2.0.24/source/LICENSE-MIT) |
+| [ts-rs 12.0.1](https://docs.rs/crate/ts-rs/12.0.1/source/) | MIT, not in the package: [LICENSE](https://github.com/Aleph-Alpha/ts-rs/blob/main/LICENSE) |
+| [ts-rs-macros 12.0.1](https://docs.rs/crate/ts-rs-macros/12.0.1/source/) | MIT, not in the package: [LICENSE](https://github.com/Aleph-Alpha/ts-rs/blob/main/LICENSE) |
+| [winapi-util 0.1.11](https://docs.rs/crate/winapi-util/0.1.11/source/) | [LICENSE-MIT](https://docs.rs/crate/winapi-util/0.1.11/source/LICENSE-MIT) |

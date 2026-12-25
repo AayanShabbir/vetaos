@@ -45,7 +45,8 @@ async fn prepare(app: &Arc<App>) -> Prepared {
 }
 
 async fn confirm(app: &Arc<App>, prepared: Prepared) -> Result<Json<Done>, Refusal> {
-    actions::confirm(State(app.clone()), Path(prepared.confirm_id)).await
+    let owner = crate::guard::Owner::of_a_test();
+    actions::confirm(owner, State(app.clone()), Path(prepared.confirm_id)).await
 }
 
 #[tokio::test]

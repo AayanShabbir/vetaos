@@ -26,6 +26,8 @@ const PARTS: [(&str, u32, bool); 4] = [
 ];
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthSummary"))]
 pub struct Summary {
     pub version: u32,
     pub generated_at: String,
@@ -38,27 +40,36 @@ pub struct Summary {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthRange"))]
 pub struct Range {
     pub from: String,
     pub to: String,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthSource"))]
 pub struct SourceState {
     /// "live", "stale" or "unknown". "sample" is for screens with made-up data and never comes from here.
     pub state: &'static str,
     pub as_of: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub reason: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthPoint"))]
 pub struct Point {
     pub day: String,
     pub value: f64,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthBaseline"))]
 pub struct Baseline {
     pub median: f64,
     pub low: f64,
@@ -67,6 +78,8 @@ pub struct Baseline {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthSignal"))]
 pub struct SignalReport {
     pub id: &'static str,
     pub unit: &'static str,
@@ -80,6 +93,7 @@ pub struct SignalReport {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Readiness {
     pub score: Option<u32>,
     pub parts: Vec<Part>,
@@ -87,6 +101,8 @@ pub struct Readiness {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "ReadinessPart"))]
 pub struct Part {
     pub id: &'static str,
     pub points: u32,
@@ -95,6 +111,8 @@ pub struct Part {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthWorkout"))]
 pub struct WorkoutReport {
     pub day: String,
     pub kind: String,
@@ -104,6 +122,8 @@ pub struct WorkoutReport {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthNote"))]
 pub struct Note {
     pub level: &'static str,
     pub say: String,

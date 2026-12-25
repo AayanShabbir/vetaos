@@ -8,6 +8,7 @@ use crate::transport::Transport;
 use crate::{Error, Repo, Text};
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Issue {
     pub repo: Repo,
     pub number: u64,
@@ -15,8 +16,10 @@ pub struct Issue {
     pub author: Option<Text>,
     pub labels: Vec<Text>,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub created_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub updated_at: Option<OffsetDateTime>,
     pub age_days: Option<i64>,
     pub idle_days: Option<i64>,

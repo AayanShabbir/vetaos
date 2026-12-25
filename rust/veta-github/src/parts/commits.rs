@@ -15,6 +15,7 @@ const DAYS: i64 = 365;
 const MOST_PAGES: u32 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum AuthorKind {
     Person,
@@ -23,8 +24,11 @@ pub enum AuthorKind {
 
 /// Commits of one UTC day. Null, never 0, where the history was not read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "CommitDay"))]
 pub struct Day {
     #[serde(serialize_with = "plain_date")]
+    #[cfg_attr(feature = "ts", ts(type = "string"))]
     pub date: Date,
     pub total: Option<u64>,
     pub person: Option<u64>,
@@ -38,6 +42,8 @@ fn plain_date<S: serde::Serializer>(date: &Date, out: S) -> Result<S::Ok, S::Err
 
 /// A year of the default branch of one repository. The sums are null when a day is.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "CommitYear"))]
 pub struct Year {
     pub repo: Repo,
     pub total: Option<u64>,

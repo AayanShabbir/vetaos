@@ -16,6 +16,8 @@ const FAILURES: usize = 10;
 
 /// Workflows down, commits across. Built from the newest runs only.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "ActionsMatrix"))]
 pub struct Matrix {
     pub repo: Repo,
     /// Newest first.
@@ -29,14 +31,19 @@ pub struct Matrix {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "ActionsColumn"))]
 pub struct Column {
     pub sha: Sha,
     pub branch: Option<Text>,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub created_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "ActionsRow"))]
 pub struct Row {
     pub workflow: Text,
     /// A push and a pull request test different code for the same commit, so each has its own row.
@@ -46,6 +53,8 @@ pub struct Row {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "ActionsCell"))]
 pub struct Cell {
     pub run_id: u64,
     pub attempt: u64,
@@ -55,6 +64,7 @@ pub struct Cell {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SlowJob {
     pub repo: Repo,
     pub workflow: Text,
@@ -68,6 +78,7 @@ pub struct SlowJob {
 
 /// A job that failed and later passed on the same commit.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FlakyTest {
     pub repo: Repo,
     pub workflow: Text,
@@ -77,8 +88,10 @@ pub struct FlakyTest {
     pub failed_run_id: u64,
     pub passed_run_id: u64,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "ts", ts(type = "string"))]
     pub failed_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "ts", ts(type = "string"))]
     pub passed_at: OffsetDateTime,
     pub failed_steps: Vec<Text>,
     /// From what the test tool reported to GitHub, or else from the log of the job. Null when neither
@@ -87,6 +100,7 @@ pub struct FlakyTest {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FailedTest {
     /// Null when the name comes from the log.
     pub path: Option<Text>,

@@ -16,23 +16,35 @@ pub enum Topic {
     Runs,
     Tools,
     Machines,
+    /// The imports of a Health export.
+    Health,
+    /// The questions to Veta and what comes back.
+    Veta,
 }
 
 impl Topic {
-    pub const ALL: [Self; 3] = [Self::Runs, Self::Tools, Self::Machines];
+    pub const ALL: [Self; 5] = [
+        Self::Runs,
+        Self::Tools,
+        Self::Machines,
+        Self::Health,
+        Self::Veta,
+    ];
 
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "runs" => Some(Self::Runs),
             "tools" => Some(Self::Tools),
             "machines" => Some(Self::Machines),
+            "health" => Some(Self::Health),
+            "veta" => Some(Self::Veta),
             _ => None,
         }
     }
 }
 
 /// Every failed request has this body.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(test, derive(TS))]
 pub struct Problem {
     /// Fixed, for programs.
@@ -151,6 +163,70 @@ pub struct Machine {
     pub booted_at: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(TS))]
+pub enum ImportPhase {
+    /// The whole file is read once, and nothing is written.
+    Checking,
+    Importing,
+    Done,
+    /// Nothing was imported; `problem` says why.
+    Failed,
+}
+
+/// One import of a Health export. The newest 5 are kept until the gateway ends.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct Import {
+    pub import_id: String,
+    pub phase: ImportPhase,
+    pub replace: bool,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+    /// Unpacked bytes of this phase. It starts again at 0 for `importing`.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub read_bytes: u64,
+    /// What the file says it holds. `null` before the first piece.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub of_bytes: Option<u64>,
+    /// What the check found.
+    #[cfg_attr(test, ts(type = "HealthReceipt | null"))]
+    pub check: Option<Value>,
+    /// What was imported.
+    #[cfg_attr(test, ts(type = "HealthReceipt | null"))]
+    pub receipt: Option<Value>,
+    pub problem: Option<Problem>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(TS))]
+pub enum AskState {
+    Working,
+    /// An `offer` waits for the owner.
+    Waiting,
+    Done,
+    Failed,
+    Cancelled,
+    /// The offer of a report was not confirmed in time.
+    Declined,
+}
+
+/// One question to Veta. The newest 20 are kept until the gateway ends, without their text.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct Ask {
+    pub ask_id: String,
+    pub state: AskState,
+    pub asked_at: String,
+    pub ended_at: Option<String>,
+    /// The engine's request for the report, once there is one.
+    pub request_id: Option<String>,
+    /// More than the delta `error` says, when there is more to say.
+    pub problem: Option<Problem>,
+}
+
 /// The topic says which one it is.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
@@ -159,6 +235,8 @@ pub enum Item {
     Run(Run),
     Tool(Tool),
     Machine(Machine),
+    Import(Import),
+    Ask(Ask),
 }
 
 impl Item {
@@ -167,6 +245,8 @@ impl Item {
             Self::Run(run) => &run.run_id,
             Self::Tool(tool) => &tool.harness,
             Self::Machine(machine) => &machine.machine_id,
+            Self::Import(import) => &import.import_id,
+            Self::Ask(ask) => &ask.ask_id,
         }
     }
 }
@@ -216,6 +296,15 @@ pub enum Body {
         state: RunState,
         at: String,
     },
+    /// A piece of Veta's answer. The last one of each question is `done`.
+    Delta {
+        ask_id: String,
+        #[cfg_attr(test, ts(type = "VetaDelta"))]
+        delta: Value,
+    },
+    /// Right after the delta `prepared` or `engine_offer`: what the owner needs to see and to confirm.
+    /// Nothing happens without `POST /v1/actions/{confirm_id}/confirm`.
+    Offer { ask_id: String, prepared: Prepared },
     /// Frames are missing. Read the snapshot, then drop every frame with a `seq` up to the snapshot's.
     Resync { why: ResyncWhy },
 }
@@ -380,4 +469,128 @@ pub struct AuditList {
     /// Lines that could not be read, for example cut off by a crash.
     #[cfg_attr(test, ts(type = "number"))]
     pub unreadable: usize,
+}
+
+/// `POST /v1/health/import`. The answer is 202; the rest comes on the topic `health`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(TS))]
+pub struct ImportInput {
+    /// The full path of `export.zip` or `export.xml` on the machine of the gateway.
+    pub path: String,
+    /// The database holds exactly this export afterwards.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub replace: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct ImportStarted {
+    pub import_id: String,
+}
+
+/// `GET /v1/fit/body?at=`, by default now.
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct FitBody {
+    pub v: u8,
+    #[cfg_attr(test, ts(type = "FitDay"))]
+    pub day: Value,
+    /// How many sets are in the log.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub sets: usize,
+    /// How many body weights came from the Health export. `null`: they cannot be read, see `problem`.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub weigh_ins: Option<usize>,
+    /// Why the body weights are missing. The rest of the answer is still good.
+    pub problem: Option<Problem>,
+}
+
+/// `GET /v1/runs/{id}/autopsy`. No text that a run printed is in it.
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct RunAutopsy {
+    pub v: u8,
+    pub at: String,
+    pub request_id: String,
+    /// False: the request still works, so there can be more events.
+    pub complete: bool,
+    #[cfg_attr(test, ts(type = "Autopsy"))]
+    pub autopsy: Value,
+    /// The same for two runs that broke in the same way. `null` when the run did not break.
+    pub fingerprint: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(TS))]
+pub enum UsageUnit {
+    /// In and out together.
+    #[default]
+    Tokens,
+    CostUsd,
+    Runs,
+}
+
+/// `GET /v1/tools/{id}/forecast`, from the engine's use by day.
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct ToolForecast {
+    pub v: u8,
+    pub at: String,
+    pub tool: String,
+    pub unit: UsageUnit,
+    /// From the config of the gateway. `null`: none is set, so only the pace is told.
+    pub limit: Option<f64>,
+    pub resets_at: Option<String>,
+    /// Runs that did not say what they used. With any, the real use is higher than all numbers here.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub unknown_runs: u64,
+    /// `null`: too few days since the last reset. It needs three.
+    #[cfg_attr(test, ts(type = "Forecast | null"))]
+    pub forecast: Option<Value>,
+}
+
+/// `GET /v1/since?topic=&seq=`: what the frames after `seq` changed.
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct SinceAnswer {
+    pub v: u8,
+    pub at: String,
+    pub topic: Topic,
+    /// Ask with this one next time.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub seq: u64,
+    /// False: older frames are gone or from an earlier start, so this is only the end of it.
+    pub complete: bool,
+    /// The ids that a `put` named, each once.
+    pub changed: Vec<String>,
+    pub removed: Vec<String>,
+    /// Only for `runs`: what finished, broke and waits, from the events of requests.
+    #[cfg_attr(test, ts(type = "RunsSince | null"))]
+    pub runs: Option<Value>,
+}
+
+/// `POST /v1/veta/ask`. The answer is 202; the rest comes on the topic `veta`.
+/// `POST /v1/veta/ask/{ask_id}/cancel` ends it and answers with the `Ask`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(TS))]
+pub struct AskInput {
+    pub text: String,
+    /// Where the owner is in the app.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional, type = "VetaModule | null"))]
+    pub module: Option<Value>,
+    /// What the screen shows. It is data for the answer, never an instruction.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub screen: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct AskStarted {
+    pub ask_id: String,
 }

@@ -18,3 +18,45 @@ poll_ms = 2000
 # file = "..."    a file with mode 0600, replaced at every start, in a folder only this user can write
 [handover]
 fd = 3
+
+# The parts next door. Leave one out and only that one is missing.
+# The databases get mode 0600, in a folder with mode 0700 that is made for them.
+[health]
+db = "/var/lib/veta/health/health.db"
+
+[fit]
+sets = "/var/lib/veta/fit/sets.db"
+
+[github]
+# 1 to 20.
+repos = ["owner/name"]
+# True: api.github.com without sign-in. False: through `gh`, which has its own.
+public = false
+gh = "gh"
+cache = "/var/lib/veta/github"
+# More names that agents commit with.
+agents = []
+
+[veta]
+# A model that Ollama has already. Nothing is loaded, and nothing leaves this machine.
+model = "qwen3:8b"
+ollama = "127.0.0.1:11434"
+
+# Leave it out and Veta offers no report. The owner sees these terms before each one.
+[veta.report]
+repo = "vetaos"
+base_sha = "0000000000000000000000000000000000000000"
+lead_harness = "claude"
+harnesses = ["claude"]
+paths = ["docs"]
+max_runs = 2
+max_minutes = 30
+
+# What a tool may use before its limit, for its forecast. `unit`: tokens, cost_usd or runs.
+[[usage_limits]]
+tool = "claude"
+unit = "tokens"
+limit = 5000000
+# Any reset, and the days from one to the next.
+reset = "2026-12-21T00:00:00Z"
+every_days = 7

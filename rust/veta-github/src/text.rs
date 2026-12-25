@@ -7,6 +7,8 @@ const MAX_CHARS: usize = 300;
 
 /// Text to show: one line, no control, bidi or invisible characters, at most 300 characters.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubText"))]
 pub struct Text(String);
 
 impl Text {
@@ -57,6 +59,8 @@ impl<'de> Deserialize<'de> for Text {
 
 /// A commit id: 40 or 64 hex digits, so it can go into a path as it is.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubSha"))]
 pub struct Sha(String);
 
 impl fmt::Display for Sha {
@@ -78,6 +82,8 @@ impl<'de> Deserialize<'de> for Sha {
 
 /// `owner/name`, checked once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubRepo"))]
 pub struct Repo(String);
 
 impl Repo {

@@ -1,6 +1,6 @@
 //! One channel for each topic: what is known now, the last frames, and everyone who listens.
 use std::collections::{BTreeMap, HashSet, VecDeque};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::ws::Utf8Bytes;
@@ -8,7 +8,8 @@ use tokio::sync::broadcast;
 
 use crate::now;
 use crate::wire::{
-    Body, Frame, Item, LastAnswer, ResyncWhy, Snapshot, SourceHealth, SourceState, State, Topic, V,
+    Body, Frame, Item, LastAnswer, ResyncWhy, RunState, Snapshot, SourceHealth, SourceState, State,
+    Topic, V,
 };
 
 /// A frame as it goes to every client: made once, shared by all.
@@ -16,6 +17,40 @@ use crate::wire::{
 pub struct Sent {
     seq: u64,
     pub text: Utf8Bytes,
+    #[cfg_attr(not(feature = "analyze"), allow(dead_code))]
+    mark: Arc<Mark>,
+}
+
+/// What a frame was about, for `GET /v1/since`.
+#[cfg_attr(not(feature = "analyze"), allow(dead_code))]
+pub enum Mark {
+    Put(String),
+    Remove(String),
+    Event(Happened),
+    Other,
+}
+
+/// A change of state of a run, with the codes that the frame leaves out.
+#[cfg_attr(not(feature = "analyze"), allow(dead_code))]
+#[derive(Clone)]
+pub struct Happened {
+    pub run_id: String,
+    pub run_seq: u64,
+    pub kind: String,
+    pub state: RunState,
+    pub at: String,
+    pub code: Option<String>,
+    pub error: Option<String>,
+    pub exit_code: Option<i64>,
+}
+
+/// The frames that are still here, as marks.
+#[cfg(feature = "analyze")]
+pub struct Past {
+    /// The `seq` right before the oldest one.
+    pub floor: u64,
+    pub seq: u64,
+    pub marks: Vec<(u64, Arc<Mark>)>,
 }
 
 /// What is known about one source.
@@ -81,7 +116,7 @@ struct Channel {
 
 pub struct Hub {
     ring: usize,
-    channels: [Channel; 3],
+    channels: [Channel; Topic::ALL.len()],
 }
 
 fn source_of(topic: Topic) -> &'static str {
@@ -90,10 +125,21 @@ fn source_of(topic: Topic) -> &'static str {
         Topic::Runs => "engine_ledger",
         Topic::Tools => "engine_tools",
         Topic::Machines => "local_machine",
+        Topic::Health => "health_import",
+        Topic::Veta => "veta",
     }
 }
 
 fn frame(topic: Topic, seq: u64, body: Body) -> Sent {
+    let mark = match &body {
+        Body::Put { id, .. } => Mark::Put(id.clone()),
+        Body::Remove { id } => Mark::Remove(id.clone()),
+        _ => Mark::Other,
+    };
+    marked(topic, seq, body, mark)
+}
+
+fn marked(topic: Topic, seq: u64, body: Body, mark: Mark) -> Sent {
     let frame = Frame {
         v: V,
         topic,
@@ -106,6 +152,7 @@ fn frame(topic: Topic, seq: u64, body: Body) -> Sent {
     Sent {
         seq,
         text: text.into(),
+        mark: Arc::new(mark),
     }
 }
 
@@ -116,8 +163,12 @@ impl Channel {
     }
 
     fn push(&self, inner: &mut Inner, ring: usize, body: Body) {
-        inner.seq += 1;
-        let sent = frame(self.topic, inner.seq, body);
+        let sent = frame(self.topic, inner.seq + 1, body);
+        self.send(inner, ring, sent);
+    }
+
+    fn send(&self, inner: &mut Inner, ring: usize, sent: Sent) {
+        inner.seq = sent.seq;
         if inner.ring.len() == ring {
             inner.ring.pop_front();
         }
@@ -205,9 +256,36 @@ impl Hub {
     }
 
     /// Something that happened. The items stay as they are.
+    #[cfg(feature = "veta")]
     pub fn tell(&self, topic: Topic, body: Body) {
         let channel = self.channel(topic);
         channel.push(&mut channel.lock(), self.ring, body);
+    }
+
+    /// A run changed its state.
+    pub fn tell_run(&self, event: Happened) {
+        let channel = self.channel(Topic::Runs);
+        let mut inner = channel.lock();
+        let body = Body::Event {
+            run_id: event.run_id.clone(),
+            run_seq: event.run_seq,
+            kind: event.kind.clone(),
+            state: event.state,
+            at: event.at.clone(),
+        };
+        let sent = marked(Topic::Runs, inner.seq + 1, body, Mark::Event(event));
+        channel.send(&mut inner, self.ring, sent);
+    }
+
+    #[cfg(feature = "analyze")]
+    pub fn past(&self, topic: Topic) -> Past {
+        let inner = self.channel(topic).lock();
+        let marks = inner.ring.iter().map(|sent| (sent.seq, sent.mark.clone()));
+        Past {
+            floor: inner.ring.front().map_or(inner.seq, |sent| sent.seq - 1),
+            seq: inner.seq,
+            marks: marks.collect(),
+        }
     }
 
     pub fn snapshot(&self, topic: Topic) -> Snapshot {

@@ -1,7 +1,7 @@
 //! Follows the engine's event stream of every request at work. The lists are read only now and then, so
 //! a run that starts and ends in between would show only its end. Here every change of state arrives.
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::http::{StatusCode, header};
@@ -11,13 +11,16 @@ use tokio::task::JoinSet;
 use crate::App;
 use crate::actions::is_id;
 use crate::engine::{Call, contains};
-use crate::wire::{Body, RunState, Topic};
+use crate::hub::Happened;
+use crate::wire::RunState;
 
 const MAX_FOLLOWED: usize = 16;
 /// The engine says something at least every 15 seconds.
 const QUIET: Duration = Duration::from_secs(60);
 /// One message. The engine's own limit for an event is 8 KiB.
 const MAX_MESSAGE: usize = 256 * 1024;
+/// The codes of the engine and the runner are short words.
+const MAX_CODE: usize = 200;
 /// The engine's limit for a cursor.
 const MAX_CURSOR: usize = 4000;
 
@@ -118,6 +121,36 @@ struct Event {
     kind: String,
     state: Option<RunState>,
     at: String,
+    payload: Option<serde_json::Value>,
+}
+
+/// Which request a run belongs to. The engine's list of runs does not say it.
+#[derive(Default)]
+pub struct RequestsOfRuns(Mutex<(HashMap<String, String>, VecDeque<String>)>);
+
+const MAX_KNOWN_RUNS: usize = 5000;
+
+impl RequestsOfRuns {
+    pub fn learn(&self, run_id: &str, request_id: &str) {
+        let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (known, order) = &mut *guard;
+        if known.contains_key(run_id) {
+            return;
+        }
+        if order.len() == MAX_KNOWN_RUNS
+            && let Some(oldest) = order.pop_front()
+        {
+            known.remove(&oldest);
+        }
+        known.insert(run_id.into(), request_id.into());
+        order.push_back(run_id.into());
+    }
+
+    #[cfg(feature = "analyze")]
+    pub fn get(&self, run_id: &str) -> Option<String> {
+        let guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.0.get(run_id).cloned()
+    }
 }
 
 /// Until the stream ends. True when the engine itself said that the request has ended.
@@ -152,16 +185,24 @@ async fn follow(app: &App, id: &str, cursor: &mut Option<String>) -> bool {
             let Some((new, event)) = parse(&message) else {
                 continue;
             };
+            app.requests_of_runs.learn(&event.run_id, id);
             // A client gets it before the cursor moves on, so none is lost and none comes twice.
             if let Some(state) = event.state {
-                let body = Body::Event {
+                let payload = event.payload.unwrap_or_default();
+                let word = |key: &str| {
+                    let text = payload.get(key)?.as_str()?;
+                    (text.len() <= MAX_CODE).then(|| text.to_owned())
+                };
+                app.hub.tell_run(Happened {
+                    code: word("code"),
+                    error: word("error"),
+                    exit_code: payload.get("exit_code").and_then(|code| code.as_i64()),
                     run_id: event.run_id,
                     run_seq: event.seq,
                     kind: event.kind,
                     state,
                     at: event.at,
-                };
-                app.hub.tell(Topic::Runs, body);
+                });
             }
             *cursor = Some(new);
         }

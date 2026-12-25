@@ -6,6 +6,16 @@ rust-version = "1.98"
 publish = false
 description = "The local gateway between the VetaOS desktop app and the engine"
 
+[features]
+default = ["analyze", "fit", "github", "health", "veta"]
+# Each of these serves one crate next door. Without it, its addresses are not there.
+analyze = ["dep:veta-analyze"]
+# The sets are kept with the SQLite that veta-health brings along.
+fit = ["dep:time", "dep:veta-fit", "dep:veta-health"]
+github = ["dep:veta-github"]
+health = ["dep:veta-health"]
+veta = ["dep:veta-mind"]
+
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["json", "query", "ws"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
@@ -24,12 +34,21 @@ sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 toml = "0.9"
+time = { version = "0.3", default-features = false, features = ["formatting", "parsing", "std"], optional = true }
+veta-analyze = { path = "../veta-analyze", optional = true }
+veta-fit = { path = "../veta-fit", optional = true }
+veta-github = { path = "../veta-github", optional = true }
+veta-health = { path = "../veta-health", optional = true }
+veta-mind = { path = "../veta-mind", optional = true }
 
 [dev-dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 futures-util = { version = "0.3", features = ["sink"] }
 tokio-tungstenite = "0.29"
 ts-rs = { version = "12", features = ["no-serde-warnings"] }
+veta-github = { path = "../veta-github", features = ["ts"] }
+veta-health = { path = "../veta-health", features = ["ts"] }
+veta-mind = { path = "../veta-mind", features = ["ts"] }
 
 [lints.rust]
 unsafe_code = "forbid"

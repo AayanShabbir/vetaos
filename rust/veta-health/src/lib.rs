@@ -16,13 +16,19 @@ mod daily;
 mod export;
 mod file;
 mod report;
+pub mod sets;
 mod signal;
 mod stamp;
 mod store;
 
-pub use report::Summary;
+pub use report::{
+    Baseline, Note, Part, Point, Range, Readiness, SignalReport, SourceState, Summary,
+    WorkoutReport,
+};
 
-use export::{Item, Skipped};
+pub use export::Skipped;
+
+use export::Item;
 use stamp::Stamp;
 use store::Store;
 
@@ -40,7 +46,19 @@ pub enum Error {
     },
     NotHealth(&'static str),
     Database(String),
+    /// A workout set that cannot be true, or no place for it.
+    BadSet(&'static str),
+    /// Whoever watched the reading ended it. Nothing was imported.
+    Stopped,
     Io(io::Error),
+}
+
+/// How far the reading of an export is, in unpacked bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub read: u64,
+    /// What the file says it holds. A zip can be wrong about it.
+    pub of: u64,
 }
 
 /// A place in the unpacked `export.xml`.
@@ -65,6 +83,8 @@ impl fmt::Display for Error {
             ),
             Self::NotHealth(why) => write!(f, "not a Health export: {why}"),
             Self::Database(why) => write!(f, "database error: {why}"),
+            Self::BadSet(why) => write!(f, "this set was not kept: {why}"),
+            Self::Stopped => f.write_str("stopped, nothing was imported"),
             Self::Io(err) => write!(f, "system error: {err}"),
         }
     }
@@ -102,7 +122,9 @@ impl From<rusqlite::Error> for Error {
 }
 
 /// What one run read. Counts only, never a value.
-#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthReceipt"))]
 pub struct Receipt {
     /// False for a dry run.
     pub imported: bool,
@@ -118,8 +140,16 @@ pub struct Receipt {
 
 /// Reads the whole file and says what an import would read. Writes nothing.
 pub fn check(source: &Path) -> Result<Receipt, Error> {
+    check_watched(source, &mut |_| true)
+}
+
+/// As [`check`]. `watch` hears about every MiB or so, and its `false` ends the work with [`Error::Stopped`].
+pub fn check_watched(
+    source: &Path,
+    watch: &mut dyn FnMut(Progress) -> bool,
+) -> Result<Receipt, Error> {
     let mut tally = Tally::default();
-    let skipped = file::with_xml(source, |xml| {
+    let skipped = file::with_xml(source, watch, |xml| {
         export::read(xml, &mut |item| {
             tally.count(&item);
             Ok(())
@@ -131,9 +161,19 @@ pub fn check(source: &Path) -> Result<Receipt, Error> {
 /// All or nothing: any error leaves the database as it was. A second import of the same file changes nothing.
 /// With `replace` the database holds exactly this export afterwards, so what was deleted on the phone goes too.
 pub fn import(source: &Path, db: &Path, replace: bool) -> Result<Receipt, Error> {
+    import_watched(source, db, replace, &mut |_| true)
+}
+
+/// As [`import`], watched as in [`check_watched`]. A stop undoes everything too.
+pub fn import_watched(
+    source: &Path,
+    db: &Path,
+    replace: bool,
+    watch: &mut dyn FnMut(Progress) -> bool,
+) -> Result<Receipt, Error> {
     let mut tally = Tally::default();
     let mut added = 0;
-    let skipped = file::with_xml(source, |xml| {
+    let skipped = file::with_xml(source, watch, |xml| {
         let mut store = Store::create(db)?;
         store.fill(replace, |put| {
             let skipped = export::read(xml, &mut |item| {
@@ -159,6 +199,25 @@ pub fn summary(db: &Path, days: u32, now: i64) -> Result<Summary, Error> {
         Err(err) => return Err(err),
     };
     report::build(store.as_ref(), days, now)
+}
+
+/// The newest `most` body weights as (seconds since 1970, grams), oldest first. A missing database has none.
+pub fn weights(db: &Path, most: usize) -> Result<Vec<(i64, u32)>, Error> {
+    let store = match Store::open(db) {
+        Ok(store) => store,
+        Err(Error::NotFound) => return Ok(Vec::new()),
+        Err(err) => return Err(err),
+    };
+    if store.as_of()?.is_none() {
+        return Ok(Vec::new());
+    }
+    let weight = signal::SIGNALS.iter().find(|signal| signal.id == "weight");
+    let weight = weight.ok_or(Error::NotFound)?;
+    store.newest(weight, most).map(|rows| {
+        // Kilograms within the plausible range of the signal, so the grams fit.
+        let grams = |kg: f64| (kg * 1000.0).round() as u32;
+        rows.into_iter().map(|(at, kg)| (at, grams(kg))).collect()
+    })
 }
 
 #[derive(Default)]

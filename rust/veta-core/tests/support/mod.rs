@@ -49,6 +49,12 @@ pub struct Facts {
     /// The events of a request, as `(run, state)`, and whether the request has ended. The stream
     /// gives what comes after the cursor and is then over, with or without the engine's own end.
     pub events: BTreeMap<String, (Vec<RunEvent>, bool)>,
+    /// What the stream of a request sends, whole and as it is. It comes before `events`.
+    pub stories: BTreeMap<String, String>,
+    /// Without the engine's end, as while a request is at work.
+    pub stories_stay_open: bool,
+    /// The id that the next draft gets. The engine then gives back its terms with a correct digest.
+    pub next_draft: Option<String>,
     /// What `/health/ready` answers instead of its report.
     pub ready_status: Option<u16>,
     pub seen: Vec<Seen>,
@@ -114,8 +120,7 @@ impl FakeEngine {
             "goal": goal, "kind": "change", "repo": "demo", "lead_harness": "tester",
             "harnesses": ["tester"], "max_runs": 3, "max_minutes": 30,
         });
-        assert!(goal.is_ascii(), "then serde_json and Python write the same");
-        let digest = format!("{:x}", Sha256::digest(terms.to_string()));
+        let digest = digest_of(&terms);
         let body = json!({
             "request_id": id, "state": state, "digest": digest, "terms": terms, "runs": runs,
         });
@@ -123,11 +128,48 @@ impl FakeEngine {
             .await;
     }
 
+    /// A request with one run, and all that the run did: the kind of each event and its payload.
+    pub async fn set_story(&self, id: &str, run_id: &str, state: &str, events: &[(&str, Value)]) {
+        let run = json!({
+            "run_id": run_id, "parent_run_id": null, "harness": "tester", "kind": "change",
+            "state": state, "retry_of": null, "usage": {},
+        });
+        self.set_request(id, "done", "Fix it", json!([run])).await;
+        let mut text = String::from(": keepalive\n\n");
+        for (n, (kind, payload)) in events.iter().enumerate() {
+            let state = match *kind {
+                "claimed" => json!("running"),
+                "finished" => json!(state),
+                _ => json!(null),
+            };
+            let seq = n + 1;
+            let data = json!({
+                "run_id": run_id, "seq": seq, "type": kind, "state": state,
+                "at": format!("2026-01-02T03:04:{seq:02}.000Z"), "payload": payload,
+            });
+            text += &format!("id: {run_id}:{seq}\nevent: event\ndata: {data}\n\n");
+        }
+        text += "event: end\ndata: {}\n\n";
+        self.facts.lock().await.stories.insert(id.into(), text);
+        let row = json!({
+            "request_id": id, "state": "done", "reason": null, "goal": "Fix it",
+            "runs_used": 1, "run_states": [state],
+        });
+        let list = json!({ "requests": [row], "next": null });
+        self.reply("/engine/v1/requests", 200, list).await;
+    }
+
     pub async fn posts(&self) -> Vec<(String, String)> {
         let facts = self.facts.lock().await;
         let posts = facts.seen.iter().filter(|seen| seen.method == "POST");
         posts.map(|s| (s.uri.clone(), s.body.clone())).collect()
     }
+}
+
+fn digest_of(terms: &Value) -> String {
+    let text = terms.to_string();
+    assert!(text.is_ascii(), "then serde_json and Python write the same");
+    format!("{:x}", Sha256::digest(text))
 }
 
 async fn engine_answer(State(facts): State<Arc<Mutex<Facts>>>, request: Request) -> Response {
@@ -172,6 +214,30 @@ async fn engine_answer(State(facts): State<Arc<Mutex<Facts>>>, request: Request)
     let key = format!("{} {path}", parts.method);
     if let Some((status, body)) = facts.replies.get(&key).or(facts.replies.get(&path)) {
         return answer(*status, body);
+    }
+    let story = path
+        .strip_prefix("/engine/v1/requests/")
+        .and_then(|rest| facts.stories.get(rest.strip_suffix("/stream")?));
+    if let Some(story) = story {
+        let kind = [(header::CONTENT_TYPE, "text/event-stream")];
+        if facts.stories_stay_open {
+            let text = story.replace("event: end\ndata: {}\n\n", "");
+            let text = futures_util::stream::iter([Ok::<_, std::io::Error>(Bytes::from(text))]);
+            let open = text.chain(futures_util::stream::pending());
+            return (kind, Body::from_stream(open)).into_response();
+        }
+        return (kind, story.clone()).into_response();
+    }
+    if key == "POST /engine/v1/requests"
+        && let Some(id) = facts.next_draft.take()
+    {
+        let mut terms: Value = serde_json::from_slice(&body).unwrap();
+        terms["repair_rounds"] = json!(1);
+        let digest = digest_of(&terms);
+        return answer(
+            201,
+            &json!({"request_id": id, "state": "draft", "digest": digest, "terms": terms}),
+        );
     }
     let events = path
         .strip_prefix("/engine/v1/requests/")
@@ -283,6 +349,11 @@ pub async fn gateway_with(
         handover: Handover::File(dir.join("unused")),
         allowed_origins: vec!["http://127.0.0.1:5173".into()],
         poll_ms: 20,
+        health: None,
+        fit: None,
+        github: None,
+        veta: None,
+        usage_limits: Vec::new(),
         ring: 10_000,
         confirm_life: Duration::from_secs(120),
         call_time: Duration::from_secs(5),
@@ -438,4 +509,103 @@ pub fn items_of(snapshot: &Value) -> BTreeMap<String, Value> {
     items
         .map(|item| (item["run_id"].as_str().unwrap().into(), item.clone()))
         .collect()
+}
+
+/// A made-up Health export of three weeks, as the iPhone writes it.
+pub fn write_export(path: &Path) {
+    let mut text = String::from("<?xml version=\"1.0\"?>\n<HealthData>\n");
+    text += " <ExportDate value=\"2026-06-30 09:00:00 +0000\"/>\n";
+    let mut record = |kind: &str, unit: &str, value: String, at: &str| {
+        text += &format!(
+            " <Record type=\"HKQuantityTypeIdentifier{kind}\" sourceName=\"Made-up Watch\" unit=\"{unit}\" \
+             startDate=\"{at}\" endDate=\"{at}\" value=\"{value}\"/>\n"
+        );
+    };
+    for day in 9..=30 {
+        let at = format!("2026-06-{day:02} 07:00:00 +0000");
+        record(
+            "RestingHeartRate",
+            "count/min",
+            (55 + day % 3).to_string(),
+            &at,
+        );
+        record("BodyMass", "kg", format!("{}.5", 70 + day % 2), &at);
+    }
+    text += "</HealthData>\n";
+    std::fs::write(path, text).unwrap();
+}
+
+/// A fake Ollama with one model, `demo`. The test says what it answers to a plan and to an answer.
+pub struct FakeOllama {
+    pub address: SocketAddr,
+    pub script: Arc<Mutex<Script>>,
+}
+
+#[derive(Default)]
+pub struct Script {
+    pub plan: Value,
+    /// `None`: it quotes the first line of every record.
+    pub answer: Option<Value>,
+    /// How long it thinks before an answer.
+    pub wait: Duration,
+    /// Everything it was ever told.
+    pub heard: Vec<String>,
+}
+
+impl FakeOllama {
+    pub async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let script: Arc<Mutex<Script>> = Arc::default();
+        let router = Router::new()
+            .fallback(ollama_answer)
+            .with_state(script.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        Self { address, script }
+    }
+
+    pub async fn plan(&self, calls: Value) {
+        self.script.lock().await.plan = json!({ "calls": calls });
+    }
+
+    pub async fn heard(&self) -> String {
+        self.script.lock().await.heard.join("\n")
+    }
+}
+
+async fn ollama_answer(State(script): State<Arc<Mutex<Script>>>, request: Request) -> Response {
+    let path = request.uri().path().to_owned();
+    if path == "/api/tags" {
+        return axum::Json(json!({"models": [{"name": "demo:latest"}]})).into_response();
+    }
+    assert_eq!(path, "/api/chat");
+    let body = axum::body::to_bytes(request.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let (wait, content) = {
+        let mut script = script.lock().await;
+        script.heard.push(String::from_utf8(body.to_vec()).unwrap());
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        let input = body["messages"][1]["content"].as_str().unwrap();
+        match input.split_once("\n<data>") {
+            None => (Duration::ZERO, script.plan.clone()),
+            Some((_, data)) => {
+                let data = data.strip_suffix("</data>").unwrap();
+                let data: Value = serde_json::from_str(data).unwrap();
+                let records = data["evidence"].as_array().unwrap().iter();
+                let quotes = records.map(|record| {
+                    let line = record["text"].as_str().unwrap().lines().next();
+                    json!({"text": line, "source": record["source"]["id"]})
+                });
+                let quotes = json!({ "claims": quotes.collect::<Vec<_>>() });
+                (script.wait, script.answer.clone().unwrap_or(quotes))
+            }
+        }
+    };
+    tokio::time::sleep(wait).await;
+    axum::Json(json!({
+        "message": {"role": "assistant", "content": content.to_string()},
+        "done": true, "done_reason": "stop",
+    }))
+    .into_response()
 }

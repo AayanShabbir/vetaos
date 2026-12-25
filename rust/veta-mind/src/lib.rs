@@ -40,6 +40,8 @@ pub struct Screen {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "VetaState"))]
 #[serde(rename_all = "snake_case")]
 pub enum State {
     Listening,
@@ -48,14 +50,18 @@ pub enum State {
 }
 
 /// A host quote for a single report. Unknown fields serialize as null.
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "VetaEstimate"))]
 pub struct Estimate {
     pub seconds: Option<u32>,
     pub cost_microusd: Option<u64>,
 }
 
 /// Render text as plain text; source_id alone is a citation, never parse the prose.
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "VetaDelta"))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Delta {
     State {
@@ -89,6 +95,8 @@ pub enum Delta {
 
 /// Closed vocabulary only: no request, adapter error, raw model output or path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "VetaError"))]
 #[serde(rename_all = "snake_case")]
 pub enum Error {
     BackendMissing,
@@ -138,6 +146,8 @@ pub struct Limits {
     pub bytes: usize,
     pub tool_time: Duration,
     pub backend_time: Duration,
+    /// For the one report of the engine, which takes minutes and not seconds.
+    pub report_time: Duration,
 }
 
 impl Default for Limits {
@@ -147,6 +157,7 @@ impl Default for Limits {
             bytes: 8192,
             tool_time: Duration::from_secs(5),
             backend_time: Duration::from_secs(120),
+            report_time: Duration::from_secs(120),
         }
     }
 }
@@ -297,7 +308,12 @@ impl Mind {
             }
         }
         let request = Request::answer(question, &screen, &evidence, hard);
-        let sentences = model::answer(backend, request, limits.backend_time, &evidence).await?;
+        let time = if hard {
+            limits.report_time
+        } else {
+            limits.backend_time
+        };
+        let sentences = model::answer(backend, request, time, &evidence).await?;
         emit(
             tx,
             Delta::State {

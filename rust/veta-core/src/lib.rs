@@ -2,6 +2,7 @@
 //!
 //! - `GET /v1/health`, `GET /v1/snapshot/{topic}`, `GET /v1/audit`
 //! - `GET /v1/stream?topics=runs,tools,machines` as WebSocket, see [`wire::Hello`] and [`wire::Frame`]
+//! - the parts next door: health, fit, github, analyze and veta, see `parts`
 //! - `POST /v1/actions/{name}/prepare`, then `POST /v1/actions/{confirm_id}/confirm`
 //! - the engine's own routes under their own paths, by the allow-list in `proxy.rs`
 //!
@@ -20,13 +21,24 @@ mod follow;
 mod guard;
 mod hub;
 mod machine;
+mod parts;
 mod poll;
 mod proxy;
 mod serve;
 mod stream;
 
-#[cfg(test)]
+// They show every part, so they need every part.
+#[cfg(all(
+    test,
+    feature = "analyze",
+    feature = "fit",
+    feature = "github",
+    feature = "health",
+    feature = "veta"
+))]
 mod bindings;
+#[cfg(all(test, feature = "analyze", feature = "fit"))]
+mod mirrors;
 #[cfg(test)]
 mod tests;
 
@@ -61,19 +73,27 @@ struct App {
     audit: audit::Audit,
     guard: guard::Guard,
     sockets: Arc<Semaphore>,
+    requests_of_runs: follow::RequestsOfRuns,
+    /// Empty when no part is built in.
+    #[allow(dead_code)]
+    parts: parts::Parts,
     /// True once the gateway stops. Connections and streams end by it.
     closing: watch::Sender<bool>,
 }
 
 impl App {
     async fn new(config: Config, token: Secret, port: u16) -> io::Result<Self> {
+        let hub = hub::Hub::new(config.ring);
+        parts::begin(&hub, &config);
         Ok(Self {
-            hub: hub::Hub::new(config.ring),
+            hub,
             engine: engine::Engine::new(&config)?,
             actions: actions::Actions::default(),
             audit: audit::Audit::open(&config.audit_file).await?,
             guard: guard::Guard::new(token, port, config.allowed_origins.clone()),
             sockets: Arc::new(Semaphore::new(stream::MAX_SOCKETS as usize)),
+            requests_of_runs: Default::default(),
+            parts: Default::default(),
             closing: watch::Sender::new(false),
             config,
         })
@@ -106,7 +126,8 @@ pub async fn run(
         .route("/v1/audit", get(audit_list))
         .route("/v1/stream", get(stream::open))
         .route("/v1/actions/{name}/prepare", post(actions::prepare))
-        .route("/v1/actions/{name}/confirm", post(actions::confirm))
+        .route("/v1/actions/{name}/confirm", post(actions::confirm));
+    let router = parts::routes(router)
         .method_not_allowed_fallback(async || Refusal::method())
         .fallback(proxy::pass)
         .layer(middleware::from_fn_with_state(app.clone(), guard::check))
@@ -160,7 +181,7 @@ async fn snapshot(
         None => Err(Refusal::new(
             StatusCode::NOT_FOUND,
             "topic_unknown",
-            "There is no such topic. Use runs, tools or machines.",
+            "There is no such topic. Use runs, tools, machines, health or veta.",
         )),
     }
 }

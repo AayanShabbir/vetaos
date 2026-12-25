@@ -11,6 +11,8 @@ use tokio::time::timeout;
 use crate::{Delta, Error, Limits, Pending, emit};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "VetaModule"))]
 #[serde(rename_all = "snake_case")]
 pub enum Module {
     Life,
@@ -22,7 +24,9 @@ pub enum Module {
     Settings,
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "VetaSource"))]
 pub struct Source {
     pub id: String,
     pub label: String,
@@ -30,14 +34,16 @@ pub struct Source {
 }
 
 /// The adapter supplies provenance separately. Never deserialize a document into this.
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Evidence {
     pub source: Source,
     pub text: String,
 }
 
 /// The host binds this opaque id to the exact proposed changes and owns confirmation.
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "VetaPrepared"))]
 pub struct Prepared {
     pub confirm_id: String,
     pub say: String,

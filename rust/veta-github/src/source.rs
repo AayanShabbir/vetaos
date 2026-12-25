@@ -4,6 +4,8 @@ use time::OffsetDateTime;
 use crate::Repo;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubState"))]
 #[serde(rename_all = "lowercase")]
 pub enum State {
     Live,
@@ -15,12 +17,16 @@ pub enum State {
 
 /// How sure the reader is of one part.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubSource"))]
 pub struct Source {
     pub state: State,
     /// When GitHub last confirmed the oldest piece that was used.
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub as_of: Option<OffsetDateTime>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub reason: Option<String>,
 }
 
@@ -35,6 +41,7 @@ impl Source {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RepoSource {
     pub repo: Repo,
     pub source: Source,
