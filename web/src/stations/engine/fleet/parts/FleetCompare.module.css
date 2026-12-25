@@ -1,0 +1,192 @@
+/* Two tools, back to back: A grows to the left, B grows to the right. */
+.compare {
+  --day: 12px;
+  --lamp: 3px;
+
+  flex: none;
+}
+
+.compare > div {
+  gap: 12px;
+}
+
+.heads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.side {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: center;
+}
+
+.side[data-place='B'] {
+  direction: rtl;
+}
+
+.side > * {
+  direction: ltr;
+}
+
+.side[data-place='B'] :is(.name, .role) {
+  text-align: right;
+}
+
+.tag {
+  border: 1px solid var(--border-hairline-strong);
+  line-height: 18px;
+  text-align: center;
+}
+
+.side[data-place='A'] .tag {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+  color: var(--hv-accent);
+}
+
+.name {
+  overflow: hidden;
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role {
+  grid-column: 1 / -1;
+}
+
+.verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border: solid var(--hv-edge-dim);
+  border-width: 1px 0;
+  font-weight: 500;
+}
+
+.verdict p {
+  margin: 0;
+}
+
+/* Where there is room: both strips on one line of days, A upwards and B downwards. */
+.mirror {
+  display: none;
+  grid-template-columns: 16px auto;
+  gap: 4px 8px;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.days {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+}
+
+.mirror > span:first-child {
+  align-self: end;
+}
+
+.rungs {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rung {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 4px 8px;
+}
+
+.label {
+  color: var(--text-secondary);
+}
+
+.value {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-secondary);
+}
+
+.value[data-side='b'] {
+  flex-direction: row-reverse;
+}
+
+/* The two tracks meet in the middle, under the name of the measure. */
+.tracks {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.track {
+  display: flex;
+  height: 4px;
+  background: var(--hv-edge-dim);
+}
+
+.track[data-side='a'] {
+  justify-content: flex-end;
+}
+
+.track[data-known='false'] {
+  background: repeating-linear-gradient(to right, var(--border-hairline-strong) 0 2px, transparent 2px 5px);
+}
+
+.track i {
+  background: var(--border-hairline-strong);
+  transition: width var(--motion-settle) var(--ease-settle);
+}
+
+.rung[data-lead='a'] .value[data-side='a'],
+.rung[data-lead='b'] .value[data-side='b'] {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.rung[data-lead='a'] .track[data-side='a'] i,
+.rung[data-lead='b'] .track[data-side='b'] i {
+  background: var(--text-primary);
+}
+
+@media (width < 1800px) {
+  .how {
+    display: none;
+  }
+}
+
+/* The strips need the height of a tall window too. */
+@media (width >= 2400px) and (height >= 1300px) {
+  .compare {
+    --day: 30px;
+    --lamp: 6px;
+  }
+
+  .compare > div {
+    gap: 24px;
+  }
+
+  .mirror {
+    display: grid;
+  }
+
+  .rungs {
+    gap: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track i {
+    transition: none;
+  }
+}

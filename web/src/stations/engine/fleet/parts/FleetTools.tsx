@@ -1,9 +1,11 @@
-import { Empty, Meta, Panel, StateChip } from '../../../../components/kit/kit';
+import { Panel } from '../../../../components/deck';
+import { Empty, Meta, StateChip } from '../../../../components/kit/kit';
 import { canonicalHarnessName } from '../../../../data/harnesses';
 import type { createRequestAdapter } from '../../../../requests/requestAdapter';
 import { latest, noDataReason, useEngineData } from '../../../../requests/useEngineData';
 import styles from '../EngineFleetView.module.css';
 import { formatUtcStamp } from '../fleetOverview';
+import { unknown } from './harnessBits';
 
 const readTools = (adapter: ReturnType<typeof createRequestAdapter>) => adapter.tools();
 
@@ -15,16 +17,20 @@ export function FleetTools() {
   const data = snapshot?.data ?? null;
   return (
     <Panel
-      className={styles.knowledge}
+      id="fleet-tools"
       title="Tools on the Rig"
-      meta={!snapshot ? 'Not known' : snapshot.state === 'live' ? 'From the Engine' : `Old copy from ${snapshot.fetched_at}`}
+      source={
+        snapshot
+          ? { state: snapshot.state === 'live' ? 'live' : 'stale', asOf: snapshot.fetched_at }
+          : unknown(noDataReason(read))
+      }
     >
       {data ? (
-        <ul className={`${styles.serviceList} ${styles.toolList}`} aria-label="Tools on the Rig">
+        <ul className={styles.services} aria-label="Tools on the Rig">
           {data.tools.map((tool) => (
             <li key={tool.harness}>
               <strong>{canonicalHarnessName(tool.harness)}</strong>
-              <Meta>
+              <Meta className={styles.wrap}>
                 {`${tool.version ?? 'version not known'} · ${tool.queued} queued · ${
                   tool.last_run_at ? `last run ${formatUtcStamp(tool.last_run_at) ?? tool.last_run_at}` : 'no run yet'
                 }${tool.last_error ? ` · ${tool.last_error}` : ''}`}
@@ -39,9 +45,7 @@ export function FleetTools() {
           ))}
         </ul>
       ) : (
-        <Empty title="Not known" loading={!read}>
-          <p>{noDataReason(read)}</p>
-        </Empty>
+        <Empty title="Not known" loading={!read} />
       )}
     </Panel>
   );

@@ -1,8 +1,12 @@
-import { Btn, KeyValue, Meta, Panel, StateChip } from '../../../../components/kit/kit';
+import type { NamedAction } from '../../../../actions/namedActions';
+import { Panel, type Source } from '../../../../components/deck';
+import { Btn, KeyValue, Meta, StateChip } from '../../../../components/kit/kit';
 import type { WorkspaceReadStatus } from '../../../../data/engineStore';
 import type { Workspace } from '../../../../workspace/readContract';
 import styles from '../EngineFleetView.module.css';
 import { knowledgeServiceReading, knowledgeSummary } from '../fleetOverview';
+import { unknown } from './harnessBits';
+import { Unknown } from './rackCells';
 
 const STATE_WORD: Record<WorkspaceReadStatus, string> = {
   idle: 'Not checked',
@@ -17,53 +21,46 @@ export function FleetKnowledge({
   status,
   workspaces,
   fetchedAt,
-  onRead,
+  readAction,
 }: {
   status: WorkspaceReadStatus;
   workspaces: readonly Workspace[];
   fetchedAt: string | null;
-  onRead: () => void;
+  readAction: NamedAction;
 }) {
   const reading = knowledgeServiceReading(status, workspaces, fetchedAt);
   const summary = knowledgeSummary(status, workspaces, fetchedAt);
   const extra = summary.open !== null && summary.open > summary.names.length ? summary.open - summary.names.length : 0;
+  const source: Source = summary.has
+    ? { state: status === 'cached' ? 'stale' : 'live', asOf: fetchedAt }
+    : unknown(reading.detail);
 
   return (
-    <Panel
-      className={styles.knowledge}
-      id="fleet-knowledge"
-      title="Knowledge"
-      meta="Savant workspace read"
-      actions={
-        <div className={styles.knowledgeActions}>
-          <StateChip tone={reading.tone}>{STATE_WORD[status]}</StateChip>
-          <Btn variant="quiet" data-testid="fleet-knowledge-read" onClick={onRead}>
-            {status === 'loading' ? 'Checking' : summary.has ? 'Read again' : 'Check'}
-          </Btn>
-        </div>
-      }
-    >
+    <Panel id="fleet-knowledge" title="Knowledge" source={source}>
       <KeyValue
         rows={[
-          ['Snapshot', summary.stamp ?? '—'],
-          [
-            'Workspaces',
-            summary.has ? `${summary.workspaces} total · ${summary.open} open` : '—',
-          ],
-          ['Tasks', summary.has ? 'Not in the live read' : '—'],
+          ['Savant read', <StateChip tone={reading.tone}>{STATE_WORD[status]}</StateChip>],
+          ['Snapshot', summary.stamp ?? <Unknown />],
+          ['Workspaces', summary.has ? `${summary.workspaces} total · ${summary.open} open` : <Unknown />],
+          ['Tasks', summary.has ? 'Not in the live read' : <Unknown />],
         ]}
       />
       {summary.names.length ? (
-        <Meta className={styles.knowledgeNames}>
+        <Meta className={styles.wrap}>
           Open: {summary.names.join(' · ')}
           {extra ? ` +${extra}` : ''}
         </Meta>
       ) : null}
-      <Meta className={styles.knowledgeNote}>
-        {summary.has
-          ? 'Snapshot time and counts come from the live Savant read.'
-          : 'Press Check to run the existing Savant read.'}
-      </Meta>
+      <div className={styles.foot}>
+        <Btn data-testid="fleet-knowledge-read" action={readAction}>
+          {status === 'loading' ? 'Checking' : summary.has ? 'Read again' : 'Check'}
+        </Btn>
+        <Meta>
+          {summary.has
+            ? 'Snapshot time and counts come from the live Savant read.'
+            : 'Press Check to run the existing Savant read.'}
+        </Meta>
+      </div>
     </Panel>
   );
 }

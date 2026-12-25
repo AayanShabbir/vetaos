@@ -1,42 +1,47 @@
-import { Meta, Panel, StateChip } from '../../../../components/kit/kit';
+import { Panel } from '../../../../components/deck';
+import { Meta, StateChip } from '../../../../components/kit/kit';
 import { type HarnessProvenance } from '../../../../data/engineProvenance';
 import { canonicalHarnessName } from '../../../../data/harnesses';
 import { useMacStatus } from '../../shared/useMacStatus';
 import styles from '../EngineFleetView.module.css';
 import { harnessesOnMachine, MACHINE_FACTS } from '../fleetOverview';
-import { statusTone } from './harnessBits';
+import { statusTone, unknown } from './harnessBits';
 
+/** Where the tools run: one line for each machine. */
 export function FleetMachines({ harnesses }: { harnesses: readonly HarnessProvenance[] }) {
   const mac = useMacStatus();
   return (
-    <div className={styles.machines} aria-label="Machines">
-      {MACHINE_FACTS.map((machine) => {
-        const on = harnessesOnMachine(harnesses, machine.id);
-        return (
-          <Panel
-            key={machine.id}
-            className={styles.machine}
-            data-machine={machine.id}
-            title={machine.id}
-            meta={`${machine.role} · ${on.length} harnesses`}
-          >
-            <dl className={styles.machineFacts}>
-              <dt>Known</dt>
-              <dd>{machine.id === 'Mac' && mac ? mac : machine.known}</dd>
-              <dt>Services</dt>
-              <dd>{machine.services}</dd>
-            </dl>
-            {machine.note ? <Meta>{machine.note}</Meta> : null}
-            <div className={styles.machineHarnesses} aria-label={`Harnesses on ${machine.id}`}>
-              {on.map((h) => (
-                <StateChip key={h.id} tone={statusTone(h)} boxed>
-                  {canonicalHarnessName(h.name)}
-                </StateChip>
-              ))}
-            </div>
-          </Panel>
-        );
-      })}
-    </div>
+    <Panel
+      id="fleet-machines"
+      title="Machines"
+      source={unknown(
+        mac
+          ? 'Only this Mac was read. The rest is the checked-in list.'
+          : 'No machine was read. Roles and services are the checked-in list.',
+      )}
+    >
+      <ul className={styles.machines} aria-label="Machines">
+        {MACHINE_FACTS.map((machine) => (
+          <li key={machine.id} className={styles.machine} data-machine={machine.id}>
+            <strong>{machine.id}</strong>
+            <span className={styles.stack}>
+              <span>{machine.role}</span>
+              <Meta>{machine.id === 'Mac' && mac ? mac : machine.known}</Meta>
+              {machine.note ? <Meta>{machine.note}</Meta> : null}
+            </span>
+            <span className={styles.stack}>
+              <span className={styles.chips}>
+                {harnessesOnMachine(harnesses, machine.id).map((h) => (
+                  <StateChip key={h.id} tone={statusTone(h)} boxed>
+                    {canonicalHarnessName(h.name)}
+                  </StateChip>
+                ))}
+              </span>
+              <Meta>{machine.services}</Meta>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }

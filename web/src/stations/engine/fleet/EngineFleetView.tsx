@@ -1,10 +1,12 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { pressAction, registerActions, type NamedAction } from '../../../actions/namedActions';
+import { Panel, type Source } from '../../../components/deck';
 import {
   resolveStationReadState,
   type StationDataState,
   type StationReadState,
 } from '../../../components/StationReadout';
-import { Btn, Empty, Meta, Panel, type DiagnosticSource } from '../../../components/kit/kit';
+import { Btn, Segments, StateChip, type DiagnosticSource } from '../../../components/kit/kit';
 import { resolveHarness, useEngineMap } from '../../../data/engineMapStore';
 import { HARNESS_TOTAL_COUNT, harnessRecords } from '../../../data/engineProvenance';
 import { useEngine } from '../../../data/engineStore';
@@ -12,6 +14,7 @@ import { useLedger } from '../../../ledger/ledgerStore';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
 import { useGitHub } from '../github/useGitHub';
+import { useWide } from '../shared/useWide';
 import styles from './EngineFleetView.module.css';
 import {
   engineServiceReading,
@@ -19,6 +22,8 @@ import {
   knowledgeServiceReading,
   ledgerServiceReading,
 } from './fleetOverview';
+import { isRank, rackUnit, RANKS, rankUnits, rivalOf, type RankBy } from './fleetRack';
+import { FleetCompare } from './parts/FleetCompare';
 import { FleetInspector } from './parts/FleetInspector';
 import { FleetKnowledge } from './parts/FleetKnowledge';
 import { FleetMachines } from './parts/FleetMachines';
@@ -27,6 +32,7 @@ import { FleetSample } from './parts/FleetSample';
 import { FleetServices, type ServiceEntry } from './parts/FleetServices';
 import { FleetTable } from './parts/FleetTable';
 import { FleetTools } from './parts/FleetTools';
+import { unknown } from './parts/harnessBits';
 
 const PROVENANCE = {
   local: 'Example data · Not live / Not probed',
@@ -43,7 +49,7 @@ const STATE_COPY = {
   },
   empty: {
     heading: 'Empty',
-    body: 'Simulated example empty state. No read transport exists in this build, so no fleet read returned. No placeholder rows are shown.',
+    body: 'Simulated example empty state. No read transport exists in this build, so no fleet read returned. The rack below is dark: no sample values are shown.',
     source: 'Example fixture · no source connected · Simulated empty · no read transport',
   },
   unavailable: {
@@ -52,6 +58,20 @@ const STATE_COPY = {
     source: 'Fleet telemetry · Unavailable · not connected',
   },
 } as const;
+
+type DockTab = 'runs' | 'machines' | 'services' | 'knowledge' | 'load' | 'rig';
+
+/** The oldest of the reads that answered, so the badge never claims more than the weakest one. */
+function servicesSource(entries: readonly ServiceEntry[], reads: readonly (Source | null)[]): Source {
+  if (!entries.some((entry) => entry.reading.word === 'Up')) return unknown('No service has answered yet.');
+  const known = reads.filter((read) => read !== null);
+  const times = known.flatMap((read) => (read.asOf ? [read.asOf] : []));
+  return {
+    state: known.some((read) => read.state === 'stale') ? 'stale' : 'live',
+    asOf: times.sort((x, y) => Date.parse(x) - Date.parse(y))[0] ?? null,
+    reason: entries.every((entry) => entry.reading.word === 'Up') ? undefined : 'Counts for the services marked Up only.',
+  };
+}
 
 export function EngineFleetView({ readState }: { readState?: StationReadState } = {}) {
   const map = useEngineMap();
@@ -75,6 +95,17 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
     [map.overrides, liveHarnessNames],
   );
   const working = harnesses.filter((h) => h.holoStatus === 'working').length;
+
+  const wide = useWide();
+  const [by, setBy] = useState<RankBy>('accepted');
+  const [wanted, setWanted] = useState<string | null>(null);
+  const [tab, setTab] = useState<DockTab>('runs');
+  const ranked = useMemo(
+    () => rankUnits(harnesses.filter((h) => h.cluster !== 'unavailable').map(rackUnit), by),
+    [harnesses, by],
+  );
+  const placeA = ranked.find((unit) => unit.id === map.selectedHarnessId) ?? null;
+  const placeB = rivalOf(ranked, map.selectedHarnessId, wanted);
 
   const knowledgeReading = knowledgeServiceReading(workspaceReadStatus, liveWorkspaces, liveFetchedAt);
   const ledgerReading = ledgerServiceReading(ledgerReadStatus, ledgerResult);
@@ -117,11 +148,108 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
       : []),
   ];
 
-  const readAll = () => {
-    void refreshLiveWorkspaces();
-    void refreshLedger();
-    github.refresh();
-  };
+  const read = (status: string, asOf: string | null | undefined): Source | null =>
+    status === 'live' || status === 'cached' ? { state: status === 'live' ? 'live' : 'stale', asOf: asOf ?? null } : null;
+  const ledgerTime = ledgerResult && 'fetched_at' in ledgerResult ? ledgerResult.fetched_at : null;
+  const serviceSource = servicesSource(services, [
+    read(workspaceReadStatus, liveFetchedAt),
+    read(ledgerReadStatus, ledgerTime),
+    read(github.source, 'fetchedAt' in github ? github.fetchedAt : null),
+  ]);
+
+  const { selectHarness, selectedHarnessId } = map;
+  const refreshGitHub = github.refresh;
+  const actions = useMemo(() => {
+    const nameOf = (id: string) => ranked.find((unit) => unit.id === id)?.name;
+    const inRack = (id: string) => (nameOf(id) ? null : `"${id}" is not in the rack`);
+    return {
+      choose: {
+        name: 'fleet.choose',
+        label: (id) => `Put ${nameOf(id) ?? id} in place A`,
+        blocked: inRack,
+        run: selectHarness,
+      },
+      compare: {
+        name: 'fleet.compareWith',
+        label: (id) => `Put ${nameOf(id) ?? id} in place B`,
+        blocked: (id) => inRack(id) ?? (id === selectedHarnessId ? `${nameOf(id)} is already in place A` : null),
+        run: setWanted,
+      },
+      swap: {
+        name: 'fleet.swap',
+        label: () => 'Swap places A and B',
+        blocked: () => (placeA && placeB ? null : 'Two tools are needed'),
+        run: () => {
+          if (!placeA || !placeB) return;
+          setWanted(placeA.id);
+          selectHarness(placeB.id);
+        },
+      },
+      rank: {
+        name: 'fleet.rankBy',
+        label: (value) => `Rank the tools by ${RANKS.find((rank) => rank.value === value)?.label.toLowerCase() ?? value}`,
+        blocked: (value) => (isRank(value) ? null : `The rack cannot be ranked by "${value}"`),
+        run: (value) => {
+          if (isRank(value)) setBy(value);
+        },
+      },
+      readServices: {
+        name: 'fleet.readServices',
+        label: () => 'Read the services again',
+        run: () => {
+          void refreshLiveWorkspaces();
+          void refreshLedger();
+          refreshGitHub();
+        },
+      },
+      readKnowledge: {
+        name: 'fleet.readKnowledge',
+        label: () => 'Read the knowledge snapshot',
+        run: () => void refreshLiveWorkspaces(),
+      },
+    } satisfies Record<string, NamedAction>;
+  }, [ranked, selectedHarnessId, selectHarness, placeA, placeB, refreshLiveWorkspaces, refreshLedger, refreshGitHub]);
+
+  const down = services.filter((entry) => entry.reading.tone === 'fail').length;
+  const dock: readonly { id: DockTab; label: string; body: ReactNode }[] = [
+    { id: 'runs', label: 'Runs', body: <FleetRuns ledgerStatus={ledgerReadStatus} ledgerResult={ledgerResult} /> },
+    { id: 'machines', label: 'Machines', body: <FleetMachines harnesses={harnesses} /> },
+    {
+      id: 'services',
+      label: down ? `Services · ${down} down` : 'Services',
+      body: <FleetServices entries={services} source={serviceSource} readAction={actions.readServices} />,
+    },
+    {
+      id: 'knowledge',
+      label: 'Knowledge',
+      body: (
+        <FleetKnowledge
+          status={workspaceReadStatus}
+          workspaces={liveWorkspaces}
+          fetchedAt={liveFetchedAt}
+          readAction={actions.readKnowledge}
+        />
+      ),
+    },
+    // On an ultrawide window the rack itself has these columns.
+    ...(wide ? [] : [{ id: 'load' as const, label: 'Load', body: <FleetSample harnesses={harnesses} /> }]),
+    ...(window.vetaosDesktop?.dispatch ? [{ id: 'rig' as const, label: 'On the Rig', body: <FleetTools /> }] : []),
+  ];
+  const tabs = dock.map(({ id }) => id).join(' ');
+  const showAction = useMemo<NamedAction>(
+    () => ({
+      name: 'fleet.show',
+      label: (id) => `Show ${id} under the rack`,
+      blocked: (id) => (tabs.split(' ').includes(id) ? null : `There is no "${id}" under the rack`),
+      run: (id) => setTab(id as DockTab),
+    }),
+    [tabs],
+  );
+
+  useEffect(
+    () => (isLocal ? registerActions([...Object.values(actions), showAction]) : undefined),
+    [actions, showAction, isLocal],
+  );
 
   const stateInfo = isLocal ? null : STATE_COPY[state];
 
@@ -141,53 +269,90 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
       />
       {isLocal ? (
         <div className={styles.body} data-testid="g09-fleet">
-          <FleetMachines harnesses={harnesses} />
           <FleetTable
             harnesses={harnesses}
-            selectedHarnessId={map.selectedHarnessId}
-            onSelectHarness={map.selectHarness}
+            selectedHarnessId={selectedHarnessId}
+            onSelectHarness={selectHarness}
+            by={by}
+            rankAction={actions.rank}
+            rivalId={placeB?.id}
+            compareAction={actions.compare}
           />
-          <div className={styles.lower}>
-            <FleetServices entries={services} onRead={readAll} />
-            <FleetRuns ledgerStatus={ledgerReadStatus} ledgerResult={ledgerResult} />
-            <FleetSample harnesses={harnesses} />
-          </div>
-          <div className={styles.detailCol}>
+          <div className={styles.side}>
+            {placeA && placeB ? <FleetCompare a={placeA} b={placeB} units={ranked} swapAction={actions.swap} /> : null}
             <FleetInspector />
-            <FleetTools />
-            <FleetKnowledge
-              status={workspaceReadStatus}
-              workspaces={liveWorkspaces}
-              fetchedAt={liveFetchedAt}
-              onRead={() => void refreshLiveWorkspaces()}
-            />
+          </div>
+          <div className={styles.dock}>
+            {wide ? null : (
+              <div className={styles.switch}>
+                <Segments
+                  kind="tab"
+                  ariaLabel="Under the rack"
+                  options={dock.map(({ id, label }) => ({ value: id, label, testId: `fleet-show-${id}` }))}
+                  value={tab}
+                  onSelect={(id) => pressAction(showAction.name, id)}
+                />
+              </div>
+            )}
+            <div className={styles.slots}>
+              {dock.map(({ id, label, body }) => (
+                <div
+                  key={id}
+                  className={styles.slot}
+                  data-slot={id}
+                  hidden={!wide && id !== tab}
+                  {...(wide ? {} : { role: 'tabpanel', 'aria-label': label })}
+                >
+                  {body}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       ) : stateInfo ? (
         <div className={styles.stateBody} data-testid="g09-fleet">
-          <Panel className={styles.statePanel} title="Fleet">
-            <div data-testid="g09-state" data-state={state} role={state === 'denied' ? undefined : 'status'}>
-              <Empty title={stateInfo.heading} error={state === 'denied'}>
-                <p>{stateInfo.body}</p>
-                <Meta>{stateInfo.source}</Meta>
-              </Empty>
+          <Panel
+            hero
+            className={styles.statePanel}
+            title="Which tool should do this?"
+            source={unknown(state === 'empty' ? 'The read came back empty.' : 'The fleet was not read.')}
+          >
+            <div
+              className={styles.answer}
+              data-testid="g09-state"
+              data-state={state}
+              role={state === 'denied' ? 'alert' : 'status'}
+            >
+              <p className={styles.answerName}>{stateInfo.heading}</p>
+              <p className={styles.answerWhy}>
+                <span>{stateInfo.body}</span>
+                <span className={styles.stateSource}>
+                  <StateChip tone={state === 'denied' ? 'fail' : 'idle'}>{state === 'denied' ? 'Denied' : 'No data'}</StateChip>
+                  {stateInfo.source}
+                </span>
+              </p>
+              {state === 'denied' ? (
+                <Btn
+                  data-testid="g09-open-connections"
+                  onClick={() => {
+                    selectSubTab('settings', 'connections');
+                    selectStation('settings');
+                  }}
+                >
+                  Open Connections
+                </Btn>
+              ) : null}
+              {state === 'unavailable' ? (
+                <Btn data-testid="g09-open-system" onClick={() => selectEngineTab('system')}>
+                  Open System
+                </Btn>
+              ) : null}
             </div>
-            {state === 'denied' ? (
-              <Btn
-                data-testid="g09-open-connections"
-                onClick={() => {
-                  selectSubTab('settings', 'connections');
-                  selectStation('settings');
-                }}
-              >
-                Open Connections
-              </Btn>
-            ) : null}
-            {state === 'unavailable' ? (
-              <Btn data-testid="g09-open-system" onClick={() => selectEngineTab('system')}>
-                Open System
-              </Btn>
-            ) : null}
+            <div className={styles.bays} aria-hidden="true">
+              {Array.from({ length: HARNESS_TOTAL_COUNT }, (_, bay) => (
+                <i key={bay} />
+              ))}
+            </div>
           </Panel>
         </div>
       ) : null}

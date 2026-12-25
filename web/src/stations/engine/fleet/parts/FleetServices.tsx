@@ -1,4 +1,6 @@
-import { Btn, Meta, Panel, StateChip } from '../../../../components/kit/kit';
+import type { NamedAction } from '../../../../actions/namedActions';
+import { Panel, type Source } from '../../../../components/deck';
+import { Btn, Meta, StateChip } from '../../../../components/kit/kit';
 import styles from '../EngineFleetView.module.css';
 import { type ServiceReading } from '../fleetOverview';
 
@@ -10,34 +12,29 @@ export interface ServiceEntry {
 
 export function FleetServices({
   entries,
-  onRead,
+  source,
+  readAction,
 }: {
   entries: readonly ServiceEntry[];
-  onRead: () => void;
+  source: Source;
+  readAction: NamedAction;
 }) {
   return (
-    <Panel
-      className={styles.services}
-      id="fleet-services"
-      title="Services"
-      meta="Existing readers only · else not checked"
-      actions={
-        <Btn variant="quiet" data-testid="fleet-services-read" onClick={onRead}>
-          Read services
-        </Btn>
-      }
-    >
-      <ul className={styles.serviceList} aria-label="Services">
+    <Panel id="fleet-services" title="Services" source={source}>
+      <ul className={styles.services} aria-label="Services">
         {entries.map((entry) => (
-          <li key={entry.id} className={styles.service} data-service={entry.id} data-state={entry.reading.word}>
-            <div className={styles.serviceHead}>
-              <strong className={styles.serviceName}>{entry.name}</strong>
-              <StateChip tone={entry.reading.tone}>{entry.reading.word}</StateChip>
-            </div>
-            <Meta className={styles.serviceDetail}>{entry.reading.detail}</Meta>
+          <li key={entry.id} data-service={entry.id} data-state={entry.reading.word}>
+            <strong>{entry.name}</strong>
+            <Meta className={styles.wrap}>{entry.reading.detail}</Meta>
+            <StateChip tone={entry.reading.tone}>{entry.reading.word}</StateChip>
           </li>
         ))}
       </ul>
+      <div className={styles.foot}>
+        <Btn data-testid="fleet-services-read" action={readAction}>
+          Read services
+        </Btn>
+      </div>
     </Panel>
   );
 }
