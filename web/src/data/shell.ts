@@ -110,7 +110,7 @@ export const STATION_MENUS: Record<SubTabStation | 'engine', readonly MenuWordIt
     { id: 'general', label: 'General' },
     { id: 'appearance', label: 'Appearance' },
     { id: 'harnesses', label: 'Harnesses' },
-    { id: 'stations', label: 'Stations' },
+    { id: 'stations', label: 'Stations & keys' },
   ],
   engine: [
     { id: 'orbital', label: 'Topology' },

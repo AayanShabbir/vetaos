@@ -59,7 +59,7 @@ describe('map model', () => {
     const summary = summarizePlace(mac);
     expect(summary.usedTotal).toBe(186);
     expect(summary.limitTotal).toBe(320);
-    expect(summary.needs).toBe(2);
+    expect(summary.needs).toBe(1);
     expect(budgetText(summary)).toBe('186 of 320');
     const rig = summarizePlace(buildAgents(tasks).filter((agent) => agent.place === 'Rig'));
     expect(budgetText(rig)).toBe('370 of 510 · 1 not reported');

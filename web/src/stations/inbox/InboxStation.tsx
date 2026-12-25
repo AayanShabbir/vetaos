@@ -117,7 +117,7 @@ export function InboxView({
     : source;
   const hero = move(0);
   return (
-    <main className={styles.screen} data-testid="inbox-station">
+    <section className={styles.screen} data-testid="inbox-station">
       <header className={styles.head}>
         <div>
           <h1>Inbox</h1>
@@ -194,7 +194,7 @@ export function InboxView({
           />
         ) : null}
       </div>
-    </main>
+    </section>
   );
 }
 

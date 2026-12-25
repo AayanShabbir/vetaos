@@ -75,7 +75,7 @@ export function askAnswer(id: AskId, data: AskData): AskAnswer {
       ready.dependsOn
         .map((depId) => {
           const dep = data.plan.tasks.find((task) => task.id === depId);
-          return dep ? `${depId} ${dep.status}` : depId;
+          return `${depId} ${dep ? dep.status : 'not in this plan'}`;
         })
         .join(', ') || 'none';
     const met = ready.acceptance.filter((item) => item.met).length;

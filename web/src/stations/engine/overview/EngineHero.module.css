@@ -125,11 +125,6 @@
   border-bottom: 1px solid var(--hv-edge-dim);
 }
 
-.reactor [data-beside][data-compact] > div > div:first-child > div:first-child {
-  flex-wrap: nowrap;
-  align-items: flex-start;
-}
-
 /* The panel says where its numbers come from, and the row below counts the runs. Once is enough. */
 .reactor [data-source],
 .reactor [aria-label='Requests by stage'] {

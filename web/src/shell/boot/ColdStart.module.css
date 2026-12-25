@@ -114,7 +114,7 @@
 }
 
 .state[data-fault] {
-  color: var(--hv-status-offline);
+  color: var(--hv-status-attention);
 }
 
 .greeting .state:not(:only-child) {

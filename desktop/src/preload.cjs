@@ -131,7 +131,8 @@ contextBridge.exposeInMainWorld(
       list: (before) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'list', before }),
       read: (requestId) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'read', requestId }),
       result: (requestId) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'result', requestId }),
-      approve: (requestId) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'approve', requestId }),
+      approve: (requestId, digest) =>
+        ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'approve', requestId, digest }),
       watch: (requestId, after) =>
         ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'watch', requestId, after }),
       stopBranch: (runId) => ipcRenderer.invoke(ENGINE_REQUEST_CHANNEL, { operation: 'stopBranch', runId }),

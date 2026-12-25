@@ -378,7 +378,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     sampleRoute: "Private local host \u00b7 coordinates withheld",
     sampleQueueSummary: "0 queued \u00b7 offline",
     sampleTools: "local_infer \u00b7 read_file",
-    sampleRules: "Privacy safeguard \u00b7 coordinates never plotted on Earth",
+    sampleRules: "Privacy safeguard \u00b7 coordinates are never shown",
     sampleTrace: [
       "09:12:00 Enforced private coordinate safeguard (unmapped)",
       "09:14:10 Local model runtime standing by"

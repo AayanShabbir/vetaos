@@ -28,6 +28,13 @@ export function screenKeys({ domain, tab, subView, previous }: KeyPlace): { titl
           keys: `${i + 1}`,
           what: id === tab ? `${tabLabel(id)} · you are here` : tabLabel(id),
         })),
+        ...(tab === 'stream'
+          ? [
+              { keys: 'f, F', what: 'First failure, next failure' },
+              { keys: 'p', what: 'Pause, and go on' },
+              { keys: '/', what: 'Search the lines' },
+            ]
+          : []),
         { keys: '↑ ↓', what: 'Move between the tabs, when a tab has the focus' },
         { keys: 'Esc', what: subView === 'workspace' ? `Back to ${tabLabel('orbital')}` : `Back to ${labelOf(previous)}` },
       ],

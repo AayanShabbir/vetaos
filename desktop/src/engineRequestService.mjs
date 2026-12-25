@@ -40,7 +40,7 @@ const KEYS = Object.freeze({
   list: ['operation', 'before'],
   read: ['operation', 'requestId'],
   result: ['operation', 'requestId'],
-  approve: ['operation', 'requestId'],
+  approve: ['operation', 'requestId', 'digest'],
   watch: ['operation', 'requestId', 'after'],
   stopBranch: ['operation', 'runId'],
   stopRequest: ['operation', 'requestId'],
@@ -465,6 +465,7 @@ function failureOf(response) {
 
 function isValidPayload(operation, fields) {
   if ('requestId' in fields && !isId(fields.requestId)) return false;
+  if (operation === 'approve') return isDigest(fields.digest);
   if (operation === 'stopBranch') return isId(fields.runId);
   if (operation === 'list') return fields.before === null || isId(fields.before);
   if (operation === 'watch') return fields.after === null || isCursor(fields.after);
@@ -693,6 +694,8 @@ export function createEngineRequestService({
         return UNAVAILABLE;
       }
       if (approval.digest !== current.request.digest) return { state: 'rejected', code: 'digest_mismatch' };
+      // The owner held the button on these terms. Other terms need a new look and a new hold.
+      if (approval.digest !== fields.digest) return { state: 'rejected', code: 'digest_changed' };
       // Text too long to show is refused, never shortened.
       if ([...approval.detail].length > MAX_DIALOG_CODE_POINTS) {
         return { state: 'rejected', code: 'content_too_long' };

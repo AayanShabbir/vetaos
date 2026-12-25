@@ -37,7 +37,7 @@ describe('G02 task-first Engine overview', () => {
     expect(rows).toHaveLength(6);
     // The decisions by how much other work each one holds up, not by age; then the rest in the same way.
     expect(order()).toEqual(['01', '03', '08', '05', '02', '04']);
-    expect(rows[2]).toHaveTextContent('Boost night-side city lights falloff');
+    expect(rows[2]).toHaveTextContent('Smooth the slow-speed torque falloff');
     expect(rows[0]!.closest('li')).toHaveTextContent('3');
     expect(screen.getByTestId('g02-alert-row-01')).toHaveAttribute('aria-current', 'true');
     expect(screen.getByTestId('g02-alert-row-01')).toHaveTextContent('Plan step 2 awaits approval');
@@ -126,7 +126,7 @@ describe('G02 task-first Engine overview', () => {
     fireEvent.click(screen.getByTestId('g02-alert-action-08'));
     const approval = document.getElementById('panel-approval')!;
     expect(approval).toHaveClass('is-active');
-    expect(approval).toHaveTextContent('Boost night-side city lights falloff');
+    expect(approval).toHaveTextContent('Smooth the slow-speed torque falloff');
   });
 
   it('uses existing Engine routes for supported alert actions', () => {

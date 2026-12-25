@@ -99,7 +99,11 @@ export function useOptics() {
 
   const setTheme = useCallback((theme: ThemeMode) => {
     writeStorage('vetaos.v4.theme', theme);
-    setOptics((prev) => ({ ...prev, theme }));
+    setOptics((prev) => {
+      const next = { ...prev, theme };
+      queueMicrotask(() => window.dispatchEvent(new CustomEvent('veta:optics-sync', { detail: next })));
+      return next;
+    });
   }, []);
 
   const setReducedMotion = useCallback((reduced: boolean) => {

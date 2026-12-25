@@ -47,6 +47,7 @@ function Body({ avatar, state, size }: VetaAvatarProps & { avatar: Avatar }) {
       toolCalls={work.toolCalls}
       freshness={snapshot.client.feed}
       reducedMotion={level !== 'full'}
+      caption={false}
     />
   );
 }

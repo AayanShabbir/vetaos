@@ -250,11 +250,6 @@
   --hv-safe-bottom: 88px;
   --hv-safe-left: 16px;
   --hv-safe-right: 16px;
-  --hv-sky-studio-bg: #05070a;
-  --hv-sky-backdrop: var(--hv-sky-studio-bg);
-  --hv-sky-hubble-overlay: none;
-  --hv-sky-aurora: var(--bg-void);
-  --hv-sky-void: none;
   --hv-spotlight-core: transparent;
   --hv-spotlight-edge: transparent;
   --hv-glass-shadow: 0 0 transparent;
@@ -518,7 +513,6 @@
   --pipeline-depth-divider: #bccad4;
   --pipeline-depth-header-bg: #f8fafb;
   --pipeline-chip-bg: #edf2f5;
-  --hv-sky-studio-bg: #f2f6f8;
   --hv-card-border: #bccad4;
   --hv-card-border-hover: #7d909e;
   --hv-card-bg-hover: #e8eff3;

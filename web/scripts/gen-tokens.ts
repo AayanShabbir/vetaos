@@ -325,8 +325,8 @@ export function generateTokensCss(tokensJsonPath = TOKENS_JSON_PATH): string {
     }
   }
 
-  if (leaves.length !== 332) {
-    throw new Error(`Expected 332 base tokens in tokens.json, found ${leaves.length}`);
+  if (leaves.length !== 327) {
+    throw new Error(`Expected 327 base tokens in tokens.json, found ${leaves.length}`);
   }
 
   const pathToVar = new Map<string, string>();
@@ -479,7 +479,7 @@ function main(): void {
       );
       process.exit(1);
     }
-    console.log('OK: web/src/tokens/tokens.css matches /tokens.json (332 tokens, 19 modes)');
+    console.log('OK: web/src/tokens/tokens.css matches /tokens.json (327 tokens, 19 modes)');
     return;
   }
 

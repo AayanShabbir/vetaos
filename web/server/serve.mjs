@@ -26,10 +26,11 @@ const MIME_TYPES = Object.freeze({
   '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
+  '.wasm': 'application/wasm',
 });
 
-const STATIC_NAMESPACES = ['/assets/', '/js/', '/vendor/', '/LICENSES/'];
-const BARE_NAMESPACES = new Set(['/assets', '/js', '/vendor', '/LICENSES']);
+const STATIC_NAMESPACES = ['/assets/', '/js/', '/vendor/', '/wasm/', '/LICENSES/'];
+const BARE_NAMESPACES = new Set(['/assets', '/js', '/vendor', '/wasm', '/LICENSES']);
 const RESERVED_PREFIXES = ['/tests', '/web', '/evidence', '/styles'];
 
 const BASE_SECURITY_HEADERS = Object.freeze({

@@ -81,8 +81,8 @@ export interface EngineContextValue {
   setUnlinkedExpanded: (expanded: boolean) => void;
   toggleUnlinked: () => void;
   setNodePosition: (taskId: string, x: number, y: number) => void;
-  approveSelectedTask: () => SavantTask | null;
-  reassignSelectedTask: () => SavantTask | null;
+  approveSelectedTask: (taskId: string) => SavantTask | null;
+  reassignSelectedTask: (taskId: string) => SavantTask | null;
   refresh: () => void;
 }
 
@@ -408,8 +408,9 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     [effectiveWorkspaceId],
   );
 
-  const approveSelectedTask = useCallback((): SavantTask | null => {
-    if (mode !== 'demo' || !effectiveTaskId) return null;
+  const approveSelectedTask = useCallback((taskId: string): SavantTask | null => {
+    // Only the task the button named, never one chosen since.
+    if (mode !== 'demo' || !effectiveTaskId || taskId !== effectiveTaskId) return null;
     let updatedTask: SavantTask | null = null;
     const nowIso = new Date().toISOString();
     const stamp = nowIso.slice(11, 19);
@@ -436,8 +437,9 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     return updatedTask;
   }, [mode, effectiveTaskId]);
 
-  const reassignSelectedTask = useCallback((): SavantTask | null => {
-    if (mode !== 'demo' || !effectiveTaskId) return null;
+  const reassignSelectedTask = useCallback((taskId: string): SavantTask | null => {
+    // Only the task the button named, never one chosen since.
+    if (mode !== 'demo' || !effectiveTaskId || taskId !== effectiveTaskId) return null;
     let updatedTask: SavantTask | null = null;
     const nowIso = new Date().toISOString();
     const stamp = nowIso.slice(11, 19);

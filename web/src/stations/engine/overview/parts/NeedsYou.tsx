@@ -26,6 +26,7 @@ function Holds({ need }: { need: Need }) {
 
 export function NeedsYou({
   needs,
+  waiting,
   hidden,
   toolName,
   now,
@@ -40,6 +41,8 @@ export function NeedsYou({
   onGo,
 }: {
   needs: readonly Need[];
+  /** All that waits for the owner, as the Inbox counts it. Null when that is not known. */
+  waiting: number | null;
   /** How many the filter leaves out. */
   hidden: number;
   toolName: string | null;
@@ -100,10 +103,12 @@ export function NeedsYou({
       </li>
     );
   };
+  // The Inbox also holds sign-ins and requests, which are not listed here.
+  const elsewhere = toolName || waiting === null ? 0 : waiting - yours.length;
   return (
     <Panel title={`Needs you · ${yours.length}`} source={SAMPLE} className={styles.panel} data-roomy={roomy || undefined}>
       <Meta>
-        {[yours.length ? 'Your decision · most held up first' : '', hidden ? `${hidden} not about ${toolName}` : '']
+        {[yours.length ? 'Your decision · most held up first' : '', elsewhere > 0 ? `${elsewhere} more in the Inbox` : '', hidden ? `${hidden} not about ${toolName}` : '']
           .filter(Boolean)
           .join(' · ')}
       </Meta>

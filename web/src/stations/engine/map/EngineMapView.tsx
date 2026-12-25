@@ -8,6 +8,7 @@ import { useEngine } from '../../../data/engineStore';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
+import { toolsThatNeedYou } from '../overview/overviewNeeds';
 import { useWide } from '../shared/useWide';
 import { EngineWorkspacePanel } from '../workspaces/EngineWorkspacePanel';
 import { layoutTopology, neighbour, placeTags, type Rect, type Spot } from './forceLayout';
@@ -277,7 +278,8 @@ export function EngineMapView() {
   });
 
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
-  const needs = agents.filter((agent) => agent.state === 'wait');
+  const waiting = toolsThatNeedYou();
+  const needs = agents.filter((agent) => waiting.has(agent.id));
   const firstNeed = needs[0]?.id;
 
   const actions = useMemo(() => {

@@ -10,6 +10,7 @@ import type { VetaAction, VetaClient } from '../../shell/veta/client';
 import type { Pull } from '../engine/github/githubContract';
 import { pullKey } from '../engine/github/pullStatus';
 import type { GitHubView } from '../engine/github/useGitHub';
+import { waitsForOwner } from '../engine/plan/planForecast';
 import type { HarnessSample } from '../engine/overview/overviewSample';
 
 /* Everything that waits for the owner, from the stores that exist. Plain rules, no model. */
@@ -309,7 +310,7 @@ function planAsks(plan: PlanDataset): Draft[] {
   if (plan.dispatch.status !== 'not-dispatched') return [];
   return plan.dispatch.scopeTaskIds.flatMap((id): Draft[] => {
     const task = plan.tasks.find((item) => item.id === id);
-    if (!task || task.status !== 'ready') return [];
+    if (!task || !waitsForOwner(task, plan.tasks)) return [];
     return [
       {
         id: `plan:${id}`,

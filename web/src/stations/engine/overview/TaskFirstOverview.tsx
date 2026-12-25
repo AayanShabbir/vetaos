@@ -19,6 +19,8 @@ import { SAMPLE_NOW } from './overviewStory';
 import { AskVeta } from './parts/AskVeta';
 import { EngineHero } from './parts/EngineHero';
 import { LimitsPanel } from './parts/LimitsPanel';
+import { needsYou } from '../../inbox/asks';
+import { useInbox } from '../../inbox/useInbox';
 import { NeedsYou } from './parts/NeedsYou';
 import { PlanFlow } from './parts/PlanFlow';
 import { RunningNow } from './parts/RunningNow';
@@ -36,6 +38,7 @@ export function TaskFirstOverview() {
   const { ledgerReadStatus, refreshLedger } = useLedger();
   const wide = useWide();
   const github = useGitHub();
+  const { inbox } = useInbox();
   const read = useOverviewRuns();
   const plan = planFixture.getPlan();
   const [tool, setTool] = useState<string | null>(null);
@@ -176,6 +179,7 @@ export function TaskFirstOverview() {
   const needsPanel = (
     <NeedsYou
       needs={needs}
+      waiting={needsYou(inbox)}
       hidden={allNeeds.length - needs.length}
       toolName={name}
       now={SAMPLE_NOW}

@@ -155,7 +155,7 @@ export function useTaskActs({
         run: (id) => {
           setAsking(null);
           wanted.current = { taskId: id, button: REASSIGN_ID };
-          reassignSelectedTask();
+          reassignSelectedTask(id);
         },
       },
       cancelReassign: {
@@ -189,7 +189,7 @@ export function useTaskActs({
     /** A hold belongs to one of these. With another key the button is a new one and the hold is gone. */
     holdKey: `${evidence}|${visible}`,
     approveHeld: () => {
-      if (tid && selectedTaskId === tid) approveSelectedTask();
+      if (tid && selectedTaskId === tid) approveSelectedTask(tid);
     },
     /** For the box. A button that React takes away sends no blur, so its name stays here. */
     track: {

@@ -10,8 +10,8 @@ import { SEARCH_KEY } from '../../../shell/searchKey';
 const TONE: Record<LedgerReadStatus, Tone> = {
   live: 'ok',
   cached: 'wait',
-  unavailable: 'fail',
-  denied: 'fail',
+  unavailable: 'wait',
+  denied: 'wait',
   idle: 'idle',
   loading: 'idle',
 };

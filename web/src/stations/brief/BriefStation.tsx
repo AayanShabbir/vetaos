@@ -113,7 +113,7 @@ export function BriefStation({
   const more = (changes?.list.length ?? 0) - shown.length;
   const [hero, matters, changed, history, read] = [0, 1, 2, 3, 4].map((index) => move(index));
   return (
-    <main className={styles.screen} data-testid="brief-station" data-phase={phase}>
+    <section className={styles.screen} data-testid="brief-station" data-phase={phase}>
       <header className={styles.head}>
         <h1>
           Brief{' '}
@@ -308,6 +308,6 @@ export function BriefStation({
           ))}
         </ul>
       </Panel>
-    </main>
+    </section>
   );
 }

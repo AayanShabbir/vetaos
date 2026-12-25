@@ -84,7 +84,7 @@ describe('the body of Veta', () => {
     await show();
     expect(figure()).toHaveAttribute('data-state', 'offline');
     expect(lastSent()).toMatchObject({ state: 'offline', toolCalls: 0, modules: [] });
-    expect(readFileSync('src/shell/veta/VetaBody.module.css', 'utf8')).toMatch(/figcaption \{\s*display: none/);
+    expect(document.querySelector('figcaption')).toBeNull();
   });
 
   it('shows only the tools that run, and has no mouth or voice while an answer is written', async () => {

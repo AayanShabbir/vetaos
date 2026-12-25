@@ -10,9 +10,3 @@
 .body > figure {
   width: 100%;
 }
-
-/* The panel says her state, her tools and her data in one line under her. Her own caption would say it twice, and it
-   would put a tab stop inside a box that screen readers skip. */
-.body figcaption {
-  display: none;
-}

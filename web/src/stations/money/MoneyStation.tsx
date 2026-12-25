@@ -115,7 +115,7 @@ function stateBody(state: StationDataState): string {
   if (state === 'empty') {
     return 'Simulated example empty state. No read transport exists in this build, so no broker returned data.';
   }
-  return 'Not connected in this build. Read only, no trades. Every figure below is made up.';
+  return 'Not connected in this build. Read only, no trades. Every figure below is made up. No cached values are shown.';
 }
 
 /** Money: the account line, what is held, what moved and where the month ends. Read only. */

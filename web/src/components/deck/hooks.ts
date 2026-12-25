@@ -9,7 +9,7 @@ function watchSettings(onChange: () => void): () => void {
   const attributes = new MutationObserver(onChange);
   attributes.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-theme', 'data-contrast', 'data-motion'],
+    attributeFilter: ['data-theme', 'data-contrast', 'data-motion', 'data-effects'],
   });
   const queries = [query('(prefers-reduced-motion: reduce)'), query('(prefers-contrast: more)')];
   for (const item of queries) item?.addEventListener?.('change', onChange);
@@ -46,9 +46,9 @@ export function useStill(): boolean {
 }
 
 function skinKey(): string {
-  const { theme = '', contrast = '' } = document.documentElement.dataset;
+  const { theme = '', contrast = '', effects = '' } = document.documentElement.dataset;
   const system = query('(prefers-contrast: more)')?.matches ? 'more' : '';
-  return [theme, contrast, system, window.devicePixelRatio || 1].join('|');
+  return [theme, contrast, effects, system, window.devicePixelRatio || 1].join('|');
 }
 
 /** Changes when a canvas has to read its colours or its pixel ratio again. */

@@ -2,6 +2,7 @@ import type { Tone } from '../../../components/kit/kit';
 import { HARNESS_PROVENANCE } from '../../../data/engineProvenance';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../data/harnesses';
 import { DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
+import { toolsThatNeedYou } from '../overview/overviewNeeds';
 import { HARNESS_SAMPLE } from '../overview/overviewSample';
 import { seconds } from '../overview/parts/hued';
 
@@ -195,11 +196,12 @@ export interface PlaceSummary {
 }
 
 export function summarizePlace(agents: readonly AgentView[]): PlaceSummary {
+  const waiting = toolsThatNeedYou();
   const reported = agents.filter((agent) => agent.used !== null);
   return {
     agents: agents.length,
     working: agents.filter((agent) => agent.task?.status === 'in-progress').length,
-    needs: agents.filter((agent) => agent.state === 'wait').length,
+    needs: agents.filter((agent) => waiting.has(agent.id)).length,
     usedTotal: reported.length ? reported.reduce((sum, agent) => sum + (agent.used ?? 0), 0) : null,
     limitTotal: reported.reduce((sum, agent) => sum + agent.limit, 0),
     unreported: agents.length - reported.length,
