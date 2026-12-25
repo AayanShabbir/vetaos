@@ -48,10 +48,16 @@
   padding-right: 8px;
 }
 
-.map[data-large] {
+.map[data-size='48'] {
   --row: 48px;
 
   max-height: 384px;
+}
+
+.map[data-size='72'] {
+  --row: 72px;
+
+  max-height: 640px;
 }
 
 .row + .row {

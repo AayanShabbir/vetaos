@@ -8,6 +8,16 @@
   user-select: none;
 }
 
+.hold.hold[data-look='danger'] {
+  border-color: var(--hv-status-offline);
+  color: var(--hv-status-offline);
+}
+
+.hold.hold[data-look='outline'] {
+  border-color: var(--border-hairline-strong);
+  color: var(--text-primary);
+}
+
 .hold.hold:disabled,
 .hold.hold[aria-disabled='true'] {
   border-color: var(--border-hairline-strong);
@@ -20,6 +30,11 @@
   background: var(--surface-node-selected);
   border-right: 2px solid var(--hv-accent);
   transform: translateX(-101%);
+}
+
+.hold[data-look='danger'] .fill {
+  border-color: var(--hv-status-offline);
+  background: color-mix(in srgb, var(--hv-status-offline) 24%, transparent);
 }
 
 .hold[data-holding] .fill {

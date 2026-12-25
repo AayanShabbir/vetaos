@@ -30,6 +30,8 @@ export function HoldButton({
   onHeld: () => void;
   children: ReactNode;
   className?: string;
+  /** Red for a stop, plain for a stop with nothing to stop. Ice without it. */
+  variant?: 'danger' | 'outline';
   disabled?: boolean;
   'data-testid'?: string;
   'aria-describedby'?: string;
@@ -49,6 +51,17 @@ export function HoldButton({
     if (reason !== null || rest.disabled) spoiled.current = true;
   });
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  // A hold counts only while the owner can see the button.
+  useEffect(() => {
+    if (!holding) return;
+    const hide = () => {
+      window.clearTimeout(timer.current);
+      timer.current = undefined;
+      setHolding(false);
+    };
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, [holding]);
 
   const start = () => {
     swallowClick.current = false;
@@ -78,6 +91,7 @@ export function HoldButton({
       action={action}
       arg={arg}
       className={[styles.hold, rest.className].filter(Boolean).join(' ')}
+      data-look={rest.variant}
       data-holding={active || undefined}
       onPointerDown={(event: PointerEvent) => {
         if (event.button === 0) start();

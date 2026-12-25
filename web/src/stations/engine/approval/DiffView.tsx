@@ -295,29 +295,32 @@ export function DiffView({
       ) : null}
       {footnote}
       <div className={styles.lower} data-empty={file.lines ? undefined : ''}>
-        <div className={styles.body}>
-          <div className={styles.bar}>
-            <b className={styles.path} title={file.path}>
-              {visible(file.path)}
-            </b>
-            {bareStops.length ? <Btn action={nextUntested}>Next without test</Btn> : null}
-            {noteStops.length ? <Btn action={nextNote}>Next note</Btn> : null}
+        {/* Without the text of any file the map above has already said all there is. */}
+        {code.some(Boolean) ? (
+          <div className={styles.body}>
+            <div className={styles.bar}>
+              <b className={styles.path} title={file.path}>
+                {visible(file.path)}
+              </b>
+              {bareStops.length ? <Btn action={nextUntested}>Next without test</Btn> : null}
+              {noteStops.length ? <Btn action={nextNote}>Next note</Btn> : null}
+            </div>
+            {file.lines && code[index] ? (
+              <FileDiff
+                key={spanKey}
+                path={file.path}
+                lines={file.lines}
+                code={code[index]}
+                notes={(notes ?? []).filter((note) => note.at?.path === file.path)}
+                untested={untested?.get(file.path) ?? null}
+                target={picked.target}
+                onSpan={onSpan}
+              />
+            ) : (
+              <Meta>No diff for this file here.</Meta>
+            )}
           </div>
-          {file.lines && code[index] ? (
-            <FileDiff
-              key={spanKey}
-              path={file.path}
-              lines={file.lines}
-              code={code[index]}
-              notes={(notes ?? []).filter((note) => note.at?.path === file.path)}
-              untested={untested?.get(file.path) ?? null}
-              target={picked.target}
-              onSpan={onSpan}
-            />
-          ) : (
-            <Meta>No diff for this file here.</Meta>
-          )}
-        </div>
+        ) : null}
         {children}
       </div>
     </div>

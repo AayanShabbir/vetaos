@@ -59,6 +59,9 @@ export interface MapSize {
 export const SMALL: MapSize = { height: 36, middle: 19, up: 16, down: 8, lane: 31 };
 export const LARGE: MapSize = { height: 48, middle: 27, up: 23, down: 11, lane: 42 };
 
+/** For a change without its text: there is no diff below, so the counts get the room. */
+export const ROOMY: MapSize = { height: 72, middle: 40, up: 34, down: 17, lane: 62 };
+
 /** A line this long, or longer, is a bar of full height. */
 const LONG = 72;
 const PITCH = 3;

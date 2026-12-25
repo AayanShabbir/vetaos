@@ -4,8 +4,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listActions, pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
-import { HOLD_MS } from '../approval/HoldButton';
+import type { SavantTask } from '../../../data/savant';
+import type { Pull } from '../github/githubContract';
+import { HOLD_MS, HoldButton } from '../approval/HoldButton';
+import { answerOf, riskOf } from '../approval/risk';
+import { evidenceOf } from '../approval/evidence';
 import { useNamedActions } from '../approval/useNamedActions';
+import { useSlowNow } from '../approval/useSlowNow';
 import { GITHUB_SAMPLE } from '../github/githubSample';
 
 const RUNS = [
@@ -657,6 +662,199 @@ describe('G03 Run and approval slice', () => {
     expect(reviewers).toHaveTextContent('Codex');
     expect(reviewers).toHaveTextContent('agrees');
     fireEvent.click(within(reviewers).getByRole('button', { name: /engine\/pg\.py, line/ }));
-    expect(screen.getByLabelText('Diff of engine/pg.py')).toHaveTextContent('The query now names four columns.');
+    const diff = screen.getByLabelText('Diff of engine/pg.py');
+    expect(diff).toHaveTextContent('The query now names four columns.');
+    // One line is marked, and it is the one the quote is about.
+    const here = diff.querySelectorAll('[data-here]');
+    expect(here).toHaveLength(1);
+    expect(here[0]).toHaveTextContent('SELECT task_id, title, depends_on');
+    expect(here[0]).toHaveAttribute('data-now', '113');
+  });
+
+  describe('what was not read is never good news', () => {
+    const SHA = 'c0ffee12'.repeat(5);
+    const passing = (over: Partial<Pull> = {}): Pull => ({
+      ...GITHUB_SAMPLE.pulls.find((pull) => pull.number === 41)!,
+      headSha: SHA,
+      review: 'approved',
+      mergeable: true,
+      behind: 0,
+      canApprove: true,
+      approveReason: undefined,
+      checks: [{ name: 'unit', state: 'pass' }],
+      files: [{ path: 'src/sort.test.ts', additions: 4, deletions: 1 }],
+      ...over,
+    });
+    const verified = { gateState: 'VERIFIED', verifier: 'DeepSeek' } as SavantTask;
+    const known = { sample: true, files: [], drawn: 0, reviews: [], untested: new Map(), callers: [] };
+
+    async function openLive(pull: Pull, fetchedAt = new Date().toISOString()) {
+      const approve = vi.fn(async () => ({ ok: true as const }));
+      const read = vi.fn(async () => ({ state: 'live', fetchedAt, pulls: [pull], commitsPerDay: [] }));
+      setBridge(vi.fn(async () => ledgerBody()), { github: { read, approve, merge: vi.fn() } });
+      renderApproval();
+      await screen.findByTestId('g03-run-run-a');
+      await waitFor(() => expect(screen.getByTestId('g03-approve')).toHaveTextContent(SHA.slice(0, 7)));
+      return { approve, detail: screen.getByTestId('g03-detail') };
+    }
+
+    it('says "Nothing against it" only when everything was read', () => {
+      expect(answerOf(riskOf(verified, passing(), known)).word).toBe('Nothing against it');
+      for (const [pull, evidence, missing] of [
+        [passing({ mergeable: null }), known, 'conflicts'],
+        [passing({ behind: null }), known, 'how far it is behind'],
+        [passing(), { ...known, reviews: null }, 'what each reviewer wrote'],
+        [passing(), { ...known, untested: null }, 'lines without a test'],
+        [passing(), { ...known, sample: false }, 'the checker’s verdict'],
+      ] as const) {
+        const risk = riskOf(verified, pull, evidence);
+        const answer = answerOf(risk);
+        expect(answer.word).toBe('Not fully known');
+        expect(answer.tone).not.toBe('ok');
+        expect(answer.why).toContain(missing);
+        expect(risk.word).toBe('Not fully known');
+      }
+    });
+
+    it('does not count the sample verdict against a change from GitHub', () => {
+      const silent = { ...verified, gateState: 'AWAITING APPROVAL' } as SavantTask;
+      const ids = (sample: boolean) => riskOf(silent, passing(), evidenceOf(passing(), sample)).reasons.map(({ id }) => id);
+      expect(ids(true)).toContain('verifier');
+      expect(ids(false)).not.toContain('verifier');
+    });
+
+    it('answers a clean but half-read change with what is missing, on screen', async () => {
+      const { detail } = await openLive(passing({ mergeable: null }));
+      expect(within(detail).getByRole('heading', { name: 'Not fully known' })).toBeInTheDocument();
+      expect(detail).not.toHaveTextContent('Nothing against it.');
+      expect(screen.getByTestId('approval-task-demo-t06')).toHaveTextContent('or more');
+    });
+
+    it('marks the sample gate inside a live answer, and shows the verdict sentence at a normal width', async () => {
+      const { detail } = await openLive(passing());
+      expect(detail.querySelector('header')).toHaveTextContent('LIVE');
+      const gate = within(detail).getByText('Engineer: worker core', { selector: 'header b' }).parentElement!;
+      expect(gate).toHaveTextContent('SAMPLE');
+      const verdict = within(detail).getByText('No signoff is recorded on pull request #41.').closest('p')!;
+      expect(verdict).toHaveTextContent('DeepSeek · Awaiting');
+      expect(verdict).toHaveTextContent('SAMPLE');
+      expect(screen.getByTestId('g03-where')).toHaveTextContent('SAMPLE');
+    });
+
+    it('blocks Approve when GitHub takes none, says why, and sends nothing', async () => {
+      const { approve } = await openLive(passing({ canApprove: false, approveReason: 'This is your own pull request.' }));
+      const button = screen.getByTestId('g03-approve');
+      expect(button).toBeDisabled();
+      expect(screen.getByTestId('g03-approve-reason')).toHaveTextContent('This is your own pull request.');
+      expect(pressAction('approval.approve')).toEqual({ ok: false, reason: 'This is your own pull request.' });
+      holdFor(button, HOLD_MS);
+      expect(approve).not.toHaveBeenCalled();
+      expect(choice()).toBeNull();
+      expect(screen.getByTestId('g03-hold')).toBeEnabled();
+    });
+
+    it('lets LIVE wear off when nobody reads GitHub again', async () => {
+      const { detail } = await openLive(passing(), new Date(Date.now() - 6 * 60_000).toISOString());
+      expect(detail.querySelector('header')).toHaveTextContent('STALE');
+      expect(detail.querySelector('header')).not.toHaveTextContent('LIVE');
+    });
+
+    it('says not known, never none, when GitHub cannot be read', async () => {
+      const read = vi.fn(async () => ({ state: 'unavailable', reason: 'GitHub could not be read.' }));
+      setBridge(vi.fn(async () => ledgerBody()), { github: { read, approve: vi.fn(), merge: vi.fn() } });
+      renderApproval();
+      await screen.findByTestId('g03-run-run-a');
+      const detail = screen.getByTestId('g03-detail');
+      await waitFor(() => expect(detail).toHaveTextContent('Pull request not known.'));
+      expect(within(detail).getByRole('list', { name: 'Checks' })).toHaveTextContent('not known');
+      expect(detail).not.toHaveTextContent('No pull request is linked.');
+      expect(detail).not.toHaveTextContent('No files are attached');
+    });
+
+    it('waits for the owner, and does not call it a failure, when GitHub gives no answer', async () => {
+      const { approve } = await openLive(passing());
+      approve.mockRejectedValueOnce(new Error('timeout'));
+      holdFor(screen.getByTestId('g03-approve'), HOLD_MS);
+      const result = await screen.findByTestId('g03-choice-result');
+      expect(result).toHaveTextContent('GitHub did not answer.');
+      expect(result).toHaveAttribute('data-tone', 'wait');
+      expect(choice()).toBeNull();
+    });
+  });
+
+  it('gives a run without an end no length, and never a length of 0', async () => {
+    setBridge(vi.fn(async () => ledgerBody()));
+    renderApproval();
+    fireEvent.click(await screen.findByTestId('g03-run-run-b'));
+    const lane = within(screen.getByRole('list', { name: 'Runs by time' })).getByText('run-b').closest('li')!;
+    expect(lane).toHaveTextContent('no end recorded');
+    expect(lane).not.toHaveTextContent('0s');
+  });
+
+  it('does not count gates it may not see', async () => {
+    setBridge(vi.fn(async () => ({ state: 'denied' })));
+    renderApproval();
+    expect(await screen.findByText(/Gates not known/)).toBeInTheDocument();
+    expect(screen.queryByText(/0 gates/)).toBeNull();
+  });
+
+  describe('the hold itself', () => {
+    const draw = (blocked: string | null, onHeld: () => void) => (
+      <HoldButton action={{ name: 'test.hold', label: () => 'Hold', blocked: () => blocked, run: () => {} }} arg="" onHeld={onHeld}>
+        Hold
+      </HoldButton>
+    );
+    afterEach(() => void vi.useRealTimers());
+
+    it('stays spoiled when a block came and went before the time was up', () => {
+      vi.useFakeTimers();
+      const onHeld = vi.fn();
+      const view = render(draw(null, onHeld));
+      const button = screen.getByRole('button');
+      fireEvent.pointerDown(button, { button: 0 });
+      act(() => void vi.advanceTimersByTime(HOLD_MS / 2));
+      view.rerender(draw('The commit changed', onHeld));
+      view.rerender(draw(null, onHeld));
+      act(() => void vi.advanceTimersByTime(HOLD_MS));
+      expect(onHeld).not.toHaveBeenCalled();
+
+      fireEvent.pointerUp(button, { button: 0 });
+      fireEvent.pointerDown(button, { button: 0 });
+      act(() => void vi.advanceTimersByTime(HOLD_MS));
+      expect(onHeld).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends when the page goes out of sight', () => {
+      vi.useFakeTimers();
+      const onHeld = vi.fn();
+      render(draw(null, onHeld));
+      fireEvent.pointerDown(screen.getByRole('button'), { button: 0 });
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(vi.getTimerCount()).toBe(0);
+      act(() => void vi.advanceTimersByTime(HOLD_MS));
+      expect(onHeld).not.toHaveBeenCalled();
+    });
+
+    it('has a slow clock that stands still while the page is hidden and catches up after', () => {
+      vi.useFakeTimers();
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+      const turn = (value: boolean) => {
+        hidden.mockReturnValue(value);
+        act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      };
+      function Clock() {
+        return <output>{useSlowNow(30_000)}</output>;
+      }
+      render(<Clock />);
+      const shown = () => Number(screen.getByRole('status').textContent);
+      const start = shown();
+      turn(true);
+      expect(vi.getTimerCount()).toBe(0);
+      act(() => void vi.advanceTimersByTime(90_000));
+      expect(shown()).toBe(start);
+      turn(false);
+      expect(shown()).toBe(start + 90_000);
+      expect(vi.getTimerCount()).toBe(1);
+    });
   });
 });

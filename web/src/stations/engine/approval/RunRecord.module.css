@@ -14,13 +14,13 @@
 }
 
 .axis {
+  padding: 0 8px;
   color: var(--text-tertiary);
 }
 
 .axis div {
   display: flex;
   justify-content: space-between;
-  padding-right: 11%;
 }
 
 .lanes {
@@ -39,11 +39,21 @@
   border-top: 1px solid var(--hv-edge-dim);
 }
 
+.lane span {
+  position: absolute;
+  top: calc(50% - 8px);
+  padding: 0 8px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .lanes li[data-here] {
   background: var(--surface-node-selected);
 }
 
 .run {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -107,12 +117,4 @@
 
 .lanes [data-tone='idle'] .lane i {
   --ink: var(--text-tertiary);
-}
-
-.facts {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 720px;
 }

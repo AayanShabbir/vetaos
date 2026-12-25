@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { NamedAction } from '../../../actions/namedActions';
-import { Panel, type Source } from '../../../components/deck';
+import { Truth, type Source } from '../../../components/deck';
 import { Verdict } from '../../../components/deck/Frame';
 import { Btn, Meta, Segments, StateChip, type Tone } from '../../../components/kit/kit';
 import { mapTaskStage, type SavantTask } from '../../../data/savant';
@@ -10,6 +10,7 @@ import { RailGraph } from '../shared/FlowGraph';
 import { BlastRadius } from './BlastRadius';
 import { DiffView, type DiffHandle } from './DiffView';
 import { evidenceOf, gitHubSource } from './evidence';
+import { FreshPanel } from './FreshPanel';
 import { HoldButton } from './HoldButton';
 import { Proof } from './Proof';
 import { Reviewers } from './Reviewers';
@@ -26,6 +27,7 @@ type View = 'diff' | 'proof';
 
 const CHOICE_PREFIX = 'vetaos.approval.choice.';
 const GATES_ARE_SAMPLE = 'Pipeline gates are a fixed sample.';
+const SAMPLE: Source = { state: 'sample', asOf: null };
 const CHECK_SIGNAL: Record<CheckState, { tone: Tone | 'run'; word: string }> = {
   pass: { tone: 'ok', word: 'passed' },
   fail: { tone: 'fail', word: 'failed' },
@@ -37,10 +39,11 @@ const CHECK_SIGNAL: Record<CheckState, { tone: Tone | 'run'; word: string }> = {
 const CHECK_ORDER: readonly CheckState[] = ['fail', 'running', 'skipped', 'pass'];
 
 function recordChoice(taskId: string, decision: Choice, sent: string) {
+  const example = !sent.startsWith('github:');
   try {
     window.localStorage?.setItem(
       `${CHOICE_PREFIX}${taskId}`,
-      JSON.stringify({ decision, at: new Date().toISOString(), sent, example: true }),
+      JSON.stringify({ decision, at: new Date().toISOString(), sent, example }),
     );
   } catch {
     // Storage can be unavailable; the visible choice still reports the result truthfully.
@@ -69,16 +72,17 @@ function sitsTasks(tasks: readonly SavantTask[]) {
   }));
 }
 
+/** Why the verdict beside it stands as it does. */
 function verdictText(task: SavantTask, pull: Pull | undefined): string {
   const { word } = gateView(task.gateState);
-  if (word === 'Verified') return `${task.verifier} marked this gate verified.`;
-  if (word === 'Blocked') return `${task.verifier} blocked this gate.`;
-  if (!pull) return `${task.verifier} has not recorded a verdict in this sample.`;
-  const failing = pull.checks.filter((check) => check.state === 'fail').length;
-  const running = pull.checks.filter((check) => check.state === 'running').length;
-  if (failing) return `${task.verifier} has ${failing} failing check on pull request #${pull.number}.`;
-  if (running) return `${task.verifier} is waiting on ${running} running check before signoff.`;
-  return `${task.verifier} has recorded no signoff on pull request #${pull.number}.`;
+  if (word === 'Verified') return 'This gate is marked verified.';
+  if (word === 'Blocked') return 'This gate is blocked.';
+  if (!pull) return 'No verdict is recorded in this sample.';
+  const count = (state: CheckState) => pull.checks.filter((check) => check.state === state).length;
+  const checks = (many: number, word: string) => `${many} ${word} ${many === 1 ? 'check' : 'checks'}`;
+  if (count('fail')) return `${checks(count('fail'), 'failing')} on pull request #${pull.number}.`;
+  if (count('running')) return `Waits on ${checks(count('running'), 'running')} before signoff.`;
+  return `No signoff is recorded on pull request #${pull.number}.`;
 }
 
 /** One gate: the answer, the change itself, and the evidence for and against it. */
@@ -114,19 +118,26 @@ export function Decision({
   const approveRow = useRef<HTMLDivElement>(null);
 
   const risk = pull && evidence ? riskOf(task, pull, evidence) : null;
-  const answer = answerOf(risk, 'reason' in github ? github.reason : null);
+  const answer = answerOf(risk);
   const gate = gateView(task.gateState);
   const after = tasks.filter((other) => other.depends_on.includes(task.task_id));
   const pullSource = gitHubSource(github);
   const noPull: Source = { state: 'unknown', asOf: null, reason: 'No pull request is linked to this gate.' };
+  /** Nobody could look, so "none" would be a guess. */
+  const unread = !pull && pullSource.state === 'unknown';
   const changeSource: Source = pull || pullSource.state === 'unknown' ? pullSource : noPull;
   const quiet: Source = { ...changeSource, reason: changeSource.state === 'unknown' ? changeSource.reason : undefined };
+
+  // The first panel says why nothing is known. The others only say that, not the same reason again.
+  const evidenceSource: Source = quiet.state === 'unknown' ? { ...quiet, reason: 'No change is read.' } : quiet;
 
   const lockReason = !lock.changed
     ? null
     : pull
       ? `Locked: the commit changed from ${shortSha(lock.seen!)} to ${shortSha(pull.headSha)}.`
       : `Locked: commit ${shortSha(lock.seen!)} can no longer be read.`;
+  // GitHub refuses these: a draft, a closed one, the owner's own. The contract says so with each pull request.
+  const refused = pull && !pull.canApprove ? (pull.approveReason ?? 'GitHub does not take an approval for this pull request.') : null;
   const cachedReason =
     snapshot && !live
       ? `Cached · ${formatAge(snapshot.fetched_at, nowMs)}. Last confirmed ${formatUtcMinutes(
@@ -138,7 +149,7 @@ export function Decision({
     : (cachedReason ?? (busy ? 'An answer is on its way.' : null));
 
   const approve = async () => {
-    if (!live || busy || lock.changed) return;
+    if (!live || busy || lock.changed || refused) return;
     setBusy(true);
     setAsked(false);
     setResult(null);
@@ -152,12 +163,15 @@ export function Decision({
           setResult({ text: `GitHub refused. ${reply.reason}`, tone: 'fail' });
         }
       } catch {
-        setResult({ text: 'GitHub did not answer. Check the pull request before trying again.', tone: 'fail' });
+        // Nobody knows if it arrived. That waits for the owner; it is not a failure.
+        setResult({ text: 'GitHub did not answer. Check the pull request before trying again.', tone: 'wait' });
       }
     } else if (github.bridge) {
       recordChoice(task.task_id, 'approved', 'local');
       setResult({
-        text: 'No linked pull request or Engine command for this request. Choice recorded locally; nothing was sent.',
+        text: unread
+          ? 'The pull request could not be read. Choice recorded locally; nothing was sent.'
+          : 'No linked pull request or Engine command for this request. Choice recorded locally; nothing was sent.',
         tone: 'wait',
       });
     } else {
@@ -171,7 +185,7 @@ export function Decision({
   const approveAction: NamedAction = {
     name: 'approval.approve',
     label: () => `Ask to approve ${task.title}${pull ? ` at ${shortSha(pull.headSha)}` : ''}. It still needs your hold`,
-    blocked: (id) => other(id) ?? closed ?? lockReason,
+    blocked: (id) => other(id) ?? closed ?? lockReason ?? refused,
     // Pressing by name never approves. It brings the owner to the button, which wants the full hold.
     run: () => {
       setAsked(true);
@@ -218,15 +232,18 @@ export function Decision({
   };
   useNamedActions([approveAction, holdBack, takeCommit, openPlace]);
 
-  const proof = <Proof task={task} pull={pull} sample={sample} wide={wide} />;
-  // GitHub gives no text of the change. Then there is room for the proof under the map.
-  const noText = evidence?.drawn === 0;
+  const proof = <Proof task={task} pull={pull} sample={sample || !pull} wide={wide} />;
+  // Without the text of a change there is room for the proof and the plan under the map.
+  const noText = !evidence?.drawn;
   const tabs = !wide && !noText;
-  const beside = (
-    <div className={styles.beside}>
+  const context = (
+    <div className={styles.beside} data-room={noText || undefined}>
       {wide ? null : proof}
       <section className={styles.sits} aria-label="Where this sits" data-testid="g03-where">
-        <h3>Where this sits</h3>
+        <div className={styles.mixed}>
+          <h3>Where this sits</h3>
+          {quiet.state === 'sample' ? null : <Truth source={SAMPLE} />}
+        </div>
         <RailGraph tasks={sitsTasks(tasks)} selectedId={task.task_id} onPick={onPick} />
       </section>
       {wide ? proof : null}
@@ -237,7 +254,7 @@ export function Decision({
 
   return (
     <>
-      <Panel
+      <FreshPanel
         hero
         title="Is this safe to accept?"
         source={quiet}
@@ -250,7 +267,11 @@ export function Decision({
             <p>{answer.why}</p>
           </div>
           <div className={styles.what}>
-            <b>{task.title}</b>
+            <span className={styles.mixed}>
+              <b>{task.title}</b>
+              {/* The gate is a sample, also when the change around it is read from GitHub. */}
+              {quiet.state === 'sample' ? null : <Truth source={SAMPLE} />}
+            </span>
             <Meta>{`${task.harness} on ${machineOf(task.harness)} · ${task.priority}`}</Meta>
             <Meta>{`${task.task_id} · ${task.elapsed} of ${task.budget}`}</Meta>
             {pull ? (
@@ -258,12 +279,8 @@ export function Decision({
                 <Meta>{`#${pull.number} ${pull.branch} → ${pull.base}`}</Meta>
               </span>
             ) : (
-              <Meta>No pull request is linked.</Meta>
+              <Meta>{unread ? 'Pull request not known.' : 'No pull request is linked.'}</Meta>
             )}
-            <span>
-              <span className="sr-only">Verifier verdict</span>
-              <StateChip tone={gate.tone} title={verdictText(task, pull)}>{`${task.verifier} · ${gate.word}`}</StateChip>
-            </span>
           </div>
           <div className={styles.decide} ref={approveRow}>
             {snapshot ? (
@@ -271,7 +288,7 @@ export function Decision({
                 <HoldButton
                   className={styles.bigBtn}
                   data-testid="g03-approve"
-                  disabled={busy || !live || lock.changed}
+                  disabled={busy || !live || lock.changed || refused !== null}
                   aria-describedby="g03-approve-reason"
                   action={approveAction}
                   arg={task.task_id}
@@ -293,7 +310,7 @@ export function Decision({
               </div>
             ) : null}
             {lockReason ? (
-              <div className={styles.lock} role="alert" data-testid="g03-lock">
+              <div id="g03-approve-reason" className={styles.lock} role="alert" data-testid="g03-lock">
                 <StateChip tone="wait">
                   <span className={styles.broke}>{lockReason}</span>
                 </StateChip>
@@ -310,7 +327,7 @@ export function Decision({
             ) : (
               <Meta>
                 <span id="g03-approve-reason" data-testid="g03-approve-reason" data-asked={asked || undefined}>
-                  {closed ?? (asked ? 'Keep Approve pressed until the bar is full.' : 'Keep Approve pressed for 0.8 s.')}
+                  {closed ?? refused ?? (asked ? 'Keep Approve pressed until the bar is full.' : 'Keep Approve pressed for 0.8 s.')}
                 </span>
               </Meta>
             )}
@@ -337,11 +354,10 @@ export function Decision({
               ))
             ) : (
               <li>
-                <Meta>none listed</Meta>
+                <Meta>{unread ? 'not known' : 'none listed'}</Meta>
               </li>
             )}
           </ul>
-          {wide ? <Meta>{verdictText(task, pull)}</Meta> : null}
           {tabs ? (
             <Segments<View>
               ariaLabel="What to look at"
@@ -354,6 +370,12 @@ export function Decision({
               ]}
             />
           ) : null}
+          <p className={styles.checker}>
+            <span className="sr-only">Verifier verdict</span>
+            <StateChip tone={gate.tone}>{`${task.verifier} · ${gate.word}`}</StateChip>
+            <Meta>{verdictText(task, pull)}</Meta>
+            {quiet.state === 'sample' ? null : <Truth source={SAMPLE} />}
+          </p>
         </div>
 
         {pull && evidence ? (
@@ -376,17 +398,22 @@ export function Decision({
                 </Meta>
               }
             >
-              {tabs ? null : beside}
+              {tabs ? null : context}
             </DiffView>
           </section>
         ) : (
           <section className={styles.nothing} aria-label="Files changed" hidden={tabs && view === 'proof'}>
-            <Meta>No files are attached to this request, so there is no change to draw.</Meta>
-            {tabs ? null : beside}
+            <Meta>
+              {unread
+                ? 'The change was not read. Its map belongs here.'
+                : 'No files are attached to this request, so there is no change to draw.'}
+            </Meta>
+            <div className={styles.dark} aria-hidden="true" />
+            {tabs ? null : context}
           </section>
         )}
-        {tabs && view === 'proof' ? beside : null}
-      </Panel>
+        {tabs && view === 'proof' ? context : null}
+      </FreshPanel>
 
       <section className={styles.side} aria-label="Evidence" data-testid="g03-evidence">
         <BlastRadius
@@ -396,10 +423,10 @@ export function Decision({
           source={
             changeSource.state === 'live' || changeSource.state === 'stale'
               ? { state: 'sample', asOf: null, reason: `Files are from GitHub. ${GATES_ARE_SAMPLE}` }
-              : quiet
+              : evidenceSource
           }
         />
-        <RiskScore risk={risk} source={quiet} onPlace={openPlace} />
+        <RiskScore risk={risk} source={evidenceSource} onPlace={openPlace} />
         <Reviewers
           evidence={evidence}
           pull={pull}
@@ -407,7 +434,7 @@ export function Decision({
           source={
             pull && !evidence?.reviews
               ? { state: 'unknown', asOf: null, reason: 'GitHub gives one word here. Names and quotes are not read.' }
-              : quiet
+              : evidenceSource
           }
         />
       </section>

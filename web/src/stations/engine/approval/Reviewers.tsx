@@ -1,11 +1,13 @@
 import type { NamedAction } from '../../../actions/namedActions';
-import { Panel, type Source } from '../../../components/deck';
+import type { Source } from '../../../components/deck';
 import { Btn, Meta, StateChip } from '../../../components/kit/kit';
 import type { Pull } from '../github/githubContract';
 import type { Evidence, Stance } from './evidence';
+import { FreshPanel } from './FreshPanel';
 import { readLines } from './lineMap';
 import { placeName } from './RiskScore';
 import { STANCE } from './stance';
+import view from './EngineApprovalView.module.css';
 import styles from './Reviewers.module.css';
 
 const ORDER: readonly Stance[] = ['agree', 'disagree', 'silent'];
@@ -35,7 +37,7 @@ export function Reviewers({
     return at?.now ?? at?.old ?? null;
   };
   return (
-    <Panel title="Reviewers" source={source} data-testid="g03-reviewers">
+    <FreshPanel title="Reviewers" source={source} data-testid="g03-reviewers" className={reviews ? undefined : view.fit}>
       {reviews ? (
         <>
           <div className={styles.tally}>
@@ -70,6 +72,6 @@ export function Reviewers({
       ) : pull ? (
         <Meta>{GITHUB[pull.review]}</Meta>
       ) : null}
-    </Panel>
+    </FreshPanel>
   );
 }

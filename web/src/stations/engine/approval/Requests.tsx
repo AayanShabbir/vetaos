@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NamedAction } from '../../../actions/namedActions';
-import { Panel, type Source } from '../../../components/deck';
+import type { Source } from '../../../components/deck';
 import { Btn, Empty, KeyValue, Meta, Row, RowList, Segments, StateChip, type Tone } from '../../../components/kit/kit';
 import {
   createRequestAdapter,
@@ -21,10 +21,13 @@ import { latest } from '../../../requests/useEngineData';
 import { firstSign, loadLook, lookOf, saveLook } from '../../../veta/firstSign';
 import { exampleRequestBridge } from './requestExample';
 import { PatchView, ReportView } from './DiffView';
+import { FreshPanel } from './FreshPanel';
 import { HoldButton } from './HoldButton';
 import { RequestPath } from './RequestPath';
 import { useCommitLock } from './useCommitLock';
 import { useNamedActions } from './useNamedActions';
+import { useSlowNow } from './useSlowNow';
+import { formatUtcMinutes } from './when';
 import approval from './EngineApprovalView.module.css';
 import styles from './Requests.module.css';
 
@@ -137,11 +140,7 @@ const LOOK = 'desktop';
 function VetaLines({ list }: { list: RequestRead<RequestPage> }) {
   // The look saved before this screen opened, so reading again does not compare the list with itself.
   const [before] = useState(() => loadLook(LOOK));
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(tick);
-  }, []);
+  const now = useSlowNow(30_000);
   const snapshot = latest(list);
   const records = snapshot?.data.requests ?? [];
   const source = {
@@ -181,12 +180,16 @@ export function RequestQueue({
     label: () => 'Write a new request',
     run: onAsk,
   };
+  // The desktop app does not ask before this one, so the hold is its only confirm.
+  const [asked, setAsked] = useState(false);
   const stopEverything: NamedAction = {
     name: 'approval.stopAll',
-    label: () => 'Stop every running request',
+    label: () => 'Ask to stop every request. It still needs your hold',
     blocked: () => (example ? DESKTOP_ONLY : null),
-    run: () => void stopAll(),
+    run: () => setAsked(true),
   };
+  // Red only when something can be running. A list that was not read in full may hide a run.
+  const idle = list?.state === 'live' && !next && !rows.some(mayRun);
   const readAgain: NamedAction = {
     name: 'approval.readRequests',
     label: () => 'Read the requests again',
@@ -200,7 +203,12 @@ export function RequestQueue({
   };
   useNamedActions([ask, stopEverything, readAgain, olderRows]);
   return (
-    <Panel title="Requests" source={sourceOf(list, example)} className={styles.requests}>
+    <FreshPanel
+      title="Requests"
+      source={sourceOf(list, example)}
+      whenOld={<Btn action={readAgain}>Read again</Btn>}
+      className={styles.requests}
+    >
       {/* Sample requests are not the Engine's records, so Veta says nothing about them. */}
       {!example && list ? <VetaLines list={list} /> : null}
       <RowList>
@@ -234,13 +242,28 @@ export function RequestQueue({
         <Btn data-testid="request-new" action={ask}>
           New request
         </Btn>
-        <Btn variant="danger" data-testid="request-stop-all" disabled={example} action={stopEverything}>
+        <HoldButton
+          variant={idle ? 'outline' : 'danger'}
+          data-testid="request-stop-all"
+          disabled={example}
+          action={stopEverything}
+          arg=""
+          onHeld={() => {
+            setAsked(false);
+            void stopAll();
+          }}
+        >
           Stop all
-        </Btn>
+        </HoldButton>
       </div>
-    </Panel>
+      {asked ? <p role="status">Keep Stop all pressed for 0.8 s.</p> : null}
+    </FreshPanel>
   );
 }
+
+/** What "stop all" can end: a request that is not over, or a run that outlived its request. */
+const mayRun = (row: RequestRow) =>
+  row.state === 'active' || row.state === 'checking' || row.state === 'needs_owner' || row.run_states.length > 0;
 
 const amount = (total: { known: number | null; unknown_runs: number }) => {
   if (total.known === null) return 'Unknown';
@@ -355,7 +378,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
   if (!request) {
     const problem = read ? readProblem(read) : null;
     return (
-      <Panel
+      <FreshPanel
         title="Request"
         source={{ state: 'unknown', asOf: null, reason: problem ?? 'Reading.' }}
         className={`${approval.hero} ${approval.alone}`}
@@ -364,18 +387,81 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
           {problem ? <p>{problem}</p> : null}
           {problem ? <Btn action={readAgain}>Read again</Btn> : null}
         </Empty>
-      </Panel>
+      </FreshPanel>
     );
   }
 
   const view = stateView(request);
   const output = dataOf(result);
   const patch = output?.patch ?? null;
-  const stale = read ? (readProblem(read) ?? (read.state === 'old' ? `Old copy from ${read.fetched_at}` : null)) : null;
+  const stale = read ? (readProblem(read) ?? (read.state === 'old' ? `Old copy from ${formatUtcMinutes(read.fetched_at)}` : null)) : null;
   const source = sourceOf(read, example);
+  const facts = (
+    <div className={styles.facts}>
+      <section aria-label="Limits">
+        <h3>Limits</h3>
+        <KeyValue
+          rows={[
+            ['Lead', request.lead_harness],
+            ['Tools', request.harnesses.join(', ')],
+            ['Files it may touch', request.paths.join(', ')],
+            ['Limits', `${request.max_runs} runs · ${request.max_minutes} minutes`],
+            ['Base commit', `${request.repo} at ${request.base_sha.slice(0, 7)}`],
+            ['Approval hash', request.digest.slice(0, 12)],
+          ]}
+        />
+      </section>
+      <section aria-label="Used">
+        <h3>Used</h3>
+        <KeyValue
+          rows={[
+            ['Runs', `${request.runs_used} of ${request.max_runs}`],
+            ['Tokens in', amount(request.usage.tokens_in)],
+            ['Tokens out', amount(request.usage.tokens_out)],
+            ['Cost, USD', amount(request.usage.cost_usd)],
+          ]}
+        />
+      </section>
+      {events.length ? (
+        <section aria-label="Steps">
+          <h3>Steps</h3>
+          <pre className={styles.output}>
+            {events.map((event) => `${event.at.slice(11, 19)} ${event.type} ${event.state ?? ''}`).join('\n')}
+          </pre>
+        </section>
+      ) : null}
+    </div>
+  );
+  const outcome = (
+    <FreshPanel
+      hero={Boolean(patch)}
+      title={request.kind === 'report' ? 'Report' : 'Files changed'}
+      source={output || example ? sourceOf(result, example) : { state: 'unknown', asOf: null, reason: noResult(request.kind) }}
+      data-testid="request-result"
+      className={patch ? `${approval.hero} ${styles.first}` : output?.report ? undefined : approval.fit}
+    >
+      {output ? (
+        <>
+          <StateChip tone={output.checked ? 'ok' : 'wait'}>
+            {output.checked ? 'Checked' : 'Not checked'}
+          </StateChip>
+          {output.report ? <ReportView key={request.request_id} report={output.report} /> : null}
+          {output.patch ? <PatchView key={request.request_id} label="Files changed" patch={output.patch} /> : null}
+          {output.report || output.patch ? null : <Meta>Nothing was returned.</Meta>}
+        </>
+      ) : result && readProblem(result) ? (
+        <div className={styles.actions}>
+          <Meta>{readProblem(result)}</Meta>
+          <Btn onClick={() => void adapter.result(requestId).then(setResult)}>Read again</Btn>
+        </div>
+      ) : example ? (
+        <Meta>{noResult(request.kind)}</Meta>
+      ) : null}
+    </FreshPanel>
+  );
   return (
     <>
-      <Panel
+      <FreshPanel
         hero={!patch}
         title="What you approve"
         source={source}
@@ -386,6 +472,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
           <div className={approval.said}>
             <h2 className={approval.verdict}>{view.word}</h2>
             <p>{request.goal}</p>
+            <Meta>{`${request.request_id} · ${request.kind}`}</Meta>
             {request.reason ? <p>{request.reason}</p> : null}
           </div>
           <div className={approval.decide}>
@@ -404,7 +491,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
             ) : null}
             {running ? (
               <Btn
-                variant="danger"
+                variant={example ? 'outline' : 'danger'}
                 className={approval.bigBtn}
                 data-testid="request-stop"
                 disabled={example || busy}
@@ -445,74 +532,26 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
           end={view}
           stop={(run) =>
             run.state === 'running' || run.state === 'queued' ? (
-              <Btn variant="danger" disabled={example || busy} action={stopBranch} arg={run.run_id}>
+              <Btn variant={example ? 'outline' : 'danger'} disabled={example || busy} action={stopBranch} arg={run.run_id}>
                 Stop
               </Btn>
             ) : null
           }
         />
 
-        <div className={styles.facts}>
-          <section aria-label="Limits">
-            <h3>Limits</h3>
-            <KeyValue
-              rows={[
-                ['Lead', request.lead_harness],
-                ['Tools', request.harnesses.join(', ')],
-                ['Files it may touch', request.paths.join(', ')],
-                ['Limits', `${request.max_runs} runs · ${request.max_minutes} minutes`],
-                ['Base commit', `${request.repo} at ${request.base_sha.slice(0, 7)}`],
-                ['Approval hash', request.digest.slice(0, 12)],
-              ]}
-            />
-          </section>
-          <section aria-label="Used">
-            <h3>Used</h3>
-            <KeyValue
-              rows={[
-                ['Runs', `${request.runs_used} of ${request.max_runs}`],
-                ['Tokens in', amount(request.usage.tokens_in)],
-                ['Tokens out', amount(request.usage.tokens_out)],
-                ['Cost, USD', amount(request.usage.cost_usd)],
-              ]}
-            />
-          </section>
-          {events.length ? (
-            <section aria-label="Live steps">
-              <h3>Live steps</h3>
-              <pre className={styles.output}>
-                {events.map((event) => `${event.at.slice(11, 19)} ${event.type} ${event.state ?? ''}`).join('\n')}
-              </pre>
-            </section>
-          ) : null}
-        </div>
-      </Panel>
+        {patch ? facts : null}
+      </FreshPanel>
 
-      <Panel
-        hero={Boolean(patch)}
-        title={request.kind === 'report' ? 'Report' : 'Files changed'}
-        source={output || example ? sourceOf(result, example) : { state: 'unknown', asOf: null, reason: noResult(request.kind) }}
-        data-testid="request-result"
-        className={patch ? `${approval.hero} ${styles.first}` : styles.aside}
-      >
-        {output ? (
-          <>
-            <StateChip tone={output.checked ? 'ok' : 'wait'}>
-              {output.checked ? 'Checked' : 'Not checked'}
-            </StateChip>
-            {output.report ? <ReportView key={request.request_id} report={output.report} /> : null}
-            {output.patch ? <PatchView key={request.request_id} label="Files changed" patch={output.patch} /> : null}
-            {output.report || output.patch ? null : <Meta>Nothing was returned.</Meta>}
-          </>
-        ) : result && readProblem(result) ? (
-          <div className={styles.actions}>
-            <Meta>{readProblem(result)}</Meta>
-            <Btn onClick={() => void adapter.result(requestId).then(setResult)}>Read again</Btn>
-          </div>
-        ) : example ? (
-          <Meta>{noResult(request.kind)}</Meta>
-        ) : null}
-      </Panel>
+      {patch ? (
+        outcome
+      ) : (
+        <div className={approval.side}>
+          <FreshPanel title="Limits and use" source={source} className={approval.fit}>
+            {facts}
+          </FreshPanel>
+          {outcome}
+        </div>
+      )}
     </>
   );
 }
@@ -601,7 +640,7 @@ export function AskPane({ requests, onCreated }: { requests: Requests; onCreated
   useNamedActions([createDraft]);
 
   return (
-    <Panel
+    <FreshPanel
       hero
       title="New request"
       source={example ? { state: 'sample', asOf: null } : sourceOf(requests.list, false)}
@@ -692,6 +731,6 @@ export function AskPane({ requests, onCreated }: { requests: Requests; onCreated
         </div>
         {note ? <p role="status">{note}</p> : null}
       </form>
-    </Panel>
+    </FreshPanel>
   );
 }
