@@ -76,6 +76,7 @@ describe('Life home helpers', () => {
   it('maps station rows from real data and honest ledger states', () => {
     const school = summarizeSchoolHome([...INITIAL_SCHOOL_DUE_ITEMS], FROZEN_NOW);
     const live = buildLifeStations({
+      now: FROZEN_NOW,
       school,
       ledgerStatus: 'live',
       ledgerResult: RUNNING_AND_QUEUED,
@@ -97,20 +98,31 @@ describe('Life home helpers', () => {
       meta: 'Unavailable. Never shown as live.',
       right: 'Unknown',
     });
-    expect(live[4]).toMatchObject({ meta: '1 active run. Queue 1.', right: '1 run' });
+    expect(live[4]).toMatchObject({
+      meta: '1 active run. Queue 1.',
+      short: '1 run · queue 1',
+      right: 'Live',
+    });
 
-    const unprobed = buildLifeStations({ school, ledgerStatus: 'idle', ledgerResult: null });
+    const unprobed = buildLifeStations({
+      now: FROZEN_NOW,
+      school,
+      ledgerStatus: 'idle',
+      ledgerResult: null,
+    });
     expect(unprobed[4]).toMatchObject({
       meta: 'Not probed. No run status.',
       right: 'Unprobed',
     });
     const denied = buildLifeStations({
+      now: FROZEN_NOW,
       school,
       ledgerStatus: 'denied',
       ledgerResult: { state: 'denied' },
     });
     expect(denied[4]).toMatchObject({ meta: 'Ledger denied. No run status.', right: 'Denied' });
     const unavailable = buildLifeStations({
+      now: FROZEN_NOW,
       school,
       ledgerStatus: 'unavailable',
       ledgerResult: { state: 'unavailable' },
@@ -160,7 +172,7 @@ describe('Life home', () => {
       ['H1', 'Life'],
       ['H2', 'Now'],
       ['H3', oldest.text],
-      ['H2', 'Due · 2 late · 1 today'],
+      ['H2', 'Due · 2 late'],
       ['H2', 'Today'],
       ['H2', 'Body'],
       ['H2', 'Stations'],
@@ -169,7 +181,7 @@ describe('Life home', () => {
       ['H2', 'Paper account'],
     ]);
 
-    expect(screen.getByTestId('life-next-why')).toHaveTextContent('3 days late. The oldest of 2.');
+    expect(screen.getByTestId('life-next-why')).toHaveTextContent('2 days late, oldest of 2');
     expect(within(home).getByRole('button', { name: 'Open School board' })).toHaveAttribute(
       'title',
       'Opens School. Selecting work never submits it.',

@@ -114,6 +114,8 @@
 
 /* The three project cards are parts of their own. The bar only gives them a place and a height. */
 .tools {
+  --life-pin-position: static;
+
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -121,9 +123,10 @@
 
 .tools > button[data-testid$='-pinned-project'] {
   position: static;
-  flex-direction: row;
+  display: flex;
   align-items: center;
   gap: 8px;
+  width: auto;
   height: 32px;
   min-height: 32px;
   padding: 0 12px;
@@ -141,11 +144,11 @@
   cursor: not-allowed;
 }
 
-.tools > button[data-testid$='-pinned-project'] > [class*='pinnedEyebrow'] {
+.tools > button[data-testid$='-pinned-project'] > [class*='pinKind'] {
   display: none;
 }
 
-.tools > button[data-testid$='-pinned-project'] > [class*='pinnedName'] {
+.tools > button[data-testid$='-pinned-project'] > [class*='pinName'] {
   font-size: var(--type-label-size);
   font-weight: 500;
   line-height: 16px;
@@ -290,7 +293,7 @@
 
   display: grid;
   flex: 1;
-  grid-template: minmax(0, 11fr) minmax(0, 8fr) / minmax(0, 1fr) var(--side);
+  grid-template: minmax(0, 3fr) minmax(0, 2fr) / minmax(0, 1fr) var(--side);
   gap: 8px 16px;
   min-height: 0;
 }
@@ -489,7 +492,7 @@ th[data-today] .dayNumber {
 
   display: grid;
   flex: 1;
-  grid-template: minmax(0, 13fr) minmax(0, 11fr) / minmax(0, 1fr) var(--side);
+  grid-template: minmax(0, 3fr) minmax(0, 2fr) / minmax(0, 1fr) var(--side);
   gap: 8px 16px;
   min-height: 0;
 }
@@ -561,6 +564,10 @@ button.ladder:focus-visible {
   margin-bottom: 8px;
   border: solid var(--border-hairline-strong);
   border-width: 0 1px;
+}
+
+.poles:not(:has(.rung)) {
+  border-style: dashed;
 }
 
 .rung {
@@ -635,19 +642,35 @@ button.ladder:focus-visible {
   min-height: 0;
 }
 
-.goalList {
+.fit {
+  flex: 1;
+  min-height: 0;
   margin: 0 -8px;
+  container-type: size;
+}
+
+/* All rows are the same height, so the four lists share their lines and each one ends on a whole row. */
+.goalList {
+  --row: round(down, clamp(var(--least, 65px), 100cqh / var(--count, 1), 65px), 1px);
+
+  display: grid;
+  grid-auto-rows: var(--row);
+  max-height: round(down, 100cqh, var(--row));
+  overflow: hidden auto;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
 }
 
 .goalItem {
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 0 8px;
-  padding: 8px;
+  align-content: center;
+  padding: 0 8px;
 }
 
 .check {
   grid-row: 1 / 3;
-  color: var(--border-hairline-strong);
+  color: var(--text-secondary);
 }
 
 .goalItem[aria-pressed='true'] .check {
@@ -658,6 +681,13 @@ button.ladder:focus-visible {
   color: var(--text-secondary);
 }
 
+.goalText {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
 .goalMeta {
   overflow: hidden;
   color: var(--text-tertiary);
@@ -666,14 +696,20 @@ button.ladder:focus-visible {
 }
 
 .summary {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  flex: 1;
+  grid-auto-rows: minmax(48px, 80px);
+
+  /* Seven rows may close up, so that the calendar under them stays whole. */
+  min-height: 336px;
+  align-items: stretch;
 }
 
 .summaryItem {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 8px;
+  align-content: center;
   padding: 8px;
   border: 0;
   border-bottom: 1px solid var(--hv-edge-dim);
@@ -789,9 +825,7 @@ button.summaryItem:hover {
 .timelineBlock {
   position: absolute;
   display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: 0 8px;
+  align-items: flex-start;
   min-height: 18px;
   padding: 0 8px;
   overflow: hidden;
@@ -829,27 +863,23 @@ button.summaryItem:hover {
   outline-offset: 1px;
 }
 
-.timelineTitle {
-  flex: 1 0 auto;
-  max-width: 100%;
+.timelineLines {
+  width: 100%;
+
+  /* Words wrap in a narrow block, and only whole lines are shown. The rest is in its label and in the detail. */
+  height: round(down, 100cqh, 16px);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 16px;
+}
+
+.timelineTitle,
+.timelineMeta {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .timelineMeta {
-  width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-/* A block with room for one line shows its name. The rest is in its label and in the detail. */
-@container (height < 32px) {
-  .timelineMeta {
-    display: none;
-  }
 }
 
 .timelineDetail {
@@ -906,6 +936,7 @@ button.summaryItem:hover {
 }
 
 .weekDue > span:not(.dayName) {
+  flex: none;
   display: flex;
   flex-direction: column;
   padding-left: 8px;
@@ -915,6 +946,11 @@ button.summaryItem:hover {
 .option[aria-selected='true'] .eventTime,
 .option[aria-selected='true'] .goalMeta {
   color: var(--text-secondary);
+}
+
+/* With no list at all the ladders take the room. */
+.goals:not(:has(.goalList)) {
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
 @media (width >= 2200px) {
@@ -942,8 +978,18 @@ button.summaryItem:hover {
     grid-area: 2 / 2;
   }
 
+  .goalList {
+    --least: 49px;
+  }
+
+  .goalText {
+    -webkit-line-clamp: 1;
+  }
+
   .summary {
-    display: grid;
+    min-height: 192px;
+    flex: none;
+    grid-auto-rows: auto;
     grid-template-columns: 1fr 1fr;
     gap: 0 16px;
   }
@@ -1054,6 +1100,16 @@ button.summaryItem:hover {
 
   .ladders {
     min-height: 320px;
+  }
+
+  .fit {
+    container-type: normal;
+  }
+
+  .goalList {
+    --row: 65px;
+
+    max-height: none;
   }
 }
 

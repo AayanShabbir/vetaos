@@ -1,5 +1,9 @@
 import type { Source } from '../../components/deck';
+import { ageText } from '../../components/deck/format';
+import { INITIAL_PRIMAL_CHECKLIST } from '../../data/fitness';
 import {
+  INITIAL_LIFE_TASKS,
+  INITIAL_ROUTINE_ANCHORS,
   LIFE_AREAS,
   LIFE_WEEK_REAL,
   type LifeAreaId,
@@ -58,6 +62,8 @@ export function summarizeSchoolHome(items: readonly SchoolDueItem[], now: Date):
   } else if (open.length > 0) {
     const noun = open.length === 1 ? 'item' : 'items';
     why = `${open.length} open ${noun} not due today. ${readOnly}`;
+  } else if (items.length === 0) {
+    why = `There is no School list to read. ${readOnly}`;
   } else {
     why = `No open School items. ${readOnly}`;
   }
@@ -67,7 +73,7 @@ export function summarizeSchoolHome(items: readonly SchoolDueItem[], now: Date):
   else if (dueToday > 0) stationMeta = `${dueToday} due today.`;
   else if (overdue > 0) stationMeta = `${overdue} overdue.`;
   else if (open.length > 0) stationMeta = `${open.length} open.`;
-  else stationMeta = 'No open items.';
+  else stationMeta = items.length === 0 ? 'No list to read.' : 'No open items.';
 
   return {
     headline,
@@ -75,8 +81,8 @@ export function summarizeSchoolHome(items: readonly SchoolDueItem[], now: Date):
     stationMeta,
     stationShort:
       [dueToday && `${dueToday} today`, overdue && `${overdue} late`].filter(Boolean).join(' · ') ||
-      `${open.length} open`,
-    stationRight: 'Sample',
+      (items.length === 0 ? 'No list' : `${open.length} open`),
+    stationRight: stateWord(schoolSource(items)),
   };
 }
 
@@ -95,6 +101,7 @@ export interface LifeStationEntry {
 function engineStation(
   status: LifeLedgerStatus,
   result: LedgerReadResult | null,
+  now: Date,
 ): Pick<LifeStationEntry, 'meta' | 'short' | 'right'> {
   if (
     (status === 'live' || status === 'cached') &&
@@ -105,8 +112,11 @@ function engineStation(
     const queued = result.runs.filter((run) => run.state === 'queued').length;
     return {
       meta: `${active} active run${active === 1 ? '' : 's'}. Queue ${queued}.`,
-      short: `Queue ${queued}`,
-      right: `${active} run${active === 1 ? '' : 's'}`,
+      short: `${active} run${active === 1 ? '' : 's'} · queue ${queued}`,
+      right:
+        result.state === 'live'
+          ? 'Live'
+          : `Stale ${ageText(result.fetched_at, now.getTime()) ?? 'age not known'}`,
     };
   }
   if (status === 'idle')
@@ -122,12 +132,14 @@ export function buildLifeStations({
   school,
   ledgerStatus,
   ledgerResult,
+  now,
 }: {
   school: SchoolHomeSummary;
   ledgerStatus: LifeLedgerStatus;
   ledgerResult: LedgerReadResult | null;
+  now: Date;
 }): LifeStationEntry[] {
-  const engine = engineStation(ledgerStatus, ledgerResult);
+  const engine = engineStation(ledgerStatus, ledgerResult, now);
   return [
     {
       id: 'school',
@@ -186,14 +198,51 @@ export function engineNeeds(): { needs: number; source: Source } {
 
 export const SAMPLE: Source = { state: 'sample', asOf: null };
 
-/** Shipped rows are samples. A list with none of them is the owner's own, but nothing records when it was read. */
-export function schoolSource(items: readonly SchoolDueItem[]): Source {
-  if (items.length === 0) return SAMPLE;
-  const shipped = items.filter((item) => item.origin === 'fixture').length;
-  if (shipped === items.length) return SAMPLE;
-  if (shipped > 0) return { ...SAMPLE, reason: 'sample rows and rows you added' };
-  return { state: 'stale', asOf: null, reason: 'your own rows, kept in this window only' };
+/** The word of a source at the end of a row. */
+export const stateWord = (source: Source): string =>
+  source.state[0]!.toUpperCase() + source.state.slice(1);
+
+/** Shipped rows are samples. Other rows are the owner's own, but nothing records when they were written. */
+function rowsSource(total: number, shipped: number): Source {
+  if (total === 0) return { state: 'unknown', asOf: null, reason: 'no list to read' };
+  if (shipped === total) return SAMPLE;
+  if (shipped > 0) return { ...SAMPLE, reason: 'samples and your own rows' };
+  return { state: 'stale', asOf: null, reason: 'your own rows' };
 }
+
+export const schoolSource = (items: readonly SchoolDueItem[]): Source =>
+  rowsSource(items.length, items.filter((item) => item.origin === 'fixture').length);
+
+const SHIPPED: ReadonlySet<string> = new Set(
+  [...INITIAL_LIFE_TASKS, ...INITIAL_ROUTINE_ANCHORS, ...INITIAL_PRIMAL_CHECKLIST].map(
+    (item) => `${item.id} ${item.text}`,
+  ),
+);
+
+/** These lists carry no origin, so a row counts as shipped only while its id and its words are the shipped ones. */
+export const listSource = (items: readonly { id: string; text: string }[]): Source =>
+  rowsSource(items.length, items.filter((item) => SHIPPED.has(`${item.id} ${item.text}`)).length);
+
+/** A panel that counts from several lists is a sample as long as one of them is, and says what else is in it. */
+export function mixedSource(...sources: readonly Source[]): Source {
+  const states = new Set(sources.map((source) => source.state));
+  if (states.size === 1) return sources[0]!;
+  if (!states.has('sample'))
+    return sources.find((source) => source.state === 'stale') ?? sources[0]!;
+  if (states.has('stale') || sources.some((source) => source.state === 'sample' && source.reason)) {
+    return { ...SAMPLE, reason: 'samples and your own rows' };
+  }
+  return SAMPLE;
+}
+
+/** The day line shows the sample timetable, and what is due today from the School list. */
+export const dayLineSource = (items: readonly SchoolDueItem[]): Source =>
+  mixedSource(SAMPLE, schoolSource(items));
+
+export const bodySource = (regions: readonly LifeBodyRegion[]): Source =>
+  regions.some((region) => region.recovered !== null || region.strain !== null)
+    ? SAMPLE
+    : { state: 'unknown', asOf: null, reason: 'no region has a reading' };
 
 const DAY_MS = 86_400_000;
 const dayStart = (date: Date) =>
@@ -234,13 +283,15 @@ export function nextAction(
 ): { title: string; why: string } {
   const { rows, late } = dueRows(items, now);
   const first = rows[0];
+  if (items.length === 0)
+    return { title: 'Nothing to do yet', why: 'Add your first item in School.' };
   if (!first) return { title: 'Nothing is due', why: 'No open School items.' };
   const title = first.item.text;
   if (first.days === null)
     return { title, why: `${first.item.course} · no due date, nothing is dated before it.` };
   if (first.days < 0) {
-    const rest = late > 1 ? ` The oldest of ${late}.` : '';
-    return { title, why: `${first.item.course} · ${plural(-first.days, 'day')} late.${rest}` };
+    const rest = late > 1 ? `, oldest of ${late}` : '';
+    return { title, why: `${first.item.course} · ${plural(-first.days, 'day')} late${rest}` };
   }
   if (first.days === 0) return { title, why: `${first.item.course} · due today.` };
   return {
@@ -276,7 +327,7 @@ export function bodyVerdict(regions: readonly LifeBodyRegion[]): BodyVerdict {
     read: read.length,
     spare,
     headline: !lowest
-      ? 'Not known'
+      ? 'No reading of your body.'
       : spare
         ? `Ready. Spare the ${spare.label.toLowerCase()}.`
         : 'Ready for a full session.',
@@ -341,6 +392,8 @@ export function weekModel(days: readonly LifeWeekDay[], now: Date): WeekModel {
 
 export function weekHeadline(week: WeekModel): string {
   if (week.today === 0) return 'The week starts today. Nothing to compare yet.';
+  if (week.areas.every((area) => area.missing === week.today))
+    return 'No finished day has been read yet.';
   const gap = week.real - week.plan;
   const worst = [...week.areas].sort((a, b) => a.real - a.plan - (b.real - b.plan))[0]!;
   if (gap >= -0.05) return gap > 0.05 ? `${gap.toFixed(1)} h ahead of plan.` : 'On plan.';
@@ -372,7 +425,7 @@ const DAY_TO = 22;
 export function dayPace(value: number, target: number, now: Date): Pace {
   const hour = now.getHours() + now.getMinutes() / 60;
   const part = Math.min(1, Math.max(0, (hour - DAY_FROM) / (DAY_TO - DAY_FROM)));
-  return paceOf(value, target, target * part, 'by the time of day, 07 to 22');
+  return paceOf(value, target, target * part, 'by the clock, 07 to 22');
 }
 
 /** Dated work should be done by its date. Finished work counts wherever its date is. */
@@ -385,7 +438,7 @@ export function duePace(items: readonly SchoolDueItem[], now: Date): Pace {
     items.filter((item) => item.done).length,
     items.length,
     due,
-    'by due dates, today included',
+    'by due date, with today',
   );
 }
 
@@ -407,9 +460,11 @@ export function lifeBrief(
 ): string[] {
   const { rows, late } = dueRows(items, now);
   const work =
-    rows.length === 0
-      ? 'No school items are open.'
-      : `${rows.length} school ${rows.length === 1 ? 'item is' : 'items are'} open.${late ? ` ${late} ${late === 1 ? 'is' : 'are'} late: start there.` : ' None is late.'}`;
+    items.length === 0
+      ? 'I have no school list to read.'
+      : rows.length === 0
+        ? 'No school items are open.'
+        : `${rows.length} school ${rows.length === 1 ? 'item is' : 'items are'} open.${late ? ` ${late} ${late === 1 ? 'is' : 'are'} late: start there.` : ' None is late.'}`;
   const rest = body.spare
     ? `${body.spare.label} is at ${body.spare.recovered}%. Keep it out of today’s training.`
     : body.recovered === null

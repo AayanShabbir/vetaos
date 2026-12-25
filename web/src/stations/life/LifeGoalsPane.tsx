@@ -5,7 +5,16 @@ import { useDomains } from '../../data/domainsStore';
 import { formatLifeWeekRange, HEATMAP_DAYS, LIFE_LONG_GOALS } from '../../data/life';
 import { LifeOption, onLifeListKey, type LifeActions } from './LifeChrome';
 import { LifeInspector } from './LifeInspector';
-import { dayPace, duePace, longPace, SAMPLE, schoolSource, type Pace } from './lifeHomeModel';
+import {
+  dayPace,
+  duePace,
+  listSource,
+  longPace,
+  mixedSource,
+  SAMPLE,
+  schoolSource,
+  type Pace,
+} from './lifeHomeModel';
 import { selectLife, useLifeSelection } from './lifeSelection';
 import styles from './LifeStation.module.css';
 
@@ -32,7 +41,7 @@ export function useGoalGroups(now: Date) {
       items: lifeTasks,
       onToggle: domains.toggleLifeTask,
       pace: daily(lifeTasks),
-      source: SAMPLE,
+      source: listSource(lifeTasks),
     },
     {
       label: 'Routine anchors',
@@ -40,7 +49,7 @@ export function useGoalGroups(now: Date) {
       items: routineAnchors,
       onToggle: domains.toggleRoutineAnchor,
       pace: daily(routineAnchors),
-      source: SAMPLE,
+      source: listSource(routineAnchors),
     },
     {
       label: 'Nutrition checklist',
@@ -48,13 +57,19 @@ export function useGoalGroups(now: Date) {
       items: primalChecklist,
       onToggle: domains.togglePrimalItem,
       pace: daily(primalChecklist),
-      source: SAMPLE,
+      source: listSource(primalChecklist),
     },
   ].map((group) => ({ ...group, value: group.pace.value, target: group.pace.target }));
 }
 
 type GoalGroup = ReturnType<typeof useGoalGroups>[number];
 
+/** The long goals beside the lists are always samples. */
+export const goalsSource = (groups: readonly GoalGroup[]) =>
+  mixedSource(SAMPLE, ...groups.map((group) => group.source));
+
+/** The colour that goes with the word. A list with nothing in it is not on pace. */
+const paceTone = (pace: Pace) => (pace.target === 0 ? 'idle' : pace.behind ? 'wait' : 'ok');
 const paceWord = (pace: Pace) =>
   pace.target === 0
     ? 'Empty'
@@ -82,7 +97,8 @@ function PaceLadder({
   chosen?: boolean;
   onChoose?: () => void;
 }) {
-  const rungs = pace.target > 0 && pace.target <= 12 ? pace.target : 10;
+  // Up to 20 steps each step is a rung; a longer goal is drawn in tenths. An empty list has none.
+  const rungs = pace.target <= 20 ? pace.target : 10;
   const at = percent(pace.value, pace.target);
   const mark = percent(pace.pace, pace.target);
   const body = (
@@ -103,22 +119,30 @@ function PaceLadder({
             />
           );
         })}
-        <span className={styles.paceMark}>
-          <span>{tidy(Math.round(pace.pace * 10) / 10)}</span>
-        </span>
+        {rungs ? (
+          <span className={styles.paceMark}>
+            <span>{tidy(Math.round(pace.pace * 10) / 10)}</span>
+          </span>
+        ) : null}
       </span>
       <span className={`${styles.ladderName} ${group ? 'life-goal-chart-label' : ''}`}>
         {label}
       </span>
       <span className={styles.ladderValue}>
-        <strong>{pace.value}</strong> of {pace.target}
-        {unit ? <span className="sr-only">{` ${unit}`}</span> : null}
+        {rungs ? (
+          <>
+            <strong>{pace.value}</strong> of {pace.target}
+            {unit ? <span className="sr-only">{` ${unit}`}</span> : null}
+          </>
+        ) : (
+          'No items'
+        )}
       </span>
-      <span className={styles.ladderPart}>{`${Math.round(at)}%`}</span>
-      <StateChip tone={pace.behind ? 'wait' : pace.target === 0 ? 'idle' : 'ok'}>
-        {paceWord(pace)}
-      </StateChip>
-      <span className="sr-only">{`Pace ${tidy(Math.round(pace.pace * 10) / 10)}, ${pace.basis}`}</span>
+      <span className={styles.ladderPart}>{rungs ? `${Math.round(at)}%` : ''}</span>
+      <StateChip tone={paceTone(pace)}>{paceWord(pace)}</StateChip>
+      {rungs ? (
+        <span className="sr-only">{`Pace ${tidy(Math.round(pace.pace * 10) / 10)}, ${pace.basis}`}</span>
+      ) : null}
     </>
   );
   const className = `${styles.ladder} ${group ? 'life-goal-chart' : ''}`;
@@ -132,7 +156,9 @@ function PaceLadder({
 
 function GoalLadders({ groups, now }: { groups: GoalGroup[]; now: Date }) {
   const { selectedId } = useLifeSelection();
-  const paces = [...groups.map((group) => group.pace), ...LIFE_LONG_GOALS.map(longPace)];
+  const paces = [...groups.map((group) => group.pace), ...LIFE_LONG_GOALS.map(longPace)].filter(
+    (pace) => pace.target > 0,
+  );
   const onPace = paces.filter((pace) => !pace.behind).length;
   const behind = [
     ...groups.map((group) => ({ label: group.short, pace: group.pace })),
@@ -141,7 +167,7 @@ function GoalLadders({ groups, now }: { groups: GoalGroup[]; now: Date }) {
     .filter((goal) => goal.pace.behind)
     .sort((a, b) => b.pace.behind / b.pace.target - a.pace.behind / a.pace.target)[0];
   return (
-    <Panel hero title="Ladders" source={SAMPLE} className={styles.goalHero}>
+    <Panel hero title="Ladders" source={goalsSource(groups)} className={styles.goalHero}>
       <header className={styles.paneHead}>
         <div>
           <h1 className={`${styles.paneTitle} life-section-title`}>Goals</h1>
@@ -194,28 +220,39 @@ export function LifeGoalsList({ now }: { now: Date }) {
         {groups.map((group) => (
           <Panel key={group.label} title={group.short} source={group.source} className="life-goal">
             {group.items.length === 0 ? (
-              <p className={styles.muted}>No priorities yet. Add an item in its station.</p>
+              <p className={styles.muted}>Its rows come from its station.</p>
             ) : (
-              <div role="listbox" aria-label={group.label} className={styles.goalList}>
-                {group.items.map((item) => (
-                  <LifeOption
-                    key={item.id}
-                    id={`goal-${item.id}`}
-                    label={item.text}
-                    className={`${styles.goalItem} life-goal-item`}
-                    pressed={item.done}
-                    onToggle={() => group.onToggle(item.id)}
-                  >
-                    <span
-                      className={`${styles.check} life-goal-check${item.done ? ' is-done' : ''}`}
-                      aria-hidden="true"
+              <div className={styles.fit}>
+                <div
+                  role="listbox"
+                  aria-label={group.label}
+                  className={styles.goalList}
+                  style={{ '--count': group.items.length } as CSSProperties}
+                >
+                  {group.items.map((item) => (
+                    <LifeOption
+                      key={item.id}
+                      id={`goal-${item.id}`}
+                      label={item.text}
+                      className={`${styles.goalItem} life-goal-item`}
+                      pressed={item.done}
+                      onToggle={() => group.onToggle(item.id)}
                     >
-                      {item.done ? '■' : '□'}
-                    </span>
-                    <span className="life-row-text">{item.text}</span>
-                    <span className={styles.goalMeta}>{item.meta}</span>
-                  </LifeOption>
-                ))}
+                      <span
+                        className={`${styles.check} life-goal-check${item.done ? ' is-done' : ''}`}
+                        aria-hidden="true"
+                      >
+                        {item.done ? '■' : '□'}
+                      </span>
+                      <span className={`${styles.goalText} life-row-text`} title={item.text}>
+                        {item.text}
+                      </span>
+                      <span className={styles.goalMeta} title={item.meta}>
+                        {item.meta}
+                      </span>
+                    </LifeOption>
+                  ))}
+                </div>
               </div>
             )}
           </Panel>
@@ -231,10 +268,13 @@ export function GoalPace({ group }: { group: GoalGroup }) {
   return (
     <div className={styles.paceFacts}>
       <span>
-        <strong>{`${pace.value} / ${pace.target}`}</strong> done
+        <strong>{pace.target ? `${pace.value} / ${pace.target}` : 'No items'}</strong>
+        {pace.target ? ' done' : ''}
       </span>
-      <span>{`Pace ${tidy(Math.round(pace.pace * 10) / 10)}, ${pace.basis}`}</span>
-      <StateChip tone={pace.behind ? 'wait' : 'ok'}>{paceWord(pace)}</StateChip>
+      {pace.target ? (
+        <span>{`Pace ${tidy(Math.round(pace.pace * 10) / 10)}, ${pace.basis}`}</span>
+      ) : null}
+      <StateChip tone={paceTone(pace)}>{paceWord(pace)}</StateChip>
     </div>
   );
 }
@@ -270,8 +310,8 @@ export function LifeGoalsSummary({ now }: { now: Date }) {
             onClick={() => selectLife(`summary-${index}`)}
           >
             <span>{group.label}</span>
-            <strong>{`${group.value} / ${group.target}`}</strong>
-            <span className={styles.muted}>{group.pace.basis}</span>
+            <strong>{group.target ? `${group.value} / ${group.target}` : '—'}</strong>
+            <span className={styles.muted}>{group.target ? group.pace.basis : 'No items'}</span>
           </button>
         ))}
         {LIFE_LONG_GOALS.map((goal) => {

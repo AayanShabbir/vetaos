@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { decimals, Ladder, Panel, Tick } from '../../components/deck';
 import { Btn } from '../../components/kit/kit';
 import { useDomains } from '../../data/domainsStore';
@@ -25,6 +26,7 @@ import { LifeOption, type LifeActions } from './LifeChrome';
 import { LifeWeekTimeline } from './LifeWeekTimeline';
 import {
   bodyVerdict,
+  dayLineSource,
   dueRows,
   engineNeeds,
   formatSavedClock,
@@ -52,15 +54,23 @@ function LifeNow({ now, actions }: { now: Date; actions: LifeActions }) {
   const { schoolDueItems } = useDomains();
   const next = nextAction(schoolDueItems, now);
   const open = schoolDueItems.filter((item) => !item.done).length;
+  const none = schoolDueItems.length === 0;
   const glances = [
     { id: 'glance-focus', value: one(computeFocusWeekHours()), unit: ' h', label: 'Planned focus' },
-    { id: 'glance-school', value: String(open), unit: '', label: 'School open' },
+    {
+      id: 'glance-school',
+      value: none ? '—' : String(open),
+      unit: '',
+      label: none ? 'No list' : 'School open',
+    },
     { id: 'glance-agents', value: String(engineNeeds().needs), unit: '', label: 'Need you' },
   ];
   return (
     <Panel title="Now" source={schoolSource(schoolDueItems)} className={home.now}>
       <div className={home.next}>
-        <h3 data-testid="life-next-title">{next.title}</h3>
+        <h3 data-testid="life-next-title" title={next.title}>
+          {next.title}
+        </h3>
         <p data-testid="life-next-why">{next.why}</p>
       </div>
       <Btn
@@ -90,7 +100,7 @@ function LifeNow({ now, actions }: { now: Date; actions: LifeActions }) {
 function LifeDue({ now }: { now: Date }) {
   const { schoolDueItems } = useDomains();
   const { rows, late, today } = dueRows(schoolDueItems, now);
-  const count = [late && `${late} late`, today && `${today} today`].filter(Boolean).join(' · ');
+  const count = late ? `${late} late` : today ? `${today} today` : '';
   return (
     <Panel
       title={count ? `Due · ${count}` : 'Due'}
@@ -98,46 +108,51 @@ function LifeDue({ now }: { now: Date }) {
       className={home.due}
     >
       {rows.length === 0 ? (
-        <p className={styles.muted}>No school items open.</p>
+        <p className={styles.muted}>
+          {schoolDueItems.length === 0 ? 'Add an item in School.' : 'No school items open.'}
+        </p>
       ) : (
-        <div
-          className={`${home.dueList} life-due`}
-          role="listbox"
-          aria-label="School work, sorted by due date"
-        >
-          {rows.map(({ item, days }) => {
-            const urgency = computeDueUrgency(schoolDueDate(item, now), now);
-            const waits = days !== null && days <= 0;
-            const badge =
-              days === null
-                ? 'No date'
-                : days < 0
-                  ? `${-days} d late`
-                  : days < 2
-                    ? urgency.badge
-                    : `in ${days} d`;
-            return (
-              <LifeOption
-                key={item.id}
-                id={`due-${item.id}`}
-                label={item.text}
-                urgency={urgency.tone}
-                className={`${home.dueRow} life-due-row`}
-              >
-                <span className={`${home.dueDate} life-due-date`}>
-                  {days === null ? '—' : `${urgency.month} ${urgency.day}`}
-                </span>
-                <span className={`${home.dueText} life-row-text`} title={item.text}>
-                  {item.text}
-                </span>
-                <span className={`${home.dueCourse} life-course-tag`}>{item.course}</span>
-                <span className={home.dueBadge} data-waits={waits || undefined}>
-                  {waits ? <span aria-hidden="true">{days < 0 ? '◆ ' : '◇ '}</span> : null}
-                  {badge}
-                </span>
-              </LifeOption>
-            );
-          })}
+        <div className={home.fit}>
+          <div
+            className={`${home.dueList} life-due`}
+            style={{ '--count': rows.length } as CSSProperties}
+            role="listbox"
+            aria-label="School work, sorted by due date"
+          >
+            {rows.map(({ item, days }) => {
+              const urgency = computeDueUrgency(schoolDueDate(item, now), now);
+              const waits = days !== null && days <= 0;
+              const badge =
+                days === null
+                  ? 'No date'
+                  : days < 0
+                    ? `${-days} d late`
+                    : days < 2
+                      ? urgency.badge
+                      : `in ${days} d`;
+              return (
+                <LifeOption
+                  key={item.id}
+                  id={`due-${item.id}`}
+                  label={item.text}
+                  urgency={urgency.tone}
+                  className={`${home.dueRow} life-due-row`}
+                >
+                  <span className={`${home.dueDate} life-due-date`}>
+                    {days === null ? '—' : `${urgency.month} ${urgency.day}`}
+                  </span>
+                  <span className={`${home.dueText} life-row-text`} title={item.text}>
+                    {item.text}
+                  </span>
+                  <span className={`${home.dueCourse} life-course-tag`}>{item.course}</span>
+                  <span className={home.dueBadge} data-waits={waits || undefined}>
+                    {waits ? <span aria-hidden="true">{days < 0 ? '◆ ' : '◇ '}</span> : null}
+                    {badge}
+                  </span>
+                </LifeOption>
+              );
+            })}
+          </div>
         </div>
       )}
     </Panel>
@@ -145,9 +160,10 @@ function LifeDue({ now }: { now: Date }) {
 }
 
 function LifeDay({ now }: { now: Date }) {
+  const { schoolDueItems } = useDomains();
   const { isToday, footLabel } = getTodaySchedule(now);
   return (
-    <Panel title="Today" source={SAMPLE} className={home.day}>
+    <Panel title="Today" source={dayLineSource(schoolDueItems)} className={home.day}>
       <div className={`${home.clock} life-clock`}>
         <span className={`${home.clockTime} life-clock-time`}>{formatLifeClockTime(now)}</span>
         <span className={`${home.clockDate} life-clock-date`}>{formatLifeClockDate(now)}</span>
@@ -166,6 +182,25 @@ export function LifeTodayList({ now, actions }: { now: Date; actions: LifeAction
       <LifeDue now={now} />
       <LifeDay now={now} />
     </>
+  );
+}
+
+/** The day of one position, with the last close as the dashed line. It is hidden from readers: the row says the change. */
+function DayLine({ values, from }: { values: readonly number[]; from: number }) {
+  const low = Math.min(from, ...values);
+  const high = Math.max(from, ...values);
+  const y = (value: number) => (38 - ((value - low) / (high - low || 1)) * 36).toFixed(1);
+  const x = (index: number) => ((index / Math.max(1, values.length - 1)) * 100).toFixed(1);
+  return (
+    <svg
+      className={home.dayLine}
+      viewBox="0 0 100 40"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path data-close d={`M0 ${y(from)}H100`} />
+      <path d={`M${values.map((value, index) => `${x(index)} ${y(value)}`).join('L')}`} />
+    </svg>
   );
 }
 
@@ -218,6 +253,7 @@ export function LifeTodayStrip() {
                 className={`${home.stock} life-stock-row`}
               >
                 <strong>{symbol}</strong>
+                <DayLine values={series.values} from={series.prevClose} />
                 <span className={home.low}>{`${holding.shares} sh`}</span>
                 <span>{moneyUsd(holding.shares * latest)}</span>
                 <span className="life-stock-change">
@@ -295,7 +331,7 @@ export function LifeDraft({ actions }: { actions: LifeActions }) {
 }
 
 /** The count of open items for a glance, as the inspector shows it. */
-export function LifeGlanceNumber({ value, label }: { value: number; label: string }) {
+export function LifeGlanceNumber({ value, label }: { value: number | null; label: string }) {
   return (
     <span className={home.big}>
       <Tick value={value} label={label} />

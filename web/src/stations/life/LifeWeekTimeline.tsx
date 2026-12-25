@@ -96,14 +96,19 @@ export function LifeWeekTimeline({
   const weekDay = LIFE_WEEK_DAYS.find(
     (d) => d.id === now.toLocaleDateString('en-US', { weekday: 'short' }),
   );
+  // What lies outside the window has no place on the line. It is counted under it, never drawn upside down.
   const raw: Omit<TlItem, 'lane' | 'lanes'>[] = [];
+  let outside = 0;
   if (isToday && weekDay) {
     day.blocks.forEach((block, index) => {
       const t = parseBlockTime(block.time);
       if (!t) return;
       const start = Math.max(t.start, TL_START);
       const end = Math.min(t.end, TL_END);
-      if (end <= start) return;
+      if (end <= start) {
+        outside += 1;
+        return;
+      }
       raw.push({
         id: `class-${index}`,
         title: block.kind === 'Lecture' ? block.course : `${block.course} ${block.kind}`,
@@ -116,13 +121,19 @@ export function LifeWeekTimeline({
     });
   }
   for (const item of plan) {
+    const start = Math.max(item.start, TL_START);
+    const end = Math.min(item.end, TL_END);
+    if (end <= start) {
+      outside += 1;
+      continue;
+    }
     raw.push({
       id: item.id,
       title: item.title,
       time: `${clockText(item.start)}–${clockText(item.end)}`,
       place: item.note,
-      start: Math.max(item.start, TL_START),
-      end: Math.min(item.end, TL_END),
+      start,
+      end,
       rowId: item.id,
     });
   }
@@ -167,7 +178,12 @@ export function LifeWeekTimeline({
           {dueToday.length > 3 ? <span>{`+${dueToday.length - 3} more`}</span> : null}
         </div>
       ) : null}
-      {items.length === 0 && dueToday.length === 0 ? (
+      {outside ? (
+        <div className={styles.muted} data-testid="life-timeline-outside">
+          {`${outside} ${outside === 1 ? 'item is' : 'items are'} before 7a or after 10p`}
+        </div>
+      ) : null}
+      {items.length === 0 && dueToday.length === 0 && outside === 0 ? (
         <div className={styles.muted}>Nothing scheduled today</div>
       ) : null}
       <div className={styles.timelineGrid} data-testid="life-timeline-grid">
@@ -210,8 +226,11 @@ export function LifeWeekTimeline({
                 onBlur={() => setFocus(null)}
                 onClick={() => (item.rowId ? selectLife(item.rowId) : setLocal(item.id))}
               >
-                <span className={styles.timelineTitle}>{item.title}</span>
-                <span className={styles.timelineMeta}>{range}</span>
+                <span className={styles.timelineLines}>
+                  <span className={styles.timelineTitle}>{item.title}</span>
+                  {/* The dot stays with the place when the words wrap. */}
+                  <span className={styles.timelineMeta}>{`${item.time} ·\u00a0${item.place}`}</span>
+                </span>
               </button>
             );
           })}
