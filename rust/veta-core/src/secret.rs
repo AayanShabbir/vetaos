@@ -1,5 +1,5 @@
 use std::fmt;
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
@@ -61,6 +61,19 @@ impl Secret {
     pub fn expose(&self) -> &str {
         &self.0
     }
+}
+
+/// The folder of `path` belongs to this user and nobody else can put other files there.
+pub(crate) fn check_folder(path: &Path) -> Result<(), &'static str> {
+    let folder = match path.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => return Err("write the full path"),
+    };
+    let info = fs::symlink_metadata(folder).map_err(|_| "its folder cannot be read")?;
+    if !info.is_dir() || info.uid() != nix::unistd::geteuid().as_raw() || info.mode() & 0o022 != 0 {
+        return Err("its folder must belong to this user, and no other may write to it");
+    }
+    Ok(())
 }
 
 pub(crate) fn check_private(file: &File) -> Result<(), &'static str> {

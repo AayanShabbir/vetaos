@@ -20,14 +20,25 @@ Every error is `{ code, say, retry_after_s }`.
 4. When the connection ends, start again at 1 with the last `seq` you have.
 
 `put` and `remove` change the items. `state` says how good they are and comes after them. After `unknown`, forget
-every item. `as_of` alone moves without a frame: `GET /v1/health` has the current one. The gateway reads the
-engine every `poll_ms`, so two changes of one run within that time arrive as one.
+every item. `as_of` alone moves without a frame: `GET /v1/health` has the current one.
+
+The gateway reads the engine's lists every `poll_ms`, so `put` can skip a state that was short. `event` does not:
+it comes from the engine's own event stream of each request, once and in the order of each run, and changes no
+item. The engine writes no event when a run is queued or told to stop, and none here for a run without a request.
+Up to 16 requests of the newest 100 are followed at once; the others wait for a place. A snapshot has no `event`:
+those before a `resync` are gone.
 
 ## Do something
 
 `POST /v1/actions/{name}/prepare` with the input from `ActionInputs`. Show `will` and `target`, then
-`POST /v1/actions/{confirm_id}/confirm` within 2 minutes. It works once. `target_changed`: nothing was done,
-prepare again. `outcome_unknown`: look at the target before you try again. `GET /v1/audit` lists what happened.
+`POST /v1/actions/{confirm_id}/confirm` before `expires_at`, 2 minutes later. It works once. `target_changed`:
+nothing was done, prepare again. `nothing_stopped`: it had ended by itself. `outcome_unknown`: look at the target
+before you try again. `GET /v1/audit` lists what happened.
+
+`stop_all` stops exactly the requests it showed, one call each. Those that ended meanwhile are left out; a new one
+means `target_changed`. `partly_done` names those that may still run.
+
+On SIGTERM no action begins any more. Those under way end and are answered, for up to 40 seconds.
 
 ## The engine's own routes
 

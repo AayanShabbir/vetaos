@@ -1,6 +1,7 @@
 //! The list of everything that was prepared, confirmed and done. It is only ever added to.
 use std::io::{self, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 
 use axum::http::StatusCode;
 use nix::fcntl::OFlag;
@@ -10,7 +11,7 @@ use tokio::sync::Mutex;
 
 use crate::error::Refusal;
 use crate::now;
-use crate::secret::check_private;
+use crate::secret::{check_folder, check_private};
 use crate::wire::{AuditEntry, AuditEvent, AuditList};
 
 const MAX_ENTRIES: usize = 500;
@@ -18,8 +19,8 @@ const MAX_ENTRIES: usize = 500;
 const MAX_TAIL: u64 = 1024 * 1024;
 
 pub struct Audit {
-    path: PathBuf,
-    file: Mutex<File>,
+    /// Reads go through it too: the path could lead to another file by then.
+    pub(crate) file: Mutex<File>,
 }
 
 /// What the lines of one action have in common.
@@ -33,6 +34,7 @@ pub struct Subject {
 impl Audit {
     pub async fn open(path: &Path) -> io::Result<Self> {
         let bad = |why: &str| io::Error::other(format!("bad audit file: {why}"));
+        check_folder(path).map_err(bad)?;
         let file = OpenOptions::new()
             .create(true)
             .read(true)
@@ -56,7 +58,6 @@ impl Audit {
             }
         }
         Ok(Self {
-            path: path.into(),
             file: Mutex::new(file),
         })
     }
@@ -80,6 +81,10 @@ impl Audit {
         line.push(b'\n');
         let mut file = self.file.lock().await;
         let written = async {
+            if file.metadata().await?.nlink() == 0 {
+                // Someone deleted it. A line in it now would be seen by nobody.
+                return Err(io::ErrorKind::NotFound.into());
+            }
             file.write_all(&line).await?;
             file.flush().await?;
             file.sync_data().await
@@ -96,11 +101,11 @@ impl Audit {
 
     pub async fn list(&self) -> Result<AuditList, Refusal> {
         let read = async {
-            let mut file = File::open(&self.path).await?;
+            let mut file = self.file.lock().await;
             let start = file.metadata().await?.len().saturating_sub(MAX_TAIL);
             file.seek(SeekFrom::Start(start)).await?;
             let mut bytes = Vec::new();
-            file.take(MAX_TAIL).read_to_end(&mut bytes).await?;
+            (&mut *file).take(MAX_TAIL).read_to_end(&mut bytes).await?;
             io::Result::Ok((bytes, start > 0))
         };
         let (bytes, cut) = read.await.map_err(|_| {

@@ -1,4 +1,5 @@
 //! `GET /v1/stream`: one task for each client, so a slow one only ever holds up itself.
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +17,8 @@ use crate::App;
 use crate::error::Refusal;
 use crate::wire::{Hello, Topic};
 
-pub const MAX_SOCKETS: usize = 32;
+pub const MAX_SOCKETS: u32 = 32;
+const STOPPING: &str = "stopping";
 const HELLO_TIME: Duration = Duration::from_secs(5);
 /// A client that takes nothing for this long is gone. It gets the rest when it comes back.
 const SEND_TIME: Duration = Duration::from_secs(30);
@@ -64,7 +66,11 @@ pub async fn open(
             let _place = place;
             if let Err(Some(reason)) = follow(&app, &topics, &mut socket).await {
                 let close = CloseFrame {
-                    code: close_code::POLICY,
+                    code: if reason == STOPPING {
+                        close_code::AWAY
+                    } else {
+                        close_code::POLICY
+                    },
                     reason: reason.into(),
                 };
                 let _ = send(&mut socket, Message::Close(Some(close))).await;
@@ -113,6 +119,7 @@ async fn follow(app: &App, topics: &[Topic], socket: &mut WebSocket) -> Result<(
         }
     }
     let mut ping = time::interval(PING_EVERY);
+    let mut closed = pin!(crate::closed(app.closing.subscribe()));
     loop {
         tokio::select! {
             got = socket.recv() => match got {
@@ -131,6 +138,7 @@ async fn follow(app: &App, topics: &[Topic], socket: &mut WebSocket) -> Result<(
                     }
                 }
             },
+            () = &mut closed => return Err(Some(STOPPING)),
             _ = ping.tick() => send(socket, Message::Ping(Default::default())).await?,
         }
     }
