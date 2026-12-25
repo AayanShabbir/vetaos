@@ -6,7 +6,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -98,6 +98,42 @@ impl Cache {
         }
     }
 
+    /// Reads, changes and writes one file while no other process does the same.
+    pub fn update<V: Serialize + DeserializeOwned>(
+        &self,
+        name: &str,
+        change: impl FnOnce(Option<V>) -> V,
+    ) {
+        // Without the lock the change is still made: that is better than losing it.
+        let _lock = self.lock(&format!("{name}.lock"));
+        self.write(name, &change(self.read(name)));
+    }
+
+    /// Waits one second at most: a process that was put to sleep with the lock must not stop this one.
+    fn lock(&self, name: &str) -> Option<File> {
+        let open = |more: OFlags| {
+            let flags = OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+            let mode = Mode::RUSR | Mode::WUSR;
+            let fd = rustix::fs::openat(&self.dir, name, flags | more, mode).ok()?;
+            is_private(&fd).then_some(fd)
+        };
+        // Two steps, because on macOS a plain CREATE fails with "not found" when several race.
+        let create = OFlags::CREATE | OFlags::EXCL;
+        let fd = open(create).or_else(|| open(OFlags::empty())).or_else(|| {
+            // Not ours: a link, or open to others.
+            let _ = rustix::fs::unlinkat(&self.dir, name, AtFlags::empty());
+            open(create)
+        })?;
+        let file = File::from(fd);
+        for _ in 0..100 {
+            if file.try_lock().is_ok() {
+                return Some(file);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        None
+    }
+
     /// Removes files older than two weeks, then the oldest while all together are too large.
     fn prune(&self) {
         let Ok(files) = Dir::read_from(&self.dir) else {
@@ -108,6 +144,8 @@ impl Cache {
             if let Ok(info) =
                 rustix::fs::statat(&self.dir, file.file_name(), AtFlags::SYMLINK_NOFOLLOW)
                 && FileType::from_raw_mode(info.st_mode) == FileType::RegularFile
+                // Removing a lock would split it, and the note about calls must outlive any answer.
+                && !file.file_name().to_bytes().starts_with(b"rate.")
             {
                 kept.push((info.st_mtime, info.st_size, file.file_name().to_owned()));
             }

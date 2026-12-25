@@ -1,15 +1,18 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 
 use super::User;
-use crate::client::Reader;
+use crate::client::{Pages, Reader};
 use crate::transport::Transport;
 use crate::{Error, Repo, Sha, Text};
 
 /// Today and the 364 days before it.
 const DAYS: i64 = 365;
+/// For one list, 100 commits each.
+const MOST_PAGES: u32 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -54,11 +57,14 @@ pub(super) struct RawCommit {
 #[derive(Deserialize)]
 pub(super) struct Inner {
     pub message: String,
+    pub author: Option<Signed>,
     pub committer: Option<Signed>,
 }
 
 #[derive(Deserialize)]
 pub(super) struct Signed {
+    name: Option<String>,
+    email: Option<String>,
     #[serde(default, with = "time::serde::rfc3339::option")]
     pub date: Option<OffsetDateTime>,
 }
@@ -66,6 +72,10 @@ pub(super) struct Signed {
 impl RawCommit {
     pub fn date(&self) -> Option<OffsetDateTime> {
         self.commit.committer.as_ref()?.date
+    }
+
+    fn day(&self) -> Option<Date> {
+        Some(self.date()?.to_offset(UtcOffset::UTC).date())
     }
 
     pub fn title(&self) -> Text {
@@ -79,12 +89,19 @@ impl RawCommit {
         )
     }
 
-    pub fn kind(&self) -> AuthorKind {
+    /// `agents` are more names or addresses to look for, in lower case.
+    pub fn kind(&self, agents: &[String]) -> AuthorKind {
         let bot = self
             .author
             .as_ref()
             .is_some_and(|user| user.kind.as_deref() == Some("Bot"));
-        if bot || co_authors(&self.commit.message).any(is_agent) {
+        // An agent that commits by itself needs no trailer.
+        let own = self.commit.author.as_ref().map(|author| {
+            let (name, mail) = (author.name.as_deref(), author.email.as_deref());
+            format!("{} <{}>", name.unwrap_or(""), mail.unwrap_or(""))
+        });
+        let mut signatures = co_authors(&self.commit.message).chain(own.as_deref());
+        if bot || signatures.any(|signature| is_agent(signature, agents)) {
             AuthorKind::Agent
         } else {
             AuthorKind::Person
@@ -118,56 +135,117 @@ const AGENT_NAMES: [&str; 8] = [
     "opencode",
     "openhands",
 ];
+const AGENT_MAILS: [&str; 3] = [
+    "aider@aider.chat",
+    "amp@ampcode.com",
+    "cursoragent@cursor.com",
+];
 
 /// A machine signs with a `[bot]` account or with an address nobody reads, such as `noreply@anthropic.com`.
 /// `GitHub <noreply@github.com>` is the web page and `…@users.noreply.github.com` is a person.
-fn is_agent(signature: &str) -> bool {
+fn is_agent(signature: &str, more: &[String]) -> bool {
     let signature = signature.to_ascii_lowercase();
     let (name, mail) = signature.split_once('<').unwrap_or((&signature, ""));
     let (name, mail) = (name.trim(), mail.trim_end_matches('>').trim());
     let (user, host) = mail.split_once('@').unwrap_or((mail, ""));
+    // "aider (some/model)"
+    let plain = name.split(" (").next().unwrap_or(name);
     name.ends_with("[bot]")
         || user.ends_with("[bot]")
         || matches!(user, "noreply" | "no-reply") && host != "github.com"
-        || mail == "cursoragent@cursor.com"
-        || AGENT_NAMES.contains(&name)
+        || AGENT_MAILS.contains(&mail)
+        || AGENT_NAMES.contains(&plain)
+        || more.iter().any(|agent| agent == name || agent == mail)
+}
+
+/// Days that were asked for together, and how far they are known.
+struct Span {
+    from: Date,
+    to: Date,
+    /// Only days after this one are known. `None`: all of them.
+    known_after: Option<Date>,
+}
+
+impl Span {
+    /// The list of a span is newest first. The day where the reading stopped is only half read.
+    fn of(from: Date, to: Date, all: &Pages<RawCommit>) -> Self {
+        let last = || all.items.last().and_then(RawCommit::day);
+        Self {
+            from,
+            to,
+            known_after: all.cut.as_ref().map(|_| last().unwrap_or(to)),
+        }
+    }
+
+    fn knows(&self, day: Date) -> bool {
+        (self.from..=self.to).contains(&day) && self.known_after.is_none_or(|after| day > after)
+    }
+}
+
+fn path(from: Date, to: Option<Date>) -> String {
+    let until = to.map_or(String::new(), |to| format!("&until={to}T23:59:59Z"));
+    format!("/commits?since={from}T00:00:00Z{until}&per_page=100")
+}
+
+/// The calendar months from `from` to `to`, newest first. The last one is whole, so its address
+/// stays the same all month.
+fn months(from: Date, to: Date) -> Vec<(Date, Date)> {
+    let mut list = Vec::new();
+    let mut day = to;
+    loop {
+        let first = day - Duration::days(i64::from(day.day()) - 1);
+        let last = first + Duration::days(i64::from(day.month().length(day.year())) - 1);
+        list.push((first.max(from), last));
+        if first <= from {
+            return list;
+        }
+        day = first - Duration::DAY;
+    }
 }
 
 /// The commits on the default branch, counted by the day they were committed (UTC).
 pub(crate) async fn read<T: Transport>(
     reader: &Reader<'_, T>,
     now: OffsetDateTime,
+    agents: &[String],
 ) -> Result<(Year, Option<String>), Error> {
-    let from = now.to_offset(UtcOffset::UTC).date() - Duration::days(DAYS - 1);
-    let path = format!("/commits?since={from}T00:00:00Z&per_page=100");
-    let (commits, cut) = match reader.pages::<Vec<RawCommit>>(&path, None, 30).await {
-        Ok(all) => (all.items, all.cut),
-        Err(Error::Empty) => (Vec::new(), None),
+    let today = now.to_offset(UtcOffset::UTC).date();
+    let from = today - Duration::days(DAYS - 1);
+    let most = if T::SIGNED_IN { 1 } else { MOST_PAGES };
+    let all = match reader
+        .pages::<Vec<RawCommit>>(&path(from, None), most)
+        .await
+    {
+        Ok(all) => all,
+        Err(Error::Empty) => Pages {
+            items: Vec::new(),
+            cut: None,
+        },
         Err(err) => return Err(err),
     };
-    let day_of = |c: &RawCommit| Some(c.date()?.to_offset(UtcOffset::UTC).date());
-    // The day where the reading stopped is only half read, and what lies before it is unknown.
-    let known_after = cut
-        .as_ref()
-        .map(|_| commits.last().and_then(day_of).unwrap_or(Date::MAX));
-    let mut seen = BTreeMap::new();
+    let (spans, commits, cut) = if T::SIGNED_IN && all.cut.is_some() {
+        by_month(reader, from, today).await?
+    } else {
+        (vec![Span::of(from, today, &all)], all.items, all.cut)
+    };
+    let mut seen = BTreeSet::new();
     let mut counts: BTreeMap<Date, (u64, u64)> = BTreeMap::new();
     for commit in &commits {
-        if seen.insert(&commit.sha, ()).is_some() {
+        if !seen.insert(&commit.sha) {
             continue;
         }
-        let Some(day) = day_of(commit) else {
+        let Some(day) = commit.day() else {
             return Err(Error::Malformed);
         };
         let count = counts.entry(day).or_default();
-        match commit.kind() {
+        match commit.kind(agents) {
             AuthorKind::Person => count.0 += 1,
             AuthorKind::Agent => count.1 += 1,
         }
     }
     let days = (0..DAYS).map(|n| {
         let date = from + Duration::days(n);
-        let known = known_after.is_none_or(|after| date > after);
+        let known = spans.iter().any(|span| span.knows(date));
         let (person, agent) = counts.get(&date).copied().unwrap_or_default();
         Day {
             date,
@@ -185,6 +263,48 @@ pub(crate) async fn read<T: Transport>(
         days,
     };
     Ok((year, cut))
+}
+
+type Months = (Vec<Span>, Vec<RawCommit>, Option<String>);
+
+/// A long history, one list for each month: a new commit changes only the newest list, the others
+/// are unchanged and free, and a list that is too long costs only its own month.
+async fn by_month<T: Transport>(
+    reader: &Reader<'_, T>,
+    from: Date,
+    today: Date,
+) -> Result<Months, Error> {
+    let lists = months(from, today)
+        .into_iter()
+        .map(|(from, to)| async move {
+            let path = path(from, Some(to));
+            let list = reader.pages::<Vec<RawCommit>>(&path, MOST_PAGES).await;
+            (from, to, list)
+        });
+    let (mut spans, mut commits) = (Vec::new(), Vec::new());
+    let (mut gaps, mut last_error) = (0, None);
+    for (from, to, list) in join_all(lists).await {
+        match list {
+            Ok(list) => {
+                gaps += u32::from(list.cut.is_some());
+                spans.push(Span::of(from, to, &list));
+                commits.extend(list.items);
+            }
+            Err(err) if err.keeps_old() => {
+                gaps += 1;
+                reader.miss("a month of commits", &err).await;
+                last_error = Some(err);
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    match last_error {
+        Some(err) if spans.is_empty() => Err(err),
+        _ => {
+            let cut = (gaps > 0).then(|| format!("{gaps} months were not read to the end"));
+            Ok((spans, commits, cut))
+        }
+    }
 }
 
 /// All repositories together. A day is null as soon as one of them does not know it.
@@ -217,8 +337,10 @@ mod tests {
             "devin-ai-integration[bot] <1+devin-ai-integration[bot]@users.noreply.github.com>",
             "Cursor <cursoragent@cursor.com>",
             "codex",
+            "aider (some/model) <someone@example.org>",
+            "Amp <amp@ampcode.com>",
         ] {
-            assert!(is_agent(agent), "{agent}");
+            assert!(is_agent(agent, &[]), "{agent}");
         }
         for person in [
             "Claude Example <claude@example.org>",
@@ -227,8 +349,55 @@ mod tests {
             "Codex Reader <reader@example.org>",
             "",
         ] {
-            assert!(!is_agent(person), "{person}");
+            assert!(!is_agent(person, &[]), "{person}");
         }
+    }
+
+    #[test]
+    fn an_agent_can_be_the_author_or_be_named_by_the_caller() {
+        let commit = |name: &str, mail: &str| -> RawCommit {
+            serde_json::from_value(serde_json::json!({
+                "sha": "0".repeat(40),
+                "commit": {"message": "Fix", "author": {"name": name, "email": mail}},
+            }))
+            .unwrap()
+        };
+        let more = ["night worker".to_string(), "worker@example.org".to_string()];
+        let kind = |name, mail, more: &[String]| commit(name, mail).kind(more);
+        assert_eq!(
+            kind("Claude", "noreply@anthropic.com", &[]),
+            AuthorKind::Agent
+        );
+        assert_eq!(
+            kind("Night Worker", "x@example.org", &[]),
+            AuthorKind::Person
+        );
+        assert_eq!(
+            kind("Night Worker", "x@example.org", &more),
+            AuthorKind::Agent
+        );
+        assert_eq!(kind("W", "Worker@example.org", &more), AuthorKind::Agent);
+        assert_eq!(
+            kind("Night", "night@example.org", &more),
+            AuthorKind::Person
+        );
+    }
+
+    #[test]
+    fn months_cover_every_day_once() {
+        use time::macros::date;
+        let list = months(date!(2025 - 12 - 26), date!(2026 - 12 - 25));
+        assert_eq!(list.len(), 13);
+        assert_eq!(list[0], (date!(2026 - 12 - 01), date!(2026 - 12 - 31)));
+        assert_eq!(list[10], (date!(2026 - 02 - 01), date!(2026 - 02 - 28)));
+        assert_eq!(list[12], (date!(2025 - 12 - 26), date!(2025 - 12 - 31)));
+        assert!(
+            list.windows(2)
+                .all(|two| two[1].1 + Duration::DAY == two[0].0)
+        );
+        let leap = months(date!(2027 - 03 - 02), date!(2028 - 02 - 29));
+        assert_eq!(leap[0].1, date!(2028 - 02 - 29));
+        assert_eq!(leap.last().unwrap().0, date!(2027 - 03 - 02));
     }
 
     #[test]

@@ -21,9 +21,10 @@ pub struct Matrix {
     /// Newest first.
     pub columns: Vec<Column>,
     pub rows: Vec<Row>,
-    /// How many runs GitHub listed, and for how many of the finished ones the jobs are known.
-    /// Slow and flaky jobs of the others are not in the lists.
+    /// How many runs GitHub listed, how many of them are finished, and of how many of those the jobs
+    /// are known. The rest is read by the next decks; until then the two job lists miss it.
     pub runs_read: usize,
+    pub runs_finished: usize,
     pub runs_with_jobs: usize,
 }
 
@@ -80,13 +81,15 @@ pub struct FlakyTest {
     #[serde(with = "time::serde::rfc3339")]
     pub passed_at: OffsetDateTime,
     pub failed_steps: Vec<Text>,
-    /// The tests, if the test tool reported them to GitHub. Null when not read.
+    /// From what the test tool reported to GitHub, or else from the log of the job. Null when neither
+    /// could be read, empty when they name no test.
     pub failed_tests: Option<Vec<FailedTest>>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct FailedTest {
-    pub path: Text,
+    /// Null when the name comes from the log.
+    pub path: Option<Text>,
     pub line: Option<u64>,
     pub text: Text,
 }
@@ -100,8 +103,8 @@ pub(crate) struct Found {
 
 pub(crate) struct Depth {
     pub run_pages: u32,
-    pub job_lists: usize,
-    pub annotation_lists: usize,
+    /// Calls that the job lists leave for the names of failed tests.
+    pub name_calls: u32,
 }
 
 #[derive(Deserialize)]
@@ -164,7 +167,7 @@ impl Run {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Jobs {
     jobs: Vec<Job>,
 }
@@ -176,7 +179,7 @@ impl Page for Jobs {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Job {
     id: u64,
     name: Text,
@@ -189,13 +192,13 @@ struct Job {
     steps: Vec<Step>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Step {
     name: Text,
     conclusion: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Annotation {
     path: Text,
     start_line: Option<u64>,
@@ -210,48 +213,58 @@ pub(crate) async fn read<T: Transport>(
     depth: &Depth,
 ) -> Result<Found, Error> {
     let path = "/actions/runs?per_page=100";
-    let all = reader.pages::<Runs>(path, None, depth.run_pages).await?;
+    let all = reader.pages::<Runs>(path, depth.run_pages).await?;
     let mut seen = BTreeSet::new();
     let mut runs = all.items;
     runs.retain(|run| seen.insert(run.id));
     // By number: a run that was started again keeps its place.
     runs.sort_by_key(|run| std::cmp::Reverse(run.id));
 
-    let picked = pick(&runs, depth.job_lists);
-    let lists = join_all(picked.iter().map(|run| async {
-        let path = format!("/actions/runs/{}/jobs?filter=all&per_page=100", run.id);
-        // What a finished attempt did can never change.
-        let jobs = reader.pages::<Jobs>(&path, Some(run.run_attempt), 5).await;
-        (*run, jobs)
-    }))
-    .await;
+    // Jobs that are kept cost nothing, so every deck gets further back until it has them all.
+    let finished = by_use(&runs);
+    let held = reader.hold(depth.name_calls);
     let mut jobs: Vec<(&Run, Job)> = Vec::new();
     let mut runs_with_jobs = 0;
+    let mut out_of_calls = false;
     let mut seen = BTreeSet::new();
-    for (run, list) in lists {
-        match list {
-            Ok(list) => {
-                if list.cut.is_some() {
-                    reader.miss("some jobs of a run", None).await;
+    for some in finished.chunks(4) {
+        let lists = join_all(some.iter().map(|run| async {
+            let path = format!("/actions/runs/{}/jobs?filter=all&per_page=100", run.id);
+            // What a finished attempt did can never change.
+            let jobs = reader.settled::<Jobs>(&path, run.run_attempt, 5).await;
+            (*run, jobs)
+        }));
+        for (run, list) in lists.await {
+            match list {
+                Ok(list) => {
+                    if let Some(cut) = list.cut {
+                        reader.miss("some jobs of a run", cut).await;
+                    }
+                    runs_with_jobs += 1;
+                    // A second attempt lists the jobs it did not repeat again: a new number, the old times.
+                    let new = list.items.into_iter().filter(|job| {
+                        seen.insert((run.id, job.name.clone(), job.started_at, job.completed_at))
+                    });
+                    jobs.extend(new.map(|job| (run, job)));
                 }
-                runs_with_jobs += 1;
-                // A second attempt lists the jobs it did not repeat again: a new number, the old times.
-                let new = list.items.into_iter().filter(|job| {
-                    seen.insert((run.id, job.name.clone(), job.started_at, job.completed_at))
-                });
-                jobs.extend(new.map(|job| (run, job)));
+                Err(Error::Budget) => out_of_calls = true,
+                Err(err) => reader.miss("jobs of a run", err).await,
             }
-            Err(err) => reader.miss("jobs of a run", Some(&err)).await,
         }
     }
+    reader.release(held);
+    if out_of_calls && runs_with_jobs == 0 {
+        reader.miss("jobs of all runs", Error::Budget).await;
+    }
     // With finished runs but no job list, nothing is known. Without finished runs there is nothing to know.
-    let known = runs_with_jobs > 0 || picked.is_empty();
+    let known = runs_with_jobs > 0 || finished.is_empty();
     let slowest = known.then(|| slowest(reader.repo, &jobs));
     let mut flaky = known.then(|| flaky(reader.repo, &jobs));
-    for (test, job_id) in flaky.iter_mut().flatten().take(depth.annotation_lists) {
-        match annotations(reader, *job_id).await {
-            Ok(tests) => test.failed_tests = Some(tests),
-            Err(err) => reader.miss("tests of a flaky job", Some(&err)).await,
+    for (test, job_id) in flaky.iter_mut().flatten() {
+        match failed_tests(reader, *job_id).await {
+            Ok(tests) => test.failed_tests = tests,
+            Err(Error::Budget) => {}
+            Err(err) => reader.miss("tests of a flaky job", err).await,
         }
     }
     let (columns, rows) = matrix(&runs);
@@ -261,6 +274,7 @@ pub(crate) async fn read<T: Transport>(
             columns,
             rows,
             runs_read: runs.len(),
+            runs_finished: finished.len(),
             runs_with_jobs,
         },
         slowest,
@@ -269,9 +283,9 @@ pub(crate) async fn read<T: Transport>(
     })
 }
 
-/// Finished runs worth one call each: started again first, then failures that another run of the
-/// same code can clear with that run, then the newest.
-fn pick(runs: &[Run], most: usize) -> Vec<&Run> {
+/// Finished runs, the ones that can tell the most first: started again, then failures that another
+/// run of the same code can clear with that run, then the newest.
+fn by_use(runs: &[Run]) -> Vec<&Run> {
     let mut groups: BTreeMap<_, (bool, bool)> = BTreeMap::new();
     for run in runs.iter().filter(|run| run.done()) {
         let group = groups.entry(run.same_code()).or_default();
@@ -289,7 +303,6 @@ fn pick(runs: &[Run], most: usize) -> Vec<&Run> {
     };
     let mut picked: Vec<&Run> = runs.iter().filter(|run| run.done()).collect();
     picked.sort_by_key(|run| rank(run));
-    picked.truncate(most);
     picked
 }
 
@@ -423,25 +436,104 @@ fn flaky(repo: &Repo, jobs: &[(&Run, Job)]) -> Vec<(FlakyTest, u64)> {
     list
 }
 
-/// A job is a check run with the same number, and test tools can leave notes there.
-async fn annotations<T: Transport>(
+/// `None` when nobody could say: without sign-in GitHub does not show logs.
+async fn failed_tests<T: Transport>(
     reader: &Reader<'_, T>,
     job_id: u64,
-) -> Result<Vec<FailedTest>, Error> {
+) -> Result<Option<Vec<FailedTest>>, Error> {
+    // A job is a check run with the same number, and test tools can leave notes there.
     let path = format!("/check-runs/{job_id}/annotations?per_page=100");
-    let all = reader.pages::<Vec<Annotation>>(&path, Some(0), 1).await?;
+    let all = reader.settled::<Vec<Annotation>>(&path, 0, 1).await?;
     let failures = all.items.into_iter().filter_map(|note| {
         // GitHub's own "exit code 1" note names the folder instead of a test file.
         if note.annotation_level.as_deref() != Some("failure") || note.path.as_str() == ".github" {
             return None;
         }
         Some(FailedTest {
-            path: note.path,
+            path: Some(note.path),
             line: note.start_line,
             text: note.title.or(note.message)?,
         })
     });
-    Ok(failures.take(FAILURES).collect())
+    let failures: Vec<FailedTest> = failures.take(FAILURES).collect();
+    if !failures.is_empty() {
+        return Ok(Some(failures));
+    }
+    if !T::SIGNED_IN {
+        return Ok(None);
+    }
+    let path = format!("/actions/jobs/{job_id}/logs");
+    let names = reader.picked(&path, names_in_log).await?;
+    let test = |text| FailedTest {
+        path: None,
+        line: None,
+        text,
+    };
+    Ok(Some(names.into_iter().map(test).collect()))
+}
+
+/// The names of failed tests in a log, as a JSON list. A log is not JSON and can be large, and only
+/// this is kept of it.
+fn names_in_log(log: Vec<u8>) -> Option<String> {
+    let log = String::from_utf8_lossy(&log);
+    let mut names: Vec<Text> = Vec::new();
+    for line in log.lines() {
+        let line = without_colours(line);
+        // Each line starts with its time.
+        let line = match line.split_once("Z ") {
+            Some((time, rest)) if time.starts_with(|c: char| c.is_ascii_digit()) => rest,
+            _ => &line,
+        };
+        if let Some(name) = failed_name(line.trim()).map(Text::new)
+            && !name.as_str().is_empty()
+            && !names.contains(&name)
+        {
+            names.push(name);
+            if names.len() == FAILURES {
+                break;
+            }
+        }
+    }
+    serde_json::to_string(&names).ok()
+}
+
+/// The words of node, pytest, cargo, vitest, jest and go for a test that failed.
+fn failed_name(line: &str) -> Option<&str> {
+    if let Some(rest) = line.strip_prefix("not ok ") {
+        let (number, name) = rest.split_once(" - ")?;
+        // TAP marks a failure that is expected this way.
+        let expected = ["# TODO", "# SKIP"].iter().any(|mark| name.contains(mark));
+        return (number.bytes().all(|b| b.is_ascii_digit()) && !expected).then_some(name);
+    }
+    if let Some(rest) = line.strip_prefix("test ") {
+        return rest.strip_suffix(" ... FAILED");
+    }
+    if let Some(rest) = line.strip_prefix("--- FAIL: ") {
+        return rest.split(" (").next();
+    }
+    if let Some(rest) = line.strip_prefix("FAILED ") {
+        // Unlike a sum such as "FAILED (failures=1)", a pytest name has a "::". Its parameters can hold a dash.
+        let name = match rest.find("] - ") {
+            Some(end) => &rest[..=end],
+            None => rest.split(" - ").next()?,
+        };
+        return name.contains("::").then_some(name);
+    }
+    line.strip_prefix("FAIL ")
+        .map(str::trim)
+        .filter(|name| name.contains(" > "))
+}
+
+/// Removes the escape sequences that colour a log.
+fn without_colours(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some((before, after)) = rest.split_once("\u{1b}[") {
+        out.push_str(before);
+        let end = after.find(|c: char| ('@'..='~').contains(&c));
+        rest = end.map_or("", |end| &after[end + 1..]);
+    }
+    out + rest
 }
 
 #[cfg(test)]
@@ -503,8 +595,38 @@ mod tests {
             run(6, "push", 'c', 1, "failure"),
             run(5, "push", 'b', 2, "success"),
         ];
-        let ids = |most| -> Vec<u64> { pick(&runs, most).iter().map(|run| run.id).collect() };
-        assert_eq!(ids(3), [5, 7, 6]);
-        assert_eq!(ids(9), [5, 7, 6, 9, 8]);
+        let ids: Vec<u64> = by_use(&runs).iter().map(|run| run.id).collect();
+        assert_eq!(ids, [5, 7, 6, 9, 8]);
+    }
+
+    #[test]
+    fn failed_tests_are_found_in_logs() {
+        let log = "2026-12-22T23:35:32.9Z ok 96 - fine\n\
+            2026-12-22T23:35:32.9Z not ok 97 - opens the window\n\
+            2026-12-22T23:35:32.9Z     not ok 1 - known # TODO later\n\
+            2026-12-22T23:35:32.9Z test shell::starts ... FAILED\n\
+            2026-12-22T23:35:32.9Z test shell::stops ... ok\n\
+            2026-12-22T23:35:32.9Z test result: FAILED. 1 passed; 1 failed\n\
+            2026-12-22T23:35:32.9Z \u{1b}[31mFAILED\u{1b}[0m tests/a.py::test_b[x - y] - assert 1 == 2\n\
+            2026-12-22T23:35:32.9Z FAILED (failures=1)\n\
+            2026-12-22T23:35:32.9Z \u{1b}[41m\u{1b}[1m FAIL \u{1b}[22m\u{1b}[49m src/a.test.ts > a > b\n\
+            2026-12-22T23:35:32.9Z FAIL github.com/x/y 0.1s\n\
+            2026-12-22T23:35:32.9Z --- FAIL: TestThing (0.00s)\n\
+            2026-12-22T23:35:32.9Z not ok 97 - opens the window\n\
+            2026-12-22T23:35:32.9Z the word FAILED in a sentence\n";
+        let found: Vec<String> = serde_json::from_str(&names_in_log(log.into()).unwrap()).unwrap();
+        let want = [
+            "opens the window",
+            "shell::starts",
+            "tests/a.py::test_b[x - y]",
+            "src/a.test.ts > a > b",
+            "TestThing",
+        ];
+        assert_eq!(found, want);
+        assert_eq!(names_in_log(vec![0xff, b'\n']).unwrap(), "[]");
+        assert_eq!(
+            names_in_log(b"not ok 1 - x\n".repeat(50)).unwrap(),
+            "[\"x\"]"
+        );
     }
 }

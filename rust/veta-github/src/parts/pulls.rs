@@ -149,7 +149,7 @@ pub(crate) async fn read<T: Transport>(
     now: OffsetDateTime,
 ) -> Result<Pages<Pull>, Error> {
     let open = "/pulls?state=open&sort=updated&direction=desc&per_page=100";
-    let open = reader.pages::<Vec<RawPull>>(open, None, 3).await?;
+    let open = reader.pages::<Vec<RawPull>>(open, 3).await?;
     let mut items: Vec<Pull> = Vec::new();
     for raw in open.items {
         // An update between two pages can move one onto both.
@@ -169,7 +169,7 @@ pub(crate) async fn read<T: Transport>(
                 }
             }
         }
-        Err(err) => reader.miss("closed pull requests", Some(&err)).await,
+        Err(err) => reader.miss("closed pull requests", err).await,
     }
     Ok(Pages {
         items,
@@ -213,37 +213,39 @@ async fn detail<T: Transport>(reader: &Reader<'_, T>, pull: &mut Pull) {
     );
     let (merge, reviews, runs, statuses) = tokio::join!(
         reader.get::<RawDetail>(&paths.0),
-        reader.pages::<Vec<RawReview>>(&paths.1, None, 5),
-        reader.pages::<CheckRuns>(&paths.2, None, 5),
-        reader.pages::<Statuses>(&paths.3, None, 5),
+        reader.pages::<Vec<RawReview>>(&paths.1, 5),
+        reader.pages::<CheckRuns>(&paths.2, 5),
+        reader.pages::<Statuses>(&paths.3, 5),
     );
     match merge {
         Ok(merge) => pull.conflicts = merge.mergeable.map(|clean| !clean),
-        Err(err) => reader.miss("conflicts", Some(&err)).await,
+        Err(err) => reader.miss("conflicts", err).await,
     }
     match reviews {
-        Ok(all) if all.cut.is_none() => pull.review = Some(verdict(all.items)),
-        Ok(_) => reader.miss("review state", None).await,
-        Err(err) => reader.miss("review state", Some(&err)).await,
+        Ok(all) => match all.cut {
+            None => pull.review = Some(verdict(all.items)),
+            Some(cut) => reader.miss("review state", cut).await,
+        },
+        Err(err) => reader.miss("review state", err).await,
     }
-    let mut whole = true;
+    let mut gap = None;
     let mut checks = Vec::new();
     let mut any = false;
     for part in [runs, statuses] {
         match part {
             Ok(part) => {
                 any = true;
-                whole &= part.cut.is_none();
+                gap = gap.or(part.cut);
                 checks.extend(part.items);
             }
-            Err(err) => {
-                whole = false;
-                reader.miss("checks", Some(&err)).await;
-            }
+            Err(err) => gap = Some(err.to_string()),
         }
     }
-    pull.checks_state = worst(&checks, whole);
+    pull.checks_state = worst(&checks, gap.is_none());
     pull.checks = any.then_some(checks);
+    if let Some(gap) = gap {
+        reader.miss("checks", gap).await;
+    }
 }
 
 fn worst(checks: &[Check], whole: bool) -> Option<CheckState> {

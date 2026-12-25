@@ -44,6 +44,9 @@ pub struct RepoSource {
 
 /// One state for a part made of several repositories: the worst one, with the oldest time.
 pub(crate) fn combine(all: &[RepoSource]) -> Source {
+    if all.is_empty() {
+        return Source::unknown("no repository was asked for");
+    }
     let state = all.iter().map(|r| r.source.state).max();
     let reasons: Vec<String> = all
         .iter()

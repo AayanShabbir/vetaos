@@ -127,6 +127,7 @@ mod tests {
         let shown = |raw: &str| Text::new(raw).0;
         assert_eq!(shown("a\u{202e}b\u{2066}c\u{200f}\u{61c}"), "abc");
         assert_eq!(shown("\u{1b}[31mred\u{7}\u{9b}0m\0"), "[31mred0m");
+        assert_eq!(shown("a\rb"), "a b", "not the same as ab");
         assert_eq!(shown("  one\r\n\ttwo\u{2028}three  "), "one two three");
         assert_eq!(shown("tag\u{e0041}\u{feff}\u{200b}"), "tag");
         assert_eq!(shown("👩\u{200d}🚀 é"), "👩\u{200d}🚀 é");

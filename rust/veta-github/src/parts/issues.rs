@@ -52,7 +52,7 @@ pub(crate) async fn read<T: Transport>(
     stale_after_days: i64,
 ) -> Result<Pages<Issue>, Error> {
     let path = "/issues?state=open&sort=updated&direction=desc&per_page=100";
-    let all = reader.pages::<Vec<RawIssue>>(path, None, 10).await?;
+    let all = reader.pages::<Vec<RawIssue>>(path, 10).await?;
     let mut items: Vec<Issue> = Vec::new();
     for raw in all.items {
         if raw.pull_request.is_some() || items.iter().any(|i| i.number == raw.number) {
