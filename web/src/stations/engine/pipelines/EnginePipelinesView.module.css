@@ -44,11 +44,6 @@
   margin-right: 392px;
 }
 
-.none {
-  margin: 0;
-  color: var(--text-secondary);
-}
-
 /* The lanes and the scrubber under them share these two side columns. */
 .run {
   --run-left: 208px;
@@ -107,18 +102,40 @@
   padding: 0 8px;
 }
 
-/* The pull requests come with a frame and a title of their own. Here the deck panel has both. */
-
-/* The kit pulls a first list 8px up, over the title that this frame has no use for. */
-.pullsBody {
-  flex: 1;
-  padding: 8px 0 0;
-  border: 0;
-  background: transparent;
+/* Without tasks there is no timeline and no detail. The graph's place takes their room and says why. */
+.work[data-bare] {
+  flex-direction: row;
 }
 
-.pullsBody > header {
+.work[data-bare] > :first-child {
+  min-width: 0;
+}
+
+.work[data-bare] .lowerRow {
+  flex: 0 0 280px;
+  align-self: flex-start;
+  height: auto;
+}
+
+.lowerRow[hidden] {
   display: none;
+}
+
+/* Room for the whole name of a workspace, of a task and of a pull request. */
+@media (1600px <= width < 2400px) {
+  .stage {
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+
+  .run,
+  .work[data-covered] .run {
+    --run-left: 240px;
+  }
+
+  .lowerRow > .pulls,
+  .work[data-bare] .lowerRow {
+    flex-basis: 336px;
+  }
 }
 
 @media (width >= 2400px) {
@@ -142,8 +159,11 @@
   }
 
   .leftPulls {
-    flex: 1 0 280px;
-    max-height: 480px;
+    flex: none;
+  }
+
+  .stage[data-bare] {
+    grid-template-columns: 360px minmax(0, 1fr);
   }
 
   .lowerRow > .tasks {
@@ -169,9 +189,14 @@
     flex: 1 0 440px;
   }
 
+  .work[data-bare],
   .lowerRow {
     flex-direction: column;
     height: auto;
+  }
+
+  .work[data-bare] .lowerRow {
+    flex: none;
   }
 
   .lowerRow > * {

@@ -51,8 +51,17 @@
   color: var(--hv-status-attention);
 }
 
-.log li:is([data-tone='fail'], [data-tone='warn']) .what {
+.log li[data-tone='warn'] .what {
+  color: var(--text-primary);
+}
+
+.log li[data-tone='fail'] .what {
   color: var(--hv-status-offline);
+}
+
+.log .late {
+  display: block;
+  color: var(--text-secondary);
 }
 
 .log p {

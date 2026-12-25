@@ -14,6 +14,9 @@ export const FAILED_RUN = {
   cause: 'Engineer: worker core ran out of memory twice',
 } as const;
 
+/** The day of the sample snapshot. */
+const DAY = '2026-11-26';
+
 type Part = Pick<SavantTask, 'status' | 'gateState' | 'elapsed' | 'stepLog'>;
 
 const PARTS: Record<string, Part> = {
@@ -102,6 +105,9 @@ export const FAILED_RUN_LESSON = 'The graph has to hold 5,000 nodes within the m
 export function failedRunTasks(tasks: readonly SavantTask[]): SavantTask[] {
   return tasks.flatMap((task) => {
     const part = PARTS[String(task.task_id)];
-    return part ? [{ ...task, ...part }] : [];
+    if (!part) return [];
+    // The record of a run was last touched when that run wrote its last line.
+    const last = part.stepLog.at(-1)?.slice(0, 8);
+    return [{ ...task, ...part, updated_at: last ? `${DAY}T${last}Z` : '' }];
   });
 }

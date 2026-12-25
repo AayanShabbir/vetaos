@@ -47,7 +47,13 @@ interface RunLine {
 const RUNS: readonly RunLine[] = [
   ...RECENT_RUNS.map((run) => ({
     ...run,
-    phase: run.tone === 'amber' ? ('approval' as const) : ('done' as const),
+    // Amber in the store says "stopped". Only a stop for an approval waits for the owner.
+    phase:
+      run.tone !== 'amber'
+        ? ('done' as const)
+        : /approval/i.test(run.cause ?? '')
+          ? ('approval' as const)
+          : ('blocked' as const),
   })),
   { ...FAILED_RUN, phase: 'failed', outcome: 'Failed', recorded: true },
 ];

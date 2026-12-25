@@ -118,6 +118,11 @@
   flex: 1;
 }
 
+.alone > header + div {
+  justify-content: center;
+  align-items: center;
+}
+
 .message {
   display: flex;
   flex-direction: column;
@@ -196,6 +201,13 @@
 
 .detail dl dd {
   text-align: left;
+}
+
+/* Room for the whole name of a task. */
+@media (width >= 1600px) {
+  .lanes {
+    --run-left: 248px;
+  }
 }
 
 :root[data-motion='reduced'] .panel button {

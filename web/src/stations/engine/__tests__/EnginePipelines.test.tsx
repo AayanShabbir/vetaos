@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { vi } from 'vitest';
 import { pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
+import { HOLD_MS } from '../approval/HoldButton';
 import { buildTopologicalFlowLayout, DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
 
 function NavHelper({ to }: { to: string }) {
@@ -12,6 +15,17 @@ function NavHelper({ to }: { to: string }) {
       Go
     </button>
   );
+}
+
+/** Keeps Approve pressed until it counts. */
+function holdApprove() {
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(document.getElementById('btn-pipeline-approve')!, { button: 0 });
+    act(() => void vi.advanceTimersByTime(HOLD_MS));
+  } finally {
+    vi.useRealTimers();
+  }
 }
 
 describe('EnginePipelines (T1–T8)', () => {
@@ -97,7 +111,7 @@ describe('EnginePipelines (T1–T8)', () => {
     expect(document.querySelectorAll('#pipeline-svg .pipeline-node')).toHaveLength(8);
   });
 
-  it('T4: Approve / Unblock marks demo-t06 done / VERIFIED and appends [sim:approve] to log', () => {
+  it('T4: Approve / Unblock asks for a hold, then marks demo-t06 done / VERIFIED and appends [sim:approve] to log', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1920 });
     render(
       <MemoryRouter initialEntries={['/engine/pipelines']}>
@@ -106,6 +120,11 @@ describe('EnginePipelines (T1–T8)', () => {
     );
 
     fireEvent.click(document.getElementById('btn-pipeline-approve')!);
+    expect(document.getElementById('pipeline-task-status')).toHaveTextContent('Waits for you');
+    expect(document.getElementById('pipeline-run-log')).not.toHaveTextContent('[sim:approve]');
+    expect(screen.getByText('Keep Approve pressed until the bar is full.')).toBeInTheDocument();
+
+    holdApprove();
     expect(document.getElementById('pipeline-task-status')).toHaveTextContent('Done');
     expect(document.getElementById('pipeline-task-gate')).toHaveTextContent('VERIFIED');
     expect(document.getElementById('pipeline-run-log')).toHaveTextContent('[sim:approve]');
@@ -732,5 +751,139 @@ describe('EnginePipelines, inside the run', () => {
     expect(document.getElementById('pipeline-ws-count')).toHaveTextContent('Not known');
     expect(document.getElementById('pipeline-graph-panel')).toHaveTextContent('UNKNOWN');
     expect(document.getElementById('pipeline-graph-panel')).not.toHaveTextContent('SAMPLE');
+
+    // Nothing of the sample run is left on the screen, and nothing that can be seen in the graph is a number.
+    expect(document.querySelectorAll('.pipeline-node, .pipeline-edge-group')).toHaveLength(0);
+    expect(document.querySelectorAll('[aria-label="Run timeline"], [aria-label="Pipeline tasks"], [aria-label="Run log"]')).toHaveLength(0);
+    const graph = document.getElementById('pipeline-graph-panel')!.cloneNode(true) as HTMLElement;
+    graph.querySelectorAll('[hidden]').forEach((el) => el.remove());
+    expect(graph.textContent).not.toMatch(/\d/);
+    expect(screen.queryByRole('region', { name: 'Recent runs' })).toBeNull();
+  });
+
+  it('does not come back to an old moment when the other run was shown in between', () => {
+    open();
+    seek('09:37:20');
+    fireEvent.click(screen.getByTestId('pipelines-run-failed'));
+    expect(moment()).toHaveTextContent('LATEST07:41:52');
+    fireEvent.click(screen.getByTestId('pipelines-run-current'));
+    expect(moment()).toHaveTextContent('LATEST11:16:34');
+    expect(document.getElementById('btn-pipeline-approve')).toBeEnabled();
+  });
+
+  it('does not open the failed run or its autopsy again after a visit to another workspace', () => {
+    open();
+    fireEvent.click(screen.getByTestId('pipelines-run-failed'));
+    fireEvent.click(screen.getByTestId('pipelines-headline-autopsy'));
+    fireEvent.click(screen.getByTestId('pipeline-ws-demo-ws-shader'));
+    fireEvent.click(screen.getByTestId('pipeline-ws-demo-ws-observatory'));
+    expect(screen.queryByTestId('pipelines-autopsy')).toBeNull();
+    expect(screen.getByTestId('pipelines-run-current')).toHaveAttribute('aria-pressed', 'true');
+
+    // From another workspace the row of the failed run still leads straight to it.
+    fireEvent.click(screen.getByTestId('pipeline-ws-demo-ws-shader'));
+    fireEvent.click(screen.getByTestId('recent-run-8'));
+    expect(phaseOf('demo-t06')).toBe('failed');
+  });
+
+  it('says what really unlocks Approve in the failed run, also in its past', () => {
+    open();
+    fireEvent.click(screen.getByTestId('pipelines-run-failed'));
+    seek('07:20:00');
+    const inspector = document.getElementById('pipeline-task-inspector')!;
+    expect(inspector).toHaveTextContent('Choose "This run" to approve or reassign.');
+    expect(inspector).not.toHaveTextContent('Go to the latest moment to approve');
+  });
+
+  it('shows the gate of the past, not the gate of today', () => {
+    open();
+    holdApprove();
+    expect(document.getElementById('pipeline-task-gate')).toHaveTextContent('VERIFIED');
+    seek('11:10:00');
+    expect(document.getElementById('pipeline-task-gate')).toHaveTextContent('AWAITING APPROVAL');
+    seek('11:02:15');
+    expect(document.getElementById('pipeline-task-gate')).toHaveTextContent('Gate not known then');
+  });
+
+  it('refuses a moment that is not on a clock', () => {
+    open();
+    for (const wrong of ['10:75', '09:99:99', '24:00', '99999', 'noon']) {
+      expect(pressAction('pipelines.seek', wrong).ok).toBe(false);
+    }
+    expect(moment()).toHaveTextContent('LATEST');
+    seek('10:15');
+    expect(moment()).toHaveTextContent('PAST10:15:00');
+  });
+
+  it('never counts a task without a time as zero', () => {
+    open();
+    fireEvent.click(screen.getByTestId('pipelines-run-failed'));
+    fireEvent.click(screen.getByTestId('pipelines-headline-autopsy'));
+    fireEvent.click(screen.getByTestId('pipelines-retry-prepare'));
+    expect(screen.getByTestId('pipelines-retry')).toHaveTextContent(
+      'At least 30m 43s. No time is recorded for Verifier: independent check',
+    );
+    fireEvent.click(screen.getByTestId('pipelines-lower-table'));
+    expect(screen.getByRole('row', { name: /Verifier: independent check/ })).toHaveTextContent('not started');
+  });
+
+  it('keeps red for the task that failed: a warning has its own mark and no red', () => {
+    open();
+    fireEvent.click(screen.getByTestId('pipelines-run-failed'));
+    fireEvent.click(screen.getByTestId('pipelines-headline-autopsy'));
+    fireEvent.click(screen.getByTestId('pipelines-lower-log'));
+    const lines = Array.from(document.querySelectorAll('[aria-label="Run log"] li'));
+    expect(lines.filter((el) => el.textContent!.includes('△')).map((el) => el.getAttribute('data-tone'))).toEqual(['warn', 'warn', 'warn']);
+    expect(lines.filter((el) => el.textContent!.includes('▲')).map((el) => el.getAttribute('data-tone'))).toEqual(['fail']);
+
+    for (const file of ['parts/PipelineGraph', 'parts/RunLog', 'parts/RunScrubber', 'parts/AutopsyPanel']) {
+      const css = readFileSync(join(process.cwd(), `src/stations/engine/pipelines/${file}.module.css`), 'utf8');
+      const red = css.match(/[^{}]+\{[^{}]*--hv-status-offline[^{}]*\}/g) ?? [];
+      expect(red.length).toBeGreaterThan(0);
+      for (const rule of red) expect(rule.split('{')[0]).toMatch(/fail|broken|data-last/);
+    }
+  });
+
+  it('puts the timeline away when there is no task, and says what is known', () => {
+    open();
+    fireEvent.click(screen.getByTestId('pipeline-ws-demo-ws-empty'));
+    expect(document.querySelector('[aria-label="Run timeline"]')).toBeNull();
+    expect(document.getElementById('pipeline-overlay-body')).toHaveTextContent(
+      'Its last run began at 09:04 and took 1m. Stopped: Workspace has no tasks to run.',
+    );
+  });
+
+  it('stops the clock of the run while the tab is hidden, also with reduced motion', () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    const show = (hidden: boolean) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    };
+    try {
+      for (const motion of ['full', 'reduced']) {
+        document.documentElement.dataset.motion = motion;
+        const { unmount } = render(
+          <MemoryRouter initialEntries={['/engine/pipelines']}>
+            <AppRoutes />
+          </MemoryRouter>,
+        );
+        const now = () => Number(screen.getByTestId('pipelines-scrubber').getAttribute('aria-valuenow'));
+        seek('09:30:00');
+        fireEvent.click(screen.getByTestId('pipelines-play'));
+        show(true);
+        const from = now();
+        act(() => void vi.advanceTimersByTime(5000));
+        expect(now()).toBe(from);
+        show(false);
+        act(() => void vi.advanceTimersByTime(2000));
+        expect(now()).toBeGreaterThan(from + 50);
+        expect(now()).toBeLessThan(from + 130);
+        unmount();
+      }
+    } finally {
+      delete (document as { hidden?: boolean }).hidden;
+      delete document.documentElement.dataset.motion;
+      vi.useRealTimers();
+    }
   });
 });

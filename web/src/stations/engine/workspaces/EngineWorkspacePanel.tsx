@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Panel, Wire, type Source, type WireEdge, type WireNode } from '../../../components/deck';
+import { ageText } from '../../../components/deck/format';
+import { useNow } from '../../../components/deck/hooks';
 import {
   Btn,
   KeyValue,
@@ -35,20 +37,6 @@ function formatUtcStamp(iso: string | null): string {
   return `${yyyy}-${mm}-${dd} ${hh}:${min} UTC`;
 }
 
-function formatAgeLabel(iso: string | null): string {
-  if (!iso) return 'unknown age';
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return 'unknown age';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 60) return `${diffSec}s ago`;
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 48) return `${diffHours}h ago`;
-  const diffDays = Math.floor(diffHours / 24);
-  return `${diffDays}d ago`;
-}
-
 const NO_TASKS: readonly SavantTask[] = [];
 
 function rowTone(status: string): Tone {
@@ -57,6 +45,33 @@ function rowTone(status: string): Tone {
 
 function statusWord(status: string): string {
   return status.toLowerCase() === 'open' ? 'Open' : 'Closed';
+}
+
+/** The shared clock can be a second behind, so the time is read when the text is drawn. */
+function agoText(iso: string | null): string {
+  const age = ageText(iso, Date.now());
+  return age ? `${age} ago` : 'age not known';
+}
+
+/** The age of a snapshot. It counts on by itself, like the age in the panel title. */
+function Age({ iso }: { iso: string | null }) {
+  useNow();
+  return <>{agoText(iso)}</>;
+}
+
+/** How long the store itself calls a snapshot live. */
+const LIVE_MS = 60_000;
+
+/** True once a snapshot is too old to be called live. One timer, at that moment, and none after it. */
+function useExpired(fetchedAt: string | null, watched: boolean): boolean {
+  const [expired, setExpired] = useState<string | null>(null);
+  useEffect(() => {
+    if (!watched || !fetchedAt) return;
+    const left = Date.parse(fetchedAt) + LIVE_MS - Date.now();
+    const id = window.setTimeout(() => setExpired(fetchedAt), Math.max(0, left));
+    return () => window.clearTimeout(id);
+  }, [fetchedAt, watched]);
+  return watched && expired !== null && expired === fetchedAt;
 }
 
 export function EngineWorkspacePanel() {
@@ -85,6 +100,8 @@ export function EngineWorkspacePanel() {
   }, []);
 
   const isLiveMode = workspaceSourceMode === 'live';
+  const expired = useExpired(liveFetchedAt, isLiveMode && workspaceReadStatus === 'live');
+  const readStatus = expired ? 'cached' : workspaceReadStatus;
   const isLoading = isLiveMode && workspaceReadStatus === 'loading';
   const isDenied = isLiveMode && workspaceReadStatus === 'denied';
   const isUnavailable = isLiveMode && workspaceReadStatus === 'unavailable';
@@ -142,47 +159,47 @@ export function EngineWorkspacePanel() {
 
   let statusTone: Tone = 'idle';
   let statusText = 'Simulated preview · Sample fixture';
-  let ageText = `Fixture as of ${formatUtcStamp(DEMO_SNAPSHOT.fetched_at)}`;
+  let ageLine = `Fixture as of ${formatUtcStamp(DEMO_SNAPSHOT.fetched_at)}`;
 
   if (isLiveMode) {
     if (isLoading) {
       statusTone = 'idle';
       statusText = 'Checking workspaces…';
-      ageText = 'Requesting read-only snapshot';
-    } else if (workspaceReadStatus === 'live') {
+      ageLine = 'Requesting read-only snapshot';
+    } else if (readStatus === 'live') {
       statusTone = 'ok';
       statusText = 'Live · Savant snapshot';
-      ageText = `Confirmed ${formatUtcStamp(liveFetchedAt)} (${formatAgeLabel(liveFetchedAt)})`;
-    } else if (workspaceReadStatus === 'cached') {
-      statusTone = 'wait';
+      ageLine = `Confirmed ${formatUtcStamp(liveFetchedAt)}`;
+    } else if (readStatus === 'cached') {
+      statusTone = 'idle';
       statusText = 'Cached snapshot';
-      ageText = `As of ${formatUtcStamp(liveFetchedAt)} · ${formatAgeLabel(liveFetchedAt)}`;
+      ageLine = `As of ${formatUtcStamp(liveFetchedAt)}`;
     } else if (isDenied) {
-      statusTone = 'fail';
+      statusTone = 'wait';
       statusText = 'Access denied';
-      ageText = 'Cached and previous workspaces suppressed';
+      ageLine = 'Cached and previous workspaces suppressed';
     } else if (isUnavailable) {
-      statusTone = 'fail';
+      statusTone = 'idle';
       statusText = 'Unavailable';
-      ageText = 'Snapshot bridge unreachable';
+      ageLine = 'Snapshot bridge unreachable';
     } else {
       statusTone = 'idle';
       statusText = 'Ready to read';
-      ageText = 'No live snapshot requested yet';
+      ageLine = 'No live snapshot requested yet';
     }
   }
 
   const sourceText = !isLiveMode
     ? 'Simulated preview (sample fixture, not live)'
-    : workspaceReadStatus === 'cached'
+    : readStatus === 'cached'
       ? `Cached · as of ${formatUtcStamp(liveFetchedAt)}`
       : `Live · confirmed ${formatUtcStamp(liveFetchedAt)}`;
 
   const source: Source = !isLiveMode
     ? { state: 'sample', asOf: null }
-    : workspaceReadStatus === 'live'
+    : readStatus === 'live'
       ? { state: 'live', asOf: liveFetchedAt }
-      : workspaceReadStatus === 'cached'
+      : readStatus === 'cached'
         ? { state: 'stale', asOf: liveFetchedAt }
         : { state: 'unknown', asOf: null, reason: statusText };
 
@@ -313,7 +330,15 @@ export function EngineWorkspacePanel() {
             {statusText}
           </StateChip>
           <span className={styles.ageStamp} data-testid="workspace-age-stamp">
-            {ageText}
+            {ageLine}
+            {readStatus === 'live' || readStatus === 'cached' ? (
+              isLiveMode ? (
+                <>
+                  {' '}
+                  · <Age iso={liveFetchedAt} />
+                </>
+              ) : null
+            ) : null}
           </span>
         </div>
       </header>

@@ -39,8 +39,10 @@ export function AutopsyPanel({
   const { chain, failure, lastGood, again, keep, causeKnown } = autopsy;
   const first = chain[0] ?? null;
   const restart = first?.taskId ?? autopsy.taskId;
-  const cost = again.reduce((sum, id) => sum + (run.rows.get(id)?.duration ?? 0), 0);
-  const untimed = again.filter((id) => !run.rows.get(id)?.duration).length;
+  // A task without a time adds nothing to the sum, so the sum says which ones are missing.
+  const timed = again.filter((id) => run.rows.get(id)?.start != null);
+  const cost = timed.reduce((sum, id) => sum + run.rows.get(id)!.duration, 0);
+  const untimed = again.filter((id) => !timed.includes(id));
 
   const actions = useMemo(() => {
     const list = {
@@ -160,7 +162,11 @@ export function AutopsyPanel({
                 ['Runs again', again.map(nameOf).join(', ')],
                 [
                   'Work last time',
-                  `${fmtDuration(cost)}${untimed ? `, ${untimed} not known` : ''}`,
+                  !timed.length
+                    ? 'Not known: no time is recorded for these tasks'
+                    : untimed.length
+                      ? `At least ${fmtDuration(cost)}. No time is recorded for ${untimed.map(nameOf).join(', ')}`
+                      : fmtDuration(cost),
                 ],
               ]}
             />
