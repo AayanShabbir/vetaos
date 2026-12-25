@@ -49,7 +49,7 @@ export function AthenaDrawer({ renderAvatar }: { renderAvatar?: RenderVetaAvatar
       >
         <VetaPanel
           size="dock"
-          active={athenaOpen}
+          shown={athenaOpen}
           renderAvatar={renderAvatar}
           inputRef={inputRef}
           header={

@@ -46,14 +46,14 @@ function AvatarPlaceholder() {
 /** Avatar, state line, chat and input: the same four parts in the drawer and on the page. */
 export function VetaPanel({
   size,
-  active = true,
+  shown = true,
   renderAvatar,
   header,
   inputRef,
 }: {
   size: 'dock' | 'page';
   /** False while the panel is hidden: the avatar then leaves the page and draws nothing. */
-  active?: boolean;
+  shown?: boolean;
   renderAvatar?: RenderVetaAvatar;
   header: ReactNode;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -62,8 +62,11 @@ export function VetaPanel({
   const snapshot = useSyncExternalStore(veta.subscribe, veta.getSnapshot);
   const { client, turns } = snapshot;
   const { state, words } = describeVeta(snapshot);
-  const busy = turns.some((turn) => turn.status === 'running');
-  const [held, setHeld] = useState(false);
+  const active = turns.find((turn) => turn.status === 'running');
+  const busy = active !== undefined;
+  // Names one try of one answer, so the note below cannot come back for the next answer.
+  const answer = active ? `${active.id}/${active.attempts}` : null;
+  const [heldBy, setHeldBy] = useState<string | null>(null);
   const { ref: log, onScroll, away, toEnd } = useStickToEnd(turns);
   const id = size === 'dock' ? 'veta-ai' : 'veta-page';
 
@@ -75,7 +78,7 @@ export function VetaPanel({
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!draft.trim()) return;
-    setHeld(busy);
+    setHeldBy(answer);
     if (busy) return;
     send(draft);
     setDraft('');
@@ -99,7 +102,7 @@ export function VetaPanel({
     <>
       <div className={styles.stage}>
         <div id={`${id}-living-sprite`} className={`veta-sprite ${styles.avatar}`} data-state={state} aria-hidden="true">
-          {active ? (renderAvatar?.({ state, words, size }) ?? <AvatarPlaceholder />) : null}
+          {shown ? (renderAvatar?.({ state, words, size }) ?? <AvatarPlaceholder />) : null}
         </div>
         <header id={`${id}-header`} className={styles.head}>
           {header}
@@ -141,13 +144,15 @@ export function VetaPanel({
         ) : (
           <div className={styles.empty}>
             <p>No messages yet. The chat stays in memory until you reload.</p>
-            <div id={`${id}-chips`} className={styles.asks} role="group" aria-label="Station prompts">
-              {SPOTLIGHT_ASKS[activeDomain].map((ask) => (
-                <Btn key={ask} className={styles.askChip} onClick={() => send(ask)}>
-                  {ask}
-                </Btn>
-              ))}
-            </div>
+            {client.offline ? null : (
+              <div id={`${id}-chips`} className={styles.asks} role="group" aria-label="Station prompts">
+                {SPOTLIGHT_ASKS[activeDomain].map((ask) => (
+                  <Btn key={ask} className={styles.askChip} onClick={() => send(ask)}>
+                    {ask}
+                  </Btn>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -187,7 +192,7 @@ export function VetaPanel({
             </Btn>
           ) : null}
         </div>
-        {held && busy ? (
+        {answer && heldBy === answer ? (
           <p className={styles.label} role="alert">
             Veta is still answering. Stop her or wait, your text stays here.
           </p>

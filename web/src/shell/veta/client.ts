@@ -43,7 +43,7 @@ export type VetaDecision = { ok: true } | { ok: false; say: string };
 export interface VetaClient {
   /** How far the answers can be trusted. Shown beside her state. */
   readonly feed: 'LIVE' | 'STALE' | 'SAMPLE' | 'UNKNOWN';
-  /** Why nobody can answer, in plain words. Leave it out when a brain is connected. */
+  /** Why nobody can answer: the end of the sentence "Offline: …". Leave it out when a brain is connected. */
   readonly offline?: string;
   /** An error as the first delta means that the message was never taken in. */
   ask(text: string, screen: VetaScreen, signal: AbortSignal): AsyncIterable<VetaDelta>;
@@ -56,7 +56,7 @@ export const NO_BRAIN = 'Veta has no brain connected yet.';
 /** The only client that exists for now. */
 export const offlineClient: VetaClient = {
   feed: 'UNKNOWN',
-  offline: NO_BRAIN,
+  offline: 'no brain connected yet',
   async *ask() {
     yield { type: 'error', code: 'no_brain', say: NO_BRAIN };
   },

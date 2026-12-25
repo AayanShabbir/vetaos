@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -68,6 +69,12 @@ describe('Ask Veta in the app', () => {
     expect(input()).toHaveFocus();
   });
 
+  it('offers no prompts that nobody can answer', () => {
+    renderApp('/school?ai=open');
+    expect(drawer()).toHaveTextContent('No messages yet');
+    expect(document.getElementById('veta-ai-chips')).toBeNull();
+  });
+
   it('keeps a question asked in Spotlight', async () => {
     renderApp();
     fireEvent.keyDown(window, { code: 'Space', metaKey: true });
@@ -120,6 +127,13 @@ describe('Veta with an answering client', () => {
     expect(screen.queryByTestId('veta-avatar-placeholder')).toBeNull();
     fireEvent.click(screen.getByTestId('athena-close'));
     expect(screen.queryByTestId('avatar')).toBeNull();
+  });
+
+  it('offers the station prompts once somebody can answer', async () => {
+    renderDrawer(scripted([{ type: 'text', text: 'Hi' }, { type: 'done' }]));
+    const [first] = within(document.getElementById('veta-ai-chips')!).getAllByRole('button');
+    fireEvent.click(first!);
+    expect(await screen.findByText('Hi')).toBeInTheDocument();
   });
 
   it('shows markup as text and opens a source in its place, but no outside address', async () => {
@@ -190,6 +204,40 @@ describe('Veta with an answering client', () => {
     expect(screen.getByTestId('veta-turn')).toHaveTextContent('Stopped by you');
     expect(screen.queryByRole('button', { name: /Stop/ })).toBeNull();
     expect(input()).toHaveFocus();
+  });
+
+  it('does not repeat "still answering" for an answer the owner did not interrupt', async () => {
+    const user = userEvent.setup();
+    let ask!: (text: string) => void;
+    function Spotlight() {
+      const { openAthena } = useStation();
+      useEffect(() => {
+        ask = openAthena;
+      }, [openAthena]);
+      return null;
+    }
+    const client: VetaClient = {
+      feed: 'SAMPLE',
+      async *ask(_text, _screen, signal) {
+        yield { type: 'state', state: 'thinking' };
+        await new Promise((resolve) => signal.addEventListener('abort', resolve));
+      },
+    };
+    render(
+      <MemoryRouter initialEntries={['/school?ai=open']}>
+        <StationProvider vetaClient={client}>
+          <Spotlight />
+          <AthenaDrawer />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    await user.type(input(), 'One{Enter}');
+    await user.type(input(), 'Two{Enter}');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Stop/ }));
+    await act(async () => ask('From Spotlight'));
+    expect(screen.getByRole('button', { name: /Stop/ })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('follows the end of a growing answer, and stays still after a scroll up', async () => {
