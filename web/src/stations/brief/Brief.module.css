@@ -13,7 +13,7 @@
   overflow: auto;
   background: var(--bg-void);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -30,7 +30,7 @@
 }
 
 .head h1 {
-  font: 500 var(--type-label-size)/16px var(--font-mono);
+  font: 500 var(--type-label-size)/16px var(--font-ui);
 }
 
 .head h1 span {
@@ -60,7 +60,7 @@
 .first h2 {
   overflow: hidden;
   color: var(--text-primary);
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -87,7 +87,7 @@
 
 .words {
   flex: none;
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .loom {
@@ -97,7 +97,6 @@
 
 .field {
   position: relative;
-  background-image: var(--deck-scan);
 }
 
 .art {
@@ -130,7 +129,6 @@
 
 .threads[data-outcome='runs'] {
   stroke-width: 1.5;
-  filter: var(--deck-glow);
 }
 
 .threads[data-on] {
@@ -181,7 +179,7 @@
   border-radius: 0;
   background: var(--hv-surface);
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -207,7 +205,7 @@ span.plan {
 
 .done > * {
   overflow: hidden;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-overflow: ellipsis;
 }
 
@@ -355,7 +353,7 @@ span.plan {
   border-radius: 0;
   background: transparent;
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -481,17 +479,17 @@ span.plan {
   }
 
   .first h2 {
-    font: 500 var(--type-display-size)/40px var(--font-mono);
+    font: 500 var(--type-display-size)/40px var(--font-ui);
   }
 
   .first p,
   .line,
   .change {
-    font: 400 var(--type-heading-size)/24px var(--font-mono);
+    font: 400 var(--type-heading-size)/24px var(--font-ui);
   }
 
   .words {
-    font: 500 var(--type-title-size)/32px var(--font-mono);
+    font: 500 var(--type-title-size)/32px var(--font-ui);
   }
 
   .lines,
@@ -506,7 +504,7 @@ span.plan {
 
   .kept li {
     grid-template-columns: 128px minmax(0, 1fr) auto;
-    font: 400 var(--type-heading-size)/24px var(--font-mono);
+    font: 400 var(--type-heading-size)/24px var(--font-ui);
   }
 
   .line,
@@ -524,7 +522,7 @@ span.plan {
   }
 
   .line > :first-child {
-    font: 400 var(--type-heading-size)/24px var(--font-mono);
+    font: 400 var(--type-heading-size)/24px var(--font-ui);
   }
 }
 

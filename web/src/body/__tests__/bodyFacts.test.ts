@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ago, overallText, percent, sourceLine, strainWord } from '../bodyFacts';
-import { bodyLayout, hudSize, rungs } from '../bodyLayout';
-import { beatAt, stanceAt, stand } from '../bodyMotion';
+import { bodyLayout, hudSize } from '../bodyLayout';
+import { stanceAt, stand } from '../bodyMotion';
 import { nearestTurn } from '../bodyScene';
 import { sampleBody } from '../bodySample';
 
@@ -102,21 +102,6 @@ describe('body layout', () => {
     expect(bodyLayout(1060, 790, true).crown).toBe(0);
   });
 
-  it('draws fewer rungs on a short ladder, well apart', () => {
-    for (const height of [330, 520, 760, 1300]) {
-      const { rungs: count, recovered } = bodyLayout(640, height);
-      expect(count % 8).toBe(0);
-      expect(recovered.height / count).toBeGreaterThan(3);
-    }
-  });
-
-  it('packs the rungs closer toward the bottom', () => {
-    const all = rungs();
-    expect(all[0]).toBe(0);
-    expect(all.at(-1)).toBe(1);
-    const gaps = all.slice(1).map((v, i) => v - all[i]!);
-    expect(gaps.every((gap, i) => i === 0 || gap > gaps[i - 1]!)).toBe(true);
-  });
 });
 
 describe('body motion', () => {
@@ -131,10 +116,6 @@ describe('body motion', () => {
   it('is one fixed pose when motion is reduced', () => {
     expect(stanceAt(null)).toEqual({ shift: 0.7, breath: 0.4 });
     expect(stanceAt(2)).not.toEqual(stanceAt(5));
-  });
-  it('beats at the given rate', () => {
-    expect(beatAt(0.06, 60).light).toBeGreaterThan(1);
-    expect(beatAt(1.06, 60).light).toBeCloseTo(beatAt(0.06, 60).light, 5);
   });
   it('turns the short way round', () => {
     expect(nearestTurn(0.1, 2 * Math.PI)).toBeCloseTo(0);

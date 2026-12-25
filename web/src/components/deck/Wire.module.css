@@ -9,7 +9,6 @@
 .field .packets {
   position: absolute;
   inset: 0;
-  filter: var(--deck-glow, none);
   pointer-events: none;
 }
 
@@ -26,7 +25,7 @@
   border-radius: 0;
   background: var(--hv-panel-elevated);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
 }
 

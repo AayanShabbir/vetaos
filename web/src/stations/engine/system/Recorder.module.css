@@ -22,10 +22,6 @@
   border-bottom: 1px solid var(--hv-edge-dim);
 }
 
-.level {
-  background: var(--deck-scan, none);
-}
-
 .trace,
 .lane {
   position: absolute;
@@ -48,7 +44,6 @@
 
 .trace[data-gauge='memory'] .edge {
   fill: var(--text-primary);
-  filter: var(--deck-glow, none);
 }
 
 /* Where the reading usually is. It stands behind the bars, so what sticks out of it shows. */
@@ -214,7 +209,6 @@
   right: 0;
   width: 1px;
   background: linear-gradient(var(--apple-blue-label), var(--apple-blue-label)) 0 20px / 1px calc(100% - 40px) no-repeat;
-  filter: var(--deck-glow, none);
 }
 
 .now[data-known='false'] {

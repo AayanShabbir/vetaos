@@ -4,14 +4,14 @@
   gap: 8px;
   margin: 0 -4px -4px;
   padding: 0 4px 4px;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .bodyLayout h2,
 .bodyLayout h3,
 .bodyLayout h4 {
   margin: 0;
-  font: 500 var(--type-label-size)/16px var(--font-mono);
+  font: 500 var(--type-label-size)/16px var(--font-ui);
 }
 
 .bodyLayout h3,
@@ -190,7 +190,7 @@
 
 .answer .verdict {
   color: var(--tone);
-  font: 500 var(--type-display-size)/32px var(--font-mono);
+  font: 500 var(--type-display-size)/32px var(--font-ui);
 }
 
 .question {
@@ -233,7 +233,7 @@
 .bigBtn.bigBtn {
   height: 48px;
   padding: 0 16px;
-  font: 500 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-ui);
 }
 
 .sha {

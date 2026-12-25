@@ -62,31 +62,3 @@ export const REACH: Record<RegionId, number> = {
   calves: 6,
   tibialis: 5,
 };
-
-/** The middle of each region on a standing body, in percent from the top of the head to the floor. */
-export const LEVEL: Record<RegionId, number> = {
-  neck: 16,
-  traps_upper: 19,
-  chest_upper: 20,
-  delt_rear: 21,
-  delt_front: 22,
-  delt_side: 23,
-  chest_lower: 25,
-  rhomboids: 25,
-  traps_mid: 27,
-  triceps: 30,
-  biceps: 31,
-  obliques: 32,
-  lats: 32,
-  abs_upper: 33,
-  abs_lower: 40,
-  erector_lower: 40,
-  forearms: 41,
-  glute_med: 44,
-  glute_max: 49,
-  adductors: 56,
-  quads: 59,
-  hamstrings: 62,
-  calves: 79,
-  tibialis: 83,
-};

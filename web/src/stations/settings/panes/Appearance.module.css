@@ -34,7 +34,6 @@
 .scope::after {
   position: absolute;
   inset: 0;
-  background: var(--deck-scan, none);
   pointer-events: none;
   content: '';
 }
@@ -55,7 +54,7 @@
 
 .laneName strong {
   color: var(--text-primary);
-  font: 500 var(--type-heading-size)/20px var(--font-mono);
+  font: 500 var(--type-heading-size)/20px var(--font-ui);
 }
 
 .plot {
@@ -97,7 +96,6 @@
 
 .play {
   animation: play var(--span) linear both;
-  filter: var(--deck-glow, none);
 }
 
 .play path {

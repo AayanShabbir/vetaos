@@ -10,7 +10,7 @@
   border: 1px solid var(--border-hairline-strong);
   background: var(--hv-surface);
   color: var(--hv-text-primary);
-  font: 400 var(--type-data-size)/20px var(--font-mono);
+  font: 400 var(--type-data-size)/20px var(--font-ui);
 }
 
 .vetaSpotlight[hidden] {

@@ -21,7 +21,7 @@
   /* The deck draws brackets 4px outside a hero. */
   padding: 0 4px 4px;
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 

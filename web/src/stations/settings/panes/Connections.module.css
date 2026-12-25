@@ -50,7 +50,7 @@
 
 .sum strong {
   color: var(--text-primary);
-  font: 500 var(--type-display-size)/40px var(--font-mono);
+  font: 500 var(--type-display-size)/40px var(--font-ui);
 }
 
 .board {
@@ -68,7 +68,6 @@
 .board::after {
   position: absolute;
   inset: 0;
-  background: var(--deck-scan, none);
   pointer-events: none;
   content: '';
 }
@@ -83,12 +82,12 @@
 }
 
 .board text {
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .board .name {
   fill: var(--text-secondary);
-  font: 500 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-ui);
 }
 
 .bus {
@@ -113,7 +112,6 @@
 .hit {
   stroke: var(--hv-accent);
   stroke-width: 3;
-  filter: var(--deck-glow, none);
 }
 
 .said {
@@ -137,7 +135,7 @@
   padding-top: 16px;
   border-top: 1px solid var(--hv-edge-dim);
   color: var(--text-secondary);
-  font: 500 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-ui);
 }
 
 .later {

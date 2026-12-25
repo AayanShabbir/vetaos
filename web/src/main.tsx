@@ -4,8 +4,6 @@ import './tokens/tokens.css';
 import './tokens/apple.css';
 import './tokens/hud.css';
 import './styles/base.css';
-import './look/look.css';
-import { startLook } from './look/look';
 import { registerDeviceActions } from './actions/deviceActions';
 import { OWNER_ACCOUNT_ID, readDesktopMachine } from './desktop/bridge';
 import { App } from './ProductionApp';
@@ -80,7 +78,6 @@ function Boot() {
 
 if (SAMPLE_ONLY) refuseApiCalls();
 registerDeviceActions();
-startLook();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {

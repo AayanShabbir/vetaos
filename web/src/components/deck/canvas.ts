@@ -14,16 +14,14 @@ const VARIABLES = {
   red: '--hv-status-offline',
 } as const;
 
-/** `glow` is true inside a hero panel only. */
-export type Ink = Record<keyof typeof VARIABLES, string> & { glow: boolean };
+export type Ink = Record<keyof typeof VARIABLES, string>;
 
 export function readInk(element: Element): Ink {
   const style = getComputedStyle(element);
   const read = (variable: string) => style.getPropertyValue(variable).trim();
-  const colors = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries(VARIABLES).map(([name, variable]) => [name, read(variable)]),
-  ) as Record<keyof typeof VARIABLES, string>;
-  return { ...colors, glow: read('--deck-glow') !== '' };
+  ) as Ink;
 }
 
 export type Draw = (context: CanvasRenderingContext2D, ink: Ink, ratio: number) => void;

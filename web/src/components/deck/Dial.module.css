@@ -43,7 +43,6 @@
   stroke-width: 5;
   vector-effect: none;
   transition: stroke-dasharray var(--motion-settle) var(--ease-settle);
-  filter: var(--deck-glow, none);
 }
 
 .target {

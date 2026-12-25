@@ -40,7 +40,6 @@ const INSIDE: ReadonlySet<string> = new Set([
   'settings.open',
   'settings.connections.open',
   'settings.contrast.toggle',
-  'settings.effects.set',
   'settings.harness.inspect',
   'settings.keys.check',
   'settings.keys.layer',

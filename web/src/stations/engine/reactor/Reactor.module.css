@@ -4,7 +4,7 @@
   min-width: 0;
   min-height: 0;
   color: var(--text-primary);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-data-size);
   line-height: var(--type-data-line);
   font-variant-numeric: tabular-nums;

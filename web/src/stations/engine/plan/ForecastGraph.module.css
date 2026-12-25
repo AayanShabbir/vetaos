@@ -30,7 +30,6 @@
 .field::after {
   position: absolute;
   inset: 0;
-  background-image: var(--deck-scan, none);
   content: '';
   pointer-events: none;
 }
@@ -157,7 +156,6 @@
   fill: none;
   stroke: var(--text-primary);
   stroke-width: 3;
-  filter: var(--deck-glow, none);
 }
 
 .finishMark {
@@ -201,7 +199,7 @@
   padding: 0 8px;
   background: transparent;
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   text-align: left;
 }

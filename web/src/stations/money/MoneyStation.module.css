@@ -23,7 +23,7 @@
   height: 100%;
   min-height: 680px;
   padding: 0 4px 4px;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -54,9 +54,6 @@
 }
 
 /* What is not known does not shine. */
-.deck > section[data-state='unknown'] {
-  --deck-glow: none;
-}
 
 .held {
   grid-area: held;
@@ -277,7 +274,7 @@
 .inspectorTitle {
   min-width: 0;
   margin: 0;
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 /* A wide window gets another column of work, not longer rows. */

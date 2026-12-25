@@ -22,7 +22,6 @@
 .strip::after {
   position: absolute;
   inset: 24px 0 28px;
-  background-image: var(--deck-scan, none);
   content: '';
   pointer-events: none;
 }
@@ -73,7 +72,6 @@
 
 .loud {
   fill: var(--text-primary);
-  filter: var(--deck-glow, none);
 }
 
 .outside rect {
@@ -90,7 +88,7 @@
   position: absolute;
   inset: 0;
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   pointer-events: none;
 }
 

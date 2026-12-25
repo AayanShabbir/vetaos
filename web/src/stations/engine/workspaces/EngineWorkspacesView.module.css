@@ -23,7 +23,7 @@
 }
 
 .lead strong {
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .filters {

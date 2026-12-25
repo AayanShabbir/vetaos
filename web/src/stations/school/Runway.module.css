@@ -25,12 +25,12 @@
   flex-direction: column;
   margin: 0;
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .words strong {
   color: var(--text-primary);
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .plot {
@@ -51,7 +51,7 @@
 
 .art text {
   fill: var(--text-tertiary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .day line {
@@ -135,7 +135,6 @@
 .slope[data-active] .steps {
   stroke: var(--hv-accent);
   stroke-width: 2;
-  filter: var(--deck-glow, none);
 }
 
 /* Each slope carries its own name, on the ground of the panel so that no line runs through it. */
@@ -283,7 +282,6 @@
 
 .scan {
   position: absolute;
-  background: var(--deck-scan, none);
   pointer-events: none;
 }
 
@@ -307,7 +305,7 @@
   border: 0;
   background: transparent;
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   text-align: left;
   cursor: pointer;

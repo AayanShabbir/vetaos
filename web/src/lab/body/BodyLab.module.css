@@ -17,7 +17,7 @@
 
 .bar h1 {
   margin: 0;
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .stats {

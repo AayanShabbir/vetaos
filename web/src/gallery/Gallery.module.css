@@ -50,7 +50,7 @@
 }
 
 .states {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-micro-size);
   letter-spacing: var(--type-micro-tracking);
   text-transform: uppercase;
@@ -379,7 +379,7 @@
 }
 
 .contextLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-micro-size);
   letter-spacing: var(--type-micro-tracking);
   text-transform: uppercase;
@@ -447,7 +447,7 @@
 }
 
 .course {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-micro-size);
   letter-spacing: var(--type-micro-tracking);
   text-transform: uppercase;
@@ -461,7 +461,7 @@
 }
 
 .taskDue {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
   font-size: var(--type-data-size);
   color: var(--hv-text-tertiary);

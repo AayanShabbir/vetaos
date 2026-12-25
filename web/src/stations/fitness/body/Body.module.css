@@ -26,7 +26,7 @@
 }
 
 .answer strong {
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .answer > span {
@@ -72,7 +72,7 @@
   border: 0;
   background: transparent;
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   text-align: left;
   white-space: nowrap;
@@ -110,10 +110,9 @@
   right: 8px;
   bottom: calc(50% - 16px);
   left: 8px;
-  height: 4px;
+  height: 3px;
   background: linear-gradient(var(--hv-status-working), var(--hv-status-working)) 0 0 / var(--part) 100% no-repeat
-    var(--hv-edge-dim);
-  mask-image: repeating-linear-gradient(to right, black 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+    var(--hv-card-border-hover);
 }
 
 .bar[data-known='false'] {
@@ -136,7 +135,7 @@
   position: absolute;
   inset: calc(50% - 20px) 0;
   z-index: -1;
-  border: 1px solid var(--hv-accent);
+  border-radius: var(--radius-row);
   background: var(--surface-node-selected);
   content: '';
 }
@@ -199,7 +198,7 @@
   border: 0;
   background: transparent;
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/24px var(--font-mono);
+  font: 400 var(--type-label-size)/24px var(--font-ui);
   text-decoration: underline;
   text-decoration-color: var(--border-hairline-strong);
   text-underline-offset: 4px;

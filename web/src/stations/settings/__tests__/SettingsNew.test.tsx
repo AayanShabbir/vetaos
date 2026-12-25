@@ -1,12 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { listActions, pressAction } from '../../../actions/namedActions';
+import { listActions } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
 import { readMotionLevel } from '../../../motion';
 import { readOwnerName } from '../../../shell/boot/bootPlan';
 import { readSound, setMuted, setVolume, SOUND_NAMES } from '../../../sound';
 import { contrast } from '../contrast';
-import { setEffectLevel } from '../effects';
 import { answerFor, buildKeyMap } from '../keyMap';
 import { readStorageMap } from '../storageMap';
 
@@ -26,7 +25,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   act(() => {
-    setEffectLevel('full');
     setMuted(false);
     setVolume(0.7);
   });
@@ -61,7 +59,7 @@ describe('The name of the owner', () => {
   });
 });
 
-describe('Motion and effects', () => {
+describe('Motion', () => {
   it('sets the motion level that the app reads', () => {
     open('appearance');
     const motion = screen.getByRole('group', { name: 'Motion level' });
@@ -75,23 +73,6 @@ describe('Motion and effects', () => {
     expect(readMotionLevel()).toBe('full');
   });
 
-  it('puts the effect level on the root and keeps it, apart from motion', () => {
-    open('appearance');
-    const effects = screen.getByRole('group', { name: 'Effect level' });
-    expect(document.documentElement).not.toHaveAttribute('data-effects');
-    fireEvent.click(within(effects).getByText('Calm'));
-    expect(document.documentElement).toHaveAttribute('data-effects', 'calm');
-    expect(localStorage.getItem('vetaos.effects.level')).toBe('calm');
-    fireEvent.click(within(effects).getByText('Still'));
-    expect(document.documentElement).toHaveAttribute('data-effects', 'still');
-    expect(readMotionLevel()).toBe('full');
-  });
-
-  it('refuses a level that does not exist', () => {
-    open('appearance');
-    act(() => void pressAction('settings.effects.set', 'loud'));
-    expect(document.documentElement).not.toHaveAttribute('data-effects');
-  });
 });
 
 describe('The sound mixer', () => {

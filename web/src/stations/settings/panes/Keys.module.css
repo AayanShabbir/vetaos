@@ -11,7 +11,7 @@
   gap: 16px;
   align-items: center;
   min-height: 32px;
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
 }
 
 .stations li + li {
@@ -80,7 +80,7 @@ kbd {
 
 .sum strong {
   color: var(--text-primary);
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
 }
 
 .sum [data-conflict] {
@@ -97,7 +97,6 @@ kbd {
 .board::after {
   position: absolute;
   inset: 0;
-  background: var(--deck-scan, none);
   pointer-events: none;
   content: '';
 }
@@ -152,7 +151,6 @@ kbd {
 .cap[data-pressed] {
   border-color: var(--hv-accent);
   background: var(--surface-node-selected);
-  filter: var(--deck-glow, none);
 }
 
 .mark {

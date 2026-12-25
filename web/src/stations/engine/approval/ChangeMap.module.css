@@ -37,7 +37,6 @@
   margin: 0;
   padding: 0;
   overflow: auto;
-  background: var(--deck-scan, none);
   list-style: none;
   scrollbar-color: var(--border-hairline-strong) transparent;
   scrollbar-width: thin;
@@ -126,7 +125,6 @@
 
 .row[data-here] .tip {
   fill: var(--text-primary);
-  filter: var(--deck-glow, none);
 }
 
 .del {

@@ -43,8 +43,7 @@
   align-items: center;
   gap: 16px;
   color: var(--mark);
-  font: 500 var(--type-display-size)/40px var(--font-mono);
-  filter: var(--deck-glow, none);
+  font: 500 var(--type-display-size)/40px var(--font-ui);
 }
 
 /* Nothing known, nothing lit. */
@@ -76,7 +75,7 @@
 
 .fact {
   color: var(--text-primary);
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
 }
 
 .trouble {

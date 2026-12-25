@@ -14,7 +14,7 @@
   min-height: 0;
   background: var(--bg-void);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -54,9 +54,8 @@
 .answerName {
   padding-right: 16px;
   border-right: 1px solid var(--hv-edge-dim);
-  font: 500 var(--type-display-size)/40px var(--font-mono);
+  font: 500 var(--type-display-size)/40px var(--font-ui);
   white-space: nowrap;
-  filter: var(--deck-glow, none);
 }
 
 .answerWhy {
@@ -219,12 +218,12 @@
   grid-row: 1 / span 2;
   align-self: stretch;
   color: var(--text-secondary);
-  font: 500 var(--type-heading-size)/32px var(--font-mono);
+  font: 500 var(--type-heading-size)/32px var(--font-ui);
   text-align: right;
 }
 
 .unitName {
-  font: 500 var(--type-body-size)/16px var(--font-mono);
+  font: 500 var(--type-body-size)/16px var(--font-ui);
 }
 
 .unitState {
@@ -356,7 +355,7 @@
 
 .identity h3 {
   margin: 0;
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .identity p {
@@ -374,7 +373,7 @@
 .traceTitle {
   margin: 0;
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .trail {
@@ -556,7 +555,7 @@
   flex: 1;
   min-height: 0;
   background: var(--bg-void);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .statePanel {
@@ -598,7 +597,7 @@
 
 .bayName {
   color: var(--text-primary);
-  font: 500 var(--type-body-size)/16px var(--font-mono);
+  font: 500 var(--type-body-size)/16px var(--font-ui);
 }
 
 /* Fourteen days, each one a broken base line: the mark of a missing reading. */

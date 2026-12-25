@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo } from 'react';
-import { drawGap, HEAT_STEPS, heatColors, heatStep } from './heat';
+import { drawGap, heatColors, heatStep } from './heat';
 import { useCanvas, type Draw } from './canvas';
 import { useCursor, type Cell } from './cursor';
 import { NOT_KNOWN, roundUp, say, sayScale, spanText, whole, type Format } from './format';
@@ -178,16 +178,10 @@ export function Waterfall({
       });
       layers.forEach((boxes, shade) => {
         context.fillStyle = colors[shade]!;
-        // Bloom belongs to a hero, and there only to its peaks.
-        if (ink.glow && shade >= HEAT_STEPS - 1) {
-          context.shadowColor = ink.ink;
-          context.shadowBlur = 8 * ratio;
-        }
         for (let i = 0; i < boxes.length; i += 4) {
           context.fillRect(boxes[i]!, boxes[i + 1]!, boxes[i + 2]!, boxes[i + 3]!);
         }
       });
-      context.shadowBlur = 0;
     },
     [bins, columns, room, pitch, above, laneHeight, spaced, step, from, to, top, axis],
   );

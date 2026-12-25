@@ -1,24 +1,6 @@
-/* The figure stands on a ruler edge, like the readout of a gauge. */
 .number {
   --deck-unknown-size: var(--type-title-size);
 
   position: relative;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--hv-edge-dim);
   font: 500 var(--type-display-size)/32px var(--font-mono);
-  filter: var(--deck-glow, none);
-}
-
-.number::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 4px;
-  background: repeating-linear-gradient(
-    to right,
-    var(--border-hairline-strong) 0 1px,
-    transparent 1px 8px
-  );
-  content: '';
 }

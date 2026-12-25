@@ -84,7 +84,7 @@
 .sub {
   margin: 0;
   color: var(--text-secondary);
-  font: 500 var(--type-label-size)/16px var(--font-mono);
+  font: 500 var(--type-label-size)/16px var(--font-ui);
 }
 
 .why,

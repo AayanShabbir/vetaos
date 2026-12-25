@@ -46,7 +46,6 @@
 .grid {
   grid-auto-flow: column;
   grid-template-rows: repeat(7, auto);
-  background-image: var(--deck-scan, none);
 }
 
 /* The heat scale of the deck: from the raised ground through the strong line to full ink. */

@@ -1,7 +1,6 @@
 .spark {
   display: block;
   max-width: 100%;
-  background-image: var(--deck-scan, none);
 }
 
 .base {
@@ -24,7 +23,6 @@
 .last {
   fill: var(--text-primary);
   shape-rendering: crispedges;
-  filter: var(--deck-glow, none);
 }
 
 .usual {

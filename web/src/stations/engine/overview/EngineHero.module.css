@@ -66,20 +66,18 @@
 
 .toolHead h3 {
   margin: 0;
-  font: 500 var(--type-label-size)/16px var(--font-mono);
+  font: 500 var(--type-label-size)/16px var(--font-ui);
 }
 
 .hero > header button {
   height: 16px;
   padding: 0 8px;
-  background: var(--bg-void);
 }
 
 .hero > header + div {
   padding-top: 0;
 }
 
-/* The machine stands on the dark ground, edge to edge, so its picture has no visible frame. */
 .reactor {
   position: relative;
   display: flex;
@@ -90,7 +88,9 @@
   min-height: 320px;
   margin: 0 -12px;
   padding: 16px 12px 8px;
-  background: var(--bg-void);
+
+  /* The scene reads its ground from here, so the picture has no visible edge. */
+  background: var(--hv-surface);
 }
 
 /* The words, the button and the counts share one side here, so a low window needs the height: LOW in heroReactor.ts. */
@@ -171,7 +171,6 @@
   gap: 4px;
   padding: 0 8px;
   overflow: hidden;
-  background: var(--bg-void);
   white-space: nowrap;
 }
 

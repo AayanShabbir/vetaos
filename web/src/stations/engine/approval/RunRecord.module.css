@@ -29,7 +29,6 @@
   flex-direction: column;
   margin: 0;
   padding: 0;
-  background: var(--deck-scan, none);
   list-style: none;
 }
 
@@ -103,8 +102,6 @@
 
 .lanes [data-tone='run'] .lane i {
   --ink: var(--apple-blue-label);
-
-  filter: var(--deck-glow, none);
 }
 
 .lanes [data-tone='wait'] .lane i {

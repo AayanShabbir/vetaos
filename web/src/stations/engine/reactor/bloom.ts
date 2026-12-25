@@ -91,7 +91,7 @@ export function createBloom(three: ReactorThree, renderer: Renderer): Bloom {
     uFrom: null,
     uBloom: null,
     uGround: [0, 0, 0],
-    uStrength: 0.2,
+    uStrength: 0,
   });
 
   const quad = plateGeometry(three, 1, false);

@@ -15,7 +15,7 @@
   padding: 8px 12px;
   overflow: hidden;
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   background: var(--hv-panel-solid);
   border: 1px solid var(--hv-card-border);
@@ -47,13 +47,13 @@
 .panelTitle {
   min-width: 0;
   margin: 0;
-  font: 600 var(--type-data-size)/20px var(--font-mono);
+  font: 600 var(--type-data-size)/20px var(--font-ui);
   letter-spacing: 0;
 }
 
 .meta {
   margin: 0;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--hv-text-secondary);
 }
@@ -97,7 +97,7 @@
 
 .sectionTitle {
   margin: 8px 0 0;
-  font: 600 var(--type-label-size)/16px var(--font-mono);
+  font: 600 var(--type-label-size)/16px var(--font-ui);
   color: var(--hv-text-secondary);
 }
 
@@ -114,22 +114,21 @@
   gap: 8px;
   height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--hv-card-border-hover);
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .btn:hover {
-  border-color: var(--hv-accent);
-  background: var(--hv-card-bg-hover);
+  background: var(--surface-control-hover);
 }
 
 .btn:active {
-  background: color-mix(in srgb, var(--hv-accent) 14%, var(--hv-panel-solid));
+  background: var(--surface-node-selected);
 }
 
 .chosen,
@@ -142,7 +141,7 @@
 }
 
 .quiet {
-  border-color: var(--hv-card-border);
+  background: transparent;
   color: var(--hv-text-secondary);
 }
 
@@ -212,7 +211,7 @@
 .segmentLabel {
   flex: none;
   width: 64px;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   color: var(--hv-text-secondary);
 }
 
@@ -220,7 +219,9 @@
   display: flex;
   flex: 1;
   min-width: max-content;
-  border: 1px solid var(--hv-card-border-hover);
+  padding: 1px;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
 }
 
 .segment {
@@ -228,16 +229,12 @@
   height: 26px;
   padding: 0 6px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--hv-text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   white-space: nowrap;
   cursor: pointer;
-}
-
-.segment + .segment {
-  border-left: 1px solid var(--hv-card-border);
 }
 
 .panelHead .segment,
@@ -266,8 +263,9 @@
   flex: none;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--hv-card-border-hover);
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--hv-text-secondary);
 }
 
@@ -291,7 +289,7 @@
   outline: 0;
   background: transparent;
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .search input::placeholder {
@@ -321,7 +319,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -332,7 +330,7 @@
 
 .rowOn,
 .rowOn:hover {
-  background: color-mix(in srgb, var(--hv-accent) 14%, var(--hv-panel-solid));
+  background: var(--surface-node-selected);
 }
 
 .rowTitle {
@@ -349,7 +347,7 @@
 .rowMeta {
   grid-column: 1 / -1;
   overflow: hidden;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   color: var(--hv-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -397,7 +395,7 @@
 }
 
 .table tr[aria-selected='true'] td {
-  background: color-mix(in srgb, var(--hv-accent) 14%, var(--hv-panel-solid));
+  background: var(--surface-node-selected);
 }
 
 .table tr[aria-selected='true'] td:first-child {
@@ -429,7 +427,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   white-space: nowrap;
   color: var(--hv-text-secondary);
 }
@@ -472,7 +470,7 @@
 }
 
 .kv dt {
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   color: var(--hv-text-secondary);
 }
 
@@ -484,9 +482,10 @@
 }
 
 .meter {
-  height: 6px;
+  height: 3px;
   overflow: hidden;
-  background: var(--hv-card-border);
+  border-radius: var(--radius-sm);
+  background: var(--hv-card-border-hover);
 }
 
 .meter > span {
@@ -513,11 +512,11 @@
   width: 184px;
   min-height: 96px;
   padding: 8px;
-  border: 1px solid var(--hv-card-border-hover);
-  border-radius: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
   background: var(--hv-panel-elevated);
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -529,7 +528,7 @@
 .taskCardOn,
 .taskCardOn:hover {
   border-color: var(--hv-accent);
-  background: color-mix(in srgb, var(--hv-accent) 14%, var(--hv-panel-solid));
+  background: var(--surface-node-selected);
 }
 
 .taskTitle {
@@ -591,7 +590,7 @@
   height: 32px;
   padding: 0 4px 0 12px;
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   background: var(--hv-panel-solid);
   border: 1px solid var(--hv-card-border);
 }
@@ -601,7 +600,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font: 600 var(--type-data-size)/20px var(--font-mono);
+  font: 600 var(--type-data-size)/20px var(--font-ui);
 }
 
 .headingFacts {
@@ -701,7 +700,7 @@
 .step::before {
   content: '○';
   grid-row: 1 / span 2;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: center;
 }
 

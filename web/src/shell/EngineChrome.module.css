@@ -12,7 +12,7 @@
   border: 1px solid var(--hv-edge-dim);
   background: var(--hv-surface);
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
 }
 
@@ -103,7 +103,7 @@
   background: var(--hv-surface);
   border-bottom: 1px solid var(--hv-edge-dim);
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   scrollbar-width: none;
@@ -205,7 +205,7 @@
 .searchHint {
   padding: 0 8px;
   color: var(--hv-text-tertiary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   white-space: nowrap;
 }
 

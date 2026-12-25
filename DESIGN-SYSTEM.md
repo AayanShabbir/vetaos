@@ -1,6 +1,6 @@
 # VetaOS Design System
 
-- **Version:** `8.0.0`
+- **Version:** `9.0.0`
 - **Status:** the one design sheet for this repo. `tokens.json` is the source of values; `web/src/tokens/tokens.css` is generated from it (`npm run gen:tokens`, checked by `npm run gen:tokens:check`). The live gallery is the React route `/gallery` (it replaced `gallery.html`).
 - **Order of truth:** the running app, then this sheet. If they disagree, fix the one that is wrong in the same change.
 - Token layers keep their old names in `tokens.json`: `styles/apple.css` is `web/src/tokens/apple.css`, `styles/hud.css` is `web/src/tokens/hud.css`.
@@ -11,11 +11,11 @@
 
 1. **One frame.** Every Engine screen has the same order: sidebar, page heading, body, bottom status bar.
 2. **One kit.** Screens are built from `web/src/components/kit/kit.tsx`. A screen adds layout, not new controls.
-3. **One type scale and two cuts.** Stylelint rejects raw pixel font sizes and raw cut radii. Both cuts are 0.
-4. **Cold Steel.** A hacker terminal with the presence of a command deck: near-black and gunmetal, 1px solid lines, square corners, ice light. One hero graphic for each screen, and it always shows data. The cut and chamfer tokens keep their names (`--cut-panel`, `--cut-control`, `--hv-chamfer-sm`) and are 0.
+3. **One type scale.** Stylelint rejects raw pixel font sizes. Corners come from three tokens: `--radius-panel` 8px, `--radius-row` 6px for controls, `--radius-sm` 3px for what sits inside a control.
+4. **Instrument and terminal.** A precise instrument that is used all day. Graphite planes on a darker ground, no frame round a panel, no decoration. Words are in Geist. Numbers, times, tables, logs, code and keys are in Geist Mono, set as tight as in a terminal. One main graphic for each screen, and it always shows data.
 5. **Colour has a meaning.** See section 2. The one bright element in a view is what is chosen or the main button, in inverse video (`--hv-text-primary` ground, `--hv-surface-obsidian` ink). A filled red block always means failure. Broken but safe, such as a ledger that cannot be read, is amber with `◆`.
 6. **Ice means here, red means critical.** `--hv-accent` (ice) marks what you can act on, what is chosen, and keyboard focus. Red is only for failed, dangerous and stop: a healthy screen has no red pixel.
-7. **No cause, no effect.** Every effect comes from data or from the owner's action. Glow: one hero and one focused item. Glitch: 180 ms, once, when a value or link breaks. Scanlines: 3%, on graphics only. Bloom: inside heroes only. Brackets: focus, the hero, or the panel Veta points at. Reduced motion shows a still frame that still updates. No dead buttons and no invented numbers.
+7. **Nothing is drawn unless it carries a fact.** No glow, bloom, scanlines, corner brackets, segmented bars, rings of light, beams, dust or leader lines that lead nowhere. A bar is one solid 3px line on a quiet track. Unknown is a dotted line. One thin outline marks keyboard focus or the panel Veta points at. Reduced motion shows a still frame that still updates. No dead buttons and no invented numbers.
 
 ### 1.1 Backdrop
 
@@ -27,13 +27,13 @@ The ground of the whole app is `--bg-void`, flat. No photo, wallpaper, starfield
 
 | Tier | Dark | Light | Token |
 | --- | --- | --- | --- |
-| window | `#05070a` | `#f2f6f8` | `--bg-void` |
-| card, panel | `#0b1016` | `#f8fafb` | `--hv-surface`, `--glass-card-fill` |
-| row, control | `#131b24` | `#edf2f5` | `--glass-row-fill`, `--surface-control` |
-| hover | `#1a2530` | `#e8eff3` | `--surface-control-hover` |
-| selected | `#12303d` | `#d9eef5` | `--surface-node-selected` |
-| line | `#22303c` | `#bccad4` | `--hv-edge-dim`, `--border-hairline` |
-| strong line | `#5a7385` | `#7d909e` | `--border-hairline-strong` |
+| window | `#0e0f10` | `#f2f6f8` | `--bg-void` |
+| card, panel | `#161718` | `#f8fafb` | `--hv-surface`, `--glass-card-fill` |
+| row, control | `#1e1f21` | `#edf2f5` | `--glass-row-fill`, `--surface-control` |
+| hover | `#26282b` | `#e8eff3` | `--surface-control-hover` |
+| selected | `#33363a` | `#d9eef5` | `--surface-node-selected` |
+| line | `#2b2d30` | `#bccad4` | `--hv-edge-dim`, `--border-hairline` |
+| strong line | `#5c6064` | `#7d909e` | `--border-hairline-strong` |
 
 No blur, glass, sheen, tilt or specular edge. The `--glass-*`, fringe and tilt tokens keep their names, and every saved glass, fringe or tilt setting gives this same solid skin, so `prefers-reduced-transparency` has nothing left to remove.
 
@@ -45,16 +45,16 @@ Dark mode is the design target; light follows the same rules. Text clears 4.5:1 
 
 | Meaning | Dark | Light | Token |
 | --- | --- | --- | --- |
-| act on it, chosen, focus | `#7fe3ff` | `#0a5f7a` | `--hv-accent` |
-| healthy, done | `#9fb3c1` | `#41535f` | `--hv-status-working`, `--apple-green` |
-| waiting, needs you | `#f2b24c` | `#8a5a00` | `--hv-status-idle`, `--hv-status-attention`, `--apple-amber` |
-| failed, dangerous | `#ff4d4d` | `#b3161c` | `--hv-status-offline`, `--apple-red` |
-| running now | `#f2fcff` | `#111c24` | `--apple-blue` |
-| primary ink | `#dce8f0` | `#111c24` | `--hv-text-primary` |
-| secondary ink | `#a3b5c2` | `#3b4d5b` | `--hv-text-secondary` |
-| lowest ink | `#7d909e` | `#566a78` | `--hv-text-tertiary` |
+| act on it, chosen, focus | `#9cc7d4` | `#0a5f7a` | `--hv-accent` |
+| healthy, done | `#b0b4b8` | `#41535f` | `--hv-status-working`, `--apple-green` |
+| waiting, needs you | `#dfa94e` | `#8a5a00` | `--hv-status-idle`, `--hv-status-attention`, `--apple-amber` |
+| failed, dangerous | `#ea5b52` | `#b3161c` | `--hv-status-offline`, `--apple-red` |
+| running now | `#f7f7f7` | `#111c24` | `--apple-blue` |
+| primary ink | `#ececec` | `#111c24` | `--hv-text-primary` |
+| secondary ink | `#a8acb0` | `#3b4d5b` | `--hv-text-secondary` |
+| lowest ink | `#878c91` | `#566a78` | `--hv-text-tertiary` |
 
-Roles, harnesses, courses, stations and chart series have no colour of their own: they use neutral ink and are told apart by name, icon and place (`--hv-role-*`, `--hv-harness-*`). Danger buttons have a red line and red ink. Other buttons have a 1px line on a transparent ground.
+Roles, harnesses, courses, stations and chart series have no colour of their own: they use neutral ink and are told apart by name, icon and place (`--hv-role-*`, `--hv-harness-*`). Danger buttons have a red line and red ink. Other buttons are a filled shape (`--surface-control`) with no line. Selected tabs and rows are a lighter fill, never a coloured line.
 
 Status is never colour alone: a shape and a word go with it (`StateChip`: `●` done, `►` running, `◆` waits for you, `▲` failed, `○` not known or idle). Station CSS holds no colour literals; literals live in `web/src/tokens/` only. The `--apple-*` and `--p2r3-*` names point at the tokens above.
 
@@ -62,7 +62,7 @@ Status is never colour alone: a shape and a word go with it (`StateChip`: `●` 
 
 ## 3. Typography
 
-One font on every screen: Geist Mono, self-hosted, in two weights, 400 and 500, with no added letter spacing. Older rules that still ask for 600 get the 500 cut. It runs wider than the old face, so each size went down one step and the line heights stayed: the same words fit the same boxes.
+Two faces of one family, self-hosted. Geist (`--font-ui`, `--font-display`) is for words: titles, labels, buttons, sentences. Geist Mono (`--font-mono`) is for data: numbers, times, tables, timelines, logs, code, paths and keys. No added letter spacing.
 
 | Role | Token | Size / line |
 | --- | --- | --- |
@@ -139,9 +139,9 @@ Sample data is marked once per screen ("Example data"). A number that was not re
 | `--move-draw` | 240ms | a line or panel edge draws |
 | `--move-assemble` | 420ms, `--move-step` 30ms apart | a screen's panels open, once a session |
 | `--move-settle` | 400ms | a gauge moves to its new value |
-| `--move-cut` | 180ms | glitch, once, when a value breaks |
+| `--move-cut` | 180ms | a value that breaks changes once |
 
-Motion only where it tells something. Controls stay at 120ms or less. No fake typing or falling code. Scanlines: 3%, on hero graphics only. Easing is `cubic-bezier(0.22, 1, 0.36, 1)`. `prefers-reduced-motion` stops all travel; values still update.
+Motion only where it tells something. Controls stay at 120ms or less. No fake typing or falling code. Easing is `cubic-bezier(0.22, 1, 0.36, 1)`. `prefers-reduced-motion` stops all travel; values still update.
 
 The `--move-*` values live in `web/src/motion/motion.css`. `useMotionLevel()` gives full, calm (fades only) or still. The owner sets it with `motion full|calm|still` in the command line; Reduce motion in Settings is still. The computer's own reduced motion always wins.
 

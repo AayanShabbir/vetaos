@@ -90,12 +90,12 @@
   gap: 12px;
   grid-column: 2 / -1;
   max-width: 680px;
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
 }
 
 .verdict h2 {
   margin: 0;
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
 }
 
 .verdict h3 {

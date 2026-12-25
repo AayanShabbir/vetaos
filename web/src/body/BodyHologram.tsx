@@ -569,29 +569,25 @@ function Flat({
 
 /** Red is only named when something is injured: a healthy screen has none. */
 function Legend({ injured }: { injured: boolean }) {
-  const { strong, steel, ember, emberHot, ice, red } = BODY_COLORS;
+  const { resting, full, ember, red } = BODY_COLORS;
   return (
     <ul className={styles.legend} aria-label="How to read the body">
       <li>
-        <i style={{ background: `linear-gradient(90deg, ${strong}, ${steel}, ${ember}, ${emberHot})` }} />
-        <span>skin: strain, rested to high</span>
+        <i style={{ background: `linear-gradient(90deg, ${resting}, ${full})` }} />
+        <span>grey: recovery, low to full</span>
       </li>
       <li>
-        <i style={{ background: `linear-gradient(90deg, transparent, ${ice})`, opacity: 0.7 }} />
-        <span>cold light inside: recovered</span>
+        <i style={{ background: ember }} />
+        <span>orange: loaded</span>
       </li>
       <li>
-        <i style={{ background: `radial-gradient(circle, ${steel} 1px, transparent 1.6px) 0 0 / 7px 8px` }} />
-        <span>dots only: strain unknown</span>
-      </li>
-      <li>
-        <i style={{ background: `radial-gradient(circle, ${ice} 1px, transparent 1.6px) 0 0 / 7px 8px` }} />
-        <span>blue dots on skin: recovery unknown</span>
+        <i style={{ background: `repeating-linear-gradient(135deg, ${resting} 0 2px, transparent 2px 5px)` }} />
+        <span>lines: strain unknown</span>
       </li>
       {injured ? (
         <li>
-          <i style={{ background: `repeating-linear-gradient(135deg, ${red} 0 2px, transparent 2px 6px)` }} />
-          <span>hatched: injured</span>
+          <i style={{ background: red }} />
+          <span>red: injured</span>
         </li>
       ) : null}
     </ul>
@@ -619,7 +615,7 @@ function follow(root: HTMLElement, frame: BodyFrame) {
         `M${pick.x.toFixed(1)} ${pick.y.toFixed(1)}L${turn.toFixed(1)} ${(pick.y + 24).toFixed(1)}V${y}`,
       );
       line?.setAttribute('stroke-dasharray', pick.hidden ? '3 4' : 'none');
-      corner?.setAttribute('d', brackets(pick.x, pick.y));
+      corner?.setAttribute('d', dot(pick.x, pick.y));
       return injuries(root, frame, y - 8);
     }
     // Close beside the figure; when it is zoomed in, out toward the gauge.
@@ -638,7 +634,7 @@ function follow(root: HTMLElement, frame: BodyFrame) {
     const bend = end - pick.side * Math.min(24, Math.abs(end - ax) * 0.4);
     line?.setAttribute('d', `M${ax.toFixed(1)} ${ay.toFixed(1)}L${bend.toFixed(1)} ${ly}L${end.toFixed(1)} ${ly}`);
     line?.setAttribute('stroke-dasharray', pick.hidden ? '3 4' : 'none');
-    corner?.setAttribute('d', brackets(ax, ay));
+    corner?.setAttribute('d', dot(ax, ay));
   } else {
     line?.setAttribute('d', '');
     corner?.setAttribute('d', '');
@@ -646,8 +642,7 @@ function follow(root: HTMLElement, frame: BodyFrame) {
   injuries(root, frame, high - 8);
 }
 
-const brackets = (x: number, y: number) =>
-  [-1, 1].map((s) => `M${(x + s * 4).toFixed(1)} ${(y - 7).toFixed(1)}h${s * 3}v14h${-s * 3}`).join('');
+const dot = (x: number, y: number) => `M${(x - 3).toFixed(1)} ${y.toFixed(1)}a3 3 0 1 0 6 0a3 3 0 1 0 -6 0`;
 
 /** Names every injured muscle: beside it, or, when it is turned away, in a row that ends at `floor`. */
 function injuries(root: HTMLElement, { pick, injured }: BodyFrame, floor: number) {

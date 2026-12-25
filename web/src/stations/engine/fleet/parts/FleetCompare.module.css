@@ -50,7 +50,7 @@
 
 .name {
   overflow: hidden;
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

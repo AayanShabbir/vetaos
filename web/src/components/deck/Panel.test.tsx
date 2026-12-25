@@ -35,7 +35,7 @@ describe('Panel', () => {
     expect(screen.getByText(/Veta points here/)).toBeInTheDocument();
   });
 
-  it('shows the brackets for a hero, focus and pointing, and at no other time', () => {
+  it('shows the outline for focus and pointing, and at no other time', () => {
     // The test runner does not apply CSS modules, so the real file is put on the page as it is.
     const style = document.head.appendChild(document.createElement('style'));
     style.textContent = readFileSync(join(import.meta.dirname, 'Panel.module.css'), 'utf8');
@@ -50,7 +50,7 @@ describe('Panel', () => {
     };
     expect(shown({})).toBe('none');
     expect(shown({ source: { state: 'stale', asOf: null } })).toBe('none');
-    expect(shown({ hero: true })).toBe('block');
+    expect(shown({ hero: true })).toBe('none');
     expect(shown({ pointed: true })).toBe('block');
     expect(shown({ focused: true })).toBe('block');
     style.remove();

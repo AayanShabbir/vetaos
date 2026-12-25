@@ -6,7 +6,7 @@
   height: auto;
   min-height: 0;
   overflow: hidden;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   color: var(--hv-text-primary);
   background: var(--hv-surface);
   border: 1px solid var(--hv-edge-dim);
@@ -19,10 +19,10 @@
   align-items: center;
   width: fit-content;
   max-width: 100%;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-data-size);
-  background: transparent;
-  border-bottom: 1px solid var(--hv-edge-dim);
+  background: var(--surface-control);
+  border-radius: var(--radius-row);
 }
 
 .motionIndicator {
@@ -30,6 +30,7 @@
   top: 0;
   left: 0;
   z-index: 0;
+  border-radius: var(--radius-row);
   background: var(--surface-node-selected);
   pointer-events: none;
   transition: transform 80ms linear;

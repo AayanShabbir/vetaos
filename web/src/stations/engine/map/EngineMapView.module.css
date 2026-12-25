@@ -11,7 +11,7 @@
   padding: 0 4px 4px;
   background: var(--bg-void);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -108,7 +108,6 @@
 .graph::after {
   position: absolute;
   inset: 0;
-  background: var(--deck-scan, none);
   content: '';
   pointer-events: none;
 }
@@ -197,7 +196,6 @@
 
 .wire[data-picked] .core {
   stroke-width: 2;
-  filter: var(--deck-glow, none);
 }
 
 /* What passes on the links of the picked thing. Its pace is the delay of the link. */
@@ -274,7 +272,7 @@
 
 .tag text {
   fill: var(--link);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 /* ---- nodes ---- */
@@ -300,7 +298,7 @@
 }
 
 .placeName {
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .placePick:hover .placeName,
@@ -387,7 +385,6 @@
   background: var(--surface-node-selected);
   fill: var(--surface-node-selected);
   stroke: var(--hv-accent);
-  filter: var(--deck-glow, none);
 }
 
 .node[aria-selected='true'] .nodeName,
@@ -419,7 +416,7 @@
   flex: 1 1 60%;
   min-width: 0;
   overflow-wrap: anywhere;
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .detailNote {
@@ -549,7 +546,7 @@
 }
 
 .machine > header strong {
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .machine > header > :last-child {

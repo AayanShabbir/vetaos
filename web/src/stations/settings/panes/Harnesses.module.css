@@ -32,7 +32,7 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-primary);
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -83,7 +83,7 @@
 
 .title {
   margin: 0;
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .chip {
@@ -174,7 +174,7 @@
 }
 
 .bay > :first-child {
-  font: 500 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-ui);
 }
 
 /* The line of one harness. It is whole as far as something is known: the name of its model. */
@@ -239,7 +239,6 @@
 
 .bay[data-on] .label::before {
   background: var(--hv-accent);
-  filter: var(--deck-glow, none);
 }
 
 .bay[data-on] .label + .gate::after {

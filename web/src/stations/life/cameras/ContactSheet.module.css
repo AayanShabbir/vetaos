@@ -27,7 +27,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -141,7 +141,7 @@
   border: 0;
   background: transparent;
   color: var(--text-tertiary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
 }
 
@@ -189,9 +189,6 @@
 }
 
 /* Bloom is for the strongest movement in the hero only. */
-.frame[data-level='high'] .high {
-  filter: var(--deck-glow, none);
-}
 
 .gap {
   fill: none;

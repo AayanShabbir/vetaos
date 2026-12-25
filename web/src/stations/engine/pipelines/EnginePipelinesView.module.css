@@ -11,7 +11,7 @@
   background: var(--bg-void);
   box-shadow: 0 0 0 8px var(--bg-void);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 

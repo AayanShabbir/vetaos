@@ -6,16 +6,15 @@
   min-height: 0;
   container-type: inline-size;
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
-/* The frame starts at the middle of the title line, so the title sits in the line itself. */
+/* A quiet plane. It has no frame: the colour step from the ground is enough. */
 .panel::before {
   position: absolute;
-  inset: 8px 0 0;
-  border: 1px solid var(--hv-edge-dim);
-  border-top: 0;
+  inset: 0;
+  border-radius: var(--radius-panel);
   background: var(--hv-surface);
   content: '';
 }
@@ -26,22 +25,11 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  height: 17px;
+  height: 36px;
+  padding: 0 16px;
 }
 
-.top::before,
-.top::after,
-.rule {
-  height: 1px;
-  background: var(--hv-edge-dim);
-  content: '';
-}
-
-.top::before,
-.top::after {
-  flex: 0 0 8px;
-}
-
+/* Pushes the state word to the right end of the title row. */
 .rule {
   flex: 1 1 8px;
   min-width: 8px;
@@ -51,7 +39,7 @@
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font: 500 var(--type-label-size)/16px var(--font-mono);
+  font: 500 var(--type-label-size)/16px var(--font-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -74,7 +62,7 @@
   gap: 16px;
   min-width: 0;
   min-height: 0;
-  padding: 8px 16px 16px;
+  padding: 0 16px 16px;
   overflow: auto;
   scrollbar-color: var(--border-hairline-strong) transparent;
   scrollbar-width: thin;
@@ -95,38 +83,20 @@
   color: var(--hv-accent);
 }
 
-/* Four corners outside the frame: for focus, the hero, or where Veta points. */
+/* One thin outline: only for focus, or where Veta points. */
 .brackets {
-  --corner: var(--hv-accent);
-
   position: absolute;
-  inset: 4px -4px -4px;
+  inset: 0;
   display: none;
+  border: 1px solid var(--hv-accent);
+  border-radius: var(--radius-panel);
   pointer-events: none;
-  background:
-    linear-gradient(var(--corner), var(--corner)) 0 0 / 16px 1px,
-    linear-gradient(var(--corner), var(--corner)) 0 0 / 1px 16px,
-    linear-gradient(var(--corner), var(--corner)) 100% 0 / 16px 1px,
-    linear-gradient(var(--corner), var(--corner)) 100% 0 / 1px 16px,
-    linear-gradient(var(--corner), var(--corner)) 0 100% / 16px 1px,
-    linear-gradient(var(--corner), var(--corner)) 0 100% / 1px 16px,
-    linear-gradient(var(--corner), var(--corner)) 100% 100% / 16px 1px,
-    linear-gradient(var(--corner), var(--corner)) 100% 100% / 1px 16px;
-  background-repeat: no-repeat;
-}
-
-.panel[data-hero] .brackets {
-  --corner: var(--border-hairline-strong);
-
-  display: block;
 }
 
 .panel[data-focused] .brackets,
 .panel[data-pointed] .brackets,
 .panel:focus-visible .brackets,
 .panel:has(:focus-visible) .brackets {
-  --corner: var(--hv-accent);
-
   display: block;
 }
 
@@ -134,29 +104,15 @@
   outline: none;
 }
 
-/* The parts pick these up. Outside a hero they are not set, so nothing glows. */
-.panel[data-hero] {
-  --deck-glow: drop-shadow(0 0 6px color-mix(in srgb, var(--text-primary) 45%, transparent));
-  --deck-scan: repeating-linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--text-primary) 3%, transparent) 0 1px,
-    transparent 1px 3px
-  );
-}
-
 @container (width < 240px) {
   .body {
     gap: 8px;
-    padding: 8px;
+    padding: 0 8px 8px;
   }
 
   .top {
     gap: 4px;
-  }
-
-  .top::before,
-  .top::after {
-    flex-basis: 4px;
+    padding: 0 8px;
   }
 
   .rule {

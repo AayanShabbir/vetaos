@@ -114,7 +114,7 @@
   border-radius: 0;
   background: var(--surface-control);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -339,7 +339,7 @@
 .sum strong {
   margin-left: 8px;
   color: var(--text-primary);
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
 }
 
 .plot {
@@ -347,7 +347,6 @@
   flex: 1;
   min-height: 240px;
   overflow: hidden;
-  background-image: var(--deck-scan, none);
 }
 
 .plot svg {
@@ -357,7 +356,7 @@
 
 .plot text {
   fill: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .plot .axis text {
@@ -424,7 +423,6 @@
 
 .dot {
   fill: var(--hv-accent);
-  filter: var(--deck-glow, none);
 }
 
 .plot .nowText {
@@ -508,7 +506,7 @@
   break-after: avoid;
   margin: 0;
   color: var(--text-secondary);
-  font: 500 var(--type-label-size)/24px var(--font-mono);
+  font: 500 var(--type-label-size)/24px var(--font-ui);
 }
 
 .day li {

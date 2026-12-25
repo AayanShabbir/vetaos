@@ -32,11 +32,3 @@ export function stanceAt(seconds: number | null): Stance {
   const lung = (1 - Math.cos((seconds / BREATH_S) * 2 * Math.PI)) / 2;
   return { shift: 0.7 + 0.24 * Math.sin((seconds / SHIFT_S) * 2 * Math.PI), breath: lung ** 1.4 };
 }
-
-/** One beat as the light on the chest: a sharp rise, a small second push, then rest. */
-export function beatAt(seconds: number, bpm: number): { light: number; ring: number } {
-  const length = 60 / bpm;
-  const t = seconds % length;
-  const light = Math.exp(-(((t - 0.06) / 0.05) ** 2)) + 0.4 * Math.exp(-(((t - 0.3) / 0.06) ** 2)) + 0.18;
-  return { light, ring: t * 3.2 };
-}

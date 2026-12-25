@@ -36,7 +36,7 @@
   border: 1px solid var(--border-hairline-strong);
   background: var(--surface-control);
   color: var(--hv-text-primary);
-  font: 400 var(--type-data-size)/16px var(--font-mono);
+  font: 400 var(--type-data-size)/16px var(--font-ui);
   pointer-events: none;
 }
 

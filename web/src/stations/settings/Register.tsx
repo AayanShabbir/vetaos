@@ -2,7 +2,6 @@ import { Panel } from '../../components/deck';
 import { useMotionLevel } from '../../motion';
 import { readOwnerName } from '../../shell/boot/bootPlan';
 import { useSound } from '../../sound';
-import { EFFECTS_KEY, useEffectLevel } from './effects';
 import { useLook, useSystemStill } from './look';
 import { useLocalSource } from './parts';
 import styles from './SettingsStation.module.css';
@@ -12,7 +11,6 @@ export function Register() {
   const look = useLook();
   const motion = useMotionLevel();
   const systemStill = useSystemStill();
-  const effects = useEffectLevel();
   const sound = useSound();
   // Said, not shown: the name itself stands on the General page only.
   const named = readOwnerName() !== null;
@@ -22,7 +20,6 @@ export function Register() {
     ['Theme', look.theme, look.theme === 'dark', 'vetaos.v4.theme'],
     ['More contrast', look.moreContrast ? 'on' : 'off', !look.moreContrast, 'vetaos.v3.highContrast'],
     ['Motion', motion, motion === 'full', 'vetaos.v3.reducedMotion, vetaos.motion.calm'],
-    ['Effects', effects, effects === 'full', EFFECTS_KEY],
     ['Transparency', look.lessTransparency ? 'reduced' : 'not reduced', !look.lessTransparency, 'vetaos.v4.reduceTransparency'],
     ['Volume', `${volume}%`, volume === 70, 'vetaos.sound.volume'],
     ['Mute', sound.muted ? 'on' : 'off', !sound.muted, 'vetaos.sound.muted'],

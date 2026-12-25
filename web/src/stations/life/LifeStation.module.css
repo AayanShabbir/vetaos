@@ -9,7 +9,7 @@
   overflow: visible;
   pointer-events: none;
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .deck {
@@ -22,7 +22,7 @@
   overflow: hidden;
   background: var(--bg-void);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   pointer-events: auto;
 }
@@ -52,9 +52,10 @@
 
 .tabs.tabs {
   height: 32px;
-  padding: 0;
-  border: 1px solid var(--border-hairline-strong);
-  background: transparent;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
 }
 
 .tabs.tabs::after,
@@ -64,16 +65,12 @@
 
 .tabs.tabs > [role='tab'] {
   min-width: 72px;
-  min-height: 30px;
+  min-height: 28px;
   padding: 0 16px;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
-}
-
-.tabs.tabs > [role='tab'] + [role='tab'] {
-  border-left: 1px solid var(--hv-edge-dim);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .tabs.tabs > [role='tab']:hover {
@@ -83,7 +80,6 @@
 
 .tabs.tabs > [role='tab'][aria-selected='true'] {
   background: var(--surface-node-selected);
-  box-shadow: inset 0 -1px 0 var(--hv-accent);
   color: var(--text-primary);
   font-weight: 500;
 }
@@ -132,7 +128,7 @@
   padding: 0 12px;
   border-color: var(--border-hairline-strong);
   background: transparent;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .tools > button[data-testid$='-pinned-project']:hover {
@@ -211,7 +207,7 @@
 
 .itemTitle {
   margin: 0;
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
   overflow-wrap: anywhere;
 }
 
@@ -224,7 +220,7 @@
 }
 
 .paceFacts strong {
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
 }
 
 /* Head of a pane: its name, the verdict, and what the marks mean */
@@ -238,7 +234,7 @@
 
 .paneTitle {
   margin: 0;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   color: var(--text-secondary);
 }
 
@@ -256,7 +252,7 @@
   flex: 1;
   min-width: 240px;
   margin: 0;
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
 }
 
 .keyLine {
@@ -776,7 +772,7 @@ button.summaryItem:hover {
 
 .timelineHead h2 {
   margin: 0;
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .timelineDue {
@@ -1033,7 +1029,7 @@ button.summaryItem:hover {
   }
 
   .ladderPart {
-    font: 500 var(--type-title-size)/32px var(--font-mono);
+    font: 500 var(--type-title-size)/32px var(--font-ui);
     color: var(--text-primary);
   }
 

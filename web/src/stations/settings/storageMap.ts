@@ -19,7 +19,6 @@ export const ABOUT: readonly [prefix: string, about: string][] = [
   ['vetaos.v3.highContrast', 'More contrast'],
   ['vetaos.v3.reducedMotion', 'Motion: still'],
   ['vetaos.motion.calm', 'Motion: calm'],
-  ['vetaos.effects.level', 'Effect level'],
   ['vetaos.sound.muted', 'Mute'],
   ['vetaos.sound.volume', 'Volume'],
   ['vetaos.v4.reduceTransparency', 'Reduce transparency'],

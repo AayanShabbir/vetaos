@@ -4,7 +4,6 @@ import { BigNumber, Dial, Panel, Spark, Strip, type Source } from '../../../comp
 import { Btn, Segments } from '../../../components/kit/kit';
 import { useOptics, type ThemeMode } from '../../../hooks/useOptics';
 import { MOVE, setCalmMotion, useMotionLevel, type MotionLevel } from '../../../motion';
-import { setEffectLevel, useEffectLevel, type EffectLevel } from '../effects';
 import { useLook, useSystemStill } from '../look';
 import { Field, PaneLayout, Switch, useActions, useBox, useLocalSource, type PaneProps } from '../parts';
 import { SPECIMEN } from '../sample';
@@ -14,11 +13,6 @@ const MOTION_WORDS: Record<MotionLevel, string> = {
   full: 'Every move.',
   calm: 'Panels fade in together. No glitch.',
   still: 'Nothing moves. Values still change.',
-};
-const EFFECT_WORDS: Record<EffectLevel, string> = {
-  full: 'The hero glows and has scanlines.',
-  calm: 'Half the glow, no scanlines.',
-  still: 'No glow, no scanlines.',
 };
 const LEVELS = ['full', 'calm', 'still'] as const;
 const levels = (testId: string) =>
@@ -146,7 +140,6 @@ export function Appearance(pane: PaneProps) {
   const { optics, setTheme, setReducedMotion, setReduceTransparency, setHighContrast } = useOptics();
   const look = useLook();
   const motion = useMotionLevel();
-  const effects = useEffectLevel();
   const [run, setRun] = useState(0);
   const systemStill = useSystemStill();
 
@@ -167,12 +160,6 @@ export function Appearance(pane: PaneProps) {
           if (level !== 'still') setCalmMotion(level === 'calm');
           setReducedMotion(level === 'still');
         },
-      },
-      effects: {
-        name: 'settings.effects.set',
-        label: (level) => `Set effects to ${level}`,
-        blocked: (level) => (LEVELS.some((known) => known === level) ? null : 'Say full, calm or still'),
-        run: (level) => setEffectLevel(level as EffectLevel),
       },
       reduce: {
         name: 'settings.motion.reduce',
@@ -228,14 +215,6 @@ export function Appearance(pane: PaneProps) {
               value={motion}
               onSelect={press(actions.motion)}
               options={levels('settings-motion')}
-            />
-          </Field>
-          <Field label="Effects" note={EFFECT_WORDS[effects]}>
-            <Segments<EffectLevel>
-              ariaLabel="Effect level"
-              value={effects}
-              onSelect={press(actions.effects)}
-              options={levels('settings-effects')}
             />
           </Field>
           <div className={styles.switches}>

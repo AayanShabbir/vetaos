@@ -10,7 +10,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -38,7 +38,6 @@
 .field::after {
   position: absolute;
   inset: 0;
-  background: var(--deck-scan, none);
   pointer-events: none;
   content: '';
 }

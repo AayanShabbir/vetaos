@@ -125,7 +125,7 @@
 .tick,
 .lane {
   fill: var(--text-tertiary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-anchor: middle;
 }
 

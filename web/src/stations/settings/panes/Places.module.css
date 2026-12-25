@@ -20,7 +20,7 @@
 
 .places dt {
   color: var(--text-primary);
-  font: 500 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-ui);
 }
 
 .places dd {

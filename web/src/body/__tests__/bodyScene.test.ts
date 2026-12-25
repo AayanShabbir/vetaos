@@ -29,15 +29,9 @@ function fakeThree() {
   }
   class Renderer extends Thing {
     info = { autoReset: true, reset() {}, render: { calls: 0, triangles: 0, points: 0 } };
-    target: unknown = null;
     setPixelRatio() {}
-    setRenderTarget(target: unknown) {
-      this.target = target;
-    }
-    clear() {}
-    clearDepth() {}
     render() {
-      if (this.target === null) seen.pictures += 1;
+      seen.pictures += 1;
     }
     getContext() {
       return { isContextLost: () => true };
@@ -141,7 +135,7 @@ describe('body scene', () => {
     expect((seen.uniforms.uHurt!.value as Float32Array)[REGION_IDS.indexOf('neck') * 2]).toBe(1);
   });
 
-  it('draws a new usual range and a new pulse while motion is reduced', async () => {
+  it('draws again only when it gets new facts while motion is reduced', async () => {
     const { made, seen } = start({ reducedMotion: true }, 200);
     const first = sampleBody('push', NOW);
     made.update(first);
@@ -155,7 +149,6 @@ describe('body scene', () => {
     made.update({ ...first, heart: undefined });
     await run(2);
     expect(seen.pictures).toBe(settled + 2);
-    expect(seen.uniforms.uPulse!.value).toBe(0);
   });
 
   it('keeps the coarser body, and says nothing failed, when a finer one cannot be read', async () => {

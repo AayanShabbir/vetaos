@@ -28,8 +28,7 @@
 
 .sum strong {
   color: var(--text-primary);
-  font: 500 var(--type-display-size)/40px var(--font-mono);
-  filter: var(--deck-glow, none);
+  font: 500 var(--type-display-size)/40px var(--font-ui);
 }
 
 .grid {
@@ -66,7 +65,7 @@
 }
 
 .letters {
-  font: 500 var(--type-display-size)/40px var(--font-mono);
+  font: 500 var(--type-display-size)/40px var(--font-ui);
 }
 
 .grid .unused {

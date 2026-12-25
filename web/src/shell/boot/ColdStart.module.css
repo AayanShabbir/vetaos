@@ -9,7 +9,7 @@
   overflow: hidden;
   background: var(--bg-void);
   color: var(--hv-text-primary);
-  font: 400 var(--type-body-size)/24px var(--font-mono);
+  font: 400 var(--type-body-size)/24px var(--font-ui);
   font-variant-numeric: tabular-nums;
   cursor: default;
   user-select: none;
@@ -99,7 +99,7 @@
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  font: 500 var(--type-title-size)/var(--type-title-line) var(--font-mono);
+  font: 500 var(--type-title-size)/var(--type-title-line) var(--font-ui);
   animation: show var(--move-snap) linear calc(var(--greet) - var(--held)) backwards;
 }
 
@@ -180,7 +180,7 @@
   bottom: 12px;
   margin: 0;
   color: var(--hv-text-tertiary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   animation: show var(--move-draw) linear calc(var(--checks) - var(--held)) backwards;
 }
 
@@ -217,7 +217,7 @@
   border: 1px solid var(--hv-edge-dim);
   background: var(--hv-surface);
   color: var(--hv-text-primary);
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
   pointer-events: none;
 }
 

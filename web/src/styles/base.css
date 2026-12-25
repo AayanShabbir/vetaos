@@ -54,6 +54,11 @@ body:has(.veta-shell-active) {
   outline-offset: var(--focus-ring-offset);
 }
 
+/* A title takes the focus from the page itself after a change of screen. It is not a control, so it draws no ring. */
+:is(h1, h2):focus-visible {
+  outline: none;
+}
+
 .r1-shell {
   padding: var(--space-3);
   max-width: 720px;
@@ -67,6 +72,6 @@ body:has(.veta-shell-active) {
 .r1-meta {
   margin: 0;
   color: var(--text-secondary);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-min);
 }

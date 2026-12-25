@@ -11,7 +11,7 @@
   max-width: 100vw;
   color: var(--hv-text-primary);
   border-left: 1px solid var(--border-hairline-strong);
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -45,5 +45,5 @@
   border: 1px solid var(--hv-card-border-hover);
   background: var(--hv-surface);
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }

@@ -41,7 +41,6 @@
   color: var(--apple-blue-label);
   font: 500 calc(var(--type-display-size) * 2.4)/72px var(--font-mono);
   font-variant-numeric: tabular-nums;
-  filter: var(--deck-glow, none);
 }
 
 .words {
@@ -55,7 +54,7 @@
 .words h2 {
   margin: 0;
   color: var(--text-primary);
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
 }
 
 .ask,
@@ -104,7 +103,7 @@
 
 .art text {
   fill: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .art .level {
@@ -131,10 +130,6 @@
   stroke: var(--hv-status-working);
 }
 
-.running {
-  filter: var(--deck-glow, none);
-}
-
 .fill {
   fill: var(--apple-blue-label);
 }
@@ -150,6 +145,5 @@
 
 .scan {
   position: absolute;
-  background: var(--deck-scan, none);
   pointer-events: none;
 }

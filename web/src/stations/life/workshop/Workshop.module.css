@@ -149,7 +149,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--text-primary);
-  font: 500 var(--type-label-size)/16px var(--font-mono);
+  font: 500 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
 }
 
@@ -222,7 +222,7 @@
 }
 
 .pttPadLabel {
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .pttPadHint {

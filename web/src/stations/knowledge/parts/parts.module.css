@@ -121,7 +121,7 @@
   display: flex;
   gap: 8px;
   margin: 0;
-  font: 500 var(--type-label-size)/16px var(--font-mono);
+  font: 500 var(--type-label-size)/16px var(--font-ui);
 }
 
 /* The question and its answer. */
@@ -151,7 +151,7 @@
 
 .asked {
   margin: 0;
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
   overflow-wrap: anywhere;
 }
 
@@ -171,7 +171,7 @@
 
 .quotes p {
   margin: 0;
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
 }
 
 .cite {
@@ -393,7 +393,7 @@
 
 .noteHead h3 {
   margin: 0;
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
   overflow-wrap: anywhere;
 }
 
@@ -411,13 +411,13 @@
 .prose h4 {
   margin: 0;
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .prose p {
   max-width: 68ch;
   margin: 0;
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
 }
 
 .buttons {

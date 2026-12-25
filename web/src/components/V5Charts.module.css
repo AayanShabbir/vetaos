@@ -7,7 +7,7 @@
   color: var(--p2r3-ink-primary);
   background: var(--p2r3-surface-canvas);
   border: 1px solid var(--p2r3-edge);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-data-size);
   line-height: 18px;
   font-variant-numeric: tabular-nums;
@@ -78,7 +78,7 @@
   padding: 0 4px;
   color: var(--p2r3-ink-secondary);
   border: 1px solid var(--p2r3-edge-strong);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
 }
 
@@ -262,7 +262,7 @@
 
 .sloText {
   fill: var(--p2r3-data-slo);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
 }
 
@@ -275,7 +275,7 @@
 
 .gapText {
   fill: var(--p2r3-ink-primary);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
   font-weight: 500;
 }
@@ -288,7 +288,7 @@
 
 .markText {
   fill: var(--p2r3-ink-primary);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
   paint-order: stroke;
   stroke: var(--p2r3-chart-label-halo);
@@ -303,13 +303,13 @@
 
 .breachText {
   fill: var(--p2r3-state-warn-label);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
 }
 
 .laneLabel {
   fill: var(--p2r3-ink-secondary);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
 }
 
@@ -329,7 +329,7 @@
 
 .runBarText {
   fill: var(--p2r3-ink-inverse);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
 }
 
@@ -343,7 +343,7 @@
 
 .runUnknownText {
   fill: var(--p2r3-ink-primary);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
   paint-order: stroke;
   stroke: var(--p2r3-chart-label-halo);
@@ -468,7 +468,7 @@
   width: 100%;
   height: 100%;
   color: var(--p2r3-ink-primary);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
 }
 
@@ -520,7 +520,7 @@
 .calTextZero,
 .calTextLight,
 .calTextDark {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--type-label-size);
 }
 

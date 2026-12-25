@@ -39,7 +39,7 @@
 
 .action strong {
   color: var(--text-primary);
-  font: 500 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-ui);
 }
 
 .when {
@@ -152,7 +152,7 @@
 .inspected {
   margin: 0;
   color: var(--text-primary);
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .planned li {
@@ -192,7 +192,7 @@
 }
 
 .next [data-first] strong {
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .next [data-first] .when {

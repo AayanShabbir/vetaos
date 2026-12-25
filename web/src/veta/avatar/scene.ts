@@ -1,4 +1,3 @@
-import { plain } from '../../look/look';
 import { seeded, type Level, type VetaBits } from './bits';
 import { growFibres, growHair } from './hair';
 import {
@@ -10,7 +9,6 @@ import {
   nextBlink,
   nextSaccade,
   poseFor,
-  RING_GAP,
   SHAPE_NAMES,
   streamsFor,
   swing,
@@ -125,42 +123,6 @@ function morphTexture(three: ThreeLike, morphs: Float32Array[], count: number) {
   const texture = new three.DataTexture(data, 2048, rows * morphs.length, three.RGBAFormat, three.UnsignedByteType);
   texture.needsUpdate = true;
   return { texture, rows, scale: new Float32Array(scale), bytes: data.byteLength };
-}
-
-function ringGeometry(three: ThreeLike): { geometry: Geometry; bytes: number } {
-  const ring: number[] = [];
-  const part: number[] = [];
-  const index: number[] = [];
-  /** A band from angle a to b (degrees), r from its middle line, z toward the viewer. */
-  const band = (a: number, b: number, r0: number, r1: number, z0: number, z1: number, kind: number, id: number, steps: number) => {
-    const base = ring.length / 4;
-    for (let i = 0; i <= steps; i += 1) {
-      const angle = lerp(a, b, i / steps) * DEG;
-      ring.push(angle, r0, z0, -1, angle, r1, z1, 1);
-      part.push(kind, id, (i / steps) * 2 - 1, kind, id, (i / steps) * 2 - 1);
-      if (i < steps) {
-        const v = base + i * 2;
-        index.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
-      }
-    }
-  };
-  const from = RING_GAP[1];
-  const to = RING_GAP[0] + 360;
-  band(from, to, -0.011, 0.011, 0, 0, 0, 0, 420);
-  band(from, to, 0.011, 0.011, 0, -0.035, 0, 0, 420);
-  band(from, to, -0.011, -0.011, 0, -0.035, 0, 0, 420);
-  TICK_DEG.forEach((deg, i) => {
-    const half = 0.42;
-    band(deg - half, deg + half, -0.062, 0.062, 0.012, 0.012, 1, i, 1);
-    band(deg - half, deg - half + 0.001, -0.062, 0.062, 0.012, -0.03, 1, i, 1);
-  });
-  // The alert line rides just outside the ring, over her right shoulder side of the break.
-  band(28, 92, 0.050, 0.062, 0.01, 0.01, 2, 0, 64);
-  const geometry = new three.BufferGeometry();
-  geometry.setAttribute('aRing', new three.BufferAttribute(new Float32Array(ring), 4));
-  geometry.setAttribute('aPart', new three.BufferAttribute(new Float32Array(part), 3));
-  geometry.setIndex(new three.BufferAttribute(new Uint16Array(index), 1));
-  return { geometry, bytes: (ring.length + part.length) * 4 + index.length * 2 };
 }
 
 /** Two balls in one mesh. */
@@ -386,10 +348,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     };
   };
 
-  const ring = ringGeometry(three);
-  counted += ring.bytes;
-  const halo = add(ring.geometry, glsl.RING_VERT, glsl.RING_FRAG);
-  if (plain) halo.visible = false;
 
   const mind = cubeCorner(three);
   mind.instanceCount = ORBIT + MAX_STREAMS * STREAM_BITS;
@@ -441,7 +399,7 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     { uSource: { value: null }, uTexel: { value: [1, 1] }, uGain: { value: 1 } },
     three.AdditiveBlending,
   );
-  const final = pass(glsl.FINAL_FRAG, { uSource: { value: picture.texture }, uBloom: { value: levels[0]!.texture }, uGlow: { value: 0.5 } });
+  const final = pass(glsl.FINAL_FRAG, { uSource: { value: picture.texture }, uBloom: { value: levels[0]!.texture }, uGlow: { value: 0 } });
   const air = {
     uGround: { value: color(palette.ground) },
     uHaze: { value: color(palette.gun, 0.115) },

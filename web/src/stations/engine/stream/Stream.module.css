@@ -145,7 +145,6 @@
   z-index: 1;
   width: 3px;
   background: var(--apple-blue-label);
-  filter: var(--deck-glow, none);
 }
 
 .playhead {
@@ -455,7 +454,7 @@
 .nothingTitle {
   order: -1;
   margin: 0;
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .nothingStage {

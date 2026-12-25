@@ -20,7 +20,6 @@
 .field::after {
   position: absolute;
   inset: 0;
-  background-image: var(--deck-scan, none);
   content: '';
   pointer-events: none;
 }
@@ -77,9 +76,6 @@
 }
 
 /* The chosen part is the one thing in the hero that glows. */
-.part[data-chosen] {
-  filter: var(--deck-glow, none);
-}
 
 .part[data-chosen] path {
   stroke: var(--hv-accent);
@@ -125,7 +121,7 @@
   border-radius: 0;
   background: var(--hv-surface);
   color: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;

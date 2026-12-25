@@ -7,7 +7,7 @@
   grid-template: auto minmax(0, 1fr) / 208px minmax(0, 1fr);
   background: var(--bg-void);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -24,7 +24,7 @@
 
 .head h1 {
   margin: 0;
-  font: 500 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-ui);
 }
 
 .head p {
@@ -76,7 +76,7 @@
   border: 0;
   background: transparent;
   color: var(--text-secondary);
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -246,7 +246,7 @@
 
 .fieldLabel {
   color: var(--text-primary);
-  font: 500 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-ui);
 }
 
 .switch {
@@ -359,7 +359,7 @@
   }
 
   .registerRows .now {
-    font: 500 var(--type-display-size)/40px var(--font-mono);
+    font: 500 var(--type-display-size)/40px var(--font-ui);
   }
 
   .registerRows .low {

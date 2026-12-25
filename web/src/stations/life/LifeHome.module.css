@@ -69,7 +69,7 @@
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  font: 500 var(--type-heading-size)/20px var(--font-mono);
+  font: 500 var(--type-heading-size)/20px var(--font-ui);
   overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -245,7 +245,7 @@
 
 .headline p {
   margin: 0;
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .model {
@@ -315,16 +315,11 @@ button.region.region[aria-pressed='true'] {
   color: var(--hv-status-attention);
 }
 
-/* Ten cells. */
 .bar {
   position: relative;
   grid-column: 1 / -1;
-  height: 4px;
-  background: repeating-linear-gradient(
-    to right,
-    var(--hv-edge-dim) 0 calc(10% - 2px),
-    transparent calc(10% - 2px) 10%
-  );
+  height: 3px;
+  background: var(--hv-card-border-hover);
 }
 
 .bar[data-known='false'] {
@@ -341,11 +336,6 @@ button.region.region[aria-pressed='true'] {
   position: absolute;
   inset: 0;
   background: var(--hv-status-working);
-  mask-image: repeating-linear-gradient(
-    to right,
-    black 0 calc(10% - 2px),
-    transparent calc(10% - 2px) 10%
-  );
 }
 
 /* The rails have room for the 14 days on a wide screen only. */
@@ -387,7 +377,7 @@ button.region.region[aria-pressed='true'] {
 }
 
 .chosenName strong {
-  font: 500 var(--type-heading-size)/24px var(--font-mono);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .facts {

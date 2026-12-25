@@ -7,7 +7,7 @@
   border-radius: 0;
   background: var(--hv-panel-solid);
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -32,7 +32,7 @@
 
 .title {
   margin: 0;
-  font: 600 var(--type-data-size)/20px var(--font-mono);
+  font: 600 var(--type-data-size)/20px var(--font-ui);
 }
 
 .closeBtn {
@@ -45,7 +45,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--hv-text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
 }
 

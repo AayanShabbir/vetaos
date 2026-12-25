@@ -40,7 +40,7 @@
   border: 1px solid var(--border-hairline-strong);
   background: var(--surface-control);
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -85,7 +85,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .name input::placeholder {
@@ -134,7 +134,7 @@
   height: 100%;
   border: 1px solid var(--hv-edge-dim);
   color: var(--hv-text-tertiary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 @media (width <= 900px) {

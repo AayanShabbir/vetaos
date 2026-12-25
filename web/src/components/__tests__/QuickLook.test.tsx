@@ -38,7 +38,7 @@ describe('QuickLook', () => {
 
   it('portaled scrim applies the station font token and inherited line-height', () => {
     const scrim = /\.scrim\s*\{([^}]*)\}/.exec(quickLookCss)?.[1] ?? '';
-    expect(scrim).toMatch(/font-family:\s*var\(--font-mono\);/);
+    expect(scrim).toMatch(/font-family:\s*var\(--font-ui\);/);
     expect(scrim).toMatch(/line-height:\s*1\.45;/);
     const close = /\.close\s*\{([^}]*)\}/.exec(quickLookCss)?.[1] ?? '';
     expect(close).toMatch(/font-family:\s*inherit;/);

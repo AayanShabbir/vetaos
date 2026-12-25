@@ -9,7 +9,7 @@ function watchSettings(onChange: () => void): () => void {
   const attributes = new MutationObserver(onChange);
   attributes.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-theme', 'data-contrast', 'data-motion', 'data-effects'],
+    attributeFilter: ['data-theme', 'data-contrast', 'data-motion'],
   });
   const queries = [query('(prefers-reduced-motion: reduce)'), query('(prefers-contrast: more)')];
   for (const item of queries) item?.addEventListener?.('change', onChange);

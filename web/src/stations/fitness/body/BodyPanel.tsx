@@ -175,7 +175,7 @@ export function BodyPanel({ fitness }: { fitness: Fitness }) {
       <div className={styles.stage}>
         <Rail side="front" fitness={fitness} />
         <div className={styles.slot} data-testid="fitness-hero">
-          <BodyHero state={state} rails={RAILS} chosen={region} onChoose={(id) => actions.region.run(id)} />
+          <BodyHero state={state} chosen={region} onChoose={(id) => actions.region.run(id)} />
         </div>
         <Rail side="back" fitness={fitness} />
       </div>

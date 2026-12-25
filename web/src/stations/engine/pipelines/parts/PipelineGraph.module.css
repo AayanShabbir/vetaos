@@ -59,7 +59,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
 }
 
 .sentence svg {
@@ -111,7 +111,6 @@
   min-height: 0;
   margin: 0 -8px;
   overflow: hidden;
-  background: var(--deck-scan, none);
   cursor: grab;
   user-select: none;
 }
@@ -124,7 +123,7 @@
 /* The past has its own frame, so that nobody takes it for now. */
 .panel[data-past] .canvas {
   background:
-    var(--deck-scan, none),
+    
     repeating-linear-gradient(90deg, var(--text-primary) 0 8px, transparent 8px 16px) 0 0 / 100% 1px
       no-repeat,
     repeating-linear-gradient(90deg, var(--text-primary) 0 8px, transparent 8px 16px) 0 100% / 100%
@@ -142,7 +141,7 @@
 }
 
 .svg text {
-  font: 400 calc(var(--type-label-size) * var(--grow, 1)) var(--font-mono);
+  font: 400 calc(var(--type-label-size) * var(--grow, 1)) var(--font-ui);
 }
 
 /* columns */
@@ -253,7 +252,6 @@
 
 .packet {
   fill: var(--apple-blue);
-  filter: var(--deck-glow, none);
 }
 
 .tail {
@@ -291,7 +289,7 @@
   background: var(--hv-panel-elevated);
   color: var(--text-primary);
   font: 400 calc(var(--type-label-size) * var(--grow, 1)) / calc(16px * var(--grow, 1))
-    var(--font-mono);
+    var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -602,7 +600,7 @@
   }
 
   .sentence {
-    font: 500 var(--type-heading-size)/32px var(--font-mono);
+    font: 500 var(--type-heading-size)/32px var(--font-ui);
   }
 }
 
@@ -622,7 +620,7 @@
   }
 
   .sentence {
-    font: 500 var(--type-heading-size)/24px var(--font-mono);
+    font: 500 var(--type-heading-size)/24px var(--font-ui);
   }
 
   .clock {
@@ -663,7 +661,7 @@
 
 .overlayCard h2 {
   margin: 0;
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
 }
 
 .overlayCard p {
@@ -678,11 +676,11 @@
   }
 
   .overlayCard h2 {
-    font: 500 var(--type-display-size)/40px var(--font-mono);
+    font: 500 var(--type-display-size)/40px var(--font-ui);
   }
 
   .overlayCard p {
-    font: 400 var(--type-heading-size)/24px var(--font-mono);
+    font: 400 var(--type-heading-size)/24px var(--font-ui);
   }
 }
 

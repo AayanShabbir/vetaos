@@ -514,14 +514,8 @@ export function drawFocus(
       for (const id of next) label(id, ink.ink);
       label(chosen, accent, true);
       // The open note is the one bright thing on the map, so it comes last.
-      context.save();
-      if (ink.glow) {
-        context.shadowColor = accent;
-        context.shadowBlur = 14;
-      }
       context.fillStyle = accent;
       context.fillRect(at.x - half, at.y - half, half * 2, half * 2);
-      context.restore();
       context.beginPath();
       for (const [sx, sy] of [
         [-1, -1],

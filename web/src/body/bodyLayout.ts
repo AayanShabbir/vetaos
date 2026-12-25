@@ -16,8 +16,6 @@ export interface BodyLayout {
   dock: number;
   /** Extra height kept free above the head on a short stage, for the line of words at the top. */
   crown: number;
-  /** Rungs of a ladder: fewer on a short one, so they never close up. */
-  rungs: number;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -59,13 +57,5 @@ export function bodyLayout(width: number, height: number, pulse = false): BodyLa
     labelEnd,
     dock,
     crown: Math.round(Math.max(above, line - free * 0.05)),
-    rungs: 8 * Math.round(clamp(tall / 6.8, 32, 72) / 8),
   };
 }
-
-/** Heights of the rungs, 0..1, closer together toward the bottom. The scale itself stays linear. */
-export const rungs = (count = 72): number[] =>
-  Array.from({ length: count + 1 }, (_, i) => {
-    const u = i / count;
-    return u * (0.42 + 0.58 * u);
-  });

@@ -1,20 +1,13 @@
-import { DOC_COLOR_LITERALS } from '../tokens/docLiterals';
 import { CHART_PALETTE } from '../tokens/palette';
 
-/**
- * The scene cannot read CSS variables, so it uses the dark values kept in tokens/palette.ts.
- * The four below have no entry there yet; the report of this part gives the lines to add.
- */
+/** The scene cannot read CSS variables. The figure is grey; colour on it is always a fact. */
 export const BODY_COLORS = {
-  ground: '#05070a',
-  whiteHot: '#f2fcff',
-  ember: '#ff8a4c',
-  emberHot: '#ffd0a0',
-  ice: DOC_COLOR_LITERALS.focusRing,
-  steel: CHART_PALETTE.appleGreen,
-  strong: CHART_PALETTE.fleetLatencyMuted,
-  line: CHART_PALETTE.grid,
+  /** Nothing recovered yet, and fully recovered. */
+  resting: CHART_PALETTE.fleetLatencyMuted,
+  full: '#cfd2d5',
+  ember: '#e07a3f',
   red: CHART_PALETTE.appleRed,
+  line: CHART_PALETTE.ink,
 } as const;
 
 /** '#rrggbb' to linear light. */

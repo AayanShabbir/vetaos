@@ -9,7 +9,7 @@
   overflow: hidden;
   background: var(--bg-void);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -38,11 +38,11 @@
 .head h1,
 .readers h2 {
   color: var(--text-secondary);
-  font: 500 var(--type-label-size)/16px var(--font-mono);
+  font: 500 var(--type-label-size)/16px var(--font-ui);
 }
 
 .words {
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
 }
 
 .tools {
@@ -104,7 +104,6 @@
 
 .gateField {
   position: relative;
-  background-image: var(--deck-scan);
 }
 
 .gateArt {
@@ -148,7 +147,6 @@
 .gateLine {
   stroke: var(--hv-status-attention);
   stroke-width: 2;
-  filter: var(--deck-glow);
 }
 
 .lock {
@@ -179,7 +177,7 @@
   border-radius: 0;
   background: var(--hv-surface);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -319,7 +317,6 @@
   fill: none;
   stroke: var(--hv-status-working);
   stroke-width: 2;
-  filter: var(--deck-glow);
 }
 
 .shut {
@@ -368,7 +365,7 @@
 
 .readers small {
   grid-column: 3;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 /* Evidence */
@@ -384,12 +381,12 @@
 
 .lead h3 {
   color: var(--text-primary);
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-title-size)/24px var(--font-ui);
 }
 
 .lead .question {
   color: var(--text-primary);
-  font: 400 var(--type-heading-size)/24px var(--font-mono);
+  font: 400 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .openLine {
@@ -456,7 +453,7 @@
   }
 
   .words {
-    font: 500 var(--type-display-size)/40px var(--font-mono);
+    font: 500 var(--type-display-size)/40px var(--font-ui);
   }
 
   .ask {
@@ -469,7 +466,7 @@
   }
 
   .askTitle {
-    font: 500 var(--type-title-size)/32px var(--font-mono);
+    font: 500 var(--type-title-size)/32px var(--font-ui);
   }
 
   .self {
@@ -478,7 +475,7 @@
 
   .held {
     padding: 0 16px;
-    font: 400 var(--type-heading-size)/24px var(--font-mono);
+    font: 400 var(--type-heading-size)/24px var(--font-ui);
   }
 
   .evidence,
@@ -486,7 +483,7 @@
   .blocks :is(h3, dt, dd, p, span),
   .readers :is(h2, small, span),
   .lead :is(p, span) {
-    font: 400 var(--type-heading-size)/24px var(--font-mono);
+    font: 400 var(--type-heading-size)/24px var(--font-ui);
   }
 
   .lead {
@@ -494,11 +491,11 @@
   }
 
   .lead h3 {
-    font: 500 var(--type-display-size)/40px var(--font-mono);
+    font: 500 var(--type-display-size)/40px var(--font-ui);
   }
 
   .lead .question {
-    font: 400 var(--type-title-size)/32px var(--font-mono);
+    font: 400 var(--type-title-size)/32px var(--font-ui);
   }
 
   .blocks {
@@ -538,13 +535,13 @@
   }
 
   .laneName b {
-    font: 500 var(--type-title-size)/32px var(--font-mono);
+    font: 500 var(--type-title-size)/32px var(--font-ui);
   }
 
   .laneName span,
   .laneState,
   .self {
-    font: 400 var(--type-heading-size)/24px var(--font-mono);
+    font: 400 var(--type-heading-size)/24px var(--font-ui);
   }
 }
 

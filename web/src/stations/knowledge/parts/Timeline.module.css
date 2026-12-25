@@ -15,7 +15,7 @@
 
 .head h3 {
   margin: 0;
-  font: 500 var(--type-label-size)/16px var(--font-mono);
+  font: 500 var(--type-label-size)/16px var(--font-ui);
 }
 
 .lanes {
@@ -40,7 +40,7 @@
 
 .lanes text {
   fill: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .stem {
@@ -73,7 +73,7 @@
   border: 0;
   background: var(--hv-surface);
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   white-space: nowrap;
   cursor: pointer;
 }

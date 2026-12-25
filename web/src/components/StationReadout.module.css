@@ -11,7 +11,7 @@
   padding: 0 12px 12px;
   gap: 12px;
   overflow: hidden;
-  font: 400 var(--type-data-size)/20px var(--font-mono);
+  font: 400 var(--type-data-size)/20px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--hv-text-primary);
   background: var(--hv-panel-solid);
@@ -59,7 +59,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
 }
 
@@ -70,14 +70,14 @@
 
 .title {
   margin: 0;
-  font: 500 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-ui);
   color: var(--hv-text-primary);
 }
 
 .lede {
   margin: 0;
   color: var(--hv-text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .tabs {
@@ -96,7 +96,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--hv-text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
 }
 
@@ -144,20 +144,20 @@
 
 .regionTitle {
   margin: 0;
-  font: 600 var(--type-data-size)/20px var(--font-mono);
+  font: 600 var(--type-data-size)/20px var(--font-ui);
   color: var(--hv-text-primary);
 }
 
 .regionDescription {
   margin: 0;
   color: var(--hv-text-tertiary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .sourceLabel {
   margin: 0;
   color: var(--hv-text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -177,7 +177,7 @@
   flex: none;
   width: 16px;
   color: var(--hv-status-idle);
-  font: 400 var(--type-label-size)/20px var(--font-mono);
+  font: 400 var(--type-label-size)/20px var(--font-ui);
   text-align: center;
 }
 
@@ -198,14 +198,14 @@
 
 .stateTitle {
   margin: 0;
-  font: 600 var(--type-data-size)/20px var(--font-mono);
+  font: 600 var(--type-data-size)/20px var(--font-ui);
   color: var(--hv-text-primary);
 }
 
 .stateBody {
   margin: 0;
   color: var(--hv-text-secondary);
-  font: 400 var(--type-label-size)/18px var(--font-mono);
+  font: 400 var(--type-label-size)/18px var(--font-ui);
 }
 
 @media (width <= 1000px), (height <= 700px) {

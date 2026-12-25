@@ -7,7 +7,7 @@
   border: 1px solid var(--hv-card-border-hover);
   border-radius: 0;
   background: transparent;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
 }
 
 /* The variants differ only where they are used; all three have one look. */

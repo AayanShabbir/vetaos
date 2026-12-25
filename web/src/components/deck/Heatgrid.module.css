@@ -59,7 +59,6 @@
 .plot::after {
   position: absolute;
   inset: 0;
-  background-image: var(--deck-scan, none);
   content: '';
   pointer-events: none;
 }

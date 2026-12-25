@@ -17,7 +17,6 @@
   position: relative;
   display: flex;
   flex: 1;
-  background: var(--deck-scan, none);
 }
 
 .field svg {
@@ -69,7 +68,6 @@
 
 .field li[data-tone='run'] {
   border-color: var(--apple-blue-label);
-  filter: var(--deck-glow, none);
 }
 
 .field li[data-tone='wait'] {

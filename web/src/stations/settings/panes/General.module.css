@@ -12,7 +12,7 @@
   border-radius: 0;
   background: var(--bg-void);
   color: var(--text-primary);
-  font: 400 var(--type-heading-size)/24px var(--font-mono);
+  font: 400 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .name::placeholder {
@@ -67,7 +67,6 @@
 .stage::after {
   position: absolute;
   inset: 0;
-  background: var(--deck-scan, none);
   pointer-events: none;
   content: '';
 }
@@ -94,9 +93,8 @@
 
 .greeting strong {
   color: var(--accent-ice);
-  font: 500 var(--type-title-size)/32px var(--font-mono);
+  font: 500 var(--type-title-size)/32px var(--font-ui);
   overflow-wrap: anywhere;
-  filter: var(--deck-glow, none);
 }
 
 .checks {

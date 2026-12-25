@@ -30,7 +30,7 @@
   padding: 16px;
 
   /* Portaled to body, so it does not inherit the station font: set font and line-height here. */
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
   background: var(--bg-backdrop-modal);

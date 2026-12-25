@@ -185,7 +185,6 @@ export function LifeBody({
         <div className={styles.slot} data-testid="life-hero" data-region={region.id}>
           <BodyHero
             state={body.state}
-            rails={RAILS}
             chosen={region.id}
             onChoose={(id) => chooseAction.run(id)}
           />

@@ -43,31 +43,15 @@
   gap: 8px;
 }
 
-/* Ten blocks, a tenth of the plan each. */
 .gauge {
   position: relative;
-  height: 8px;
-  background: var(--hv-edge-dim);
-}
-
-.gauge::after {
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    to right,
-    var(--bg-transparent) 0 calc(10% - 1px),
-    var(--hv-surface) calc(10% - 1px) 10%
-  );
-  content: '';
+  height: 3px;
+  background: var(--hv-card-border-hover);
 }
 
 .gauge[data-known='false'] {
   height: 1px;
   background: repeating-linear-gradient(to right, var(--border-hairline-strong) 0 2px, var(--bg-transparent) 2px 5px);
-}
-
-.gauge[data-known='false']::after {
-  content: none;
 }
 
 .word {

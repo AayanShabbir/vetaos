@@ -84,7 +84,7 @@
   border-radius: 0;
   background: var(--bg-void);
   color: var(--text-primary);
-  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font: 400 var(--type-body-size)/20px var(--font-ui);
   resize: vertical;
 }
 

@@ -4,7 +4,7 @@
   align-items: center;
   gap: 0 8px;
   min-width: 0;
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
 }

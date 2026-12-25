@@ -17,7 +17,6 @@
 .stage::after {
   position: absolute;
   inset: 0;
-  background: var(--deck-scan, none);
   pointer-events: none;
   content: '';
 }
@@ -50,7 +49,6 @@
 .stack [data-layer='web'] .face {
   fill: var(--surface-node-selected);
   stroke: var(--hv-accent);
-  filter: var(--deck-glow, none);
 }
 
 .stack [data-layer='web'] .rib {
@@ -59,15 +57,15 @@
 
 .stack text {
   fill: var(--text-primary);
-  font: 500 var(--type-heading-size)/20px var(--font-mono);
+  font: 500 var(--type-heading-size)/20px var(--font-ui);
 }
 
 .stack .second {
   fill: var(--text-secondary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
 .stack .low {
   fill: var(--text-tertiary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
 }

@@ -33,12 +33,12 @@ describe('gen-tokens', () => {
     expect(generated).not.toMatch(/#[a-zA-Z_-]+\s*[,{]/);
   });
 
-  it('ships one flat skin in every mode: no picture, gradient, blur, shadow, tilt or round corner', () => {
+  it('ships one flat skin in every mode: no picture, gradient, blur, shadow or tilt, and corners of 8px at most', () => {
     expect(generated).not.toMatch(/url\(|gradient\(|blur\((?!0)|saturate\(|perspective\(|\binset\b/);
     // Engine shares the base palette; blue means "running now" there too.
     expect(generated).not.toContain("[data-space='engine']");
     for (const [, name, value] of generated.matchAll(/^\s*(--[a-z0-9-]+): (.+);$/gm)) {
-      if (/^--(cut|radius|hv-chamfer|hv-radius)-/.test(name ?? '')) expect(value, name).toBe('0px');
+      if (/^--(cut|radius|hv-chamfer|hv-radius)-/.test(name ?? '')) expect(parseInt(value ?? '', 10), name).toBeLessThanOrEqual(8);
       if (/-(shadow|glow)$|^--shadow-/.test(name ?? '') && !/^--apple-/.test(name ?? ''))
         // Not `none`: inside a list it would make the whole box-shadow invalid. A glow may be `none`.
         expect(['none', '0 0 transparent'], name).toContain(value);

@@ -3,7 +3,6 @@
   display: block;
   width: calc(var(--day) * 14);
   height: calc(var(--lamp) * 12.3334);
-  background-image: var(--deck-scan, none);
   shape-rendering: crispedges;
 }
 

@@ -83,7 +83,7 @@ describe('P6b FitnessStation read-only shell', () => {
     expect(screen.getByTestId('fitness-trends-source')).toBeInTheDocument();
   });
 
-  it('style guards: no override flags, no raw colour, no old font or blue, square corners, and nothing that moves', () => {
+  it('style guards: no override flags, no raw colour, no old font or blue, corners from the tokens, and nothing that moves', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const files = ['.', 'fit', 'body', 'work'].flatMap((part) =>
       fs.readdirSync(join(dir, part)).filter((name) => /\.(css|tsx?)$/.test(name)).map((name) => join(part, name)),
@@ -102,7 +102,7 @@ describe('P6b FitnessStation read-only shell', () => {
       if (!file.endsWith('.css')) continue;
       expect(text, file).not.toMatch(/var\(--apple-font\)|var\(--apple-system-blue\)/);
       const radii = Array.from(text.matchAll(/border-radius:\s*([^;]+);/g)).map((m) => m[1]!.trim());
-      expect(radii.filter((value) => value !== '0' && value !== '50%'), file).toEqual([]);
+      expect(radii.filter((value) => !/^(0|50%|var\(--radius-(panel|row|sm)\))$/.test(value)), file).toEqual([]);
       // With no transition and no animation of its own, reduced motion has nothing to stop here.
       expect(text, file).not.toMatch(/\b(transition|animation)(-[a-z]+)?\s*:/);
     }
@@ -117,10 +117,10 @@ describe('P6b FitnessStation read-only shell', () => {
     style.textContent = css;
     document.head.appendChild(style);
     expect(getComputedStyle(document.documentElement).getPropertyValue('--surface-scrim-dark').trim()).toBe(
-      '#0b1016',
+      '#161718',
     );
     expect(getComputedStyle(document.documentElement).getPropertyValue('--glass-solid-fallback').trim()).toBe(
-      '#0b1016',
+      '#161718',
     );
     style.remove();
   });
