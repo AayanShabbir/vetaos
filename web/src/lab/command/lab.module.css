@@ -1,0 +1,11 @@
+.bench {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 160px 16px 16px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

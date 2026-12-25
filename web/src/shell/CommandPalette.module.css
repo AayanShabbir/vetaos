@@ -1,40 +1,60 @@
-/* A command line: prompt on top, one line per result, the chosen one in inverse video. */
-.commandPalette {
+/* The command line: a typed line on top, one line that says what Enter does, then results, one per row. */
+.palette {
+  --corner: linear-gradient(var(--hv-accent), var(--hv-accent));
+
   position: fixed;
-  top: 96px;
+  top: 48px;
   left: 50%;
   z-index: 120;
-  width: 640px;
+  width: 800px;
   max-width: calc(100vw - 32px);
   margin: 0;
   padding: 0;
   transform: translateX(-50%);
-  border: 1px solid var(--hv-card-border-hover);
-  background: var(--hv-surface);
+  border: 1px solid var(--border-hairline-strong);
+
+  /* Four brackets: this is the layer that has the focus. */
+  background:
+    var(--corner) 0 0 / 16px 1px,
+    var(--corner) 0 0 / 1px 16px,
+    var(--corner) 100% 0 / 16px 1px,
+    var(--corner) 100% 0 / 1px 16px,
+    var(--corner) 0 100% / 16px 1px,
+    var(--corner) 0 100% / 1px 16px,
+    var(--corner) 100% 100% / 16px 1px,
+    var(--corner) 100% 100% / 1px 16px,
+    var(--hv-surface);
+  background-repeat: no-repeat;
   color: var(--hv-text-primary);
-  font: 400 var(--type-data-size)/20px var(--font-mono);
+  font: 400 var(--type-data-size)/24px var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-.commandPalette::backdrop {
+.palette::backdrop {
   background: var(--bg-backdrop-modal);
 }
 
-.cmdHeader {
+.head {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--hv-edge-dim);
+  height: 48px;
+  padding: 0 72px 0 16px;
+  border-bottom: 1px solid var(--border-hairline-strong);
 }
 
-.cmdSearchIcon {
+.head:focus-within {
+  border-bottom-color: var(--hv-accent);
+}
+
+.prompt {
   flex: none;
   color: var(--hv-accent);
+  font-size: var(--type-heading-size);
   font-weight: 500;
 }
 
-.cmdInput {
+.input {
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
@@ -44,106 +64,306 @@
   background: transparent;
   color: var(--hv-text-primary);
   caret-color: var(--hv-accent);
-  font: inherit;
-  appearance: none;
+  font: 400 var(--type-heading-size)/24px var(--font-mono);
 }
 
-.cmdInput::-webkit-search-cancel-button {
-  display: none;
-}
-
-.cmdInput::placeholder {
+.input::placeholder {
   color: var(--hv-text-tertiary);
   opacity: 1;
 }
 
-.cmdClose {
-  flex: none;
+.close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--hv-edge-dim);
-  background: transparent;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--hv-surface);
   color: var(--hv-text-secondary);
-  font: 400 var(--type-label-size)/20px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
   cursor: pointer;
 }
 
-.cmdClose:hover {
-  border-color: var(--hv-card-border-hover);
+.close:hover {
+  background: var(--surface-control-hover);
   color: var(--hv-text-primary);
 }
 
-.cmdBody {
-  max-height: min(480px, calc(100vh - 200px));
-  overflow-y: auto;
-  scrollbar-width: thin;
+.close:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 0;
 }
 
-.cmdScopeBanner {
-  padding: 4px 12px;
+/* What Enter does. The sign and the words carry it; colour only for a question that waits for the owner. */
+.say {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  background: var(--surface-control);
+  color: var(--hv-text-primary);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.say[data-kind='go'] > :first-child {
+  color: var(--hv-accent);
+}
+
+.say[data-kind='no'],
+.say[data-kind='hint'],
+.say[data-kind='busy'] {
   color: var(--hv-text-secondary);
 }
 
-.cmdResults {
-  margin: 0;
-  padding: 4px 0;
-  list-style: none;
+.say[data-kind='ask'] {
+  color: var(--hv-status-attention);
 }
 
-.cmdItem {
+.body {
+  max-height: min(560px, calc(100vh - 224px));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.results {
+  padding: 8px 0;
+}
+
+.results:empty {
+  padding: 0;
+}
+
+/* The line above ends in a divider already. */
+.body:has(.results:empty) {
+  margin-bottom: -1px;
+}
+
+.group + .group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.groupHead {
   display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  width: 100%;
-  height: 24px;
-  padding: 0 12px;
-  border: 0;
-  background: transparent;
-  color: var(--hv-text-primary);
-  font: inherit;
-  text-align: left;
+  padding: 0 16px;
+  color: var(--hv-text-secondary);
+  font-weight: 500;
+}
+
+.source {
+  flex: none;
+  font-weight: 400;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 24px;
+  padding: 0 16px;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.cmdItem:hover {
-  background: var(--hv-card-bg-hover);
+.row:hover {
+  background: var(--surface-control-hover);
 }
 
-.cmdItemHint {
-  flex: none;
-  color: var(--hv-text-secondary);
-}
-
-.cmdItemActive,
-.cmdItemActive:hover,
-.cmdItemActive .cmdItemHint {
+.row[aria-selected='true'] {
   background: var(--surface-node-selected);
-  color: var(--hv-text-primary);
+  box-shadow: inset 2px 0 0 var(--hv-accent);
 }
 
-.cmdItem:focus-visible,
-.cmdClose:focus-visible {
-  outline: 1px solid var(--hv-focus-ring);
-  outline-offset: -1px;
+.rowLabel {
+  flex: 1 1 0;
+  min-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.cmdEmpty {
-  padding: 4px 12px 8px;
+.row[aria-disabled='true'] .rowLabel {
   color: var(--hv-text-secondary);
 }
 
-.cmdEmpty p {
+.rowLabel b {
+  color: var(--hv-accent);
+  font-weight: 500;
+}
+
+.rowDetail {
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--hv-text-secondary);
+  text-overflow: ellipsis;
+}
+
+.word,
+.rowCommand {
+  flex: none;
+}
+
+.rowCommand {
+  color: var(--hv-text-tertiary);
+}
+
+.row[aria-selected='true'] .rowCommand {
+  color: var(--hv-text-secondary);
+}
+
+.toneRun {
+  color: var(--apple-blue);
+}
+
+.toneOk {
+  color: var(--hv-status-working);
+}
+
+.toneWait {
+  color: var(--hv-status-attention);
+}
+
+.toneFail {
+  color: var(--hv-status-offline);
+}
+
+.toneIdle {
+  color: var(--hv-text-secondary);
+}
+
+.key {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--border-hairline-strong);
+  color: var(--hv-text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.note {
+  margin: 0;
+  padding: 0 16px;
+  color: var(--hv-text-secondary);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 24px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--hv-edge-dim);
+  color: var(--hv-text-tertiary);
+  line-height: 16px;
+}
+
+/* The keys of this screen */
+.sheetHead {
+  margin: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 24px 32px;
+  max-height: calc(100vh - 160px);
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.sheet > .wide {
+  grid-column: 1 / -1;
+}
+
+.sheet > .note {
+  grid-column: 1 / -1;
+  padding: 0;
+}
+
+.sheetTitle {
+  margin: 0 0 8px;
+  color: var(--hv-text-secondary);
+  font: 500 var(--type-label-size)/24px var(--font-mono);
+}
+
+.sheetList,
+.sheetCommands {
   margin: 0;
 }
 
-.cmdFooter {
-  display: flex;
-  justify-content: flex-end;
-  gap: 16px;
-  padding: 4px 12px;
-  border-top: 1px solid var(--hv-edge-dim);
+.sheetList > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.sheetList > div[data-later] {
   color: var(--hv-text-tertiary);
-  font-size: var(--type-label-size);
-  line-height: 16px;
+}
+
+.sheetList > div[data-later] .key {
+  border-style: dashed;
+  color: var(--hv-text-tertiary);
+}
+
+.sheetList dd,
+.sheetCommands dd {
+  margin: 0;
+}
+
+.sheetCommands > div {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 8px 16px;
+}
+
+.sheetCommands dd {
+  color: var(--hv-text-secondary);
+}
+
+/* What a key did, where the command line would be. It never takes the focus. */
+.notice {
+  position: fixed;
+  top: 48px;
+  left: 50%;
+  z-index: 110;
+  max-width: min(800px, calc(100vw - 32px));
+  margin: 0;
+  padding: 8px 16px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--surface-control);
+  color: var(--hv-text-primary);
+  font: 400 var(--type-data-size)/16px var(--font-mono);
+  pointer-events: none;
+}
+
+.notice[hidden] {
+  display: none;
+}
+
+@media (width <= 719px) {
+  .sheetCommands > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+@media (width >= 2400px) {
+  .palette {
+    width: 1120px;
+  }
+
+  .body {
+    max-height: min(960px, calc(100vh - 224px));
+  }
 }
