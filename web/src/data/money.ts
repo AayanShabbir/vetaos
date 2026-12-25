@@ -87,8 +87,9 @@ export const DEMO_MONEY_RANGES: readonly MoneyRange[] = [
 ];
 
 /**
- * Made-up quotes. No price here was ever read from a market. Three symbols and their figures stay because
- * the Life screen and its tests name them; their names say that they are samples.
+ * Made-up quotes. No price here was ever read from a market. NVDA, MSFT and QQQ stay because the Life
+ * screen shows them and its tests name them. Life prints the symbol, not the company or the venue, so
+ * nothing in a row tells that it is made up: whoever shows a quote has to put it under a SAMPLE badge.
  */
 export const DEMO_MONEY_QUOTES: readonly MoneyQuote[] = [
   { symbol: 'BROAD', company: 'Sample broad index', venue: 'SAMPLE', price: 100, change: 0.6, changePct: 0.6, open: 99.4, high: 101.0, low: 98.41, vol: '1.0M', pe: '—', mkt: '—', hi52: '120.00', lo52: '80.00', avg: '1.0M', yld: '—', sharesOutstanding: null, ranges: { '1D': 0.6, '1W': 1, '1M': 2, '3M': 4, '6M': 8, YTD: 11, '1Y': 16, ALL: 38 } },

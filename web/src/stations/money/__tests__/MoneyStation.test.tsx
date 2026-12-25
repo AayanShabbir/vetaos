@@ -86,7 +86,9 @@ describe('P6b MoneyStation read-only shell', () => {
     const panel = document.getElementById('panel-money');
     expect(panel).toBeInTheDocument();
     expect(screen.getByTestId('money-tabs')).toBeInTheDocument();
-    expect(panel!.querySelectorAll('[data-testid]')).toHaveLength(16);
+    // One way to Connections, not two buttons side by side.
+    expect(panel!.querySelectorAll('[data-testid]')).toHaveLength(15);
+    expect(screen.queryByTestId('money-route-connections')).toBeNull();
     // The only ids are the ones that tie each deck panel to its own heading.
     const ids = Array.from(panel!.querySelectorAll('[id]'));
     expect(ids.length).toBeGreaterThan(0);

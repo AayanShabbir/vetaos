@@ -357,6 +357,26 @@
   font-weight: 500;
 }
 
+/* The figure grows with its tile, so that the big holdings speak first. */
+.tiles .tile[data-room='large'] .tileMove,
+.cash[data-room='large'] .tileShare {
+  margin: 4px 0;
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.tiles .tile[data-room='huge'] .tileMove,
+.cash[data-room='huge'] .tileShare {
+  margin: 8px 0;
+  font: 500 var(--type-display-size)/32px var(--font-mono);
+}
+
+.tiles .tile[data-room='large'],
+.tiles .tile[data-room='huge'],
+.cash[data-room='large'],
+.cash[data-room='huge'] {
+  padding: 8px 12px;
+}
+
 .tiles .tile[data-room='flat'] {
   flex-direction: row;
   gap: 8px;
@@ -406,7 +426,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  overflow: hidden;
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.heatArea {
+  margin-left: auto;
 }
 
 .heatShades {
@@ -417,19 +443,36 @@
 .heatShades i {
   --shade: var(--hv-panel-elevated);
 
-  width: 16px;
+  width: 12px;
   height: 8px;
   background: var(--shade);
 }
 
-
-.noTiles {
+/* Nothing to draw: the field is struck through from corner to corner, as on a drawing. */
+.void {
   display: grid;
   flex: 1;
   place-items: center;
   min-height: 48px;
-  border: 1px dashed var(--border-hairline-strong);
-  color: var(--text-tertiary);
+  background:
+    linear-gradient(
+      to top right,
+      transparent calc(50% - 1px),
+      var(--border-hairline-strong) 50%,
+      transparent calc(50% + 1px)
+    ),
+    linear-gradient(
+      to bottom right,
+      transparent calc(50% - 1px),
+      var(--border-hairline-strong) 50%,
+      transparent calc(50% + 1px)
+    );
+  color: var(--text-secondary);
+}
+
+.void span {
+  padding: 8px 16px;
+  background: var(--hv-surface);
 }
 
 /* Steps from the last close to now */
@@ -573,7 +616,7 @@
 }
 
 .rungs {
-  height: 12px;
+  height: clamp(12px, 36%, 24px);
   border-top: 1px solid var(--hv-edge-dim);
   border-bottom: 1px solid var(--hv-edge-dim);
   background: repeating-linear-gradient(
@@ -585,7 +628,7 @@
 }
 
 .railBar {
-  height: 6px;
+  height: clamp(6px, 20%, 14px);
   background: var(--hv-status-working);
   transform: translateY(-50%);
   transition: width var(--motion-settle) var(--ease-settle);
@@ -597,7 +640,7 @@
 
 .railTrack .railLimit {
   width: 1px;
-  height: 16px;
+  height: clamp(16px, 48%, 32px);
   background: var(--border-hairline-strong);
   transform: translateY(-50%);
 }
@@ -630,10 +673,21 @@
   }
 }
 
+/* The empty rails stand where the full ones would. */
 .noRails {
-  display: grid;
-  gap: 16px;
-  color: var(--text-tertiary);
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-around;
+  min-height: 96px;
+  color: var(--text-secondary);
+}
+
+.noRails[data-from='zero'] {
+  padding-left: 72px;
+  background: linear-gradient(var(--border-hairline-strong), var(--border-hairline-strong)) 72px 0 /
+    1px 100% no-repeat;
 }
 
 .noRails span {
@@ -642,7 +696,14 @@
 }
 
 .noRails em {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0 16px;
+  background: var(--hv-surface);
   font-style: normal;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
 }
 
 /* Renewals */
@@ -653,6 +714,7 @@
   gap: 16px;
   align-items: center;
   min-height: 0;
+  container: radar / size;
 }
 
 .scope {
@@ -688,6 +750,10 @@
 
 .centre {
   fill: var(--text-primary);
+}
+
+.centreBare {
+  fill: var(--border-hairline-strong);
 }
 
 .spot line {
@@ -756,7 +822,7 @@
 
 .noDue {
   margin: 0;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 /* In a wide window the panel is taller than it is wide: the scope stands over its list. */
@@ -764,5 +830,20 @@
   .radar {
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A wide panel has room beside the scope: no name stands a hand's width from its price. */
+@container (width >= 880px) {
+  .radar {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 48px;
+  }
+}
+
+@container radar (height >= 240px) {
+  .due {
+    gap: 12px;
   }
 }

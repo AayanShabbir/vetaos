@@ -3,7 +3,7 @@ import { Btn } from '../../components/kit/kit';
 import type { NamedAction } from '../../actions/namedActions';
 import { decimals, whole } from '../../components/deck';
 import { Frame } from '../../components/deck/Frame';
-import { heatOf, moved, treemap } from './model';
+import { heatOf, moved, signed, treemap, wayOf, WAY_MARK } from './model';
 import { useBox } from './Plot';
 import { UNIT, type Position } from './sample';
 import styles from './Graphics.module.css';
@@ -11,8 +11,18 @@ import styles from './Graphics.module.css';
 const one = decimals(1);
 const two = decimals(2);
 
-const WAY = { up: '▲', down: '▼', flat: '=' } as const;
-const arrow = (value: number) => (value > 0 ? '▲' : value < 0 ? '▼' : '');
+const mark = (value: number) => WAY_MARK[wayOf(value)];
+
+/** How much a tile of this size can say. */
+function roomIn({ width, height }: { width: number; height: number }) {
+  if (height < 44) return 'flat';
+  if (width < 52) return 'slim';
+  if (width < 72) return 'tight';
+  if (width < 104 || height < 60) return 'small';
+  if (width >= 320 && height >= 240) return 'huge';
+  if (width >= 176 && height >= 144) return 'large';
+  return width >= 176 && height >= 120 ? 'wide' : undefined;
+}
 
 /** Holdings as tiles: the area is the share of the account, the shade is the size of today's move. */
 export function Treemap({
@@ -32,7 +42,7 @@ export function Treemap({
   if (!positions) {
     return (
       <Frame label="Positions" className={styles.fill} text="No positions were read.">
-        <div className={styles.noTiles} aria-hidden="true">
+        <div className={styles.void} aria-hidden="true">
           <span>no tiles to draw</span>
         </div>
       </Frame>
@@ -70,6 +80,7 @@ export function Treemap({
     };
   };
   const cashBox = place(cashAt);
+  const cashRoom = roomIn(cashBox);
   return (
     <Frame label="Positions" className={styles.fill}>
       <div ref={ref} className={styles.tiles}>
@@ -77,22 +88,13 @@ export function Treemap({
           {tiles.map((item, index) => {
             const heat = heatOf(item.today);
             const box = place(index < cashAt ? index : index + 1);
-            const room =
-              box.height < 44
-                ? 'flat'
-                : box.width < 52
-                  ? 'slim'
-                  : box.width < 72
-                    ? 'tight'
-                    : box.width < 104 || box.height < 60
-                      ? 'small'
-                      : box.width >= 176 && box.height >= 120
-                        ? 'wide'
-                        : undefined;
+            const room = roomIn(box);
             const narrow = room === 'tight' || room === 'slim';
+            const size = Math.abs(item.today);
+            const way = wayOf(item.today);
             const words = `${item.about}: ${whole(item.value)} ${UNIT}, ${one((item.value / total) * 100)}% of the account, ${
-              heat.way === 'flat' ? 'flat' : heat.way
-            } ${two(Math.abs(item.today))}% today`;
+              way === 'flat' ? 'no move' : `${way} ${two(size)}%`
+            } today`;
             return (
               <Btn
                 key={item.id}
@@ -111,17 +113,15 @@ export function Treemap({
               >
                 <span className={styles.tileName}>{item.label}</span>
                 <span className={styles.tileMove}>
-                  {WAY[heat.way]}{' '}
-                  {narrow && heat.way === 'flat'
-                    ? 'flat'
-                    : `${(narrow ? one : two)(Math.abs(item.today))}%`}
+                  {WAY_MARK[way]}{' '}
+                  {narrow && size > 0 && size < 0.05 ? '<0.1' : (narrow ? one : two)(size)}%
                 </span>
                 <span className={styles.tileShare}>{one((item.value / total) * 100)}% share</span>
-                {room === 'wide' ? (
+                {room === 'wide' || room === 'large' || room === 'huge' ? (
                   <span className={styles.tileMore}>
                     {whole(item.value)} {UNIT}
                     <br />
-                    {arrow(item.since)} {one(Math.abs(item.since))}% since bought
+                    {mark(item.since)} {one(Math.abs(item.since))}% since bought
                   </span>
                 ) : null}
               </Btn>
@@ -129,20 +129,26 @@ export function Treemap({
           })}
         </div>
         {cash > 0 ? (
-          <div className={styles.cash} style={cashBox}>
+          <div className={styles.cash} style={cashBox} data-room={cashRoom}>
             <span className={styles.tileName}>CASH</span>
             <span className={styles.tileShare}>{one((cash / total) * 100)}% share</span>
+            {cashRoom === 'large' || cashRoom === 'huge' ? (
+              <span className={styles.tileMore}>
+                {whole(cash)} {UNIT}
+              </span>
+            ) : null}
           </div>
         ) : null}
       </div>
       {point ? (
         <p className={styles.line2} role="status">
-          <b>{point.label}</b> {whole(point.value)} {UNIT} · {arrow(point.since)}{' '}
+          <b>{point.label}</b> {whole(point.value)} {UNIT} · {mark(point.since)}{' '}
           {one(Math.abs(point.since))}% since bought
         </p>
       ) : (
         <div className={styles.heatKey} aria-hidden="true">
-          <span>▼</span>
+          <span>today</span>
+          <span>▼ 3%</span>
           <span className={styles.heatShades}>
             {[4, 3, 2, 1].map((n) => (
               <i key={`down${n}`} data-way="down" data-step={n} />
@@ -152,8 +158,8 @@ export function Treemap({
               <i key={`up${n}`} data-way="up" data-step={n} />
             ))}
           </span>
-          <span>▲</span>
-          <span>steps 0.25, 1, 2, 3%</span>
+          <span>3% ▲</span>
+          <span className={styles.heatArea}>area is share</span>
         </div>
       )}
     </Frame>
@@ -176,7 +182,8 @@ export function MovedToday({
   const rows = (positions ?? [])
     .map((item) => ({ ...item, by: moved(item) }))
     .sort((a, b) => b.by - a.by);
-  const total = rows.reduce((sum, row) => sum + row.by, 0);
+  // To the cent: moves that cancel out must not leave a trace of a rise.
+  const total = Math.round(rows.reduce((sum, row) => sum + row.by, 0) * 100) / 100;
   const steps = rows.map((row, index) => {
     const from = rows.slice(0, index).reduce((sum, above) => sum + above.by, 0);
     return { ...row, from, to: from + row.by };
@@ -187,18 +194,23 @@ export function MovedToday({
   if (!positions) {
     return (
       <Frame label={label} className={styles.fill} text="No moves were read.">
-        <div className={styles.noTiles} aria-hidden="true">
-          <span>no moves to draw</span>
+        <div className={styles.noRails} data-from="zero" aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5].map((line) => (
+            <span key={line} />
+          ))}
+          <em>no moves to draw</em>
         </div>
       </Frame>
     );
   }
-  const row = Math.min(88, Math.max(ROW, Math.floor(height / (steps.length + 1))));
+  const row = Math.min(112, Math.max(ROW, Math.floor(height / (steps.length + 1))));
   const left = 72;
   const right = width - 136;
   const x = (value: number) => left + ((value - low) / (high - low || 1)) * (right - left);
-  const signed = (value: number) =>
-    `${value > 0 ? '+' : value < 0 ? '−' : ''}${whole(Math.abs(value))}`;
+  // A tall row gets a thicker bar, or it is a hair in a field.
+  const half = row < TALL ? 4 : row < 64 ? 6 : 10;
+  const say = (value: number) =>
+    value === 0 ? 'no move' : `${wayOf(value)} ${signed(value).slice(1)}`;
   const zero = Math.round(x(0)) + 0.5;
   return (
     <Frame
@@ -212,16 +224,13 @@ export function MovedToday({
               <tr key={item.id}>
                 <th scope="row">{item.about}</th>
                 <td>
-                  {item.by < 0 ? 'down' : 'up'} {whole(Math.abs(item.by))},{' '}
-                  {two(Math.abs(item.today))}%
+                  {say(item.by)}, {two(Math.abs(item.today))}%
                 </td>
               </tr>
             ))}
             <tr>
               <th scope="row">All together</th>
-              <td>
-                {total < 0 ? 'down' : 'up'} {whole(Math.abs(total))}
-              </td>
+              <td>{say(total)}</td>
             </tr>
           </tbody>
         </table>
@@ -249,7 +258,7 @@ export function MovedToday({
               <g
                 key={item.id}
                 className={styles.step}
-                data-way={item.by < 0 ? 'down' : 'up'}
+                data-way={wayOf(item.by)}
                 data-on={item.id === chosen || undefined}
               >
                 <rect className={styles.stepGround} x="0" y={y} width={width} height={row} />
@@ -264,22 +273,22 @@ export function MovedToday({
                 <rect
                   className={styles.stepBar}
                   x={a}
-                  y={y + row / 2 - 4}
+                  y={y + row / 2 - half}
                   width={Math.max(1.5, b - a)}
-                  height="8"
+                  height={half * 2}
                 />
                 <line
                   className={styles.join}
                   x1={end}
                   x2={end}
-                  y1={y + row / 2 + 4}
-                  y2={y + row * 1.5 - 4}
+                  y1={y + row / 2 + half}
+                  y2={y + row * 1.5 - half}
                 />
                 <text className={styles.stepBy} x={width - 72} y={y + row / 2 + 4} textAnchor="end">
                   {signed(item.by)}
                 </text>
                 <text className={styles.stepPart} x={width} y={y + row / 2 + 4} textAnchor="end">
-                  {arrow(item.today)} {two(Math.abs(item.today))}%
+                  {mark(item.today)} {two(Math.abs(item.today))}%
                 </text>
               </g>
             );
@@ -291,9 +300,9 @@ export function MovedToday({
             </text>
             <rect
               x={x(Math.min(0, total))}
-              y={(steps.length + 0.5) * row - 4}
+              y={(steps.length + 0.5) * row - half}
               width={Math.max(1.5, x(Math.max(0, total)) - x(Math.min(0, total)))}
-              height="8"
+              height={half * 2}
             />
             <text x={width - 72} y={(steps.length + 0.5) * row + 4} textAnchor="end">
               {signed(total)}
