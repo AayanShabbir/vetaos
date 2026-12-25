@@ -1,0 +1,240 @@
+.sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.field {
+  position: relative;
+  flex: 1;
+  min-height: 360px;
+}
+
+.drawing {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.field::after {
+  position: absolute;
+  inset: 0;
+  background-image: var(--deck-scan, none);
+  content: '';
+  pointer-events: none;
+}
+
+.grid {
+  stroke: var(--border-hairline);
+}
+
+.leader path {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+}
+
+.base path,
+.part path {
+  fill: none;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.base path {
+  stroke: var(--border-hairline-strong);
+}
+
+.part path {
+  stroke: var(--text-primary);
+}
+
+.part {
+  cursor: pointer;
+}
+
+.base path[data-kind='top'],
+.part path[data-kind='top'] {
+  fill: var(--hv-panel-elevated);
+}
+
+.base path[data-kind='front'],
+.part path[data-kind='front'] {
+  fill: var(--hv-surface);
+}
+
+.base path[data-kind='side'],
+.part path[data-kind='side'] {
+  fill: var(--bg-void);
+}
+
+.base path[data-kind='faint'] {
+  stroke: color-mix(in srgb, var(--border-hairline-strong) 60%, var(--border-hairline));
+}
+
+.leader[data-chosen] path {
+  stroke: var(--hv-accent);
+}
+
+/* The chosen part is the one thing in the hero that glows. */
+.part[data-chosen] {
+  filter: var(--deck-glow, none);
+}
+
+.part[data-chosen] path {
+  stroke: var(--hv-accent);
+}
+
+.part[data-chosen] path:is([data-kind='top'], [data-kind='front'], [data-kind='side']) {
+  fill: var(--surface-node-selected);
+}
+
+.guide {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 6 3 1 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.leader rect {
+  fill: var(--border-hairline-strong);
+}
+
+.leader[data-chosen] rect {
+  fill: var(--hv-accent);
+}
+
+.callouts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.callouts > li {
+  position: absolute;
+  z-index: 1;
+}
+
+.callout {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 58px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-hairline-strong);
+  border-radius: 0;
+  background: var(--hv-surface);
+  color: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.callout > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.callout:hover {
+  background: var(--surface-control-hover);
+}
+
+.callout[aria-current] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.callout:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+.calloutName {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.note {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  color: var(--text-secondary);
+}
+
+.note > span {
+  color: var(--text-tertiary);
+}
+
+.note[data-side='left'] {
+  padding-right: 8px;
+  text-align: right;
+}
+
+.note[data-side='right'] {
+  padding-left: 8px;
+}
+
+.flats {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-left: 24px;
+  border-left: 1px solid var(--hv-edge-dim);
+}
+
+.flat {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.flat svg {
+  position: absolute;
+  inset: 0;
+}
+
+.flatName {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--text-secondary);
+}
+
+.size {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+}
+
+.sizeText {
+  fill: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+/* No room beside the drawing: the callouts stand under it. */
+.sheet[data-narrow] .field {
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.sheet[data-narrow] .drawing {
+  position: relative;
+  flex: 1;
+}
+
+.sheet[data-narrow] .callouts {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 256px), 1fr));
+  gap: 8px;
+}
+
+.sheet[data-narrow] .callouts > li {
+  position: static;
+}

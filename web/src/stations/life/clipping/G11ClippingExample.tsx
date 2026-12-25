@@ -1,17 +1,26 @@
 import {
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
+import { pressAction, type NamedAction } from '../../../actions/namedActions';
+import { BigNumber, Panel, type Source } from '../../../components/deck';
+import { Btn, Meta, Row, RowList, StateChip } from '../../../components/kit/kit';
 import {
   resolveStationReadState,
   type StationDataState,
   type StationReadState,
 } from '../../../components/StationReadout';
 import { StationContext } from '../../../shell/useStation';
-import '../../../tokens/v4r4-dark.css';
+import { Bay, BayState, Facts, OpenSettings, Recheck, Viewfinder } from '../workshop/bay/Bay';
+import { pressProps, useActions } from '../workshop/bay/useActions';
+import { ExportQueue } from './ExportQueue';
+import { FilmStrip } from './FilmStrip';
+import { LENGTH } from './samples';
+import { clock, secondsOf } from './time';
 import styles from './G11ClippingExample.module.css';
 
 export interface G11ClippingExampleProps {
@@ -90,11 +99,37 @@ const LOCAL_COPY: StateCopy = {
   footer: 'Design target, not implemented · Example data',
 };
 
+const SAMPLE: Source = { state: 'sample', asOf: null };
+const NO_FOOTAGE: Source = {
+  state: 'unknown',
+  asOf: null,
+  reason: 'no source file is read in this build',
+};
+const NO_TRANSPORT: Source = {
+  state: 'unknown',
+  asOf: null,
+  reason: 'the outcome of the last render was not reported',
+};
+
+type PointTimes = { in: number; out: number };
+
+const EXAMPLE_TIMES: PointTimes = {
+  in: secondsOf(EXAMPLE_POINTS[0]!.time),
+  out: secondsOf(EXAMPLE_POINTS[1]!.time),
+};
+const CAPTION_MARKS = EXAMPLE_CAPTIONS.map((caption) => ({
+  id: caption.id,
+  label: caption.label,
+  at: secondsOf(caption.time),
+}));
+/** Where the play position stands at first: caption 2, inside the clip. */
+const OPENING = CAPTION_MARKS[1]!.at;
+
 function RulesBlock() {
   return (
-    <div className={styles.rulesBlock} data-testid="g11-rules">
-      <p className={styles.eyebrow}>Rules</p>
-      <ul className={styles.ruleList}>
+    <div className={styles.rules} data-testid="g11-rules">
+      <p className={styles.strong}>Rules</p>
+      <ul>
         <li>Render or retry never publishes.</li>
         <li>No publishing on render or retry.</li>
         <li>Source licence, destination and storage are owner approvals.</li>
@@ -103,6 +138,42 @@ function RulesBlock() {
       </ul>
     </div>
   );
+}
+
+function nextIndexFor(key: string, index: number, length: number): number | null {
+  if (key === 'ArrowDown') return Math.min(index + 1, length - 1);
+  if (key === 'ArrowUp') return Math.max(index - 1, 0);
+  if (key === 'Home') return 0;
+  if (key === 'End') return length - 1;
+  return null;
+}
+
+interface Scrolled {
+  el: HTMLElement;
+  top: number;
+}
+
+/** How far an element and everything around it is scrolled. */
+function readScroll(from: HTMLElement | null): Scrolled[] {
+  const entries: Scrolled[] = [];
+  for (let el = from; el; el = el.parentElement) entries.push({ el, top: el.scrollTop });
+  return entries;
+}
+
+function putScrollBack(entries: readonly Scrolled[]) {
+  for (const { el, top } of entries) el.scrollTop = top;
+}
+
+/** I and O belong to the bay, but not while someone types or holds another key. */
+function pointKey(event: KeyboardEvent): string | null {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing || event.repeat) return null;
+  if (event.defaultPrevented) return null;
+  const { target } = event;
+  if (target instanceof HTMLElement) {
+    if (target.isContentEditable || target.closest('input, textarea, select')) return null;
+  }
+  const key = event.key.toLowerCase();
+  return key === 'i' ? 'clipping.setIn' : key === 'o' ? 'clipping.setOut' : null;
 }
 
 export function G11ClippingExample({ readState, onClose }: G11ClippingExampleProps) {
@@ -114,9 +185,13 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
   const [selectedPointId, setSelectedPointId] = useState(EXAMPLE_POINTS[0]!.id);
   const [selectedCaptionId, setSelectedCaptionId] = useState(EXAMPLE_CAPTIONS[0]!.id);
   const [selectionKept, setSelectionKept] = useState(false);
+  const [times, setTimes] = useState(EXAMPLE_TIMES);
+  const [at, setAt] = useState(OPENING);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [selectionResolved, setSelectionResolved] = useState(resolved);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<Array<{ el: HTMLElement; top: number }>>([]);
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  /** How far each layer was scrolled when the draft opened. */
+  const [scrolled, setScrolled] = useState<readonly Scrolled[]>([]);
   const pointRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const captionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const backRef = useRef<HTMLButtonElement>(null);
@@ -128,10 +203,16 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
     setSelectedPointId(EXAMPLE_POINTS[0]!.id);
     setSelectedCaptionId(EXAMPLE_CAPTIONS[0]!.id);
     setSelectionKept(false);
+    setTimes(EXAMPLE_TIMES);
+    setAt(OPENING);
+    setRefusal(null);
   }
 
+  const timeOf = (id: string) => (id === 'out' ? times.out : times.in);
+  const moved = times.in !== EXAMPLE_TIMES.in || times.out !== EXAMPLE_TIMES.out;
   const selectedPoint =
     EXAMPLE_POINTS.find((point) => point.id === selectedPointId) ?? EXAMPLE_POINTS[0]!;
+  const selectedTime = clock(timeOf(selectedPoint.id));
   const selectedCaption =
     EXAMPLE_CAPTIONS.find((caption) => caption.id === selectedCaptionId) ?? EXAMPLE_CAPTIONS[0]!;
 
@@ -141,26 +222,111 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
 
   useEffect(() => {
     if (view === 'project' && selectionKept) {
-      for (const { el, top } of scrollRef.current) el.scrollTop = top;
-      scrollRef.current = [];
+      putScrollBack(scrolled);
       pointRefs.current[selectedPointId]?.focus({ preventScroll: true });
     }
-  }, [view, selectionKept, selectedPointId]);
+  }, [view, selectionKept, selectedPointId, scrolled]);
 
-  const backToProject = () => {
-    setView('project');
-    setSelectionKept(true);
-  };
+  const cutting = dataState === null && view === 'project';
 
-  const openExampleDraft = () => {
-    const entries: Array<{ el: HTMLElement; top: number }> = [];
-    for (let el: HTMLElement | null = rootRef.current; el; el = el.parentElement) {
-      entries.push({ el, top: el.scrollTop });
-    }
-    scrollRef.current = entries;
-    setSelectionKept(false);
-    setView('draft');
-  };
+  const actions = useMemo(() => {
+    const notCutting = cutting ? null : 'Go back to the project to change the clip.';
+    const choosePoint: NamedAction = {
+      name: 'clipping.choosePoint',
+      label: (id) => `Choose the ${id === 'out' ? 'out' : 'in'} point`,
+      blocked: (id) => notCutting ?? (id === 'in' || id === 'out' ? null : 'Say in or out.'),
+      run: (id) => {
+        setSelectedPointId(id);
+        setSelectionKept(false);
+      },
+    };
+    const setIn: NamedAction = {
+      name: 'clipping.setIn',
+      label: () => `Set the in point to ${clock(at)}. Nothing is saved`,
+      blocked: () => notCutting ?? (at < times.out ? null : 'The in point has to be before the out point.'),
+      run: () => {
+        setTimes((old) => ({ ...old, in: at }));
+        setSelectedPointId('in');
+        setSelectionKept(false);
+      },
+    };
+    const setOut: NamedAction = {
+      name: 'clipping.setOut',
+      label: () => `Set the out point to ${clock(at)}. Nothing is saved`,
+      blocked: () => notCutting ?? (at > times.in ? null : 'The out point has to be after the in point.'),
+      run: () => {
+        setTimes((old) => ({ ...old, out: at }));
+        setSelectedPointId('out');
+        setSelectionKept(false);
+      },
+    };
+    const resetPoints: NamedAction = {
+      name: 'clipping.resetPoints',
+      label: () => 'Put the in and out points back where the example has them',
+      blocked: () => notCutting ?? (moved ? null : 'Both points are where the example has them.'),
+      run: () => {
+        setTimes(EXAMPLE_TIMES);
+        setSelectionKept(false);
+      },
+    };
+    const chooseCaption: NamedAction = {
+      name: 'clipping.chooseCaption',
+      label: (id) => `Choose caption ${id}`,
+      blocked: (id) => {
+        if (dataState !== null || view !== 'draft') return 'Open the example draft first.';
+        return CAPTION_MARKS.some((caption) => caption.id === id) ? null : 'There is no such caption.';
+      },
+      run: (id) => {
+        setSelectedCaptionId(id);
+        setAt(CAPTION_MARKS.find((caption) => caption.id === id)!.at);
+      },
+    };
+    const openDraft: NamedAction = {
+      name: 'clipping.openDraft',
+      label: () => 'Open the example draft. Nothing renders or publishes',
+      blocked: () => notCutting,
+      run: () => {
+        setScrolled(readScroll(root));
+        setSelectionKept(false);
+        setView('draft');
+      },
+    };
+    const back: NamedAction = {
+      name: 'clipping.back',
+      label: () => 'Go back to the project',
+      blocked: () => (view === 'draft' ? null : 'The project is open already.'),
+      run: () => {
+        setView('project');
+        setSelectionKept(true);
+      },
+    };
+    const openSettings: NamedAction = {
+      name: 'clipping.openSettings',
+      label: () => 'Open Settings. No permission changes',
+      run: () => station?.selectStation('settings'),
+    };
+    const close: NamedAction = {
+      name: 'clipping.close',
+      label: () => 'Close Clipping',
+      blocked: () => (onClose ? null : 'Clipping is not open over another screen.'),
+      run: () => onClose?.(),
+    };
+    return { choosePoint, setIn, setOut, resetPoints, chooseCaption, openDraft, back, openSettings, close };
+  }, [cutting, dataState, view, at, times, moved, root, station, onClose]);
+  useActions(useMemo(() => Object.values(actions), [actions]));
+
+  useEffect(() => {
+    if (!cutting) return;
+    const onKey = (event: KeyboardEvent) => {
+      const name = pointKey(event);
+      if (!name) return;
+      event.preventDefault();
+      const result = pressAction(name);
+      setRefusal(result.ok ? null : result.reason);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cutting]);
 
   useEffect(() => {
     if (view !== 'draft') return;
@@ -175,442 +341,400 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
     return () => window.removeEventListener('keydown', onEscape, true);
   }, [view]);
 
-  const nextIndexFor = (key: string, index: number, length: number): number | null => {
-    if (key === 'ArrowDown') return Math.min(index + 1, length - 1);
-    if (key === 'ArrowUp') return Math.max(index - 1, 0);
-    if (key === 'Home') return 0;
-    if (key === 'End') return length - 1;
-    return null;
+  const moveTo = (second: number) => {
+    setAt(second);
+    setRefusal(null);
   };
 
-  const handlePointKeyDown = (
-    event: ReactKeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) => {
+  const handlePointKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const point = EXAMPLE_POINTS[index]!;
     const nextIndex = nextIndexFor(event.key, index, EXAMPLE_POINTS.length);
     if (nextIndex !== null) {
       event.preventDefault();
-      const next = EXAMPLE_POINTS[nextIndex];
-      if (!next) return;
+      const next = EXAMPLE_POINTS[nextIndex]!;
       setSelectedPointId(next.id);
       setSelectionKept(false);
       pointRefs.current[next.id]?.focus();
       return;
     }
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const by = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 5 : 1);
+      setSelectionKept(false);
+      setTimes((old) =>
+        point.id === 'out'
+          ? { ...old, out: Math.min(LENGTH, Math.max(old.in + 1, old.out + by)) }
+          : { ...old, in: Math.max(0, Math.min(old.out - 1, old.in + by)) },
+      );
+      return;
+    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      const point = EXAMPLE_POINTS[index];
-      if (!point) return;
       setSelectedPointId(point.id);
       setSelectionKept(false);
     }
   };
 
-  const handleCaptionKeyDown = (
-    event: ReactKeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) => {
+  const handleCaptionKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const nextIndex = nextIndexFor(event.key, index, EXAMPLE_CAPTIONS.length);
     if (nextIndex !== null) {
       event.preventDefault();
-      const next = EXAMPLE_CAPTIONS[nextIndex];
-      if (!next) return;
+      const next = CAPTION_MARKS[nextIndex]!;
       setSelectedCaptionId(next.id);
+      setAt(next.at);
       captionRefs.current[next.id]?.focus();
       return;
     }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      const caption = EXAMPLE_CAPTIONS[index];
-      if (!caption) return;
-      setSelectedCaptionId(caption.id);
+      setSelectedCaptionId(CAPTION_MARKS[index]!.id);
+      setAt(CAPTION_MARKS[index]!.at);
     }
   };
 
-  const openSettings = () => {
-    station?.selectStation('settings');
+  const bay = {
+    ref: setRoot,
+    title: 'Clipping',
+    facts: [
+      [
+        'Life · Pinned project',
+        dataState === 'denied'
+          ? 'Route Life › Clipping · Source simulated example'
+          : 'Route Life › Clipping · Source Example data',
+      ],
+      [
+        <span key="provenance" data-testid="g11-provenance">
+          {copy.provenance}
+        </span>,
+        'Design target, not implemented · Read-only',
+      ],
+    ] as const,
+    tools: onClose ? <Btn action={actions.close}>Close Clipping</Btn> : null,
+    'data-testid': 'g11-clipping',
   };
 
-  const closeButton = onClose ? (
-    <button type="button" className={styles.plainBtn} onClick={onClose}>
-      Close Clipping
-    </button>
-  ) : null;
-
-  return (
-    <div ref={rootRef} className={styles.root} data-testid="g11-clipping">
-      <header className={styles.header}>
-        <div className={styles.headingBlock}>
-          {dataState === null && view === 'draft' ? (
-            <button
-              ref={backRef}
-              type="button"
-              className={styles.plainBtn}
-              data-testid="g11-back-draft"
-              onClick={backToProject}
-            >
-              <span aria-hidden="true">←</span> Back to project
-            </button>
+  if (dataState !== null) {
+    return (
+      <Bay {...bay}>
+        <BayState
+          state={dataState}
+          title="Clipping"
+          heading={copy.heading}
+          source={SAMPLE}
+          testId="g11-state"
+          footer={copy.footer}
+        >
+          <p className={styles.strong}>{copy.meta}</p>
+          <p>{copy.body}</p>
+          <p data-testid="g11-state-source">
+            {`Simulated example ${dataState} state · not a live source or permission result`}
+          </p>
+          {dataState === 'unavailable' ? (
+            <Recheck label="Recheck source" testId="g11-recheck" reason={NO_PROBE_REASON} />
           ) : null}
-          <p className={styles.eyebrow}>Life · Pinned project</p>
-          <h2 className={styles.title}>Clipping</h2>
-          <p className={styles.metaLine}>{copy.meta}</p>
-        </div>
-        <div className={styles.headerMeta}>
-          <span className={styles.chip} data-testid="g11-provenance">
-            {copy.provenance}
-          </span>
-          <span className={styles.chip}>Design target, not implemented</span>
-          <span className={styles.chip}>Read-only</span>
-          {closeButton}
-        </div>
-      </header>
+          {dataState === 'denied' ? (
+            <OpenSettings action={actions.openSettings} testId="g11-open-settings" />
+          ) : null}
+        </BayState>
+      </Bay>
+    );
+  }
 
-      <p className={styles.route}>
-        {dataState === 'denied'
-          ? 'Route Life › Clipping · Source simulated example'
-          : 'Route Life › Clipping · Source Example data'}
-      </p>
+  const draft = view === 'draft';
+  const film = (
+    <FilmStrip
+      points={[
+        { id: 'in', label: 'In', at: draft ? EXAMPLE_TIMES.in : times.in },
+        { id: 'out', label: 'Out', at: draft ? EXAMPLE_TIMES.out : times.out },
+      ]}
+      chosenPoint={draft ? null : selectedPointId}
+      captions={CAPTION_MARKS}
+      chosenCaption={draft ? selectedCaptionId : null}
+      at={at}
+      onMove={moveTo}
+    />
+  );
+  const preview = (
+    <Viewfinder
+      testId="g11-placeholder"
+      tag={draft ? 'Placeholder · preview' : 'Placeholder · clip work area'}
+      title="No footage - Example data"
+      copy="Placeholder frame. No footage is captured, rendered or shown here."
+      note="Not a clip · no media is loaded"
+    />
+  );
 
-      {dataState !== null ? (
-        <div className={styles.stateWrap}>
-          <div
-            className={styles.stateCard}
-            data-testid="g11-state"
-            data-state={dataState}
-            role={dataState === 'denied' ? 'alert' : 'status'}
+  if (!draft) {
+    return (
+      <Bay {...bay}>
+        <div className={styles.project}>
+          <Panel
+            hero
+            title="Source on one clock · film, sound, captions"
+            source={SAMPLE}
+            className={styles.hero}
+            headingLevel={3}
+            data-testid="g11-work"
           >
-            <h3 className={styles.answerTitle}>{copy.heading}</h3>
-            <p className={styles.metaLine}>{copy.meta}</p>
-            <p className={styles.bodyCopy}>{copy.body}</p>
-            <p className={styles.note} data-testid="g11-state-source">
-              {`Simulated example ${dataState} state · not a live source or permission result`}
-            </p>
-            {dataState === 'unavailable' ? (
-              <div className={styles.actions}>
-                <button
-                  type="button"
-                  className={styles.plainBtn}
-                  data-testid="g11-recheck"
-                  disabled
-                  aria-describedby="g11-recheck-reason"
-                >
-                  Recheck source
-                </button>
-                <p className={styles.note} id="g11-recheck-reason" data-testid="g11-recheck-reason">
-                  {NO_PROBE_REASON}
-                </p>
-              </div>
-            ) : null}
-            {dataState === 'denied' ? (
-              <div className={styles.actions}>
-                <button
-                  type="button"
-                  className={styles.primaryBtn}
-                  data-testid="g11-open-settings"
-                  onClick={openSettings}
-                >
-                  Open Settings
-                </button>
-                <p className={styles.note}>Opens Settings · no permission change.</p>
-              </div>
-            ) : null}
-          </div>
-          <p className={styles.footerNote}>{copy.footer}</p>
-        </div>
-      ) : view === 'project' ? (
-        <div className={styles.body}>
-          <section className={styles.workPanel} aria-label="Work area" data-testid="g11-work">
-            <header className={styles.panelHead}>
-              <h3 className={styles.panelTitle}>Project clip</h3>
-              <span className={styles.chip}>Example data</span>
-            </header>
-
-            <div className={styles.placeholder} data-testid="g11-placeholder">
-              <span className={styles.placeholderTag}>Placeholder · clip work area</span>
-              <p className={styles.placeholderTitle}>No footage - Example data</p>
-              <p className={styles.placeholderCopy}>
-                Placeholder frame. No footage is captured, rendered or shown here.
+            <div className={styles.answer}>
+              <BigNumber label="Clip length" value={times.out - times.in} format={clock} />
+              <p className={styles.of}>
+                {`from ${clock(times.in)} to ${clock(times.out)}`}
+                <br />
+                {`of ${clock(LENGTH)} example source`}
               </p>
-              <p className={styles.placeholderNote}>Not a clip · no media is loaded</p>
+              <div className={styles.cut}>
+                <Btn action={actions.setIn} aria-keyshortcuts="I" data-testid="g11-set-in">
+                  Set in <kbd aria-hidden="true">I</kbd>
+                </Btn>
+                <Btn action={actions.setOut} aria-keyshortcuts="O" data-testid="g11-set-out">
+                  Set out <kbd aria-hidden="true">O</kbd>
+                </Btn>
+                <Btn action={actions.resetPoints} data-testid="g11-reset">
+                  Reset
+                </Btn>
+              </div>
+              <p className={styles.keys} role="status" data-testid="g11-note">
+                {refusal ? (
+                  <StateChip tone="wait">{refusal}</StateChip>
+                ) : moved ? (
+                  'Points moved on this screen only. Nothing is saved.'
+                ) : (
+                  '←→ 1 s · Shift 5 s · I in · O out'
+                )}
+              </p>
             </div>
+            {film}
+            <Meta>{`Drawn frames, not footage · one film hole is one second · ${copy.body}`}</Meta>
+          </Panel>
 
-            <div className={styles.sectionBlock}>
-              <p className={styles.eyebrow}>In and out points · Example data</p>
-              <ul className={styles.rows} aria-label="In and out points - Example data">
-                {EXAMPLE_POINTS.map((point, index) => {
-                  const isSelected = point.id === selectedPointId;
-                  return (
-                    <li key={point.id}>
-                      <button
-                        type="button"
-                        ref={(element) => {
-                          pointRefs.current[point.id] = element;
-                        }}
-                        className={`${styles.rowBtn} ${isSelected ? styles.rowBtnSelected : ''}`}
-                        data-testid={`g11-point-${point.id}`}
-                        tabIndex={isSelected ? 0 : -1}
-                        aria-current={isSelected ? 'true' : undefined}
-                        onClick={() => {
-                          setSelectedPointId(point.id);
-                          setSelectionKept(false);
-                        }}
-                        onKeyDown={(event) => handlePointKeyDown(event, index)}
-                      >
-                        <span className={styles.rowTitle}>{point.label}</span>
-                        <span className={styles.rowMain}>{`${point.short} · ${point.time}`}</span>
-                        <span className={styles.rowMeta}>Example data · Read-only</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
+          <div className={styles.column}>
+          <Panel title="In and out points" source={SAMPLE} headingLevel={3}>
+            <RowList aria-label="In and out points - Example data">
+              {EXAMPLE_POINTS.map((point, index) => {
+                const isSelected = point.id === selectedPointId;
+                const time = timeOf(point.id);
+                return (
+                  <li key={point.id}>
+                    <Row
+                      ref={(element) => {
+                        pointRefs.current[point.id] = element;
+                      }}
+                      data-testid={`g11-point-${point.id}`}
+                      tabIndex={isSelected ? 0 : -1}
+                      aria-current={isSelected ? 'true' : undefined}
+                      selected={isSelected}
+                      title={point.label}
+                      trailing={`${point.short} · ${clock(time)}`}
+                      meta={
+                        time === EXAMPLE_TIMES[point.id as keyof PointTimes]
+                          ? 'Example data · Read-only'
+                          : 'Example data · moved here, not saved'
+                      }
+                      {...pressProps(actions.choosePoint, point.id)}
+                      onKeyDown={(event) => handlePointKeyDown(event, index)}
+                    />
+                  </li>
+                );
+              })}
+            </RowList>
+            <p>↑↓ choose a point · ←→ move it 1 s, with Shift 5 s</p>
             {selectionKept ? (
-              <p className={styles.note} data-testid="g11-selection-kept">
-                {`Selection kept · Focus returns to ${selectedPoint.label} ${selectedPoint.time}. Scroll position unchanged.`}
+              <p data-testid="g11-selection-kept">
+                {`Selection kept · Focus returns to ${selectedPoint.label} ${selectedTime}. Scroll position unchanged.`}
               </p>
             ) : null}
-            <span
-              className={styles.srOnly}
-              data-testid="g11-live"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-            >
+            <span className="sr-only" data-testid="g11-live" role="status" aria-live="polite" aria-atomic="true">
               {selectionKept
-                ? `Selection kept. Focus returns to ${selectedPoint.label} ${selectedPoint.time}. Scroll position unchanged.`
+                ? `Selection kept. Focus returns to ${selectedPoint.label} ${selectedTime}. Scroll position unchanged.`
                 : ''}
             </span>
-          </section>
+          </Panel>
 
-          <section className={styles.sidePanel} aria-label="Rights" data-testid="g11-rights">
-            <header className={styles.panelHead}>
-              <h3 className={styles.panelTitle}>Rights</h3>
-              <span className={styles.chip}>Owner approvals</span>
-            </header>
-            <p className={styles.answerTitle}>Rights · Owner approvals</p>
-            <p className={styles.metaLine}>
-              Source licence, destination and storage are owner approvals.
+          <Panel title="Picture" source={NO_FOOTAGE} className={styles.grow} headingLevel={3}>
+            {preview}
+          </Panel>
+          </div>
+
+          <Panel title="Export queue · Example data" source={SAMPLE} headingLevel={3}>
+            <ExportQueue />
+          </Panel>
+
+          <Panel title="Rights · Owner approvals" source={SAMPLE} headingLevel={3} data-testid="g11-rights">
+            <div className={styles.rights}>
+              <div className={styles.stack}>
+            <p data-testid="g11-selection">
+              {`Selected · ${selectedPoint.label} ${selectedTime} · Example data`}
             </p>
-            <p className={styles.note} data-testid="g11-selection">
-              {`Selected · ${selectedPoint.label} ${selectedPoint.time} · Example data`}
-            </p>
-            <dl className={styles.kv}>
-              <div>
-                <dt>Source licence</dt>
-                <dd>Owner approval</dd>
-              </div>
-              <div>
-                <dt>Destination</dt>
-                <dd>Owner approval</dd>
-              </div>
-              <div>
-                <dt>Storage</dt>
-                <dd>Owner approval</dd>
-              </div>
-              <div>
-                <dt>Publishing</dt>
-                <dd>Never from render or retry</dd>
-              </div>
-            </dl>
-            <RulesBlock />
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                data-testid="g11-open-draft"
-                onClick={openExampleDraft}
-              >
+            <Facts
+              rows={[
+                ['Source licence', 'Owner approval'],
+                ['Destination', 'Owner approval'],
+                ['Storage', 'Owner approval'],
+                ['Publishing', 'Never from render or retry'],
+              ]}
+            />
+            <div className={styles.open}>
+              <Btn variant="chosen" action={actions.openDraft} data-testid="g11-open-draft">
                 Open example draft
-              </button>
-              <p className={styles.note}>
-                Shows an example draft in this dialog, not an Engine draft. Nothing renders or
-                publishes.
+              </Btn>
+              <p>
+                Shows an example draft in this dialog, not an Engine draft. Nothing renders or publishes.
               </p>
             </div>
-            <p className={styles.footerNote}>{copy.footer}</p>
-          </section>
+              </div>
+              <RulesBlock />
+            </div>
+          </Panel>
         </div>
-      ) : (
-        <div className={styles.body}>
-          <section className={styles.workPanel} aria-label="Preview" data-testid="g11-work">
-            <header className={styles.panelHead}>
-              <h3 className={styles.panelTitle}>Preview</h3>
-              <span className={styles.chip}>Example data</span>
-            </header>
+      </Bay>
+    );
+  }
 
-            <div className={styles.placeholder} data-testid="g11-placeholder">
-              <span className={styles.placeholderTag}>Placeholder · preview</span>
-              <p className={styles.placeholderTitle}>No footage - Example data</p>
-              <p className={styles.placeholderCopy}>
-                Placeholder frame. No footage is captured, rendered or shown here.
+  return (
+    <Bay
+      {...bay}
+      lead={
+        <Btn ref={backRef} action={actions.back} data-testid="g11-back-draft">
+          <span aria-hidden="true">←</span> Back to project
+        </Btn>
+      }
+    >
+      <div className={styles.draft}>
+        <Panel
+          hero
+          title={`${EXAMPLE_DRAFT} · film, sound, captions`}
+          source={SAMPLE}
+          className={styles.hero}
+          headingLevel={3}
+          data-testid="g11-work"
+        >
+          {film}
+          <div className={styles.line}>
+            <span data-testid="g11-named-draft">{`Named draft · ${EXAMPLE_DRAFT} · Example data`}</span>
+            <Meta>
+              If interrupted, the partial is kept and the outcome is shown as unknown. Nothing publishes.
+            </Meta>
+          </div>
+        </Panel>
+
+        <Panel title="Captions · Example data" source={SAMPLE} headingLevel={3}>
+          <RowList aria-label="Captions - Example data">
+            {EXAMPLE_CAPTIONS.map((caption, index) => {
+              const isSelected = caption.id === selectedCaptionId;
+              return (
+                <li key={caption.id}>
+                  <Row
+                    ref={(element) => {
+                      captionRefs.current[caption.id] = element;
+                    }}
+                    data-testid={`g11-caption-${caption.id}`}
+                    tabIndex={isSelected ? 0 : -1}
+                    aria-current={isSelected ? 'true' : undefined}
+                    selected={isSelected}
+                    title={caption.label}
+                    trailing={
+                      <span className={styles.captionEnd}>
+                        <span>Example data</span>
+                        <span>{caption.time}</span>
+                      </span>
+                    }
+                    {...pressProps(actions.chooseCaption, caption.id)}
+                    onKeyDown={(event) => handleCaptionKeyDown(event, index)}
+                  />
+                </li>
+              );
+            })}
+          </RowList>
+          {preview}
+        </Panel>
+
+        <Panel title="Review queue" source={SAMPLE} headingLevel={3} data-testid="g11-review">
+          <p className={styles.strong}>2 open items · Example data</p>
+          <ul className={styles.review} aria-label="Review items - Example data">
+            <li>
+              <StateChip tone="wait">Caption 2 · Check wording · Open</StateChip>
+            </li>
+            <li>
+              <StateChip tone="wait">Source licence · Owner approval · Waiting</StateChip>
+            </li>
+          </ul>
+          <p data-testid="g11-selection">
+            {`Selected · ${selectedCaption.label} ${selectedCaption.time} · Example data`}
+          </p>
+          <Facts
+            rows={[
+              ['Output', 'Private draft only'],
+              ['Captions', '4 · Example data'],
+              ['Review queue', '2 open items'],
+              ['Publishing', 'Never on render or retry'],
+            ]}
+          />
+          <RulesBlock />
+        </Panel>
+
+        <Panel
+          title="Render and export · Example data"
+          source={NO_TRANSPORT}
+          className={styles.render}
+          headingLevel={3}
+          data-testid="g11-render-block"
+        >
+          <div className={styles.split}>
+            <div className={styles.stack}>
+              <div>
+                <p>
+                  <StateChip tone="wait">Interrupted · Partial kept</StateChip>
+                </p>
+                <p className={styles.strong}>Outcome unknown · Not confirmed</p>
+              </div>
+              <p>
+                The render stopped before confirmation. Nothing is shown as finished and nothing is
+                published. The outcome is unknown until the resumed render returns.
               </p>
-              <p className={styles.placeholderNote}>Not a clip · no media is loaded</p>
-            </div>
-
-            <div className={styles.sectionBlock}>
-              <p className={styles.eyebrow}>Captions · Example data</p>
-              <ul className={styles.rows} aria-label="Captions - Example data">
-                {EXAMPLE_CAPTIONS.map((caption, index) => {
-                  const isSelected = caption.id === selectedCaptionId;
-                  return (
-                    <li key={caption.id}>
-                      <button
-                        type="button"
-                        ref={(element) => {
-                          captionRefs.current[caption.id] = element;
-                        }}
-                        className={`${styles.rowBtn} ${isSelected ? styles.rowBtnSelected : ''}`}
-                        data-testid={`g11-caption-${caption.id}`}
-                        tabIndex={isSelected ? 0 : -1}
-                        aria-current={isSelected ? 'true' : undefined}
-                        onClick={() => setSelectedCaptionId(caption.id)}
-                        onKeyDown={(event) => handleCaptionKeyDown(event, index)}
-                      >
-                        <span className={styles.rowTitle}>{caption.label}</span>
-                        <span className={styles.rowMain}>{caption.time}</span>
-                        <span className={styles.rowMeta}>Example data</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            <p className={styles.note} data-testid="g11-named-draft">
-              {`Named draft · ${EXAMPLE_DRAFT} · Example data`}
-            </p>
-            <p className={styles.note}>
-              If interrupted, the partial is kept and the outcome is shown as unknown. Nothing
-              publishes.
-            </p>
-          </section>
-
-          <section
-            className={styles.sidePanel}
-            aria-label="Review queue"
-            data-testid="g11-review"
-          >
-            <header className={styles.panelHead}>
-              <h3 className={styles.panelTitle}>Review queue</h3>
-              <span className={styles.chip}>2 open items</span>
-            </header>
-            <p className={styles.answerTitle}>Review queue</p>
-            <p className={styles.metaLine}>2 open items · Example data</p>
-            <p className={styles.note} data-testid="g11-selection">
-              {`Selected · ${selectedCaption.label} ${selectedCaption.time} · Example data`}
-            </p>
-            <ul className={styles.reviewList} aria-label="Review items - Example data">
-              <li className={styles.reviewItem}>Caption 2 · Check wording · Open</li>
-              <li className={styles.reviewItem}>Source licence · Owner approval · Waiting</li>
-            </ul>
-            <dl className={styles.kv}>
-              <div>
-                <dt>Output</dt>
-                <dd>Private draft only</dd>
-              </div>
-              <div>
-                <dt>Captions</dt>
-                <dd>4 · Example data</dd>
-              </div>
-              <div>
-                <dt>Review queue</dt>
-                <dd>2 open items</dd>
-              </div>
-              <div>
-                <dt>Publishing</dt>
-                <dd>Never on render or retry</dd>
-              </div>
-            </dl>
-
-            <div className={styles.renderBlock} data-testid="g11-render-block">
-              <p className={styles.eyebrow}>Render and export · Example data</p>
-              <p className={styles.answerTitle}>Interrupted · Partial kept</p>
-              <p className={styles.metaLine}>Outcome unknown · Not confirmed</p>
-              <p className={styles.bodyCopy}>
-                The render stopped before confirmation. Nothing is shown as finished and nothing
-                is published. The outcome is unknown until the resumed render returns.
-              </p>
-              <p className={styles.note} data-testid="g11-consent-warning">
+              <p data-testid="g11-consent-warning">
                 {`Render replay needs explicit consent. Resuming replays from ${EXAMPLE_DRAFT} and keeps the partial.`}
               </p>
-              <dl className={styles.kv}>
-                <div>
-                  <dt>File hash</dt>
-                  <dd>Example hash · bound to Example data</dd>
-                </div>
-                <div>
-                  <dt>Platform</dt>
-                  <dd>Example platform · owner approved</dd>
-                </div>
-                <div>
-                  <dt>Account</dt>
-                  <dd>Example account · owner approved</dd>
-                </div>
-                <div>
-                  <dt>Caption</dt>
-                  <dd>Example caption · owner approved</dd>
-                </div>
-              </dl>
-              <div className={styles.actions}>
-                <button
-                  type="button"
-                  className={styles.plainBtn}
-                  data-testid="g11-render-draft"
-                  disabled
-                  aria-describedby="g11-action-reason"
-                >
-                  Render draft
-                </button>
-                <p className={styles.note}>Renders a private draft on this Mac. Never publishes.</p>
-                <button
-                  type="button"
-                  className={styles.plainBtn}
-                  data-testid="g11-resume"
-                  disabled
-                  aria-describedby="g11-action-reason"
-                >
-                  {`Resume from ${EXAMPLE_DRAFT}`}
-                </button>
-                <p className={styles.note}>
-                  Replays from the named draft; the partial stays. Never publishes.
-                </p>
-                <button
-                  type="button"
-                  className={styles.plainBtn}
-                  data-testid="g11-save-copy"
-                  disabled
-                  aria-describedby="g11-action-reason"
-                >
-                  Save copy to this Mac
-                </button>
-                <p className={styles.note}>Saves one copy to this Mac. Never publishes.</p>
-                <button
-                  type="button"
-                  className={styles.plainBtn}
-                  data-testid="g11-export-approval"
-                  disabled
-                  aria-describedby="g11-action-reason"
-                >
-                  Open export approval
-                </button>
-                <p className={styles.note}>
-                  Opens one approval bound to this hash, platform, account and caption. Never
-                  publishes here.
-                </p>
-                <p className={styles.note} id="g11-action-reason" data-testid="g11-action-reason">
-                  {NO_TRANSPORT_REASON}
-                </p>
-              </div>
+              <Facts
+                rows={[
+                  ['File hash', 'Example hash · bound to Example data'],
+                  ['Platform', 'Example platform · owner approved'],
+                  ['Account', 'Example account · owner approved'],
+                  ['Caption', 'Example caption · owner approved'],
+                ]}
+              />
             </div>
-
-            <RulesBlock />
-            <p className={styles.footerNote}>{copy.footer}</p>
-          </section>
-        </div>
-      )}
-    </div>
+            <div className={styles.steps}>
+              <p id="g11-action-reason" data-testid="g11-action-reason" className={styles.strong}>
+                {NO_TRANSPORT_REASON}
+              </p>
+              {(
+                [
+                  ['g11-render-draft', 'Render draft', 'Renders a private draft on this Mac. Never publishes.'],
+                  [
+                    'g11-resume',
+                    `Resume from ${EXAMPLE_DRAFT}`,
+                    'Replays from the named draft; the partial stays. Never publishes.',
+                  ],
+                  ['g11-save-copy', 'Save copy to this Mac', 'Saves one copy to this Mac. Never publishes.'],
+                  [
+                    'g11-export-approval',
+                    'Open export approval',
+                    'Opens one approval bound to this hash, platform, account and caption. Never publishes here.',
+                  ],
+                ] as const
+              ).map(([id, label, note]) => (
+                <div key={id}>
+                  <Btn data-testid={id} disabled aria-describedby="g11-action-reason">
+                    {label}
+                  </Btn>
+                  <p>{note}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Panel>
+      </div>
+    </Bay>
   );
 }

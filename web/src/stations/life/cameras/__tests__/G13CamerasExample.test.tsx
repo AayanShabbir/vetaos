@@ -99,7 +99,11 @@ describe('G13 Cameras read-only example slice', () => {
     expect(root).toHaveTextContent('Freshness cutoff');
     expect(root).toHaveTextContent('UNKNOWN');
     expect(screen.queryByTestId('g13-placeholder')).not.toBeNull();
-    expect(root.querySelectorAll('video, img, canvas')).toHaveLength(0);
+    expect(root.querySelectorAll('video, img')).toHaveLength(0);
+    // The waterfalls draw on a canvas. A camera picture may not: none in the placeholder, none in the wall.
+    const canvases = [...root.querySelectorAll('canvas')];
+    expect(canvases).toHaveLength(2);
+    for (const canvas of canvases) expect(screen.getByTestId('g13-motion')).toContainElement(canvas);
 
     const stop = screen.getByTestId('g13-stop');
     expect(stop).toBeDisabled();

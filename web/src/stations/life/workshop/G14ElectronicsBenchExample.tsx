@@ -1,8 +1,9 @@
-import {
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { NamedAction } from '../../../actions/namedActions';
+import { Panel, type Source } from '../../../components/deck';
+import { Btn, Meta, StateChip } from '../../../components/kit/kit';
+import { useActions } from './bay/useActions';
+import { Blueprint } from './Blueprint';
 import styles from './G10WorkshopExample.module.css';
 
 interface ExamplePart {
@@ -51,16 +52,37 @@ function nextIndexFor(key: string, index: number, length: number): number | null
   return null;
 }
 
+const SAMPLE: Source = { state: 'sample', asOf: null };
+const NO_BENCH: Source = { state: 'unknown', asOf: null, reason: 'no bench is read in this build' };
+
+/** The strip under the drawing, as on a real sheet: what it is, where it comes from, what may be done to it. */
+const SHEET = [
+  ['Workshop project', 'Electronics bench'],
+  ['Source', 'Example data · Not live / Not probed'],
+  ['State', 'Design target, not implemented'],
+  ['Size', '120 × 80 mm · example'],
+  ['Access', 'Read-only'],
+] as const;
+
 export function G14ElectronicsBenchExample() {
   const [selectedId, setSelectedId] = useState(EXAMPLE_PARTS[0]!.id);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const selected =
-    EXAMPLE_PARTS.find((part) => part.id === selectedId) ?? EXAMPLE_PARTS[0]!;
+  const selected = EXAMPLE_PARTS.find((part) => part.id === selectedId) ?? EXAMPLE_PARTS[0]!;
 
-  const handleRowKeyDown = (
-    event: ReactKeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) => {
+  const actions = useMemo<NamedAction[]>(
+    () => [
+      {
+        name: 'workshop.choosePart',
+        label: (id) => `Show ${EXAMPLE_PARTS.find((part) => part.id === id)?.title ?? 'a part'} in the blueprint`,
+        blocked: (id) => (EXAMPLE_PARTS.some((part) => part.id === id) ? null : 'There is no such part.'),
+        run: setSelectedId,
+      },
+    ],
+    [],
+  );
+  useActions(actions);
+
+  const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const nextIndex = nextIndexFor(event.key, index, EXAMPLE_PARTS.length);
     if (nextIndex !== null) {
       event.preventDefault();
@@ -79,139 +101,93 @@ export function G14ElectronicsBenchExample() {
   };
 
   return (
-    <section
-      className={styles.bench}
-      aria-label="Electronics bench · Example data"
-      data-testid="g14-bench"
-    >
-      <header className={styles.panelHead}>
-        <div>
-          <p className={styles.eyebrow}>Workshop project</p>
-          <h3 className={styles.panelTitle}>Electronics bench</h3>
-        </div>
-        <div className={styles.headerMeta}>
-          <span className={styles.chip}>Example data</span>
-          <span className={styles.chip}>Design target, not implemented</span>
-          <span className={styles.chip}>Read-only</span>
-        </div>
-      </header>
+    <section className={styles.bench} aria-label="Electronics bench · Example data" data-testid="g14-bench">
+      <Panel
+        hero
+        title="Blueprint · bench lamp, taken apart"
+        source={SAMPLE}
+        className={styles.sheet}
+        headingLevel={3}
+      >
+        <Blueprint
+          parts={EXAMPLE_PARTS}
+          selectedId={selected.id}
+          action={actions[0]!}
+          buttonRef={(id, element) => {
+            rowRefs.current[id] = element;
+          }}
+          onKeyDown={handleRowKeyDown}
+        />
+        <dl className={styles.strip} data-testid="g14-provenance">
+          {SHEET.map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
 
-      <p className={styles.note} data-testid="g14-provenance">
-        Example data · Not live / Not probed
-      </p>
-
-      <div className={styles.benchGrid}>
-        <div className={styles.sectionBlock}>
-          <p className={styles.eyebrow}>Parts · Example data</p>
-          <ul className={styles.rows} aria-label="Parts - Example data">
-            {EXAMPLE_PARTS.map((part, index) => {
-              const isSelected = part.id === selected.id;
-              return (
-                <li key={part.id}>
-                  <button
-                    type="button"
-                    ref={(element) => {
-                      rowRefs.current[part.id] = element;
-                    }}
-                    className={`${styles.rowBtn} ${isSelected ? styles.rowBtnSelected : ''}`}
-                    data-testid={`g14-part-${part.id}`}
-                    tabIndex={isSelected ? 0 : -1}
-                    aria-current={isSelected ? 'true' : undefined}
-                    onClick={() => setSelectedId(part.id)}
-                    onKeyDown={(event) => handleRowKeyDown(event, index)}
-                  >
-                    <span className={styles.rowTitle}>{part.title}</span>
-                    <span className={styles.rowMain}>{part.main}</span>
-                    <span className={styles.rowMeta}>{part.meta}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        <div className={styles.sectionBlock} data-testid="g14-last-test">
-          <p className={styles.eyebrow}>Last test · Example data</p>
-          <p className={styles.answerTitle}>Unverified · Example data</p>
-          <p className={styles.metaLine}>Last known · Example data · 14:02</p>
-          <p className={styles.bodyCopy}>No bench read exists in this build.</p>
-        </div>
-
-        <div className={styles.sectionBlock}>
-          <p className={styles.eyebrow}>Saved photos · Example data</p>
-          <div className={styles.photoRow}>
-            {EXAMPLE_PHOTOS.map((time) => (
-              <div
-                key={time}
-                className={styles.photoTile}
-                data-testid={`g14-photo-${time}`}
-              >
-                <span className={styles.rowMain}>Saved photo, not live</span>
-                <span className={styles.rowMeta}>
-                  {`Placeholder · ${time} · Example data`}
-                </span>
-                <span className={styles.rowMeta}>
-                  No photo is captured, stored or shown.
-                </span>
-              </div>
-            ))}
+      <div className={styles.under}>
+        <Panel title="Next safe step" source={SAMPLE} headingLevel={3} data-testid="g14-next-step">
+          <div>
+            <p className={styles.step}>
+              <StateChip tone="wait">{`Confirm ${selected.title}`}</StateChip>
+            </p>
+            <p className={styles.strong}>{selected.step}</p>
+            <Meta>Example data · Design target, not implemented</Meta>
           </div>
-        </div>
-
-        <div className={styles.sectionBlock} data-testid="g14-next-step">
-          <p className={styles.eyebrow}>Next safe step</p>
-          <p className={styles.answerTitle}>{`Confirm ${selected.title}`}</p>
-          <p className={styles.bodyCopy}>{selected.step}</p>
-          <p className={styles.note}>Example data · Design target, not implemented</p>
-
           <div className={styles.actions}>
-            <button
-              type="button"
-              className={styles.plainBtn}
-              data-testid="g14-action-stop-test"
-              disabled
-              aria-describedby="g14-actions-note"
-            >
+            <Btn data-testid="g14-action-stop-test" disabled aria-describedby="g14-actions-note">
               Stop test
-            </button>
-            <button
-              type="button"
+            </Btn>
+            <Btn
               className={styles.primaryBtn}
               data-testid="g14-action-retention"
               disabled
               aria-describedby="g14-actions-note"
             >
               Request photo retention
-            </button>
-            <button
-              type="button"
-              className={styles.plainBtn}
-              data-testid="g14-action-recheck"
-              disabled
-              aria-describedby="g14-actions-note"
-            >
+            </Btn>
+            <Btn data-testid="g14-action-recheck" disabled aria-describedby="g14-actions-note">
               Recheck bench state
-            </button>
+            </Btn>
           </div>
-          <p className={styles.note} id="g14-actions-note" data-testid="g14-actions-note">
+          <p id="g14-actions-note" data-testid="g14-actions-note">
             {ACTIONS_REASON}
           </p>
+        </Panel>
 
-          <div className={styles.sectionBlock}>
-            <p className={styles.eyebrow}>Named entries · Example data</p>
-            <ul className={styles.rows} aria-label="Named entries - Example data">
-              <li className={styles.entryRow}>Workshop project · Example data</li>
-              <li className={styles.entryRow}>Camera access · Example data</li>
-            </ul>
-            <p className={styles.note}>
-              Named entries only. No navigation, camera access or permission change happens from
-              this example.
-            </p>
+        <Panel title="Last test · Example data" source={NO_BENCH} headingLevel={3} data-testid="g14-last-test">
+          <div>
+            <p className={styles.strong}>Unverified · Example data</p>
+            <p>Last known · Example data · 14:02</p>
+            <p>No bench read exists in this build.</p>
           </div>
-        </div>
-      </div>
+          <div>
+            <p className={styles.strong}>Named entries · Example data</p>
+            <ul className={styles.plain} aria-label="Named entries - Example data">
+              <li>Workshop project · Example data</li>
+              <li>Camera access · Example data</li>
+            </ul>
+            <Meta>
+              Named entries only. No navigation, camera access or permission change happens from this example.
+            </Meta>
+          </div>
+        </Panel>
 
-      <p className={styles.footerNote}>Design target, not implemented · Example data</p>
+        <Panel title="Saved photos" source={SAMPLE} headingLevel={3}>
+          <div className={styles.photos}>
+            {EXAMPLE_PHOTOS.map((time) => (
+              <div key={time} className={styles.photo} data-testid={`g14-photo-${time}`}>
+                <span className={styles.strong}>Saved photo, not live</span>
+                <span>{`Placeholder · ${time} · Example data`}</span>
+                <span>No photo is captured, stored or shown.</span>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </div>
     </section>
   );
 }
