@@ -13,6 +13,8 @@ use crate::error::Refusal;
 use crate::hub::Source;
 use crate::now;
 use crate::secret::Secret;
+#[cfg(feature = "veta")]
+use crate::wire::SourceState;
 use crate::wire::{LastAnswer, SourceHealth};
 
 /// The desktop app's own limit for one answer.
@@ -285,6 +287,14 @@ impl Engine {
             source.last_answer = answer;
         }
         change(&mut source);
+    }
+
+    /// Whether the last good answer was made-up data, and what is known of the engine itself.
+    #[cfg(feature = "veta")]
+    pub fn origin(&self) -> (bool, SourceState) {
+        let source = &self.sources[Part::Itself as usize];
+        let source = source.lock().unwrap_or_else(PoisonError::into_inner);
+        (source.sample, source.state.clone())
     }
 
     pub fn health(&self) -> [SourceHealth; 2] {

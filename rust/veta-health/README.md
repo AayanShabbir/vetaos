@@ -36,8 +36,11 @@ a record two are read: "typed in by hand", and the name of the time zone, which 
 ## As a library
 
 `check_watched` and `import_watched` tell how far they are and stop without a change when they are told to.
-`weights` gives the body weights for veta-fit. `sets::Sets` is a second small database, for workout sets: `add`,
-`edit`, `delete`, `list` and `all`, with mode 600 and the same rules for its folder. The feature `ts` only adds
+`weights` gives the body weights for veta-fit, with the state and the date of the export they are from. It tells
+"nothing was imported" from "the export has no weight". `sets::Sets` is a second small database, for workout sets: `add`,
+`edit`, `delete`, `list` and `all`, with mode 600 and the same rules for its folder. Sets are in the order of their time, down to the nanosecond; a log
+of the first version, which knew only seconds, is brought up to date when it is opened. `add` waits at most five seconds
+for another program that works in the folder, and then fails with nothing written. The feature `ts` only adds
 TypeScript types.
 
 ## The day of a number

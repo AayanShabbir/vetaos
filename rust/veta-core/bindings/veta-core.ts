@@ -373,9 +373,18 @@ export type FitBody = { v: number, day: FitDay,
  */
 sets: number,
 /**
- * How many body weights came from the Health export. `null`: they cannot be read, see `problem`.
+ * How many body weights came from the Health export. `null`: there is no export or it cannot be read, see
+ * `problem`. 0: the export has none.
  */
 weigh_ins: number | null,
+/**
+ * When the newest weight that counts at `at` was taken. It can be long ago.
+ */
+newest_weigh_in: string | null,
+/**
+ * How old the Health export is. `null`: it cannot be read, see `problem`.
+ */
+weigh_ins_from: SourceState | null,
 /**
  * Why the body weights are missing. The rest of the answer is still good.
  */
@@ -682,13 +691,22 @@ export type ToolForecast = { v: number, at: string, tool: string, unit: UsageUni
  */
 limit: number | null, resets_at: string | null,
 /**
- * Runs that did not say what they used. With any, the real use is higher than all numbers here.
+ * Runs since the last reset that did not say what they used, or have not ended. With any there is no forecast.
  */
 unknown_runs: number,
 /**
- * `null`: too few days since the last reset. It needs three.
+ * The part of the use since the last reset that is known. `null`: none is. It is never the whole while there
+ * is a `problem`, unless that is `too_few_days`.
  */
-forecast: Forecast | null, };
+used_at_least: number | null,
+/**
+ * `null`: nobody can say, see `problem`.
+ */
+forecast: Forecast | null,
+/**
+ * Why there is no forecast: `usage_unknown`, `reset_mid_day`, `history_too_short` or `too_few_days`.
+ */
+problem: Problem | null, };
 
 export type RunBroke = { run_id: string, cause: AutopsyCause, certainty: AutopsyCertainty | null, code: string | null, };
 

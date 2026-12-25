@@ -26,6 +26,8 @@ use crate::wire::{LastAnswer, State, Topic};
 mod analyze;
 #[cfg(feature = "fit")]
 mod fit;
+#[cfg(feature = "analyze")]
+mod forecast;
 #[cfg(feature = "github")]
 mod github;
 #[cfg(feature = "health")]
@@ -115,7 +117,7 @@ pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
     #[cfg(feature = "analyze")]
     let router = router
         .route("/v1/runs/{id}/autopsy", get(analyze::autopsy))
-        .route("/v1/tools/{id}/forecast", get(analyze::forecast))
+        .route("/v1/tools/{id}/forecast", get(analyze::tool_forecast))
         .route("/v1/since", get(analyze::since));
     #[cfg(feature = "veta")]
     let router = router
@@ -173,7 +175,27 @@ async fn place(app: &App) -> Result<tokio::sync::OwnedSemaphorePermit, crate::er
     })
 }
 
-/// Runs `work` on a thread for blocking work. Too late, its answer is thrown away, but it keeps its place
+/// As `blocking`, for work that changes something: nobody hears "too slow, try again" while it may still happen,
+/// or a second try would do it twice. The work has to have an end of its own.
+#[cfg(any(feature = "analyze", feature = "fit", feature = "health"))]
+async fn to_the_end<T: Send + 'static>(
+    place: tokio::sync::OwnedSemaphorePermit,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, crate::error::Refusal> {
+    let work = tokio::task::spawn_blocking(move || {
+        let _place = place;
+        work()
+    });
+    work.await.map_err(|_| {
+        crate::error::Refusal::new(
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "part_failed",
+            "This part of the gateway failed. The others go on.",
+        )
+    })
+}
+
+/// Only for reading. Runs `work` on a thread for blocking work. Too late, its answer is thrown away, but it keeps its place
 /// until it is over, so late work cannot pile up.
 #[cfg(any(feature = "analyze", feature = "fit", feature = "health"))]
 async fn blocking<T: Send + 'static>(
@@ -181,22 +203,37 @@ async fn blocking<T: Send + 'static>(
     time: Duration,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, crate::error::Refusal> {
-    let work = tokio::task::spawn_blocking(move || {
-        let _place = place;
-        work()
-    });
-    match tokio::time::timeout(time, work).await {
-        Ok(Ok(done)) => Ok(done),
-        Ok(Err(_)) => Err(crate::error::Refusal::new(
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            "part_failed",
-            "This part of the gateway failed. The others go on.",
-        )),
+    match tokio::time::timeout(time, to_the_end(place, work)).await {
+        Ok(done) => done,
         Err(_) => Err(crate::error::Refusal::new(
             axum::http::StatusCode::GATEWAY_TIMEOUT,
             "part_too_slow",
             "This part of the gateway did not answer in time.",
         )
         .retry(5)),
+    }
+}
+
+#[cfg(all(test, any(feature = "analyze", feature = "fit", feature = "health")))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_read_can_be_too_slow_and_a_change_is_always_answered() {
+        let places = Arc::new(tokio::sync::Semaphore::new(1));
+        let slow = || {
+            std::thread::sleep(Duration::from_millis(200));
+            7
+        };
+        let place = places.clone().acquire_owned().await.unwrap();
+        let read = blocking(place, Duration::from_millis(10), slow).await;
+        assert_eq!(read.unwrap_err().1.code, "part_too_slow");
+        // The read that nobody waits for still has the place, so late work cannot pile up.
+        assert!(places.try_acquire().is_err());
+        let place = places.clone().acquire_owned().await.unwrap();
+        assert_eq!(to_the_end(place, slow).await.unwrap(), 7);
+        let place = places.clone().acquire_owned().await.unwrap();
+        let failed = to_the_end(place, || std::panic::resume_unwind(Box::new(())));
+        assert_eq!(failed.await.map(|()| 0).unwrap_err().1.code, "part_failed");
     }
 }

@@ -50,14 +50,27 @@ threads of its own, four at a time.
 | --- | --- | --- |
 | `health` | `GET /v1/health/summary?days=` | 1 to 730 days, 90 without it. |
 | | `POST /v1/health/import` | `{ path, replace? }`, the full path. 202, then `put` frames on topic `health`: `checking`, `importing`, `done` or `failed`. The whole file is checked before anything is written. One at a time, at most 30 minutes. |
-| `fit` | `GET /v1/fit/body?at=` | Now without it. Body weights come from the Health database; `problem` says why they are missing. |
-| | `GET`, `POST /v1/fit/sets`, `PUT`, `DELETE /v1/fit/sets/{id}` | The log of sets, a file with mode 0600. `?limit=` up to 500, `?before=` the `next` of a page. |
+| `fit` | `GET /v1/fit/body?at=` | Now without it. Body weights come from the Health database: `weigh_ins_from` says how old the export is, `newest_weigh_in` how old the weight. `weigh_ins: null` is "not known", with the reason in `problem`; 0 is an export without a weight. |
+| | `GET`, `POST /v1/fit/sets`, `PUT`, `DELETE /v1/fit/sets/{id}` | The log of sets, a file with mode 0600. `?limit=` up to 500, `?before=` the `next` of a page. A change is answered with what became of it, never with "too slow" while it may still be written. |
 | `github` | `GET /v1/github/deck` | Can take a minute. One deck for everyone, given again for 60 seconds. |
 | `analyze` | `GET /v1/runs/{id}/autopsy` | For runs of the newest 100 requests. `complete: false`: the request still works. |
-| | `GET /v1/tools/{id}/forecast` | From the engine's `/engine/v1/usage/daily`. The limit comes from `[[usage_limits]]`. |
-| | `GET /v1/since?topic=&seq=` | What the frames after `seq` changed. `complete: false`: older ones are gone. |
+| | `GET /v1/tools/{id}/forecast` | From the engine's `/engine/v1/usage/daily`, see below. The limit comes from `[[usage_limits]]`. |
+| | `GET /v1/since?topic=&seq=` | What the frames after `seq` changed. `complete: false`: older ones are gone. `needs_owner: null`: not all requests could be read, at most 2000 are. |
 | `veta` | `POST /v1/veta/ask` | `{ text, module?, screen? }`. 202, then `delta` frames on topic `veta`, the last one `done`. Two questions at a time. 503 without a local model. |
 | | `POST /v1/veta/ask/{ask_id}/cancel` | Also stops a report that the engine works on for it. |
+
+### When there is no forecast
+
+`forecast` is null, `problem` says why, and `used_at_least` is what is known:
+
+- `usage_unknown`: a run since the last reset did not say what it used, or has not ended. With `unit = "runs"` this
+  never happens.
+- `reset_mid_day`: the engine counts whole UTC days, so after a reset in the middle of a day with runs nobody can say
+  which of them count. A `reset` at `00:00:00Z` always works.
+- `history_too_short`: the engine's answer does not reach back to the last reset.
+- `too_few_days`: it needs three days since the last reset.
+
+A run counts on the day it started. Only runs that this engine started are in it, not what else used the account.
 
 ### What Veta can do
 
@@ -66,6 +79,7 @@ She reads with tools over the same data, and she can prepare `approve_request`, 
 owner confirms it at `/v1/actions/{confirm_id}/confirm`. The model never sees that id, no tool confirms, and
 `actions::confirm` takes a value that only a request with the token has. What tools find is seen only after the
 plan is fixed, so text in a log cannot choose a tool.
+What comes from an engine with made-up data says SAMPLE, in the record and in the name of its source.
 
 A question that needs a report is offered too, as `veta_report` with every term from `[veta.report]`. After the yes the
 gateway makes that one request at the engine, checks that the engine kept the terms, and starts it. The goal has room

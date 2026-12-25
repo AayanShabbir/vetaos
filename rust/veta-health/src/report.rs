@@ -263,7 +263,7 @@ pub fn build(store: Option<&Store>, days: u32, now: i64) -> Result<Summary, Erro
 
 const BAD_CLOCK: Error = Error::Unsafe("the clock of this computer is wrong");
 
-fn judge_source(as_of: Option<Stamp>, now: i64) -> SourceState {
+pub(crate) fn judge_source(as_of: Option<Stamp>, now: i64) -> SourceState {
     let Some(at) = as_of else {
         return SourceState {
             state: "unknown",

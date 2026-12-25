@@ -14,10 +14,10 @@ use veta_health::sets::{Entry, Logged, MAX_PAGE, Page, Sets};
 use veta_health::{Error, weights};
 
 use super::health_error::refusal;
-use super::{bad_query, blocking, not_set_up, place, read_json};
+use super::{bad_query, blocking, not_set_up, place, read_json, to_the_end};
 use crate::App;
 use crate::error::Refusal;
-use crate::wire::{FitBody, V};
+use crate::wire::{FitBody, Problem, SourceState, State, V};
 
 const TIME: Duration = Duration::from_secs(15);
 /// Several a day for many years.
@@ -48,6 +48,17 @@ async fn on_disk<T: Send + 'static>(
 ) -> Result<T, Refusal> {
     let sets = sets(app)?;
     let done = blocking(place(app).await?, TIME, move || work(&sets)).await?;
+    done.map_err(|error| wrong(&error))
+}
+
+/// For a change: the answer is what really became of it. SQLite and the wait for the folder give up by themselves,
+/// and then nothing was written.
+async fn change<T: Send + 'static>(
+    app: &App,
+    work: impl FnOnce(&Sets) -> Result<T, Error> + Send + 'static,
+) -> Result<T, Refusal> {
+    let sets = sets(app)?;
+    let done = to_the_end(place(app).await?, move || work(&sets)).await?;
     done.map_err(|error| wrong(&error))
 }
 
@@ -110,16 +121,25 @@ pub async fn body(
 pub async fn read(app: &App, at: OffsetDateTime) -> Result<(Day, FitBody), Refusal> {
     let sets = sets(app)?;
     let health = app.config.health.as_ref().map(|health| health.db.clone());
+    let now = OffsetDateTime::now_utc().unix_timestamp();
     let work = move || {
         let logged = sets.all().map_err(|error| wrong(&error))?;
         // Without them only the lifts with the own body are unknown, so an error here is no reason to stop.
         let weigh_ins = match &health {
             None => Err(not_set_up("health")),
-            Some(db) => weights(db, MAX_WEIGH_INS).map_err(|error| refusal(&error)),
+            Some(db) => weights(db, MAX_WEIGH_INS, now).map_err(|error| refusal(&error)),
         };
-        let (weigh_ins, problem) = match weigh_ins {
-            Ok(weigh_ins) => (Some(weigh_ins), None),
-            Err(refusal) => (None, Some(refusal.1)),
+        let (weigh_ins, source, problem) = match weigh_ins {
+            Ok(found) => {
+                // No export is not the same as an export without a weight.
+                let missing = found.newest.is_none().then(|| Problem {
+                    code: "health_not_imported".into(),
+                    say: "No Health export has been imported yet.".into(),
+                    retry_after_s: None,
+                });
+                (found.newest, Some(found.source), missing)
+            }
+            Err(refusal) => (None, None, Some(refusal.1)),
         };
         let usable = weigh_ins.iter().flatten();
         let usable = usable.filter(|(_, grams)| BODY.contains(grams));
@@ -139,11 +159,23 @@ pub async fn read(app: &App, at: OffsetDateTime) -> Result<(Day, FitBody), Refus
             let say = format!("The log cannot be counted: {error}.");
             Refusal::new(StatusCode::UNPROCESSABLE_ENTITY, "fit_refused", &say)
         })?;
+        let used = log.weigh_ins.iter().map(|weigh_in| weigh_in.time);
+        let newest = used.filter(|time| *time <= at).max();
         let body = FitBody {
             v: V,
             day: serde_json::Value::Null,
             sets: log.sets.len(),
             weigh_ins: weigh_ins.map(|_| log.weigh_ins.len()),
+            newest_weigh_in: newest.and_then(|time| time.format(&Rfc3339).ok()),
+            weigh_ins_from: source.map(|source| SourceState {
+                state: match source.state {
+                    "live" => State::Live,
+                    "stale" => State::Stale,
+                    _ => State::Unknown,
+                },
+                as_of: source.as_of,
+                reason: source.reason,
+            }),
             problem,
         };
         Ok((day, body))
@@ -181,7 +213,7 @@ pub async fn add(
 ) -> Result<(StatusCode, Json<Logged>), Refusal> {
     let entry: Entry = read_json(&app, request).await?;
     check(&entry)?;
-    let set = on_disk(&app, move |sets| sets.add(&entry)).await?;
+    let set = change(&app, move |sets| sets.add(&entry)).await?;
     Ok((StatusCode::CREATED, Json(set)))
 }
 
@@ -197,7 +229,7 @@ pub async fn edit(
     let id = number(id)?;
     let entry: Entry = read_json(&app, request).await?;
     check(&entry)?;
-    on_disk(&app, move |sets| sets.edit(id, &entry))
+    change(&app, move |sets| sets.edit(id, &entry))
         .await
         .map(Json)
 }
@@ -207,6 +239,6 @@ pub async fn delete(
     id: Result<Path<i64>, PathRejection>,
 ) -> Result<StatusCode, Refusal> {
     let id = number(id)?;
-    on_disk(&app, move |sets| sets.delete(id)).await?;
+    change(&app, move |sets| sets.delete(id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }

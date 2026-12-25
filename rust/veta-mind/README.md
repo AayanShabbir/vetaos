@@ -12,7 +12,8 @@ of typed, permission-scoped tools and implements `ReportGateway::report`. That
 method must only request a report, map the reviewed claims into
 `{"claims":[{"text":"...","source":"..."}]}` using the supplied evidence IDs,
 and cancel underlying work on drop. Do not forward a report's free-form summary.
-`Request::brief` fits the question and its fenced data into an engine's short goal.
+`Request::brief` fits the question and its fenced data into an engine's short goal. Both are JSON there, so nothing
+in them can close the fence and every character of them arrives.
 
 ```rust,no_run
 use std::sync::Arc;

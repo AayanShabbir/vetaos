@@ -1,9 +1,9 @@
 //! The private database: one SQLite file (0600) in a folder of its own (0700).
-use std::fs::{DirBuilder, File};
+use std::fs::{DirBuilder, File, TryLockError};
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jiff::tz::TimeZone;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Statement, TransactionBehavior, params};
@@ -143,7 +143,7 @@ pub struct WorkoutRow {
 impl Store {
     /// Opens the database, or makes it with its folder. Waits while another import into this folder runs.
     pub fn create(path: &Path) -> Result<Self, Error> {
-        let (dir, path, lock, mut made) = make_folder(path)?;
+        let (dir, path, lock, mut made) = make_folder(path, None)?;
         make_file(&dir, &path, &mut made)?;
         let db = match connect(&dir, &path) {
             Ok(db) => db,
@@ -398,7 +398,11 @@ impl Put<'_> {
 
 /// Makes the folder if it is missing, and holds it against every other program that makes something in it.
 /// Dropped in reverse, what was made for nothing goes before the lock does.
-pub(crate) fn make_folder(path: &Path) -> Result<(OwnedFd, PathBuf, File, Made), Error> {
+/// With `most` it gives up after that long, and then nothing was made.
+pub(crate) fn make_folder(
+    path: &Path,
+    most: Option<Duration>,
+) -> Result<(OwnedFd, PathBuf, File, Made), Error> {
     let mut made = Made::default();
     let folder = folder(path);
     let missing = folder
@@ -412,7 +416,22 @@ pub(crate) fn make_folder(path: &Path) -> Result<(OwnedFd, PathBuf, File, Made),
     let (dir, path) = private(path)?;
     // Without it, an import that fails could take away the file that another one just filled.
     let lock = File::from(dir.try_clone()?);
-    lock.lock()?;
+    match most {
+        None => lock.lock()?,
+        Some(most) => {
+            let end = Instant::now() + most;
+            while let Err(why) = lock.try_lock() {
+                match why {
+                    TryLockError::Error(why) => return Err(why.into()),
+                    TryLockError::WouldBlock if Instant::now() >= end => {
+                        let busy = "another program works in this folder, nothing was written";
+                        return Err(Error::Database(busy.into()));
+                    }
+                    TryLockError::WouldBlock => std::thread::sleep(Duration::from_millis(20)),
+                }
+            }
+        }
+    }
     Ok((dir, path, lock, made))
 }
 

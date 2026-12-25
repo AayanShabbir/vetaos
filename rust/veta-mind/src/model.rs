@@ -111,8 +111,8 @@ impl Request {
             let screen = screen.as_ref().map(|text| cut(text, share));
             let data = fenced(&json!({"screen":screen, "evidence":records}));
             format!(
-                "{before}\nThe question: {}\n<data>{data}</data>",
-                fence_free(&self.question)
+                "{before}\nThe question, as a JSON string: {}\n<data>{data}</data>",
+                fenced(&json!(self.question))
             )
         };
         let fits = |share: &usize| build(*share).chars().count() <= most;
@@ -152,16 +152,12 @@ fn cut(text: &str, most: usize) -> String {
     kept + CUT
 }
 
-/// JSON without the characters that could open or close a fence.
+/// JSON without the characters that could open or close a fence. Any JSON reader gives back the exact text.
 fn fenced(data: &Value) -> String {
     data.to_string()
         .replace('<', "\\u003c")
         .replace('>', "\\u003e")
         .replace('`', "\\u0060")
-}
-
-fn fence_free(text: &str) -> String {
-    text.replace(['<', '>', '`'], " ")
 }
 
 #[derive(Deserialize)]

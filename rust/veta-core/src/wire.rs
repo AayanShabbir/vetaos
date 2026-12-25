@@ -500,9 +500,14 @@ pub struct FitBody {
     /// How many sets are in the log.
     #[cfg_attr(test, ts(type = "number"))]
     pub sets: usize,
-    /// How many body weights came from the Health export. `null`: they cannot be read, see `problem`.
+    /// How many body weights came from the Health export. `null`: there is no export or it cannot be read, see
+    /// `problem`. 0: the export has none.
     #[cfg_attr(test, ts(type = "number | null"))]
     pub weigh_ins: Option<usize>,
+    /// When the newest weight that counts at `at` was taken. It can be long ago.
+    pub newest_weigh_in: Option<String>,
+    /// How old the Health export is. `null`: it cannot be read, see `problem`.
+    pub weigh_ins_from: Option<SourceState>,
     /// Why the body weights are missing. The rest of the answer is still good.
     pub problem: Option<Problem>,
 }
@@ -544,12 +549,17 @@ pub struct ToolForecast {
     /// From the config of the gateway. `null`: none is set, so only the pace is told.
     pub limit: Option<f64>,
     pub resets_at: Option<String>,
-    /// Runs that did not say what they used. With any, the real use is higher than all numbers here.
+    /// Runs since the last reset that did not say what they used, or have not ended. With any there is no forecast.
     #[cfg_attr(test, ts(type = "number"))]
     pub unknown_runs: u64,
-    /// `null`: too few days since the last reset. It needs three.
+    /// The part of the use since the last reset that is known. `null`: none is. It is never the whole while there
+    /// is a `problem`, unless that is `too_few_days`.
+    pub used_at_least: Option<f64>,
+    /// `null`: nobody can say, see `problem`.
     #[cfg_attr(test, ts(type = "Forecast | null"))]
     pub forecast: Option<Value>,
+    /// Why there is no forecast: `usage_unknown`, `reset_mid_day`, `history_too_short` or `too_few_days`.
+    pub problem: Option<Problem>,
 }
 
 /// `GET /v1/since?topic=&seq=`: what the frames after `seq` changed.
