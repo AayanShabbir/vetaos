@@ -133,13 +133,9 @@
   color: var(--hv-status-working);
 }
 
-.statusZone [data-ledger-state='cached'] {
+/* Broken but safe: no run and no data is in danger, so it is not red. */
+.statusZone [data-ledger-state]:is([data-ledger-state='cached'], [data-ledger-state='unavailable'], [data-ledger-state='denied']) {
   color: var(--hv-status-attention);
-}
-
-.statusZone [data-ledger-state='unavailable'],
-.statusZone [data-ledger-state='denied'] {
-  color: var(--hv-status-offline);
 }
 
 .footerStation {

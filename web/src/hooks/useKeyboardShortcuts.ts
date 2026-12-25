@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { pressAction } from '../actions/namedActions';
-import { DOMAIN_ORDER, ENGINE_TAB_ORDER } from '../data/shell';
+import { DOMAIN_ORDER, ENGINE_TAB_ORDER, STATIONS } from '../data/shell';
 import { escapeInside, getMode, setMode } from '../shell/command/mode';
 import { useStation } from '../shell/useStation';
 import { toggleMute } from '../sound';
@@ -147,13 +147,7 @@ export function useKeyboardShortcuts(): void {
           leaveEngine();
           return;
         }
-        if (
-          activeDomain === 'school' ||
-          activeDomain === 'fitness' ||
-          activeDomain === 'money' ||
-          activeDomain === 'knowledge' ||
-          activeDomain === 'settings'
-        ) {
+        if (activeDomain !== 'life') {
           event.preventDefault();
           leaveStation();
         }
@@ -180,6 +174,14 @@ export function useKeyboardShortcuts(): void {
         } else {
           selectEngineTab(targetTab);
         }
+        return;
+      }
+
+      // b and i -> Brief and Inbox, the two stations without a number
+      const lettered = STATIONS.find((item) => item.shortcut === event.key);
+      if (lettered) {
+        event.preventDefault();
+        selectStation(lettered.id);
         return;
       }
 

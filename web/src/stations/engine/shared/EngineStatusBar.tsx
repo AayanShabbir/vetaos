@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useNow } from '../../../components/deck/hooks';
 import { PLAN_SAMPLE } from '../../../data/enginePlan';
 import { useEngine } from '../../../data/engineStore';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
 import { useLedger } from '../../../ledger/ledgerStore';
-import { formatLedgerFooter } from '../../../shell/ledgerStatusLine';
+import { formatLedgerFooter, LEDGER_MARK } from '../../../shell/ledgerStatusLine';
 import { useStation } from '../../../shell/useStation';
 import styles from './EngineStatusBar.module.css';
 
@@ -13,11 +13,7 @@ export function EngineStatusBar() {
   const { activeEngineTab, selectEngineTab } = useStation();
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
   // The ledger's age is part of the line, so it has to keep counting.
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
+  const now = new Date(useNow(ledgerReadStatus === 'live' || ledgerReadStatus === 'cached'));
   const tasks = activeWorkspace
     ? DEMO_SNAPSHOT.tasks.filter((task) => task.workspace_id === activeWorkspace.workspace_id)
     : [];
@@ -44,7 +40,7 @@ export function EngineStatusBar() {
       <button type="button" className={`${styles.item} ${styles.end}`} onClick={() => void refreshLedger()}>
         <span className={styles.label}>Ledger</span>
         <span className={`${styles.value} ${styles.ledger}`} data-state={ledgerReadStatus}>
-          {formatLedgerFooter(ledgerReadStatus, ledgerResult, now)}
+          <span aria-hidden="true">{LEDGER_MARK[ledgerReadStatus]}</span> {formatLedgerFooter(ledgerReadStatus, ledgerResult, now)}
         </span>
       </button>
     </footer>

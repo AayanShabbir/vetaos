@@ -255,9 +255,11 @@ function taskShelf(tasks: DataInput['tasks']): Shelf {
   };
 }
 
-export function buildData(input: DataInput): CommandData {
-  const requests = requestShelf(input);
-  const tasks = taskShelf(input.tasks);
+/**
+ * What needs the owner, for the command line, the palette and the key `n`. This is the only place in the shell that
+ * decides it: when `needsYou()` of the Overview is joined, only the return below changes.
+ */
+function needsOf(requests: Shelf, tasks: Shelf): Shelf {
   // Sample gates join only when everything is a sample, so a sample never sends the owner anywhere for real.
   const gates =
     requests.source === 'sample'
@@ -265,10 +267,16 @@ export function buildData(input: DataInput): CommandData {
           .filter((task) => task.needsOwner)
           .map((task): Thing => ({ ...task, screen: 'approval', row: `approval-task-${task.id}`, rowText: task.title }))
       : [];
+  return { ...requests, things: [...requests.things.filter((item) => item.needsOwner), ...gates] };
+}
+
+export function buildData(input: DataInput): CommandData {
+  const requests = requestShelf(input);
+  const tasks = taskShelf(input.tasks);
   return {
     requests,
     runs: runShelf(input, requests),
     tasks,
-    needs: { ...requests, things: [...requests.things.filter((item) => item.needsOwner), ...gates] },
+    needs: needsOf(requests, tasks),
   };
 }

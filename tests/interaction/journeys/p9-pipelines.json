@@ -32,7 +32,7 @@
       "expect": {
         "textIncludes": {
           "sel": "#pipeline-active-ws-name",
-          "text": "Earth Shader Calibration"
+          "text": "Elbow Sensor Calibration"
         }
       }
     },

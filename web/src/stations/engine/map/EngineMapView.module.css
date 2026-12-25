@@ -228,7 +228,8 @@
   background: var(--apple-blue-label);
 }
 
-.flows[data-hidden] > span {
+.flows[data-hidden] > span,
+.map[data-workspace] .flows > span {
   animation-play-state: paused;
 }
 

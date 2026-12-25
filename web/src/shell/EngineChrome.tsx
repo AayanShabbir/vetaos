@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ActionButton } from '../actions/ActionButton';
 import { registerActions, type NamedAction } from '../actions/namedActions';
+import { useNow } from '../components/deck/hooks';
 import { useLedger } from '../ledger/ledgerStore';
 import { EngineSidebar } from './EngineSidebar';
-import { formatLedgerFooter } from './ledgerStatusLine';
+import { formatLedgerFooter, LEDGER_MARK } from './ledgerStatusLine';
 import { SEARCH_KEY } from './searchKey';
 import {
   ENGINE_TAB_LABELS,
@@ -17,36 +18,8 @@ import { wayBack } from './veta/keys';
 import { VETA_PLACE, VetaRailEntry } from './veta/VetaRailEntry';
 import styles from './EngineChrome.module.css';
 
-/** The time, once a second. It rests while the page is hidden, or while nothing on the screen needs it. */
-export function useClock(on = true): Date {
-  const [now, setNow] = useState(() => new Date());
-  const [wasOn, setWasOn] = useState(on);
-  if (wasOn !== on) {
-    // Back after a rest: the old time must not be shown, not even for a second.
-    setWasOn(on);
-    setNow(new Date());
-  }
-  useEffect(() => {
-    if (!on) return;
-    let id: number | undefined;
-    const tick = () => setNow(new Date());
-    const start = () => {
-      window.clearInterval(id);
-      id = document.hidden ? undefined : window.setInterval(tick, 1000);
-    };
-    const onSight = () => {
-      if (!document.hidden) tick();
-      start();
-    };
-    start();
-    document.addEventListener('visibilitychange', onSight);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', onSight);
-    };
-  }, [on]);
-  return now;
-}
+/** The shared clock as a date. Give false where nothing on the screen needs it. */
+export const useClock = (on = true): Date => new Date(useNow(on));
 
 function formatMenuClock(now: Date) {
   return {
@@ -136,6 +109,20 @@ export function EngineTabIcon({ tab }: { tab: EngineTabId }) {
 }
 
 function StationRailIcon({ id }: { id: StationId }) {
+  if (id === 'brief') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 18 H21 M6.5 18 A5.5 5.5 0 0 1 17.5 18 M12 5 V8.5 M4.5 9.5 L7 11.5 M19.5 9.5 L17 11.5" />
+      </svg>
+    );
+  }
+  if (id === 'inbox') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 5 H20 V19 H4 Z M4 13 H9 L10.5 15.5 H13.5 L15 13 H20" />
+      </svg>
+    );
+  }
   if (id === 'life') {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -175,8 +162,7 @@ function StationRailIcon({ id }: { id: StationId }) {
   if (id === 'engine') {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="3" />
-        <ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(-24 12 12)" />
+        <path d="M7 7 H17 V17 H7 Z M10.5 10.5 H13.5 V13.5 H10.5 Z M10 7 V3.5 M14 7 V3.5 M10 20.5 V17 M14 20.5 V17 M7 10 H3.5 M7 14 H3.5 M20.5 10 H17 M20.5 14 H17" />
       </svg>
     );
   }
@@ -306,7 +292,7 @@ export function EngineChrome() {
         <div className={styles.statusZone}>
           <span className={styles.zoneLabel}>Ledger</span>
           <span id="status-ledger" data-testid="status-ledger" data-ledger-state={ledgerReadStatus}>
-            {formatLedgerFooter(ledgerReadStatus, ledgerResult, clock)}
+            <span aria-hidden="true">{LEDGER_MARK[ledgerReadStatus]}</span> {formatLedgerFooter(ledgerReadStatus, ledgerResult, clock)}
           </span>
         </div>
         <div className={styles.statusZone}>

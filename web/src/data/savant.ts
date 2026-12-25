@@ -132,7 +132,7 @@ export const WORLD_PAD = 24;
 
 export const RECENT_RUNS: readonly RecentRunItem[] = [
   { time: '11:04', workspace: 'Harness Orchestration', tone: 'green', outcome: 'Succeeded', duration: '14m' },
-  { time: '10:48', workspace: 'Earth Shader Calibration', tone: 'green', outcome: 'Succeeded', duration: '8m' },
+  { time: '10:48', workspace: 'Elbow Sensor Calibration', tone: 'green', outcome: 'Succeeded', duration: '8m' },
   {
     time: '10:16',
     workspace: 'Harness Orchestration',
@@ -141,7 +141,7 @@ export const RECENT_RUNS: readonly RecentRunItem[] = [
     duration: '22m',
     cause: 'Paused for approval at Engineer: worker core',
   },
-  { time: '09:52', workspace: 'Earth Shader Calibration', tone: 'green', outcome: 'Succeeded', duration: '6m' },
+  { time: '09:52', workspace: 'Elbow Sensor Calibration', tone: 'green', outcome: 'Succeeded', duration: '6m' },
   { time: '09:32', workspace: 'Harness Orchestration', tone: 'green', outcome: 'Succeeded', duration: '13m' },
   {
     time: '09:04',
@@ -151,7 +151,7 @@ export const RECENT_RUNS: readonly RecentRunItem[] = [
     duration: '1m',
     cause: 'Workspace has no tasks to run',
   },
-  { time: '08:40', workspace: 'Earth Shader Calibration', tone: 'green', outcome: 'Succeeded', duration: '9m' },
+  { time: '08:40', workspace: 'Elbow Sensor Calibration', tone: 'green', outcome: 'Succeeded', duration: '9m' },
   { time: '08:12', workspace: 'Harness Orchestration', tone: 'green', outcome: 'Succeeded', duration: '16m' },
 ];
 
@@ -180,7 +180,7 @@ export const DEMO_SNAPSHOT: SavantSnapshot = {
     },
     {
       workspace_id: 'demo-ws-shader',
-      name: 'Earth Shader Calibration',
+      name: 'Elbow Sensor Calibration',
       status: 'open',
       description: 'Illustrative plan and sequential calibration chain.',
       priority: 'medium',
@@ -378,7 +378,7 @@ export const DEMO_SNAPSHOT: SavantSnapshot = {
     {
       task_id: 'demo-s00',
       workspace_id: 'demo-ws-shader',
-      title: 'Plan: scope the shader pass',
+      title: 'Plan: scope the sensor pass',
       status: 'done',
       priority: 'medium',
       depends_on: [],
@@ -398,7 +398,7 @@ export const DEMO_SNAPSHOT: SavantSnapshot = {
     {
       task_id: 'demo-s01',
       workspace_id: 'demo-ws-shader',
-      title: 'Calibrate Rayleigh atmosphere Fresnel rim',
+      title: 'Calibrate the encoder zero on both motors',
       status: 'done',
       priority: 'medium',
       depends_on: ['demo-s00'],
@@ -410,8 +410,8 @@ export const DEMO_SNAPSHOT: SavantSnapshot = {
       elapsed: '09m 30s',
       budget: '15m',
       stepLog: [
-        '12:00:04 [shader] Tuned atmospheric ice scattering rim',
-        '12:09:34 [done] Locked limb luminance curve',
+        '12:00:04 [sensor] Aligned both encoders to one index mark',
+        '12:09:34 [done] Locked encoder offset table',
       ],
       created_at: '2026-11-21T12:00:00Z',
       updated_at: '2026-11-22T12:00:00Z',
@@ -419,7 +419,7 @@ export const DEMO_SNAPSHOT: SavantSnapshot = {
     {
       task_id: 'demo-s02',
       workspace_id: 'demo-ws-shader',
-      title: 'Boost night-side city lights falloff',
+      title: 'Smooth the slow-speed torque falloff',
       status: 'in-progress',
       priority: 'high',
       depends_on: ['demo-s01'],
@@ -431,8 +431,8 @@ export const DEMO_SNAPSHOT: SavantSnapshot = {
       elapsed: '07m 44s',
       budget: '20m',
       stepLog: [
-        '13:01:12 [shader] Isolated champagne-gold lights from navy floor',
-        '13:08:56 [active] Profiling terminator smoothness',
+        '13:01:12 [sensor] Isolated the ripple below ten turns a minute',
+        '13:08:56 [active] Profiling low speed smoothness',
       ],
       created_at: '2026-11-22T13:00:00Z',
       updated_at: '2026-11-23T14:00:00Z',
@@ -440,7 +440,7 @@ export const DEMO_SNAPSHOT: SavantSnapshot = {
     {
       task_id: 'demo-s03',
       workspace_id: 'demo-ws-shader',
-      title: 'Validate 2D SVG fallback label clearances',
+      title: 'Validate the encoder fallback on one line',
       status: 'todo',
       priority: 'medium',
       depends_on: ['demo-s02'],
@@ -451,7 +451,7 @@ export const DEMO_SNAPSHOT: SavantSnapshot = {
       verifier: 'AGY',
       elapsed: '00m 00s',
       budget: '10m',
-      stepLog: ['15:00:00 [queued] Pending night-side city lights shader'],
+      stepLog: ['15:00:00 [queued] Pending the slow-speed torque falloff'],
       created_at: '2026-11-23T15:00:00Z',
       updated_at: '2026-11-23T18:15:00Z',
     },

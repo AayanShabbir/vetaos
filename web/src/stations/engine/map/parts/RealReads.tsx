@@ -30,7 +30,8 @@ function ReadRow({ name, reading, source }: Read) {
       <svg className={styles.readLine} data-down={!up || undefined} data-broke={broke || undefined} aria-hidden="true">
         <line x1="0" x2="100%" y1="6.5" y2="6.5" />
       </svg>
-      {up ? null : <Verdict signal={{ tone: failed ? 'fail' : 'idle', word: reading.word }} />}
+      {/* Broken but safe: a read that failed puts no run and no data in danger, so it is amber. */}
+      {up ? null : <Verdict signal={{ tone: failed ? 'wait' : 'idle', word: reading.word }} />}
       <Truth source={{ ...source, reason: reading.detail }} />
     </li>
   );

@@ -26,14 +26,14 @@ beforeEach(() => {
   knowledgeAt('idle', null);
 });
 
-/* The kit's mark before a word: ▲ is the red failure, ○ is the quiet one. */
+/* The kit's mark before a word: ◆ is amber, broken but safe; ○ is the quiet one. ▲ is red and never here. */
 describe('the links this window reads itself', () => {
-  it('says how a read failed, and keeps red for a failure', () => {
+  it('says how a read failed, in amber: no run and no data is in danger', () => {
     state.ledger = { ledgerReadStatus: 'denied', ledgerResult: null };
     knowledgeAt('unavailable', null);
     const { rerender } = render(<RealReads />);
-    expect(within(row('Engine ledger')).getByText('Denied')).toHaveTextContent('▲Denied');
-    expect(within(row('Knowledge API')).getByText('Down')).toHaveTextContent('▲Down');
+    expect(within(row('Engine ledger')).getByText('Denied')).toHaveTextContent('◆Denied');
+    expect(within(row('Knowledge API')).getByText('Down')).toHaveTextContent('◆Down');
     state.ledger = { ledgerReadStatus: 'loading', ledgerResult: null };
     knowledgeAt('idle', null);
     rerender(<RealReads />);

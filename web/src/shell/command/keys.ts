@@ -38,6 +38,7 @@ export function screenKeys({ domain, tab, subView, previous }: KeyPlace): { titl
     lines: [
       { keys: `1 to ${ENGINE_TAB_ORDER.length}`, what: 'Go to an Engine tab' },
       { keys: '↑ ↓', what: 'Move in the list that has the focus' },
+      ...(domain === 'inbox' ? [{ keys: 'j k', what: 'Next or last thing that waits' }] : []),
       ...(domain === 'life' ? [] : [{ keys: 'Esc', what: 'Back to the last screen' }]),
     ],
   };
@@ -48,10 +49,13 @@ export const SHELL_KEYS: readonly KeyLine[] = [
   { keys: ':', what: 'Command line' },
   { keys: 'n', what: 'Next thing that needs you' },
   { keys: '?', what: 'The keys of this screen' },
+  { keys: 'b', what: 'Go to Brief' },
+  { keys: 'i', what: 'Go to Inbox' },
   { keys: `${MOD_KEY}+1 to 7`, what: 'Go to a station' },
   { keys: `${MOD_KEY}+J`, what: 'Open or close Veta' },
   { keys: `${MOD_KEY}+Space`, what: 'Ask Veta' },
   { keys: 'Esc', what: 'Close the top layer only' },
+  { keys: 'm', what: 'Turn the sound off or on' },
   { keys: '.', what: 'Radial menu, not built yet', later: true },
 ];
 

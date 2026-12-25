@@ -47,7 +47,7 @@ export const OVERVIEW_SAMPLE_SCHEDULE = [
   { pillClass: 'is-blue', pillText: '● Active', title: 'Engineer: worker core · Claude', phase: '1/3' },
   { pillClass: 'is-neutral', pillText: '○ Ready', title: 'Engineer: shell polish · AGY', phase: 'UNVERIFIED' },
   { pillClass: 'is-red', pillText: '▲ Blocked', title: 'Verifier: independent check · DeepSeek', phase: 'BLOCKED' },
-  { pillClass: 'is-neutral', pillText: '○ Queued', title: 'Validate 2D SVG fallback label clearances · Codex', phase: '0/3' },
+  { pillClass: 'is-neutral', pillText: '○ Queued', title: 'Validate the encoder fallback on one line · Codex', phase: '0/3' },
 ] as const;
 
 export const OVERVIEW_QUEUE_ITEMS = [

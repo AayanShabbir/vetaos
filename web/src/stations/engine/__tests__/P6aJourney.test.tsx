@@ -113,7 +113,7 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
       const secondWs = screen.getByTestId('workspace-item-demo-ws-shader');
       fireEvent.click(secondWs);
       expect(secondWs).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByTestId('workspace-detail')).toHaveTextContent('Earth Shader Calibration');
+      expect(screen.getByTestId('workspace-detail')).toHaveTextContent('Elbow Sensor Calibration');
 
       // 5. Named Back to Topology restores Earth selection and focus
       const backToEarthBtn = screen.getByTestId('workspace-back-to-earth');

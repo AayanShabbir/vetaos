@@ -103,7 +103,7 @@ describe('web/server/serve.mjs production host', () => {
     fs.writeFileSync(path.join(distDir, 'index.html'), FIXTURE_INDEX_HTML, 'utf8');
 
     // Representative MIME files
-    fs.mkdirSync(path.join(distDir, 'assets', 'earth'), { recursive: true });
+    fs.mkdirSync(path.join(distDir, 'assets', 'pictures'), { recursive: true });
     fs.mkdirSync(path.join(distDir, 'assets', 'wallpapers'), { recursive: true });
     fs.mkdirSync(path.join(distDir, 'js'), { recursive: true });
     fs.mkdirSync(path.join(distDir, 'vendor'), { recursive: true });
@@ -114,8 +114,8 @@ describe('web/server/serve.mjs production host', () => {
     fs.writeFileSync(path.join(distDir, 'assets', 'app.css'), 'body{color:#fff}', 'utf8');
     fs.writeFileSync(path.join(distDir, 'assets', 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>', 'utf8');
     fs.writeFileSync(path.join(distDir, 'assets', 'img.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]));
-    fs.writeFileSync(path.join(distDir, 'assets', 'earth', 'earth_atmos_2048.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01]));
-    fs.writeFileSync(path.join(distDir, 'assets', 'earth', 'earth_clouds.jpeg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x02]));
+    fs.writeFileSync(path.join(distDir, 'assets', 'pictures', 'a.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01]));
+    fs.writeFileSync(path.join(distDir, 'assets', 'pictures', 'b.jpeg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x02]));
     fs.writeFileSync(path.join(distDir, 'assets', 'wallpapers', 'tahoe.webp'), Buffer.from('RIFF\x00\x00\x00\x00WEBP'));
     fs.writeFileSync(path.join(distDir, 'assets', 'font.woff'), Buffer.from('wOFF'));
     fs.writeFileSync(path.join(distDir, 'assets', 'font.woff2'), Buffer.from('wOF2'));
@@ -235,8 +235,8 @@ describe('web/server/serve.mjs production host', () => {
       ['/assets/app.css', 'text/css; charset=utf-8', 'body{color:#fff}'],
       ['/assets/icon.svg', 'image/svg+xml', '<svg'],
       ['/assets/img.png', 'image/png', null],
-      ['/assets/earth/earth_atmos_2048.jpg', 'image/jpeg', null],
-      ['/assets/earth/earth_clouds.jpeg', 'image/jpeg', null],
+      ['/assets/pictures/a.jpg', 'image/jpeg', null],
+      ['/assets/pictures/b.jpeg', 'image/jpeg', null],
       ['/assets/wallpapers/tahoe.webp', 'image/webp', 'RIFF'],
       ['/assets/font.woff', 'font/woff', 'wOFF'],
       ['/assets/font.woff2', 'font/woff2', 'wOF2'],
@@ -275,26 +275,17 @@ describe('web/server/serve.mjs production host', () => {
     }
   });
 
-  it('rewrites_only_engine_earth_resources', async () => {
-    const direct = await httpGet(vetaPort, '/assets/earth/earth_atmos_2048.jpg');
-    const engine1 = await httpGet(vetaPort, '/engine/assets/earth/earth_atmos_2048.jpg?cache=1');
-    const engine2 = await httpGet(vetaPort, '/engine/map/assets/earth/earth_atmos_2048.jpg');
-    expect(direct.status).toBe(200);
-    expect(engine1.status).toBe(200);
-    expect(engine2.status).toBe(200);
-    expect(engine1.headers['content-type']).toBe('image/jpeg');
-    expect(engine1.body.equals(direct.body)).toBe(true);
-    expect(engine2.body.equals(direct.body)).toBe(true);
-
+  it('rewrites_only_the_protected_script_and_no_picture', async () => {
     const directJs = await httpGet(vetaPort, '/js/earth.js');
     const engineJs = await httpGet(vetaPort, '/engine/map/js/earth.js');
     expect(engineJs.status).toBe(200);
     expect(engineJs.headers['content-type']).toBe('application/javascript; charset=utf-8');
     expect(engineJs.body.equals(directJs.body)).toBe(true);
 
-    expect((await httpGet(vetaPort, '/engine/assets/earth/missing.jpg')).status).toBe(404);
-    expect((await httpGet(vetaPort, '/life/assets/earth/earth_atmos_2048.jpg')).status).toBe(404);
-    expect((await httpGet(vetaPort, '/engine/assets/earth/evil.svg')).status).toBe(404);
+    fs.mkdirSync(path.join(distDir, 'assets', 'earth'), { recursive: true });
+    fs.writeFileSync(path.join(distDir, 'assets', 'earth', 'old.jpg'), Buffer.from([0xff, 0xd8]));
+    expect((await httpGet(vetaPort, '/assets/earth/old.jpg')).status).toBe(200);
+    expect((await httpGet(vetaPort, '/engine/map/assets/earth/old.jpg')).status).toBe(404);
   });
 
   it('denies_unsafe_static_targets_before_routing', async () => {
@@ -304,7 +295,7 @@ describe('web/server/serve.mjs production host', () => {
       ['/assets/./index-fixture.js', [403]],
       ['/assets/.hidden.js', [403]],
       ['/assets/%2e%2e/secret.txt', [403]],
-      ['/assets/earth%2f..%2fsecret.txt', [403]],
+      ['/assets/pictures%2f..%2fsecret.txt', [403]],
       ['/assets/%252e%252e/secret.txt', [403]],
       ['/assets/%zz', [400]],
       ['/assets/a%00b.js', [400, 403]],
@@ -313,8 +304,8 @@ describe('web/server/serve.mjs production host', () => {
       ['/assets/index-fixture.js#frag', [400]],
       ['/assets/symfile.txt', [403, 404]],
       ['/assets/symdir/leak.js', [403, 404]],
-      ['/engine/map/assets/earth/../../secret.txt', [403]],
-      ['/engine/map/assets/earth/%2e%2e/secret.txt', [403]],
+      ['/engine/map/assets/pictures/../../secret.txt', [403]],
+      ['/engine/map/assets/pictures/%2e%2e/secret.txt', [403]],
     ];
     for (const [target, allowed] of cases) {
       const res = await httpGet(vetaPort, target);

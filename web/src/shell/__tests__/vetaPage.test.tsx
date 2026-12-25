@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
 import { describeAction, pressAction } from '../../actions/namedActions';
+import { readFileSync } from 'node:fs';
 import { ENGINE_TAB_ORDER } from '../../data/shell';
 import { AppRouteTree } from '../../routes';
 import { ViewportShell } from '../ViewportShell';
@@ -22,6 +23,20 @@ const input = () => document.getElementById('veta-page-input');
 const openPage = () => act(() => void pressAction('veta.page'));
 
 describe('the /veta page', () => {
+  it('is hers while the chat is empty, and gives the room to the chat once there is one', () => {
+    start('/veta');
+    const stage = page()!.querySelector('[data-size="page"]')!;
+    expect(stage).not.toHaveAttribute('data-talk');
+    fireEvent.change(input()!, { target: { value: 'Hello' } });
+    fireEvent.submit(input()!.closest('form')!);
+    expect(stage).toHaveAttribute('data-talk', 'true');
+
+    // jsdom has no layout, so the two sizes are read where they are written.
+    const css = readFileSync(`${process.cwd()}/src/shell/veta/Veta.module.css`, 'utf8');
+    expect(css).toMatch(/\.stage\[data-size='page'\] \{\s*flex-basis: 60%;\s*transition: flex-basis/);
+    expect(css).toMatch(/\.stage\[data-size='page'\]\[data-talk\] \{\s*flex-basis: 38%;/);
+  });
+
   it('is a place of its own in the frame, and no station is chosen', () => {
     start('/engine/plan');
     openPage();

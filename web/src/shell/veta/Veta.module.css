@@ -15,7 +15,7 @@
   pointer-events: auto;
 }
 
-/* Avatar: 40% of the height, whatever is drawn in it */
+/* Avatar: 40% of the height in the dock, whatever is drawn in it. The page is hers: 60%, and 38% beside a chat. */
 .stage {
   position: relative;
   flex: 0 0 40%;
@@ -23,6 +23,15 @@
   overflow: hidden;
   background: var(--hv-surface-obsidian);
   border-bottom: 1px solid var(--hv-edge-dim);
+}
+
+.stage[data-size='page'] {
+  flex-basis: 60%;
+  transition: flex-basis var(--move-settle) var(--hv-ease, ease-out);
+}
+
+.stage[data-size='page'][data-talk] {
+  flex-basis: 38%;
 }
 
 .avatar {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -103,7 +104,7 @@ describe('P6a journey keyboard focus and state visibility', () => {
     shaderRow.focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(shaderRow).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.getByTestId('workspace-detail')).toHaveTextContent('Earth Shader Calibration');
+    expect(screen.getByTestId('workspace-detail')).toHaveTextContent('Elbow Sensor Calibration');
 
     // Escape leaves the workspace and returns focus to the control that opened it.
     await user.keyboard('{Escape}');
@@ -121,7 +122,7 @@ describe('P6a journey keyboard focus and state visibility', () => {
         'true',
       ),
     );
-    expect(screen.getByTestId('workspace-detail')).toHaveTextContent('Earth Shader Calibration');
+    expect(screen.getByTestId('workspace-detail')).toHaveTextContent('Elbow Sensor Calibration');
 
     // The visible Back control also restores focus to the opener.
     const backAgain = screen.getByTestId('workspace-back-to-earth');
@@ -222,6 +223,31 @@ describe('P6a journey keyboard focus and state visibility', () => {
       expect(unavailableFooter).toHaveAttribute('data-ledger-state', 'unavailable'),
     );
     expect(unavailableFooter).toHaveTextContent(/Unavailable/i);
+    // Broken but safe: a shape and amber. Diagnostics asks to check, and counts no fault.
+    expect(screen.getByTestId('engine-workspace-bar')).toHaveTextContent('◆ Unavailable');
+    expect(screen.getByTestId('diagnostics-button')).toHaveTextContent('check');
+    expect(screen.getByTestId('diagnostics-button')).not.toHaveTextContent('fault');
+  });
+
+  it('keeps the shape beside the words when the owner leaves the Engine', async () => {
+    render(
+      <MemoryRouter initialEntries={['/engine/map']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByTestId('engine-workspace-bar')).toHaveTextContent('◆ Unavailable'));
+    fireEvent.keyDown(window, { key: '2', ctrlKey: true });
+    await waitFor(() => expect(document.getElementById('status-ledger')).toHaveTextContent('◆ Unavailable'));
+  });
+
+  it('paints a ledger that cannot be read amber, never red, in both status lines', () => {
+    for (const file of ['shell/EngineChrome.module.css', 'stations/engine/shared/EngineStatusBar.module.css']) {
+      const css = readFileSync(`${process.cwd()}/src/${file}`, 'utf8');
+      const rules = [...css.matchAll(/([^{}]*'unavailable'[^{}]*)\{([^{}]*)\}/g)];
+      expect(rules, file).toHaveLength(1);
+      expect(rules[0]![1], file).toContain("'denied'");
+      expect(rules[0]![2], file).toContain('var(--hv-status-attention)');
+    }
   });
 
   it('OverviewRunStreamCard badge names the unavailable state and as-of lines carry an age', async () => {

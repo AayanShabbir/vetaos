@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || '/home/zapitking/.hermes/work/figma-cua/node_modules/playwright-core');
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || require('os').homedir() + '/.hermes/work/figma-cua/node_modules/playwright-core');
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {

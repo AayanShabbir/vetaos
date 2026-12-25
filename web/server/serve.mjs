@@ -391,12 +391,7 @@ export async function createVetaServer({
     }
 
     let effectivePath = decodedPath;
-    const earthAssetMatch = effectivePath.match(
-      /^\/engine\/(?:.+\/)?assets\/earth\/([^/]+\.(?:jpe?g|png))$/i,
-    );
-    if (earthAssetMatch) {
-      effectivePath = `/assets/earth/${earthAssetMatch[1]}`;
-    } else if (/^\/engine\/(?:.+\/)?js\/earth\.js$/.test(effectivePath)) {
+    if (/^\/engine\/(?:.+\/)?js\/earth\.js$/.test(effectivePath)) {
       effectivePath = '/js/earth.js';
     }
 

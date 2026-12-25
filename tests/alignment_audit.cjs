@@ -2,7 +2,7 @@
 /**
  * Alignment audit. Run on the rig with the same playwright-core path as rig_render.sh.
  *
- *   PLAYWRIGHT_CORE=/home/zapitking/.hermes/work/figma-cua/node_modules/playwright-core \
+ *   PLAYWRIGHT_CORE=<folder of playwright-core> \
  *   node tests/alignment_audit.cjs http://127.0.0.1:8491/ out/alignment.json
  *
  * Heuristics: compare text edges/baselines within 1–4px in common flex/grid rows,
@@ -20,7 +20,7 @@ const fs = require('fs');
 const path = require('path');
 
 const corePath = process.env.PLAYWRIGHT_CORE
-  || '/home/zapitking/.hermes/work/figma-cua/node_modules/playwright-core';
+  || require('os').homedir() + '/.hermes/work/figma-cua/node_modules/playwright-core';
 const { chromium } = require(corePath);
 
 const url = process.argv[2];

@@ -13,7 +13,7 @@
 2. **One kit.** Screens are built from `web/src/components/kit/kit.tsx`. A screen adds layout, not new controls.
 3. **One type scale and two cuts.** Stylelint rejects raw pixel font sizes and raw cut radii. Both cuts are 0.
 4. **Cold Steel.** A hacker terminal with the presence of a command deck: near-black and gunmetal, 1px solid lines, square corners, ice light. One hero graphic for each screen, and it always shows data. The cut and chamfer tokens keep their names (`--cut-panel`, `--cut-control`, `--hv-chamfer-sm`) and are 0.
-5. **Colour has a meaning.** See section 2. The one bright element in a view is what is chosen or the main button, in inverse video (`--hv-text-primary` ground, `--hv-surface-obsidian` ink). A filled red block always means failure.
+5. **Colour has a meaning.** See section 2. The one bright element in a view is what is chosen or the main button, in inverse video (`--hv-text-primary` ground, `--hv-surface-obsidian` ink). A filled red block always means failure. Broken but safe, such as a ledger that cannot be read, is amber with `◆`.
 6. **Ice means here, red means critical.** `--hv-accent` (ice) marks what you can act on, what is chosen, and keyboard focus. Red is only for failed, dangerous and stop: a healthy screen has no red pixel.
 7. **No cause, no effect.** Every effect comes from data or from the owner's action. Glow: one hero and one focused item. Glitch: 180 ms, once, when a value or link breaks. Scanlines: 3%, on graphics only. Bloom: inside heroes only. Brackets: focus, the hero, or the panel Veta points at. Reduced motion shows a still frame that still updates. No dead buttons and no invented numbers.
 
@@ -100,8 +100,8 @@ Spacing steps are 4, 8, 12, 16, 24, 32, 48, 64; the rhythm is 8. Panels are squa
 | Plan | evidence column |
 | Pipelines | docked task inspector |
 | Approval | dependency lanes, both outputs, evidence rail |
-| Map | work and services per machine, agent log lines |
-| Fleet | harness load panel |
+| Topology | work and services per machine, agent log lines |
+| Fleet | current task, load and context in each rack row; all lower panels open |
 | System | checked-in config files |
 
 **Dependency graphs** (`shared/FlowGraph.tsx`): `LaneGraph` (one lane per role, left to right by prerequisite) where there is room; it tightens its cards, then falls back to `RailGraph` (branching rail rows), so it never runs off its panel. Pipelines keeps its stage-column canvas. Text in a graph is never larger than the screen's.
@@ -161,7 +161,9 @@ A named action that sets `outside: false` changes only this window and runs on o
 
 Life, School, Fitness, Money, Knowledge and Settings wear the same skin as Engine. Engine is the only full space: it takes the viewport, and a back control returns to the previous station. Knowledge stays a station, not a backend call; no component calls a private service from the browser.
 
-`/veta` is Veta over the whole station area, with the rail and the status bar around it. It is a place of its own with its own name in both, and it replaces the drawer, so there is one avatar at a time. The screen it was opened from stays alive below it, hidden and inert: it is not drawn and hears no key, but a camera or a chosen task is still there. Veta is told that screen, not her own page, and she says when a camera runs there. Escape goes back to it.
+`/veta` is Veta over the whole station area, with the rail and the status bar around it. It is a place of its own with its own name in both, and it replaces the drawer, so there is one avatar at a time. The screen it was opened from stays alive below it, hidden and inert: it is not drawn and hears no key, but a camera or a chosen task is still there. Veta is told that screen, not her own page, and she says when a camera runs there. Escape goes back to it. While the chat is empty her picture takes 60% of the height; with messages it settles to 38%.
+
+`/brief` and `/inbox` are stations of one screen each, first and second in the dock. Their keys are `b` and `i`; Ctrl or Cmd with 1 to 7 stay with the other stations.
 
 ---
 

@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || '/home/zapitking/.hermes/work/figma-cua/node_modules/playwright-core');
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || require('os').homedir() + '/.hermes/work/figma-cua/node_modules/playwright-core');
 const url = process.argv[2], outPath = process.argv[3] || 'type-floor.json';
 const args = process.argv.slice(4);
 let station = '/', viewport = '1440x900';

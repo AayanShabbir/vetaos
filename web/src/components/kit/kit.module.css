@@ -624,6 +624,12 @@
   background: currentcolor;
 }
 
+/* The chip's red block has dark ink and room for a word; the dot is only the dot. */
+.dot.fail {
+  padding: 0;
+  color: var(--hv-status-offline);
+}
+
 /* Drawer */
 .drawer {
   position: fixed;

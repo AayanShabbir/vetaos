@@ -43,7 +43,7 @@ describe('EngineWorkspaces (T9–T13)', () => {
 
     fireEvent.click(screen.getByTestId('pipeline-ws-demo-ws-shader'));
     expect(document.getElementById('pipeline-active-ws-name')).toHaveTextContent(
-      'Earth Shader Calibration',
+      'Elbow Sensor Calibration',
     );
     expect(document.getElementById('pipeline-active-ws-counts')).toHaveTextContent(
       '4 tasks · 3 edges',

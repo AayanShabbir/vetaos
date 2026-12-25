@@ -2,7 +2,7 @@
 
 Legacy root app removed 2026-12-02 (see PR). Asset paths below now live under `web/public/`.
 
-Recorded during Phase 0 preflight on branch `v3-orbital-earth` (base commit `1c1de40`).
+Recorded during Phase 0 preflight (base commit `1c1de40`).
 
 ## 1. Preserved Untouched Baselines (Read-Only)
 - Pencil source: `Vetaos.pen` (read-only design DNA)
@@ -10,15 +10,8 @@ Recorded during Phase 0 preflight on branch `v3-orbital-earth` (base commit `1c1
 - Sibling facade baseline: `../vetaos-facade/` (all 9 files hashed in Phase 0, preserved untouched).
 - Pre-consolidation V2 tag: `v2-baseline` (`1c1de40`).
 
-## 2. Earth Textures (`web/public/assets/earth/`)
-- **Byte match, not chain of custody:** on 2026-11-24 all five files below matched the SHA-256 of the same-named files at `https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/planets/`. This is a moving upstream branch; the recorded hashes identify the bytes checked. An identical upstream copy does not prove which copy was actually downloaded.
-- The local repository-license copy is `web/public/assets/earth/LICENSE-threejs.txt` (SHA-256 `8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc`). It does not establish asset-specific image rights. The original imagery, any NASA relationship, derivatives, credits, and permissions for these five files remain unverified; do not infer public-domain or MIT coverage from a repository-level license.
-- Verified local files:
-  - `earth_atmos_2048.jpg` — 2048×1024 JPEG, 512,606 bytes, `sha256:2faa400d1eade3bc`
-  - `earth_specular_2048.jpg` — 2048×1024 JPEG, 223,421 bytes, `sha256:2df48906732d7a45`
-  - `earth_normal_2048.jpg` — 2048×1024 JPEG, 336,774 bytes, `sha256:3fc43e9639c34e82`
-  - `earth_clouds_1024.png` — 1024×512 PNG, 226,113 bytes, `sha256:5f9612e4f4040975`
-  - `earth_lights_2048.png` — 2048×1024 PNG, 410,160 bytes, `sha256:0564fa57f5fade2f`
+## 2. Removed pictures
+- The planet textures, their license copy and the space backdrops left the repo with the flat ground of design system 8. No screen reads them. Their hashes and rights notes are in the git history of this file.
 
 ## 3. Self-Hosted Fonts (`web/public/assets/fonts/`)
 - `web/public/assets/fonts/fonts.css` labels nine local WOFF2 files as Sora, IBM Plex Sans and IBM Plex Mono; that declaration is not proof of their origin or terms. The stylesheet calls them Latin subsets.
@@ -46,22 +39,9 @@ Recorded during Phase 0 preflight on branch `v3-orbital-earth` (base commit `1c1
 
 `claude.glb`, `codex.glb`, `deepseek.glb`, `engine-core.glb`, `gemini.glb`, `grokbot.glb`, `opencode.glb`, `perplexity.glb`, and `xai.glb` occur in Git commit `1c1de40` (whose message mentions Blender). Parsing each GLB's JSON asset header reports `Khronos glTF Blender I/O v5.2.41`, version `2.0`; no top-level `extras` or `images` were present. An exporter identifier and repository presence do not establish authorship, source materials, originality, license, or logo/character permissions. Those remain **unknown** for all nine models. Recover project source, authorship and rights evidence for each model, including rights to any represented brands, before distribution.
 
-## 5. Geographic Anchors (Illustrative, Not Facility Coordinates)
+## 5. Removed city anchors
 
-The numeric values in code are visual city anchors, not independently sourced office, facility, or inference coordinates. The San Francisco anchors were chosen separately for display, not geocoded from verified addresses. Pins use these anchors in both globe and fallback; labels may be displaced for legibility. No accuracy radius is established. Company-city associations below are historical references from the previous provenance record, not newly verified sources; active execution location is unknown.
-
-| Harness | Illustrative city | Previously cited association, not verified here |
-|---|---|---|
-| Claude | San Francisco | https://en.wikipedia.org/wiki/Anthropic |
-| Codex | San Francisco | https://en.wikipedia.org/wiki/OpenAI |
-| Perplexity | San Francisco | https://en.wikipedia.org/wiki/Perplexity_AI |
-| Gemini | London | https://en.wikipedia.org/wiki/Google_DeepMind |
-| xAI | Memphis | https://en.wikipedia.org/wiki/XAI_(company) |
-| DeepSeek | Hangzhou | https://en.wikipedia.org/wiki/DeepSeek |
-| OpenCode | Unmapped | Execution location unknown |
-| GrokBot | Unmapped | Private location withheld |
-
-Texture licensing note: the three.js MIT license in section 2 does not by itself establish rights in underlying NASA imagery or all redistributed texture assets; asset-specific provenance and reuse rights remain unverified.
+The map once showed each harness at an illustrative city. Those cities were never locations of anything that runs, and the Topology shows machines instead.
 
 ## 6. Savant API Truth Audit (Observed 2026-11-24)
 - `GET http://127.0.0.1:8090/api/workspaces` -> HTTP 200: 28 workspaces (9 `open`, 19 `closed`). `status: "open"` is workspace metadata only, NOT live execution proof.

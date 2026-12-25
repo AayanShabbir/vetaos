@@ -41,4 +41,22 @@ describe('Dialog', () => {
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Err dlg');
   });
+
+  it('gives the focus back to what opened it', () => {
+    const view = (open: boolean) => (
+      <>
+        <button type="button">Opener</button>
+        <Dialog open={open} onClose={() => {}} title="D" testId="dlg">
+          <input aria-label="Name" />
+        </Dialog>
+      </>
+    );
+    const { rerender } = render(view(false));
+    screen.getByRole('button', { name: 'Opener' }).focus();
+    rerender(view(true));
+    screen.getByLabelText('Name').focus();
+    rerender(view(false));
+    expect(screen.queryByTestId('dlg')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Opener' })).toHaveFocus();
+  });
 });

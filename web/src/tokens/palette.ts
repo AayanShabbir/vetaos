@@ -33,6 +33,8 @@ export const CHART_PALETTE = {
 
 // Stations are told apart by name and icon, not by a colour.
 export const STATION_COLORS = {
+  brief: '#a3b5c2',
+  inbox: '#a3b5c2',
   life: '#a3b5c2',
   school: '#a3b5c2',
   fitness: '#a3b5c2',

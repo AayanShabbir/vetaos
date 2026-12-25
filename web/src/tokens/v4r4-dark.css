@@ -93,20 +93,9 @@
   --p2r3-hv-notch-stroke: var(--border-hairline-strong);
 
   /* ---------- Backdrop: flat, no picture ---------- */
-  --p2r3-sky-base: var(--bg-void);
-  --p2r3-sky-mid: var(--bg-void);
-  --p2r3-sky-horizon: var(--bg-void);
-  --p2r3-sky-atmosphere-a: transparent;
-  --p2r3-sky-atmosphere-b: transparent;
-  --p2r3-sky-atmosphere-c: transparent;
-  --p2r3-sky-vignette: transparent;
-  --p2r3-orbit-stroke: var(--border-hairline);
-  --p2r3-orbit-stroke-active: var(--border-hairline-strong);
   --p2r3-reticle-stroke: var(--border-hairline);
   --p2r3-reading-scrim: none;
   --p2r3-star-opacity: 0;
-  --p2r3-hubble-opacity: 0;
-  --p2r3-hubble-filter: none;
 
   /* ---------- Navigation: solid ---------- */
   --p2r3-glass-nav-bg: var(--hv-surface);

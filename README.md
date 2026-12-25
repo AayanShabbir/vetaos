@@ -1,6 +1,6 @@
 # VetaOS
 
-VetaOS is a local-first dual-surface desktop web interface pairing **6 Apple-style stations** (Life, School, Fitness, Money, Knowledge, Settings in macOS Tahoe dark Liquid Glass) with the **Engine HUD** (Map/Orbital 3D Earth core via `web/public/js/earth.js`, Pipelines, Fleet, Overview, System in `45°` chamfers and `#6FE3FF` cyan), plus the **Athena** copilot drawer and Spotlight/Command Palette.
+VetaOS is a local-first dual-surface desktop web interface pairing **6 stations** (Life, School, Fitness, Money, Knowledge, Settings) with the **Engine** (Overview, Plan, Pipelines, Approval, Topology, Stream, Fleet, GitHub, System), plus **Brief**, **Inbox** and **Veta** in the dock, and the command line. Every screen wears one skin, cold steel and ice on near-black: see `DESIGN-SYSTEM.md`.
 
 The production frontend is **React 19 + TypeScript + Vite** under `web/`, served by `web/server/serve.mjs` and paired with the read-only Python Savant snapshot bridge (`server.py`).
 
@@ -74,7 +74,7 @@ rm -f "$FIXTURE"
 
 ### Legacy Vanilla Tests (`archive/pre-react`)
 
-The pre-React vanilla HTML/CSS/JS app is preserved at tag `archive/pre-react`. The legacy `.cjs` tests (`tests/test_charts.cjs`, `tests/test_orb_status.cjs`, `tests/test_school_quicklook.cjs`, `tests/test_v4_pipeline_pointer.cjs`) and `tests/run_v4_capture.py` target that archived layout; run them from a detached worktree at `archive/pre-react` rather than the post-R6 checkout. `tests/test_engine_ui.cjs` and `tests/test_earth_location_mapping.cjs` were deleted with the legacy root app on 2026-12-02 (see PR).
+The pre-React vanilla HTML/CSS/JS app is preserved at tag `archive/pre-react`. The legacy `.cjs` tests (`tests/test_charts.cjs`, `tests/test_orb_status.cjs`, `tests/test_school_quicklook.cjs`, `tests/test_v4_pipeline_pointer.cjs`) and `tests/run_v4_capture.py` target that archived layout; run them from a detached worktree at `archive/pre-react` rather than the post-R6 checkout.
 
 ### Rollback to Pre-React Baseline
 

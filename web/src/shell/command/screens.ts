@@ -1,5 +1,4 @@
 import {
-  DOMAIN_ORDER,
   ENGINE_TAB_LABELS,
   ENGINE_TAB_ORDER,
   STATION_MENUS,
@@ -42,10 +41,11 @@ const sections = (station: SubTabStation, items: readonly { id: string; label: s
   }));
 
 export const SCREENS: readonly Screen[] = [
-  ...DOMAIN_ORDER.map((id, i): Screen => ({
+  // In the order of the dock.
+  ...STATIONS.map(({ id, label, shortcut }): Screen => ({
     name: id,
-    label: stationLabel(id),
-    key: `${MOD_KEY}+${i + 1}`,
+    label,
+    key: /\d/.test(shortcut) ? `${MOD_KEY}+${shortcut}` : shortcut,
     place: { kind: 'station', station: id },
   })),
   ...ENGINE_TAB_ORDER.map((tab, i): Screen => ({

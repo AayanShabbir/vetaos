@@ -25,4 +25,38 @@ describe('useNow', () => {
     expect(seen).toEqual([NOON, NOON + 1000]);
     unmount();
   });
+
+  it('rests in a hidden tab and is right at once when the tab comes back', () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const seen: number[] = [];
+    function Clock() {
+      seen.push(useNow());
+      return null;
+    }
+    vi.setSystemTime(NINE);
+    const { unmount } = render(<Clock />);
+    expect(vi.getTimerCount()).toBe(1);
+
+    hidden.mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(vi.getTimerCount()).toBe(0);
+
+    hidden.mockReturnValue(false);
+    vi.setSystemTime(NOON);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(seen.at(-1)).toBe(NOON);
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    hidden.mockRestore();
+  });
+
+  it('starts no timer where nothing counts on', () => {
+    function Clock() {
+      return <>{useNow(false)}</>;
+    }
+    const { unmount } = render(<Clock />);
+    expect(vi.getTimerCount()).toBe(0);
+    unmount();
+  });
 });
