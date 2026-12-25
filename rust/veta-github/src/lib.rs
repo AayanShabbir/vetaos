@@ -62,9 +62,12 @@ impl Options {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubDeck"))]
 pub struct Deck {
     pub version: u32,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "ts", ts(type = "string"))]
     pub generated_at: OffsetDateTime,
     /// `gh` or `public`.
     pub transport: &'static str,
@@ -78,28 +81,37 @@ pub struct Deck {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubCacheNote"))]
 pub struct CacheNote {
     pub on: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub reason: Option<&'static str>,
 }
 
 /// What GitHub last said about the calls of this hour.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubRate"))]
 pub struct Rate {
     pub source: Source,
     pub limit: Option<u64>,
     pub left: Option<u64>,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub resets_at: Option<OffsetDateTime>,
     /// GitHub asked for no calls before this time.
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub blocked_until: Option<OffsetDateTime>,
     /// Calls this deck made.
     pub calls_made: u32,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubPulls"))]
 pub struct Pulls {
     pub source: Source,
     pub repos: Vec<RepoSource>,
@@ -109,6 +121,8 @@ pub struct Pulls {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubIssues"))]
 pub struct Issues {
     pub source: Source,
     pub repos: Vec<RepoSource>,
@@ -118,6 +132,8 @@ pub struct Issues {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubActions"))]
 pub struct Actions {
     pub source: Source,
     pub repos: Vec<RepoSource>,
@@ -128,6 +144,8 @@ pub struct Actions {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubCommits"))]
 pub struct Commits {
     pub source: Source,
     pub repos: Vec<RepoSource>,
@@ -139,6 +157,8 @@ pub struct Commits {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubReleases"))]
 pub struct Releases {
     pub source: Source,
     pub repos: Vec<RepoSource>,

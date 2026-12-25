@@ -33,6 +33,13 @@ a record two are read: "typed in by hand", and the name of the time zone, which 
 - The type list (DTD) at the top is passed over unread, no entity is ever defined, and any other entity is an error.
 - Limits: 1 MiB for one tag or text, 32 levels, 64 GiB unpacked, 200 times the size of the zip.
 
+## As a library
+
+`check_watched` and `import_watched` tell how far they are and stop without a change when they are told to.
+`weights` gives the body weights for veta-fit. `sets::Sets` is a second small database, for workout sets: `add`,
+`edit`, `delete`, `list` and `all`, with mode 600 and the same rules for its folder. The feature `ts` only adds
+TypeScript types.
+
 ## The day of a number
 
 - A record belongs to the day on the clock at the place where it started. The Health app writes all dates with the

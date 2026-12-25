@@ -12,6 +12,7 @@ of typed, permission-scoped tools and implements `ReportGateway::report`. That
 method must only request a report, map the reviewed claims into
 `{"claims":[{"text":"...","source":"..."}]}` using the supplied evidence IDs,
 and cancel underlying work on drop. Do not forward a report's free-form summary.
+`Request::brief` fits the question and its fenced data into an engine's short goal.
 
 ```rust,no_run
 use std::sync::Arc;
@@ -57,7 +58,8 @@ must not log inputs, block the executor, detach work or mutate state during prep
 - Local selects one bounded batch of reads or one isolated proposal. Neither
   snapshot text nor tool results reach the planner. Only the answer phase sees
   fenced data. Defaults: six calls, 8192 bytes per question, screen, argument
-  object or result, five seconds per tool and 120 seconds per backend exchange.
+  object or result, five seconds per tool, 120 seconds per backend exchange and 120 seconds
+  for the one report, which a host should raise with `Limits::report_time`.
   The HTTP body is capped at 1 MiB and model content at 16 KiB.
 - Local requests structured JSON for plans and evidence-backed answers. The schema
   uses registered tool names or this turn's source IDs, never document text. Rust

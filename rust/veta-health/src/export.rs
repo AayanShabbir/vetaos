@@ -22,7 +22,9 @@ const MAX_DEPTH: usize = 32;
 const ROOT: &[u8] = b"<HealthData";
 
 /// What was left out. One number for all unused types on purpose: which types a person has is private too.
-#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "HealthSkipped"))]
 pub struct Skipped {
     /// Elements that this program does not use.
     pub not_used: u64,

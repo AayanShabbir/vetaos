@@ -7,7 +7,7 @@ use rustix::fs::{CWD, FileType, Mode, OFlags};
 use zip::ZipArchive;
 use zip::result::ZipError;
 
-use crate::{Error, Place};
+use crate::{Error, Place, Progress};
 
 const FOLDER: &[u8] = b"apple_health_export/";
 /// No single tag, text or comment of a real export comes near this.
@@ -30,17 +30,25 @@ const LIMITS: Limits = Limits {
     ratio_from: 64 << 20,
 };
 
+/// Called about once for each of these many bytes.
+const LOOK_EVERY: u64 = 1024 * 1024;
+
+/// Says how far the reading is. `false` stops it.
+pub type Watch<'a> = &'a mut dyn FnMut(Progress) -> bool;
+
 /// Hands `work` the XML inside a zip, or a bare XML file. The first bytes decide, not the name.
 pub fn with_xml<T>(
     path: &Path,
+    watch: Watch<'_>,
     work: impl FnOnce(Meter<Box<dyn Read + '_>>) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    with_limits(path, &LIMITS, work)
+    with_limits(path, &LIMITS, watch, work)
 }
 
 fn with_limits<T>(
     path: &Path,
     limits: &Limits,
+    watch: Watch<'_>,
     work: impl FnOnce(Meter<Box<dyn Read + '_>>) -> Result<T, Error>,
 ) -> Result<T, Error> {
     // NONBLOCK so that a pipe cannot hang us.
@@ -54,11 +62,12 @@ fn with_limits<T>(
     let mut head = Vec::new();
     file.by_ref().take(2).read_to_end(&mut head)?;
     file.rewind()?;
+    let packed = file.metadata()?.len();
     if head != b"PK" {
+        let file = Watched::new(file, packed, watch);
         return work(Meter::new(Box::new(file), limits.bytes));
     }
 
-    let packed = file.metadata()?.len();
     let mut zip = ZipArchive::new(BufReader::new(file)).map_err(|err| {
         zip_error(
             err,
@@ -90,7 +99,54 @@ fn with_limits<T>(
     if entry.size() > most {
         return Err(Error::Unsafe(TOO_BIG));
     }
+    let size = entry.size();
+    let entry = Watched::new(entry, size, watch);
     work(Meter::new(Box::new(entry), most))
+}
+
+/// Tells `watch` about every piece, and ends the reading when it says so.
+struct Watched<'a, R> {
+    inner: R,
+    progress: Progress,
+    told: u64,
+    watch: Watch<'a>,
+}
+
+/// The error that only `Watched` makes.
+#[derive(Debug)]
+struct Stop;
+
+impl std::fmt::Display for Stop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("stopped")
+    }
+}
+
+impl std::error::Error for Stop {}
+
+impl<'a, R> Watched<'a, R> {
+    fn new(inner: R, of: u64, watch: Watch<'a>) -> Self {
+        Self {
+            inner,
+            progress: Progress { read: 0, of },
+            told: 0,
+            watch,
+        }
+    }
+}
+
+impl<R: Read> Read for Watched<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buf)?;
+        self.progress.read += count as u64;
+        if count == 0 || self.told == 0 || self.progress.read - self.told >= LOOK_EVERY {
+            self.told = self.progress.read;
+            if !(self.watch)(self.progress) {
+                return Err(io::Error::other(Stop));
+            }
+        }
+        Ok(count)
+    }
 }
 
 const TOO_BIG: &str = "the file unpacks to far more than an export does";
@@ -188,6 +244,9 @@ impl<R: Read> BufRead for Meter<R> {
         if let Err(err) = self.inner.fill_buf() {
             if err.kind() == io::ErrorKind::Interrupted {
                 return Err(err);
+            }
+            if err.get_ref().is_some_and(|inner| inner.is::<Stop>()) {
+                return Err(self.stop(Error::Stopped));
             }
             // The unpacker's own complaints carry no system error number.
             let what = "the packed data is damaged";

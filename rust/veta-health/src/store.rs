@@ -74,10 +74,18 @@ pub struct Store {
 
 /// What this run made on the disk. Taken away again when it is dropped, unless something was imported.
 #[derive(Default)]
-struct Made {
+pub(crate) struct Made {
     file: Option<PathBuf>,
     /// The deepest one first.
     folders: Vec<PathBuf>,
+}
+
+impl Made {
+    /// From here on there is something to keep.
+    pub(crate) fn keep(&mut self) {
+        self.file = None;
+        self.folders.clear();
+    }
 }
 
 impl Drop for Made {
@@ -135,31 +143,9 @@ pub struct WorkoutRow {
 impl Store {
     /// Opens the database, or makes it with its folder. Waits while another import into this folder runs.
     pub fn create(path: &Path) -> Result<Self, Error> {
-        let mut made = Made::default();
-        let folder = folder(path);
-        let missing = folder.ancestors().take_while(|folder| {
-            !folder.as_os_str().is_empty() && folder.symlink_metadata().is_err()
-        });
-        made.folders.extend(missing.map(Path::to_path_buf));
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(folder)?;
-        let (dir, path) = private(path)?;
-        // Without it, an import that fails could take away the file that another one just filled.
-        let lock = File::from(dir.try_clone()?);
-        lock.lock()?;
-        let name = path
-            .file_name()
-            .ok_or(Error::Unsafe("no database file name"))?;
-        let flags =
-            OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        match rustix::fs::openat(&dir, name, flags, Mode::RUSR | Mode::WUSR) {
-            Ok(_) => made.file = Some(path.clone()),
-            Err(Errno::EXIST) => {}
-            Err(err) => return Err(err.into()),
-        }
-        let db = match Self::connect(&dir, &path) {
+        let (dir, path, lock, mut made) = make_folder(path)?;
+        make_file(&dir, &path, &mut made)?;
+        let db = match connect(&dir, &path) {
             Ok(db) => db,
             Err(err) => {
                 // While the lock is still held.
@@ -178,37 +164,10 @@ impl Store {
     pub fn open(path: &Path) -> Result<Self, Error> {
         let (dir, path) = private(path)?;
         Ok(Self {
-            db: Self::connect(&dir, &path)?,
+            db: connect(&dir, &path)?,
             made: Made::default(),
             _lock: None,
         })
-    }
-
-    fn connect(dir: &OwnedFd, path: &Path) -> Result<Connection, Error> {
-        let name = path
-            .file_name()
-            .ok_or(Error::Unsafe("no database file name"))?;
-        let info = rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
-        if FileType::from_raw_mode(info.st_mode) != FileType::RegularFile || info.st_nlink > 1 {
-            return Err(Error::Unsafe("the database is not a plain file"));
-        }
-        if info.st_uid != rustix::process::geteuid().as_raw() || info.st_mode & 0o077 != 0 {
-            return Err(Error::Unsafe(
-                "the database file is open to other users, it needs mode 600",
-            ));
-        }
-        // Read and write also for a summary: after a crash SQLite must first undo the half import.
-        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX
-            | OpenFlags::SQLITE_OPEN_NOFOLLOW;
-        let db = Connection::open_with_flags(path, flags)?;
-        db.busy_timeout(Duration::from_secs(5))?;
-        // Nothing of the content goes to a shared temporary folder.
-        // What is taken out of the database is overwritten.
-        db.execute_batch(
-            "PRAGMA temp_store = MEMORY; PRAGMA cache_size = -4096; PRAGMA secure_delete = ON;",
-        )?;
-        Ok(db)
     }
 
     fn pragma(&self, name: &str) -> Result<i64, Error> {
@@ -262,9 +221,7 @@ impl Store {
             zone: tx.prepare("INSERT OR IGNORE INTO zones (at, name) VALUES (?1, ?2)")?,
         })?;
         tx.commit()?;
-        // From here on there is something to keep.
-        self.made.file = None;
-        self.made.folders.clear();
+        self.made.keep();
         Ok(done)
     }
 
@@ -310,6 +267,21 @@ impl Store {
             offset: row.offset,
         };
         Ok(first.first().map(|row| day(row).day()))
+    }
+
+    /// The newest values of a signal by their start, oldest first.
+    pub fn newest(&self, signal: &Signal, most: usize) -> Result<Vec<(i64, f64)>, Error> {
+        let most = i64::try_from(most).unwrap_or(i64::MAX);
+        let mut ask = self.db.prepare(
+            "SELECT start, value FROM samples WHERE signal = ?1
+             ORDER BY start DESC, end DESC, source DESC LIMIT ?2",
+        )?;
+        let rows = ask.query_map(params![signal.number(), most], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
+        let mut rows = rows.collect::<Result<Vec<_>, _>>()?;
+        rows.reverse();
+        Ok(rows)
     }
 
     fn some_rows(&self, signal: &Signal, from: i64, most: i64) -> Result<Vec<Row>, Error> {
@@ -424,6 +396,68 @@ impl Put<'_> {
     }
 }
 
+/// Makes the folder if it is missing, and holds it against every other program that makes something in it.
+/// Dropped in reverse, what was made for nothing goes before the lock does.
+pub(crate) fn make_folder(path: &Path) -> Result<(OwnedFd, PathBuf, File, Made), Error> {
+    let mut made = Made::default();
+    let folder = folder(path);
+    let missing = folder
+        .ancestors()
+        .take_while(|folder| !folder.as_os_str().is_empty() && folder.symlink_metadata().is_err());
+    made.folders.extend(missing.map(Path::to_path_buf));
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(folder)?;
+    let (dir, path) = private(path)?;
+    // Without it, an import that fails could take away the file that another one just filled.
+    let lock = File::from(dir.try_clone()?);
+    lock.lock()?;
+    Ok((dir, path, lock, made))
+}
+
+/// Makes an empty file with mode 600, unless there is something already.
+pub(crate) fn make_file(dir: &OwnedFd, path: &Path, made: &mut Made) -> Result<(), Error> {
+    let name = path
+        .file_name()
+        .ok_or(Error::Unsafe("no database file name"))?;
+    let flags = OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    match rustix::fs::openat(dir, name, flags, Mode::RUSR | Mode::WUSR) {
+        Ok(_) => made.file = Some(path.to_path_buf()),
+        Err(Errno::EXIST) => {}
+        Err(err) => return Err(err.into()),
+    }
+    Ok(())
+}
+
+/// Opens a file that exists, if it is a plain one that only this user can open.
+pub(crate) fn connect(dir: &OwnedFd, path: &Path) -> Result<Connection, Error> {
+    let name = path
+        .file_name()
+        .ok_or(Error::Unsafe("no database file name"))?;
+    let info = rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    if FileType::from_raw_mode(info.st_mode) != FileType::RegularFile || info.st_nlink > 1 {
+        return Err(Error::Unsafe("the database is not a plain file"));
+    }
+    if info.st_uid != rustix::process::geteuid().as_raw() || info.st_mode & 0o077 != 0 {
+        return Err(Error::Unsafe(
+            "the database file is open to other users, it needs mode 600",
+        ));
+    }
+    // Read and write also for a summary: after a crash SQLite must first undo the half import.
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX
+        | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    let db = Connection::open_with_flags(path, flags)?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    // Nothing of the content goes to a shared temporary folder.
+    // What is taken out of the database is overwritten.
+    db.execute_batch(
+        "PRAGMA temp_store = MEMORY; PRAGMA cache_size = -4096; PRAGMA secure_delete = ON;",
+    )?;
+    Ok(db)
+}
+
 fn folder(path: &Path) -> &Path {
     match path.parent() {
         Some(folder) if !folder.as_os_str().is_empty() => folder,
@@ -432,7 +466,7 @@ fn folder(path: &Path) -> &Path {
 }
 
 /// The folder must be ours alone. Returns it with the real path of the file, links in the folder's own path resolved.
-fn private(path: &Path) -> Result<(OwnedFd, PathBuf), Error> {
+pub(crate) fn private(path: &Path) -> Result<(OwnedFd, PathBuf), Error> {
     let name = path
         .file_name()
         .ok_or(Error::Unsafe("no database file name"))?;

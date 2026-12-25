@@ -11,6 +11,7 @@ use crate::Text;
 
 /// The words the screens already use, and `none` for "there are no checks".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum CheckState {
     None,

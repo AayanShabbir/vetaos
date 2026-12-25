@@ -10,6 +10,7 @@ use crate::transport::Transport;
 use crate::{Error, Repo, Sha, Text};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum PullState {
     Open,
@@ -19,6 +20,8 @@ pub enum PullState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "PullReview"))]
 #[serde(rename_all = "lowercase")]
 pub enum Review {
     Approved,
@@ -27,12 +30,15 @@ pub enum Review {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "PullCheck"))]
 pub struct Check {
     pub name: Text,
     pub state: Option<CheckState>,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Pull {
     pub repo: Repo,
     pub number: u64,
@@ -51,8 +57,10 @@ pub struct Pull {
     /// The worst of all checks. Null when some are unknown and none is known to fail.
     pub checks_state: Option<CheckState>,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub created_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub updated_at: Option<OffsetDateTime>,
     pub age_days: Option<i64>,
 }

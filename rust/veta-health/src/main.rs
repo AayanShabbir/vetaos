@@ -30,9 +30,9 @@ fn main() -> ExitCode {
         Err(err) => {
             eprintln!("veta-health: {err}");
             ExitCode::from(match err {
-                Error::Io(_) | Error::Database(_) => 1,
+                Error::Io(_) | Error::Database(_) | Error::Stopped => 1,
                 Error::NotFound => 4,
-                Error::Unsafe(_) => 5,
+                Error::Unsafe(_) | Error::BadSet(_) => 5,
                 Error::Broken { .. } | Error::NotHealth(_) => 6,
             })
         }

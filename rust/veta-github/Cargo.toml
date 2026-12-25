@@ -6,6 +6,10 @@ rust-version = "1.98"
 publish = false
 description = "Reads GitHub for the dashboard: one JSON deck, and it says how sure it is of each part"
 
+[features]
+# Only the gateway's tests need this: they write the TypeScript types.
+ts = ["dep:ts-rs"]
+
 [dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 # "webpki-roots" ships the CA list in the binary, so an image needs no CA package. "native-roots" adds
@@ -17,6 +21,7 @@ serde_json = "1"
 sha2 = "0.10"
 time = { version = "0.3", features = ["formatting", "macros", "parsing", "serde"] }
 tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+ts-rs = { version = "12", features = ["no-serde-warnings"], optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["net", "rt-multi-thread"] }

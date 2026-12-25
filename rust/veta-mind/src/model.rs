@@ -21,6 +21,9 @@ pub enum Phase {
 /// A new, stateless exchange. Do not append chat history or log these fields.
 pub struct Request {
     approved: bool,
+    question: String,
+    /// The screen text, and the id, label and text of each record.
+    data: (Option<String>, Vec<[String; 3]>),
     pub(crate) format: Value,
     pub phase: Phase,
     pub system: &'static str,
@@ -40,6 +43,8 @@ impl Request {
             }),
             phase: Phase::Plan,
             approved: false,
+            question: question.into(),
+            data: Default::default(),
             system: PROMPT,
             input: json!({
                 "phase":"PLAN", "question":question, "module":screen.module,
@@ -57,11 +62,7 @@ impl Request {
     ) -> Self {
         // Escape fence characters after JSON encoding. Neither values nor metadata
         // can close this block. This phase has no tool dispatch capability.
-        let data = json!({"screen": screen, "evidence": evidence})
-            .to_string()
-            .replace('<', "\\u003c")
-            .replace('>', "\\u003e")
-            .replace('`', "\\u0060");
+        let data = fenced(&json!({"screen": screen, "evidence": evidence}));
         let header = json!({"phase":"ANSWER", "question":question});
         // Constrain generation, then validate again in Rust. The untrusted body
         // never participates in the schema, only IDs supplied by the adapter.
@@ -84,10 +85,83 @@ impl Request {
             format,
             phase: Phase::Answer,
             approved,
+            question: question.into(),
+            data: (
+                screen.text.clone(),
+                evidence
+                    .iter()
+                    .map(|e| [&e.source.id, &e.source.label, &e.text].map(Clone::clone))
+                    .collect(),
+            ),
             system: PROMPT,
             input: format!("{header}\n<data>{data}</data>"),
         }
     }
+
+    /// The question with its data in at most `most` characters, for a report engine with a short task.
+    /// Data that does not fit is cut at the end of a line, every record by the same measure, and says so.
+    /// `None` when not even the question fits. The data stays inside one fence, as in `input`.
+    pub fn brief(&self, before: &str, most: usize) -> Option<String> {
+        let (screen, records) = &self.data;
+        let build = |share: usize| {
+            let records: Vec<_> = records
+                .iter()
+                .map(|[id, label, text]| json!({"id":id, "label":label, "text":cut(text, share)}))
+                .collect();
+            let screen = screen.as_ref().map(|text| cut(text, share));
+            let data = fenced(&json!({"screen":screen, "evidence":records}));
+            format!(
+                "{before}\nThe question: {}\n<data>{data}</data>",
+                fence_free(&self.question)
+            )
+        };
+        let fits = |share: &usize| build(*share).chars().count() <= most;
+        // The longest share that fits. Growing it by one never makes the text shorter by much, so halving is enough.
+        let (mut low, mut high) = (0, most);
+        if !fits(&low) {
+            return None;
+        }
+        while low < high {
+            let middle = (low + high).div_ceil(2);
+            if fits(&middle) {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        Some(build(low))
+    }
+}
+
+const CUT: &str = "(the rest did not fit)";
+
+fn cut(text: &str, most: usize) -> String {
+    if text.chars().count() <= most {
+        return text.into();
+    }
+    let mut kept = String::new();
+    let mut left = most;
+    for line in text.lines() {
+        let Some(rest) = left.checked_sub(line.chars().count() + 1) else {
+            break;
+        };
+        left = rest;
+        kept.push_str(line);
+        kept.push('\n');
+    }
+    kept + CUT
+}
+
+/// JSON without the characters that could open or close a fence.
+fn fenced(data: &Value) -> String {
+    data.to_string()
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('`', "\\u0060")
+}
+
+fn fence_free(text: &str) -> String {
+    text.replace(['<', '>', '`'], " ")
 }
 
 #[derive(Deserialize)]

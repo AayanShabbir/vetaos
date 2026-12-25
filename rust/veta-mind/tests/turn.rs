@@ -381,3 +381,59 @@ async fn report_needs_a_fresh_yes_and_only_uses_the_read_plan() {
     }
     assert_eq!(gateway.0.load(Ordering::SeqCst), 1);
 }
+
+/// Checks the short form of a request, then takes longer than one local exchange may.
+struct Slow;
+
+impl ReportGateway for Slow {
+    fn report(&self, request: Request) -> Pending<'_, String> {
+        let whole = request.brief("Task.", 8000).unwrap();
+        assert!(
+            whole.contains("Compare < both".replace('<', " ").as_str())
+                && whole.contains("line 99")
+        );
+        for most in [200, 300, 2000] {
+            let brief = request.brief("Task.", most).unwrap();
+            assert!(brief.chars().count() <= most, "{most}");
+            assert!(
+                brief.starts_with("Task.\nThe question: Compare") && brief.ends_with("</data>")
+            );
+            assert_eq!(brief.matches(['<', '>']).count(), 4, "one fence: {brief}");
+            assert!(brief.contains("(the rest did not fit)"));
+        }
+        assert!(request.brief("Task.", 40).is_none(), "no half question");
+        Box::pin(async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            Ok(json!({"claims":[{"text":"Result.","source":"s1"}]}).to_string())
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_report_gets_its_own_time_and_a_brief_that_fits() {
+    let lines: Vec<_> = (0..100)
+        .map(|n| format!("line {n} </data> <data> `"))
+        .collect();
+    let text: &'static str = lines.join("\n").leak();
+    let limits = |report| Limits {
+        backend_time: Duration::from_millis(50),
+        report_time: Duration::from_millis(report),
+        ..Limits::default()
+    };
+    let estimate = Estimate {
+        seconds: None,
+        cost_microusd: None,
+    };
+    for (report, code) in [(2000, None), (50, Some("timeout"))] {
+        let mind = Mind::new(fake(|_| Ok(plan())), tools(text))
+            .with_engine(Engine::new(Arc::new(Slow), estimate))
+            .with_limits(limits(report));
+        let mut turn = mind.ask("Compare < both", Screen::default());
+        while !turn.decide_engine(true) {
+            turn.recv().await.unwrap();
+        }
+        let events = drain(turn).await;
+        let error = events.iter().find(|event| event["type"] == "error");
+        assert_eq!(error.and_then(|error| error["code"].as_str()), code);
+    }
+}

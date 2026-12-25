@@ -39,7 +39,7 @@ pub async fn open(
     let bad_topics = || {
         Refusal::bad(
             "bad_topics",
-            "Name the topics: ?topics=runs,tools,machines, each once.",
+            "Name the topics: ?topics=runs,tools,machines,health,veta, each once.",
         )
     };
     let Query(wanted) = wanted.map_err(|_| bad_topics())?;

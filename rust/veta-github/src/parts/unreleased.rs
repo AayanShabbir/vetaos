@@ -12,6 +12,7 @@ const PAGE: u64 = 100;
 
 /// Commits on the default branch that the latest release does not have.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Unreleased {
     pub repo: Repo,
     pub branch: Text,
@@ -24,19 +25,25 @@ pub struct Unreleased {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubRelease"))]
 pub struct Release {
     pub tag: Text,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub published_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(rename = "GithubCommit"))]
 pub struct Commit {
     pub sha: Sha,
     pub title: Text,
     pub author: Option<Text>,
     pub kind: AuthorKind,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     pub committed_at: Option<OffsetDateTime>,
 }
 
