@@ -47,10 +47,24 @@ describe('threads', () => {
 
   it('do not arrive when nothing happened', () => {
     expect(threads(one([9, 10], null), 24).every(({ reach }) => reach < 1)).toBe(true);
+    expect(threads(one([9, 10], null, 8), 8).every(({ reach }) => reach < 1)).toBe(true);
     const cut = threads(one([9, 11], [9, 10]), 24);
     expect(cut.filter(({ reach }) => reach === 1)).toHaveLength(13);
     expect(cut.filter(({ reach }) => reach < 1)).toHaveLength(12);
   });
+});
+
+it('gives each way of not arriving a length of its own', () => {
+  const least = (plan: DayItem['plan'], real: DayItem['real'], now: number) =>
+    Math.min(...threads(one(plan, real, now), now).map(({ reach }) => reach));
+  const lengths = [
+    least([9, 10], null, 8),
+    least([9, 10], null, 24),
+    least([9, 11], [9, 10], 24),
+    least([9, 11], [9, 11], 10),
+  ];
+  expect(new Set(lengths).size).toBe(4);
+  expect(Math.max(...lengths)).toBeLessThan(1);
 });
 
 describe('the words', () => {
@@ -59,6 +73,8 @@ describe('the words', () => {
     expect(blockWords(late)).toBe('planned 16:00 to 17:30, happened 16:48 to 18:36, 48 min late');
     expect(blockTag(late)).toBe('+48 min');
     expect(blockTag(one([9, 10], [9, 11]))).toBe('+60 min');
+    expect([blockTag(late, 5), blockTag(late, 2)]).toEqual(['+48', null]);
+    expect(blockTag(one([9, 11], [9, 10]), 4)).toBe('cut');
   });
 
   it('count each block once', () => {

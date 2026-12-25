@@ -3,15 +3,16 @@ import type { Source } from '../../components/deck';
 import { useDomains } from '../../data/domainsStore';
 import { DEMO_ACTIVITY } from '../../data/fitness';
 import { DEMO_MONEY_PAPER, moneyQuote } from '../../data/money';
-import { mergeSources } from '../inbox/asks';
+import { mergeSources, NO_LIVE_LIST, type Place } from '../inbox/asks';
 import { useInbox } from '../inbox/useInbox';
 import { buildBrief, type Phase } from './brief';
 import {
   changesSince,
+  isPartial,
   loadVisit,
   LOOK_MS,
   nextVisit,
-  readFacts,
+  readLook,
   saveVisit,
   type Visit,
 } from './visit';
@@ -22,17 +23,33 @@ export interface BriefSource {
 }
 
 const SAMPLE: Source = { state: 'sample', asOf: null };
+/** In the desktop app a sample never stands beside real records. */
+const NOT_MIXED: Source = {
+  state: 'unknown',
+  asOf: null,
+  reason: NO_LIVE_LIST,
+};
+const OWN = ['School', 'Life', 'Fitness', 'Money'] as const;
+const LIFE: Place = { path: '/life', lifeTab: 'today' };
+const OVERVIEW: Place = { path: '/engine/overview' };
 
 /** Runs the rules over the stores. `at` and `last` are only given by the lab. */
 export function useBrief(phase: (now: Date) => Phase, at?: Date, last?: Visit | null) {
   const { inbox, now: clock, desktop, tasks, github } = useInbox();
   const { schoolDueItems, lifeTasks, routineAnchors } = useDomains();
   const now = useMemo(() => at ?? new Date(clock), [at, clock]);
-  const pulls =
-    desktop && github.source === 'sample' ? null : 'reason' in github ? null : github.pulls;
   const pullSource = inbox.readers.find((reader) => reader.id === 'github')!.source;
+  const pulls = pullSource.state === 'unknown' ? null : github.pulls;
   const shown = phase(now);
 
+  const sources = useMemo(
+    (): BriefSource[] => [
+      { name: 'Inbox', source: inbox.source },
+      { name: 'GitHub', source: pullSource },
+      ...OWN.map((name) => ({ name, source: desktop ? NOT_MIXED : SAMPLE })),
+    ],
+    [inbox, pullSource, desktop],
+  );
   const brief = useMemo(
     () =>
       buildBrief({
@@ -41,24 +58,47 @@ export function useBrief(phase: (now: Date) => Phase, at?: Date, last?: Visit | 
         inbox,
         pulls,
         pullState: pullSource.state,
-        school: schoolDueItems,
-        tasks: lifeTasks,
-        routine: routineAnchors,
-        activity: DEMO_ACTIVITY,
-        holdings: DEMO_MONEY_PAPER.holdings,
-        quote: moneyQuote,
+        pullsAsOf: pullSource.asOf,
+        own: desktop
+          ? null
+          : {
+              school: schoolDueItems,
+              tasks: lifeTasks,
+              routine: routineAnchors,
+              activity: DEMO_ACTIVITY,
+              holdings: DEMO_MONEY_PAPER.holdings,
+              quote: moneyQuote,
+            },
+        unread: sources
+          .filter(({ name, source }) => name !== 'Inbox' && source.state === 'unknown')
+          .map(({ name, source }) => ({
+            name,
+            reason: source.reason ?? 'Reason not given.',
+            place: name === 'GitHub' ? OVERVIEW : LIFE,
+          })),
       }),
-    [now, shown, inbox, pulls, pullSource, schoolDueItems, lifeTasks, routineAnchors],
+    [
+      now,
+      shown,
+      inbox,
+      pulls,
+      pullSource,
+      desktop,
+      sources,
+      schoolDueItems,
+      lifeTasks,
+      routineAnchors,
+    ],
   );
-  const facts = useMemo(
+  const look = useMemo(
     () =>
-      readFacts({
+      readLook({
         inbox,
         tasks: desktop ? null : tasks,
         pulls,
         pullState: pullSource.state,
-        school: schoolDueItems,
-        life: [...lifeTasks, ...routineAnchors],
+        school: desktop ? null : schoolDueItems,
+        life: desktop ? null : [...lifeTasks, ...routineAnchors],
       }),
     [inbox, desktop, tasks, pulls, pullSource, schoolDueItems, lifeTasks, routineAnchors],
   );
@@ -66,12 +106,12 @@ export function useBrief(phase: (now: Date) => Phase, at?: Date, last?: Visit | 
   // Read once: the page has to keep saying what changed while it is open.
   const [stored] = useState(loadVisit);
   const visit = last === undefined ? stored : last;
-  const changes = useMemo(() => (visit ? changesSince(visit, facts) : null), [visit, facts]);
+  const changes = useMemo(() => (visit ? changesSince(visit, look) : null), [visit, look]);
 
-  const latest = useRef(facts);
+  const latest = useRef(look);
   useEffect(() => {
-    latest.current = facts;
-  }, [facts]);
+    latest.current = look;
+  }, [look]);
   const staged = last !== undefined;
   useEffect(() => {
     if (staged) return;
@@ -86,13 +126,14 @@ export function useBrief(phase: (now: Date) => Phase, at?: Date, last?: Visit | 
     };
   }, [staged, stored]);
 
-  const sources: BriefSource[] = [
-    { name: 'Inbox', source: inbox.source },
-    { name: 'GitHub', source: pullSource },
-    { name: 'School', source: SAMPLE },
-    { name: 'Life', source: SAMPLE },
-    { name: 'Fitness', source: SAMPLE },
-    { name: 'Money', source: SAMPLE },
-  ];
-  return { now, phase: shown, brief, changes, visit, sources, source: mergeSources(sources) };
+  return {
+    now,
+    phase: shown,
+    brief,
+    changes,
+    partial: isPartial(look),
+    visit,
+    sources,
+    source: mergeSources(sources),
+  };
 }

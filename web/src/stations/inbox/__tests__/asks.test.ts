@@ -11,6 +11,7 @@ import {
   heldBehind,
   heldCount,
   inboxWords,
+  mergeSources,
   pullWants,
   waited,
   type Ask,
@@ -50,7 +51,7 @@ const input = (over: Partial<AsksInput> = {}): AsksInput => ({
   tasks: DEMO_SNAPSHOT.tasks,
   workspaces: DEMO_SNAPSHOT.workspaces,
   plan: planFixture.getPlan(),
-  github: { ...GITHUB_SAMPLE, source: 'sample', fetchedAt: null, bridge: null },
+  github: { pulls: GITHUB_SAMPLE.pulls, source: 'sample', fetchedAt: null, reason: null },
   harnesses: HARNESS_SAMPLE,
   veta: { client: { offline: 'No brain.', feed: 'LIVE' }, pending: [] },
   ...over,
@@ -62,12 +63,12 @@ const reader = (inbox: ReturnType<typeof buildInbox>, id: string) =>
 describe('the order of the queue', () => {
   it('puts what holds most work first, then what waits longest', () => {
     const { asks } = buildInbox(input());
-    expect(asks.map((ask) => [ask.id.split(':')[0], ask.holds.length])).toEqual([
+    expect(asks.map((ask) => [ask.id.split(':')[0], ask.holds?.length ?? null])).toEqual([
       ['plan', 3],
       ['gate', 1],
       ['gate', 1],
-      ['pull', 0],
-      ['request', 0],
+      ['pull', null],
+      ['request', null],
       ['signin', 0],
     ]);
     expect(asks[1]!.id).toBe('gate:demo-s02');
@@ -103,9 +104,19 @@ describe('held work', () => {
   });
 
   it('does not hang on a loop in the data', () => {
-    expect(
-      heldBehind('a', [work('a', ['c']), work('b', ['a', 'c']), work('c', ['b'])]),
-    ).toHaveLength(2);
+    const held = heldBehind('a', [work('a', ['c']), work('b', ['a', 'c']), work('c', ['b'])]);
+    expect(held.map((item) => [item.id, item.depth])).toEqual([
+      ['b', 1],
+      ['c', 2],
+    ]);
+  });
+
+  it('stands behind the last thing it waits for, not the first', () => {
+    const held = heldBehind('a', [work('a', []), work('b', ['a', 'c']), work('c', ['a'])]);
+    expect(held.map((item) => [item.id, item.depth])).toEqual([
+      ['c', 1],
+      ['b', 2],
+    ]);
   });
 
   it('counts one held task once although two asks hold it', () => {
@@ -155,11 +166,7 @@ describe('what was not read', () => {
       input({
         tasks: null,
         requests: { read: { state: 'denied' }, example: false },
-        github: {
-          source: 'denied',
-          pulls: [],
-          reason: 'No access.',
-        } as unknown as AsksInput['github'],
+        github: { source: 'denied', pulls: [], fetchedAt: null, reason: 'No access.' },
       }),
     );
     for (const id of ['requests', 'gates', 'github', 'clipping']) {
@@ -190,6 +197,96 @@ describe('what was not read', () => {
   it('takes the least trusted source it shows for the badge', () => {
     const mixed = buildInbox(input({ requests: { read: list([row()]), example: false } }));
     expect(mixed.source.state).toBe('sample');
+  });
+});
+
+describe('what nobody records', () => {
+  const live = (over: Partial<AsksInput> = {}) =>
+    buildInbox(
+      input({ desktop: true, requests: { read: list([row()]), example: false }, ...over }),
+    );
+
+  it('is said as not known, in the row and in the sentence', () => {
+    const inbox = live();
+    expect(inbox.asks[0]!.holds).toBeNull();
+    expect(inboxWords(inbox)).toBe('1 decision waits for you. What it holds is not recorded.');
+  });
+
+  it('is not claimed for a tool that is signed out: its open tasks are counted', () => {
+    const task = DEMO_SNAPSHOT.tasks.find((item) => item.status !== 'done')!;
+    const signIn = (tasks: AsksInput['tasks']) =>
+      buildInbox(input({ tasks })).asks.find((ask) => ask.id === 'signin:opencode')!;
+    expect(signIn([{ ...task, harness: 'opencode' }]).holds).toHaveLength(1);
+    expect(signIn([])).toMatchObject({ holds: [], holdsNote: 'No open task is given to it.' });
+    expect(signIn(null)).toMatchObject({ holds: null, holdsNote: 'Its tasks were not read.' });
+  });
+
+  it('does not call a pull request without checks passed', () => {
+    const pull = GITHUB_SAMPLE.pulls.find((item) => item.number === 39)!;
+    const about = (over: Partial<Pull>) =>
+      buildInbox(
+        input({
+          github: {
+            source: 'sample',
+            pulls: [{ ...pull, ...over } as Pull],
+            fetchedAt: null,
+            reason: null,
+          },
+        }),
+      ).asks.find((ask) => ask.origin === 'GitHub')?.about;
+    expect(about({ checks: [] })).toBe('It is approved. GitHub reports no checks for it.');
+    expect(about({})).toMatch(/passed\.$/);
+  });
+});
+
+describe('the age of a source', () => {
+  const at = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+  const read = (minutes: number) => ({ ...list([row()]), fetched_at: at(minutes) });
+  const pulls = (minutes: number): AsksInput['github'] => ({
+    source: 'live',
+    pulls: GITHUB_SAMPLE.pulls,
+    fetchedAt: at(minutes),
+    reason: null,
+  });
+
+  it('stays with each ask, not with the first reader of the same state', () => {
+    const { asks } = buildInbox(
+      input({
+        desktop: true,
+        requests: { read: read(60), example: false },
+        github: { ...pulls(180), source: 'cached' },
+      }),
+    );
+    const age = (kind: string) => asks.find((ask) => ask.id.startsWith(kind))?.asOf;
+    expect(age('request')).toBe(at(60));
+    expect(age('pull')).toBe(at(180));
+  });
+
+  it('turns a read that was live into a stale one', () => {
+    const state = (minutes: number, id: string) =>
+      reader(
+        buildInbox(
+          input({
+            desktop: true,
+            requests: { read: read(minutes), example: false },
+            github: pulls(minutes),
+          }),
+        ),
+        id,
+      ).source.state;
+    expect([state(1, 'requests'), state(3, 'requests')]).toEqual(['live', 'stale']);
+    expect([state(9, 'github'), state(11, 'github')]).toEqual(['live', 'stale']);
+  });
+
+  it('is not made up for Veta, and an unknown age counts as the oldest', () => {
+    const veta = { client: { offline: null, feed: 'STALE' as const }, pending: [] };
+    const inbox = buildInbox(input({ veta: veta as unknown as AsksInput['veta'] }));
+    expect(reader(inbox, 'veta').source).toEqual({ state: 'stale', asOf: null });
+    const source = (asOf: string | null) => ({
+      name: String(asOf),
+      source: { state: 'stale' as const, asOf },
+    });
+    expect(mergeSources([source(at(5)), source(null), source(at(50))]).asOf).toBeNull();
   });
 });
 

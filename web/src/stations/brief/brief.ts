@@ -11,7 +11,16 @@ import {
 } from '../../data/school';
 import type { Pull } from '../engine/github/githubContract';
 import { pullKey, pullStatus } from '../engine/github/pullStatus';
-import { plural, type Ask, type Inbox, type Place } from '../inbox/asks';
+import {
+  holdsOf,
+  holdWords,
+  openLabel,
+  plural,
+  pullPlace,
+  type Ask,
+  type Inbox,
+  type Place,
+} from '../inbox/asks';
 
 /* What matters today, by fixed rules. No model: the same stores always give the same page. */
 
@@ -34,6 +43,8 @@ export interface Line {
   /** The state in a word, so colour is never the only sign. */
   word: string;
   state: SourceState;
+  /** When its own source was read. Null for a sample, or when that is not known. */
+  asOf: string | null;
   /** Higher comes first. */
   weight: number;
   place: Place;
@@ -45,6 +56,24 @@ export interface FirstStep {
   button: string;
   place: Place;
   state: SourceState;
+  asOf: string | null;
+}
+
+/** A module that gave no answer. It gets a line, so that silence is not taken for calm. */
+export interface Unread {
+  name: string;
+  reason: string;
+  place: Place;
+}
+
+/** The stores of the owner's own day that only have samples so far. */
+export interface OwnDay {
+  school: readonly SchoolDueItem[];
+  tasks: readonly LifeChecklistItem[];
+  routine: readonly LifeChecklistItem[];
+  activity: readonly ActivityRingItem[];
+  holdings: Readonly<Record<string, MoneyHolding>>;
+  quote: (symbol: string) => MoneyQuote;
 }
 
 export interface BriefInput {
@@ -54,13 +83,13 @@ export interface BriefInput {
   /** Null when GitHub could not be read. */
   pulls: readonly Pull[] | null;
   pullState: SourceState;
-  school: readonly SchoolDueItem[];
-  tasks: readonly LifeChecklistItem[];
-  routine: readonly LifeChecklistItem[];
-  activity: readonly ActivityRingItem[];
-  holdings: Readonly<Record<string, MoneyHolding>>;
-  quote: (symbol: string) => MoneyQuote;
+  pullsAsOf: string | null;
+  /** Null in the desktop app: a sample never stands beside real records. */
+  own: OwnDay | null;
+  /** Modules other than the Inbox that could not be read. */
+  unread: readonly Unread[];
 }
+type OwnInput = Pick<BriefInput, 'now' | 'phase'> & OwnDay;
 
 export interface Brief {
   lines: Line[];
@@ -93,7 +122,7 @@ const daysTo = (item: SchoolDueItem, now: Date): number | null => {
   return due ? Math.round((due.getTime() - schoolStart(now).getTime()) / DAY_MS) : null;
 };
 
-function schoolLines(input: BriefInput): Line[] {
+function schoolLines(input: OwnInput): Line[] {
   const open = input.school
     .filter((item) => !item.done)
     .map((item) => ({ item, days: daysTo(item, input.now) }))
@@ -116,6 +145,7 @@ function schoolLines(input: BriefInput): Line[] {
         tone,
         word,
         state: 'sample' as const,
+        asOf: null,
         weight,
         place: life(`due-${head.item.id}`),
       },
@@ -148,7 +178,7 @@ function schoolLines(input: BriefInput): Line[] {
 }
 
 /** The next class that has not begun: today, or in the evening tomorrow's first one. */
-function classLine({ now }: BriefInput): Line[] {
+function classLine({ now }: OwnInput): Line[] {
   const minute = now.getHours() * 60 + now.getMinutes();
   for (const ahead of [0, 1]) {
     const day = new Date(now);
@@ -168,15 +198,17 @@ function classLine({ now }: BriefInput): Line[] {
         tone: 'idle',
         word: ahead ? 'tomorrow' : 'next class',
         state: 'sample',
+        asOf: null,
         weight: 60,
-        place: ahead ? { path: '/life', lifeTab: 'today' } : life('class-next'),
+        // Life shows its classes without a row of their own.
+        place: { path: '/life', lifeTab: 'today' },
       },
     ];
   }
   return [];
 }
 
-function lifeLines({ phase, tasks, routine }: BriefInput): Line[] {
+function lifeLines({ phase, tasks, routine }: OwnInput): Line[] {
   const night = phase === 'night';
   const lines: Line[] = [];
   const open = tasks.filter((item) => !item.done);
@@ -189,6 +221,7 @@ function lifeLines({ phase, tasks, routine }: BriefInput): Line[] {
       tone: 'idle',
       word: 'open',
       state: 'sample',
+      asOf: null,
       weight: 55,
       place: GOALS,
     });
@@ -203,6 +236,7 @@ function lifeLines({ phase, tasks, routine }: BriefInput): Line[] {
       tone: 'idle',
       word: 'open',
       state: 'sample',
+      asOf: null,
       weight: 70,
       place: GOALS,
     });
@@ -210,7 +244,7 @@ function lifeLines({ phase, tasks, routine }: BriefInput): Line[] {
   return lines;
 }
 
-function fitnessLine({ phase, activity }: BriefInput): Line[] {
+function fitnessLine({ phase, activity }: OwnInput): Line[] {
   // In the morning nobody has moved yet, so a short ring says nothing.
   if (phase === 'morning') return [];
   const short = activity
@@ -227,49 +261,50 @@ function fitnessLine({ phase, activity }: BriefInput): Line[] {
       tone: 'idle',
       word: 'open',
       state: 'sample',
+      asOf: null,
       weight: 50,
       place: life('activity'),
     },
   ];
 }
 
-function moneyLine({ holdings, quote }: BriefInput): Line[] {
+function moneyLine({ holdings, quote }: OwnInput): Line[] {
   const moved = Object.keys(holdings)
     .map(quote)
     .filter((item) => Math.abs(item.changePct) >= STOCK_MOVE)
     .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct));
   const [most] = moved;
   if (!most) return [];
-  const up = most.changePct > 0;
+  // A falling price is news, not a task and not a danger: steel, a shape and a word.
+  const word = most.changePct > 0 ? 'rose' : 'fell';
   return [
     {
       id: `money:${most.symbol}`,
       module: 'Money',
-      text: `${most.symbol} ${up ? 'rose' : 'fell'} ${Math.abs(most.changePct).toFixed(2)}% in a day`,
+      text: `${most.symbol} ${word} ${Math.abs(most.changePct).toFixed(2)}% in a day`,
       note: `${holdings[most.symbol]!.shares} shares on paper`,
-      tone: up ? 'idle' : 'wait',
-      word: 'moved',
+      tone: 'idle',
+      word,
       state: 'sample',
+      asOf: null,
       weight: 40,
       place: life(`stock-${most.symbol}`),
     },
   ];
 }
 
-function engineLines({ inbox, pulls, pullState }: BriefInput): Line[] {
+function engineLines({ inbox, pulls, pullState, pullsAsOf }: BriefInput): Line[] {
   const lines: Line[] = [];
-  const [first] = inbox.asks;
-  if (first) {
+  if (inbox.asks.length) {
     lines.push({
       id: 'inbox:waiting',
       module: 'Inbox',
       text: `${plural(inbox.asks.length, 'decision waits', 'decisions wait')} for you`,
-      note: first.holds.length
-        ? `The first one holds ${plural(first.holds.length, 'task')}`
-        : 'None of them holds other work',
+      note: holdWords(inbox.asks),
       tone: 'wait',
       word: 'waits',
       state: inbox.source.state,
+      asOf: inbox.source.asOf,
       weight: 90,
       place: { path: INBOX_PATH },
     });
@@ -278,10 +313,13 @@ function engineLines({ inbox, pulls, pullState }: BriefInput): Line[] {
       id: 'inbox:unknown',
       module: 'Inbox',
       text: 'Not known if a decision waits for you',
-      note: inbox.source.reason ?? 'Reason not given',
+      note: inbox.readers.length
+        ? 'None of its modules answered'
+        : (inbox.source.reason ?? 'Reason not given'),
       tone: 'idle',
       word: 'not known',
       state: 'unknown',
+      asOf: null,
       weight: 90,
       place: { path: INBOX_PATH },
     });
@@ -303,24 +341,35 @@ function engineLines({ inbox, pulls, pullState }: BriefInput): Line[] {
       tone: checks.length ? 'fail' : 'wait',
       word: checks.length ? 'failed' : 'conflict',
       state: pullState,
+      asOf: pullsAsOf,
       weight: 78,
-      place: { path: '/engine/overview', row: `[data-testid="overview-pull-${pull.number}"]` },
+      place: pullPlace(pull),
     });
   }
   return lines;
 }
 
-const askStep = (ask: Ask): FirstStep => ({
-  title: ask.title,
-  reason: ask.holds.length
-    ? `Your answer lets ${plural(ask.holds.length, 'task')} go. No other open decision holds more.`
-    : `${ask.question} It is the one that waits longest.`,
-  button: ask.place.veta
-    ? 'Open Veta'
-    : `Open in ${ask.origin === 'GitHub' ? 'Overview' : ask.origin}`,
-  place: ask.place,
-  state: ask.state,
-});
+/** Claims no more about the other decisions than what is recorded of them. */
+function askStep(ask: Ask, asks: readonly Ask[]): FirstStep {
+  const held = holdsOf(ask);
+  const why = held
+    ? asks.every((item) => item.holds)
+      ? 'No other open decision holds more.'
+      : 'No other is known to hold more.'
+    : asks.length === 1
+      ? 'It is the only decision that waits.'
+      : ask.since
+        ? 'None is known to wait longer.'
+        : 'How long the decisions wait is not recorded.';
+  return {
+    title: ask.title,
+    reason: `${held ? `Your answer lets ${plural(held, 'task')} go.` : ask.question} ${why}`,
+    button: openLabel(ask.place),
+    place: ask.place,
+    state: ask.state,
+    asOf: ask.asOf,
+  };
+}
 
 const REASONS: Record<string, string> = {
   'school:today': 'It is due before the day ends.',
@@ -334,7 +383,7 @@ export function firstStep(
   asks: readonly Ask[],
   lines: readonly Line[],
 ): FirstStep | null {
-  const holding = asks.find((ask) => ask.holds.length > 0);
+  const holding = asks.find((ask) => holdsOf(ask) > 0);
   const own = ['school:today', 'school:late', 'life:routine']
     .map((id) => lines.find((line) => line.id === id))
     .find((line) => line !== undefined);
@@ -345,25 +394,46 @@ export function firstStep(
         button: 'Open in Life',
         place: own.place,
         state: own.state,
+        asOf: own.asOf,
       }
     : null;
   const urgent = own?.id === 'school:today' ? mine : null;
   if (phase === 'night' && urgent) return urgent;
-  if (holding) return askStep(holding);
-  return mine ?? (asks[0] ? askStep(asks[0]) : null);
+  if (holding) return askStep(holding, asks);
+  return mine ?? (asks[0] ? askStep(asks[0], asks) : null);
 }
 
+const unreadLine = ({ name, reason, place }: Unread): Line => ({
+  id: `unread:${name.toLowerCase()}`,
+  module: name,
+  text: `${name} was not read`,
+  note: reason,
+  tone: 'idle',
+  word: 'not known',
+  state: 'unknown',
+  asOf: null,
+  weight: 0,
+  place,
+});
+
 export function buildBrief(input: BriefInput): Brief {
+  const own = input.own && { now: input.now, phase: input.phase, ...input.own };
   const all = [
     ...engineLines(input),
-    ...schoolLines(input),
-    ...classLine(input),
-    ...lifeLines(input),
-    ...fitnessLine(input),
-    ...moneyLine(input),
+    ...(own
+      ? [
+          ...schoolLines(own),
+          ...classLine(own),
+          ...lifeLines(own),
+          ...fitnessLine(own),
+          ...moneyLine(own),
+        ]
+      : []),
   ].sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id));
+  const lines = all.slice(0, MOST_LINES);
   return {
-    lines: all.slice(0, MOST_LINES),
+    // What matters keeps its place. Only the room that is left tells what was not read.
+    lines: [...lines, ...input.unread.slice(0, MOST_LINES - lines.length).map(unreadLine)],
     left: all.slice(MOST_LINES),
     first: firstStep(input.phase, input.inbox.asks, all),
   };

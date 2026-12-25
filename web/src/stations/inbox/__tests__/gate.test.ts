@@ -36,6 +36,17 @@ describe('gateLayout', () => {
     }, 0);
   });
 
+  it('draws no band back in a loop, and finds an ask whose id has a colon', () => {
+    const loop = [ask('gate:x:1', [held('A', ['x:1', 'B'], 1), held('B', ['A'], 2)])];
+    const { rows } = gateLayout(loop, 830, 520);
+    expect(rows[0]!.bands.map((item) => item.key)).toEqual(['ask', 'gate-A', 'A-B']);
+  });
+
+  it('draws the answer itself where no held work is known', () => {
+    const { rows } = gateLayout([...queue, ask('request:r', null)], 830, 520);
+    expect(rows.map((row) => row.self !== null)).toEqual([false, false, true, true]);
+  });
+
   it('draws a band to each held task, and none for an ask that holds nothing', () => {
     const { rows } = gateLayout(queue, 830, 520);
     expect(rows[0]!.bands.map((item) => item.key)).toEqual([

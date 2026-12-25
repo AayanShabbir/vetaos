@@ -121,7 +121,11 @@
 }
 
 .threads[data-outcome='ahead'] {
-  stroke-dasharray: 2 6;
+  stroke: var(--border-hairline-strong);
+}
+
+.mask {
+  fill: var(--hv-surface);
 }
 
 .threads[data-outcome='runs'] {
@@ -211,6 +215,20 @@ span.plan {
   color: var(--text-secondary);
 }
 
+.beside {
+  position: absolute;
+  display: grid;
+  align-content: center;
+  color: var(--text-primary);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.beside small {
+  color: var(--apple-blue-label);
+  font: inherit;
+}
+
 .done:is([data-outcome='late'], [data-outcome='cut short']) {
   border-top-color: var(--hv-status-attention);
 }
@@ -234,8 +252,6 @@ span.plan {
 
 .missed {
   position: absolute;
-  padding-right: 4px;
-  background: var(--hv-surface);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -294,6 +310,28 @@ span.plan {
   grid-area: changed;
 }
 
+.kept {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kept li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 16px;
+  min-height: 24px;
+  border-top: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+}
+
+.kept b {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
 .lines {
   display: grid;
   margin: 0 -16px;
@@ -323,7 +361,7 @@ span.plan {
 }
 
 .line {
-  grid-template-columns: 104px minmax(0, 3fr) minmax(0, 2fr) 56px;
+  grid-template-columns: 104px minmax(0, 3fr) minmax(0, 2fr) 112px;
 }
 
 .change {
@@ -456,9 +494,19 @@ span.plan {
     font: 500 var(--type-title-size)/32px var(--font-mono);
   }
 
-  .lines {
+  .lines,
+  .kept {
     flex: 1;
     grid-auto-rows: minmax(40px, 64px);
+  }
+
+  .kept {
+    grid-auto-rows: minmax(40px, 1fr);
+  }
+
+  .kept li {
+    grid-template-columns: 128px minmax(0, 1fr) auto;
+    font: 400 var(--type-heading-size)/24px var(--font-mono);
   }
 
   .line,
@@ -472,7 +520,7 @@ span.plan {
   }
 
   .line {
-    grid-template-columns: 128px minmax(0, 3fr) minmax(0, 2fr) 72px;
+    grid-template-columns: 128px minmax(0, 3fr) minmax(0, 2fr) 136px;
   }
 
   .line > :first-child {

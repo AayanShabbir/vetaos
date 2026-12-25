@@ -1,9 +1,15 @@
-import { useMemo, type RefObject } from 'react';
+import { useId, useMemo, type RefObject } from 'react';
 import type { SourceState } from '../../components/deck';
-import { waited, type Ask, type Inbox } from './asks';
+import type { NamedAction } from '../../actions/namedActions';
+import { Btn } from '../../components/kit/kit';
+import { openLabel, waited, type Ask, type Inbox } from './asks';
 import { gateLayout } from './gate';
 import { useBox } from './useBox';
 import styles from './Inbox.module.css';
+
+/** From this height a row has room for a title of two lines. The large type begins with a wide window. */
+const TALL = 4.5;
+const lineOf = (width: number) => (width >= 1200 ? 24 : 16);
 
 /**
  * The hero: what waits on the left, the owner's answer as one line, and the work that stands still
@@ -45,7 +51,7 @@ export function GateGraph({
       </div>
       <div className={styles.gateField} style={{ height }}>
         <svg className={styles.gateArt} width={box.width} height={height} aria-hidden="true">
-          {rows.map(({ ask, middle, bands }) => {
+          {rows.map(({ ask, middle, bands, self }) => {
             const on = ask.id === picked;
             return (
               <g key={ask.id} data-on={on || undefined}>
@@ -57,9 +63,25 @@ export function GateGraph({
                     d={item.path}
                   />
                 ))}
-                {bands.length ? null : (
-                  <line className={styles.thread} x1={rowWidth} x2={gate} y1={middle} y2={middle} />
-                )}
+                {self ? (
+                  <>
+                    <line
+                      className={styles.thread}
+                      x1={rowWidth}
+                      x2={gate}
+                      y1={middle}
+                      y2={middle}
+                    />
+                    <line
+                      className={styles.thread}
+                      data-side="behind"
+                      x1={gate}
+                      x2={self.x}
+                      y1={middle}
+                      y2={middle}
+                    />
+                  </>
+                ) : null}
               </g>
             );
           })}
@@ -74,9 +96,10 @@ export function GateGraph({
           ))}
         </svg>
         <ol className={styles.queue} aria-label="Waits for you, most held work first">
-          {rows.map(({ ask, top, height: high, nodes }) => {
+          {rows.map(({ ask, top, height: high, nodes, self }) => {
             const on = ask.id === picked;
             const age = waited(ask.since, now);
+            const held = ask.holds?.length;
             return (
               <li key={ask.id}>
                 <button
@@ -94,13 +117,22 @@ export function GateGraph({
                   onClick={() => onPick(ask.id)}
                 >
                   <span className={styles.askCount}>
-                    <b className={styles.count} data-none={ask.holds.length === 0 || undefined}>
-                      {ask.holds.length}
+                    <b className={styles.count} data-none={!held || undefined}>
+                      {held ?? (
+                        <>
+                          <span aria-hidden="true">?</span>
+                          <span className="sr-only">not known how many </span>
+                        </>
+                      )}
                     </b>
                     <span>held</span>
                   </span>
                   <span className={styles.askText}>
-                    <span className={styles.askTitle} title={ask.title}>
+                    <span
+                      className={styles.askTitle}
+                      data-tall={high >= TALL * lineOf(box.width) || undefined}
+                      title={ask.title}
+                    >
                       {ask.title}
                     </span>
                     <span className={styles.askQuestion}>{ask.question}</span>
@@ -122,15 +154,16 @@ export function GateGraph({
                     <span className={styles.heldTitle}>{held.title}</span>
                   </span>
                 ))}
-                {nodes.length ? null : (
+                {self ? (
                   <span
-                    className={styles.alone}
+                    className={styles.self}
                     data-on={on || undefined}
-                    style={{ left: steps[0], top, height: high }}
+                    style={{ left: self.x, top: self.y, minWidth: self.width, height: self.height }}
                   >
-                    {ask.holdsNote}
+                    <span>{ask.then}</span>
+                    <small title={ask.holdsNote}>{ask.detail ?? ask.holdsNote}</small>
                   </span>
-                )}
+                ) : null}
               </li>
             );
           })}
@@ -140,48 +173,57 @@ export function GateGraph({
   );
 }
 
-const LANE = 56;
+const LANE = 64;
 
-/** With an empty queue the gate stands open for what was read, and stays dotted for what was not. */
-export function OpenGate({ readers }: { readers: Inbox['readers'] }) {
+/** With an empty queue the gate stands open for what was read, and shut for what was not. */
+export function OpenGate({ readers, look }: { readers: Inbox['readers']; look: NamedAction }) {
   const [ref, box] = useBox<HTMLDivElement>({ width: 800, height: 420 });
+  const hatch = useId();
   const lane = Math.min(168, Math.max(LANE, Math.floor((box.height - 28) / readers.length)));
-  const names = Math.round(Math.min(280, box.width * 0.24));
+  const names = Math.round(Math.min(480, Math.max(200, box.width * 0.26)));
   const gate = Math.round(box.width * 0.56);
-  const flow = Math.round(lane * 0.4);
+  const flow = Math.round(lane * 0.5);
   const height = lane * readers.length;
   return (
     <div ref={ref} className={styles.gate} data-testid="inbox-open-gate">
       <div className={styles.gateHeads} aria-hidden="true">
-        <span style={{ left: 0 }}>Module</span>
+        <span style={{ left: 0 }}>Module, and what it asks</span>
         <span className={styles.gateHead} data-open="" style={{ left: gate }}>
           Your answer
         </span>
+        <span style={{ left: gate + 24 }}>What was read</span>
       </div>
       <div className={styles.gateField} style={{ height }}>
         <svg className={styles.gateArt} width={box.width} height={height} aria-hidden="true">
+          <pattern
+            id={hatch}
+            width="8"
+            height="8"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <path className={styles.hatch} d="M0 0V8" />
+          </pattern>
           {readers.map((reader, index) => {
             const y = index * lane + lane / 2;
-            if (reader.asks === null) {
-              return (
-                <g key={reader.id}>
-                  <line className={styles.thread} x1={names} x2={gate - 16} y1={y} y2={y} />
-                  <path className={styles.shut} d={`M${gate} ${y - lane / 2}V${y + lane / 2}`} />
-                </g>
-              );
-            }
+            const read = reader.asks !== null;
             return (
               <g key={reader.id}>
                 <rect
-                  className={styles.stream}
+                  className={read ? styles.stream : styles.blank}
                   x={names}
                   y={y - flow / 2}
-                  width={box.width - names}
+                  width={(read ? box.width : gate - 12) - names}
                   height={flow}
+                  fill={read ? undefined : `url(#${hatch})`}
                 />
                 <path
-                  className={styles.jamb}
-                  d={`M${gate} ${y - lane / 2}V${y - flow / 2 - 4}M${gate} ${y + flow / 2 + 4}V${y + lane / 2}`}
+                  className={read ? styles.jamb : styles.shut}
+                  d={
+                    read
+                      ? `M${gate} ${y - lane / 2}V${y - flow / 2 - 4}M${gate} ${y + flow / 2 + 4}V${y + lane / 2}`
+                      : `M${gate} ${y - lane / 2}V${y + lane / 2}M${gate - 4} ${y - flow / 2}V${y + flow / 2}`
+                  }
                 />
               </g>
             );
@@ -189,18 +231,21 @@ export function OpenGate({ readers }: { readers: Inbox['readers'] }) {
         </svg>
         <ul className={styles.queue} aria-label="What each module asks">
           {readers.map((reader, index) => (
-            <li
-              key={reader.id}
-              className={styles.lane}
-              style={{ top: index * lane, height: lane }}
-              data-read={reader.asks !== null || undefined}
-            >
-              <b style={{ width: names - 16 }}>{reader.name}</b>
-              <span style={{ left: gate + 16 }}>
+            <li key={reader.id} className={styles.lane} style={{ top: index * lane, height: lane }}>
+              <span className={styles.laneName} style={{ width: names - 16 }}>
+                <b>{reader.name}</b>
+                <span>{reader.wants}</span>
+              </span>
+              <span className={styles.laneState} style={{ left: gate + 24 }}>
                 {reader.asks === null
                   ? `Not known. ${reader.note ?? 'Reason not given.'}`
                   : (reader.note ?? 'Asks nothing')}
               </span>
+              {reader.place ? (
+                <Btn action={look} arg={reader.id} className={styles.look}>
+                  {openLabel(reader.place)}
+                </Btn>
+              ) : null}
             </li>
           ))}
         </ul>

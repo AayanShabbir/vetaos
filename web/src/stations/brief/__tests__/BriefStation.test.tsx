@@ -59,6 +59,20 @@ describe('Brief', () => {
   });
 });
 
+describe('in the desktop app', () => {
+  afterEach(() => Reflect.deleteProperty(window, 'vetaosDesktop'));
+
+  it('mixes no sample into the lines, and names what was not read', async () => {
+    Object.assign(window, { vetaosDesktop: {} });
+    await lab();
+    const matters = screen.getByTestId('brief-matters');
+    expect(matters).toHaveAttribute('data-state', 'unknown');
+    expect(matters).toHaveTextContent('School was not read');
+    expect(matters).not.toHaveTextContent(/due today|KITE|NVDA/);
+    expect(screen.getByTestId('brief-first')).toHaveTextContent('No first step to suggest');
+  });
+});
+
 describe('the last visit', () => {
   it('is not known the first time', async () => {
     await lab('?state=first');
@@ -78,7 +92,9 @@ describe('the last visit', () => {
     view.unmount();
     expect(window.localStorage.getItem(KEY)).toContain('task:demo-t06');
     await lab();
-    expect(screen.getByTestId('brief-changes')).toHaveTextContent('Nothing moved.');
+    expect(screen.getByTestId('brief-changes')).toHaveTextContent(
+      'Nothing moved in what was read.',
+    );
   });
 
   it('is not touched by the staged states of the lab', async () => {
