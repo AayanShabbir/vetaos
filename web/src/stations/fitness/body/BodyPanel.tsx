@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties, type KeyboardEvent } from 'react';
 import { ActionButton } from '../../../actions/ActionButton';
+import { BODY_COLORS } from '../../../body/bodyPalette';
 import { Panel } from '../../../components/deck';
 import { Segments } from '../../../components/kit/kit';
 import { bodyStateFrom } from '../fit/bodyState';
@@ -16,6 +17,8 @@ const LENSES = [
 ] as const;
 
 const percent = (value: number) => Math.round(value * 100);
+/** The swatch colour comes from the body palette, the one place where the figure's colours live. */
+const swatch = (color: string) => ({ '--swatch': color }) as CSSProperties;
 const list = (ids: readonly RegionId[]) => ids.map((id) => REGION_NAMES[id].toLowerCase()).join(', ');
 
 /** The answer in one line: what is tired now, or what the plan runs into. */
@@ -180,6 +183,16 @@ export function BodyPanel({ fitness }: { fitness: Fitness }) {
         <Rail side="back" fitness={fitness} />
       </div>
       <p className={styles.key}>
+        {/* The body shows strain; only the marks that are on it now are named. */}
+        {REGIONS.some((id) => (state.regions[id].strain ?? 0) > 0) ? (
+          <span data-mark="loaded" style={swatch(BODY_COLORS.ember)}>orange: loaded</span>
+        ) : null}
+        {REGIONS.some((id) => state.regions[id].strain !== null) ? (
+          <span data-mark="recovery" style={swatch(BODY_COLORS.resting)}>grey: recovery</span>
+        ) : null}
+        {REGIONS.some((id) => state.regions[id].injured) ? (
+          <span data-mark="injured" style={swatch(BODY_COLORS.red)}>red: injured</span>
+        ) : null}
         {lens === 'recovery' ? (
           <>
             <span data-mark="fresh">fresh, {percent(FRESH)}% or more</span>
@@ -194,7 +207,9 @@ export function BodyPanel({ fitness }: { fitness: Fitness }) {
           </>
         )}
         {planned ? <span data-mark="hit">in the plan</span> : null}
-        {REGIONS.some((id) => day.regions[id][lens] === null) ? <span data-mark="unknown">not known</span> : null}
+        {REGIONS.some((id) => day.regions[id][lens] === null || state.regions[id].strain === null) ? (
+          <span data-mark="unknown">slanted lines: not known</span>
+        ) : null}
         <ActionButton action={actions.formula} className={styles.link}>
           Estimate, not medical advice: see the formula
         </ActionButton>

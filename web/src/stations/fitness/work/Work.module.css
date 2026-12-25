@@ -102,6 +102,7 @@
   white-space: nowrap;
 }
 
+/* Filled fields, one height. Numbers, times and dates are mono; the lift name is words. */
 .form input,
 .form select,
 .field input,
@@ -110,18 +111,22 @@
   min-width: 0;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--border-hairline-strong);
-  border-radius: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
   background: var(--surface-control);
   color: var(--text-primary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
+.form input,
+.field input {
+  font-family: var(--font-mono);
+}
+
 .choice {
   width: 144px;
-  height: 20px;
-  padding: 0 4px;
+  padding: 0 8px;
 }
 
 .form ::placeholder,
@@ -133,7 +138,7 @@
 .form :is(input, select):hover,
 .field input:hover,
 .choice:hover {
-  border-color: var(--hv-accent);
+  background: var(--surface-control-hover);
 }
 
 .form :is(input, select):focus-visible,
@@ -273,11 +278,12 @@
   text-align: right;
 }
 
+/* One solid 3px line on a quiet track. */
 .sharesBar {
-  height: 4px;
+  height: 3px;
   background:
     linear-gradient(var(--hv-status-working), var(--hv-status-working)) 0 0 / var(--part) 100% no-repeat,
-    linear-gradient(var(--hv-edge-dim), var(--hv-edge-dim)) 0 50% / 100% 1px no-repeat;
+    var(--hv-edge-dim);
 }
 
 /* ---- Small tables ---- */

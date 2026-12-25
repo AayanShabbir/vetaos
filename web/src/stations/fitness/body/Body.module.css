@@ -161,35 +161,37 @@
   color: var(--text-secondary);
 }
 
+/* Solid squares. The body's colours come in as --swatch. Amber keeps its diamond in the words. */
 .key span::before {
   display: inline-block;
-  width: 12px;
+  width: 8px;
   height: 8px;
   margin-right: 8px;
-  border: 1px solid var(--border-hairline-strong);
+  background: var(--swatch, transparent);
   content: '';
 }
 
+/* Slanted lines: not known. */
 .key [data-mark='unknown']::before {
-  border-style: dashed;
+  background: repeating-linear-gradient(-45deg, var(--border-hairline-strong) 0 1px, transparent 1px 4px);
+}
+
+.key [data-mark='fresh']::before,
+.key [data-mark='full']::before {
+  background: color-mix(in srgb, var(--text-primary) 90%, var(--hv-surface-obsidian));
 }
 
 .key [data-mark='resting']::before {
   background: color-mix(in srgb, var(--text-primary) 40%, var(--hv-surface-obsidian));
 }
 
-.key [data-mark='full']::before {
-  background: color-mix(in srgb, var(--text-primary) 90%, var(--hv-surface-obsidian));
-}
-
+/* The diamond in the words is the mark. */
 .key [data-mark='tired']::before {
-  border-color: var(--hv-status-attention);
-  background: color-mix(in srgb, var(--hv-status-attention) 60%, var(--hv-surface-obsidian));
+  display: none;
 }
 
 .key [data-mark='hit']::before {
-  border-color: var(--hv-accent);
-  background: repeating-linear-gradient(-45deg, var(--hv-accent) 0 1px, transparent 1px 4px);
+  background: var(--hv-text-tertiary);
 }
 
 .link {
