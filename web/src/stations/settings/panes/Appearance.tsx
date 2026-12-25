@@ -60,7 +60,7 @@ function lanesFor(level: MotionLevel): Lane[] {
   const off = still ? 'at once' : null;
   return [
     { id: 'snap', name: 'Snap', what: 'Answer to a press', curves: one(MOVE.snap, 'line'), off },
-    { id: 'cut', name: 'Glitch', what: 'A value breaks', curves: calm ? [] : one(MOVE.cut, 'cut'), off: off ?? (calm ? 'no glitch' : null) },
+    { id: 'cut', name: 'Dip', what: 'A value breaks', curves: calm ? [] : one(MOVE.cut, 'cut'), off: off ?? (calm ? 'no dip' : null) },
     { id: 'draw', name: 'Draw', what: 'A line appears', curves: one(MOVE.draw, 'ease'), off },
     { id: 'settle', name: 'Settle', what: 'A number changes', curves: one(MOVE.settle, 'ease'), off },
     {

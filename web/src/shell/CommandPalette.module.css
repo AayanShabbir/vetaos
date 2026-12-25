@@ -1,7 +1,5 @@
 /* The command line: a typed line on top, one line that says what Enter does, then results, one per row. */
 .palette {
-  --corner: linear-gradient(var(--hv-accent), var(--hv-accent));
-
   position: fixed;
   top: 48px;
   left: 50%;
@@ -11,20 +9,9 @@
   margin: 0;
   padding: 0;
   transform: translateX(-50%);
-  border: 1px solid var(--border-hairline-strong);
-
-  /* Four brackets: this is the layer that has the focus. */
-  background:
-    var(--corner) 0 0 / 16px 1px,
-    var(--corner) 0 0 / 1px 16px,
-    var(--corner) 100% 0 / 16px 1px,
-    var(--corner) 100% 0 / 1px 16px,
-    var(--corner) 0 100% / 16px 1px,
-    var(--corner) 0 100% / 1px 16px,
-    var(--corner) 100% 100% / 16px 1px,
-    var(--corner) 100% 100% / 1px 16px,
-    var(--hv-surface);
-  background-repeat: no-repeat;
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: var(--hv-surface);
   color: var(--hv-text-primary);
   font: 400 var(--type-data-size)/24px var(--font-ui);
   font-variant-numeric: tabular-nums;
@@ -40,7 +27,7 @@
   gap: 8px;
   height: 48px;
   padding: 0 72px 0 16px;
-  border-bottom: 1px solid var(--border-hairline-strong);
+  border-bottom: 1px solid var(--hv-edge-dim);
 }
 
 .head:focus-within {
@@ -78,8 +65,9 @@
   right: 16px;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--border-hairline-strong);
-  background: var(--hv-surface);
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--hv-text-secondary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
@@ -102,8 +90,6 @@
   gap: 8px;
   margin: 0;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--hv-edge-dim);
-  background: var(--surface-control);
   color: var(--hv-text-primary);
   line-height: 16px;
   overflow-wrap: anywhere;
@@ -144,9 +130,7 @@
 }
 
 .group + .group {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--hv-edge-dim);
+  margin-top: 16px;
 }
 
 .groupHead {
@@ -168,7 +152,9 @@
   align-items: center;
   gap: 16px;
   min-height: 24px;
-  padding: 0 16px;
+  margin: 0 8px;
+  padding: 0 8px;
+  border-radius: var(--radius-row);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -179,7 +165,6 @@
 
 .row[aria-selected='true'] {
   background: var(--surface-node-selected);
-  box-shadow: inset 2px 0 0 var(--hv-accent);
 }
 
 .rowLabel {
@@ -194,8 +179,7 @@
 }
 
 .rowLabel b {
-  color: var(--hv-accent);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .rowDetail {
@@ -241,9 +225,10 @@
 .key {
   flex: none;
   padding: 0 4px;
-  border: 1px solid var(--border-hairline-strong);
-  color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  border: 1px solid var(--hv-card-border-hover);
+  border-radius: var(--radius-sm);
+  color: var(--hv-text-tertiary);
+  font: 400 var(--type-label-size)/14px var(--font-mono);
 }
 
 .note {
@@ -257,8 +242,8 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0 24px;
+  margin-top: 8px;
   padding: 8px 16px;
-  border-top: 1px solid var(--hv-edge-dim);
   color: var(--hv-text-tertiary);
   line-height: 16px;
 }
@@ -340,7 +325,8 @@
   margin: 0;
   padding: 8px 16px;
   transform: translateX(-50%);
-  border: 1px solid var(--border-hairline-strong);
+  border: 0;
+  border-radius: var(--radius-row);
   background: var(--surface-control);
   color: var(--hv-text-primary);
   font: 400 var(--type-data-size)/16px var(--font-ui);

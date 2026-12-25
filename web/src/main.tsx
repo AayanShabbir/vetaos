@@ -9,7 +9,7 @@ import { OWNER_ACCOUNT_ID, readDesktopMachine } from './desktop/bridge';
 import { App } from './ProductionApp';
 import { refuseApiCalls, routerBase, SAMPLE_ONLY } from './publicPath';
 import { ColdStart, type BootCheck } from './shell/boot';
-import { armSound, play } from './sound';
+import { armSound } from './sound';
 
 /** A static host can answer an unknown path with the page itself, so an answer counts only as JSON. */
 const answers = (url: string) => async () => {
@@ -67,11 +67,7 @@ function Boot() {
   return (
     <ColdStart
       checks={checks}
-      onDone={({ skipped }) => {
-        setOn(false);
-        // A browser gives sound only after a key or a click, and skipping is one.
-        if (skipped) play('powerUp');
-      }}
+      onDone={() => setOn(false)}
     />
   );
 }
