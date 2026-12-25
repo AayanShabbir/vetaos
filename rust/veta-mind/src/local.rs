@@ -125,6 +125,10 @@ impl Local {
 }
 
 impl Backend for Local {
+    fn requires_extract(&self) -> bool {
+        true
+    }
+
     fn complete(&self, request: Request) -> Pending<'_, String> {
         Box::pin(async move {
             let body = json!({
@@ -133,7 +137,7 @@ impl Backend for Local {
                     {"role":"system", "content":request.system},
                     {"role":"user", "content":request.input}
                 ],
-                "stream":false, "format":"json", "think":false,
+                "stream":false, "format":request.format, "think":false,
                 "options":{"temperature":0, "num_predict":2048}
             });
             let bytes = self.http("/api/chat", Some(body.to_string())).await?;

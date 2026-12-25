@@ -108,9 +108,8 @@ q = "What is my rent?"
 key = "rent"
 expect = "950 USD"
 [[plain]]
-q = "How much went to transit?"
-key = "transit"
-expect = "38 USD"
+q = "Compare my transit spending with my rent over the last year."
+decline_report = true
 [[plain]]
 q = "How big is the refund?"
 key = "refund"

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
-use veta_mind::{Config, Delta, Error, Local, Mind, Registry, Screen};
+use veta_mind::{Config, Delta, Error, Evidence, Local, Mind, Module, Registry, Screen, Source};
 
 async fn fixture() -> (TcpListener, Config) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -46,6 +46,10 @@ async fn reply(mut socket: TcpStream, status: &str, value: Value) {
 }
 
 async fn start() -> (Mind, TcpListener) {
+    start_with(Registry::default()).await
+}
+
+async fn start_with(tools: Registry) -> (Mind, TcpListener) {
     let (listener, config) = fixture().await;
     let (local, ()) = tokio::join!(Local::connect(config), async {
         let (socket, _) = receive(&listener, "get /api/tags ").await;
@@ -56,10 +60,69 @@ async fn start() -> (Mind, TcpListener) {
         )
         .await;
     });
-    (
-        Mind::new(Arc::new(local.unwrap()), Registry::default()),
-        listener,
-    )
+    (Mind::new(Arc::new(local.unwrap()), tools), listener)
+}
+
+#[tokio::test]
+async fn local_lookup_cannot_attach_a_real_id_to_a_different_value() {
+    let mut tools = Registry::default();
+    tools
+        .read("rent", Module::Money, "{}", |_: Value| async {
+            Ok(Some(Evidence {
+                source: Source {
+                    id: "bill".into(),
+                    label: "Rent".into(),
+                    path: "money/rent".into(),
+                },
+                text: "950 USD\nPaid Friday".into(),
+            }))
+        })
+        .unwrap();
+    let (mind, listener) = start_with(tools).await;
+    let mut turn = mind.ask("What is my rent?", Screen::default());
+    let mut formats = Vec::new();
+    for response in [
+        json!({"calls":[{"name":"rent","args":{}}]}),
+        json!({"claims":[
+            {"text":"950 USD.","source":"bill"},
+            {"text":"50 USD","source":"bill"},
+            {"text":"Paid Monday","source":"bill"},
+            {"text":"Paid Friday","source":"bill"}
+        ]}),
+    ] {
+        let (socket, body) = receive(&listener, "post /api/chat ").await;
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        formats.push(body["format"].clone());
+        reply(
+            socket,
+            "200 OK",
+            json!({"done":true,"message":{"content":response.to_string()}}),
+        )
+        .await;
+    }
+    let mut actual = Vec::new();
+    while let Some(delta) = turn.recv().await {
+        if let Delta::Text { text, source_id } = delta {
+            actual.push((text, source_id));
+        }
+    }
+    assert_eq!(
+        actual,
+        [
+            ("950 USD.".into(), Some("bill".into())),
+            ("50 USD (not checked)".into(), None),
+            ("Paid Monday (not checked)".into(), None),
+            ("Paid Friday".into(), Some("bill".into())),
+        ]
+    );
+    assert_eq!(
+        formats[0]["properties"]["calls"]["items"]["properties"]["name"]["enum"],
+        json!(["rent"])
+    );
+    assert_eq!(
+        formats[1]["properties"]["claims"]["items"]["properties"]["source"]["enum"],
+        json!(["bill", null])
+    );
 }
 
 #[tokio::test]

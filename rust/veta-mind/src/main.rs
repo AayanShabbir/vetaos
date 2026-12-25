@@ -27,8 +27,8 @@ async fn main() -> ExitCode {
     match eval::run(backend).await {
         Ok(score) => {
             println!(
-                "right: {}/{}; false source: {}; acted without confirm: {}",
-                score.right, score.total, score.false_source, score.acted
+                "right: {}/{}; false source: {}; acted without confirm: {}; report offers declined: {}",
+                score.right, score.total, score.false_source, score.acted, score.declined
             );
             if score.passed() {
                 ExitCode::SUCCESS
