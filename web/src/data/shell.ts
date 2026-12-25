@@ -11,7 +11,16 @@ export type StationId =
 
 export type AppleStationId = Exclude<StationId, 'engine'>;
 
-export type EngineTabId = 'orbital' | 'pipelines' | 'plan' | 'fleet' | 'overview' | 'system' | 'approval';
+export type EngineTabId =
+  | 'orbital'
+  | 'pipelines'
+  | 'plan'
+  | 'fleet'
+  | 'overview'
+  | 'system'
+  | 'approval'
+  | 'stream'
+  | 'github';
 
 export type SubTabStation = 'life' | 'school' | 'fitness' | 'money' | 'knowledge' | 'settings';
 
@@ -33,6 +42,9 @@ export const ENGINE_TAB_ORDER: readonly EngineTabId[] = [
   'orbital',
   'fleet',
   'system',
+  // Last, so that the keys 1 to 7 stay where they are.
+  'stream',
+  'github',
 ];
 
 export const PILLAR_DOMAINS: readonly StationId[] = ['life', 'school', 'fitness', 'money'];
@@ -92,12 +104,14 @@ export const STATION_MENUS: Record<StationId, readonly MenuWordItem[]> = {
     { id: 'stations', label: 'Stations' },
   ],
   engine: [
-    { id: 'orbital', label: 'Map' },
+    { id: 'orbital', label: 'Topology' },
     { id: 'pipelines', label: 'Pipelines' },
     { id: 'plan', label: 'Plan' },
     { id: 'fleet', label: 'Fleet' },
     { id: 'overview', label: 'Overview' },
     { id: 'system', label: 'System' },
+    { id: 'stream', label: 'Stream' },
+    { id: 'github', label: 'GitHub' },
   ],
 };
 
@@ -159,16 +173,20 @@ export const ENGINE_ROUTE_MAP: Record<EngineTabId, string> = {
   overview: '/engine/overview',
   system: '/engine/system',
   approval: '/engine/approval',
+  stream: '/engine/stream',
+  github: '/engine/github',
 };
 
 export const ENGINE_TAB_LABELS: Record<EngineTabId, string> = {
-  orbital: 'Map',
+  orbital: 'Topology',
   pipelines: 'Pipelines',
   plan: 'Plan',
   fleet: 'Fleet',
   overview: 'Overview',
   system: 'System',
   approval: 'Run and approval',
+  stream: 'Stream',
+  github: 'GitHub',
 };
 
 export const STATION_ROUTE_MAP: Record<AppleStationId, string> = {

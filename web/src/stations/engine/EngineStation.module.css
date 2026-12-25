@@ -9,4 +9,10 @@
   min-height: 0;
   padding: 8px;
   box-sizing: border-box;
+  background: var(--bg-void);
+}
+
+/* A tab that is one panel fills the frame. */
+.screen {
+  flex: 1;
 }
