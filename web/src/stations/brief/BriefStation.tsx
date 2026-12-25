@@ -4,14 +4,14 @@ import { registerActions, type NamedAction } from '../../actions/namedActions';
 import { Heatgrid, Panel, Truth, type Source } from '../../components/deck';
 import { Btn, Segments, StateChip } from '../../components/kit/kit';
 import { useAssemble, useMoves } from '../../motion';
-import { plural, waited } from '../inbox/asks';
+import { placeName, plural, waited } from '../inbox/asks';
 import { useGo } from '../inbox/useGo';
 import { phaseAt, type Phase } from './brief';
 import { dayAt, dayWords, DAY_FROM } from './day';
 import { DayLoom } from './DayLoom';
 import { SAMPLE_DAY, SAMPLE_DAY_SOURCE, SAMPLE_WEEKS } from './sampleDay';
 import { useBrief } from './useBrief';
-import type { Visit } from './visit';
+import { NEEDS_YOU, type Visit } from './visit';
 import styles from './Brief.module.css';
 
 const PHASES = [
@@ -24,7 +24,7 @@ const WEEKS = [SAMPLE_WEEKS.you, SAMPLE_WEEKS.agents];
 const WHO = ['You', 'Agents'];
 /** What a visit keeps, for the first one, when there is nothing to compare yet. */
 const KEPT = [
-  { name: 'Inbox', text: 'what waits for you, and how far each task is' },
+  { name: 'Inbox', text: 'what needs you, and how far each task is' },
   { name: 'GitHub', text: 'checks and reviews of each pull request' },
   { name: 'School', text: 'what is open and what is done' },
   { name: 'Life', text: 'what is open and what is done' },
@@ -188,14 +188,15 @@ export function BriefStation({
                   className={styles.line}
                   action={actions.line}
                   arg={line.id}
-                  aria-label={`${line.word}: ${line.text}. ${line.note}. Opens ${line.module}`}
+                  aria-label={`${line.word}: ${line.text}. ${line.note}. Opens ${placeName(line.place)}`}
                   data-testid={`brief-line-${line.id}`}
                 >
                   <StateChip tone={line.tone}>{line.word}</StateChip>
                   <b>{line.text}</b>
                   <span>{line.note}</span>
                   <em>
-                    {line.module}
+                    {/* Paper stocks and rings have their row in Life, so this is not always the module. */}
+                    {placeName(line.place)}
                     {line.state === source.state || line.state === 'unknown'
                       ? ''
                       : ` ${line.state.toUpperCase()} ${waited(line.asOf, now.getTime()) ?? ''}`}
@@ -236,10 +237,7 @@ export function BriefStation({
                   <span className={styles.turn}>
                     {change.from ? <s>{change.from}</s> : 'new'}
                     <i aria-hidden="true">→</i>
-                    <span
-                      className={styles.to}
-                      data-waits={change.to === 'waits for you' || undefined}
-                    >
+                    <span className={styles.to} data-waits={change.to === NEEDS_YOU || undefined}>
                       {change.to}
                     </span>
                   </span>

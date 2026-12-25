@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
 import { useEngine } from '../../data/engineStore';
 import { useStation } from '../../shell/useStation';
+import { describeAction } from '../../actions/namedActions';
+import { pullPick } from '../engine/github/pullStatus';
 import type { Place } from './asks';
 
 const WAIT_MS = 4000;
@@ -11,7 +13,7 @@ const INPUTS = ['pointerdown', 'wheel', 'keydown'] as const;
 let stop: (() => void) | null = null;
 
 /** Picks the row once it is there. Whatever the owner does before that ends the wait. */
-function pickRow(row: string, via?: string) {
+function pickRow({ row, via, pull }: Place & { row: string }) {
   let timer = 0;
   let waited = 0;
   let turned = false;
@@ -26,7 +28,9 @@ function pickRow(row: string, via?: string) {
   };
   const look = () => {
     waited += STEP_MS;
-    const found = document.querySelector<HTMLElement>(row);
+    // Until GitHub knows this very pull request, the one it shows can be a namesake.
+    const there = !pull || describeAction('github.pick', `pull ${pull}`)?.blocked === null;
+    const found = there ? document.querySelector<HTMLElement>(row) : null;
     const turn = !found && !turned && via ? document.querySelector<HTMLElement>(via) : null;
     if (turn) {
       turned = true;
@@ -50,17 +54,17 @@ function pickRow(row: string, via?: string) {
  * It only selects: every yes is still given with the buttons of that screen.
  */
 export function useGo(): (place: Place) => void {
-  const { openPlace, openAthena, selectSubTab } = useStation();
+  const { openPlace, openAthena } = useStation();
   const { jumpToPipelineWorkspace } = useEngine();
   return useCallback(
     (place: Place) => {
       stop?.();
       if (place.veta) return openAthena();
       if (place.task) jumpToPipelineWorkspace(place.task.workspaceId, place.task.id);
-      if (place.lifeTab) selectSubTab('life', place.lifeTab);
+      if (place.pull) pullPick.key = place.pull;
       openPlace(place.path);
-      if (place.row) pickRow(place.row, place.via);
+      if (place.row) pickRow({ ...place, row: place.row });
     },
-    [jumpToPipelineWorkspace, openAthena, openPlace, selectSubTab],
+    [jumpToPipelineWorkspace, openAthena, openPlace],
   );
 }

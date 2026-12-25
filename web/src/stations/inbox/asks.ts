@@ -23,8 +23,8 @@ export interface Place {
   via?: string;
   /** Approval lists one workspace at a time, so the right one is chosen first. */
   task?: { workspaceId: string; id: string };
-  /** The part of Life to show. */
-  lifeTab?: 'today' | 'goals';
+  /** The pull request that GitHub opens on, by `pullKey`: two repositories can both have a #7. */
+  pull?: string;
   /** It is in Veta's own panel, not on a page. */
   veta?: true;
 }
@@ -125,23 +125,37 @@ export interface AsksInput {
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Overview lists the pull requests in its dashboard, which is not the view it opens with. */
-export const pullPlace = ({ number }: Pick<Pull, 'number'>): Place => ({
-  path: '/engine/overview',
-  via: '[data-testid="overview-view-dashboard"]',
-  row: `[data-testid="overview-pull-${number}"]`,
+/** GitHub shows one repository at a time and presses the pull request it opened on. */
+export const pullPlace = (pull: Pick<Pull, 'repo' | 'number'>): Place => ({
+  path: '/engine/github',
+  pull: pullKey(pull),
+  row: `[data-testid="pull-pick-${pull.number}"][aria-pressed="true"]`,
+});
+
+/** School opens empty. Its own switch shows the sample, and only then are there rows. */
+export const schoolPlace = (id?: string): Place => ({
+  path: '/school',
+  via: '[data-testid="school-show-sample"]',
+  row: id ? `[data-testid="school-row-${id}"] button` : '[data-testid="school-rows"]',
 });
 
 const SCREENS: Readonly<Record<string, string>> = {
   '/engine/approval': 'Approval',
   '/engine/plan': 'Plan',
-  '/engine/overview': 'Overview',
+  '/engine/github': 'GitHub',
   '/engine/fleet': 'Fleet',
+  '/inbox': 'Inbox',
   '/life': 'Life',
+  '/school': 'School',
+  '/fitness': 'Fitness',
+  '/money': 'Money',
 };
+/** The name of the screen it opens. */
+export const placeName = (place: Place) =>
+  place.veta ? 'Veta' : (SCREENS[place.path.split('?')[0]!] ?? 'its screen');
 /** The words on a button that goes there. */
 export const openLabel = (place: Place) =>
-  place.veta ? 'Open Veta' : `Open in ${SCREENS[place.path] ?? 'its screen'}`;
+  place.veta ? 'Open Veta' : `Open in ${placeName(place)}`;
 
 /** Text from outside: one line, no characters that hide or turn text around. */
 const clean = (text: string) =>
@@ -398,7 +412,7 @@ function pullAsk(pull: Pull, want: 'approve' | 'merge', state: SourceState): Dra
       },
     ],
     files: pull.files,
-    confirm: `${want === 'merge' ? 'Merge' : 'Approve'} it in the pull request on Overview. The desktop app asks once more before it sends.`,
+    confirm: `${want === 'merge' ? 'Merge' : 'Approve'} it on GitHub, in Engine. The desktop app asks once more before it sends.`,
     place: pullPlace(pull),
   };
 }
@@ -501,16 +515,21 @@ function requestSource({ desktop, requests, now }: AsksInput): Source {
   if (requests.example) {
     return desktop ? unknown('This app has no link to the Engine’s requests.') : SAMPLE;
   }
-  const snapshot = latest(requests.read);
-  if (!snapshot) return unknown(noDataReason(requests.read));
-  const failed = requests.read!.state !== 'live' && requests.read!.state !== 'old';
+  return readSource(requests.read, now);
+}
+
+/** How far one answer of the Engine can be trusted: its own state and time, never those of another read. */
+export function readSource(read: RequestRead<unknown> | null, now: number): Source {
+  const snapshot = latest(read);
+  if (!read || !snapshot) return unknown(noDataReason(read));
+  const failed = read.state !== 'live' && read.state !== 'old';
   return {
     state:
-      requests.read!.state === 'live' && !isOld(snapshot.fetched_at, now, LIVE_MS.requests)
+      read.state === 'live' && !isOld(snapshot.fetched_at, now, LIVE_MS.requests)
         ? 'live'
         : 'stale',
     asOf: snapshot.fetched_at,
-    ...(failed ? { reason: noDataReason(requests.read) } : {}),
+    ...(failed ? { reason: noDataReason(read) } : {}),
   };
 }
 
@@ -553,7 +572,7 @@ const WHERE: Readonly<Record<string, readonly [wants: string, place: Place | nul
   requests: ['Drafts to start, and what is stuck', { path: '/engine/approval' }],
   gates: ['Built work that stands at its check', { path: '/engine/approval' }],
   plan: ['Tasks that are ready to send', { path: '/engine/plan' }],
-  github: ['Pull requests to approve or merge', { path: '/engine/overview' }],
+  github: ['Pull requests to approve or merge', { path: '/engine/github' }],
   fleet: ['Harnesses that are signed out', { path: '/engine/fleet' }],
   veta: ['What she prepared and may not do alone', { path: '', veta: true }],
   clipping: ['Clips to review', null],
@@ -661,16 +680,34 @@ export const heldCount = (asks: readonly Ask[]) =>
     ),
   ).size;
 
+/**
+ * How many things wait for a decision of the owner. The one total for every screen that says
+ * "needs you". Null when nothing could be read.
+ */
+export const needsYou = ({ asks, source }: Inbox): number | null =>
+  source.state === 'unknown' ? null : asks.length;
+
+/** True when every reader answered now and in full. Only then can "none" or "the only one" be said. */
+export const isComplete = ({ readers }: Pick<Inbox, 'readers'>) =>
+  readers.every(
+    (reader) => reader.asks !== null && !reader.partial && reader.source.state !== 'stale',
+  );
+
+/** "6 decisions wait for you". A list that goes on after what was read may hold more. */
+export const waitWords = ({ asks, readers }: Pick<Inbox, 'asks' | 'readers'>) =>
+  `${readers.some((reader) => reader.partial) ? 'At least ' : ''}${plural(asks.length, 'decision waits', 'decisions wait')} for you`;
+
 /** The five-second answer. */
-export function inboxWords({ asks, source }: Inbox): string {
+export function inboxWords(inbox: Inbox): string {
+  const { asks, source } = inbox;
   if (source.state === 'unknown') return 'Not known if anything waits for you.';
   const [first] = asks;
   if (!first) {
-    return source.reason
-      ? 'Nothing waits for you in what was read.'
-      : 'Nothing waits for you. All work can go on.';
+    return isComplete(inbox)
+      ? 'Nothing waits for you. All work can go on.'
+      : 'Nothing waits for you in what was read.';
   }
-  const waits = `${plural(asks.length, 'decision waits', 'decisions wait')} for you.`;
+  const waits = `${waitWords(inbox)}.`;
   const held = heldCount(asks);
   if (!held) return `${waits} ${holdWords(asks)}.`;
   const tasks = asks.every((ask) => ask.holds)

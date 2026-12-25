@@ -30,8 +30,14 @@ const NOT_MIXED: Source = {
   reason: NO_LIVE_LIST,
 };
 const OWN = ['School', 'Life', 'Fitness', 'Money'] as const;
-const LIFE: Place = { path: '/life', lifeTab: 'today' };
-const OVERVIEW: Place = { path: '/engine/overview' };
+/** Where the owner can see for himself what a module knows. */
+const HOME = {
+  GitHub: { path: '/engine/github' },
+  School: { path: '/school' },
+  Life: { path: '/life' },
+  Fitness: { path: '/fitness' },
+  Money: { path: '/money' },
+} as const satisfies Record<'GitHub' | (typeof OWN)[number], Place>;
 
 /** Runs the rules over the stores. `at` and `last` are only given by the lab. */
 export function useBrief(phase: (now: Date) => Phase, at?: Date, last?: Visit | null) {
@@ -74,7 +80,7 @@ export function useBrief(phase: (now: Date) => Phase, at?: Date, last?: Visit | 
           .map(({ name, source }) => ({
             name,
             reason: source.reason ?? 'Reason not given.',
-            place: name === 'GitHub' ? OVERVIEW : LIFE,
+            place: HOME[name as keyof typeof HOME],
           })),
       }),
     [
@@ -96,7 +102,7 @@ export function useBrief(phase: (now: Date) => Phase, at?: Date, last?: Visit | 
         inbox,
         tasks: desktop ? null : tasks,
         pulls,
-        pullState: pullSource.state,
+        pullSource,
         school: desktop ? null : schoolDueItems,
         life: desktop ? null : [...lifeTasks, ...routineAnchors],
       }),
@@ -131,7 +137,7 @@ export function useBrief(phase: (now: Date) => Phase, at?: Date, last?: Visit | 
     phase: shown,
     brief,
     changes,
-    partial: isPartial(look),
+    partial: isPartial(look, visit),
     visit,
     sources,
     source: mergeSources(sources),

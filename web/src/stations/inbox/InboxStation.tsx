@@ -189,6 +189,7 @@ export function InboxView({
             source={evidence}
             open={actions.open}
             readRequest={readRequest}
+            now={now}
             move={move(1)}
           />
         ) : null}

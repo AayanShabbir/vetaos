@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listActions, pressAction } from '../../../actions/namedActions';
 import InboxLab from '../../../lab/inbox';
 import type { Ask, Inbox } from '../asks';
+import type { ReadRequest } from '../Evidence';
 import { InboxView } from '../InboxStation';
 
 const ask = (id: string, holds = 0): Ask => ({
@@ -132,6 +133,78 @@ describe('what a row and its evidence claim', () => {
     expect(
       screen.getByTestId('inbox-evidence').querySelector('[data-part="truth"]'),
     ).toHaveTextContent(/STALE\s*3\s*h/);
+  });
+});
+
+describe('the limits of a request', () => {
+  const NOW = Date.parse('2026-12-25T12:00:00Z');
+  const YESTERDAY = '2026-12-24T12:00:00Z';
+  const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+  const detail = (base: string) =>
+    ({ paths: [`src/${base}`], max_minutes: 30, base_sha: base, digest: 'cafe12345678' }) as object;
+  const show = (read: ReadRequest, over: Partial<Ask> = {}, now = NOW) => (
+    <InboxView
+      inbox={inboxOf([{ ...ask('request:r-1'), state: 'live', asOf: at(0), ...over }])}
+      now={now}
+      go={go}
+      readRequest={read}
+    />
+  );
+  const badge = () =>
+    screen.getByTestId('inbox-limits-source').querySelector('[data-part="truth"]');
+  const readOf = (...replies: object[]) => {
+    const read = vi.fn();
+    for (const reply of replies) read.mockResolvedValueOnce(reply);
+    return read as unknown as ReadRequest & ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('say their own age, not the one of the list', async () => {
+    const read = readOf({ state: 'old', fetched_at: YESTERDAY, data: detail('aaa1111') });
+    render(show(read));
+    expect(badge()).toHaveTextContent('UNKNOWN');
+    await act(async () => {});
+    expect(badge()).toHaveAttribute('data-state', 'stale');
+    expect(badge()).toHaveTextContent(/STALE\s*1d/);
+  });
+
+  it('are read again when the list is newer, and keep the old copy until then', async () => {
+    const read = readOf(
+      { state: 'live', fetched_at: at(0), data: detail('aaa1111') },
+      { state: 'live', fetched_at: at(60), data: detail('bbb2222') },
+    );
+    const { rerender } = render(show(read));
+    await act(async () => {});
+    expect(badge()).toHaveAttribute('data-state', 'live');
+    rerender(show(read, { asOf: at(60) }, NOW + 60_000));
+    expect(screen.getByTestId('inbox-evidence')).toHaveTextContent('aaa1111');
+    await act(async () => {});
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('inbox-evidence')).toHaveTextContent('bbb2222');
+  });
+
+  it('grow old when nothing is read any more', async () => {
+    const read = readOf({ state: 'live', fetched_at: at(0), data: detail('aaa1111') });
+    const { rerender } = render(show(read));
+    await act(async () => {});
+    rerender(show(read, {}, NOW + 3 * 60_000));
+    expect(badge()).toHaveAttribute('data-state', 'stale');
+  });
+
+  it('are a sample beside a sample, and not known without an answer', async () => {
+    const live = { state: 'live', fetched_at: at(0), data: detail('aaa1111') };
+    const view = render(show(readOf(live), { state: 'sample', asOf: null }));
+    await act(async () => {});
+    expect(badge()).toHaveAttribute('data-state', 'sample');
+    view.unmount();
+    render(show(readOf({ state: 'denied' })));
+    await act(async () => {});
+    expect(badge()).toHaveAttribute('data-state', 'unknown');
+    expect(badge()).toHaveTextContent('Access denied.');
   });
 });
 

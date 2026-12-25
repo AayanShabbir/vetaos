@@ -415,6 +415,15 @@
   color: var(--text-secondary);
 }
 
+/* A read of its own has its own badge, beside its title. */
+.own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
 .facts {
   display: grid;
   gap: 4px;

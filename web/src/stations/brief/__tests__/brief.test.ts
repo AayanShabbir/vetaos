@@ -4,7 +4,7 @@ import { INITIAL_LIFE_TASKS, INITIAL_ROUTINE_ANCHORS } from '../../../data/life'
 import { DEMO_MONEY_PAPER, moneyQuote } from '../../../data/money';
 import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
 import { GITHUB_SAMPLE } from '../../engine/github/githubSample';
-import type { Ask, Inbox } from '../../inbox/asks';
+import { placeName, type Ask, type Inbox, type Reader } from '../../inbox/asks';
 import { buildBrief, minutesOf, MOST_LINES, phaseAt, type BriefInput, type OwnDay } from '../brief';
 
 const at = (hour: number, day = 25) => new Date(2026, 11, day, hour, 0);
@@ -58,9 +58,14 @@ const ids = (over: Partial<BriefInput> = {}) =>
 describe('the lines', () => {
   it('are at most seven, and what is left out is said', () => {
     // One more thing than fits, in the morning too.
-    const school = [...INITIAL_SCHOOL_DUE_ITEMS, { ...INITIAL_SCHOOL_DUE_ITEMS[0]!, id: 'sch-x', dueOffset: 1 }];
+    const school = [
+      ...INITIAL_SCHOOL_DUE_ITEMS,
+      { ...INITIAL_SCHOOL_DUE_ITEMS[0]!, id: 'sch-x', dueOffset: 1 },
+    ];
     for (const phase of ['morning', 'night'] as const) {
-      const { lines, left } = buildBrief(input({ phase, own: { ...own, school }, now: at(phase === 'night' ? 21 : 7) }));
+      const { lines, left } = buildBrief(
+        input({ phase, own: { ...own, school }, now: at(phase === 'night' ? 21 : 7) }),
+      );
       expect(lines).toHaveLength(MOST_LINES);
       expect(left.length).toBeGreaterThan(0);
       expect(new Set([...lines, ...left].map((line) => line.id)).size).toBe(
@@ -171,6 +176,21 @@ describe('the first step', () => {
     expect(reason([blind, blind])).toContain('How long the decisions wait is not recorded.');
   });
 
+  it.each([
+    ['did not answer', { asks: null }],
+    ['has a list that goes on', { asks: 1, partial: true }],
+    ['answered with an old copy', { asks: 1, source: { state: 'stale', asOf: null } }],
+  ])('calls no decision the only one while a reader %s', (_, over) => {
+    const blind = { ...ask, id: 'request:r', holds: null };
+    const known = { asks: 1, source: { state: 'live', asOf: null } } as unknown as Reader;
+    const reason = (one: Ask, readers: Reader[]) =>
+      buildBrief(quiet({ inbox: { ...inbox([one]), readers } })).first!.reason;
+    expect(reason(blind, [known])).toContain('It is the only decision that waits.');
+    const some = [known, { ...known, ...over } as Reader];
+    expect(reason(blind, some)).toBe('Send it? It is the only decision found in what was read.');
+    expect(reason(ask, some)).toContain('No other is known to hold more.');
+  });
+
   it('keeps the age of what it was read from', () => {
     const asOf = '2026-12-25T09:00:00.000Z';
     const stale: Ask = { ...ask, state: 'stale', asOf };
@@ -183,7 +203,7 @@ describe('the first step', () => {
 
   it('takes own work when no decision holds other work', () => {
     const free = { ...ask, holds: [] };
-    expect(first({ inbox: inbox([free]) })!.button).toBe('Open in Life');
+    expect(first({ inbox: inbox([free]) })!.button).toBe('Open in School');
     expect(buildBrief(quiet({ inbox: inbox([free]) })).first!.title).toBe(ask.title);
   });
 });
@@ -202,4 +222,17 @@ it('turns from morning to night at three, and stays night until four', () => {
     'night',
     'night',
   ]);
+});
+
+it('opens each line on the screen that has its row', () => {
+  const night = buildBrief(input({ phase: 'night', now: at(21) }));
+  const screens = [...night.lines, ...night.left].map((line) => [line.id, placeName(line.place)]);
+  expect(Object.fromEntries(screens)).toMatchObject({
+    'inbox:waiting': 'Inbox',
+    'github:example/vetaos#42': 'GitHub',
+    'school:today': 'School',
+    'life:tasks': 'Life',
+    // No other screen has a row for the sample rings.
+    'fitness:rings': 'Life',
+  });
 });

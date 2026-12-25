@@ -1,5 +1,5 @@
 import type { Source } from '../../components/deck';
-import type { Place } from '../inbox/asks';
+import { schoolPlace, type Place } from '../inbox/asks';
 import type { DayItem } from './day';
 
 /**
@@ -12,7 +12,9 @@ export const SAMPLE_DAY_SOURCE: Source = {
   reason: 'An example day. No store records start and end times yet.',
 };
 
-const LIFE: Place = { path: '/life', lifeTab: 'today' };
+const LIFE: Place = { path: '/life' };
+const SCHOOL = schoolPlace();
+const FITNESS: Place = { path: '/fitness' };
 const ENGINE: Place = { path: '/engine/pipelines' };
 
 export const SAMPLE_DAY: readonly DayItem[] = [
@@ -24,14 +26,14 @@ export const SAMPLE_DAY: readonly DayItem[] = [
     real: [7.05, 7.65],
     place: LIFE,
   },
-  { id: 'you-2', side: 'you', title: 'Chem', plan: [8.5, 9.5], real: [8.5, 9.5], place: LIFE },
+  { id: 'you-2', side: 'you', title: 'Chem', plan: [8.5, 9.5], real: [8.5, 9.5], place: SCHOOL },
   {
     id: 'you-3',
     side: 'you',
     title: 'Calculus',
     plan: [9.75, 11.25],
     real: [9.8, 11.25],
-    place: LIFE,
+    place: SCHOOL,
   },
   {
     id: 'you-4',
@@ -39,7 +41,7 @@ export const SAMPLE_DAY: readonly DayItem[] = [
     title: 'Lab',
     plan: [12.25, 13.25],
     real: [12.25, 13.3],
-    place: LIFE,
+    place: SCHOOL,
   },
   {
     id: 'you-5',
@@ -55,7 +57,7 @@ export const SAMPLE_DAY: readonly DayItem[] = [
     title: 'Physics',
     plan: [14.75, 15.75],
     real: [14.75, 15.75],
-    place: LIFE,
+    place: SCHOOL,
   },
   {
     id: 'you-7',
@@ -63,10 +65,10 @@ export const SAMPLE_DAY: readonly DayItem[] = [
     title: 'Study sheet',
     plan: [16, 17.5],
     real: [16.8, 18.6],
-    place: LIFE,
+    place: SCHOOL,
   },
-  { id: 'you-8', side: 'you', title: 'Gym', plan: [17.75, 19], real: [19, 19.6], place: LIFE },
-  { id: 'you-9', side: 'you', title: 'Lab report', plan: [19.5, 21], real: null, place: LIFE },
+  { id: 'you-8', side: 'you', title: 'Gym', plan: [17.75, 19], real: [19, 19.6], place: FITNESS },
+  { id: 'you-9', side: 'you', title: 'Lab report', plan: [19.5, 21], real: null, place: SCHOOL },
   {
     id: 'you-10',
     side: 'you',

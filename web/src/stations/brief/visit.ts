@@ -1,16 +1,20 @@
-import type { SourceState } from '../../components/deck';
+import type { Source, SourceState } from '../../components/deck';
 import type { LifeChecklistItem } from '../../data/life';
 import type { SavantTask } from '../../data/savant';
 import type { SchoolDueItem } from '../../data/school';
 import type { Pull } from '../engine/github/githubContract';
 import { pullKey, pullStatus } from '../engine/github/pullStatus';
-import { pullPlace, type Inbox, type Place } from '../inbox/asks';
+import { pullPlace, schoolPlace, type Inbox, type Place } from '../inbox/asks';
 
 /* What changed since the last visit. Only ids and states are kept, never a title or a text. */
 
 const KEY = 'vetaos.brief.lastVisit';
 /** A shorter look does not count: the page was only passed by. */
 export const LOOK_MS = 5000;
+/** The state of what waits for the owner, in the words of the other screens. */
+export const NEEDS_YOU = 'needs you';
+/** What earlier versions saved for it. */
+const NEEDED = 'waits for you';
 
 export interface Fact {
   id: string;
@@ -42,7 +46,7 @@ export interface FactsInput {
   inbox: Inbox;
   tasks: readonly SavantTask[] | null;
   pulls: readonly Pull[] | null;
-  pullState: SourceState;
+  pullSource: Source;
   /** Null when it was not read. */
   school: readonly SchoolDueItem[] | null;
   life: readonly LifeChecklistItem[] | null;
@@ -52,6 +56,8 @@ export interface FactsInput {
 export interface Look {
   facts: Fact[];
   read: ReadonlySet<string>;
+  /** When each kind was read. A sample has no time and is not in it. */
+  times: ReadonlyMap<string, string | null>;
 }
 
 const ASKS: Readonly<Record<string, string>> = {
@@ -63,23 +69,40 @@ const ASKS: Readonly<Record<string, string>> = {
 const KINDS = [...Object.values(ASKS), 'task', 'pull', 'school', 'life'];
 const kindOf = (id: string) => id.slice(0, id.indexOf(':'));
 
-/** True when something could not be compared. */
-export const isPartial = ({ read }: Look) => KINDS.some((kind) => !read.has(kind));
+/**
+ * True when a kind was read before `last`. Such a copy is older than what is remembered, so it proves
+ * nothing about what came, moved or went since. Without a known time it proves nothing either.
+ */
+const isBehind = (kind: string, { times }: Look, last: Visit | null) =>
+  last !== null && times.has(kind) && !(Date.parse(times.get(kind) ?? '') > Date.parse(last.at));
 
-const GOALS: Place = { path: '/life', lifeTab: 'goals' };
+/** True when something could not be compared. */
+export const isPartial = (look: Look, last: Visit | null) =>
+  KINDS.some((kind) => !look.read.has(kind) || isBehind(kind, look, last));
+
+/** Opens the tab and picks no row: in Goals a press on a row ticks it off. */
+const GOALS: Place = { path: '/life?life=goals' };
 
 export function readLook(input: FactsInput): Look {
-  const { inbox, tasks, pulls, school, life } = input;
+  const { inbox, tasks, pulls, pullSource, school, life } = input;
   const asked = inbox.readers
     .filter((reader) => ASKS[reader.id] && reader.asks !== null && !reader.partial)
     .map((reader) => ASKS[reader.id]!);
   const rest = Object.entries({ task: tasks, pull: pulls, school, life })
     .filter(([, list]) => list !== null)
     .map(([kind]) => kind);
-  return { facts: readFacts(input), read: new Set([...asked, ...rest]) };
+  const times = [
+    ...inbox.readers.flatMap(({ id, source }) => (ASKS[id] ? [[ASKS[id], source] as const] : [])),
+    ['pull', pullSource] as const,
+  ].filter(([, { state }]) => state === 'live' || state === 'stale');
+  return {
+    facts: readFacts(input),
+    read: new Set([...asked, ...rest]),
+    times: new Map(times.map(([kind, { asOf }]) => [kind, asOf])),
+  };
 }
 
-function readFacts({ inbox, tasks, pulls, pullState, school, life }: FactsInput): Fact[] {
+function readFacts({ inbox, tasks, pulls, pullSource, school, life }: FactsInput): Fact[] {
   return [
     ...inbox.asks
       // A gate is a task and a pull request is read below; they would be told twice.
@@ -88,7 +111,7 @@ function readFacts({ inbox, tasks, pulls, pullState, school, life }: FactsInput)
         id: ask.id,
         module: ask.origin,
         title: ask.title,
-        state: 'waits for you',
+        state: NEEDS_YOU,
         source: ask.state,
         place: ask.place,
       })),
@@ -96,8 +119,7 @@ function readFacts({ inbox, tasks, pulls, pullState, school, life }: FactsInput)
       id: `task:${task.task_id}`,
       module: 'Engine',
       title: task.title,
-      state:
-        task.gateState === 'AWAITING APPROVAL' ? 'waits for you' : task.status.replace('-', ' '),
+      state: task.gateState === 'AWAITING APPROVAL' ? NEEDS_YOU : task.status.replace('-', ' '),
       source: 'sample' as const,
       place: {
         path: '/engine/approval',
@@ -110,7 +132,7 @@ function readFacts({ inbox, tasks, pulls, pullState, school, life }: FactsInput)
       module: 'GitHub',
       title: `#${pull.number} ${pull.title.replace(/\s+/g, ' ')}`,
       state: pullStatus(pull).label.toLowerCase(),
-      source: pullState,
+      source: pullSource.state,
       place: pullPlace(pull),
     })),
     ...(school ?? []).map((item) => ({
@@ -119,11 +141,7 @@ function readFacts({ inbox, tasks, pulls, pullState, school, life }: FactsInput)
       title: item.text,
       state: item.done ? 'done' : 'open',
       source: 'sample' as const,
-      place: {
-        path: '/life',
-        lifeTab: 'today' as const,
-        row: `[data-life-id="due-${item.id}"]`,
-      },
+      place: schoolPlace(item.id),
     })),
     ...(life ?? []).map((item) => ({
       id: `life:${item.id}`,
@@ -137,24 +155,32 @@ function readFacts({ inbox, tasks, pulls, pullState, school, life }: FactsInput)
 }
 
 /** Moved and new facts. One that is gone cannot be named, because its title was never kept. */
-export function changesSince(last: Visit, { facts, read }: Look): { list: Change[]; gone: number } {
+export function changesSince(last: Visit, look: Look): { list: Change[]; gone: number } {
+  const { facts, read } = look;
   const list = facts
-    .filter((fact) => last.facts[fact.id] !== fact.state)
+    .filter((fact) => last.facts[fact.id] !== fact.state && !isBehind(kindOf(fact.id), look, last))
     .map(({ state, ...fact }): Change => ({
       ...fact,
       from: last.facts[fact.id] ?? null,
       to: state,
     }));
-  const waits = (change: Change) => Number(change.to === 'waits for you');
+  const waits = (change: Change) => Number(change.to === NEEDS_YOU);
   list.sort((a, b) => waits(b) - waits(a));
   const here = new Set(facts.map((fact) => fact.id));
-  const gone = Object.keys(last.facts).filter((id) => !here.has(id) && read.has(kindOf(id))).length;
+  const gone = Object.keys(last.facts).filter(
+    (id) => !here.has(id) && read.has(kindOf(id)) && !isBehind(kindOf(id), look, last),
+  ).length;
   return { list, gone };
 }
 
-/** What to keep on leaving. A module that did not answer keeps what was known about it. */
-export function nextVisit(now: number, { facts, read }: Look, last: Visit | null): Visit {
-  const kept = Object.entries(last?.facts ?? {}).filter(([id]) => !read.has(kindOf(id)));
+/** What to keep on leaving. A module that did not answer, or only with an older copy, keeps what was known. */
+export function nextVisit(now: number, look: Look, last: Visit | null): Visit {
+  const { read } = look;
+  const behind = (id: string) => isBehind(kindOf(id), look, last);
+  const facts = look.facts.filter((fact) => !behind(fact.id));
+  const kept = Object.entries(last?.facts ?? {}).filter(
+    ([id]) => !read.has(kindOf(id)) || behind(id),
+  );
   return {
     at: new Date(now).toISOString(),
     facts: Object.fromEntries([...kept, ...facts.map((fact) => [fact.id, fact.state] as const)]),
@@ -169,7 +195,11 @@ export function loadVisit(): Visit | null {
     if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return null;
     if (typeof facts !== 'object' || facts === null) return null;
     if (Object.values(facts).some((state) => typeof state !== 'string')) return null;
-    return { at, facts };
+    const now = Object.entries(facts).map(([id, state]) => [
+      id,
+      state === NEEDED ? NEEDS_YOU : state,
+    ]);
+    return { at, facts: Object.fromEntries(now) };
   } catch {
     return null;
   }
