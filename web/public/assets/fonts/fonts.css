@@ -35,7 +35,7 @@
 @font-face {
   font-family: 'Geist Mono';
   font-style: normal;
-  font-weight: 500;
+  font-weight: 500 600; /* the heaviest cut in the repo also serves 600, so the browser never fakes a bold */
   font-display: swap;
   src: url('./geist-mono-500.woff2') format('woff2');
 }

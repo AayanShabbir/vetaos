@@ -1,10 +1,10 @@
 export const DOC_COLOR_LITERALS = {
-  working: '#5CF2A8',
-  idle: '#8AD8F0',
-  attention: '#FFC857',
-  offline: '#FF8A8A',
+  working: '#6ee787',
+  idle: '#e3b341',
+  attention: '#e3b341',
+  offline: '#ff7b72',
   sunlitEarth: '#4a6584',
-  hvSurface: '#0A141C',
+  hvSurface: '#0e110f',
   lightMidtone: '#9cb0c9',
-  focusRing: '#5FD8F2',
+  focusRing: '#6ee787',
 } as const;

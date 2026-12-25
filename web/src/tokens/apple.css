@@ -1,147 +1,144 @@
-/* VetaOS Apple layer. Dark mode only. No font files. Stations other than Engine. */
+/* Stations other than Engine. Same terminal skin as Engine: every colour points at a base token in
+   tokens.css, so the light theme and more contrast follow without a second list. */
 
 :root {
   color-scheme: dark;
 
-  --apple-font: -apple-system, blinkmacsystemfont, 'SF Pro Text', 'SF Pro Display', system-ui, sans-serif;
-  --apple-label: rgb(255 255 255 / 92%);
-  --apple-secondary-label: rgb(235 235 245 / 72%);
+  --apple-font: var(--font-mono);
+  --apple-label: var(--text-primary);
+  --apple-secondary-label: var(--text-secondary);
 
-  /* Shared station liquid glass tokens (used by Life, School, Fitness, Money, Knowledge, Settings). */
-  --station-window-fill: rgb(14 16 22 / 44%);
-  --station-window-blur: 16px;
-  --station-window-saturate: 185%;
-  --station-window-filter: blur(var(--station-window-blur)) saturate(var(--station-window-saturate));
-  --station-window-border: 1px solid rgb(255 255 255 / 20%);
-  --station-window-shadow: 0 24px 64px rgb(0 0 0 / 36%), inset 0 1px 0 rgb(255 255 255 / 24%);
-  --station-card-fill: rgb(28 30 38 / 56%);
-  --station-card-border: 1px solid rgb(255 255 255 / 14%);
-  --apple-system-blue: #0a84ff;
-  --apple-system-green: #30d158;
-  --apple-system-red: #ff453a;
-  --apple-system-orange: #ff9f0a;
-  --apple-system-pink: #ff375f;
-  --apple-system-purple: #bf5af2;
-  --apple-system-teal: #64d2ff;
-  --apple-separator: rgb(84 84 88 / 65%);
-  --apple-separator-opaque: #38383a;
-  --apple-fill: rgb(120 120 128 / 36%);
-  --apple-fill-tertiary: rgb(118 118 128 / 24%);
-  --apple-fill-quaternary: rgb(116 116 128 / 18%);
-  --apple-bg: #000;
-  --apple-bg-elevated: #1c1c1e;
-  --apple-bg-elevated-2: #2c2c2e;
-  --apple-material-thin-fill: rgb(44 44 46 / 55%);
-  --apple-material-regular-fill: rgb(28 28 30 / 72%);
-  --apple-material-thick-fill: rgb(22 22 24 / 86%);
-  --apple-material-thin-blur: 30px;
-  --apple-material-regular-blur: 40px;
-  --apple-material-thick-blur: 50px;
-  --apple-material-opaque: #1c1c1e;
-  --apple-hairline: 1px solid rgb(255 255 255 / 12%);
-  --apple-radius-6: 6px;
-  --apple-radius-10: 10px;
-  --apple-radius-12: 12px;
-  --apple-radius-16: 16px;
+  /* Shared station frame tokens (used by Life, School, Fitness, Money, Knowledge, Settings). */
+  --station-window-fill: var(--hv-surface);
+  --station-window-blur: 0px;
+  --station-window-saturate: 100%;
+  --station-window-filter: none;
+  --station-window-border: 1px solid var(--border-hairline);
+  --station-window-shadow: none;
+  --station-card-fill: var(--hv-surface);
+  --station-card-border: 1px solid var(--border-hairline);
+  --apple-system-blue: var(--apple-blue);
+  --apple-system-green: var(--apple-green);
+  --apple-system-red: var(--apple-red);
+  --apple-system-orange: var(--apple-amber);
+  --apple-system-pink: var(--text-secondary);
+  --apple-system-purple: var(--text-secondary);
+  --apple-system-teal: var(--text-secondary);
+  --apple-separator: var(--border-hairline);
+  --apple-separator-opaque: var(--border-hairline);
+  --apple-fill: var(--surface-control);
+  --apple-fill-tertiary: var(--surface-control);
+  --apple-fill-quaternary: var(--surface-control);
+  --apple-bg: var(--bg-void);
+  --apple-bg-elevated: var(--hv-surface);
+  --apple-bg-elevated-2: var(--surface-control);
+  --apple-material-thin-fill: var(--hv-surface);
+  --apple-material-regular-fill: var(--hv-surface);
+  --apple-material-thick-fill: var(--hv-surface);
+  --apple-material-thin-blur: 0px;
+  --apple-material-regular-blur: 0px;
+  --apple-material-thick-blur: 0px;
+  --apple-material-opaque: var(--hv-surface);
+  --apple-hairline: 1px solid var(--border-hairline);
+  --apple-radius-6: 0px;
+  --apple-radius-10: 0px;
+  --apple-radius-12: 0px;
+  --apple-radius-16: 0px;
   --apple-row: 32px;
   --apple-row-interactive: 36px;
-  --apple-type-caption-size: var(--type-min, 11px);
+  --apple-type-caption-size: var(--type-min);
   --apple-type-caption-line: 16px;
   --apple-type-footnote-size: 12px;
   --apple-type-footnote-line: 16px;
-  --apple-type-subhead-size: 13px;
+  --apple-type-subhead-size: 12px;
   --apple-type-subhead-line: 16px;
-  --apple-type-body-size: 14px;
+  --apple-type-body-size: 13px;
   --apple-type-body-line: 20px;
-  --apple-type-title3-size: 20px;
+  --apple-type-title3-size: 18px;
   --apple-type-title3-line: 24px;
 
   /* Shell, segmented, switch, and QuickLook helper tokens (zero raw literals in component CSS Modules) */
-  --apple-segmented-bg: rgb(255 255 255 / 8%);
-  --apple-segmented-indicator-bg: rgb(255 255 255 / 20%);
-  --apple-segmented-indicator-shadow: 0 1px 4px rgb(0 0 0 / 25%);
-  --apple-switch-off: #636366;
-  --apple-switch-knob-shadow: 0 1px 3px rgb(0 0 0 / 45%);
-  --apple-scrim: rgb(0 0 0 / 45%);
-  --apple-ql-paper: #f7f7f5;
-  --apple-ql-card-bg: #fff;
-  --apple-ql-card-ink: #1d1d1f;
-  --apple-ql-muted: #64646a;
-  --apple-ql-preview-bg: #ededeb;
-  --apple-ql-close-bg: #eeeef0;
-  --apple-ql-close-ink: #3a3a3c;
-  --apple-ql-chip-ink: #101214;
-  --apple-ql-shadow: 0 16px 48px rgb(0 0 0 / 30%);
-  --apple-ql-thumb-shadow: 0 3px 8px rgb(0 0 0 / 25%);
-  --apple-ql-art-shadow: 0 3px 12px rgb(0 0 0 / 16%);
-  --apple-white: #fff;
-  --apple-ql-ink-strong: #555b61;
-  --apple-ql-ink-faint: #b4b6b8;
-  --apple-ql-rule-bg: #e1e3e4;
-  --apple-ql-rule: #a5a7aa;
-  --apple-ql-rule-mid: #9da2a5;
-  --apple-ql-block: #e7e8e8;
-  --apple-ql-axis: #71777b;
+  --apple-segmented-bg: var(--hv-surface);
+  --apple-segmented-indicator-bg: var(--surface-node-selected);
+  --apple-segmented-indicator-shadow: none;
+  --apple-switch-off: var(--border-hairline-strong);
+  --apple-switch-knob-shadow: none;
+  --apple-scrim: var(--bg-backdrop-modal);
+  --apple-ql-paper: var(--hv-surface);
+  --apple-ql-card-bg: var(--surface-control);
+  --apple-ql-card-ink: var(--text-primary);
+  --apple-ql-muted: var(--text-secondary);
+  --apple-ql-preview-bg: var(--bg-void);
+  --apple-ql-close-bg: var(--surface-control);
+  --apple-ql-close-ink: var(--text-primary);
+  --apple-ql-chip-ink: var(--text-inverse);
+  --apple-ql-shadow: none;
+  --apple-ql-thumb-shadow: none;
+  --apple-ql-art-shadow: none;
+  --apple-white: var(--text-inverse);
+  --apple-ql-ink-strong: var(--text-secondary);
+  --apple-ql-ink-faint: var(--text-tertiary);
+  --apple-ql-rule-bg: var(--border-hairline);
+  --apple-ql-rule: var(--border-hairline-strong);
+  --apple-ql-rule-mid: var(--border-hairline-strong);
+  --apple-ql-block: var(--surface-control);
+  --apple-ql-axis: var(--text-tertiary);
 
-  /* R4 School station tokens. Values equal legacy computed values (probe-measured). */
-  --apple-school-chip-bg: rgb(118 118 128 / 24%);
-  --apple-school-chip-active-bg: rgb(255 255 255 / 18%);
-  --apple-school-plate: rgb(255 255 255 / 3%);
-  --apple-school-row-divider: rgb(84 84 88 / 65%);
-  --apple-school-later: rgb(235 235 245 / 60%);
-  --apple-school-neutral: #8e8e93;
-  --apple-school-search-icon: #ebebf5;
-  --apple-course-chem-107: #30d158;
-  --apple-course-phys-131: #0a84ff;
-  --apple-course-math-224-225: #ff9f0a;
-  --apple-course-phil-150: #bf5af2;
-  --apple-course-chem-105: #ffd60a;
-  --apple-course-cs-220: #64d2ff;
+  /* School. Courses are told apart by their code, not by a colour. */
+  --apple-school-chip-bg: var(--surface-control);
+  --apple-school-chip-active-bg: var(--surface-node-selected);
+  --apple-school-plate: var(--surface-control);
+  --apple-school-row-divider: var(--border-hairline);
+  --apple-school-later: var(--text-tertiary);
+  --apple-school-neutral: var(--text-tertiary);
+  --apple-school-search-icon: var(--text-secondary);
+  --apple-course-chem-107: var(--text-secondary);
+  --apple-course-phys-131: var(--text-secondary);
+  --apple-course-math-224-225: var(--text-secondary);
+  --apple-course-phil-150: var(--text-secondary);
+  --apple-course-chem-105: var(--text-secondary);
+  --apple-course-cs-220: var(--text-secondary);
 
-  /* R3 shell, dock, menubar, spotlight, drawer, and station-window tokens */
-  --apple-drawer-bg: #1c1c1e;
-  --apple-drawer-border: 1px solid rgb(255 255 255 / 12%);
-  --apple-spotlight-fill: rgb(28 28 30 / 94%);
-  --apple-spotlight-blur: blur(20px) saturate(160%);
-  --apple-station-tab-active-bg: rgb(255 255 255 / 20%);
-  --apple-station-tab-active-shadow: 0 1px 4px rgb(0 0 0 / 25%);
-  --apple-segmented-shadow: 0 12px 40px rgb(0 0 0 / 25%), inset 0 0 0 1px rgb(255 255 255 / 16%);
-  --apple-station-tab-color: rgb(235 235 245 / 72%);
-  --apple-focus-white: #fff;
+  /* Shell: drawer, spotlight, station tabs */
+  --apple-drawer-bg: var(--hv-surface);
+  --apple-drawer-border: 1px solid var(--border-hairline);
+  --apple-spotlight-fill: var(--hv-surface);
+  --apple-spotlight-blur: none;
+  --apple-station-tab-active-bg: var(--surface-node-selected);
+  --apple-station-tab-active-shadow: none;
+  --apple-segmented-shadow: none;
+  --apple-station-tab-color: var(--text-secondary);
+  --apple-focus-white: var(--text-primary);
 
-  /* R4 Life station tokens */
+  /* Fitness */
+  --apple-fitness-card-title: var(--text-secondary);
+  --apple-fitness-meta: var(--text-tertiary);
+  --apple-fitness-row-divider: var(--border-hairline);
+  --apple-fitness-play-bg: var(--surface-control);
+  --apple-fitness-card-hover-border: var(--border-hairline-strong);
+  --apple-fitness-scan-bg: var(--hv-surface);
+  --apple-fitness-scan-border: var(--border-hairline);
+  --apple-fitness-scan-inset: transparent;
+  --apple-fitness-cyan: var(--text-secondary);
+  --apple-fitness-cyan-reticle: var(--text-tertiary);
+  --apple-fitness-cyan-fill: var(--surface-control);
+  --apple-fitness-ring-move: var(--chart-ring-move);
+  --apple-fitness-ring-exercise: var(--chart-ring-exercise);
 
-  /* R4 Fitness station tokens. Values equal legacy computed values. */
-  --apple-fitness-card-title: rgb(235 235 245 / 80%);
-  --apple-fitness-meta: rgb(235 235 245 / 62%);
-  --apple-fitness-row-divider: rgb(255 255 255 / 8%);
-  --apple-fitness-play-bg: rgb(255 255 255 / 16%);
-  --apple-fitness-card-hover-border: rgb(255 255 255 / 22%);
-  --apple-fitness-scan-bg: rgb(6 14 24 / 82%);
-  --apple-fitness-scan-border: rgb(30 234 239 / 32%);
-  --apple-fitness-scan-inset: rgb(30 234 239 / 12%);
-  --apple-fitness-cyan: #1eeaef;
-  --apple-fitness-cyan-reticle: #7ff6f8;
-  --apple-fitness-cyan-fill: rgb(30 234 239 / 8%);
-  --apple-fitness-ring-move: #fa114f;
-  --apple-fitness-ring-exercise: #92e82a;
+  /* Money */
+  --apple-money-search-bg: var(--surface-control);
+  --apple-money-row-divider: var(--border-hairline);
+  --apple-money-row-selected: var(--surface-node-selected);
+  --apple-money-card-title: var(--text-secondary);
+  --apple-money-news-placeholder: var(--surface-control);
+  --apple-money-budget-track: var(--border-hairline);
+  --apple-money-card-hover-border: var(--border-hairline-strong);
+  --apple-money-search-icon: var(--text-secondary);
 
-  /* R4 Money station tokens. Values equal legacy computed values. */
-  --apple-money-search-bg: rgb(118 118 128 / 24%);
-  --apple-money-row-divider: rgb(255 255 255 / 8%);
-  --apple-money-row-selected: rgb(255 255 255 / 10%);
-  --apple-money-card-title: rgb(235 235 245 / 80%);
-  --apple-money-news-placeholder: rgb(255 255 255 / 6%);
-  --apple-money-budget-track: rgb(255 255 255 / 12%);
-  --apple-money-card-hover-border: rgb(255 255 255 / 22%);
-  --apple-money-search-icon: #ebebf5;
-
-  /* R4 Knowledge station tokens. Values equal legacy computed values. */
-
-  /* R4 Settings station tokens. Values equal legacy computed values. */
-  --apple-settings-chip-gray: #8e8e93;
-  --apple-settings-chip-cyan: #30b0c7;
-  --apple-settings-chip-mint: #64d2c3;
+  /* Settings */
+  --apple-settings-chip-gray: var(--text-secondary);
+  --apple-settings-chip-cyan: var(--text-secondary);
+  --apple-settings-chip-mint: var(--text-secondary);
 }
 
 .tabular-nums {
@@ -155,45 +152,6 @@
 .apple-material-thick {
   border: var(--apple-hairline);
   background-color: var(--apple-material-opaque);
-}
-
-.apple-material-thin {
-  background-color: var(--apple-material-thin-fill);
-  backdrop-filter: blur(var(--apple-material-thin-blur)) saturate(180%);
-}
-
-.apple-material-regular,
-.apple-material {
-  background-color: var(--apple-material-regular-fill);
-  backdrop-filter: blur(var(--apple-material-regular-blur)) saturate(180%);
-}
-
-.apple-material-thick {
-  background-color: var(--apple-material-thick-fill);
-  backdrop-filter: blur(var(--apple-material-thick-blur)) saturate(160%);
-}
-
-:root[data-transparency='reduced'],
-:root[data-contrast='more'] {
-  --station-window-fill: var(--apple-material-opaque);
-  --station-window-filter: none;
-  --station-card-fill: var(--apple-bg-elevated-2);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root:not([data-transparency='full']) {
-    --station-window-fill: var(--apple-material-opaque);
-    --station-window-filter: none;
-    --station-card-fill: var(--apple-bg-elevated-2);
-  }
-
-  .apple-material,
-  .apple-material-thin,
-  .apple-material-regular,
-  .apple-material-thick {
-    backdrop-filter: none;
-    background-color: var(--apple-material-opaque);
-  }
 }
 
 .apple-type {

@@ -1,6 +1,6 @@
 # VetaOS Design System
 
-- **Version:** `7.0.0`
+- **Version:** `8.0.0`
 - **Status:** the one design sheet for this repo. `tokens.json` is the source of values; `web/src/tokens/tokens.css` is generated from it (`npm run gen:tokens`, checked by `npm run gen:tokens:check`). The live gallery is the React route `/gallery` (it replaced `gallery.html`).
 - **Order of truth:** the running app, then this sheet. If they disagree, fix the one that is wrong in the same change.
 - Token layers keep their old names in `tokens.json`: `styles/apple.css` is `web/src/tokens/apple.css`, `styles/hud.css` is `web/src/tokens/hud.css`.
@@ -11,68 +11,72 @@
 
 1. **One frame.** Every Engine screen has the same order: sidebar, page heading, body, bottom status bar.
 2. **One kit.** Screens are built from `web/src/components/kit/kit.tsx`. A screen adds layout, not new controls.
-3. **One type scale and two cuts.** Stylelint rejects raw pixel font sizes and raw cut radii.
-4. **Engine corners are cut, not round:** `border-radius: <size> 0` with `corner-shape: bevel`. Never `clip-path` (it drops the border at the corner). Panels use `--cut-panel` (14px), controls `--cut-control` (6px). `--hv-chamfer-sm` stays as a legacy HUD alias.
-5. **One bright element** per view carries the peak edge (`--hv-edge`).
-6. **Cyan means interactive.** `--hv-accent` marks what you can act on or what is selected, only inside `[data-space="engine"]`.
+3. **One type scale and two cuts.** Stylelint rejects raw pixel font sizes and raw cut radii. Both cuts are 0.
+4. **Terminal, not game HUD.** The model is tmux, btop, lazygit and k9s: solid near-black ground, 1px solid lines, square corners. A status dot may stay round. The cut and chamfer tokens keep their names (`--cut-panel`, `--cut-control`, `--hv-chamfer-sm`) and are all 0.
+5. **Colour has a meaning.** See section 2. The one bright element in a view is what is chosen or the main button, in inverse video (`--hv-accent` ground, `--text-inverse` ink).
+6. **Green means interactive.** `--hv-accent` marks what you can act on, what is chosen, and keyboard focus, on every screen.
 7. **Clean first.** No dead buttons, no decoration that carries no information, no empty band where real information exists.
 
 ### 1.1 Backdrop
 
-Life, School, Fitness, Money, Knowledge and Settings use station wallpapers under `web/public/assets/generated/wallpapers/`. The Hubble sky and the Earth belong to Engine only. The Overview Earth is whole, spinning and controllable: drag to turn, scroll to zoom, pause, reset. Harness pins sit on the surface, machines in a high orbit, open tasks in a low orbit.
+The ground is `--bg-void`, flat. No photo, wallpaper, starfield or planet behind the work. The Overview Earth is content, not a backdrop, and stays: drag to turn, scroll to zoom, pause, reset. Harness pins sit on the surface, machines in a high orbit, open tasks in a low orbit.
 
-### 1.2 Liquid glass
+### 1.2 Grounds and lines (once liquid glass)
 
-| Tier | Use |
-| --- | --- |
-| window | app panes and sheets (`--glass-window-fill`, `--glass-window-blur`) |
-| card | panels (`--glass-card-fill`) |
-| row | list rows, no blur (`--glass-row-fill`) |
+| Tier | Dark | Light | Token |
+| --- | --- | --- | --- |
+| window | `#0a0c0b` | `#f4f6f3` | `--bg-void` |
+| card, panel | `#0e110f` | `#fafbf9` | `--hv-surface`, `--glass-card-fill` |
+| row, control | `#141816` | `#f0f3ef` | `--glass-row-fill`, `--surface-control` |
+| hover | `#1b211d` | `#eef3ee` | `--surface-control-hover` |
+| selected | `#17301f` | `#e4f6e8` | `--surface-node-selected` |
+| line | `#29302b` | `#c3cbc4` | `--hv-edge-dim`, `--border-hairline` |
+| strong line | `#48534b` | `#7d8980` | `--border-hairline-strong` |
 
-Each has a 1px rim and a 1px top specular line. A surface either shows the room through blur or is a solid plate, never half of both. `prefers-reduced-transparency` falls back to solid `--hv-surface`.
+No glow, blur, shadow, gradient, sheen, tilt or specular edge. The `--glass-*`, fringe and tilt tokens keep their names, and every saved glass, fringe or tilt setting gives this same solid skin, so `prefers-reduced-transparency` has nothing left to remove. A token that was a shadow, blur, gradient or picture is `none`. Do not put one in a comma list: `none` there drops the whole declaration.
 
 ---
 
 ## 2. Color and accessibility contract
 
-Dark mode is the design target. Text clears 4.5:1 against its surface; focus rings clear 3:1. Cyan means interactive.
+Dark mode is the design target; light follows the same rules. Text clears 4.5:1 on window, panel, row, hover and selected grounds; focus lines clear 3:1.
 
-| Token | Role |
-| --- | --- |
-| `--hv-text-primary` | primary ink |
-| `--hv-text-secondary` | labels and metadata |
-| `--hv-accent` | interactive, selected |
-| `--hv-surface` | ground |
-| `--hv-edge-dim` | hairline |
-| `--hv-status-working` | done, healthy |
-| `--hv-status-idle`, `--hv-status-attention` | ready, waiting |
-| `--hv-status-offline` | failure |
-| `--hv-role-*` | plan lanes by role |
+| Meaning | Dark | Light | Token |
+| --- | --- | --- | --- |
+| act on it, chosen, healthy | `#6ee787` | `#1a7f37` | `--hv-accent`, `--hv-status-working`, `--apple-green` |
+| waiting, needs you | `#e3b341` | `#8a5a00` | `--hv-status-idle`, `--hv-status-attention`, `--apple-amber` |
+| failed, dangerous | `#ff7b72` | `#b42318` | `--hv-status-offline`, `--apple-red` |
+| running now | `#79b8ff` | `#0b5cad` | `--apple-blue` |
+| primary ink | `#dbe3dc` | `#1a1f1b` | `--hv-text-primary` |
+| secondary ink | `#a9b5ab` | `#424b44` | `--hv-text-secondary` |
+| lowest ink | `#8b978d` | `#59645b` | `--hv-text-tertiary` |
 
-Status is never colour alone: a shape and a word go with it (`StateChip`). Station CSS holds no colour literals; literals live in `web/src/tokens/` only. Apple stations use the `--apple-*` system colours.
+Roles, harnesses, courses, stations and chart series have no colour of their own: they use neutral ink and are told apart by name, icon and place (`--hv-role-*`, `--hv-harness-*`). Danger buttons have a red line and red ink. Other buttons have a 1px line on a transparent ground.
+
+Status is never colour alone: a shape and a word go with it (`StateChip`). Station CSS holds no colour literals; literals live in `web/src/tokens/` only. The `--apple-*` and `--p2r3-*` names point at the tokens above.
 
 ---
 
 ## 3. Typography
 
-Engine uses Geist and Geist Mono (self-hosted). Apple stations use the system SF stack.
+One font on every screen: Geist Mono, self-hosted, in two weights, 400 and 600, with no added letter spacing. It runs wider than the old face, so each size went down one step and the line heights stayed: the same words fit the same boxes.
 
 | Role | Token | Size / line |
 | --- | --- | --- |
-| display | `--type-display-size` | 32 / 40 |
-| title | `--type-title-size` | 24 / 32 |
-| heading | `--type-heading-size` | 16 / 24 |
-| body | `--type-body-size` | 14 / 20 |
-| data | `--type-data-size` | 13 / 20 |
+| display | `--type-display-size` | 28 / 40 |
+| title | `--type-title-size` | 20 / 32 |
+| heading | `--type-heading-size` | 14 / 24 |
+| body | `--type-body-size` | 13 / 20 |
+| data | `--type-data-size` | 12 / 20 |
 | label | `--type-label-size` | 12 / 16 |
 
-12 is the floor: nothing renders at 11 or below. Sentence case everywhere. Mono is for IDs, metrics, times and logs. Aligned numbers use tabular figures (`font-variant-numeric: tabular-nums`). A bigger screen never means bigger text.
+12 is the floor: nothing renders at 11 or below. Sentence case everywhere. Aligned numbers use tabular figures (`font-variant-numeric: tabular-nums`). A bigger screen never means bigger text.
 
 ---
 
 ## 4. Layout and spacing
 
-Spacing steps are 4, 8, 12, 16, 24, 32, 48, 64; the rhythm is 8. Panels are cut with the chamfer in section 1.
+Spacing steps are 4, 8, 12, 16, 24, 32, 48, 64; the rhythm is 8. Panels are square boxes with a 1px line.
 
 **Frame** (`stations/engine/EngineStation.tsx`):
 
@@ -110,8 +114,9 @@ Kit components: `Btn`, `Segments`, `SearchField`, `Panel`, `PageHeading`, `Secti
 | State | Rule |
 | --- | --- |
 | default | quiet hairline |
-| hover | edge or fill brightens; nothing moves more than 1px |
-| selected / focus | accent edge; visible `:focus-visible` ring |
+| hover | the ground goes to the hover tier or the line gets strong; nothing moves |
+| selected | selected ground or inverse video |
+| focus | 1px solid green outline on `:focus-visible`, no halo |
 | empty | `Empty`: say what is missing and why |
 | error | shape, word and the way to recover |
 
@@ -124,23 +129,23 @@ Sample data is marked once per screen ("Example data"). A number that was not re
 | Token | Value | Use |
 | --- | --- | --- |
 | `--hv-motion-intent` | 80ms | hover intent |
-| `--hv-motion-lock` | 140ms | selection lock |
-| `--hv-motion-rise` | 180ms | content rise |
-| `--hv-motion-open` | 250ms | panel open |
+| `--hv-motion-lock` | 100ms | selection lock |
+| `--hv-motion-rise` | 120ms | content rise |
+| `--hv-motion-open` | 120ms | panel open |
 
-Easing is `cubic-bezier(0.22, 1, 0.36, 1)`. `prefers-reduced-motion` stops the Earth's spin and all travel.
+Motion only where it tells something, 120ms or less. No fake typing, scanlines, glitch or falling code. Easing is `cubic-bezier(0.22, 1, 0.36, 1)`. `prefers-reduced-motion` stops the Earth's spin and all travel.
 
 ---
 
 ## 7. Domain boundary
 
-Life, School, Fitness, Money, Knowledge and Settings are Apple operating surfaces. Engine is the only full space: it takes the viewport, and a back control returns to the previous station. Knowledge stays a station, not a backend call; no component calls a private service from the browser.
+Life, School, Fitness, Money, Knowledge and Settings wear the same skin as Engine. Engine is the only full space: it takes the viewport, and a back control returns to the previous station. Knowledge stays a station, not a backend call; no component calls a private service from the browser.
 
 ---
 
-## 8. Holographic HUD layer
+## 8. HUD layer
 
-Engine only, `[data-space="engine"]`, tokens in `web/src/tokens/hud.css`. The visual source was the Pencil file `Vetaos.pen`; code is now where the system is built. One bright element. Core tokens: `--hv-chamfer-sm`, `--hv-accent`, `--hv-status-working`, `--hv-motion-lock`.
+The holographic look and its Pencil source, `Vetaos.pen`, are history; the scopes stay. `[data-space="engine"]` and `[data-hud="on"]` set panel sizes in `web/src/tokens/hud.css`; the `--hud-*` colours are on the root. They no longer repin colours, so the theme and contrast settings reach every surface. Core tokens: `--hv-chamfer-sm`, `--hv-accent`, `--hv-status-working`, `--hv-motion-lock`.
 
 ## Checks
 

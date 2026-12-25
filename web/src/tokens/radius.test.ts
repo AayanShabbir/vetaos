@@ -27,17 +27,15 @@ describe('radius helpers (Ariakit 4-zone concentric rule)', () => {
     expect(innerRadius(16, 40, 10)).toBe(10);
   });
 
-  it('exposes canonical RADII constants', () => {
-    expect(RADII.sm).toBe(6);
-    expect(RADII.window).toBe(24);
-    expect(RADII.pill).toBe(999);
+  it('keeps every RADII constant square', () => {
+    for (const [name, value] of Object.entries(RADII)) expect(value, name).toBe(0);
   });
 
-  it('computes innerChamfer with a 4px floor', () => {
+  it('computes innerChamfer with no minimum cut', () => {
     expect(innerChamfer(14, 6)).toBe(8);
     expect(innerChamfer(12, 6)).toBe(6);
-    expect(innerChamfer(14, 16)).toBe(4);
-    expect(innerChamfer(8, 8)).toBe(4);
-    expect(innerChamfer(6, 12)).toBe(4);
+    expect(innerChamfer(14, 16)).toBe(0);
+    expect(innerChamfer(8, 8)).toBe(0);
+    expect(innerChamfer(6, 12)).toBe(0);
   });
 });

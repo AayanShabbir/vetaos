@@ -460,18 +460,6 @@ export function generateTokensCss(tokensJsonPath = TOKENS_JSON_PATH): string {
     '',
   );
 
-  // Engine cyan remap ([data-space='engine'], 0 ID selectors)
-  lines.push(
-    ...emitBlock("[data-space='engine']", [
-      ['--apple-blue', '#6fe3ff'],
-      ['--apple-blue-label', '#6fe3ff'],
-      ['--apple-blue-soft', 'rgb(111 227 255 / 12%)'],
-      ['--apple-blue-border', 'rgb(111 227 255 / 42%)'],
-      ['--apple-blue-glow', 'rgb(111 227 255 / 24%)'],
-    ]),
-    '',
-  );
-
   return lines.join('\n');
 }
 

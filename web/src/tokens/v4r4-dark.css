@@ -1,48 +1,27 @@
-/* Copied from accepted R4 kit tokens.css dark block (PH/03-shared/p2r3-v4-r4, MANIFEST sha256 ba453c48c9dcd304cf07ae008e193ad6a67e37ceb1fc610bdf36fd36ef98b2fb). Light block intentionally omitted: v4 is dark only. */
-
-/* ==========================================================================
-   VetaOS P2-r3 Design Foundation — Tokens (K1 Matte Candidate)
-   Dark + Designed Daylight themes. Preserves all --p2r3-* names, Geist fonts,
-   45° chamfer cuts, planets, and Hubble backdrop.
-
-   K1 MATTE & RESTRICTED-CYAN CONTRACT (PROJECT-MAP.md §Phase 02):
-     - Dark canvas:  #101114 | panel: #17191d | raised: #1e2126
-     - Dark edges:   1px rgba(255, 255, 255, 0.10) | hover: 0.18
-     - Light canvas: #eaedf1 | panel: #f4f6f8 | raised: #ffffff
-     - Light edges:  1px rgba(16, 20, 26, 0.10) | hover: 0.18
-     - Cyan accent:  #80bdd0 (dark) / #1e6478 (light) ONLY for focus,
-                     selection, and data.
-     - Shadows:      overlay-only dark shadows; zero card glow or chart blur.
-     - Blur:         floating chrome only (10px within 8–12px cap).
-     - Contrast:     composed text >= 4.5:1 across both themes.
-
-   CANONICAL TOKEN AUTHORITY NOTE (read-only repo source of truth):
-     /Users/aayan/code/vetaos-engine-design/tokens.json
-     This file is design-only inside Phase 02 and is NOT a second runtime
-     token source. Do not edit tokens.json from Phase 02.
-   ========================================================================== */
+/* Tokens of the example charts and Life example panels. Same names as before; every colour points at a base
+   token in tokens.css, so both themes follow. Imported by the components that use it. */
 
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
 
   /* ---------- Typography ---------- */
-  --p2r3-font-ui: 'Geist', system-ui, -apple-system, sans-serif;
-  --p2r3-font-mono: 'Geist Mono', ui-monospace, sfmono-regular, monospace;
-  --p2r3-text-display: 32px;
+  --p2r3-font-ui: var(--font-mono);
+  --p2r3-font-mono: var(--font-mono);
+  --p2r3-text-display: 28px;
   --p2r3-lh-display: 40px;
-  --p2r3-text-title: 24px;
+  --p2r3-text-title: 20px;
   --p2r3-lh-title: 32px;
-  --p2r3-text-heading: 16px;
+  --p2r3-text-heading: 14px;
   --p2r3-lh-heading: 24px;
-  --p2r3-text-body: 14px;
+  --p2r3-text-body: 13px;
   --p2r3-lh-body: 20px;
-  --p2r3-text-data: 13px;
+  --p2r3-text-data: 12px;
   --p2r3-lh-data: 18px;
   --p2r3-text-label: 12px;
   --p2r3-lh-label: 16px;
-  --p2r3-text-micro: 11px;
-  --p2r3-lh-micro: 14px;
+  --p2r3-text-micro: 12px;
+  --p2r3-lh-micro: 16px;
 
   /* ---------- Spacing & Layout (8pt core, 4pt hairline) ---------- */
   --p2r3-space-1: 4px;
@@ -62,191 +41,189 @@
   --p2r3-tray-height: 176px;
   --p2r3-touch-min: 44px;
 
-  /* ---------- Unified 45° Chamfer Grammar (preserved from B4/006R) ---------- */
-  --p2r3-chamfer-panel: 14px;
-  --p2r3-chamfer-card: 10px;
-  --p2r3-chamfer-ctrl: 8px;
-  --p2r3-chamfer-sm: 6px;
-  --p2r3-chamfer-tab-tl: 11px;
-  --p2r3-chamfer-tab-tr: 5px;
+  /* ---------- Corners: square ---------- */
+  --p2r3-chamfer-panel: 0px;
+  --p2r3-chamfer-card: 0px;
+  --p2r3-chamfer-ctrl: 0px;
+  --p2r3-chamfer-sm: 0px;
+  --p2r3-chamfer-tab-tl: 0px;
+  --p2r3-chamfer-tab-tr: 0px;
   --p2r3-rim-width: 1px;
+  --p2r3-chamfer-inset-delta: 0px;
 
-  /* Exact perpendicular inset offset for parallel inner 45° corner: t * (2 - sqrt(2)) */
-  --p2r3-chamfer-inset-delta: 0.586px;
-
-  /* ---------- Motion (80/140/180/250ms) ---------- */
+  /* ---------- Motion: 120ms or less ---------- */
   --p2r3-motion-intent: 80ms;
-  --p2r3-motion-lock: 140ms;
-  --p2r3-motion-rise: 180ms;
-  --p2r3-motion-open: 250ms;
-  --p2r3-motion-close: 150ms;
+  --p2r3-motion-lock: 100ms;
+  --p2r3-motion-rise: 120ms;
+  --p2r3-motion-open: 120ms;
+  --p2r3-motion-close: 80ms;
   --p2r3-ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* ---------- Matte Neutral Core & Restricted Cyan (#80bdd0) ---------- */
-  --p2r3-surface-canvas: #101114;
-  --p2r3-surface-panel: #17191d;
-  --p2r3-surface-raised: #1e2126;
-  --p2r3-surface-hover: #252930;
-  --p2r3-edge: rgb(255 255 255 / 10%);
-  --p2r3-edge-hover: rgb(255 255 255 / 18%);
-  --p2r3-edge-strong: rgb(255 255 255 / 24%);
-  --p2r3-cyan: #80bdd0;
-  --p2r3-cyan-soft: rgb(128 189 208 / 14%);
-  --p2r3-cyan-edge: rgb(128 189 208 / 55%);
-  --p2r3-chrome-blur: 10px;
-  --p2r3-overlay-shadow: 0 12px 32px rgb(0 0 0 / 48%);
+  /* ---------- Grounds, lines, accent ---------- */
+  --p2r3-surface-canvas: var(--bg-void);
+  --p2r3-surface-panel: var(--hv-surface);
+  --p2r3-surface-raised: var(--surface-control);
+  --p2r3-surface-hover: var(--surface-control-hover);
+  --p2r3-edge: var(--border-hairline);
+  --p2r3-edge-hover: var(--border-hairline-strong);
+  --p2r3-edge-strong: var(--border-hairline-strong);
+  --p2r3-cyan: var(--hv-accent);
+  --p2r3-cyan-soft: var(--surface-node-selected);
+  --p2r3-cyan-edge: var(--hv-accent);
+  --p2r3-chrome-blur: 0px;
+  --p2r3-overlay-shadow: none;
 
-  /* Legacy hv-* token aliases mapped to matte neutral + restricted cyan */
-  --p2r3-hv-accent: #80bdd0;
-  --p2r3-hv-edge: #80bdd0;
-  --p2r3-hv-edge-dim: rgb(255 255 255 / 10%);
-  --p2r3-hv-edge-dim-strong: rgb(255 255 255 / 18%);
-  --p2r3-hv-edge-inner: rgb(255 255 255 / 10%);
+  /* Legacy hv-* aliases */
+  --p2r3-hv-accent: var(--hv-accent);
+  --p2r3-hv-edge: var(--hv-accent);
+  --p2r3-hv-edge-dim: var(--border-hairline);
+  --p2r3-hv-edge-dim-strong: var(--border-hairline-strong);
+  --p2r3-hv-edge-inner: transparent;
   --p2r3-hv-fringe-magenta: transparent;
   --p2r3-hv-fringe-cyan: transparent;
-  --p2r3-hv-light-leak: linear-gradient(180deg, rgb(128 189 208 / 12%) 0%, transparent 100%);
+  --p2r3-hv-light-leak: none;
   --p2r3-hv-halo: transparent;
-  --p2r3-hv-glass-tint: #17191d;
-  --p2r3-hv-surface: #17191d;
-  --p2r3-hv-scanline-color: rgb(255 255 255 / 1.2%);
-  --p2r3-hv-scanline-gap: 4px;
-  --p2r3-hv-bracket: #80bdd0;
-  --p2r3-hv-notch-on: #80bdd0;
-  --p2r3-hv-notch-off: rgb(255 255 255 / 8%);
-  --p2r3-hv-notch-stroke: rgb(255 255 255 / 16%);
+  --p2r3-hv-glass-tint: var(--hv-surface);
+  --p2r3-hv-surface: var(--hv-surface);
+  --p2r3-hv-scanline-color: transparent;
+  --p2r3-hv-scanline-gap: 0px;
+  --p2r3-hv-bracket: var(--hv-accent);
+  --p2r3-hv-notch-on: var(--hv-accent);
+  --p2r3-hv-notch-off: var(--border-hairline-strong);
+  --p2r3-hv-notch-stroke: var(--border-hairline-strong);
 
-  /* ---------- Sky & Canvas (Dark: matte #101114 + Hubble AM 0644-741) ---------- */
-  --p2r3-sky-base: #101114;
-  --p2r3-sky-mid: #101114;
-  --p2r3-sky-horizon: #13151a;
-  --p2r3-sky-atmosphere-a: rgb(255 255 255 / 1.5%);
-  --p2r3-sky-atmosphere-b: rgb(128 189 208 / 3%);
-  --p2r3-sky-atmosphere-c: rgb(255 255 255 / 1%);
-  --p2r3-sky-vignette: rgb(10 11 14 / 42%);
-  --p2r3-orbit-stroke: rgb(255 255 255 / 14%);
-  --p2r3-orbit-stroke-active: rgb(128 189 208 / 56%);
-  --p2r3-reticle-stroke: rgb(255 255 255 / 10%);
-  --p2r3-reading-scrim: radial-gradient(ellipse 78% 72% at 50% 34%, transparent 0%, rgb(16 17 20 / 10%) 70%, rgb(16 17 20 / 42%) 100%);
-  --p2r3-star-opacity: 0.92;
-  --p2r3-hubble-opacity: 0.94;
-  --p2r3-hubble-filter: saturate(1.08) contrast(1.08) brightness(0.96);
+  /* ---------- Backdrop: flat, no picture ---------- */
+  --p2r3-sky-base: var(--bg-void);
+  --p2r3-sky-mid: var(--bg-void);
+  --p2r3-sky-horizon: var(--bg-void);
+  --p2r3-sky-atmosphere-a: transparent;
+  --p2r3-sky-atmosphere-b: transparent;
+  --p2r3-sky-atmosphere-c: transparent;
+  --p2r3-sky-vignette: transparent;
+  --p2r3-orbit-stroke: var(--border-hairline);
+  --p2r3-orbit-stroke-active: var(--border-hairline-strong);
+  --p2r3-reticle-stroke: var(--border-hairline);
+  --p2r3-reading-scrim: none;
+  --p2r3-star-opacity: 0;
+  --p2r3-hubble-opacity: 0;
+  --p2r3-hubble-filter: none;
 
-  /* ---------- Smoked Glass Nav (v4-r4: translucent over Hubble, backdrop-independent specular rim + vertical sheen, >=4.5:1 glyph contrast over bright core, flat solid fallback) ---------- */
-  --p2r3-glass-nav-bg: rgb(12 16 22 / 56%);
-  --p2r3-glass-nav-bg-hover: rgb(20 28 38 / 62%);
-  --p2r3-glass-nav-bg-selected: rgb(16 36 52 / 54%);
-  --p2r3-glass-nav-blur: 10px;
-  --p2r3-glass-nav-sat: 155%;
-  --p2r3-glass-nav-rim: rgb(255 255 255 / 22%);
-  --p2r3-glass-nav-rim-hover: rgb(255 255 255 / 34%);
-  --p2r3-glass-nav-rim-selected: rgb(128 189 208 / 72%);
-  --p2r3-glass-specular-rim: rgb(235 245 255 / 42%);
-  --p2r3-glass-specular-rim-hover: rgb(242 249 255 / 56%);
-  --p2r3-glass-specular-rim-selected: rgb(168 222 238 / 80%);
-  --p2r3-glass-inner-edge: rgb(255 255 255 / 8%);
-  --p2r3-glass-sheen: linear-gradient(180deg, rgb(226 240 255 / 22%) 0%, rgb(206 224 242 / 10%) 44%, rgb(255 255 255 / 4%) 100%);
-  --p2r3-glass-sheen-hover: linear-gradient(180deg, rgb(232 244 255 / 27%) 0%, rgb(212 230 248 / 12%) 44%, rgb(255 255 255 / 5%) 100%);
-  --p2r3-glass-sheen-selected: linear-gradient(180deg, rgb(160 214 232 / 28%) 0%, rgb(128 189 208 / 12%) 46%, rgb(128 189 208 / 5%) 100%);
-  --p2r3-glass-chrome-sheen: linear-gradient(180deg, rgb(226 240 255 / 12%) 0%, rgb(206 224 242 / 4%) 48%, rgb(255 255 255 / 1%) 100%);
-  --p2r3-glass-chrome-rim-top: rgb(235 245 255 / 26%);
-  --p2r3-glass-solid-rim: rgb(255 255 255 / 14%);
-  --p2r3-glass-solid-rim-hover: rgb(255 255 255 / 22%);
-  --p2r3-glass-solid-rim-selected: rgb(128 189 208 / 62%);
-  --p2r3-glass-nav-solid: #17191d;
-  --p2r3-glass-nav-solid-hover: #21252c;
-  --p2r3-glass-nav-solid-selected: #1b2229;
-  --p2r3-glass-chrome-bg: rgb(14 18 24 / 44%);
-  --p2r3-glass-chrome-solid: #121418;
-  --p2r3-glass-rail-bg: rgb(16 20 26 / 42%);
+  /* ---------- Navigation: solid ---------- */
+  --p2r3-glass-nav-bg: var(--hv-surface);
+  --p2r3-glass-nav-bg-hover: var(--surface-control-hover);
+  --p2r3-glass-nav-bg-selected: var(--surface-node-selected);
+  --p2r3-glass-nav-blur: 0px;
+  --p2r3-glass-nav-sat: 100%;
+  --p2r3-glass-nav-rim: var(--border-hairline);
+  --p2r3-glass-nav-rim-hover: var(--border-hairline-strong);
+  --p2r3-glass-nav-rim-selected: var(--hv-accent);
+  --p2r3-glass-specular-rim: transparent;
+  --p2r3-glass-specular-rim-hover: transparent;
+  --p2r3-glass-specular-rim-selected: transparent;
+  --p2r3-glass-inner-edge: transparent;
+  --p2r3-glass-sheen: none;
+  --p2r3-glass-sheen-hover: none;
+  --p2r3-glass-sheen-selected: none;
+  --p2r3-glass-chrome-sheen: none;
+  --p2r3-glass-chrome-rim-top: transparent;
+  --p2r3-glass-solid-rim: var(--border-hairline);
+  --p2r3-glass-solid-rim-hover: var(--border-hairline-strong);
+  --p2r3-glass-solid-rim-selected: var(--hv-accent);
+  --p2r3-glass-nav-solid: var(--hv-surface);
+  --p2r3-glass-nav-solid-hover: var(--surface-control-hover);
+  --p2r3-glass-nav-solid-selected: var(--surface-node-selected);
+  --p2r3-glass-chrome-bg: var(--hv-surface);
+  --p2r3-glass-chrome-solid: var(--hv-surface);
+  --p2r3-glass-rail-bg: var(--hv-surface);
 
-  /* ---------- Ink (WCAG AA >= 4.5:1 on matte & smoked dark surfaces) ---------- */
-  --p2r3-ink-primary: #f2f5f9;
-  --p2r3-ink-secondary: #d4dce6;
-  --p2r3-ink-tertiary: #b0bccb;
-  --p2r3-ink-muted: #9daaba;
-  --p2r3-ink-inverse: #101114;
+  /* ---------- Ink (4.5:1 or better) ---------- */
+  --p2r3-ink-primary: var(--text-primary);
+  --p2r3-ink-secondary: var(--text-secondary);
+  --p2r3-ink-tertiary: var(--text-tertiary);
+  --p2r3-ink-muted: var(--text-tertiary);
+  --p2r3-ink-inverse: var(--text-inverse);
 
-  /* ---------- Three Matte Surface Tiers (Window / Card / Row; NO blur or glow) ---------- */
-  --p2r3-glass-window-fill: #17191d;
-  --p2r3-glass-window-solid: #17191d;
+  /* ---------- Window, card, row: solid ---------- */
+  --p2r3-glass-window-fill: var(--hv-surface);
+  --p2r3-glass-window-solid: var(--hv-surface);
   --p2r3-glass-window-blur: 0px;
   --p2r3-glass-window-sat: 100%;
-  --p2r3-glass-window-rim: rgb(255 255 255 / 10%);
+  --p2r3-glass-window-rim: var(--border-hairline);
   --p2r3-glass-window-shadow: none;
-  --p2r3-glass-card-fill: #1e2126;
-  --p2r3-glass-card-solid: #1e2126;
+  --p2r3-glass-card-fill: var(--hv-surface);
+  --p2r3-glass-card-solid: var(--hv-surface);
   --p2r3-glass-card-blur: 0px;
   --p2r3-glass-card-sat: 100%;
-  --p2r3-glass-card-rim: rgb(255 255 255 / 10%);
+  --p2r3-glass-card-rim: var(--border-hairline);
   --p2r3-glass-card-shadow: none;
-  --p2r3-glass-row-fill: #1b1e23;
-  --p2r3-glass-row-fill-hover: #24282f;
-  --p2r3-glass-row-solid: #1e2126;
+  --p2r3-glass-row-fill: var(--surface-control);
+  --p2r3-glass-row-fill-hover: var(--surface-control-hover);
+  --p2r3-glass-row-solid: var(--surface-control);
   --p2r3-glass-row-blur: 0px;
-  --p2r3-glass-row-rim: rgb(255 255 255 / 10%);
+  --p2r3-glass-row-rim: var(--border-hairline);
   --p2r3-glass-row-shadow: none;
 
-  /* Restrained neutral inward edges (zero neon bevel glow) */
-  --p2r3-bevel-inward-right: linear-gradient(270deg, rgb(255 255 255 / 16%) 0%, rgb(255 255 255 / 10%) 100%);
-  --p2r3-bevel-inward-left: linear-gradient(90deg, rgb(255 255 255 / 16%) 0%, rgb(255 255 255 / 10%) 100%);
-  --p2r3-bevel-inward-top: linear-gradient(180deg, rgb(255 255 255 / 16%) 0%, rgb(255 255 255 / 10%) 100%);
+  /* Bevels: none */
+  --p2r3-bevel-inward-right: none;
+  --p2r3-bevel-inward-left: none;
+  --p2r3-bevel-inward-top: none;
   --p2r3-bevel-sheen-right: none;
   --p2r3-bevel-sheen-left: none;
   --p2r3-bevel-sheen-top: none;
 
-  /* Circular mark disk (matte raised circle, zero glow) */
-  --p2r3-disk-bg: #1e2126;
-  --p2r3-disk-rim: rgb(255 255 255 / 12%);
-  --p2r3-disk-rim-active: #80bdd0;
+  /* Mark disk */
+  --p2r3-disk-bg: var(--surface-control);
+  --p2r3-disk-rim: var(--border-hairline);
+  --p2r3-disk-rim-active: var(--hv-accent);
   --p2r3-disk-shadow: none;
 
-  /* Header & chrome surfaces (floating chrome may use 8–12px blur) */
-  --p2r3-track-fill: #14161a;
-  --p2r3-track-rim: rgb(255 255 255 / 10%);
-  --p2r3-hairline: rgb(255 255 255 / 10%);
-  --p2r3-hairline-strong: rgb(255 255 255 / 18%);
-  --p2r3-focus-ring: #80bdd0;
+  /* Header and chrome */
+  --p2r3-track-fill: var(--surface-control);
+  --p2r3-track-rim: var(--border-hairline);
+  --p2r3-hairline: var(--border-hairline);
+  --p2r3-hairline-strong: var(--border-hairline-strong);
+  --p2r3-focus-ring: var(--hv-accent);
 
-  /* ---------- Primary CTA (Neutral high-contrast so cyan stays focus/selection/data) ---------- */
-  --p2r3-cta-primary-bg: #e8ecf2;
-  --p2r3-cta-primary-ink: #101114;
-  --p2r3-cta-primary-rim: #eef1f5;
+  /* ---------- Main button: inverse video ---------- */
+  --p2r3-cta-primary-bg: var(--hv-accent);
+  --p2r3-cta-primary-ink: var(--text-inverse);
+  --p2r3-cta-primary-rim: var(--hv-accent);
 
-  /* ---------- Planet-Matched Station Accents (accent != semantic state) ---------- */
-  --p2r3-accent-life: #e0b35a;
-  --p2r3-accent-life-label: #ecc77d;
-  --p2r3-accent-life-soft: rgb(224 179 90 / 12%);
-  --p2r3-accent-life-border: rgb(224 179 90 / 45%);
+  /* ---------- Station accents: one accent for all ---------- */
+  --p2r3-accent-life: var(--hv-accent);
+  --p2r3-accent-life-label: var(--hv-accent);
+  --p2r3-accent-life-soft: var(--surface-node-selected);
+  --p2r3-accent-life-border: var(--hv-accent);
   --p2r3-accent-life-glow: transparent;
-  --p2r3-accent-school: #d98266;
-  --p2r3-accent-school-label: #eba088;
-  --p2r3-accent-school-soft: rgb(217 130 102 / 12%);
-  --p2r3-accent-school-border: rgb(217 130 102 / 45%);
+  --p2r3-accent-school: var(--hv-accent);
+  --p2r3-accent-school-label: var(--hv-accent);
+  --p2r3-accent-school-soft: var(--surface-node-selected);
+  --p2r3-accent-school-border: var(--hv-accent);
   --p2r3-accent-school-glow: transparent;
-  --p2r3-accent-fitness: #dba45c;
-  --p2r3-accent-fitness-label: #ecc083;
-  --p2r3-accent-fitness-soft: rgb(219 164 92 / 12%);
-  --p2r3-accent-fitness-border: rgb(219 164 92 / 45%);
+  --p2r3-accent-fitness: var(--hv-accent);
+  --p2r3-accent-fitness-label: var(--hv-accent);
+  --p2r3-accent-fitness-soft: var(--surface-node-selected);
+  --p2r3-accent-fitness-border: var(--hv-accent);
   --p2r3-accent-fitness-glow: transparent;
-  --p2r3-accent-money: #ccb078;
-  --p2r3-accent-money-label: #e0c99a;
-  --p2r3-accent-money-soft: rgb(204 176 120 / 12%);
-  --p2r3-accent-money-border: rgb(204 176 120 / 45%);
+  --p2r3-accent-money: var(--hv-accent);
+  --p2r3-accent-money-label: var(--hv-accent);
+  --p2r3-accent-money-soft: var(--surface-node-selected);
+  --p2r3-accent-money-border: var(--hv-accent);
   --p2r3-accent-money-glow: transparent;
-  --p2r3-accent-knowledge: #ac99e3;
-  --p2r3-accent-knowledge-label: #c6b8ee;
-  --p2r3-accent-knowledge-soft: rgb(172 153 227 / 12%);
-  --p2r3-accent-knowledge-border: rgb(172 153 227 / 45%);
+  --p2r3-accent-knowledge: var(--hv-accent);
+  --p2r3-accent-knowledge-label: var(--hv-accent);
+  --p2r3-accent-knowledge-soft: var(--surface-node-selected);
+  --p2r3-accent-knowledge-border: var(--hv-accent);
   --p2r3-accent-knowledge-glow: transparent;
-  --p2r3-accent-engine: #80bdd0;
-  --p2r3-accent-engine-label: #9ccedd;
-  --p2r3-accent-engine-soft: rgb(128 189 208 / 14%);
-  --p2r3-accent-engine-border: rgb(128 189 208 / 52%);
+  --p2r3-accent-engine: var(--hv-accent);
+  --p2r3-accent-engine-label: var(--hv-accent);
+  --p2r3-accent-engine-soft: var(--surface-node-selected);
+  --p2r3-accent-engine-border: var(--hv-accent);
   --p2r3-accent-engine-glow: transparent;
-  --p2r3-accent-settings: #9cb2c9;
-  --p2r3-accent-settings-label: #bccddd;
-  --p2r3-accent-settings-soft: rgb(156 178 201 / 12%);
-  --p2r3-accent-settings-border: rgb(156 178 201 / 45%);
+  --p2r3-accent-settings: var(--hv-accent);
+  --p2r3-accent-settings-label: var(--hv-accent);
+  --p2r3-accent-settings-soft: var(--surface-node-selected);
+  --p2r3-accent-settings-border: var(--hv-accent);
   --p2r3-accent-settings-glow: transparent;
 
   /* Active station defaults */
@@ -256,59 +233,54 @@
   --p2r3-accent-border: var(--p2r3-accent-engine-border);
   --p2r3-accent-glow: var(--p2r3-accent-engine-glow);
 
-  /* ---------- Semantic State Tokens (independent of station accent; >= 4.5:1) ---------- */
-  --p2r3-state-live: #78d9a8;
-  --p2r3-state-live-label: #92e4ba;
-  --p2r3-state-live-soft: rgb(34 92 64 / 28%);
-  --p2r3-state-live-border: rgb(120 217 168 / 44%);
-  --p2r3-state-warn: #e6bc6a;
-  --p2r3-state-warn-label: #f0cf8b;
-  --p2r3-state-warn-soft: rgb(230 188 106 / 14%);
-  --p2r3-state-warn-border: rgb(230 188 106 / 48%);
+  /* ---------- States ---------- */
+  --p2r3-state-live: var(--apple-green);
+  --p2r3-state-live-label: var(--apple-green);
+  --p2r3-state-live-soft: var(--apple-green-soft);
+  --p2r3-state-live-border: var(--apple-green);
+  --p2r3-state-warn: var(--apple-amber);
+  --p2r3-state-warn-label: var(--apple-amber);
+  --p2r3-state-warn-soft: var(--apple-amber-soft);
+  --p2r3-state-warn-border: var(--apple-amber);
 
-  /* Separate IRREVERSIBLE (deep rust-vermilion, heavy 1.5px rim) from STALE (muted slate-amber) */
-  --p2r3-state-irrev: #f09272;
-  --p2r3-state-irrev-label: #f7ab91;
-  --p2r3-state-irrev-soft: rgb(176 62 30 / 20%);
-  --p2r3-state-irrev-border: rgb(240 146 114 / 72%);
-  --p2r3-state-stale: #c8ba9b;
-  --p2r3-state-stale-label: #dbd0b8;
-  --p2r3-state-stale-soft: rgb(168 152 120 / 14%);
-  --p2r3-state-stale-border: rgb(200 186 155 / 40%);
-  --p2r3-state-danger: #f2949c;
-  --p2r3-state-danger-label: #f9b1b7;
-  --p2r3-state-danger-soft: rgb(176 48 62 / 20%);
-  --p2r3-state-danger-border: rgb(242 148 156 / 56%);
-  --p2r3-state-neutral: #aeb8c6;
-  --p2r3-state-neutral-label: #cbd3de;
-  --p2r3-state-neutral-soft: rgb(174 184 198 / 12%);
-  --p2r3-state-neutral-border: rgb(174 184 198 / 34%);
+  /* Irreversible is red, stale is amber; the word on the chip tells them apart */
+  --p2r3-state-irrev: var(--apple-red);
+  --p2r3-state-irrev-label: var(--apple-red);
+  --p2r3-state-irrev-soft: var(--apple-red-soft);
+  --p2r3-state-irrev-border: var(--apple-red);
+  --p2r3-state-stale: var(--apple-amber);
+  --p2r3-state-stale-label: var(--apple-amber);
+  --p2r3-state-stale-soft: var(--apple-amber-soft);
+  --p2r3-state-stale-border: var(--apple-amber);
+  --p2r3-state-danger: var(--apple-red);
+  --p2r3-state-danger-label: var(--apple-red);
+  --p2r3-state-danger-soft: var(--apple-red-soft);
+  --p2r3-state-danger-border: var(--apple-red);
+  --p2r3-state-neutral: var(--text-secondary);
+  --p2r3-state-neutral-label: var(--text-secondary);
+  --p2r3-state-neutral-soft: var(--surface-control);
+  --p2r3-state-neutral-border: var(--border-hairline-strong);
 
-  /* ---------- Data Series Tokens (strictly restricted cyan + neutral + semantic) ---------- */
-  --p2r3-data-primary: #80bdd0;
-  --p2r3-data-secondary: #c7ced8;
-  --p2r3-data-tertiary: #93a0b2;
-  --p2r3-data-slo: #e6bc6a;
-  --p2r3-data-gap: rgb(255 255 255 / 22%);
-  --p2r3-data-grid: rgb(255 255 255 / 8%);
-  --p2r3-data-heat-1: rgb(128 189 208 / 22%);
-  --p2r3-data-heat-2: rgb(128 189 208 / 40%);
-  --p2r3-data-heat-3: rgb(128 189 208 / 74%);
-  --p2r3-data-heat-4: #80bdd0;
-  --p2r3-data-heat-1-ink: #eef1f5;
-  --p2r3-data-heat-2-ink: #eef1f5;
-  --p2r3-data-heat-3-ink: #0f161a;
-  --p2r3-data-heat-4-ink: #0f161a;
+  /* ---------- Data series ---------- */
+  --p2r3-data-primary: var(--text-primary);
+  --p2r3-data-secondary: var(--text-secondary);
+  --p2r3-data-tertiary: var(--text-tertiary);
+  --p2r3-data-slo: var(--apple-amber);
+  --p2r3-data-gap: var(--border-hairline-strong);
+  --p2r3-data-grid: var(--border-hairline);
+  --p2r3-data-heat-1: var(--surface-node-selected);
+  --p2r3-data-heat-2: color-mix(in srgb, var(--hv-accent) 40%, var(--hv-surface));
+  --p2r3-data-heat-3: color-mix(in srgb, var(--hv-accent) 74%, var(--hv-surface));
+  --p2r3-data-heat-4: var(--hv-accent);
+  --p2r3-data-heat-1-ink: var(--text-primary);
+  --p2r3-data-heat-2-ink: var(--text-primary);
+  --p2r3-data-heat-3-ink: var(--text-inverse);
+  --p2r3-data-heat-4-ink: var(--text-inverse);
 
   /* Overlay tooltip surface */
-  --p2r3-tooltip-bg: #1e2126;
-  --p2r3-tooltip-rim: rgb(255 255 255 / 18%);
+  --p2r3-tooltip-bg: var(--surface-control);
+  --p2r3-tooltip-rim: var(--border-hairline-strong);
 
   /* Chart label halo */
-  --p2r3-chart-label-halo: #17191d;
+  --p2r3-chart-label-halo: var(--hv-surface);
 }
-
-/* ==========================================================================
-   Designed Daylight Theme — calm matte slate-paper observatory
-   Same restricted-cyan and zero-glow rules as dark theme.
-   ========================================================================== */

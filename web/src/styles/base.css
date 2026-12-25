@@ -12,6 +12,14 @@ body {
   color: var(--text-primary);
   font-family: var(--font-ui);
   font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 html:has(.veta-shell-active),
@@ -37,8 +45,8 @@ body:has(.veta-shell-active) {
 }
 
 ::selection {
-  background: var(--apple-blue-soft);
-  color: var(--text-primary);
+  background: var(--hv-accent);
+  color: var(--text-inverse);
 }
 
 :focus-visible {

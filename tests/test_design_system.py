@@ -7,12 +7,11 @@ Verifies:
 2. Valid W3C-style tokens.json (zero duplicate keys) synced 1:1 with styles/tokens.css,
    including all canonical Vetaos.pen hv-* tokens and optics modes.
 3. Exact WCAG 2.x relative luminance contrast ratios (>= 4.5:1 text, >= 3.0:1 UI/borders/focus)
-   across Dark (default), Light (:root[data-theme='light']), and hv-* surface #0A141C.
-4. Liquid Glass optical alpha bounds: Clear (0.22-0.30), Liquid (0.34-0.44), Tinted (0.66-0.76),
-   plus solid reduced-transparency fallbacks.
-5. Shell dimensions and offline-safe Geist + Geist Mono font stacks (zero external font URLs, no Sora or IBM Plex).
+   across Dark (default), Light (:root[data-theme='light']), and hv-* surface #0E110F.
+4. Every former glass fill (default, clear, liquid, tinted, reduced transparency) is a solid ground.
+5. Shell dimensions and one offline-safe Geist Mono font stack (zero external font URLs, no Sora or IBM Plex).
 6. Unambiguous status-color-plus-shape maps: legacy statusContract and 4-cue holographicStatusContract
-   (working ● #5CF2A8, idle ○ #FFC857, attention ▲ #FFC857, offline ⊘ #FF8A8A), plus zero un-tokenized neon spam.
+   (working ● #6EE787, idle ○ #E3B341, attention ▲ #E3B341, offline ⊘ #FF7B72), plus zero un-tokenized neon spam.
 7. Reduced-motion parity, compatibility CSS variable preservation, zero raw color literals in
    styles/engine.css, valid vendored assets/hubble-backdrop.jpg, and zero Savant backend URLs.
 """
@@ -42,11 +41,11 @@ HUBBLE_BACKDROP = REPO / "web/public/assets/hubble-backdrop.jpg"
 
 REQUIRED_SECTIONS = [
     ("1. Foundations", ["foundations", "liquid glass", "window", "card", "row", "reduced-transparency", "specular", "earth"]),
-    ("2. Color & Accessibility Contract", ["color", "accessibility", "4.5:1", "dark", "cyan means interactive"]),
+    ("2. Color & Accessibility Contract", ["color", "accessibility", "4.5:1", "dark", "green means interactive"]),
     ("3. Typography & Information Density Grammar", ["typography", "geist", "32", "24", "16", "14", "12", "13", "11", "tabular", "sentence case"]),
     ("4. Layout & Navigation Grammar", ["spacing", "8", "12", "16", "24", "32", "48", "64", "chamfer"]),
     ("5. Component & 5-State Spec", ["component", "default", "hover", "empty", "error", "gallery.html"]),
-    ("6. Motion & Restraint Spec", ["motion", "cubic-bezier(0.22, 1, 0.36, 1)", "80ms", "140ms", "180ms", "250ms", "prefers-reduced-motion"]),
+    ("6. Motion & Restraint Spec", ["motion", "cubic-bezier(0.22, 1, 0.36, 1)", "80ms", "100ms", "120ms", "prefers-reduced-motion"]),
     ("7. Domain Boundary Note", ["domain boundary", "knowledge", "engine"]),
     (
         "8. Holographic HUD Layer",
@@ -156,64 +155,63 @@ COMPAT_ALIASES = [
 
 REQUIRED_HV_TOKENS: dict[str, str] = {
     # Chamfers
-    "--hv-chamfer-sm": "6px",
-    "--hv-chamfer-md": "8px",
-    "--hv-chamfer-lg": "12px",
-    "--hv-chamfer-panel": "14px",
+    "--hv-chamfer-sm": "0px",
+    "--hv-chamfer-md": "0px",
+    "--hv-chamfer-lg": "0px",
+    "--hv-chamfer-panel": "0px",
     # Optics / Edges
-    "--hv-accent": "#6FE3FF",
-    "--hv-edge": "#9FEBFF",
-    "--hv-edge-dim": "#7FE3FF40",
-    "--hv-edge-dim-solid": "#7FB6C4",
-    "--hv-edge-inner": "#5FD8F280",
-    "--hv-focus-ring": "#6FE3FF",
-    "--hv-fringe-magenta": "#FF5CD866",
-    "--hv-fringe-cyan": "#5CF0FF66",
-    "--hv-fringe-strength": "1",
-    "--hv-glass-tint": "#0E4A66",
-    "--hv-glass-crystal": "rgba(18, 24, 34, 0.24)",
-    "--hv-glass-frosted": "rgba(16, 21, 30, 0.54)",
-    "--hv-glass-solid": "rgba(13, 17, 24, 0.88)",
-    "--hv-glass-active-bg": "rgba(18, 24, 34, 0.24)",  # resolves var(--hv-glass-crystal)
-    "--hv-glass-blur": "14px",
-    "--hv-glass-sat": "170%",
-    "--hv-glass-filter": "blur(14px) saturate(170%)",
-    "--hv-surface": "#0A141C",
-    "--hv-backdrop-image": "url('../assets/hubble-backdrop.jpg')",
-    "--hv-tilt-left": "perspective(1400px) rotateY(2.5deg)",
-    "--hv-tilt-right": "perspective(1400px) rotateY(-2.5deg)",
-    "--hv-selection-outline": "#9FEBFF",
-    "--hv-selection-glow": "0 0 0 1px #9FEBFF, 0 0 14px #5FD8F259",
-    "--hv-cyber-border-active": "#9FEBFF",
+    "--hv-accent": "#6EE787",
+    "--hv-edge": "#6EE787",
+    "--hv-edge-dim": "#29302B",
+    "--hv-edge-dim-solid": "#8B978D",
+    "--hv-edge-inner": "transparent",
+    "--hv-focus-ring": "#6EE787",
+    "--hv-fringe-magenta": "transparent",
+    "--hv-fringe-cyan": "transparent",
+    "--hv-fringe-strength": "0",
+    "--hv-glass-tint": "#0E110F",
+    "--hv-glass-crystal": "#0E110F",
+    "--hv-glass-frosted": "#0E110F",
+    "--hv-glass-solid": "#0E110F",
+    "--hv-glass-active-bg": "#0E110F",  # resolves var(--hv-glass-crystal)
+    "--hv-glass-blur": "0px",
+    "--hv-glass-sat": "100%",
+    "--hv-glass-filter": "none",
+    "--hv-surface": "#0E110F",
+    "--hv-backdrop-image": "none",
+    "--hv-tilt-left": "none",
+    "--hv-tilt-right": "none",
+    "--hv-selection-outline": "#6EE787",
+    "--hv-selection-glow": "none",
+    "--hv-cyber-border-active": "#6EE787",
     # Ink
-    "--hv-text-primary": "#F2F7FA",
-    "--hv-text-secondary": "#B4C4CD",
-    "--hv-text-tertiary": "#A9BCC6",
+    "--hv-text-primary": "#DBE3DC",
+    "--hv-text-secondary": "#A9B5AB",
+    "--hv-text-tertiary": "#8B978D",
     # 4 distinct 3-cue statuses
-    "--hv-status-working": "#5CF2A8",
-    "--hv-status-idle": "#FFC857",
-    "--hv-status-attention": "#FFC857",
-    "--hv-status-offline": "#FF8A8A",
-    # 5 role spectral accents
-    "--hv-role-root": "#F2F7FA",
-    "--hv-role-architect": "#FFD166",
-    "--hv-role-designer": "#C084FC",
-    "--hv-role-engineer": "#5CF2A8",
-    "--hv-role-verifier": "#FF9F43",
-    # 7 canonical harness tokens
-    "--hv-harness-antigravity": "#D8E3F0",
-    "--hv-harness-claude": "#FFB370",
-    "--hv-harness-codex": "#5CF2A8",
-    "--hv-harness-hermes": "#FFD166",
-    "--hv-harness-cursor": "#7CC8FF",
-    "--hv-harness-gemini": "#C084FC",
-    "--hv-harness-ollama": "#94E2D5",
-    # Boot-up motion
+    "--hv-status-working": "#6EE787",
+    "--hv-status-idle": "#E3B341",
+    "--hv-status-attention": "#E3B341",
+    "--hv-status-offline": "#FF7B72",
+    # Roles and harnesses carry no colour: neutral ink
+    "--hv-role-root": "#DBE3DC",
+    "--hv-role-architect": "#A9B5AB",
+    "--hv-role-designer": "#A9B5AB",
+    "--hv-role-engineer": "#A9B5AB",
+    "--hv-role-verifier": "#A9B5AB",
+    "--hv-harness-antigravity": "#A9B5AB",
+    "--hv-harness-claude": "#A9B5AB",
+    "--hv-harness-codex": "#A9B5AB",
+    "--hv-harness-hermes": "#A9B5AB",
+    "--hv-harness-cursor": "#A9B5AB",
+    "--hv-harness-gemini": "#A9B5AB",
+    "--hv-harness-ollama": "#A9B5AB",
+    # Motion: 120ms or less
     "--hv-motion-intent": "80ms",
-    "--hv-motion-lock": "140ms",
-    "--hv-motion-rise": "180ms",
-    "--hv-motion-open": "250ms",
-    "--hv-motion-close": "150ms",
+    "--hv-motion-lock": "100ms",
+    "--hv-motion-rise": "120ms",
+    "--hv-motion-open": "120ms",
+    "--hv-motion-close": "80ms",
     "--hv-ease-boot": "cubic-bezier(0.22, 1, 0.36, 1)",
 }
 
@@ -507,13 +505,13 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
             f"{path} (exists={path.exists()}, size={path.stat().st_size if path.exists() else 0})",
         )
 
-    # 2. Repo doc is v7. The vault mirror is frozen and must not be edited from this repo.
-    repo_is_v7 = "7.0.0" in design_text and "styles/apple.css" in design_text and "styles/hud.css" in design_text
+    # 2. Repo doc is v8. The vault mirror is frozen and must not be edited from this repo.
+    repo_is_v8 = "8.0.0" in design_text and "styles/apple.css" in design_text and "styles/hud.css" in design_text
     vault_untouched = VAULT_GONE or VAULT_DOC.exists() and DESIGN_DOC.read_bytes() != VAULT_DOC.read_bytes()
     record(
         "docs_byte_identical",
-        bool(design_text) and repo_is_v7 and vault_untouched,
-        f"repo DESIGN-SYSTEM.md is v7 ({len(design_text)} chars); vault mirror left untouched ({len(vault_text)} chars)",
+        bool(design_text) and repo_is_v8 and vault_untouched,
+        f"repo DESIGN-SYSTEM.md is v8 ({len(design_text)} chars); vault mirror left untouched ({len(vault_text)} chars)",
     )
 
     design_lower = design_text.lower()
@@ -621,7 +619,7 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
     missing_aliases = [a for a in COMPAT_ALIASES if a not in root_vars]
     record("compat_aliases_preserved", len(missing_aliases) == 0, f"missing={missing_aliases or 'none'}")
 
-    # 6. Liquid Glass optical alpha bounds
+    # 6. Former glass fills are solid in every mode
     alpha_errors: list[str] = []
 
     def check_alpha(label: str, env: dict[str, str], var_name: str, lo: float, hi: float) -> None:
@@ -645,16 +643,16 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
     light_liquid = {**light_vars, **selector_vars.get(":root[data-theme='light'][data-glass='liquid']", {})}
     light_tinted = {**light_vars, **selector_vars.get(":root[data-theme='light'][data-glass='tinted']", {})}
 
-    check_alpha("dark_default", root_vars, "--glass-liquid-bg", 0.34, 0.44)
-    check_alpha("dark_liquid", dark_liquid, "--glass-liquid-bg", 0.34, 0.44)
-    check_alpha("dark_clear", dark_clear, "--glass-liquid-bg", 0.22, 0.30)
-    check_alpha("dark_tinted", dark_tinted, "--glass-liquid-bg", 0.66, 0.76)
-    check_alpha("light_default", light_vars, "--glass-liquid-bg", 0.34, 0.44)
-    check_alpha("light_liquid", light_liquid, "--glass-liquid-bg", 0.34, 0.44)
-    check_alpha("light_clear", light_clear, "--glass-liquid-bg", 0.22, 0.30)
-    check_alpha("light_tinted", light_tinted, "--glass-liquid-bg", 0.66, 0.76)
-    check_alpha("dark_reading_plate", root_vars, "--surface-content-regular", 0.42, 0.56)
-    check_alpha("light_reading_plate", light_vars, "--surface-content-regular", 0.42, 0.56)
+    check_alpha("dark_default", root_vars, "--glass-liquid-bg", 1.00, 1.00)
+    check_alpha("dark_liquid", dark_liquid, "--glass-liquid-bg", 1.00, 1.00)
+    check_alpha("dark_clear", dark_clear, "--glass-liquid-bg", 1.00, 1.00)
+    check_alpha("dark_tinted", dark_tinted, "--glass-liquid-bg", 1.00, 1.00)
+    check_alpha("light_default", light_vars, "--glass-liquid-bg", 1.00, 1.00)
+    check_alpha("light_liquid", light_liquid, "--glass-liquid-bg", 1.00, 1.00)
+    check_alpha("light_clear", light_clear, "--glass-liquid-bg", 1.00, 1.00)
+    check_alpha("light_tinted", light_tinted, "--glass-liquid-bg", 1.00, 1.00)
+    check_alpha("dark_reading_plate", root_vars, "--surface-content-regular", 1.00, 1.00)
+    check_alpha("light_reading_plate", light_vars, "--surface-content-regular", 1.00, 1.00)
 
     dark_red_trans = {**root_vars, **selector_vars.get(":root[data-transparency='reduced']", {})}
     light_red_trans = {**light_vars, **selector_vars.get(":root[data-theme='light'][data-transparency='reduced']", {})}
@@ -667,7 +665,7 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
 
     record("liquid_glass_alpha_bounds", len(alpha_errors) == 0, f"errors={alpha_errors or 'none'}")
 
-    # 7. Exact WCAG 2.x contrast verification for Dark, Light, and hv-* #0A141C surface
+    # 7. Exact WCAG 2.x contrast verification for Dark, Light, and hv-* #0E110F surface
     wcag_errors: list[str] = []
 
     def check_theme_wcag(theme_label: str, env: dict[str, str], worst_bg_rgb: tuple[int, int, int]) -> None:
@@ -721,7 +719,7 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
     check_theme_wcag("dark", root_vars, (74, 101, 132))
     check_theme_wcag("light", light_vars, (156, 176, 201))
 
-    # hv-* WCAG over --hv-surface (#0A141C)
+    # hv-* WCAG over --hv-surface (#0E110F)
     hv_surface_raw = resolve_css_var("--hv-surface", root_vars)
     if not hv_surface_raw:
         wcag_errors.append("missing --hv-surface")
@@ -765,7 +763,7 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
 
     record("wcag_aa_contrast_dark_light_and_hv", len(wcag_errors) == 0, f"errors={wcag_errors[:6] or 'none'}")
 
-    # 8. Shell dimensions & offline-safe Geist + local fallback fonts
+    # 8. Shell dimensions & one offline-safe font: Geist Mono
     shell_errors: list[str] = []
     if root_vars.get("--rail-width") != "62px":
         shell_errors.append(f"--rail-width={root_vars.get('--rail-width')} != 62px")
@@ -777,9 +775,9 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
     font_ui = root_vars.get("--font-ui", "")
     font_display = root_vars.get("--font-display", "")
     font_mono = root_vars.get("--font-mono", "")
-    if "Geist" not in font_ui or "Geist Mono" in font_ui or "Sora" in font_ui or "IBM Plex" in font_ui:
+    if "Geist Mono" not in font_ui or "Sora" in font_ui or "IBM Plex" in font_ui:
         shell_errors.append(f"--font-ui invalid: {font_ui!r}")
-    if "Geist" not in font_display or "Geist Mono" in font_display or "Sora" in font_display or "IBM Plex" in font_display:
+    if "Geist Mono" not in font_display or "Sora" in font_display or "IBM Plex" in font_display:
         shell_errors.append(f"--font-display invalid: {font_display!r}")
     if "Geist Mono" not in font_mono or "JetBrains" in font_mono or "IBM Plex" in font_mono:
         shell_errors.append(f"--font-mono invalid: {font_mono!r}")
@@ -794,10 +792,10 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
     status_errors: list[str] = []
     status_contract = tokens_data.get("statusContract", {}) if isinstance(tokens_data, dict) else {}
     required_roles = {
-        "blue": ("interactive", "focus", "active", "running"),
+        "blue": ("running",),
         "amber": ("attention", "blocked", "stale"),
         "red": ("failed", "error"),
-        "green": ("healthy", "done", "connected"),
+        "green": ("interactive", "focus", "selected", "healthy", "done", "connected"),
     }
     if not isinstance(status_contract, dict) or set(required_roles) - set(status_contract):
         status_errors.append("statusContract missing required roles (blue/amber/red/green)")
@@ -821,10 +819,10 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
 
     holo_contract = tokens_data.get("holographicStatusContract", {}) if isinstance(tokens_data, dict) else {}
     expected_holo = {
-        "working": ("#5CF2A8", "●"),
-        "idle": ("#FFC857", "○"),
-        "attention": ("#FFC857", "▲"),
-        "offline": ("#FF8A8A", "⊘"),
+        "working": ("#6EE787", "●"),
+        "idle": ("#E3B341", "○"),
+        "attention": ("#E3B341", "▲"),
+        "offline": ("#FF7B72", "⊘"),
     }
     if not isinstance(holo_contract, dict) or set(expected_holo) - set(holo_contract):
         status_errors.append("holographicStatusContract missing working/idle/attention/offline")
@@ -843,7 +841,7 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
                 status_errors.append(f"holographicStatusContract.{key} glyph={glyph!r} != {exp_glyph!r}")
             if not shape:
                 status_errors.append(f"holographicStatusContract.{key} missing shape")
-            # Idle and Attention deliberately share #FFC857 (Pencil canon); the shape distinguishes them.
+            # Idle and Attention deliberately share #E3B341; the shape distinguishes them.
             if raw_color.upper() in seen_holo_colors and key != "attention":
                 status_errors.append(f"duplicate color in holographicStatusContract: {raw_color}")
             if shape in seen_holo_shapes:

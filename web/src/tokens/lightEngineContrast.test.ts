@@ -76,10 +76,10 @@ function ratioFor(name: string): number {
 }
 
 describe('light Engine palette contrast (computed from token values)', () => {
-  it('ships the cool near-white surface, dark ink, and darkened ice accent', () => {
-    expect(light['--hv-surface']?.toUpperCase()).toBe('#EEF3F7');
-    expect(light['--hv-text-primary']?.toUpperCase()).toBe('#0B141C');
-    expect(light['--hv-focus-ring']?.toUpperCase()).toBe('#006A8A');
+  it('ships the near-white panel, dark ink, and green accent', () => {
+    expect(light['--hv-surface']?.toUpperCase()).toBe('#FAFBF9');
+    expect(light['--hv-text-primary']?.toUpperCase()).toBe('#1A1F1B');
+    expect(light['--hv-focus-ring']?.toUpperCase()).toBe('#1A7F37');
   });
 
   it('keeps body and label text at >= 4.5:1 on the light surface', () => {
@@ -99,15 +99,12 @@ describe('light Engine palette contrast (computed from token values)', () => {
     }
   });
 
-  it('keeps focus rings and borders at >= 3:1 on the light surface', () => {
+  it('keeps focus rings, selection and strong lines at >= 3:1 on the light surface', () => {
     const edgeTokens = [
       '--hv-focus-ring',
       '--hv-edge',
-      '--hv-edge-dim',
       '--hv-edge-dim-solid',
-      '--hv-card-border',
       '--hv-card-border-hover',
-      '--hv-border-ice',
       '--hv-border-ice-active',
       '--hv-selection-outline',
     ];
@@ -117,14 +114,19 @@ describe('light Engine palette contrast (computed from token values)', () => {
     }
   });
 
+  it('draws quiet panel lines in the one normal line colour', () => {
+    for (const name of ['--hv-edge-dim', '--hv-card-border', '--hv-border-ice'])
+      expect(light[name], name).toBe('#c3cbc4');
+  });
+
   it('emits the light overrides in the single generated light theme block', () => {
     const css = readFileSync(path.resolve(__dirname, 'tokens.css'), 'utf8');
     const lightBlocks = css.match(/^:root\[data-theme='light'\] \{$/gm) ?? [];
     expect(lightBlocks).toHaveLength(1);
     for (const name of [
-      '--hv-surface: #eef3f7;',
-      '--hv-text-primary: #0b141c;',
-      '--hv-focus-ring: #006a8a;',
+      '--hv-surface: #fafbf9;',
+      '--hv-text-primary: #1a1f1b;',
+      '--hv-focus-ring: #1a7f37;',
     ]) {
       expect(css).toContain(name);
     }

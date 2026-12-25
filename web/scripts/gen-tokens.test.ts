@@ -31,8 +31,18 @@ describe('gen-tokens', () => {
   it('enforces Stylelint & forbidden-patterns invariants', () => {
     expect(generated).not.toContain('!important');
     expect(generated).not.toMatch(/#[a-zA-Z_-]+\s*[,{]/);
-    expect(generated).toContain("url('/assets/hubble-backdrop.jpg')");
-    expect(generated).toContain("[data-space='engine'] {");
+  });
+
+  it('ships one flat skin in every mode: no picture, gradient, blur, shadow, tilt or round corner', () => {
+    expect(generated).not.toMatch(/url\(|gradient\(|blur\((?!0)|saturate\(|perspective\(|\binset\b/);
+    // Engine shares the base palette; blue means "running now" there too.
+    expect(generated).not.toContain("[data-space='engine']");
+    for (const [, name, value] of generated.matchAll(/^\s*(--[a-z0-9-]+): (.+);$/gm)) {
+      if (/^--(cut|radius|hv-chamfer|hv-radius)-/.test(name ?? '')) expect(value, name).toBe('0px');
+      if (/-(shadow|glow)$|^--shadow-/.test(name ?? '') && !/^--apple-/.test(name ?? ''))
+        expect(value, name).toBe('none');
+      if (/^--(hv-)?motion-/.test(name ?? '')) expect(parseInt(value ?? '', 10), name).toBeLessThanOrEqual(120);
+    }
   });
 
   it('rejects duplicate root and nested JSON keys', () => {

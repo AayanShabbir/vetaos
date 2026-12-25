@@ -1,11 +1,11 @@
 export const RADII = {
-  sm: 6,
-  md: 10,
-  lg: 12,
-  xl: 16,
-  panel: 14,
-  window: 24,
-  pill: 999,
+  sm: 0,
+  md: 0,
+  lg: 0,
+  xl: 0,
+  panel: 0,
+  window: 0,
+  pill: 0,
 } as const;
 
 export function effectiveRadius(rawRadius: number, width: number, height: number): number {
@@ -37,8 +37,8 @@ export function innerRadius(outerRadius: number, gap: number, ownRadius?: number
 
 /**
  * Nested HUD chamfer cut rule (plan R-g):
- * inner cut = max(4px, outerCut - padding)
+ * inner cut = max(0, outerCut - padding). Panels are square, so there is no minimum cut.
  */
 export function innerChamfer(outerCut: number, padding: number): number {
-  return Math.max(4, Math.round((outerCut - padding) * 100) / 100);
+  return Math.max(0, Math.round((outerCut - padding) * 100) / 100);
 }

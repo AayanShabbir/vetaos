@@ -1,215 +1,91 @@
-/* Pencil HUD layer. Engine Full Space only. Values match tokens.css / Vetaos.pen. */
+/* Engine and HUD scopes. Colours point at the base tokens in tokens.css, so every glass, theme and
+   contrast setting ends up as the same solid skin. */
 
 :root {
-  --hv-stage-bg: #0b0d12;
-  --hv-gallery-bg-glow: rgb(111 227 255 / 5%);
-  --hv-orb-track: rgb(111 227 255 / 28%);
-  --hv-orb-disc-bg: rgb(24 34 48 / 65%);
-  --hv-orb-disc-border: rgb(255 255 255 / 55%);
-  --hv-orb-disc-light: rgb(230 235 242 / 88%);
-  --hv-orb-disc-shadow: inset 0 1px rgb(255 255 255 / 35%), 0 1px 4px rgb(0 0 0 / 30%);
-  --hv-liquid-glass-bg: rgb(22 22 24 / 62%);
-  --hv-liquid-glass-shadow: 0 12px 40px rgb(0 0 0 / 25%), inset 0 0 0 1px rgb(255 255 255 / 16%);
-  --chart-grid: rgb(255 255 255 / 12%);
-  --chart-muted: rgb(235 235 245 / 60%);
-  --chart-track: rgb(120 120 128 / 36%);
-  --chart-heat-empty: rgb(235 235 245 / 12%);
-  --chart-ring-move: #fa114f;
-  --chart-ring-exercise: #92e82a;
-  --chart-ring-stand: #1eeaef;
+  --hv-stage-bg: var(--bg-void);
+  --hv-gallery-bg-glow: transparent;
+  --hv-orb-track: var(--border-hairline);
+  --hv-orb-disc-bg: var(--surface-control);
+  --hv-orb-disc-border: var(--border-hairline-strong);
+  --hv-orb-disc-light: #dbe3dc;
+  --hv-orb-disc-shadow: none;
+  --hv-liquid-glass-bg: var(--hv-surface);
+  --hv-liquid-glass-shadow: none;
+  --chart-grid: var(--border-hairline);
+  --chart-muted: var(--text-tertiary);
+  --chart-track: var(--border-hairline);
+  --chart-heat-empty: var(--surface-control-hover);
+  --chart-ring-move: var(--text-primary);
+  --chart-ring-exercise: var(--text-secondary);
+  --chart-ring-stand: var(--text-tertiary);
 
-  /* R3 Engine chrome tokens */
-  --hv-engine-back-bg: rgb(10 20 28 / 92%);
-  --hv-engine-back-hover: rgb(16 32 42 / 96%);
-  --hv-engine-back-kbd-border: 1px solid rgb(111 227 255 / 45%);
-  --hv-prism-tab-active-bg: rgb(111 227 255 / 12%);
-  --hv-harness-opencode-bar: #000;
+  /* Engine chrome */
+  --hv-engine-back-bg: var(--hv-surface);
+  --hv-engine-back-hover: var(--surface-control-hover);
+  --hv-engine-back-kbd-border: 1px solid var(--border-hairline);
+  --hv-prism-tab-active-bg: var(--surface-node-selected);
+  --hv-harness-opencode-bar: var(--hv-text-secondary);
 
-  /* E1 Solar backdrop tokens */
-  --solar-bg: #05080f;
-  --solar-starfield: #dce8ff;
-  --solar-sun-color: #ffd88a;
-  --solar-sun-glow: #ff9f43;
-  --solar-ambient-light: #304060;
-  --solar-sun-light: #fff3dc;
-  --solar-orbit-ring: rgb(111 227 255 / 14%);
-  --solar-orbit-ring-active: rgb(111 227 255 / 42%);
-  --solar-earth-atmosphere: #5fb4ff;
-  --solar-fallback-scrim: rgb(5 8 15 / 35%);
+  /* Solar stage. Read by script, so plain colours only. The scrim is solid: it covers the space picture. */
+  --solar-bg: #0a0c0b;
+  --solar-starfield: #0a0c0b;
+  --solar-sun-color: #a9b5ab;
+  --solar-sun-glow: #0a0c0b;
+  --solar-ambient-light: #48534b;
+  --solar-sun-light: #dbe3dc;
+  --solar-orbit-ring: #29302b;
+  --solar-orbit-ring-active: #48534b;
+  --solar-earth-atmosphere: #48534b;
+  --solar-fallback-scrim: var(--bg-void);
 
-  /* E1 Planet accent tokens (R-f) */
-  --planet-earth: #4ea8ff;
-  --planet-earth-edge: #86c7ff;
-  --planet-earth-dim: rgb(78 168 255 / 28%);
-  --planet-earth-glow: rgb(78 168 255 / 24%);
-  --planet-mars: #ff7a59;
-  --planet-jupiter: #e5a96d;
-  --planet-venus: #f2c97d;
-  --planet-saturn: #d8c088;
-  --planet-mercury: #9bb4cc;
-  --planet-sun: #ffd88a;
+  /* Station accents. One accent for all: green is what you can act on or have chosen. */
+  --planet-earth: var(--hv-accent);
+  --planet-earth-edge: var(--hv-accent);
+  --planet-earth-dim: var(--hv-edge-dim);
+  --planet-earth-glow: transparent;
+  --planet-mars: var(--hv-accent);
+  --planet-jupiter: var(--hv-accent);
+  --planet-venus: var(--hv-accent);
+  --planet-saturn: var(--hv-accent);
+  --planet-mercury: var(--hv-accent);
+  --planet-sun: var(--hv-accent);
+
+  /* HUD and Pipelines surfaces. On the root, because Knowledge uses them outside a HUD scope. */
+  --hud-window-bg: var(--bg-void);
+  --hud-window-filter: none;
+  --hud-card-bg: var(--hv-surface);
+  --hud-card-bg-hover: var(--surface-control-hover);
+  --hud-card-border: var(--hv-edge-dim);
+  --hud-row-divider: var(--hv-edge-dim);
+  --hud-badge-bg: var(--surface-control);
+  --hud-status-up-bg: var(--apple-green-soft);
+  --hud-status-down-bg: var(--apple-red-soft);
+  --pipeline-backdrop-bg: var(--bg-void);
+  --pipeline-backdrop-border: var(--hv-edge-dim);
+  --pipeline-ws-active-bg: var(--surface-node-selected);
+  --pipeline-ws-r18-active-bg: var(--surface-node-selected);
+  --pipeline-chip-active-bg: var(--surface-node-selected);
+  --pipeline-timeline-grid: var(--surface-recessed-bg);
 }
 
+[data-space='engine'],
+[data-hud='on'] {
+  font-family: var(--font-ui);
+  color: var(--hv-text-primary);
+}
+
+/* Sizes keep the scope they always had: Engine in dark, and every HUD surface. */
 :root:not([data-theme='light']) [data-space='engine'],
 [data-hud='on'] {
-  --hv-accent: #6fe3ff;
-  --hv-edge: #9febff;
-  --hv-edge-dim: #7fe3ff40;
-  --hv-edge-dim-solid: #7fb6c4;
-  --hv-focus-ring: #6fe3ff;
-  --hv-selection-glow: 0 0 0 1px var(--hv-edge), 0 0 14px var(--hv-edge-inner);
-  --hv-surface: #0a141c;
-  --hv-text-primary: #f2f7fa;
-  --hv-text-secondary: #b4c4cd;
-  --hv-text-tertiary: #a9bcc6;
-  --hv-chamfer-sm: 6px;
-  --hv-chamfer-md: 8px;
-  --hv-chamfer-lg: 12px;
-  --hv-chamfer-panel: 14px;
-  --hv-status-working: #5cf2a8;
-  --hv-status-idle: #ffc857;
-  --hv-status-attention: #ffc857;
-  --hv-status-offline: #ff8a8a;
   --text-cockpit-micro: 12px;
-  --text-cockpit-body: 14px;
-  --text-cockpit-sub: 13px;
-  --hud-window-bg: rgb(8 12 20 / 12%);
-  --hud-window-filter: blur(14px) saturate(160%);
-  --hud-card-bg: rgb(10 16 26 / 68%);
-  --hud-card-bg-hover: rgb(16 26 40 / 82%);
-  --hud-card-border: var(--hv-edge-dim);
-  --hud-row-divider: rgb(148 184 218 / 14%);
-  --hud-badge-bg: rgb(111 227 255 / 14%);
-  --hud-status-up-bg: rgb(92 242 168 / 14%);
-  --hud-status-down-bg: rgb(255 138 138 / 14%);
-  --font-ui: 'Geist', 'Geist Fallback', -apple-system, blinkmacsystemfont, sans-serif;
-  --font-mono: 'Geist Mono', 'Geist Mono Fallback', ui-monospace, monospace;
+  --text-cockpit-body: 13px;
+  --text-cockpit-sub: 12px;
   --hud-rail: 56px;
   --hud-inspector: 280px;
   --hud-inspector-wide: 320px;
   --hud-statusbar: 28px;
   --engine-roster: 280px;
   --engine-inspector: 340px;
-  --pipeline-backdrop-bg: color-mix(in srgb, var(--hv-surface-obsidian) 72%, transparent);
-  --pipeline-backdrop-border: color-mix(in srgb, var(--hv-accent) 24%, transparent);
-  --pipeline-ws-active-bg: color-mix(in srgb, var(--hv-accent) 16%, transparent);
-  --pipeline-ws-r18-active-bg: color-mix(in srgb, var(--hv-accent) 10%, transparent);
-  --pipeline-chip-active-bg: color-mix(in srgb, var(--hv-accent) 18%, transparent);
-  --pipeline-timeline-grid:
-    repeating-linear-gradient(
-      to right,
-      color-mix(in srgb, var(--hv-accent) 22%, transparent) 0 1px,
-      transparent 1px 25%
-    ),
-    var(--surface-recessed-bg);
-
-  font-family: var(--font-ui);
-  color: var(--hv-text-primary);
-}
-
-[data-hud='on'][data-planet='earth'],
-:root:not([data-theme='light']) [data-space='engine'][data-planet='earth'] {
-  --hv-accent: var(--planet-earth);
-  --hv-edge: var(--planet-earth-edge);
-  --hv-edge-dim: var(--planet-earth-dim);
-  --hv-focus-ring: var(--planet-earth);
-  --hv-selection-outline: var(--planet-earth-edge);
-  --hv-selection-glow: 0 0 12px var(--planet-earth-glow);
-  --hv-prism-tab-active-bg: rgb(78 168 255 / 16%);
-  --hud-badge-bg: rgb(78 168 255 / 16%);
-  --hud-card-border: var(--planet-earth-dim);
-}
-
-:root[data-glass='crystal'] [data-hud='on'] {
-  --hud-window-bg: rgb(8 12 20 / 12%);
-  --hud-window-filter: blur(14px) saturate(160%);
-  --hud-card-bg: rgb(10 16 26 / 54%);
-}
-
-:root[data-glass='frosted'] [data-hud='on'] {
-  --hud-window-bg: rgb(8 12 20 / 12%);
-  --hud-window-filter: blur(14px) saturate(160%);
-  --hud-card-bg: rgb(10 16 26 / 68%);
-}
-
-:root[data-glass='solid'] [data-hud='on'] {
-  --hud-window-bg: rgb(8 12 20 / 12%);
-  --hud-window-filter: blur(14px) saturate(160%);
-  --hud-card-bg: rgb(10 16 26 / 90%);
-}
-
-/* Life keeps its existing light HUD handling: dark glass with pinned dark-surface ink,
-   borders and control fills so labels stay >= 4.5:1. Engine panels use the light
-   --hv-* palette from tokens.css. */
-:root[data-theme='light'] [data-hud='on'] {
-  --hv-text-primary: #f5f9fc;
-  --hv-text-secondary: #c2d2de;
-  --hud-card-bg: rgb(15 24 38 / 78%);
-  --hud-card-bg-hover: rgb(22 34 52 / 88%);
-  --text-primary: #f5f8fc;
-  --text-secondary: #d6e0ee;
-  --text-tertiary: #b8c6da;
-  --surface-recessed-bg: rgb(7 10 16 / 66%);
-  --surface-recessed-hover: rgb(14 20 32 / 78%);
-  --surface-control: rgb(14 20 32 / 64%);
-  --surface-control-hover: rgb(22 30 46 / 80%);
-  --surface-content-regular: rgb(8 12 20 / 50%);
-  --surface-content-hover: rgb(16 24 38 / 64%);
-  --surface-content-thick: rgb(9 13 22 / 78%);
-  --border-subtle: rgb(255 255 255 / 14%);
-  --border-hairline: rgb(255 255 255 / 18%);
-  --border-hairline-subtle: rgb(255 255 255 / 12%);
-  --border-hairline-strong: rgb(255 255 255 / 38%);
-  --focus-ring-color: #7cc8ff;
-  --apple-blue: #0091ff;
-  --apple-blue-label: #6bc4ff;
-  --apple-blue-soft: rgb(0 145 255 / 16%);
-  --apple-blue-border: rgb(48 168 255 / 78%);
-  --apple-amber: #ff9220;
-  --apple-amber-label: #ffbe5c;
-  --apple-amber-soft: rgb(255 146 32 / 16%);
-  --apple-amber-border: rgb(255 168 52 / 78%);
-  --apple-green: #30d158;
-  --apple-green-label: #5be58b;
-  --apple-green-soft: rgb(48 209 88 / 16%);
-  --apple-green-border: rgb(60 224 116 / 76%);
-  --apple-red: #ff4245;
-  --apple-red-label: #ff9496;
-  --apple-red-soft: rgb(255 66 69 / 16%);
-  --apple-red-border: rgb(255 122 124 / 84%);
-  --status-neutral: #b8c6da;
-  --status-neutral-soft: rgb(184 198 218 / 14%);
-  --status-neutral-border: rgb(184 198 218 / 44%);
-  --hv-accent-ice: #6fe3ff;
-  --hv-border-ice: rgb(111 227 255 / 16%);
-  --hv-border-ice-active: rgb(111 227 255 / 44%);
-  --hv-card-border: rgb(218 228 240 / 16%);
-  --hv-card-border-hover: rgb(226 236 248 / 34%);
-  --hv-card-bg-hover: rgb(24 32 46 / 56%);
-  --hv-glass-hover: rgb(218 228 240 / 6%);
-  --hv-row-zebra: rgb(218 228 240 / 2.5%);
-  --hv-panel-solid: #0b0f1a;
-  --hv-panel-elevated: #0f1929;
-  --hv-surface-obsidian: #06090f;
-  --glass-sheen: linear-gradient(150deg, rgb(255 255 255 / 16%) 0%, rgb(130 200 255 / 6%) 24%, transparent 52%);
-  --glass-text-shadow: 0 1px 2px rgb(3 6 12 / 52%);
-  --scroll-edge-mask: linear-gradient(to bottom, transparent 0%, #05070c 16px, #05070c calc(100% - 16px), transparent 100%);
-}
-
-:root[data-transparency='reduced'] [data-hud='on'] {
-  --hud-window-bg: rgb(8 12 20 / 12%);
-  --hud-window-filter: blur(14px) saturate(160%);
-  --hud-card-bg: rgb(11 15 23);
-  --hud-card-bg-hover: #182233;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root:not([data-transparency='full']) [data-hud='on'] {
-    --hud-window-bg: rgb(8 12 20 / 12%);
-    --hud-window-filter: blur(14px) saturate(160%);
-    --hud-card-bg: rgb(11 15 23);
-    --hud-card-bg-hover: #182233;
-  }
 }
 
 @media (width >= 1920px) {
@@ -225,11 +101,4 @@
 [data-hud='on'] .tabular-nums {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root,
-  [data-theme='light'] {
-    --hud-window-filter: none;
-  }
 }

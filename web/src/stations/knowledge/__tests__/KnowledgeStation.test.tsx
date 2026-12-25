@@ -89,7 +89,7 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     style.textContent = `${tokens}\n${station}`;
     document.head.appendChild(style);
     expect(getComputedStyle(document.documentElement).getPropertyValue('--surface-scrim-dark').trim()).toBe(
-      'rgb(5 7 12 / 82%)',
+      '#0e110f',
     );
     const sheet = document.styleSheets[document.styleSheets.length - 1] as CSSStyleSheet;
     expect(Array.from(sheet.cssRules).some((rule) => rule.cssText.includes('var(--surface-scrim-dark)'))).toBe(true);
