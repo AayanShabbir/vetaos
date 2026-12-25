@@ -1,0 +1,10 @@
+/* The five moves. `--motion-*` is taken by the token sheet (its settle is 120ms), so these are `--move-*`.
+   timings.ts holds the same numbers for code; motion.test.ts keeps the two equal. */
+:root {
+  --move-snap: 80ms;
+  --move-draw: 240ms;
+  --move-assemble: 420ms;
+  --move-step: 30ms;
+  --move-settle: 400ms;
+  --move-cut: 180ms;
+}

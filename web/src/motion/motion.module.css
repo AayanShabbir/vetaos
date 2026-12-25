@@ -1,0 +1,84 @@
+.snap {
+  transition: color var(--move-snap) linear, background-color var(--move-snap) linear,
+    border-color var(--move-snap) linear;
+}
+
+.draw {
+  animation: draw var(--move-draw) var(--ease-settle) backwards;
+}
+
+/* A panel opens outward from its own middle line, the way the cold start opens the room. */
+.assemble {
+  animation: assemble var(--move-assemble) var(--ease-settle) backwards;
+  animation-delay: calc(var(--move-index, 0) * var(--move-step));
+}
+
+/* Calm: no travel and no stagger. */
+.appear {
+  animation: appear var(--move-draw) linear backwards;
+}
+
+.settle {
+  transition: transform var(--move-settle) var(--ease-settle), width var(--move-settle) var(--ease-settle),
+    opacity var(--move-settle) var(--ease-settle);
+}
+
+.cut {
+  display: inline-block;
+  animation: cut var(--move-cut) steps(1, end) 1;
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes assemble {
+  from {
+    clip-path: inset(50% 0);
+    opacity: 0.4;
+  }
+
+  to {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cut {
+  0% {
+    clip-path: inset(0 0 58% 0);
+    transform: translateX(-4px);
+  }
+
+  25% {
+    clip-path: inset(44% 0 0 0);
+    transform: translateX(3px);
+  }
+
+  50% {
+    clip-path: inset(20% 0 34% 0);
+    transform: translateX(-2px);
+  }
+
+  75% {
+    clip-path: inset(0);
+    transform: translateX(1px);
+  }
+
+  100% {
+    clip-path: inset(0);
+    transform: none;
+  }
+}
