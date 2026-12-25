@@ -33,7 +33,7 @@ describe('the /veta page', () => {
 
     // jsdom has no layout, so the two sizes are read where they are written.
     const css = readFileSync(`${process.cwd()}/src/shell/veta/Veta.module.css`, 'utf8');
-    expect(css).toMatch(/\.stage\[data-size='page'\] \{\s*flex-basis: 60%;\s*transition: flex-basis/);
+    expect(css).toMatch(/\.stage\[data-size='page'\] \{\s*flex-basis: 45%;\s*transition: flex-basis/);
     expect(css).toMatch(/\.stage\[data-size='page'\]\[data-talk\] \{\s*flex-basis: 38%;/);
   });
 
