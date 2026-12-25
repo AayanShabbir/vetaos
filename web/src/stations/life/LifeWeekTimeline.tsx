@@ -1,7 +1,7 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { useDomains } from '../../data/domainsStore';
-import { LIFE_WEEK_DAYS, getTodaySchedule } from '../../data/life';
-import { schoolCourseColor, schoolDueDate } from '../../data/school';
+import { LIFE_WEEK_DAYS, getTodaySchedule, type LifePlanItem } from '../../data/life';
+import { schoolDueDate } from '../../data/school';
 import { selectLife, useLifeSelection } from './lifeSelection';
 import styles from './LifeStation.module.css';
 
@@ -38,7 +38,6 @@ interface TlItem {
   start: number;
   end: number;
   rowId?: string;
-  color?: string;
   lane: number;
   lanes: number;
 }
@@ -69,10 +68,24 @@ export function assignLanes(items: Omit<TlItem, 'lane' | 'lanes'>[]): TlItem[] {
 }
 
 const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`;
+/** Minutes of the day as '1:30p', the way the timetable writes it. */
+export const clockText = (minutes: number) =>
+  `${Math.floor(minutes / 60) % 12 || 12}:${String(minutes % 60).padStart(2, '0')}${minutes < 720 ? 'a' : 'p'}`;
 const clock = (d: Date) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
 
-/** Week's inspector summary: today's hourly timeline. Data is the existing timetable and due items only; neither has a calendar-event or due time-of-day field. */
-export function LifeWeekTimeline({ now }: { now: Date }) {
+/**
+ * Today by the hour: the timetable, and the plan when one is given. Due items have no time of day, so they
+ * stand above the line. `bare` leaves out the heading where the panel around it already says what day it is.
+ */
+export function LifeWeekTimeline({
+  now,
+  plan = [],
+  bare = false,
+}: {
+  now: Date;
+  plan?: readonly LifePlanItem[];
+  bare?: boolean;
+}) {
   const { schoolDueItems } = useDomains();
   const { selectedId } = useLifeSelection();
   const [local, setLocal] = useState<string | null>(null);
@@ -80,7 +93,9 @@ export function LifeWeekTimeline({ now }: { now: Date }) {
   const [focus, setFocus] = useState<string | null>(null);
 
   const { day, isToday } = getTodaySchedule(now);
-  const weekDay = LIFE_WEEK_DAYS.find((d) => d.id === now.toLocaleDateString('en-US', { weekday: 'short' }));
+  const weekDay = LIFE_WEEK_DAYS.find(
+    (d) => d.id === now.toLocaleDateString('en-US', { weekday: 'short' }),
+  );
   const raw: Omit<TlItem, 'lane' | 'lanes'>[] = [];
   if (isToday && weekDay) {
     day.blocks.forEach((block, index) => {
@@ -97,39 +112,75 @@ export function LifeWeekTimeline({ now }: { now: Date }) {
         start,
         end,
         rowId: `week-${weekDay.id}-${index}`,
-        color: schoolCourseColor(block.course),
       });
     });
   }
+  for (const item of plan) {
+    raw.push({
+      id: item.id,
+      title: item.title,
+      time: `${clockText(item.start)}–${clockText(item.end)}`,
+      place: item.note,
+      start: Math.max(item.start, TL_START),
+      end: Math.min(item.end, TL_END),
+      rowId: item.id,
+    });
+  }
   const items = assignLanes(raw);
-  const dueToday = schoolDueItems.filter((item) => !item.done && schoolDueDate(item, now)?.toDateString() === now.toDateString());
+  const dueToday = schoolDueItems.filter(
+    (item) => !item.done && schoolDueDate(item, now)?.toDateString() === now.toDateString(),
+  );
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const nowVisible = nowMin >= TL_START && nowMin <= TL_END;
   const shown = hover ?? focus;
   const detail = items.find((i) => i.id === shown);
   const isSelected = (i: TlItem) => (i.rowId ? selectedId === i.rowId : local === i.id);
 
+  const when = (item: TlItem) =>
+    item.end <= nowMin ? 'past' : item.start <= nowMin ? 'now' : 'ahead';
+
   return (
-    <section className={`${styles.lifeTimeline} life-week-timeline life-widget`} data-testid="life-week-timeline">
-      <header className={styles.lifeTimelineHead}>
-        <h2 className="life-widget-title">Today</h2>
-        <span className={`${styles.lifeMeta} life-muted`}>{now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</span>
-      </header>
+    <section
+      className={`${styles.timeline} life-week-timeline`}
+      data-testid="life-week-timeline"
+      aria-label="Today by the hour"
+    >
+      {bare ? null : (
+        <header className={styles.timelineHead}>
+          <h2>Today</h2>
+          <span className={styles.muted}>
+            {now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+          </span>
+        </header>
+      )}
       {dueToday.length > 0 ? (
-        <div className={styles.lifeTimelineDue} data-testid="life-timeline-due">
-          <span className={styles.lifeMeta}>Due today</span>
+        <div className={styles.timelineDue} data-testid="life-timeline-due">
+          <span aria-hidden="true">◇</span>
+          <span>Due today</span>
           {dueToday.slice(0, 3).map((item) => (
-            <span key={item.id} className={styles.lifeTimelineDueItem} title={`${item.course} · ${item.text}`}>{`${item.course} · ${item.text}`}</span>
+            <span
+              key={item.id}
+              className={styles.timelineDueItem}
+              title={`${item.course} · ${item.text}`}
+            >{`${item.course} · ${item.text}`}</span>
           ))}
-          {dueToday.length > 3 ? <span className={styles.lifeMeta}>{`+${dueToday.length - 3} more`}</span> : null}
+          {dueToday.length > 3 ? <span>{`+${dueToday.length - 3} more`}</span> : null}
         </div>
       ) : null}
-      {items.length === 0 && dueToday.length === 0 ? <div className={`${styles.lifeMuted} life-muted`}>Nothing scheduled today</div> : null}
-      <div className={styles.lifeTimelineGrid} data-testid="life-timeline-grid">
-        <div className={styles.lifeTimelineTrack} data-testid="life-timeline-track">
+      {items.length === 0 && dueToday.length === 0 ? (
+        <div className={styles.muted}>Nothing scheduled today</div>
+      ) : null}
+      <div className={styles.timelineGrid} data-testid="life-timeline-grid">
+        <div className={styles.timelineTrack} data-testid="life-timeline-track">
           {HOURS.map((h) => (
-            <div key={h} className={styles.lifeTimelineHour} data-hour={h} style={{ top: `${tlPct(h * 60)}%` }}>
-              <span className={styles.lifeTimelineHourLabel}>{hourLabel(h)}</span>
+            <div
+              key={h}
+              className={styles.timelineHour}
+              data-hour={h}
+              data-covered={(nowVisible && Math.abs(h * 60 - nowMin) < 30) || undefined}
+              style={{ top: `${tlPct(h * 60)}%` }}
+            >
+              <span>{hourLabel(h)}</span>
             </div>
           ))}
           {items.map((item) => {
@@ -138,12 +189,13 @@ export function LifeWeekTimeline({ now }: { now: Date }) {
               <button
                 key={item.id}
                 type="button"
-                className={styles.lifeTimelineBlock}
+                className={styles.timelineBlock}
                 data-testid={`life-timeline-block-${item.id}`}
                 data-start={item.start}
                 data-end={item.end}
+                data-when={when(item)}
                 aria-pressed={isSelected(item)}
-                aria-label={`${item.title}, ${item.time}, ${item.place}`}
+                aria-label={`${item.title}, ${item.time}, ${item.place}${when(item) === 'now' ? ', now' : ''}`}
                 title={`${item.title}, ${range}`}
                 aria-describedby={detail?.id === item.id ? 'life-timeline-detail' : undefined}
                 style={{
@@ -151,16 +203,15 @@ export function LifeWeekTimeline({ now }: { now: Date }) {
                   height: `${tlPct(item.end) - tlPct(item.start)}%`,
                   left: `calc(var(--tl-label) + (100% - var(--tl-label)) * ${item.lane / item.lanes})`,
                   width: `calc((100% - var(--tl-label)) / ${item.lanes})`,
-                  '--blk': item.color,
-                } as CSSProperties}
+                }}
                 onMouseEnter={() => setHover(item.id)}
                 onMouseLeave={() => setHover(null)}
                 onFocus={() => setFocus(item.id)}
                 onBlur={() => setFocus(null)}
                 onClick={() => (item.rowId ? selectLife(item.rowId) : setLocal(item.id))}
               >
-                <span className={styles.lifeTimelineBlockTitle}>{item.title}</span>
-                <span className={styles.lifeTimelineBlockMeta}>{range}</span>
+                <span className={styles.timelineTitle}>{item.title}</span>
+                <span className={styles.timelineMeta}>{range}</span>
               </button>
             );
           })}
@@ -168,9 +219,13 @@ export function LifeWeekTimeline({ now }: { now: Date }) {
             <div
               id="life-timeline-detail"
               role="tooltip"
-              className={styles.lifeTimelineDetail}
+              className={styles.timelineDetail}
               data-testid="life-timeline-detail"
-              style={tlPct(detail.start) < 50 ? { top: `${tlPct(detail.end)}%` } : { bottom: `${100 - tlPct(detail.start)}%` }}
+              style={
+                tlPct(detail.start) < 50
+                  ? { top: `${tlPct(detail.end)}%` }
+                  : { bottom: `${100 - tlPct(detail.start)}%` }
+              }
             >
               <strong>{detail.title}</strong>
               <span>{detail.time}</span>
@@ -178,11 +233,23 @@ export function LifeWeekTimeline({ now }: { now: Date }) {
             </div>
           ) : null}
           {nowVisible ? (
-            <div className={styles.lifeTimelineNow} data-testid="life-timeline-now" style={{ top: `${tlPct(nowMin)}%` }} aria-hidden="true" />
+            <div
+              className={styles.timelineNow}
+              data-testid="life-timeline-now"
+              style={{ top: `${tlPct(nowMin)}%` }}
+              aria-hidden="true"
+            >
+              <span>{clock(now)}</span>
+            </div>
           ) : null}
         </div>
       </div>
-      {nowVisible ? <span className="sr-only" data-testid="life-timeline-now-label">{`Now, ${clock(now)}`}</span> : null}
+      {nowVisible ? (
+        <span
+          className="sr-only"
+          data-testid="life-timeline-now-label"
+        >{`Now, ${clock(now)}`}</span>
+      ) : null}
     </section>
   );
 }

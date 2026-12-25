@@ -33,6 +33,9 @@ export const LIFE_TABS: readonly { id: LifePaneId; label: string }[] = [
   { id: 'goals', label: 'Goals' },
 ] as const;
 
+/* Everything below is made up. No name, place, course, account or habit here belongs to a real person. */
+
+/** The hours planned for each day, by area, and what they are for. */
 export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
   {
     id: 'Mon',
@@ -41,7 +44,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     code: 2.5,
     fitness: 1.5,
     money: 0.8,
-    focus: 'CHEM-107 lecture + lab · Upper Push · Muay Thai rounds',
+    focus: 'Garden planner sketch · Upper body',
   },
   {
     id: 'Tue',
@@ -50,7 +53,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     code: 3.2,
     fitness: 1.2,
     money: 1.0,
-    focus: 'PHYS-131 ACT + lecture · VetaOS design work · Papertrade scan',
+    focus: 'Garden planner build · Easy row',
   },
   {
     id: 'Wed',
@@ -59,7 +62,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     code: 2.8,
     fitness: 1.6,
     money: 0.7,
-    focus: 'CHEM · MATH · PHYS DIS · Upper Pull & clinch',
+    focus: 'Reading block · Lower body',
   },
   {
     id: 'Thu',
@@ -68,7 +71,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     code: 2.4,
     fitness: 1.4,
     money: 0.9,
-    focus: 'PHYS-131 · PHIL-150 · CHEM evening · Wrestling shots',
+    focus: 'Quiz practice · Mobility',
   },
   {
     id: 'Fri',
@@ -77,7 +80,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     code: 3.1,
     fitness: 1.8,
     money: 1.1,
-    focus: 'CHEM · MATH · PHYS · Lower Power · 45m conditioning',
+    focus: 'Weekly notes · Long row',
   },
   {
     id: 'Sat',
@@ -86,7 +89,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     code: 4.2,
     fitness: 2.0,
     money: 0.6,
-    focus: 'FRESH WAX build · Savant KG sync · Combat sparring',
+    focus: 'Garden planner tests · Hill walk',
   },
   {
     id: 'Sun',
@@ -95,65 +98,249 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     code: 3.5,
     fitness: 1.0,
     money: 0.8,
-    focus: 'Exam sheet review · CNS recovery · Weekly ledger',
+    focus: 'Plan next week · Rest day',
   },
 ];
 
-export const HEATMAP_DAYS: readonly LifeHeatmapDay[] = [
-  { date: 'Oct 23', lvl: 2, summary: 'Study + Primal · PHYS-131 vectors + 3.5L electrolytes' },
-  { date: 'Oct 24', lvl: 3, summary: 'Study + Gym + Code · CHEM-107 lab + Upper Push' },
-  { date: 'Oct 25', lvl: 4, summary: 'All 4 Pillars · Full study, Muay Thai, Primal, VetaOS' },
-  { date: 'Oct 26', lvl: 3, summary: 'Study + Gym + Primal · PHYS-131 + Wrestling sprawls' },
-  { date: 'Oct 27', lvl: 4, summary: 'All 4 Pillars · Exam prep, Lower Power, Papertrade' },
-  { date: 'Oct 28', lvl: 2, summary: 'Code + Primal · FRESH WAX playtest + clean fuel' },
-  { date: 'Oct 29', lvl: 3, summary: 'Study + Code + Primal · Weekly review + Savant sync' },
+export type LifeAreaId = 'school' | 'code' | 'fitness' | 'money';
 
-  { date: 'Oct 30', lvl: 3, summary: 'Study + Gym + Primal · CHEM-107 CQ9 + Pull-ups' },
-  { date: 'Oct 31', lvl: 4, summary: 'All 4 Pillars · PHYS-131 HW07 + Muay Thai + Code' },
-  { date: 'Nov 01', lvl: 2, summary: 'Study + Primal · MATH-224/225 sequence + recovery' },
-  { date: 'Nov 02', lvl: 4, summary: 'All 4 Pillars · Lab report + 45m conditioning + HUD' },
-  { date: 'Nov 03', lvl: 3, summary: 'Study + Gym + Code · CHEM/PHYS triple + Alpaca scan' },
-  { date: 'Nov 04', lvl: 1, summary: 'Primal + Recovery · 8h sleep + CNS reset' },
-  { date: 'Nov 05', lvl: 3, summary: 'Study + Code + Primal · VetaVault index + Exam sheet' },
-
-  { date: 'Nov 06', lvl: 4, summary: 'All 4 Pillars · Brightspace triage + Upper Push' },
-  { date: 'Nov 07', lvl: 3, summary: 'Study + Gym + Primal · PHIL-150 brief + clinch' },
-  { date: 'Nov 08', lvl: 4, summary: 'All 4 Pillars · WebAssign HW08 + Pull + Code' },
-  { date: 'Nov 09', lvl: 2, summary: 'Study + Primal · CHEM lab prep + hydration lock' },
-  { date: 'Nov 10', lvl: 4, summary: 'All 4 Pillars · Lower Power + Papertrade + Calculus' },
-  { date: 'Nov 11', lvl: 3, summary: 'Code + Gym + Primal · FRESH WAX + Heavy bag' },
-  { date: 'Nov 12', lvl: 2, summary: 'Study + Primal · Sunday syllabus sync + rest' },
-
-  { date: 'Nov 13', lvl: 3, summary: 'Study + Gym + Primal · CHEM-107 + Incline press' },
-  { date: 'Nov 14', lvl: 4, summary: 'All 4 Pillars · PHYS-131 ACT + Wrestling + HUD' },
-  { date: 'Nov 15', lvl: 3, summary: 'Study + Code + Primal · MATH-224/225 + $5 cap check' },
-  { date: 'Nov 16', lvl: 4, summary: 'All 4 Pillars · Full combat block + Lab writeup' },
-  { date: 'Nov 17', lvl: 4, summary: 'All 4 Pillars · MetricBridge baseline Day 1 + Study' },
-  { date: 'Nov 18', lvl: 2, summary: 'Code + Primal · Mac + rig fleet sync' },
-  { date: 'Nov 19', lvl: 3, summary: 'Study + Code + Primal · Exam 1 kinematics drill' },
-
-  { date: 'Nov 20', lvl: 4, summary: 'All 4 Pillars · MetricBridge Day 2 + Upper Push' },
-  { date: 'Nov 21', lvl: 3, summary: 'Study + Gym + Primal · PHYS-131 + Core guard' },
-  { date: 'Nov 22', lvl: 4, summary: 'All 4 Pillars · CHEM-107 + Muay Thai + Papertrade' },
-  { date: 'Nov 23', lvl: 3, summary: 'Study + Code + Primal · Gradescope error log' },
-  { date: 'Nov 24', lvl: 4, summary: 'All 4 Pillars · Lower Power + WebAssign + Fleet' },
-  { date: 'Nov 25', lvl: 3, summary: 'Code + Gym + Primal · FRESH WAX + 6x3m rounds' },
-  { date: 'Nov 26', lvl: 4, summary: 'Today · 91% Readiness · Active single-spine focus' },
+export const LIFE_AREAS: readonly { id: LifeAreaId; label: string }[] = [
+  { id: 'school', label: 'School' },
+  { id: 'code', label: 'Build' },
+  { id: 'fitness', label: 'Training' },
+  { id: 'money', label: 'Money' },
 ];
 
+/** The hours that were spent. Null was not recorded; it is never 0. A day that has not come yet is not read from here. */
+export const LIFE_WEEK_REAL: Readonly<
+  Record<LifeWeekDay['id'], Readonly<Record<LifeAreaId, number | null>>>
+> = {
+  Mon: { school: 3.6, code: 2.9, fitness: 1.5, money: null },
+  Tue: { school: 2.1, code: 1.4, fitness: 0, money: 0.5 },
+  Wed: { school: 4.4, code: 2.0, fitness: 1.7, money: 0.7 },
+  Thu: { school: 3.9, code: 2.6, fitness: null, money: 0.6 },
+  Fri: { school: 3.2, code: 3.4, fitness: 1.2, money: 1.1 },
+  Sat: { school: 1.5, code: 4.8, fitness: 2.2, money: 0.3 },
+  Sun: { school: 2.8, code: 2.2, fitness: 1.0, money: 0.8 },
+};
+
+export interface LifeBodyRegion {
+  id: string;
+  label: string;
+  /** Height on the figure, in percent from the top of the head to the floor. */
+  level: number;
+  /** Percent, or null when it was not read. */
+  recovered: number | null;
+  /** Load of the last week, 0 to 10. */
+  strain: number | null;
+  restDays: number | null;
+  last: string;
+  /** Recovery on the last 14 days, oldest first. The last one is `recovered`. */
+  history: readonly (number | null)[];
+}
+
+/** From head to foot. */
+export const LIFE_BODY_REGIONS: readonly LifeBodyRegion[] = [
+  {
+    id: 'neck',
+    label: 'Neck',
+    level: 15,
+    recovered: 93,
+    strain: 1.8,
+    restDays: 5,
+    last: 'Mobility, 10 min',
+    history: [88, 90, 91, 86, 88, 90, 92, 93, 90, 91, 92, 92, 93, 93],
+  },
+  {
+    id: 'shoulders',
+    label: 'Shoulders',
+    level: 20,
+    recovered: 88,
+    strain: 4.6,
+    restDays: 3,
+    last: 'Press, 4 sets',
+    history: [92, 60, 68, 76, 85, 90, 58, 66, 75, 84, 62, 71, 80, 88],
+  },
+  {
+    id: 'chest',
+    label: 'Chest',
+    level: 27,
+    recovered: 84,
+    strain: 4.9,
+    restDays: 3,
+    last: 'Press, 4 sets',
+    history: [90, 58, 66, 74, 82, 88, 55, 63, 72, 81, 59, 67, 76, 84],
+  },
+  {
+    id: 'arms',
+    label: 'Arms',
+    level: 35,
+    recovered: 81,
+    strain: 5.2,
+    restDays: 2,
+    last: 'Row, 20 min',
+    history: [86, 64, 70, 78, 84, 60, 68, 77, 84, 88, 62, 58, 70, 81],
+  },
+  {
+    id: 'core',
+    label: 'Core',
+    level: 41,
+    recovered: 76,
+    strain: 5.0,
+    restDays: 1,
+    last: 'Plank, 3 sets',
+    history: [80, 82, 70, 74, 79, 83, 72, 76, 80, 84, 71, 78, 68, 76],
+  },
+  {
+    id: 'lower-back',
+    label: 'Lower back',
+    level: 46,
+    recovered: 52,
+    strain: 8.1,
+    restDays: 2,
+    last: 'Hinge, 5 sets',
+    history: [78, 82, 85, 70, 74, 79, 83, 86, 72, 77, 81, 34, 43, 52],
+  },
+  {
+    id: 'hips',
+    label: 'Hips',
+    level: 52,
+    recovered: 64,
+    strain: 7.2,
+    restDays: 2,
+    last: 'Hinge, 5 sets',
+    history: [80, 84, 87, 68, 73, 79, 84, 88, 70, 76, 82, 44, 54, 64],
+  },
+  {
+    id: 'thighs',
+    label: 'Thighs',
+    level: 65,
+    recovered: 71,
+    strain: 6.4,
+    restDays: 2,
+    last: 'Squat, 4 sets',
+    history: [82, 86, 89, 62, 69, 77, 84, 88, 66, 73, 80, 52, 62, 71],
+  },
+  {
+    id: 'calves',
+    label: 'Calves',
+    level: 84,
+    recovered: null,
+    strain: null,
+    restDays: null,
+    last: 'Not read',
+    history: [90, 91, 84, 86, 88, 90, 92, 85, 87, null, null, null, null, null],
+  },
+];
+
+export interface LifePlanItem {
+  id: string;
+  title: string;
+  note: string;
+  /** Minutes of the day. */
+  start: number;
+  end: number;
+}
+
+/** What the day holds apart from the timetable. */
+const DAY_PLAN: readonly LifePlanItem[] = [
+  {
+    id: 'plan-walk',
+    title: 'Walk and breakfast',
+    note: 'Routine',
+    start: 7 * 60 + 30,
+    end: 8 * 60 + 30,
+  },
+  {
+    id: 'plan-focus',
+    title: 'Late school work',
+    note: 'Focus block',
+    start: 11 * 60,
+    end: 12 * 60 + 30,
+  },
+  { id: 'plan-build', title: 'Garden planner', note: 'Build', start: 13 * 60 + 30, end: 15 * 60 },
+  { id: 'plan-train', title: 'Upper body', note: 'Training', start: 19 * 60, end: 20 * 60 },
+  { id: 'plan-reset', title: 'Reset the desk', note: 'Routine', start: 21 * 60, end: 21 * 60 + 30 },
+];
+
+/** The plan of one day. The two blocks named in the week's list take their names from it, so the views agree. */
+export function lifeDayPlan(now: Date): LifePlanItem[] {
+  const names = LIFE_WEEK_DAYS[(now.getDay() + 6) % 7]!.focus.split(' · ');
+  return DAY_PLAN.map((item) => {
+    const name = item.note === 'Build' ? names[0] : item.note === 'Training' ? names[1] : null;
+    return name ? { ...item, title: name } : item;
+  });
+}
+
+export interface LifeLongGoal {
+  id: string;
+  label: string;
+  unit: string;
+  value: number;
+  target: number;
+  /** Days since it started, and its whole length. */
+  day: number;
+  days: number;
+}
+
+export const LIFE_LONG_GOALS: readonly LifeLongGoal[] = [
+  {
+    id: 'long-read',
+    label: 'Read 12 books',
+    unit: 'books',
+    value: 9,
+    target: 12,
+    day: 61,
+    days: 90,
+  },
+  { id: 'long-row', label: 'Row 100 km', unit: 'km', value: 58, target: 100, day: 40, days: 56 },
+  {
+    id: 'long-build',
+    label: 'Garden planner 1.0',
+    unit: 'steps',
+    value: 5,
+    target: 10,
+    day: 24,
+    days: 45,
+  },
+];
+
+const HEAT_LEVELS = [
+  2, 3, 4, 3, 4, 2, 3, 3, 4, 2, 4, 3, 1, 3, 4, 3, 4, 2, 4, 3, 2, 3, 4, 3, 4, 4, 2, 3, 4, 3, 4, 3, 4,
+  3, 4,
+] as const;
+const HEAT_WORDS = {
+  1: 'Rest day',
+  2: 'Two areas on plan',
+  3: 'Three areas on plan',
+  4: 'All four areas on plan',
+} as const;
+
+/** 35 days, oldest first: how many of the four areas went to plan. */
+export const HEATMAP_DAYS: readonly LifeHeatmapDay[] = HEAT_LEVELS.map((lvl, index) => ({
+  date: `Day ${index + 1}`,
+  lvl,
+  summary: HEAT_WORDS[lvl],
+}));
+
 export const INITIAL_LIFE_TASKS: readonly LifeChecklistItem[] = [
-  { id: 'life-1', text: 'PHYS-131 Exam 1 review & Kinematics check', meta: 'School · High', done: false },
-  { id: 'life-2', text: 'CHEM-107 Partial Lab Report Methods', meta: 'School · Due 23:59', done: false },
-  { id: 'life-3', text: 'Upper body push/pull + 45m hitting conditioning', meta: 'Fitness · Daily', done: false },
-  { id: 'life-4', text: 'Paper account open positions & screener review', meta: 'Money · Market', done: false },
-  { id: 'life-5', text: 'FRESH WAX Roblox playtest build check', meta: 'Projects · Dev', done: false },
+  { id: 'life-1', text: 'Sort the reading notes', meta: 'School · High', done: false },
+  { id: 'life-2', text: 'Write the summary page', meta: 'School · Today', done: false },
+  { id: 'life-3', text: 'Training, 45 min', meta: 'Fitness · Daily', done: false },
+  { id: 'life-4', text: 'Look over the paper account', meta: 'Money · Market', done: false },
+  { id: 'life-5', text: 'Test the garden planner', meta: 'Projects · Build', done: false },
 ];
 
 export const INITIAL_ROUTINE_ANCHORS: readonly LifeChecklistItem[] = [
-  { id: 'routine-1', text: 'Evening workspace reset and plan tomorrow', meta: 'Routine · Daily', done: false },
-  { id: 'routine-2', text: 'Mac + Windows rig sync', meta: 'Fleet · Local continuity', done: true },
-  { id: 'routine-3', text: 'Morning primal protein + 3.5L electrolytes', meta: 'Primal · 140 lbs · 10% BF', done: true },
-  { id: 'routine-4', text: '$5/day OpenRouter spend check', meta: 'Guardrail · Zero silent burn', done: false },
+  {
+    id: 'routine-1',
+    text: 'Reset the desk and plan tomorrow',
+    meta: 'Routine · Evening',
+    done: false,
+  },
+  { id: 'routine-2', text: 'Back up the notes', meta: 'Routine · Daily', done: true },
+  { id: 'routine-3', text: 'Water and breakfast', meta: 'Routine · Morning', done: true },
+  { id: 'routine-4', text: 'Check the daily spend limit', meta: 'Routine · Daily', done: false },
 ];
 
 export function computeFocusWeekHours(days: readonly LifeWeekDay[] = LIFE_WEEK_DAYS): number {
@@ -178,11 +365,14 @@ export function formatLifeWeekRange(now: Date): string {
   start.setDate(now.getDate() - ((now.getDay() + 6) % 7));
   const end = new Date(start);
   end.setDate(start.getDate() + 6);
-  return `${start.toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString([], {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })}`;
+  return `${start.toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString(
+    [],
+    {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    },
+  )}`;
 }
 
 export function getTodaySchedule(
@@ -195,7 +385,7 @@ export function getTodaySchedule(
   return {
     day,
     isToday: Boolean(match),
-    footLabel: match ? 'Today' : DAY_NAMES[day.day] ?? day.day,
+    footLabel: match ? 'Today' : (DAY_NAMES[day.day] ?? day.day),
   };
 }
 

@@ -5,7 +5,7 @@ import { INITIAL_SCHOOL_DUE_ITEMS, type SchoolDueItem } from '../../../data/scho
 import type { LedgerReadResult } from '../../../ledger/ledgerContract';
 import { StationProvider, useStation } from '../../../shell';
 import { resetLifeSelection } from '../lifeSelection';
-import { buildLifeStations, summarizeSchoolHome } from '../lifeHomeModel';
+import { buildLifeStations, dueRows, summarizeSchoolHome } from '../lifeHomeModel';
 
 const FROZEN_NOW = new Date('2026-12-01T15:00:00.000Z');
 
@@ -33,7 +33,7 @@ const RUNNING_AND_QUEUED: LedgerReadResult = {
   ],
 };
 
-describe('G01 Life Sun home helpers', () => {
+describe('Life home helpers', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(FROZEN_NOW);
@@ -46,10 +46,10 @@ describe('G01 Life Sun home helpers', () => {
     const summary = summarizeSchoolHome([...INITIAL_SCHOOL_DUE_ITEMS], FROZEN_NOW);
     expect(summary.headline).toBe('School: open the board');
     expect(summary.why).toBe(
-      'Example data · 1 due today, 2 overdue. Opening the board reads only; nothing submits.',
+      '1 due today, 2 overdue. Opening the board reads only; nothing submits.',
     );
-    expect(summary.stationMeta).toBe('Example data · 1 due today, 2 overdue.');
-    expect(summary.stationRight).toBe('Example');
+    expect(summary.stationMeta).toBe('1 due today, 2 overdue.');
+    expect(summary.stationRight).toBe('Sample');
     expect(summary.why).not.toMatch(/\d{1,2}:\d{2}/);
   });
 
@@ -59,20 +59,18 @@ describe('G01 Life Sun home helpers', () => {
       FROZEN_NOW,
     );
     expect(empty.headline).toBe('School: nothing due today');
-    expect(empty.why).toBe(
-      'Example data · No open School items. Opening the board reads only; nothing submits.',
-    );
-    expect(empty.stationMeta).toBe('Example data · No open items.');
-    expect(empty.stationRight).toBe('Example');
+    expect(empty.why).toBe('No open School items. Opening the board reads only; nothing submits.');
+    expect(empty.stationMeta).toBe('No open items.');
+    expect(empty.stationRight).toBe('Sample');
 
     const undated: SchoolDueItem[] = [
       { id: 'u-1', course: 'PHIL-150', text: 'Reading brief', meta: 'PHIL-150', done: false },
     ];
     const undatedSummary = summarizeSchoolHome(undated, FROZEN_NOW);
     expect(undatedSummary.why).toBe(
-      'Example data · 1 open item not due today. Opening the board reads only; nothing submits.',
+      '1 open item not due today. Opening the board reads only; nothing submits.',
     );
-    expect(undatedSummary.stationMeta).toBe('Example data · 1 open.');
+    expect(undatedSummary.stationMeta).toBe('1 open.');
   });
 
   it('maps station rows from real data and honest ledger states', () => {
@@ -83,21 +81,21 @@ describe('G01 Life Sun home helpers', () => {
       ledgerResult: RUNNING_AND_QUEUED,
     });
     expect(live.map((row) => row.label)).toEqual([
-      'School · Mars',
-      'Fitness · Venus',
-      'Money · Jupiter',
-      'Knowledge · Saturn',
-      'Engine · Earth',
+      'School',
+      'Fitness',
+      'Money',
+      'Knowledge',
+      'Engine',
     ]);
     expect(live[0]).toMatchObject({
-      meta: 'Example data · 1 due today, 2 overdue.',
-      right: 'Example',
+      meta: '1 due today, 2 overdue.',
+      right: 'Sample',
     });
-    expect(live[1]).toMatchObject({ meta: 'Demo data only. No live sync.', right: 'Demo' });
+    expect(live[1]).toMatchObject({ meta: 'Demo data only. No live sync.', right: 'Sample' });
     expect(live[2]).toMatchObject({ meta: 'Paper account only. No order path.', right: 'Paper' });
     expect(live[3]).toMatchObject({
       meta: 'Unavailable. Never shown as live.',
-      right: 'Unavailable',
+      right: 'Unknown',
     });
     expect(live[4]).toMatchObject({ meta: '1 active run. Queue 1.', right: '1 run' });
 
@@ -124,7 +122,7 @@ describe('G01 Life Sun home helpers', () => {
   });
 });
 
-describe('G01 Life Sun home slice', () => {
+describe('Life home', () => {
   function renderLife() {
     render(
       <MemoryRouter initialEntries={['/?tab=life']}>
@@ -147,35 +145,34 @@ describe('G01 Life Sun home slice', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders one next action, five planet entries and a never-submitting draft', () => {
+  it('renders one next action, the body, five stations and a never-submitting draft', () => {
     const home = renderLife();
     expect(home).toBeInTheDocument();
-    expect(home).toHaveTextContent('Life');
-    expect(home).toHaveTextContent('Sun home · one next action · Today, Week, Goals');
-    expect(within(home).getByText('Example data')).toBeInTheDocument();
     expect(within(home).getByRole('button', { name: 'Command ⌘K' })).toBeInTheDocument();
-    expect(within(home).getByRole('button', { name: 'Veta' })).toBeInTheDocument();
+    expect(within(home).getByRole('button', { name: 'Ask Veta' })).toBeInTheDocument();
 
+    const oldest = dueRows(INITIAL_SCHOOL_DUE_ITEMS, FROZEN_NOW).rows[0]!.item;
     const headings = Array.from(home.querySelectorAll('h1, h2, h3, h4')).map((el) => [
       el.tagName,
       el.textContent,
     ]);
     expect(headings).toEqual([
       ['H1', 'Life'],
-      ['H2', 'Next action'],
-      ['H3', 'School: open the board'],
+      ['H2', 'Now'],
+      ['H3', oldest.text],
+      ['H2', 'Due · 2 late · 1 today'],
+      ['H2', 'Today'],
+      ['H2', 'Body'],
       ['H2', 'Stations'],
-      ['H3', 'Direct planet entry'],
-      ['H2', 'Draft'],
-      ['H3', 'Session position'],
+      ['H2', 'Veta'],
+      ['H2', 'Activity'],
+      ['H2', 'Paper account'],
     ]);
 
-    expect(home).toHaveTextContent(
-      'Why: Example data · 1 due today, 2 overdue. Opening the board reads only; nothing submits.',
-    );
-    expect(within(home).getByRole('button', { name: 'Open School board' })).toBeInTheDocument();
-    expect(home).toHaveTextContent(
-      'Opens School on Mars. Selecting work never submits it.',
+    expect(screen.getByTestId('life-next-why')).toHaveTextContent('3 days late. The oldest of 2.');
+    expect(within(home).getByRole('button', { name: 'Open School board' })).toHaveAttribute(
+      'title',
+      'Opens School. Selecting work never submits it.',
     );
 
     const stationButtons = Array.from(
@@ -188,18 +185,12 @@ describe('G01 Life Sun home slice', () => {
       'knowledge',
       'engine',
     ]);
-    expect(stationButtons.map((b) => b.querySelector('[data-life-station-label]')?.textContent)).toEqual([
-      'School · Mars',
-      'Fitness · Venus',
-      'Money · Jupiter',
-      'Knowledge · Saturn',
-      'Engine · Earth',
-    ]);
-    expect(home).toHaveTextContent('Example data · 1 due today, 2 overdue.');
-    const schoolRow = within(home).getByText('School · Mars').closest('button')!;
-    expect(schoolRow).toHaveTextContent('Example data · 1 due today, 2 overdue.');
-    expect(schoolRow).toHaveTextContent('Example');
-    expect(schoolRow).not.toHaveTextContent(/\bToday\b/);
+    expect(
+      stationButtons.map((b) => b.querySelector('[data-life-station-label]')?.textContent),
+    ).toEqual(['School', 'Fitness', 'Money', 'Knowledge', 'Engine']);
+    expect(stationButtons[0]).toHaveTextContent('1 due today, 2 overdue.');
+    expect(stationButtons[0]).toHaveTextContent('Sample');
+    expect(stationButtons[0]).not.toHaveTextContent(/\bToday\b/);
     expect(home).toHaveTextContent('Demo data only. No live sync.');
     expect(home).toHaveTextContent('Paper account only. No order path.');
     expect(home).toHaveTextContent('Unavailable. Never shown as live.');
@@ -207,31 +198,35 @@ describe('G01 Life Sun home slice', () => {
 
     const draft = within(home).getByLabelText('Shared draft');
     expect(draft).toHaveAttribute('placeholder', 'Type a command or ask Veta');
-    expect(home).toHaveTextContent('Never submits');
-    expect(home).toHaveTextContent('Example data · 1 due today, 2 overdue.');
-    expect(home).toHaveTextContent('Example data');
-    expect(home).toHaveTextContent(
-      'One draft for Veta, held in memory until reload. Command palette stays a command search. Draft never submits.',
-    );
+    expect(home).toHaveTextContent('Draft never submits.');
     expect(home).toHaveTextContent('Session position: empty · not saved across reloads');
     expect(within(home).queryByRole('button', { name: /send/i })).not.toBeInTheDocument();
     expect(home.querySelector('button[type="submit"], input[type="submit"]')).toBeNull();
+  });
+
+  it('names no planet and shows a source on every panel', () => {
+    const home = renderLife();
+    expect(home).not.toHaveTextContent(/\b(Sun|Mars|Venus|Jupiter|Saturn|Earth)\b/);
+    const panels = home.querySelectorAll('h2');
+    expect(home.querySelectorAll('[data-part="truth"]')).toHaveLength(panels.length);
+    for (const badge of home.querySelectorAll('[data-part="truth"]')) {
+      expect(badge).toHaveTextContent(/SAMPLE|STALE|UNKNOWN/i);
+    }
   });
 
   it('never presents demo stations as live or synced', () => {
     const home = renderLife();
     expect(home).not.toHaveTextContent(/Last synced/);
     expect(home).not.toHaveTextContent(/Live · as of/);
-    expect(home).toHaveTextContent('Example data');
+    expect(home).not.toHaveTextContent('LIVE');
   });
 
-  it('keeps the real SolarStage mounted and adds no fake scene', () => {
+  it('adds no picture or 3D scene of its own', () => {
     const home = renderLife();
-    expect(document.getElementById('solar-stage')).toBeInTheDocument();
     expect(home.querySelectorAll('img, canvas, video')).toHaveLength(0);
   });
 
-  it('opens School on Mars from Open School board', () => {
+  it('opens School from Open School board', () => {
     renderLife();
     fireEvent.click(screen.getByRole('button', { name: 'Open School board' }));
     expect(document.documentElement.dataset.domain).toBe('school');
@@ -239,14 +234,13 @@ describe('G01 Life Sun home slice', () => {
   });
 
   it.each([
-    ['Fitness · Venus', 'fitness', 'panel-fitness'],
-    ['Money · Jupiter', 'money', 'panel-money'],
-    ['Knowledge · Saturn', 'knowledge', 'panel-knowledge'],
-    ['Engine · Earth', 'engine', 'panel-orbital'],
-  ] as const)('opens %s directly from its planet entry', (label, domain, panelId) => {
+    ['Fitness', 'fitness', 'panel-fitness'],
+    ['Money', 'money', 'panel-money'],
+    ['Knowledge', 'knowledge', 'panel-knowledge'],
+    ['Engine', 'engine', 'panel-orbital'],
+  ] as const)('opens %s directly from its row', (_label, domain, panelId) => {
     renderLife();
-    const row = screen.getByText(label).closest('button')!;
-    fireEvent.click(row);
+    fireEvent.click(screen.getByTestId(`life-home-station-${domain}`));
     expect(document.documentElement.dataset.domain).toBe(domain);
     expect(document.getElementById(panelId)).toBeInTheDocument();
   });
@@ -259,10 +253,9 @@ describe('G01 Life Sun home slice', () => {
     expect(home).toHaveTextContent(
       /Session position: cursor \d+ of 13 · edited \d{2}:\d{2} · not saved across reloads/,
     );
-    expect(home).toHaveTextContent('held in memory until reload');
     expect(localStorage.getItem('vetaos.sharedDraft')).toBeNull();
 
-    fireEvent.click(within(home).getByRole('button', { name: 'Veta' }));
+    fireEvent.click(within(home).getByRole('button', { name: 'Ask Veta' }));
     const drawerInput = document.getElementById('veta-ai-input') as HTMLInputElement;
     expect(document.getElementById('veta-ai-drawer')).toHaveAttribute('data-open', 'true');
     expect(drawerInput).toHaveValue('Plan tomorrow');
@@ -273,7 +266,12 @@ describe('G01 Life Sun home slice', () => {
   });
 
   it('ignores an existing stored draft without reading or deleting it and loses the draft on remount', () => {
-    const raw = JSON.stringify({ text: 'Existing private draft', savedAt: '2026-12-01T14:00:00.000Z', caret: 999, length: 999 });
+    const raw = JSON.stringify({
+      text: 'Existing private draft',
+      savedAt: '2026-12-01T14:00:00.000Z',
+      caret: 999,
+      length: 999,
+    });
     localStorage.setItem('vetaos.sharedDraft', raw);
     const getItem = vi.spyOn(Storage.prototype, 'getItem');
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
@@ -314,9 +312,15 @@ describe('G01 Life Sun home slice', () => {
       const { draft, draftCaret, draftLength, setDraft } = useStation();
       return (
         <>
-          <button type="button" onClick={() => setDraft('abc', 99)}>above</button>
-          <button type="button" onClick={() => setDraft('abc', -4)}>below</button>
-          <button type="button" onClick={() => setDraft('abc', Number.NaN)}>nan</button>
+          <button type="button" onClick={() => setDraft('abc', 99)}>
+            above
+          </button>
+          <button type="button" onClick={() => setDraft('abc', -4)}>
+            below
+          </button>
+          <button type="button" onClick={() => setDraft('abc', Number.NaN)}>
+            nan
+          </button>
           <output data-testid="draft-probe">{`${draft}|${draftCaret}|${draftLength}`}</output>
         </>
       );
@@ -336,13 +340,13 @@ describe('G01 Life Sun home slice', () => {
     expect(screen.getByTestId('draft-probe')).toHaveTextContent('abc|3|3');
   });
 
-  it('opens the Command palette from the header action', () => {
+  it('opens the Command palette from the Veta panel', () => {
     renderLife();
     fireEvent.click(screen.getByRole('button', { name: 'Command ⌘K' }));
     expect(document.getElementById('command-palette')).toHaveAttribute('open');
   });
 
-  it('preserves the existing Today list below the Sun home slice', () => {
+  it('keeps the Today hooks that the shell and other stations read', () => {
     renderLife();
     expect(document.querySelector('.life-grid')).toBeInTheDocument();
     expect(document.querySelectorAll('.life-glance-value')).toHaveLength(3);
