@@ -409,7 +409,12 @@
 }
 
 .waits li {
-  line-height: 24px;
+  padding: 4px 0;
+}
+
+.waitFor {
+  display: block;
+  color: var(--hv-text-tertiary);
 }
 
 /* ---- Signal rows ---- */
@@ -433,7 +438,7 @@
 .row {
   display: grid;
   flex: 1;
-  grid-template: 'name value spark state' minmax(24px, 1fr) 'why why why day' auto / 160px 104px minmax(80px, 1fr) 80px;
+  grid-template: 'name value spark state' minmax(20px, 1fr) 'why why spark day' minmax(20px, 1fr) / minmax(188px, 0.5fr) 104px minmax(120px, 1fr) 80px;
   align-items: center;
   gap: 0 12px;
   min-width: 0;
@@ -529,18 +534,18 @@
 }
 
 /* The chosen day runs through every graphic. It shows only after the owner picks a day. */
-.cursor {
+.cursor,
+.cursorOn {
   position: absolute;
   inset-block: 0;
   left: var(--day-x);
-  display: none;
   width: 1px;
   background: var(--hv-accent);
   pointer-events: none;
 }
 
-[data-day] .cursor {
-  display: block;
+.root:not([data-day]) .cursor {
+  display: none;
 }
 
 /* ---- Large view ---- */
@@ -676,8 +681,20 @@
   display: flex;
   flex: none;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 0 16px;
+}
+
+.readout p {
+  flex: 1 1 200px;
+}
+
+.viewKeys {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  gap: 8px;
 }
 
 .legend {
@@ -721,6 +738,13 @@
   background: transparent;
 }
 
+.legend [data-key='bright'] {
+  width: 8px;
+  height: 10px;
+  border: 0;
+  background: var(--hv-text-primary);
+}
+
 /* ---- Nights ---- */
 
 .night {
@@ -731,6 +755,10 @@
   fill: transparent;
   stroke: var(--hv-text-primary);
   vector-effect: non-scaling-stroke;
+}
+
+.nightOutThin {
+  fill: var(--hv-text-primary);
 }
 
 .noNight {
@@ -839,14 +867,36 @@
 
 /* ---- Nothing brought in yet ---- */
 
-.nothing {
-  flex: none;
-  width: 100%;
-  max-width: 880px;
+.bare {
+  display: grid;
+  flex: 1 0 auto;
+  align-content: start;
+  gap: 8px;
+}
+
+.readList {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.readList li {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: 184px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hv-card-border);
+}
+
+.readList li > :last-child {
+  color: var(--hv-text-secondary);
 }
 
 .import {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 16px;
   padding: 16px 12px;
@@ -886,6 +936,7 @@
 
 .drop {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -894,7 +945,12 @@
   border: 1px dashed var(--hv-card-border-hover);
 }
 
-.drop[data-over] {
+.root[data-over] {
+  outline: 1px solid var(--hv-accent);
+  outline-offset: -4px;
+}
+
+.root[data-over] .drop {
   border: 1px solid var(--hv-accent);
   background: var(--surface-node-selected);
 }
@@ -938,7 +994,7 @@
     grid-template:
       'ready rows view' minmax(320px, 1fr)
       'ready rows sleep' 160px
-      'ready rows work' 48px
+      'ready rows work' 64px
       'ready notes work' 168px / 344px minmax(0, 1.15fr) minmax(0, 1fr);
     height: 0;
     min-height: 780px;
@@ -954,19 +1010,9 @@
     min-height: 400px;
   }
 
-  .nothing {
-    max-width: 1408px;
-  }
-
-  .import {
-    display: grid;
-    grid-template: auto 1fr auto auto / minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px 32px;
-  }
-
-  .drop {
-    grid-area: 1 / 2 / 5 / 3;
-    min-height: 320px;
+  .bare {
+    grid-template: minmax(0, 1fr) / minmax(0, 1.15fr) minmax(0, 1fr);
+    align-content: stretch;
   }
 }
 
@@ -978,12 +1024,22 @@
   }
 
   .row {
-    grid-template: 'name value spark state why' minmax(32px, 1fr) 'name day spark state why' auto / 168px 112px minmax(240px, 1fr) 88px 300px;
-    gap: 0 24px;
+    grid-template: 'name value spark state why' minmax(32px, 1fr) 'name day spark state why' auto / 168px 112px minmax(200px, 1fr) 88px 312px;
+    gap: 0 16px;
   }
 
   .ladder {
     width: 128px;
+  }
+
+  .import {
+    display: grid;
+    grid-template: auto auto 1fr auto / minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 16px 32px;
+  }
+
+  .drop {
+    grid-area: 1 / 2 / 5 / 3;
   }
 
   .rowDay {

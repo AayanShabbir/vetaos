@@ -33,9 +33,17 @@ const STEPS = [
   { title: 'Choose the file', text: 'Drop it here, or press the button.' },
 ];
 
-export function ImportData({ onImport }: { onImport?: (file: File) => void }) {
+const hasFiles = (event: Pick<DragEvent, 'dataTransfer'> | globalThis.DragEvent) =>
+  Boolean(event.dataTransfer && [...event.dataTransfer.types].includes('Files'));
+
+/**
+ * Hands one file on, from the chooser or dropped anywhere on the panel, and says so. It lives with the
+ * whole panel, not with the empty state: a newer file is dropped on a screen that already shows data.
+ */
+export function useHandOver(data: unknown, onImport?: (file: File) => void) {
   const [over, setOver] = useState(false);
-  const [said, setSaid] = useState('');
+  const [message, setMessage] = useState({ text: '', data });
+  const setSaid = (text: string) => setMessage({ text, data });
 
   const take = (files: readonly File[]) => {
     const [file] = files;
@@ -48,10 +56,10 @@ export function ImportData({ onImport }: { onImport?: (file: File) => void }) {
     onImport?.(file);
   };
 
-  // Without this a file that lands beside the area would replace the whole app in the window.
+  // Without this a file that lands beside the panel would replace the whole app in the window.
   useEffect(() => {
     const keep = (event: globalThis.DragEvent) => {
-      if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+      if (hasFiles(event)) event.preventDefault();
     };
     window.addEventListener('dragover', keep);
     window.addEventListener('drop', keep);
@@ -61,12 +69,39 @@ export function ImportData({ onImport }: { onImport?: (file: File) => void }) {
     };
   }, []);
 
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    setOver(false);
-    take([...event.dataTransfer.files]);
-  };
+  const dropProps = onImport
+    ? {
+        onDragOver: (event: DragEvent) => {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+          setOver(true);
+        },
+        onDragLeave: (event: DragEvent) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+        },
+        onDrop: (event: DragEvent) => {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+          setOver(false);
+          take([...event.dataTransfer.files]);
+        },
+      }
+    : {};
+  // Once new data is on the screen, the word about the file that brought it is old.
+  const said = over ? 'Let go to pass the file on.' : message.data === data ? message.text : '';
+  return { over, said, take, dropProps };
+}
 
+export function ImportData({
+  over,
+  said,
+  onFiles,
+}: {
+  over: boolean;
+  said: string;
+  /** Without it this build cannot take a file, and no control is shown. */
+  onFiles?: (files: readonly File[]) => void;
+}) {
   return (
     <div className={styles.import}>
       <h3 className={styles.importTitle}>Bring in Apple Health data</h3>
@@ -81,22 +116,10 @@ export function ImportData({ onImport }: { onImport?: (file: File) => void }) {
           </li>
         ))}
       </ol>
-      {onImport ? (
-        <div
-          className={styles.drop}
-          data-over={over ? '' : undefined}
-          data-testid="vitals-drop"
-          onDragOver={(event) => {
-            event.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
-          }}
-          onDrop={onDrop}
-        >
+      {onFiles ? (
+        <div className={styles.drop} data-testid="vitals-drop">
           <p>{over ? 'Let go to pass the file on' : 'Drop export.zip here'}</p>
-          <ChooseFile label="Choose the file" onFiles={take} />
+          <ChooseFile label="Choose the file" onFiles={onFiles} />
         </div>
       ) : (
         <p className={styles.why}>This build cannot take the file yet.</p>

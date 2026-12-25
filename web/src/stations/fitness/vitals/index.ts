@@ -1,2 +1,2 @@
-export { NIGHTS_NEEDED, VitalsPanel, type VitalsPanelProps } from './VitalsPanel';
-export { sampleBroken, sampleFewNights, sampleVitals } from './sample';
+export { VitalsPanel, type VitalsPanelProps } from './VitalsPanel';
+export { sampleBroken, sampleFewNights, sampleStale, sampleVitals } from './sample';

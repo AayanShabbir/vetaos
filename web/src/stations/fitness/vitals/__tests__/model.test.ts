@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Signal } from '../contract';
-import { WINDOW_DAYS, dotPath, gaps, linePath, say, sayChange, scaleFor, slots, ticks, trendLine } from '../model';
+import { WINDOW_DAYS, dayNumber, dotPath, earlierDays, gaps, linePath, say, sayChange, scaleFor, shortReason, slots, ticks, trendLine } from '../model';
 
-const base: Signal = { id: 'weight', latest: null, baseline: null, state: 'unknown', trend: null, series: [], why: '' };
+const base: Signal = { id: 'weight', latest: null, baseline: null, state: 'unknown', trend: null, series: [], why: '', broken: false };
 
 describe('the day axis', () => {
   it('puts the last day last and leaves days without a reading empty', () => {
@@ -12,7 +12,8 @@ describe('the day axis', () => {
         { day: '2026-03-01', value: 0 },
         { day: '2020-01-01', value: 9 },
       ],
-      '2026-03-01',
+      dayNumber('2026-03-01') - WINDOW_DAYS + 1,
+      WINDOW_DAYS,
     );
     expect(got).toHaveLength(WINDOW_DAYS);
     expect(got.slice(-3)).toEqual([1, null, 0]);
@@ -43,14 +44,31 @@ describe('scales and words', () => {
   it('writes values with their unit', () => {
     expect(say('sleep_hours', 6.999)).toBe('7 h 00 min');
     expect(say('steps', 8412)).toBe('8,412 steps');
-    expect(say('wrist_temp', 35.86)).toBe('35.9 °C');
+    expect(say('wrist_temp', 35.864)).toBe('35.86 °C');
     expect(sayChange('sleep_hours', -0.5)).toBe('−30 min');
     expect(sayChange('weight', 0.001)).toBe('0.00 kg');
   });
 
-  it('draws the trend through the middle of the last 28 days', () => {
-    const values = Array.from({ length: WINDOW_DAYS }, () => 50);
-    expect(trendLine({ ...base, trend: 4 }, values)).toEqual({ from: 48, to: 52 });
-    expect(trendLine(base, values)).toBeNull();
+  it('draws the trend over the 28 days that end with the last value, not with the file', () => {
+    const series = [
+      { day: '2026-01-01', value: 900 },
+      { day: '2026-02-01', value: 49 },
+      { day: '2026-02-10', value: 51 },
+    ];
+    const signal: Signal = { ...base, series, latest: series[2]!, trend: 4 };
+    const to = dayNumber('2026-02-10');
+    expect(trendLine(signal)).toEqual({ from: to - 27, to, low: 48, high: 52 });
+    expect(trendLine({ ...signal, trend: null })).toBeNull();
+    expect(trendLine({ ...signal, series: [series[2]!] })).toBeNull();
+  });
+
+  it('counts the days before the last value, and never counts what is not there', () => {
+    const series = ['2026-01-13', '2026-01-14', '2026-02-09', '2026-02-11'].map((day) => ({ day, value: 70 }));
+    const signal: Signal = { ...base, series, latest: series[3]! };
+    expect(earlierDays(signal)).toBe(2);
+    expect(shortReason(signal)).toBe('usual not known, 2 of 14 earlier days');
+    expect(earlierDays(base)).toBeNull();
+    expect(shortReason(base)).toBe('no readings in this file');
+    expect(shortReason({ ...base, broken: true, why: 'The unit is wrong.' })).toBe('The unit is wrong.');
   });
 });

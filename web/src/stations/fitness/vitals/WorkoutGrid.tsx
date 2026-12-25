@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { DataTable, Panel } from '../../../components/kit/kit';
 import type { SourceState, Workout } from './contract';
-import { addDays, dayNumber, longDay, monthOf, shortDay, weekday } from './model';
+import { addDays, dayFrom, dayNumber, longDay, monthOf, shortDay } from './model';
 import { SourceTag } from './marks';
+import { useSlidingStart } from './useSlidingStart';
 import styles from './Vitals.module.css';
 
 const CELL = 20;
 const FULL = 90;
+/** Weeks counted from Monday 5 January 1970, which was day 4. */
+const weekOf = (day: string) => Math.floor((dayNumber(day) - 4) / 7);
 const DAY_NAMES = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
 
 const amount = (value: number | null, unit: string) => (value === null ? `${unit} not known` : `${value} ${unit}`);
@@ -34,6 +37,7 @@ export function WorkoutGrid({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(13);
+  const readable = workouts !== null;
   useEffect(() => {
     if (!box.current || typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(([entry]) => {
@@ -41,29 +45,32 @@ export function WorkoutGrid({
     });
     watch.observe(box.current);
     return () => watch.disconnect();
-  }, []);
+    // The calendar is only there while the workouts can be read.
+  }, [readable]);
 
-  const monday = addDays(range.to, -weekday(range.to));
-  const covered = Math.ceil((dayNumber(monday) + 7 - dayNumber(range.from)) / 7);
-  // Older weeks stay reachable: the grid moves back with the chosen day.
+  const covered = weekOf(range.to) - weekOf(range.from) + 1;
   const weeks = Math.max(4, Math.min(fit, Math.max(covered, 13), 53));
-  const back = day && day <= range.to ? Math.max(0, Math.ceil((dayNumber(monday) - (weeks - 1) * 7 - dayNumber(day)) / 7)) : 0;
-  const start = addDays(monday, -7 * (weeks - 1 + back));
+  // Older weeks stay reachable: the grid moves back with the chosen day.
+  const [startWeek] = useSlidingStart(day ? weekOf(day) : null, weekOf(range.to) - weeks + 1, weeks);
+  const start = dayFrom(startWeek * 7 + 4);
   const byDay = useMemo(() => {
     const map = new Map<string, Workout[]>();
     for (const w of workouts ?? []) map.set(w.day, [...(map.get(w.day) ?? []), w]);
     return map;
   }, [workouts]);
-  const shown = day && day <= range.to ? day : (workouts?.at(-1)?.day ?? range.to);
+  const shown = day ?? (workouts?.at(-1)?.day ?? range.to);
   const inGrid = shown >= start && shown <= addDays(start, weeks * 7 - 1);
   const stop = inGrid ? shown : range.to;
 
+  // The square of a new day may only be there after the next render, so the focus waits for that day, and
+  // for that change only: a focus left waiting would strike later, when the owner is somewhere else.
   const focusDay = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusDay.current) return;
-    box.current?.querySelector<HTMLButtonElement>(`[data-day="${focusDay.current}"]`)?.focus();
+    if (day && focusDay.current === day) {
+      box.current?.querySelector<HTMLButtonElement>(`[data-day="${day}"]`)?.focus();
+    }
     focusDay.current = null;
-  });
+  }, [day]);
   const onKeyDown = (event: KeyboardEvent) => {
     const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[event.key];
     const target =
@@ -128,7 +135,7 @@ export function WorkoutGrid({
             </div>
           </div>
           <div className={styles.readout}>
-            <output>{textFor(shown, byDay.get(shown) ?? [], range.from)}</output>
+            <p>{textFor(shown, byDay.get(shown) ?? [], range.from)}</p>
           </div>
           <div className={styles.log}>
             <DataTable

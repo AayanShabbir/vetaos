@@ -1,28 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Meta, Segments } from '../../components/kit/kit';
-import { VitalsPanel, sampleBroken, sampleFewNights, sampleVitals } from '../../stations/fitness/vitals';
+import { VitalsPanel, sampleBroken, sampleFewNights, sampleStale, sampleVitals } from '../../stations/fitness/vitals';
 import styles from './VitalsLab.module.css';
-
-interface Fed {
-  label: string;
-  make: () => unknown;
-  now?: number;
-}
 
 const STATES = {
   sample: { label: 'Full', make: sampleVitals },
   nights: { label: 'Few nights', make: sampleFewNights },
-  stale: {
-    label: 'Stale',
-    // Written as live, then looked at ten days later.
-    make: () => ({ ...sampleVitals(), source: { state: 'live', as_of: '2026-12-24T12:04:00Z' } }),
-    now: Date.parse('2027-01-03T18:00:00Z'),
-  },
+  stale: { label: 'Stale', make: sampleStale },
   broken: { label: 'Broken parts', make: sampleBroken },
   wrong: { label: 'Wrong file', make: () => ['not', 'a', 'health', 'file'] },
   empty: { label: 'Empty', make: () => null },
-} satisfies Record<string, Fed>;
+} satisfies Record<string, { label: string; make: () => unknown }>;
 
 type State = keyof typeof STATES;
 
@@ -33,8 +22,7 @@ export default function VitalsLab() {
   const [params, setParams] = useSearchParams();
   const asked = params.get('state') ?? '';
   const state: State = Object.hasOwn(STATES, asked) ? (asked as State) : 'sample';
-  const fed: Fed = STATES[state];
-  const data = useMemo(() => fed.make(), [fed]);
+  const data = useMemo(() => STATES[state].make(), [state]);
   const [file, setFile] = useState<string | null>(null);
   return (
     <main className={styles.page}>
@@ -48,7 +36,7 @@ export default function VitalsLab() {
         />
         <Meta>{file ? `The lab got ${file} and did nothing with it.` : 'Every number on this page is made up.'}</Meta>
       </div>
-      <VitalsPanel data={data} now={fed.now} onImport={(f) => setFile(f.name)} />
+      <VitalsPanel data={data} onImport={(f) => setFile(f.name)} />
     </main>
   );
 }

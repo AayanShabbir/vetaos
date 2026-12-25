@@ -1,8 +1,14 @@
 import type { DayValue, Signal, SignalId, SignalState } from './contract';
 
-/** Every day axis on the screen shows the same days, so one cursor can run through all of them. */
+/** The lines in the rows, and the first look of the large view. */
 export const WINDOW_DAYS = 90;
+export const YEAR_DAYS = 365;
 export const TREND_DAYS = 28;
+/** The importer knows a usual range from 14 days with data in the 28 before the last value (`NEEDED`, `WINDOW`). */
+export const USUAL_DAYS = 28;
+export const DAYS_NEEDED = 14;
+/** And gives a score when at least two of its parts have one. */
+export const PARTS_NEEDED = 2;
 
 const DAY_MS = 86_400_000;
 
@@ -24,8 +30,8 @@ export const NAMES: Record<SignalId, string> = {
   resting_hr: 'Resting heart rate',
   hrv_sdnn: 'Heart rate variability',
   sleep_hours: 'Sleep',
-  respiratory_rate: 'Breathing rate',
-  spo2: 'Blood oxygen',
+  respiratory_rate: 'Respiratory rate',
+  spo2: 'Oxygen saturation',
   wrist_temp: 'Wrist temperature',
   vo2max: 'VO2 max',
   steps: 'Steps',
@@ -39,8 +45,8 @@ const SHOW: Record<SignalId, { unit: string; digits: number }> = {
   hrv_sdnn: { unit: 'ms', digits: 0 },
   sleep_hours: { unit: 'h', digits: 1 },
   respiratory_rate: { unit: 'br/min', digits: 1 },
-  spo2: { unit: '%', digits: 0 },
-  wrist_temp: { unit: '°C', digits: 1 },
+  spo2: { unit: '%', digits: 1 },
+  wrist_temp: { unit: '°C', digits: 2 },
   vo2max: { unit: 'ml/kg/min', digits: 1 },
   steps: { unit: 'steps', digits: 0 },
   active_energy: { unit: 'kcal', digits: 0 },
@@ -86,20 +92,38 @@ export const STATE_WORD: Record<SignalState, string> = {
   unknown: 'unknown',
 };
 
-/** The window as one slot a day; null where no reading exists. */
-export function slots(series: readonly DayValue[], end: string): (number | null)[] {
-  const first = dayNumber(end) - WINDOW_DAYS + 1;
-  const out = Array.from({ length: WINDOW_DAYS }, (): number | null => null);
+/** Days with data that the last value is held against. Null when there is no last value. */
+export function earlierDays({ latest, baseline, series }: Signal): number | null {
+  if (!latest) return null;
+  if (baseline) return baseline.days;
+  const last = dayNumber(latest.day);
+  return series.filter(({ day }) => dayNumber(day) < last && dayNumber(day) >= last - USUAL_DAYS).length;
+}
+
+/** The reason in a few words, for a row. The importer's whole sentence stands in the large view. */
+export function shortReason(signal: Signal): string {
+  const { id, baseline, state, why, broken } = signal;
+  if (baseline && state !== 'unknown') {
+    return `${state === 'usual' ? 'inside' : state} your usual ${sayRange(id, baseline.low, baseline.high)}`;
+  }
+  if (broken) return why;
+  const days = earlierDays(signal);
+  if (days === null) return 'no readings in this file';
+  return days < DAYS_NEEDED ? `usual not known, ${days} of ${DAYS_NEEDED} earlier days` : why;
+}
+
+/** `length` days from `start` on, one slot a day; null where no reading exists. */
+export function slots(series: readonly DayValue[], start: number, length: number): (number | null)[] {
+  const out = Array.from({ length }, (): number | null => null);
   for (const { day, value } of series) {
-    const index = dayNumber(day) - first;
-    if (index >= 0 && index < WINDOW_DAYS) out[index] = value;
+    const index = dayNumber(day) - start;
+    if (index >= 0 && index < length) out[index] = value;
   }
   return out;
 }
 
-export const windowIndex = (day: string, end: string) => dayNumber(day) - dayNumber(end) + WINDOW_DAYS - 1;
 /** The middle of a day's slot, in percent of the axis. */
-export const slotX = (index: number) => ((index + 0.5) / WINDOW_DAYS) * 100;
+export const slotX = (index: number, length: number) => ((index + 0.5) / length) * 100;
 
 /** Empty runs long enough to name. A signal measured once a week is not "missing" for six days. */
 export function gaps(values: readonly (number | null)[]): { from: number; length: number }[] {
@@ -163,10 +187,16 @@ export const dotPath = (values: readonly (number | null)[], y: (v: number) => nu
     )
     .join('');
 
-/** The trend as a line over the last 28 days, through the middle of what was measured there. */
-export function trendLine(signal: Signal, values: readonly (number | null)[]) {
-  const recent = values.slice(-TREND_DAYS).filter((v) => v !== null);
-  if (signal.trend === null || recent.length < 2) return null;
-  const mean = recent.reduce((a, b) => a + b, 0) / recent.length;
-  return { from: mean - signal.trend / 2, to: mean + signal.trend / 2 };
+/** The trend over the 28 days that end with the last value, through the middle of what was measured there. */
+export function trendLine({ latest, trend, series }: Signal) {
+  if (!latest || trend === null) return null;
+  const to = dayNumber(latest.day);
+  const from = to - TREND_DAYS + 1;
+  const values = series
+    .filter(({ day }) => dayNumber(day) >= from && dayNumber(day) <= to)
+    .map((p) => p.value)
+    .sort((a, b) => a - b);
+  if (values.length < 2) return null;
+  const middle = (values[Math.floor((values.length - 1) / 2)]! + values[Math.ceil((values.length - 1) / 2)]!) / 2;
+  return { from, to, low: middle - trend / 2, high: middle + trend / 2 };
 }
