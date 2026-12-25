@@ -31,7 +31,7 @@ The ground is `--bg-void`, flat. No photo, wallpaper, starfield or planet behind
 | hover | `#221515` | `#f1ebeb` | `--surface-control-hover` |
 | selected | `#3a1215` | `#fbe6e6` | `--surface-node-selected` |
 | line | `#332020` | `#cfc2c2` | `--hv-edge-dim`, `--border-hairline` |
-| strong line | `#5e3838` | `#8d7676` | `--border-hairline-strong` |
+| strong line | `#845050` | `#8d7676` | `--border-hairline-strong` |
 
 No glow, blur, shadow, gradient, sheen, tilt or specular edge. The `--glass-*`, fringe and tilt tokens keep their names, and every saved glass, fringe or tilt setting gives this same solid skin, so `prefers-reduced-transparency` has nothing left to remove. A token that was a shadow, blur, gradient or picture is `none`. Do not put one in a comma list: `none` there drops the whole declaration.
 

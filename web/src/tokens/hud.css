@@ -8,9 +8,9 @@
   --hv-orb-disc-bg: var(--surface-control);
   --hv-orb-disc-border: var(--border-hairline-strong);
   --hv-orb-disc-light: #ece2e2;
-  --hv-orb-disc-shadow: none;
+  --hv-orb-disc-shadow: 0 0 transparent;
   --hv-liquid-glass-bg: var(--hv-surface);
-  --hv-liquid-glass-shadow: none;
+  --hv-liquid-glass-shadow: 0 0 transparent;
   --chart-grid: var(--border-hairline);
   --chart-muted: var(--text-tertiary);
   --chart-track: var(--border-hairline);
@@ -31,11 +31,11 @@
   --solar-starfield: #080606;
   --solar-sun-color: #bdaaaa;
   --solar-sun-glow: #080606;
-  --solar-ambient-light: #5e3838;
+  --solar-ambient-light: #845050;
   --solar-sun-light: #ece2e2;
   --solar-orbit-ring: #332020;
-  --solar-orbit-ring-active: #5e3838;
-  --solar-earth-atmosphere: #5e3838;
+  --solar-orbit-ring-active: #845050;
+  --solar-earth-atmosphere: #845050;
   --solar-fallback-scrim: var(--bg-void);
 
   /* Station accents. One accent for all: green is what you can act on or have chosen. */

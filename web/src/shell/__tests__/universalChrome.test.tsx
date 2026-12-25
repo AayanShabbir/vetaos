@@ -167,8 +167,18 @@ describe('frame lines sit at the top, and nothing is fixed along the bottom', ()
 
   it('lifts the Engine status line above the page heading, one 24px line', () => {
     const bar = rule(css('stations/engine/shared/EngineStatusBar.module.css'), 'bar');
-    expect(bar).toMatch(/order:\s*-1/);
     expect(bar).toMatch(/height:\s*24px/);
+    // First in the markup too, so the Tab key follows the eye.
+    render(
+      <MemoryRouter initialEntries={['/engine/fleet']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const heading = document.querySelector('[data-testid="search-key"]')!;
+    const line = document.querySelector('[data-testid="engine-workspace-bar"]')!;
+    expect(line.compareDocumentPosition(heading)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it('shows the key that opens the command palette on both kinds of heading', () => {

@@ -36,8 +36,8 @@ function EngineTab() {
 export function EngineStation() {
   return (
     <div className={styles.frame} data-space="engine">
-      <EngineTab />
       <EngineStatusBar />
+      <EngineTab />
     </div>
   );
 }

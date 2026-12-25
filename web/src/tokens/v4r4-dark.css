@@ -71,7 +71,7 @@
   --p2r3-cyan-soft: var(--surface-node-selected);
   --p2r3-cyan-edge: var(--hv-accent);
   --p2r3-chrome-blur: 0px;
-  --p2r3-overlay-shadow: none;
+  --p2r3-overlay-shadow: 0 0 transparent;
 
   /* Legacy hv-* aliases */
   --p2r3-hv-accent: var(--hv-accent);
@@ -149,19 +149,19 @@
   --p2r3-glass-window-blur: 0px;
   --p2r3-glass-window-sat: 100%;
   --p2r3-glass-window-rim: var(--border-hairline);
-  --p2r3-glass-window-shadow: none;
+  --p2r3-glass-window-shadow: 0 0 transparent;
   --p2r3-glass-card-fill: var(--hv-surface);
   --p2r3-glass-card-solid: var(--hv-surface);
   --p2r3-glass-card-blur: 0px;
   --p2r3-glass-card-sat: 100%;
   --p2r3-glass-card-rim: var(--border-hairline);
-  --p2r3-glass-card-shadow: none;
+  --p2r3-glass-card-shadow: 0 0 transparent;
   --p2r3-glass-row-fill: var(--surface-control);
   --p2r3-glass-row-fill-hover: var(--surface-control-hover);
   --p2r3-glass-row-solid: var(--surface-control);
   --p2r3-glass-row-blur: 0px;
   --p2r3-glass-row-rim: var(--border-hairline);
-  --p2r3-glass-row-shadow: none;
+  --p2r3-glass-row-shadow: 0 0 transparent;
 
   /* Bevels: none */
   --p2r3-bevel-inward-right: none;
@@ -175,7 +175,7 @@
   --p2r3-disk-bg: var(--surface-control);
   --p2r3-disk-rim: var(--border-hairline);
   --p2r3-disk-rim-active: var(--hv-accent);
-  --p2r3-disk-shadow: none;
+  --p2r3-disk-shadow: 0 0 transparent;
 
   /* Header and chrome */
   --p2r3-track-fill: var(--surface-control);

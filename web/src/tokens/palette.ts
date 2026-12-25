@@ -26,7 +26,7 @@ export const CHART_PALETTE = {
   heatmapFill: (t: number) => `rgba(255,75,69,${(0.18 + t * 0.72).toFixed(2)})`,
   ringTrackStroke: 'var(--chart-track)',
   fleetLatencyActive: '#bdaaaa',
-  fleetLatencyMuted: '#5e3838',
+  fleetLatencyMuted: '#845050',
   fleetGatesUnverified: '#9e8a8a',
   fleetGatesBlocked: '#ff4b45',
 } as const;

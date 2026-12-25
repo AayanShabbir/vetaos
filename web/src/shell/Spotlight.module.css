@@ -45,6 +45,11 @@
   font: inherit;
 }
 
+.vetaSpotlightInput:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
 .vetaSpotlightInput::placeholder {
   color: var(--hv-text-tertiary);
   opacity: 1;
@@ -73,7 +78,8 @@
 }
 
 .vetaSpotlightAsk:focus-visible {
-  outline: none;
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
   background: var(--surface-node-selected);
   color: var(--hv-text-primary);
 }

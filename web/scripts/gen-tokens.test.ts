@@ -40,7 +40,9 @@ describe('gen-tokens', () => {
     for (const [, name, value] of generated.matchAll(/^\s*(--[a-z0-9-]+): (.+);$/gm)) {
       if (/^--(cut|radius|hv-chamfer|hv-radius)-/.test(name ?? '')) expect(value, name).toBe('0px');
       if (/-(shadow|glow)$|^--shadow-/.test(name ?? '') && !/^--apple-/.test(name ?? ''))
-        expect(value, name).toBe('none');
+        // Not `none`: inside a list it would make the whole box-shadow invalid. A glow may be `none`.
+        expect(['none', '0 0 transparent'], name).toContain(value);
+      if (/^--.*shadow/.test(name ?? '')) expect(value, name).not.toBe('none');
       if (/^--(hv-)?motion-/.test(name ?? '')) expect(parseInt(value ?? '', 10), name).toBeLessThanOrEqual(120);
     }
   });

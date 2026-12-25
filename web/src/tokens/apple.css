@@ -14,7 +14,7 @@
   --station-window-saturate: 100%;
   --station-window-filter: none;
   --station-window-border: 1px solid var(--border-hairline);
-  --station-window-shadow: none;
+  --station-window-shadow: 0 0 transparent;
   --station-card-fill: var(--hv-surface);
   --station-card-border: 1px solid var(--border-hairline);
   --apple-system-blue: var(--apple-blue);
@@ -60,9 +60,9 @@
   /* Shell, segmented, switch, and QuickLook helper tokens (zero raw literals in component CSS Modules) */
   --apple-segmented-bg: var(--hv-surface);
   --apple-segmented-indicator-bg: var(--surface-node-selected);
-  --apple-segmented-indicator-shadow: none;
+  --apple-segmented-indicator-shadow: 0 0 transparent;
   --apple-switch-off: var(--border-hairline-strong);
-  --apple-switch-knob-shadow: none;
+  --apple-switch-knob-shadow: 0 0 transparent;
   --apple-scrim: var(--bg-backdrop-modal);
   --apple-ql-paper: var(--hv-surface);
   --apple-ql-card-bg: var(--surface-control);
@@ -72,9 +72,9 @@
   --apple-ql-close-bg: var(--surface-control);
   --apple-ql-close-ink: var(--text-primary);
   --apple-ql-chip-ink: var(--text-inverse);
-  --apple-ql-shadow: none;
-  --apple-ql-thumb-shadow: none;
-  --apple-ql-art-shadow: none;
+  --apple-ql-shadow: 0 0 transparent;
+  --apple-ql-thumb-shadow: 0 0 transparent;
+  --apple-ql-art-shadow: 0 0 transparent;
   --apple-white: var(--text-inverse);
   --apple-ql-ink-strong: var(--text-secondary);
   --apple-ql-ink-faint: var(--text-tertiary);
@@ -105,8 +105,8 @@
   --apple-spotlight-fill: var(--hv-surface);
   --apple-spotlight-blur: none;
   --apple-station-tab-active-bg: var(--surface-node-selected);
-  --apple-station-tab-active-shadow: none;
-  --apple-segmented-shadow: none;
+  --apple-station-tab-active-shadow: 0 0 transparent;
+  --apple-segmented-shadow: 0 0 transparent;
   --apple-station-tab-color: var(--text-secondary);
   --apple-focus-white: var(--text-primary);
 
