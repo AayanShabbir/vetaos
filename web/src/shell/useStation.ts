@@ -157,6 +157,25 @@ function readInitialSubTabs(search: string): Record<SubTabStation, string> {
   return next;
 }
 
+/**
+ * The panes that an address names: every sub-tab in its query, and for the station itself the first
+ * pane when the query is silent.
+ */
+function subTabsAt(
+  prev: Record<SubTabStation, string>,
+  station: StationId,
+  search: string,
+): Record<SubTabStation, string> {
+  const params = new URLSearchParams(search);
+  const next = { ...prev };
+  for (const key of Object.keys(DEFAULT_SUB_TABS) as SubTabStation[]) {
+    const named = params.get(key);
+    if (named) next[key] = named;
+    else if (key === station) next[key] = DEFAULT_SUB_TABS[key];
+  }
+  return next;
+}
+
 export interface StationContextValue {
   activeDomain: StationId;
   activeTab: StationId | EngineTabId;
@@ -236,7 +255,9 @@ interface SavedViewContext {
 function captureFocusSelector(fallbackSelector?: string): string | null {
   if (typeof document === 'undefined') return fallbackSelector ?? null;
   const active = document.activeElement;
-  if (active instanceof HTMLElement && active !== document.body && active !== document.documentElement) {
+  // Veta stays open beside the stations, so her controls are no place to come back to.
+  const inVeta = active?.closest('#veta-ai-drawer, #veta-page');
+  if (active instanceof HTMLElement && !inVeta && active !== document.body && active !== document.documentElement) {
     const testId = active.getAttribute('data-testid');
     if (testId) return `[data-testid="${CSS.escape(testId)}"]`;
     const lifeId = active.getAttribute('data-life-id');
@@ -321,11 +342,13 @@ export function StationProvider({
     setSharedDraftState(next);
   }, []);
 
-  // Back/Forward restore the Life pane from the URL. selectSubTab writes ?life= via replaceState and keeps state in sync itself.
+  // Back/Forward restore the pane from the URL. selectSubTab writes it via replaceState and keeps state in sync itself.
   useEffect(() => {
     const onPop = () => {
-      const life = new URLSearchParams(window.location.search).get('life') ?? 'today';
-      setActiveSubTabs((prev) => (prev.life === life ? prev : { ...prev, life }));
+      const { pathname, search, hash } = window.location;
+      const { domain } = resolveStationFromLocation(pathname, search, hash);
+      const life = new URLSearchParams(search).get('life') ?? 'today';
+      setActiveSubTabs((prev) => ({ ...subTabsAt(prev, domain, search), life }));
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -447,6 +470,23 @@ export function StationProvider({
     [],
   );
 
+  /** What every way out of a station must note, so that Back finds it again. */
+  const noteDeparture = useCallback(
+    (to: StationId, returnFocusSelector?: string) => {
+      const from = resolution.domain;
+      if (to === 'engine') {
+        if (from === 'engine') return;
+        captureAppleReturnContext(from, returnFocusSelector);
+        setPreviousStation(from);
+        return;
+      }
+      if (from !== to) setStationReturn((prev) => ({ target: from, seq: (prev?.seq ?? 0) + 1 }));
+      setRestoreState((prev) => ({ ...prev, pending: null }));
+      setPreviousStation(to);
+    },
+    [captureAppleReturnContext, resolution.domain],
+  );
+
   const selectStation = useCallback(
     (
       id: StationId | 'vault' | EngineTabId,
@@ -456,20 +496,14 @@ export function StationProvider({
 
       if (ENGINE_TABS.has(normalized)) {
         const engTab = normalized as EngineTabId;
-        if (resolution.domain !== 'engine') {
-          captureAppleReturnContext(resolution.domain, opts?.returnFocusSelector);
-          setPreviousStation(resolution.domain);
-        }
+        noteDeparture('engine', opts?.returnFocusSelector);
         setLastEngineTab(engTab);
         navigateIfChanged(ENGINE_ROUTE_MAP[engTab]);
         return;
       }
 
       if (normalized === 'engine') {
-        if (resolution.domain !== 'engine') {
-          captureAppleReturnContext(resolution.domain, opts?.returnFocusSelector);
-          setPreviousStation(resolution.domain);
-        }
+        noteDeparture('engine', opts?.returnFocusSelector);
         const targetTab = opts?.subTab ?? lastEngineTab;
         setLastEngineTab(targetTab);
         if (targetTab === 'orbital') {
@@ -483,26 +517,19 @@ export function StationProvider({
       }
 
       const appleId = normalized as AppleStationId;
-      if (resolution.domain !== appleId) {
-        setStationReturn((prev) => ({ target: resolution.domain, seq: (prev?.seq ?? 0) + 1 }));
-      }
-      setRestoreState((prev) => ({ ...prev, pending: null }));
-      setPreviousStation(appleId);
+      noteDeparture(appleId);
       navigateIfChanged(STATION_ROUTE_MAP[appleId]);
     },
-    [captureAppleReturnContext, lastEngineTab, navigateIfChanged, resolution.domain],
+    [lastEngineTab, navigateIfChanged, noteDeparture],
   );
 
   const selectEngineTab = useCallback(
     (tab: EngineTabId) => {
-      if (resolution.domain !== 'engine') {
-        captureAppleReturnContext(resolution.domain);
-        setPreviousStation(resolution.domain);
-      }
+      noteDeparture('engine');
       setLastEngineTab(tab);
       navigateIfChanged(ENGINE_ROUTE_MAP[tab]);
     },
-    [captureAppleReturnContext, navigateIfChanged, resolution.domain],
+    [navigateIfChanged, noteDeparture],
   );
 
   const selectSubTab = useCallback((station: SubTabStation, subId: string) => {
@@ -522,10 +549,7 @@ export function StationProvider({
 
   const openEngineWorkspace = useCallback(
     (returnFocusSelector?: string) => {
-      if (resolution.domain !== 'engine') {
-        captureAppleReturnContext(resolution.domain);
-        setPreviousStation(resolution.domain);
-      }
+      noteDeparture('engine');
       const earthSnapshot: SavedViewContext = {
         focusSelector: captureFocusSelector(
           returnFocusSelector ?? '[data-testid="earth-open-workspace"]',
@@ -536,7 +560,7 @@ export function StationProvider({
       setLastEngineTab('orbital');
       navigateIfChanged('/engine/workspace');
     },
-    [captureAppleReturnContext, navigateIfChanged, resolution.domain],
+    [navigateIfChanged, noteDeparture],
   );
 
   const leaveWorkspaceToEarth = useCallback(() => {
@@ -610,26 +634,33 @@ export function StationProvider({
     (path: string) => {
       const [, pathname = path, search = ''] = /^([^?#]*)(\?[^#]*)?/.exec(path) ?? [];
       const target = resolveStationFromLocation(pathname, search, '');
-      if (target.domain === 'engine') {
-        if (resolution.domain !== 'engine') setPreviousStation(resolution.domain);
-        setLastEngineTab(target.engineTab);
-      } else {
-        setPreviousStation(target.domain);
-      }
-      navigateIfChanged(path);
+      noteDeparture(target.domain);
+      if (target.domain === 'engine') setLastEngineTab(target.engineTab);
+      setActiveSubTabs((prev) => subTabsAt(prev, target.domain, search));
+      // selectSubTab changes the address behind the router's back, so an "equal" path is written again.
+      navigate(path, { replace: path === `${location.pathname}${location.search}` });
     },
-    [navigateIfChanged, resolution.domain],
+    [location.pathname, location.search, navigate, noteDeparture],
   );
+
+  // While the Veta page is on screen it takes the drawer's place: the same keys lead to its input.
+  const focusVetaPage = useCallback(() => {
+    const input = document.getElementById('veta-page-input');
+    input?.focus({ preventScroll: true });
+    return input !== null;
+  }, []);
 
   const openAthena = useCallback(
     (initialPrompt?: string) => {
-      setAthenaOpen(true);
+      if (!focusVetaPage()) setAthenaOpen(true);
       if (initialPrompt) veta.send(initialPrompt, vetaScreen);
     },
-    [veta, vetaScreen],
+    [focusVetaPage, veta, vetaScreen],
   );
   const closeAthena = useCallback(() => setAthenaOpen(false), []);
-  const toggleAthena = useCallback(() => setAthenaOpen((v) => !v), []);
+  const toggleAthena = useCallback(() => {
+    if (!focusVetaPage()) setAthenaOpen((v) => !v);
+  }, [focusVetaPage]);
 
   const openCommandPalette = useCallback(() => setCommandPaletteOpen(true), []);
   const closeCommandPalette = useCallback(() => setCommandPaletteOpen(false), []);

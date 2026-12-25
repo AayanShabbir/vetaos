@@ -62,6 +62,46 @@ describe('Veta chat store', () => {
     expect(says(chat)).toEqual({ state: 'working', words: 'Working in Plan: read tasks' });
   });
 
+  it('shows the running answer over an older action that still waits', async () => {
+    let asked = 0;
+    const chat = createVetaChat({
+      feed: 'SAMPLE',
+      async *ask(_text, _screen, signal) {
+        asked += 1;
+        if (asked === 1) {
+          yield ACTION;
+          yield { type: 'done' };
+          return;
+        }
+        yield { type: 'tool_start', id: 't', module: 'Plan', tool: 'read tasks' };
+        await new Promise((resolve) => signal.addEventListener('abort', resolve));
+      },
+    });
+    chat.send('First', SCREEN);
+    await settle();
+    expect(says(chat).state).toBe('waiting');
+    chat.send('Second', SCREEN);
+    await settle();
+    expect(says(chat)).toEqual({ state: 'working', words: 'Working in Plan: read tasks' });
+    chat.stop();
+    expect(says(chat).state).toBe('waiting');
+  });
+
+  it('stops saying that she waits once the owner has decided', async () => {
+    const decide = () => Promise.resolve({ ok: true } as const);
+    const chat = createVetaChat(client([ACTION], { open: true, decide }));
+    chat.send('Hello', SCREEN);
+    await settle();
+    expect(says(chat).state).toBe('waiting');
+    await chat.confirm(last(chat).id, 'c1');
+    expect(says(chat).state).toBe('thinking');
+  });
+
+  it('gives the reason that the client gives for being offline', () => {
+    const chat = createVetaChat({ ...offlineClient, offline: 'the gateway refused the connection' });
+    expect(says(chat)).toEqual({ state: 'offline', words: 'Offline: the gateway refused the connection' });
+  });
+
   it('stops at once, drops what comes later, and never calls an unfinished tool done', async () => {
     let late!: () => void;
     const chat = createVetaChat({

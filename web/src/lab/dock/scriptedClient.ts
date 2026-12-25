@@ -78,11 +78,13 @@ export const sceneAsk = (id: SceneId) => SCENES[id].ask;
 function pause(ms: number | null, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve();
-    const timer = ms === null ? undefined : setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => {
+    const end = () => {
       clearTimeout(timer);
+      signal.removeEventListener('abort', end);
       resolve();
-    });
+    };
+    const timer = ms === null ? undefined : setTimeout(end, ms);
+    signal.addEventListener('abort', end);
   });
 }
 

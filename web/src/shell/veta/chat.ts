@@ -148,6 +148,8 @@ export function createVetaChat(firstClient: VetaClient): VetaChat {
   const setAction = (turnId: string, confirmId: string, change: Partial<VetaPrepared>) =>
     update(turnId, (turn) => ({
       ...turn,
+      // Once the owner has decided, she no longer waits.
+      run: turn.run === 'waiting' ? 'thinking' : turn.run,
       actions: turn.actions.map((action) => (action.confirmId === confirmId ? { ...action, ...change } : action)),
     }));
   const pending = (turnId: string, confirmId: string) =>
@@ -257,17 +259,18 @@ const RUN_WORDS: Record<VetaRunState, string> = {
 
 /** Her state for the avatar, and the same state as one line of words. */
 export function describeVeta({ client, turns }: VetaChatSnapshot): { state: VetaState; words: string } {
-  if (turns.some((turn) => turn.actions.some((action) => action.status === 'pending'))) {
+  const active = turns.find((turn) => turn.status === 'running');
+  // A running answer comes first; an older card that still waits is named again when it ends.
+  if ((active ? [active] : turns).some((turn) => turn.actions.some((action) => action.status === 'pending'))) {
     return { state: 'waiting', words: 'Waits for you: confirm or cancel' };
   }
-  const active = turns.find((turn) => turn.status === 'running');
   if (active) {
     const tool = active.tools.filter((item) => item.status === 'running').at(-1);
     return tool
       ? { state: 'working', words: `Working in ${tool.module}: ${tool.tool}` }
       : { state: active.run, words: RUN_WORDS[active.run] };
   }
-  if (client.offline) return { state: 'offline', words: 'Offline: no brain connected yet' };
+  if (client.offline) return { state: 'offline', words: `Offline: ${client.offline}` };
   const last = turns.at(-1);
   if (last?.status === 'failed') return { state: 'failed', words: 'The last answer failed' };
   if (last?.status === 'stopped') return { state: 'idle', words: 'Ready: you stopped the last answer' };
