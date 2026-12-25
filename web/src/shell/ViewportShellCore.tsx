@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { useOptics } from '../hooks/useOptics';
+import { useHeadingFocus, useSpotlightReturn } from '../hooks/useHeadingFocus';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useOptics } from '../hooks/useOptics';
+import { useVetaPage } from '../hooks/useVetaPage';
+import { useMotionLevel } from '../motion';
+import { useSound } from '../sound';
 import { AthenaDrawer } from './AthenaDrawer';
 import { type BackdropOwner, resolveBackdropOwner, SOLAR_FOCUS, type SolarFocusTarget } from './backdropArbiter';
 import { CommandPalette } from './CommandPalette';
@@ -11,6 +15,8 @@ import { type SolarScheduler } from './solar/solarScene';
 import { Spotlight } from './Spotlight';
 import { StationSwitcher } from './StationSwitcher';
 import { useStation } from './useStation';
+import { VetaPage } from './veta/VetaPage';
+import type { RenderVetaAvatar } from './veta/VetaPanel';
 import { Wallpaper } from './Wallpaper';
 import styles from './ViewportShell.module.css';
 
@@ -35,17 +41,50 @@ export interface ViewportShellCoreProps {
   scheduler?: SolarScheduler;
   loadThree?: () => Promise<unknown>;
   renderSolar: (args: SolarSlotRenderArgs) => ReactNode;
+  /** Veta's body, for the drawer and for the /veta page. Only one of the two is ever mounted. */
+  renderAvatar?: RenderVetaAvatar;
+}
+
+const NOTICE_MS = 3000;
+
+/** The `m` key and the command line change sound and motion without a button, so the change is said in words. */
+function DeviceNotice() {
+  const { muted } = useSound();
+  const level = useMotionLevel();
+  const [seen, setSeen] = useState({ muted, level });
+  const [notice, setNotice] = useState<string | null>(null);
+  if (seen.muted !== muted || seen.level !== level) {
+    setSeen({ muted, level });
+    if (seen.level !== level) setNotice(`Motion is ${level} now.`);
+    else setNotice(muted ? 'Sound is off. The m key turns it on.' : 'Sound is on. The m key turns it off.');
+  }
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  return (
+    <p id="device-notice" className={styles.deviceNotice} role="status" hidden={!notice}>
+      {notice}
+    </p>
+  );
 }
 
 export function ViewportShellCore({
   scheduler: schedulerProp,
   loadThree,
   renderSolar,
+  renderAvatar,
 }: ViewportShellCoreProps) {
   const scheduler = schedulerProp ?? DEFAULT_HANDOFF_SCHEDULER;
   const { optics } = useOptics();
-  useKeyboardShortcuts();
-  const { activeDomain, activeTab } = useStation();
+  const { onVeta, leaveVeta } = useVetaPage();
+  useKeyboardShortcuts(onVeta ? leaveVeta : undefined);
+  const { activeDomain, activeTab, commandPaletteOpen, spotlightOpen, subView } = useStation();
+  useHeadingFocus(onVeta ? 'veta' : `${activeTab} ${subView ?? ''}`, commandPaletteOpen);
+  useSpotlightReturn(spotlightOpen);
   const [documentHidden, setDocumentHidden] = useState<boolean>(
     () => typeof document !== 'undefined' && Boolean(document.hidden),
   );
@@ -63,12 +102,13 @@ export function ViewportShellCore({
     };
   }, []);
 
-  const owner = resolveBackdropOwner({ domain: activeDomain, documentHidden });
+  // The Sun stops under the /veta page as it does in a hidden window.
+  const owner = resolveBackdropOwner({ domain: activeDomain, documentHidden: documentHidden || onVeta });
   const solarFocus = SOLAR_FOCUS;
 
   // The solar stage is mounted by the first visit to Life, then kept (stopped) for a quick return.
-  const [solarMounted, setSolarMounted] = useState(activeDomain === 'life');
-  if (activeDomain === 'life' && !solarMounted) setSolarMounted(true);
+  const [solarMounted, setSolarMounted] = useState(activeDomain === 'life' && !onVeta);
+  if (activeDomain === 'life' && !onVeta && !solarMounted) setSolarMounted(true);
 
   // Deferred start (R1 / B2): the solar stage stops at once when Life loses the screen, and starts on
   // the next rAF. A start that is still waiting is cancelled when the owner changes back.
@@ -126,7 +166,8 @@ export function ViewportShellCore({
     >
       <Wallpaper />
       {renderSolar({
-        mounted: solarMounted,
+        // One 3D context in the app: on the /veta page it belongs to the avatar.
+        mounted: solarMounted && !onVeta,
         solarRef,
         active: solarActive,
         focus: solarFocus,
@@ -138,12 +179,13 @@ export function ViewportShellCore({
         <MarsTarget projectMars={projectMars} />
       ) : null}
       <main id="v4-stage-viewport" className={`v4-stage-viewport ${styles.stageViewport}`}>
-        <StationSwitcher />
+        {onVeta ? <VetaPage renderAvatar={renderAvatar} /> : <StationSwitcher />}
       </main>
       <EngineChrome />
       <Spotlight />
-      <AthenaDrawer />
+      {onVeta ? null : <AthenaDrawer renderAvatar={renderAvatar} />}
       <CommandPalette />
+      <DeviceNotice />
     </div>
   );
 }

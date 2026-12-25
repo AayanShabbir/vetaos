@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../App';
+import { readSound, setMuted } from '../../sound';
 
 describe('Global keyboard shortcuts', () => {
   it('switches stations with Cmd+1..7', () => {
@@ -244,6 +245,84 @@ describe('Global keyboard shortcuts', () => {
     expect(screen.getByTestId('diagnostics-button')).toHaveAttribute('aria-expanded', 'false');
     expect(document.documentElement.dataset.domain).toBe('engine');
     await act(async () => {});
+  });
+
+  it('closes the drawer first while the owner is in it, and the panel first while the owner is on the page', async () => {
+    start('/engine/plan');
+    const diagnostics = screen.getByTestId('diagnostics-button');
+    const drawer = document.getElementById('veta-ai-drawer');
+    const openBoth = () => {
+      fireEvent.click(diagnostics);
+      fireEvent.keyDown(window, { key: 'j', ctrlKey: true });
+    };
+    openBoth();
+    press('Escape', document.activeElement!);
+    expect(drawer).toHaveAttribute('hidden');
+    expect(diagnostics).toHaveAttribute('aria-expanded', 'true');
+    press('Escape', document.body);
+    expect(diagnostics).toHaveAttribute('aria-expanded', 'false');
+
+    openBoth();
+    diagnostics.focus();
+    press('Escape', diagnostics);
+    expect(diagnostics).toHaveAttribute('aria-expanded', 'false');
+    expect(drawer).not.toHaveAttribute('hidden');
+    await act(async () => {});
+  });
+
+  it('turns the sound off and on with m, says so, and never while typing', () => {
+    start('/life');
+    const notice = () => document.getElementById('device-notice')!;
+    try {
+      press('m');
+      expect(readSound().muted).toBe(true);
+      expect(notice()).toHaveTextContent('Sound is off.');
+      press('m');
+      expect(readSound().muted).toBe(false);
+      expect(notice()).toHaveTextContent('Sound is on.');
+      press(':');
+      press('m', document.getElementById('command-palette-input')!);
+      expect(readSound().muted).toBe(false);
+    } finally {
+      act(() => setMuted(false));
+    }
+  });
+
+  it('gives the focus back when Ask Veta closes, and leaves it in the drawer after a question', () => {
+    start('/engine/plan');
+    const diagnostics = screen.getByTestId('diagnostics-button');
+    const spotlight = document.getElementById('veta-spotlight-input') as HTMLInputElement;
+    diagnostics.focus();
+    fireEvent.keyDown(window, { code: 'Space', ctrlKey: true });
+    expect(spotlight).toHaveFocus();
+    press('Escape', spotlight);
+    expect(diagnostics).toHaveFocus();
+    fireEvent.keyDown(window, { code: 'Space', ctrlKey: true });
+    fireEvent.change(spotlight, { target: { value: 'Hi' } });
+    fireEvent.submit(document.getElementById('veta-spotlight-form')!);
+    expect(document.getElementById('veta-ai-input')).toHaveFocus();
+  });
+
+  it('puts the focus on the heading of the new screen when the old one took it away', () => {
+    start('/engine/plan');
+    screen.getByTestId('diagnostics-button').focus();
+    press('6');
+    expect(screen.getByRole('heading', { level: 1, name: 'Fleet' })).toHaveFocus();
+    // A focus that is still on the page is left where it is.
+    const tab = screen.getByTestId('engine-tab-fleet');
+    tab.focus();
+    press('2');
+    expect(tab).toHaveFocus();
+  });
+
+  it('puts the focus on the heading when the command line closes and its opener is gone', () => {
+    start('/engine/plan');
+    const opener = document.body.appendChild(document.createElement('button'));
+    opener.focus();
+    press('?', opener);
+    opener.remove();
+    press('Escape', document.activeElement!);
+    expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toHaveFocus();
   });
 
   it('stays on the screen when a panel already took the Escape', () => {

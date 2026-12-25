@@ -1,10 +1,12 @@
 import { DeferredSolarStage } from './DeferredSolarStage';
 import { ViewportShellCore } from './ViewportShellCore';
 import type { SolarScheduler } from './solar/solarScene';
+import type { RenderVetaAvatar } from './veta/VetaPanel';
 
 export interface ViewportShellProps {
   scheduler?: SolarScheduler;
   loadThree?: () => Promise<unknown>;
+  renderAvatar?: RenderVetaAvatar;
 }
 
 export function ViewportShell(props: ViewportShellProps = {}) {

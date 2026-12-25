@@ -22,3 +22,24 @@
   pointer-events: none;
   z-index: auto;
 }
+
+/* One line below the command line's own notice (48px), so both can be read. */
+.deviceNotice {
+  position: fixed;
+  top: 88px;
+  left: 50%;
+  z-index: 110;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 8px 16px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--surface-control);
+  color: var(--hv-text-primary);
+  font: 400 var(--type-data-size)/16px var(--font-mono);
+  pointer-events: none;
+}
+
+.deviceNotice[hidden] {
+  display: none;
+}

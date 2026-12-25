@@ -15,10 +15,13 @@ import styles from './kit.module.css';
 const cx = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ');
 
 export type Tone = 'ok' | 'wait' | 'fail' | 'idle';
+/** A chip can also say that something runs right now. */
+export type ChipTone = Tone | 'run';
 
-const TONE_GLYPH: Record<Tone, string> = { ok: '●', wait: '◆', fail: '▲', idle: '○' };
-const TONE_CLASS: Record<Tone, string | undefined> = {
+const TONE_GLYPH: Record<ChipTone, string> = { ok: '●', run: '►', wait: '◆', fail: '▲', idle: '○' };
+const TONE_CLASS: Record<ChipTone, string | undefined> = {
   ok: styles.ok,
+  run: styles.run,
   wait: styles.wait,
   fail: styles.fail,
   idle: '',
@@ -299,7 +302,7 @@ export function StateChip({
   boxed,
   children,
   ...rest
-}: ComponentProps<'span'> & { tone?: Tone; boxed?: boolean }) {
+}: ComponentProps<'span'> & { tone?: ChipTone; boxed?: boolean }) {
   return (
     <span {...rest} className={cx(styles.chip, TONE_CLASS[tone], boxed && styles.tag)}>
       <span aria-hidden="true">{TONE_GLYPH[tone]}</span>
@@ -355,7 +358,7 @@ export function TaskCard({
   who: ReactNode;
   title: ReactNode;
   state: ReactNode;
-  tone?: Tone;
+  tone?: ChipTone;
   trailing?: ReactNode;
   selected?: boolean;
 }) {
@@ -432,11 +435,13 @@ export function PageHeading({
     const toggle: NamedAction = {
       name: 'page.diagnostics',
       label: () => 'Open or close Diagnostics',
+      outside: false,
       run: () => setOpen((v) => !v),
     };
     const close: NamedAction = {
       name: 'page.diagnosticsClose',
       label: () => 'Close Diagnostics',
+      outside: false,
       run: () => {
         setOpen(false);
         trigger.current?.focus();
@@ -445,6 +450,7 @@ export function PageHeading({
     const reread: NamedAction = {
       name: 'page.reread',
       label: (sourceId) => `Read ${sourceId} again`,
+      outside: false,
       run: (sourceId) => rereads.current.get(sourceId)?.(),
     };
     return { toggle, close, reread };

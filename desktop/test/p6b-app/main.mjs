@@ -106,6 +106,8 @@ if (scenario) {
   function lifeReady() {
     return (
       document.readyState === 'complete' &&
+      // The cold start takes every key while it covers the app.
+      !document.querySelector('[data-testid="cold-start"]') &&
       !!document.getElementById('panel-life') &&
       !!document.querySelector('[data-testid="dock-life"]')
     );

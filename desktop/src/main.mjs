@@ -289,6 +289,15 @@ async function waitForRenderer(script, timeoutMs, label) {
   throw new Error(`Smoke wait timed out: ${label}`);
 }
 
+/** The start of the app covers it for a moment and takes every key and click, also scripted ones. */
+async function waitForColdStart() {
+  await waitForRenderer(
+    `Boolean(document.querySelector('#v4-viewport-shell') && !document.querySelector('[data-testid="cold-start"]'))`,
+    15000,
+    'end of the cold start',
+  );
+}
+
 async function readLifecycleSnapshot() {
   const renderer = await mainWindow.webContents.executeJavaScript(measureRendererScript(), true);
   return {
@@ -336,6 +345,7 @@ async function runLifecycleSmoke({ smokeMode }) {
     15000,
     'solar first frames',
   );
+  await waitForColdStart();
   await mainWindow.webContents.executeJavaScript(INSTALL_PROBE_SCRIPT, true);
   await sleep(250);
   const initial = await readLifecycleSnapshot();
@@ -575,6 +585,7 @@ async function runIdleSmoke({ smokeMode }) {
     15000,
     'reduced-motion solar ready',
   );
+  await waitForColdStart();
   await sleep(500);
   await mainWindow.webContents.executeJavaScript(
     `(() => {
@@ -612,6 +623,7 @@ async function runIdleSmoke({ smokeMode }) {
     15000,
     'resumed solar frames',
   );
+  await waitForColdStart();
   await mainWindow.webContents.executeJavaScript(INSTALL_PROBE_SCRIPT, true);
   await sleep(250);
   const resumedStart = await readLifecycleSnapshot();
@@ -661,6 +673,7 @@ async function runHiddenBootSmoke({ smokeMode }) {
     15000,
     'hidden-boot show frames',
   );
+  await waitForColdStart();
   await sleep(250);
   const visibleStart = await readLifecycleSnapshot();
   await sleep(500);
@@ -707,7 +720,7 @@ async function waitForReducedQuiescence(timeoutMs = 12000) {
 
 async function runLedgerSmoke(mode) {
   await mainWindow.loadURL(`${staticServer.origin}/`);
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  await waitForColdStart();
   const probeScript = `(async () => {
     const out = {
       bridgeKeys: window.vetaosDesktop ? Object.keys(window.vetaosDesktop) : [],
@@ -784,6 +797,7 @@ async function runWorkshopCaptureSmoke({ smokeMode }) {
     fakeMediaDevice: app.commandLine.hasSwitch('use-fake-device-for-media-stream'),
   };
   await mainWindow.loadURL(`${staticServer.origin}/`);
+  await waitForColdStart();
   await mainWindow.webContents.executeJavaScript(WORKSHOP_PROBE_INSTALL, true);
   const boot = await mainWindow.webContents.executeJavaScript(WORKSHOP_PHASE_BOOT, true);
   const goLive = await mainWindow.webContents.executeJavaScript(WORKSHOP_PHASE_GO_LIVE, true);
@@ -866,7 +880,7 @@ async function runBundleSmoke() {
     loadedUrls.add(details.url);
   });
   await mainWindow.loadURL(`${staticServer.origin}/`);
-  await waitForRenderer(`Boolean(document.querySelector('#v4-viewport-shell'))`, 15000, 'shell root');
+  await waitForColdStart();
   const probeScript = `(async () => {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     window.history.pushState({}, '', '/engine/workspace');
@@ -956,6 +970,9 @@ function startApp() {
     );
     session.defaultSession.setPermissionCheckHandler(
       (webContents, permission, requestingOrigin, details) => {
+        // A check is only a question, and the sound of the app asks it too. It gets a no and leaves the
+        // one-shot grant for the capture itself, which always comes through the request handler above.
+        if (permission === 'media') return false;
         return workshopCapture.allowMediaPermissionCheck({
           webContents,
           permission,

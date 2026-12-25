@@ -54,13 +54,13 @@ Dark mode is the design target; light follows the same rules. Text clears 4.5:1 
 
 Roles, harnesses, courses, stations and chart series have no colour of their own: they use neutral ink and are told apart by name, icon and place (`--hv-role-*`, `--hv-harness-*`). Danger buttons have a red line and red ink. Other buttons have a 1px line on a transparent ground.
 
-Status is never colour alone: a shape and a word go with it (`StateChip`). Station CSS holds no colour literals; literals live in `web/src/tokens/` only. The `--apple-*` and `--p2r3-*` names point at the tokens above.
+Status is never colour alone: a shape and a word go with it (`StateChip`: `●` done, `►` running, `◆` waits for you, `▲` failed, `○` not known or idle). Station CSS holds no colour literals; literals live in `web/src/tokens/` only. The `--apple-*` and `--p2r3-*` names point at the tokens above.
 
 ---
 
 ## 3. Typography
 
-One font on every screen: Geist Mono, self-hosted, in two weights, 400 and 600, with no added letter spacing. It runs wider than the old face, so each size went down one step and the line heights stayed: the same words fit the same boxes.
+One font on every screen: Geist Mono, self-hosted, in two weights, 400 and 500, with no added letter spacing. Older rules that still ask for 600 get the 500 cut. It runs wider than the old face, so each size went down one step and the line heights stayed: the same words fit the same boxes.
 
 | Role | Token | Size / line |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Spacing steps are 4, 8, 12, 16, 24, 32, 48, 64; the rhythm is 8. Panels are squa
 
 | Screen | Ultrawide adds |
 | --- | --- |
-| Overview | GitHub and tokens column beside the Earth |
+| Overview | GitHub and tokens column |
 | Plan | evidence column |
 | Pipelines | docked task inspector |
 | Approval | dependency lanes, both outputs, evidence rail |
@@ -117,7 +117,7 @@ Kit components: `Btn`, `Segments`, `SearchField`, `Panel`, `PageHeading`, `Secti
 | default | quiet hairline |
 | hover | the ground goes to the hover tier or the line gets strong; nothing moves |
 | selected | selected ground or inverse video |
-| focus | 1px solid red outline on `:focus-visible`, no halo |
+| focus | 1px solid ice outline on `:focus-visible`, no halo |
 | empty | `Empty`: say what is missing and why |
 | error | shape, word and the way to recover |
 
@@ -133,14 +133,33 @@ Sample data is marked once per screen ("Example data"). A number that was not re
 | `--hv-motion-lock` | 100ms | selection lock |
 | `--hv-motion-rise` | 120ms | content rise |
 | `--hv-motion-open` | 120ms | panel open |
+| `--move-snap` | 80ms | answer to a press or hover |
+| `--move-draw` | 240ms | a line or panel edge draws |
+| `--move-assemble` | 420ms, `--move-step` 30ms apart | a screen's panels open, once a session |
+| `--move-settle` | 400ms | a gauge moves to its new value |
+| `--move-cut` | 180ms | glitch, once, when a value breaks |
 
-Motion only where it tells something, 120ms or less. No fake typing, scanlines, glitch or falling code. Easing is `cubic-bezier(0.22, 1, 0.36, 1)`. `prefers-reduced-motion` stops the Earth's spin and all travel.
+Motion only where it tells something. Controls stay at 120ms or less. No fake typing or falling code. Scanlines: 3%, on hero graphics only. Easing is `cubic-bezier(0.22, 1, 0.36, 1)`. `prefers-reduced-motion` stops all travel; values still update.
+
+The `--move-*` values live in `web/src/motion/motion.css`. `useMotionLevel()` gives full, calm (fades only) or still. The owner sets it with `motion full|calm|still` in the command line; Reduce motion in Settings is still. The computer's own reduced motion always wins.
+
+**Start.** The app opens under a cold start: 2.6 s the first time each day, 0.6 s after that, one quiet line of text when motion is still. Any key or click ends it. Then the page heading has the focus. `/gallery` and `/lab` open at once.
+
+**Sound.** Off until the first key or click. `m` turns it off and on, and a line of text says which. A sound never stands alone: there is always a mark or a word.
+
+### 6.1 Keys
+
+`web/src/hooks/useKeyboardShortcuts.ts` answers them; `?` lists them in the app. Single keys rest while a field, a dialog or the command line has the focus. Escape closes one layer at a time: command line or search, Ask Veta, the Veta drawer while the focus is in it, an open panel, the drawer, then the screen. When a new screen takes the focused element away, the focus goes to its heading.
+
+A named action that sets `outside: false` changes only this window and runs on one Enter in the command line. Every other action asks for a second Enter.
 
 ---
 
 ## 7. Domain boundary
 
 Life, School, Fitness, Money, Knowledge and Settings wear the same skin as Engine. Engine is the only full space: it takes the viewport, and a back control returns to the previous station. Knowledge stays a station, not a backend call; no component calls a private service from the browser.
+
+`/veta` is Veta over the whole station area, with the rail and the status bar around it. It replaces the drawer, so there is one avatar at a time. Escape goes back to the screen it was opened from.
 
 ---
 
