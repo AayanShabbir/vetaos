@@ -1,7 +1,7 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { pressAction } from '../../../actions/namedActions';
-import { Panel, whole, type Source } from '../../../components/deck';
+import { Panel, type Source } from '../../../components/deck';
 import { Btn, Empty } from '../../../components/kit/kit';
 import type { StreamActions } from './EngineStreamView';
 import { clockText, FAILED, KIND_MARK, KINDS, PAST_MARK, tookText, type StreamLine, type StreamNames } from './lines';
@@ -84,6 +84,7 @@ export function StreamLog({
   actions,
   seen,
   wide,
+  held,
 }: {
   store: StreamStore;
   state: StreamState;
@@ -91,8 +92,10 @@ export function StreamLog({
   actions: StreamActions;
   seen: Seen;
   wide: boolean;
+  /** What waits for the end of a pause, in words. */
+  held: string;
 }) {
-  const { hits, lines, names, question, chosen, follow, shown, held, pausedAt, doing, since, loading, look, open } = state;
+  const { hits, lines, names, question, chosen, follow, shown, pausedAt, doing, since, loading, look, open } = state;
   // The ledger does not say who runs a run, so it gets no column of blanks.
   const agents = wide && names.runs.some((run) => run.by !== null);
   const box = useRef<HTMLDivElement>(null);
@@ -200,7 +203,7 @@ export function StreamLog({
         <span className={styles.end}>
           {pausedAt !== null ? (
             <span data-testid="stream-held">
-              ‖ Paused at {clockText(pausedAt).slice(0, 8)} · {whole(held)} new {held === 1 ? 'line' : 'lines'} kept
+              ‖ Paused at {clockText(pausedAt).slice(0, 8)} · {held}
             </span>
           ) : null}
           {!hits.length ? null : follow && pausedAt === null ? (

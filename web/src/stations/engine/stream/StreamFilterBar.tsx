@@ -2,7 +2,7 @@ import { pressAction } from '../../../actions/namedActions';
 import { whole } from '../../../components/deck';
 import { Btn, SearchField, Segments } from '../../../components/kit/kit';
 import type { StreamActions } from './EngineStreamView';
-import { KIND_MARK, KINDS, type LineKind } from './lines';
+import { KIND_MARK, KINDS, linesText, type LineKind } from './lines';
 import { isAny, pickedPlaces, type StreamState } from './streamStore';
 import styles from './Stream.module.css';
 
@@ -70,11 +70,11 @@ export function StreamFilterBar({
         </Btn>
       )}
       <span className={styles.matches} role="status" data-testid="stream-matches">
-        {loading ? 'Reading the lines' : isAny(question) ? `${whole(until)} lines, no filter` : `${whole(hits.length)} of ${whole(until)} match`}
+        {loading ? 'Reading the lines' : isAny(question) ? `${linesText(until)}, no filter` : `${whole(hits.length)} of ${whole(until)} match`}
         {filter && !loading && !isAny(question) ? <span> · {filter.spent.toFixed(1)} ms</span> : null}
       </span>
       <Btn action={actions.copy} data-testid="stream-copy">
-        {said || (chosen ? `Copy ${whole(some)} ${some === 1 ? 'line' : 'lines'}` : loading ? 'Copy' : `Copy all ${whole(some)}`)}
+        {said || (chosen ? `Copy ${linesText(some)}` : loading ? 'Copy' : `Copy all ${whole(some)}`)}
       </Btn>
     </div>
   );

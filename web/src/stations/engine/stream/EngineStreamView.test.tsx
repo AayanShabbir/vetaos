@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listActions, pressAction } from '../../../actions/namedActions';
 import { ENGINE_ROUTE_MAP, ENGINE_TAB_LABELS, ENGINE_TAB_ORDER } from '../../../data/shell';
+import type { LedgerRun } from '../../../ledger/ledgerContract';
 import { LedgerProvider } from '../../../ledger/ledgerStore';
 import type { LedgerTransport } from '../../../ledger/ledgerReader';
 import { useClock } from '../../../shell/EngineChrome';
@@ -28,6 +29,34 @@ async function open(sampleLines = 12_000) {
   );
   await waitFor(() => expect(store.get().loading).toBe(false), { timeout: 15_000 });
   return store;
+}
+
+type Run = Partial<LedgerRun> & Pick<LedgerRun, 'run_id'>;
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().replace(/\.\d+/, '');
+
+/** The screen on the ledger. Each read takes the next list of runs. A read past the last list fails. */
+async function openReads(reads: readonly Run[][], maxAgeMs = 60_000) {
+  let next = 0;
+  const policy = { now: Date.now, maxAgeMs };
+  const transport: LedgerTransport = () => {
+    const runs = reads[next++]?.map((run) => ({ ...RUNS[0]!, started_at: ago(5), ...run }));
+    return Promise.resolve(runs ? { status: 200, body: JSON.stringify({ state: 'live', source: 'engine_ledger', fetched_at: ago(0), runs }) } : { status: 503, body: '' });
+  };
+  const store = createStreamStore({ sampleLines: 1000 });
+  render(
+    <MemoryRouter initialEntries={['/engine/map']}>
+      <LedgerProvider transport={transport} policy={policy}>
+        <StationProvider>
+          <EngineStreamView store={store} />
+        </StationProvider>
+      </LedgerProvider>
+    </MemoryRouter>,
+  );
+  act(() => void pressAction('stream.feed', 'ledger'));
+  const readAgain = () => act(async () => void pressAction('stream.readAgain'));
+  await readAgain();
+  await waitFor(() => expect(store.get()).toMatchObject({ loading: false, read: { state: 'live' } }));
+  return { store, readAgain };
 }
 
 const rows = () => within(screen.getByTestId('stream-lines')).queryAllByRole('option');
@@ -190,6 +219,71 @@ describe('Engine > Stream', () => {
     await waitFor(() => expect(screen.getByTestId('stream-hero')).toHaveAttribute('data-state', 'live'));
   });
 
+  it('has nothing to pause while there is no line, so that the first run always comes in', async () => {
+    const { store, readAgain } = await openReads([[], [{ run_id: 'first' }]]);
+    expect(screen.getByTestId('stream-hero')).toHaveTextContent('The ledger was read and holds no run');
+    expect(screen.getByTestId('stream-pause')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getByTestId('stream-pause'));
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(store.get().pausedAt).toBeNull();
+    expect(pressAction('stream.pause')).toEqual({ ok: false, reason: 'There is no line to hold' });
+    await readAgain();
+    await waitFor(() => expect(screen.getByTestId('stream-lane-first')).toBeInTheDocument());
+    expect(screen.getByTestId('stream-matches')).toHaveTextContent('1 line, no filter');
+    expect(screen.getByText('1 line · 1 run')).toBeInTheDocument();
+    expect(screen.getByTestId('stream-pause')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('says in a pause that a newer ledger read waits, and never that 0 lines came', async () => {
+    const { store, readAgain } = await openReads([[{ run_id: 'a' }], [{ run_id: 'a', state: 'succeeded', ended_at: ago(1) }, { run_id: 'b' }]]);
+    fireEvent.click(screen.getByTestId('stream-pause'));
+    expect(screen.getByTestId('stream-held')).toHaveTextContent(/Paused at [\d:]{8} · no newer read$/);
+    await readAgain();
+    await waitFor(() => expect(screen.getByTestId('stream-held')).toHaveTextContent(/· a newer read waits$/));
+    expect(store.get().count).toBe(1);
+    // Two reads can fall in one second. The one on the screen is still not the newest.
+    expect(screen.getByTestId('stream-hero')).toHaveAttribute('data-state', 'stale');
+    await readAgain();
+    await waitFor(() => expect(screen.getByTestId('stream-held')).toHaveTextContent(/· the last read failed$/));
+  });
+
+  it('does not take a read that only got old for a newer one', async () => {
+    await openReads([[{ run_id: 'a' }]], 2500);
+    fireEvent.click(screen.getByTestId('stream-pause'));
+    // The ledger marks the read as cached, in a new object.
+    await waitFor(() => expect(screen.getByTestId('stream-hero')).toHaveAttribute('data-state', 'stale'), { timeout: 5000 });
+    expect(screen.getByTestId('stream-held')).toHaveTextContent(/· no newer read$/);
+  });
+
+  it('keeps a run that is still at work in every time shown', async () => {
+    const { store } = await openReads([
+      [
+        { run_id: 'long', started_at: ago(120) },
+        { run_id: 'stopping', state: 'stopping', started_at: ago(110) },
+        { run_id: 'over', state: 'succeeded', started_at: ago(100), ended_at: ago(90) },
+      ],
+    ]);
+    for (const span of ['10m', '1h']) {
+      act(() => void pressAction('stream.span', span));
+      expect(screen.getByTestId('stream-hero')).toHaveTextContent(/1\s*running/);
+      expect(screen.getByTestId('stream-lane-long')).toHaveTextContent(/running 2 h 00 m/);
+      expect(screen.getByTestId('stream-lane-stopping')).toHaveTextContent('stopping');
+      expect(screen.queryByTestId('stream-lane-over')).toBeNull();
+    }
+    // A filter that leaves the run out still does.
+    act(() => store.search('over'));
+    expect(screen.queryByTestId('stream-lane-long')).toBeNull();
+  });
+
+  it('gives the room to runs at work and then to the newest, in whatever order the ledger sends them', async () => {
+    const ended = Array.from({ length: 60 }, (_, index) => ({ run_id: `r${index}`, state: 'succeeded' as const, started_at: ago(10 + index), ended_at: ago(9 + index) }));
+    await openReads([[...ended, { run_id: 'long', started_at: ago(300) }]]);
+    const names = within(screen.getByRole('list', { name: 'Runs' })).getAllByRole('button').map((button) => button.dataset.testid!.replace('stream-lane-', ''));
+    expect(names.length).toBeLessThan(ended.length);
+    expect(screen.getByTestId('stream-lanes-shown')).toHaveTextContent(`${names.length}/61 runs`);
+    expect(names).toEqual([...ended.slice(0, names.length - 1).map((run) => run.run_id), 'long']);
+  });
+
   it('puts red on an open failure only, and says the difference in shape and words', async () => {
     const store = await open();
     const { failures, open: still } = store.get();
@@ -208,8 +302,9 @@ describe('Engine > Stream', () => {
     const store = await open();
     fireEvent.click(rows()[0]!);
     const { get } = store;
-    // Even if a choice outlives its line, the action itself says no.
-    store.get = () => ({ ...get(), hits: new Uint32Array() });
+    // Even if a choice outlives its line while other lines still match, the action itself says no.
+    expect(get().chosen!.to).toBeGreaterThan(6);
+    store.get = () => ({ ...get(), hits: new Uint32Array([5, 6]) });
     fireEvent.keyDown(screen.getByTestId('stream-lines'), { key: 'c', ctrlKey: true });
     expect(writeText).not.toHaveBeenCalled();
     vi.unstubAllGlobals();

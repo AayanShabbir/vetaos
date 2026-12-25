@@ -178,6 +178,19 @@ describe('the stream', () => {
     expect(store.get().held).toBeGreaterThan(0);
   });
 
+  it('ends a pause that finds no line, so that the next read is shown', async () => {
+    const store = createStreamStore({ sampleLines: LINES });
+    close = store.open();
+    store.readLedger('idle', null);
+    store.pickFeed('ledger');
+    store.pause();
+    expect(store.get()).toMatchObject({ loading: true, pausedAt: expect.any(Number) });
+    await vi.waitFor(() => expect(store.get().loading).toBe(false));
+    expect(store.get()).toMatchObject({ count: 0, pausedAt: null });
+    store.readLedger('live', read([{ run_id: 'a', state: 'running' }]));
+    await vi.waitFor(() => expect(store.get().count).toBe(1));
+  });
+
   it('drops the choice when the filter leaves the line out', async () => {
     const store = await openStore();
     const call = store.get().lines.findIndex((line) => line.kind === CALL);

@@ -2,18 +2,18 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { pressAction, registerActions, type NamedAction } from '../../../actions/namedActions';
 import { whole, type Source } from '../../../components/deck';
 import { Btn, Segments, type DiagnosticSource } from '../../../components/kit/kit';
-import { LEDGER_MAX_LIMIT } from '../../../ledger/ledgerContract';
+import { LEDGER_MAX_LIMIT, type LedgerReadResult } from '../../../ledger/ledgerContract';
 import { useLedger } from '../../../ledger/ledgerStore';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
 import { useWide } from '../shared/useWide';
-import { KINDS, lineText } from './lines';
+import { KINDS, linesText, lineText } from './lines';
 import { SEARCH_ID, StreamFilterBar } from './StreamFilterBar';
 import { StreamHero } from './StreamHero';
 import { StreamLog } from './StreamLog';
 import { StreamNothing } from './StreamNothing';
 import { StreamFailures, StreamLinePanel } from './StreamSide';
-import { createStreamStore, isAny, pickedPlaces, type Feed, type StreamState, type StreamStore } from './streamStore';
+import { createStreamStore, isAny, pickedPlaces, sameRead, type Feed, type StreamState, type StreamStore } from './streamStore';
 import { createSeen } from './seen';
 import styles from './Stream.module.css';
 
@@ -30,8 +30,7 @@ function sourceOf(state: StreamState, ledger: ReturnType<typeof useLedger>): Sou
   const { read } = state;
   if (read && 'runs' in read) {
     // In a pause an older read is on the screen. It keeps its own age and is not live, whatever came in since.
-    const newest = result && 'runs' in result && result.fetched_at === read.fetched_at ? result : null;
-    return { state: newest?.state === 'live' ? 'live' : 'stale', asOf: read.fetched_at };
+    return { state: result?.state === 'live' && sameRead(result, read) ? 'live' : 'stale', asOf: read.fetched_at };
   }
   const reason =
     status === 'denied'
@@ -40,6 +39,13 @@ function sourceOf(state: StreamState, ledger: ReturnType<typeof useLedger>): Sou
         ? 'The Engine ledger could not be read.'
         : 'The Engine ledger is not read yet.';
   return { state: 'unknown', asOf: null, reason };
+}
+
+/** What waits for the end of a pause. The ledger comes as whole reads and not line by line, so there it is a read. */
+function heldText({ feed, held, loading, read }: StreamState, result: LedgerReadResult | null): string {
+  if (feed === 'sample') return `${whole(held)} new ${held === 1 ? 'line' : 'lines'} kept`;
+  if (loading || !result || sameRead(result, read)) return 'no newer read';
+  return 'runs' in result ? 'a newer read waits' : 'the last read failed';
 }
 
 export type StreamActions = ReturnType<typeof makeActions>;
@@ -52,6 +58,10 @@ function makeActions(store: StreamStore, say: (words: string) => void, refreshLe
   const pause: NamedAction = {
     name: 'stream.pause',
     label: () => (store.get().pausedAt === null ? 'Hold the stream still. New lines are kept' : 'Go on with the stream'),
+    blocked: () => {
+      const { pausedAt, loading, count } = store.get();
+      return pausedAt === null && !loading && !count ? 'There is no line to hold' : null;
+    },
     run: store.pause,
   };
   const firstFailure: NamedAction = {
@@ -146,7 +156,7 @@ function makeActions(store: StreamStore, say: (words: string) => void, refreshLe
       const text = lines.map((line) => lineText(line, names)).join('\n');
       const done = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'));
       done.then(
-        () => say(`Copied ${whole(lines.length)} ${lines.length === 1 ? 'line' : 'lines'}`),
+        () => say(`Copied ${linesText(lines.length)}`),
         () => say('The clipboard is blocked'),
       );
     },
@@ -216,7 +226,7 @@ export function EngineStreamView({ store: given }: { store?: StreamStore }) {
     ? 'Reading the lines'
     : source.state === 'unknown'
       ? 'Lines not known'
-      : `${whole(state.count)} lines · ${runs} ${runs === 1 ? 'run' : 'runs'}${state.feed === 'sample' ? ' · Example data' : runs >= LEDGER_MAX_LIMIT ? ', the most that one read holds' : ''}`;
+      : `${linesText(state.count)} · ${runs} ${runs === 1 ? 'run' : 'runs'}${state.feed === 'sample' ? ' · Example data' : runs >= LEDGER_MAX_LIMIT ? ', the most that one read holds' : ''}`;
   const paused = state.pausedAt !== null;
   const { filter } = state;
   const sources: DiagnosticSource[] = [
@@ -273,7 +283,7 @@ export function EngineStreamView({ store: given }: { store?: StreamStore }) {
             <StreamHero store={store} state={state} source={source} actions={actions} seen={seen} />
             <StreamFilterBar state={state} actions={actions} said={said} onSearch={store.search} />
             <div className={styles.below}>
-              <StreamLog store={store} state={state} source={source} actions={actions} seen={seen} wide={wide} />
+              <StreamLog store={store} state={state} held={heldText(state, ledger.ledgerResult)} source={source} actions={actions} seen={seen} wide={wide} />
               <div className={styles.side}>
                 <StreamFailures state={state} source={source} actions={actions} />
                 {state.chosen || wide ? <StreamLinePanel state={state} source={source} actions={actions} wide={wide} /> : null}
