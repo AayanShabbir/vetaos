@@ -211,7 +211,9 @@ function plotBox(containerWidth: number, ySize: number, height = 168) {
 
 function dateLabel(index: number, spec: HeatmapChartSpec): string {
   if (spec.colLabels?.[index]) return spec.colLabels[index];
-  const start = spec.start ? new Date(spec.start) : new Date(2026, 10, 23);
+  // No date was given, so none is made up: the columns are counted.
+  if (!spec.start) return String(index + 1);
+  const start = new Date(spec.start);
   const day = new Date(start.getTime());
   day.setDate(start.getDate() + index);
   return `${day.getMonth() + 1}/${day.getDate()}`;
@@ -516,6 +518,8 @@ function SvgLineChart({ spec, classNames }: { spec: SvgLineChartSpec; classNames
   let lastIndex = -1;
   spec.values.forEach((value, idx) => {
     if (value == null) {
+      // Each stretch between two gaps is closed on the base line, or the fill runs across the gap.
+      if (drawing) area += `L${xAt(lastIndex)} ${padT + plotH} Z `;
       drawing = false;
       return;
     }
@@ -527,7 +531,7 @@ function SvgLineChart({ spec, classNames }: { spec: SvgLineChartSpec; classNames
     else area += `L${x} ${y} `;
     drawing = true;
   });
-  if (lastIndex >= 0) area += `L${xAt(lastIndex)} ${padT + plotH} Z`;
+  if (drawing) area += `L${xAt(lastIndex)} ${padT + plotH} Z`;
 
   return (
     <div ref={frameRef} className={[styles.frame, classNames?.frame ?? ''].filter(Boolean).join(' ')}>
@@ -933,6 +937,14 @@ function RingsChart({ spec, classNames }: { spec: RingsChartSpec; classNames?: C
   );
 }
 
+/** Says when the newest reading is missing, so that an older one does not pass for it. */
+function lag(values: ReadonlyArray<number | null>): string {
+  let back = 0;
+  while (back < values.length && values[values.length - 1 - back] == null) back += 1;
+  if (back === 0 || back === values.length) return '';
+  return `, ${back} reading${back === 1 ? '' : 's'} ago`;
+}
+
 function buildSummaryText(spec: ChartSpec): string {
   switch (spec.kind) {
     case 'line': {
@@ -943,12 +955,12 @@ function buildSummaryText(spec: ChartSpec): string {
         else latest = v;
       }
       const unit = spec.unit ? ` ${spec.unit}` : '';
-      return `${spec.label || 'Series'}: latest ${formatNum(latest, spec.digits)}${unit}. ${missing} missing interval${missing === 1 ? '' : 's'}, shown as gaps.`;
+      return `${spec.label || 'Series'}: latest ${formatNum(latest, spec.digits)}${unit}${lag(spec.values)}. ${missing} missing interval${missing === 1 ? '' : 's'}, shown as gaps.`;
     }
     case 'svg-line': {
       let latest: number | null = null;
       for (const v of spec.values) if (v != null) latest = v;
-      return `${spec.label || 'Series'}: latest ${formatNum(latest, spec.digits)}${spec.unit ? ` ${spec.unit}` : ''}.`;
+      return `${spec.label || 'Series'}: latest ${formatNum(latest, spec.digits)}${spec.unit ? ` ${spec.unit}` : ''}${lag(spec.values)}.`;
     }
     case 'bar': {
       const unit = spec.unit || '';
@@ -967,7 +979,7 @@ function buildSummaryText(spec: ChartSpec): string {
     case 'heatmap': {
       const knownCount = spec.values.filter((v) => v != null).length;
       const missing = spec.values.filter((v) => v == null).length;
-      return `${spec.label || 'Heatmap'}: ${knownCount} filled cells, ${missing} missing. Brighter is higher. Weekdays label the rows. Dates label the columns.`;
+      return `${spec.label || 'Heatmap'}: ${knownCount} filled cells, ${missing} missing. A stronger shade is higher. ${spec.rowLabels ? 'Names' : 'Weekdays'} label the rows. ${spec.colLabels ? 'Names' : spec.start ? 'Dates' : 'Numbers'} label the columns.`;
     }
     case 'rings': {
       return `${spec.rings
@@ -978,7 +990,7 @@ function buildSummaryText(spec: ChartSpec): string {
       let latest: number | null = null;
       for (const v of spec.values) if (v != null) latest = v;
       const digits = spec.digits ?? 2;
-      return `${spec.label || 'Price'}: latest ${latest == null ? 'No data' : Number(latest).toFixed(digits)}. Previous close ${spec.prevClose == null ? 'No data' : Number(spec.prevClose).toFixed(digits)}.`;
+      return `${spec.label || 'Price'}: latest ${latest == null ? 'No data' : Number(latest).toFixed(digits)}${lag(spec.values)}. Previous close ${spec.prevClose == null ? 'No data' : Number(spec.prevClose).toFixed(digits)}.`;
     }
   }
 }

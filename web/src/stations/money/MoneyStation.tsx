@@ -21,7 +21,7 @@ import { useStation } from '../../shell';
 import { BudgetLadder, SubscriptionRadar } from './Budget';
 import { EquityHero } from './EquityHero';
 import { MovedToday, Treemap } from './Holdings';
-import { monthEnd, moved } from './model';
+import { limitVerdict, monthEnd, moved } from './model';
 import { MonthHero } from './MonthHero';
 import {
   BUDGET,
@@ -55,12 +55,6 @@ const TABS: readonly { id: MoneyPaneId; label: string }[] = [
   { id: 'paper', label: 'Paper' },
 ];
 
-const NOUNS: Record<MoneyPaneId, string> = {
-  stocks: 'quotes',
-  budget: 'budget rows',
-  paper: 'positions',
-};
-
 const RANGES = ['30', '60', '120'] as const;
 type Range = (typeof RANGES)[number];
 
@@ -72,6 +66,32 @@ const EQUITY = sampleEquity(
 const MONTH_END = monthEnd(BUDGET, MONTH.day, MONTH.days);
 
 const SAMPLE: Source = { state: 'sample', asOf: null };
+
+interface LedgerRow {
+  id: string;
+  label: string;
+  about: string;
+  value: number;
+  /** Null where a move has no meaning, as for cash. */
+  today: number | null;
+  since: number | null;
+}
+
+const YESTERDAY = EQUITY[EQUITY.length - 2]!;
+
+/** The positions, then cash and the sum, so that the shares add up to the whole account. */
+const LEDGER: readonly LedgerRow[] = [
+  ...POSITIONS,
+  { id: 'cash', label: 'CASH', about: 'Not invested', value: CASH, today: null, since: null },
+  {
+    id: 'all',
+    label: 'ALL',
+    about: 'The whole account',
+    value: HELD,
+    today: (HELD / YESTERDAY - 1) * 100,
+    since: null,
+  },
+];
 
 /** Anonymized watchlist fixtures. No tickers, prices, balances, or live reads. */
 const WATCHLIST: readonly { id: string; index: string; title: string }[] = [
@@ -88,14 +108,14 @@ function normalizeMoneyPane(raw: string | undefined): MoneyPaneId {
   return 'stocks';
 }
 
-function stateBody(state: StationDataState, noun: string): string {
+function stateBody(state: StationDataState): string {
   if (state === 'denied') {
-    return 'Simulated example denied state. No read transport exists in this build, so no broker denied this read. No watchlist, budget, or paper portfolio is shown, and no cached fallback is shown.';
+    return 'Simulated example denied state. No read transport exists in this build, so no broker denied this read.';
   }
   if (state === 'empty') {
-    return `Simulated example empty state. No read transport exists in this build, so no broker returned data. No ${noun} are shown.`;
+    return 'Simulated example empty state. No read transport exists in this build, so no broker returned data.';
   }
-  return 'Alpaca paper (unverified) is not connected in this build. This station is read only and makes no trades. Every figure below is made up.';
+  return 'Not connected in this build. Read only, no trades. Every figure below is made up.';
 }
 
 /** Money: the account line, what is held, what moved and where the month ends. Read only. */
@@ -233,11 +253,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
   const isRecheck = isLocal || state === 'empty';
   const caption = isLocal
     ? 'Example fixture · no source connected. No order can be placed here.'
-    : state === 'denied'
-      ? 'No order can be placed here. Opening Connections shows the access route. It does not restore access.'
-      : state === 'empty'
-        ? 'Simulated example empty state. No read transport exists in this build. No order can be placed here.'
-        : 'No order can be placed here.';
+    : 'No order can be placed here.';
 
   const decision = (
     <div className={styles.decision}>
@@ -307,17 +323,19 @@ export function MoneyStation({ readState }: MoneyStationProps) {
           stateLabel={stateLabel}
           region={pane}
           testId={`money-${pane}-state`}
-          body={stateBody(state, NOUNS[pane])}
+          body={stateBody(state)}
         />
         {state === 'denied' ? (
           <p className={styles.caption} data-testid="money-denied-note">
-            Simulated example denied state. No rows shown. No cached fallback.
+            Simulated example denied state. No rows shown. No cached fallback. Connections cannot
+            restore access.
           </p>
         ) : null}
       </div>
       <div className={styles.linkSide}>
         <Truth source={{ state: 'unknown', asOf: null, reason: 'never read' }} />
-        {routeButton}
+        {/* Elsewhere the main button already goes there. */}
+        {isRecheck ? routeButton : null}
         {decision}
       </div>
     </>
@@ -492,23 +510,22 @@ export function MoneyStation({ readState }: MoneyStationProps) {
                   value={known ? HELD : null}
                   unit={UNIT}
                   change={
-                    known
-                      ? { by: HELD - EQUITY[EQUITY.length - 2]!, over: 'since the last close' }
-                      : undefined
+                    known ? { by: HELD - YESTERDAY, over: 'since the last close' } : undefined
                   }
                 />
                 <Spark
                   label={known ? `Last ${EQUITY.length} sessions` : 'Sessions'}
                   values={known ? EQUITY : []}
-                  height={56}
+                  height={72}
                 />
               </Panel>
               <Panel title="Ledger" source={source} className={styles.ledger}>
                 {positions ? (
                   <DataTable
                     label="Positions"
-                    rows={positions}
+                    rows={LEDGER}
                     rowKey={(row) => row.id}
+                    rowProps={(row) => ({ 'data-row': row.id })}
                     columns={[
                       { key: 'name', label: 'Name', render: (row) => <span>{row.label}</span> },
                       {
@@ -542,12 +559,12 @@ export function MoneyStation({ readState }: MoneyStationProps) {
   );
 }
 
-const signedPercent = (value: number) =>
-  `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}%`;
+const signedPercent = (value: number | null) =>
+  value === null ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}%`;
 
 function MonthFigure({ known }: { known: boolean }) {
   const month = known ? MONTH_END : null;
-  const over = month ? Math.round(month.end - month.limit) : 0;
+  const verdict = month ? limitVerdict(month) : null;
   return (
     <div className={styles.monthFigure}>
       <BigNumber
@@ -555,11 +572,7 @@ function MonthFigure({ known }: { known: boolean }) {
         value={month ? Math.round(month.end) : null}
         unit={UNIT}
       />
-      {month ? (
-        <StateChip tone={over > 0 ? 'wait' : 'ok'}>
-          {whole(Math.abs(over))} {over > 0 ? 'over' : 'under'} the limit
-        </StateChip>
-      ) : null}
+      {verdict ? <StateChip tone={verdict.tone}>{verdict.word}</StateChip> : null}
       {month ? (
         <Meta>
           {whole(month.spent)} of {whole(month.limit)} spent by day {MONTH.day}. Flexible spending

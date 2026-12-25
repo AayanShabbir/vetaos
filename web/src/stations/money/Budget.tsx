@@ -1,29 +1,13 @@
 import { StateChip } from '../../components/kit/kit';
 import { whole } from '../../components/deck';
 import { Frame } from '../../components/deck/Frame';
+import { paceVerdict } from './model';
 import { useBox } from './Plot';
 import { UNIT, type BudgetRow, type Subscription } from './sample';
 import styles from './Graphics.module.css';
 
 /** The scale runs a little past the limit, so that overspending has somewhere to go. */
 const END = 1.15;
-
-/** Against today's pace, in words, and short for a narrow panel. */
-function verdict(
-  row: BudgetRow,
-  pace: number,
-): { tone: 'ok' | 'wait'; word: string; short: string } {
-  const by = Math.round(row.spent - row.limit * pace);
-  if (row.once) return { tone: 'ok', word: 'paid, once a month', short: 'paid' };
-  if (row.spent > row.limit) {
-    const over = whole(row.spent - row.limit);
-    return { tone: 'wait', word: `${over} over the limit`, short: `${over} over` };
-  }
-  if (by === 0) return { tone: 'ok', word: 'on pace', short: 'on pace' };
-  return by > 0
-    ? { tone: 'wait', word: `${whole(by)} ahead of pace`, short: `${whole(by)} ahead` }
-    : { tone: 'ok', word: `${whole(-by)} behind pace`, short: `${whole(-by)} behind` };
-}
 
 /**
  * One rail for each category, from nothing to its own limit, with one mark for today's pace through all
@@ -43,7 +27,7 @@ export function BudgetLadder({
     return (
       <Frame label={label} className={styles.fill} text="No budget was read.">
         <div className={styles.noRails} aria-hidden="true">
-          {[0, 1, 2, 3, 4].map((line) => (
+          {[0, 1, 2, 3, 4, 5].map((line) => (
             <span key={line} />
           ))}
           <em>no categories to draw</em>
@@ -64,7 +48,7 @@ export function BudgetLadder({
               <tr key={row.id}>
                 <th scope="row">{row.label}</th>
                 <td>
-                  {whole(row.spent)} of {whole(row.limit)}, {verdict(row, pace).word}
+                  {whole(row.spent)} of {whole(row.limit)}, {paceVerdict(row, pace).word}
                 </td>
               </tr>
             ))}
@@ -83,8 +67,8 @@ export function BudgetLadder({
           </span>
         </div>
         {rows.map((row) => {
-          const { tone, word, short } = verdict(row, pace);
-          const part = row.limit > 0 ? row.spent / row.limit : 0;
+          const { tone, word, short } = paceVerdict(row, pace);
+          const part = row.limit > 0 ? row.spent / row.limit : row.spent > 0 ? END : 0;
           return (
             <div key={row.id} className={styles.rail} data-tone={tone}>
               <span className={styles.railName}>{row.label}</span>
@@ -209,7 +193,7 @@ export function SubscriptionRadar({ items }: { items: readonly Subscription[] | 
                 ))
               : null}
             <rect
-              className={styles.centre}
+              className={items ? styles.centre : styles.centreBare}
               x={middle - 2.5}
               y={middle - 2.5}
               width="5"
@@ -238,7 +222,7 @@ export function SubscriptionRadar({ items }: { items: readonly Subscription[] | 
               </span>
               <span className={styles.dueCost}>{whole(sum)}</span>
             </li>
-            <li className={styles.dueNote}>rings at {RINGS.join(', ')} days</li>
+            <li className={styles.dueNote}>rings {RINGS.join(', ')} d · size is cost</li>
           </ol>
         ) : (
           <p className={styles.noDue}>no renewals to draw</p>

@@ -1,3 +1,4 @@
+import { whole } from '../../components/deck/format';
 import type { BudgetRow, Position } from './sample';
 
 export interface Fall {
@@ -33,7 +34,10 @@ export interface MonthEnd {
   limit: number;
   /** Flexible spending for each day so far. */
   daily: number;
-  /** Where the month ends when flexible spending goes on like this and fixed bills count once. */
+  /**
+   * Where the month ends when flexible spending goes on like this, and what is still open on the fixed
+   * bills is paid once.
+   */
   end: number;
 }
 
@@ -47,7 +51,44 @@ export function monthEnd(rows: readonly BudgetRow[], day: number, days: number):
       rows.filter((row) => !row.once),
       'spent',
     ) / day;
-  return { spent, limit: sum(rows, 'limit'), daily, end: spent + daily * (days - day) };
+  const open = rows.reduce(
+    (total, row) => total + (row.once ? Math.max(0, row.limit - row.spent) : 0),
+    0,
+  );
+  return { spent, limit: sum(rows, 'limit'), daily, end: spent + open + daily * (days - day) };
+}
+
+export interface Verdict {
+  tone: 'ok' | 'wait';
+  word: string;
+}
+
+/** The month end against the limit, in whole units: under a half it is on the limit, not "0 under". */
+export function limitVerdict({ end, limit }: Pick<MonthEnd, 'end' | 'limit'>): Verdict {
+  const by = Math.round(end - limit);
+  if (by === 0) return { tone: 'ok', word: 'on the limit' };
+  return by > 0
+    ? { tone: 'wait', word: `${whole(by)} over the limit` }
+    : { tone: 'ok', word: `${whole(-by)} under the limit` };
+}
+
+/** One category against today's pace, in words, and short for a narrow panel. */
+export function paceVerdict(row: BudgetRow, pace: number): Verdict & { short: string } {
+  if (row.spent > row.limit) {
+    const over = whole(row.spent - row.limit);
+    return { tone: 'wait', word: `${over} over the limit`, short: `${over} over` };
+  }
+  if (row.once) {
+    if (row.spent === row.limit) return { tone: 'ok', word: 'paid, once a month', short: 'paid' };
+    if (row.spent === 0) return { tone: 'wait', word: 'not paid yet', short: 'not paid' };
+    const open = whole(row.limit - row.spent);
+    return { tone: 'wait', word: `${open} still to pay`, short: `${open} to pay` };
+  }
+  const by = Math.round(row.spent - row.limit * pace);
+  if (by === 0) return { tone: 'ok', word: 'on pace', short: 'on pace' };
+  return by > 0
+    ? { tone: 'wait', word: `${whole(by)} ahead of pace`, short: `${whole(by)} ahead` }
+    : { tone: 'ok', word: `${whole(-by)} behind pace`, short: `${whole(-by)} behind` };
 }
 
 export interface Box {
@@ -114,9 +155,23 @@ export function scaleLines(low: number, high: number, about = 4): number[] {
   return lines;
 }
 
-export type Heat = { way: 'up' | 'down' | 'flat'; step: 0 | 1 | 2 | 3 | 4 };
+export type Way = 'up' | 'down' | 'flat';
 
-/** The shade of a move: a quarter of a percent is flat, then one step at 1, 2 and 3 percent. */
+/** Which way a number went. No move is flat, never up. */
+export const wayOf = (value: number): Way => (value > 0 ? 'up' : value < 0 ? 'down' : 'flat');
+
+export const WAY_MARK: Record<Way, string> = { up: '▲', down: '▼', flat: '=' };
+
+/** A whole amount with its sign. A move too small to round up to 1 says so, and is not shown as 0. */
+export function signed(value: number): string {
+  const size = Math.abs(value);
+  const sign = value > 0 ? '+' : value < 0 ? '−' : '';
+  return `${sign}${size > 0 && size < 0.5 ? '<1' : whole(size)}`;
+}
+
+export type Heat = { way: Way; step: 0 | 1 | 2 | 3 | 4 };
+
+/** The shade of a move: under a quarter of a percent it has none, then one step at 1, 2 and 3 percent. */
 export function heatOf(percent: number): Heat {
   const size = Math.abs(percent);
   if (size < 0.25) return { way: 'flat', step: 0 };

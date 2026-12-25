@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { BigNumber, whole, type Source } from '../../components/deck';
 import { StateChip } from '../../components/kit/kit';
-import { scaleLines, type MonthEnd } from './model';
+import { limitVerdict, scaleLines, type MonthEnd } from './model';
 import { Hatch, Plot } from './Plot';
 import { UNIT } from './sample';
 import styles from './Graphics.module.css';
@@ -29,13 +29,17 @@ export function MonthHero({
   for (const value of spent) total.push((total[total.length - 1] ?? 0) + value);
   const today = total.length;
   const even = (day: number) => ((month?.limit ?? 0) * day) / days;
-  const over = month ? month.end - month.limit : 0;
+  const verdict = month ? limitVerdict(month) : null;
+  /** The guess for a day after today. A fixed bill that is still open is counted at once. */
+  const open = month
+    ? Math.max(0, month.end - month.spent - month.daily * Math.max(0, days - today))
+    : 0;
+  const guess = (day: number) => month!.spent + open + month!.daily * (day - today);
 
   const describe = (index: number) => {
     const day = index + 1;
     if (day > today) {
-      const guess = month!.spent + month!.daily * (day - today);
-      return `day ${day} · ${whole(guess)} ${UNIT} at this pace · even pace ${whole(even(day))}`;
+      return `day ${day} · ${whole(guess(day))} ${UNIT} at this pace · even pace ${whole(even(day))}`;
     }
     return `day ${day} · ${whole(total[index]!)} ${UNIT} spent · ${whole(spent[index]!)} that day · even pace ${whole(even(day))}`;
   };
@@ -49,11 +53,7 @@ export function MonthHero({
             value={known ? Math.round(month.end) : null}
             unit={UNIT}
           />
-          {known ? (
-            <StateChip tone={over > 0 ? 'wait' : 'ok'}>
-              {whole(Math.abs(over))} {over > 0 ? 'over' : 'under'} the limit
-            </StateChip>
-          ) : null}
+          {known && verdict ? <StateChip tone={verdict.tone}>{verdict.word}</StateChip> : null}
         </div>
         {known ? (
           <dl className={styles.facts}>
@@ -168,7 +168,7 @@ export function MonthHero({
               </text>
               <path
                 className={styles.guess}
-                d={`M${x(today - 1)} ${y(month.spent)}L${x(days - 1)} ${y(month.end)}`}
+                d={`M${x(today - 1)} ${y(month.spent)}V${y(month.spent + open)}L${x(days - 1)} ${y(month.end)}`}
               />
               <path className={styles.line} d={line} />
               <rect
@@ -258,10 +258,7 @@ export function MonthHero({
                   <line x1={x(at)} x2={x(at)} y1={top - 8} y2={foot} />
                   <rect
                     x={x(at) - 2.5}
-                    y={
-                      y(at < today ? total[at]! : month.spent + month.daily * (at + 1 - today)) -
-                      2.5
-                    }
+                    y={y(at < today ? total[at]! : guess(at + 1)) - 2.5}
                     width="5"
                     height="5"
                   />

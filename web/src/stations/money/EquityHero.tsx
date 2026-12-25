@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { BigNumber, decimals, whole, type Source } from '../../components/deck';
-import { drawdown, scaleLines } from './model';
+import { drawdown, scaleLines, wayOf, WAY_MARK } from './model';
 import { Hatch, Plot } from './Plot';
 import { UNIT } from './sample';
 import styles from './Graphics.module.css';
@@ -37,7 +37,11 @@ export function EquityHero({
   const last = count - 1;
   const deepest = depth.length ? depth.indexOf(Math.min(...depth)) : 0;
   const floor = Math.min(0, ...depth);
-  const known = source.state !== 'unknown' && count > 1;
+  // One close is a number, but not yet a line.
+  const read = source.state !== 'unknown' && count > 0;
+  const known = read && count > 1;
+  const fell = floor < 0;
+  const gain = known ? (equity[last]! / equity[0]! - 1) * 100 : 0;
 
   const describe = (index: number) =>
     `${ago(last - index)} · ${whole(equity[index]!)} ${UNIT} · ${
@@ -50,7 +54,7 @@ export function EquityHero({
         <div className={styles.heroFigure}>
           <BigNumber
             label="Equity now"
-            value={known ? equity[last]! : null}
+            value={read ? equity[last]! : null}
             unit={UNIT}
             change={
               known
@@ -72,8 +76,7 @@ export function EquityHero({
             <div>
               <dt>In {count} sessions</dt>
               <dd>
-                {equity[last]! >= equity[0]! ? '▲' : '▼'}{' '}
-                {one(Math.abs(equity[last]! / equity[0]! - 1) * 100)}%
+                {WAY_MARK[wayOf(gain)]} {one(Math.abs(gain))}%
               </dd>
             </div>
           </dl>
@@ -93,7 +96,7 @@ export function EquityHero({
               <span data-mark="fall">drawdown</span>
             </>
           ) : (
-            <span>no readings to draw</span>
+            <span>{read ? 'one close, no line yet' : 'no readings to draw'}</span>
           )
         }
       >
@@ -114,7 +117,9 @@ export function EquityHero({
                   not known
                 </text>
                 <text x={left} y={height - 4}>
-                  equity and drawdown stay empty until an account is read
+                  {read
+                    ? 'the line starts with the second close'
+                    : 'equity and drawdown stay empty until an account is read'}
                 </text>
               </g>
             );
@@ -165,18 +170,22 @@ export function EquityHero({
               <path className={styles.line} d={trace(equity, y)} />
 
               {/* From the peak down to the deepest close, as on a drawing. */}
-              <path
-                className={styles.measure}
-                d={`M${markX} ${y(peak[deepest]!)}V${y(equity[deepest]!)}M${markX - 4} ${y(peak[deepest]!)}h8M${markX - 4} ${y(equity[deepest]!)}h8`}
-              />
-              <text
-                className={styles.measureText}
-                x={flip ? markX - 12 : markX + 12}
-                y={y(equity[deepest]!) + 4}
-                textAnchor={flip ? 'end' : 'start'}
-              >
-                ▼ {one(-floor)}% deepest
-              </text>
+              {fell ? (
+                <g>
+                  <path
+                    className={styles.measure}
+                    d={`M${markX} ${y(peak[deepest]!)}V${y(equity[deepest]!)}M${markX - 4} ${y(peak[deepest]!)}h8M${markX - 4} ${y(equity[deepest]!)}h8`}
+                  />
+                  <text
+                    className={styles.measureText}
+                    x={flip ? markX - 12 : markX + 12}
+                    y={y(equity[deepest]!) + 4}
+                    textAnchor={flip ? 'end' : 'start'}
+                  >
+                    ▼ {one(-floor)}% deepest
+                  </text>
+                </g>
+              ) : null}
 
               <line className={styles.nowLine} x1={x(last)} x2={right + 8} y1={nowY} y2={nowY} />
               <rect className={styles.nowMark} x={x(last) - 3} y={nowY - 3} width="6" height="6" />
@@ -197,9 +206,11 @@ export function EquityHero({
               <text className={styles.scale} x={right + 12} y={zero + 5}>
                 0%
               </text>
-              <text className={styles.scale} x={right + 12} y={d(floor) + 4}>
-                −{one(-floor)}%
-              </text>
+              {fell ? (
+                <text className={styles.scale} x={right + 12} y={d(floor) + 4}>
+                  −{one(-floor)}%
+                </text>
+              ) : null}
               <text className={styles.caption} x={left} y={zero - 7}>
                 below the peak
               </text>

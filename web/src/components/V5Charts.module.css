@@ -296,13 +296,13 @@
 }
 
 .breachPoint {
-  fill: var(--p2r3-state-danger);
+  fill: var(--p2r3-state-warn);
   stroke: var(--p2r3-surface-panel);
   stroke-width: 1;
 }
 
 .breachText {
-  fill: var(--p2r3-state-danger-label);
+  fill: var(--p2r3-state-warn-label);
   font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
