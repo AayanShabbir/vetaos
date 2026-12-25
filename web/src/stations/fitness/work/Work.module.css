@@ -34,7 +34,7 @@
 }
 
 .muscle figure div[aria-hidden] {
-  --name: 152px;
+  --name: 192px;
 }
 
 .note,
@@ -237,10 +237,47 @@
   border-color: transparent;
 }
 
+.kept .field {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
 .kept {
   display: grid;
   gap: 8px;
   margin-top: auto;
+}
+
+/* ---- Shares ---- */
+
+.shares ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shares li {
+  display: grid;
+  grid-template-columns: minmax(0, 176px) minmax(0, 1fr) 32px;
+  gap: 8px;
+  align-items: center;
+  height: 20px;
+}
+
+.shares li[data-tired] {
+  color: var(--hv-status-attention);
+}
+
+.shares li > :last-child {
+  text-align: right;
+}
+
+.sharesBar {
+  height: 4px;
+  background:
+    linear-gradient(var(--hv-status-working), var(--hv-status-working)) 0 0 / var(--part) 100% no-repeat,
+    linear-gradient(var(--hv-edge-dim), var(--hv-edge-dim)) 0 50% / 100% 1px no-repeat;
 }
 
 /* ---- Small tables ---- */
@@ -430,8 +467,10 @@
   font-weight: 500;
 }
 
+/* Side by side where the panel is wide. */
 .steps {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(264px, 100%), 1fr));
   gap: 12px;
   margin: 0;
 }
@@ -455,7 +494,18 @@
 
 /* ---- Set log ---- */
 
+/* As many columns as fit, so that a weight never stands far from its lift. */
+.days {
+  columns: 400px;
+  column-gap: 32px;
+}
+
+.day {
+  margin-bottom: 12px;
+}
+
 .day h3 {
+  break-after: avoid;
   margin: 0;
   color: var(--text-secondary);
   font: 500 var(--type-label-size)/24px var(--font-mono);

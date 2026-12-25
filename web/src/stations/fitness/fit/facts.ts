@@ -21,6 +21,7 @@ export const REASON_WORDS: Record<Reason, string> = {
   short_history: 'The log is younger than 14 days. An estimate needs 14.',
   no_body_weight: 'A body-weight lift counts here and your body weight is not typed in.',
   no_weight: 'A set that counts here has no weight.',
+  unknown_exercise: 'A lift in the log is not in the table.',
 };
 
 const known = (value: number | Reason) => (typeof value === 'number' ? value : null);
@@ -82,8 +83,9 @@ export function regionFacts(ledger: Ledger, region: RegionId, end: number): Regi
         .window(end - (7 - i) * 7 * DAY, 7 * DAY)
         .filter((row) => row.set.exercise === top.id)
         .reduce<number | null>((high, row) => {
-          const moved = known(row.moved);
-          return moved === null ? high : Math.max(high ?? 0, moved / 100);
+          // The weight as it was logged. Only a body-weight lift adds the body to it.
+          const moved = row.lift?.body ? known(row.moved) : row.set.weight_g;
+          return moved === null ? high : Math.max(high ?? 0, row.lift?.body ? moved / 100 : moved);
         }, null),
     ),
   };
@@ -92,7 +94,8 @@ export function regionFacts(ledger: Ledger, region: RegionId, end: number): Regi
   const felt = recent.flatMap((row): FeltSet[] => {
     const load = known(loadOf(row, region));
     const usual = known(ledger.usual(region, row.at));
-    if (load === null || !usual) return [];
+    // A set without load leaves nothing to feel, as in the model.
+    if (!load || !usual) return [];
     const hours = hoursOf(region) * effortFactor(row.set.effort);
     const age = (end - row.at) / HOUR;
     return [{ row, size: load / usual, hours, age, felt: (load / usual) * Math.max(0, 1 - age / hours) }];

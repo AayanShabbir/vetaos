@@ -21,6 +21,10 @@ const list = (ids: readonly RegionId[]) => ids.map((id) => REGION_NAMES[id].toLo
 function answer({ day, planned, source }: Fitness): { tired: boolean; head: string; more: string } {
   const at = (rest: string) => REGIONS.filter((id) => restOf(day.regions[id].recovery) === rest);
   const tired = at('tired');
+  const unknown = at('unknown').length;
+  const gap =
+    (unknown ? `, ${unknown} not known` : '') +
+    (day.overall.reason === 'unknown_exercise' ? '. A lift in the log is not in the table' : '');
   if (planned) {
     const hit = REGIONS.filter((id) => (planned.regions[id].added ?? 0) > 0);
     const both = hit.filter((id) => tired.includes(id));
@@ -29,16 +33,20 @@ function answer({ day, planned, source }: Fitness): { tired: boolean; head: stri
       head: both.length
         ? `The plan hits ${both.length} tired ${both.length === 1 ? 'region' : 'regions'}`
         : `The plan hits ${hit.length} ${hit.length === 1 ? 'region' : 'regions'}`,
-      more: both.length ? list(both) : hit.length ? list(hit) : 'nothing in the table',
+      more: (both.length ? list(both) : hit.length ? list(hit) : 'nothing in the table') + gap,
     };
   }
-  if (at('unknown').length === REGIONS.length) {
+  if (unknown === REGIONS.length) {
     return { tired: false, head: 'Recovery is not known', more: source.state === 'unknown' ? 'Log a set to begin' : 'The log is younger than 14 days' };
   }
   return {
     tired: tired.length > 0,
-    head: tired.length ? `${tired.length} of ${REGIONS.length} regions are tired` : 'No region is tired',
-    more: tired.length ? list(tired) : `${at('fresh').length} fresh, ${at('resting').length} recovering`,
+    head: tired.length
+      ? `${tired.length} of ${REGIONS.length} regions are tired`
+      : unknown
+        ? `None of ${REGIONS.length - unknown} known regions is tired`
+        : 'No region is tired',
+    more: (tired.length ? list(tired) : `${at('fresh').length} fresh, ${at('resting').length} recovering`) + gap,
   };
 }
 
@@ -213,6 +221,7 @@ export function BodyPanel({ fitness, children }: {
           </>
         )}
         {planned ? <span data-mark="hit">in the plan</span> : null}
+        {REGIONS.some((id) => day.regions[id][lens] === null) ? <span data-mark="unknown">not known</span> : null}
         <ActionButton action={actions.formula} className={styles.link}>
           Estimate, not medical advice: see the formula
         </ActionButton>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Panel } from '../../../components/kit/kit';
 import {
   isBare,
@@ -30,6 +30,7 @@ import { SignalView } from './SignalView';
 import { SleepStrip } from './SleepStrip';
 import { useSlidingStart } from './useSlidingStart';
 import { WhatIsRead } from './WhatIsRead';
+import { useClock } from '../useClock';
 import { WorkoutGrid } from './WorkoutGrid';
 import styles from './Vitals.module.css';
 
@@ -46,17 +47,9 @@ export interface VitalsPanelProps {
   now?: number;
 }
 
-function useNow(fixed?: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return fixed ?? now;
-}
-
 export function VitalsPanel({ data, onImport, nightsNeeded = DAYS_NEEDED, now: fixed }: VitalsPanelProps) {
-  const now = useNow(fixed);
+  const clock = useClock();
+  const now = fixed ?? clock;
   const none = data === undefined || data === null;
   const parsed = useMemo(() => (none ? null : parseVitals(data)), [none, data]);
 

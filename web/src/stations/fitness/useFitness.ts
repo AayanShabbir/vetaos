@@ -6,8 +6,10 @@ import { regionFacts } from './fit/facts';
 import { findLift, liftName, shareOf } from './fit/lifts';
 import { REGION_NAMES, type RegionId } from './fit/regions';
 import { SAMPLE_AT, SAMPLE_LOG } from './fit/sampleLog';
+import { useClock } from './useClock';
 import {
   readTypedLog,
+  bareWeight,
   readUnit,
   saveTypedLog,
   saveUnit,
@@ -38,6 +40,8 @@ export interface PlannedLift {
   reps: number;
   sets: number;
   effort: number | null;
+  /** False when the weight is the one of last time and was not typed. Such a line can be planned, not logged. */
+  own: boolean;
 }
 
 const numberIn = (text: string) => (text.trim() === '' ? null : Number(text.replace(',', '.')));
@@ -60,10 +64,14 @@ function readDraft(draft: Draft, unit: WeightUnit, last: number | null): Planned
     reps: reps ?? Number.NaN,
     sets,
     effort,
+    own: weight !== null || last === null,
   };
   const wrong = checkSet({ ...planned, time: SAMPLE_AT });
   return wrong ? `${wrong.charAt(0).toUpperCase()}${wrong.slice(1)}.` : planned;
 }
+
+/** A place in a list, as text. An empty text is not the first place. */
+const isPlace = (text: string) => /^\d+$/.test(text);
 
 const asSets = (lift: PlannedLift, time: string): FitSet[] =>
   Array.from({ length: lift.sets }, () => ({
@@ -73,16 +81,6 @@ const asSets = (lift: PlannedLift, time: string): FitSet[] =>
     effort: lift.effort,
     time,
   }));
-
-/** The start of this minute. It is looked at often and changes once a minute, so the model rests between. */
-function useMinute(): string {
-  const [clock, setClock] = useState(() => minute(Date.now()));
-  useEffect(() => {
-    const timer = setInterval(() => setClock(minute(Date.now())), 2000);
-    return () => clearInterval(timer);
-  }, []);
-  return clock;
-}
 
 const minute = (time: number) => new Date(Math.floor(time / 60_000) * 60_000).toISOString();
 
@@ -118,12 +116,12 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
   const [region, setRegion] = useState<RegionId>('quads');
   const [lens, setLens] = useState<Lens>('recovery');
   const [plan, setPlan] = useState<readonly PlannedLift[]>([]);
-  const [draft, setDraft] = useState(FIRST_DRAFT);
+  const [draft, setFields] = useState(FIRST_DRAFT);
   const [unit, setUnit] = useState(readUnit);
   const [said, setSaid] = useState('');
   const [removed, setRemoved] = useState<readonly FitSet[]>([]);
 
-  const clock = useMinute();
+  const clock = minute(useClock());
   const choice: LogChoice = cleared ? 'typed' : (picked ?? (typed.log.sets.length ? 'typed' : 'sample'));
   const sample = choice === 'sample';
   const at = sample ? SAMPLE_AT : clock;
@@ -153,6 +151,12 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
     [log, draft.exercise],
   );
   const ready = useMemo(() => readDraft(draft, unit, lastWeight), [draft, unit, lastWeight]);
+
+  const setDraft = useCallback((next: Draft) => {
+    setFields(next);
+    // What was done before says nothing about the new fields, and it must not cover what is wrong with them.
+    setSaid('');
+  }, []);
 
   const save = useCallback((next: FitLog) => {
     setTyped({ log: next, problem: saveTypedLog(next) });
@@ -198,6 +202,11 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
         blocked: (id) => (id === 'kg' || id === 'lb' ? null : 'choose kg or lb'),
         run: (id) => {
           setUnit(id as WeightUnit);
+          // A weight that is already typed stays the same weight.
+          const value = numberIn(draft.weight);
+          if (id !== unit && value !== null && Number.isFinite(value)) {
+            setFields({ ...draft, weight: bareWeight(toGrams(value, unit), id as WeightUnit) });
+          }
           saveUnit(id as WeightUnit);
         },
       },
@@ -218,7 +227,7 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
         blocked: () =>
           wrongDraft() ??
           // A record needs a weight of the owner's own, not the one of last time.
-          (draft.weight.trim() === '' && lastWeight !== null ? 'Type the weight that you lifted.' : null) ??
+          (typeof ready !== 'string' && !ready.own ? 'Type the weight that you lifted.' : null) ??
           (!(doneAt <= Date.parse(clock) + 60_000) ? 'The time must not be in the future.' : null),
         run: () => {
           if (typeof ready === 'string') return;
@@ -229,19 +238,29 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
       planRemove: {
         name: 'fitness.planRemove',
         label: (id) => `Take line ${Number(id) + 1} out of the plan`,
-        blocked: (id) => (plan[Number(id)] ? null : 'that line is not in the plan'),
-        run: (id) => setPlan(plan.filter((_, i) => i !== Number(id))),
+        blocked: (id) => (isPlace(id) && plan[Number(id)] ? null : 'that line is not in the plan'),
+        run: (id) => {
+          setPlan(plan.filter((_, i) => i !== Number(id)));
+          setSaid('');
+        },
       },
       planClear: {
         name: 'fitness.planClear',
         label: () => 'Empty the plan',
         blocked: () => (plan.length ? null : 'the plan is empty'),
-        run: () => setPlan([]),
+        run: () => {
+          setPlan([]);
+          setSaid('');
+        },
       },
       planLog: {
         name: 'fitness.planLog',
         label: () => 'Log the whole plan as done now',
-        blocked: () => (plan.length ? null : 'the plan is empty'),
+        blocked: () => {
+          const guess = plan.find((lift) => !lift.own);
+          if (guess) return `${liftName(guess.exercise)} has the weight of last time. Take it out and add it with your own.`;
+          return plan.length ? null : 'the plan is empty';
+        },
         run: () => {
           const done = plan.flatMap((lift) => asSets(lift, clock));
           add(done, `Logged the plan: ${sets(done.length)}.`);
@@ -252,7 +271,7 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
         name: 'fitness.setRemove',
         label: () => 'Remove these sets from your log',
         blocked: (id) =>
-          id !== '' && id.split(',').every((i) => typed.log.sets[Number(i)]) ? null : 'those sets are not in your log',
+          id.split(',').every((i) => isPlace(i) && typed.log.sets[Number(i)]) ? null : 'those sets are not in your log',
         run: (id) => {
           const out = new Set(id.split(',').map(Number));
           setRemoved(typed.log.sets.filter((_, i) => out.has(i)));
@@ -280,7 +299,7 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
       },
     } satisfies Record<string, NamedAction>;
     return all;
-  }, [cleared, clock, draft.done, draft.weight, lastWeight, onConnections, onFormula, plan, ready, removed, save, typed.log]);
+  }, [cleared, clock, draft, onConnections, onFormula, plan, ready, removed, save, typed.log, unit]);
 
   useEffect(() => (quiet ? undefined : registerActions(Object.values(actions))), [actions, quiet]);
 

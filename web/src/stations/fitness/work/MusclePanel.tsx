@@ -2,9 +2,11 @@ import { KeyValue } from '../../../components/kit/kit';
 import { Ladder, Panel, Spark, Tick, type LadderRow } from '../../../components/deck';
 import { HOUR } from '../fit/fit';
 import { REASON_WORDS, REST_WORD, restOf, sayAgo, sayTime } from '../fit/facts';
+import { liftsFor, shareOf } from '../fit/lifts';
 import { REGION_NAMES } from '../fit/regions';
 import type { WeightUnit } from '../fit/typedLog';
 import type { Fitness } from '../useFitness';
+import { Shares } from './Shares';
 import styles from './Work.module.css';
 
 const inUnit = (grams: number | null, unit: WeightUnit) =>
@@ -41,7 +43,7 @@ export function MusclePanel({ fitness }: { fitness: Fitness }) {
           </strong>
           <span>
             {rest === 'tired' ? <span aria-hidden="true">◆ </span> : null}
-            {rest === 'unknown' ? 'recovered' : REST_WORD[rest]}
+            {rest === 'unknown' ? 'no estimate' : REST_WORD[rest]}
           </span>
         </p>
         <KeyValue
@@ -58,12 +60,15 @@ export function MusclePanel({ fitness }: { fitness: Fitness }) {
             ],
             [
               'Nothing felt after',
-              facts.clearAt ? sayTime(Math.ceil(facts.clearAt / HOUR) * HOUR) : recovery === null ? 'not known' : 'now',
+              recovery === null ? 'not known' : facts.clearAt ? sayTime(Math.ceil(facts.clearAt / HOUR) * HOUR) : 'now',
             ],
           ]}
         />
       </div>
       {reason && source.state !== 'unknown' ? <p className={styles.note}>{REASON_WORDS[reason]}</p> : null}
+      {reading.effort_missing ? (
+        <p className={styles.note}>A set without an effort counts as the hardest, so recovery may be too low.</p>
+      ) : null}
       <Ladder
         label="Load by lift, kg × reps"
         rows={rows}
@@ -79,7 +84,13 @@ export function MusclePanel({ fitness }: { fitness: Fitness }) {
           height={44}
         />
       ) : (
-        <p className={styles.note}>No lift for this region in the last 28 days, so there is no trend.</p>
+        <>
+          <p className={styles.note}>No lift for this region in 28 days, so no trend.</p>
+          <Shares
+            label={`Lifts that load ${REGION_NAMES[region].toLowerCase()} most`}
+            rows={liftsFor(region).slice(0, 5).map((lift) => ({ id: lift.id, name: lift.name, percent: shareOf(lift, region) }))}
+          />
+        </>
       )}
     </Panel>
   );

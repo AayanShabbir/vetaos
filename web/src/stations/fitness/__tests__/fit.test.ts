@@ -30,13 +30,14 @@ describe('the load model', () => {
     const rust = readFileSync(join(process.cwd(), '../rust/veta-fit/src/lifts.rs'), 'utf8');
     const snake = (name: string) => name.replace(/(?<!^)([A-Z])/g, '_$1').toLowerCase();
     // In the crate a region is written ChestLower; its id is made from that.
-    const rows = [...rust.matchAll(/^\s*lift\("(\w+)", (\d+), "\w+", &\[(.*)\]\),/gm)].map((row) => ({
+    const rows = [...rust.matchAll(/^\s*lift\("(\w+)", (\d+), "\w+", &\[(.*)\]\)(\.sled\(\))?,/gm)].map((row) => ({
       id: row[1],
       body: Number(row[2]),
+      counts: row[4] ? 70 : 100,
       shares: [...row[3]!.matchAll(/\((\w+), (\d+)\)/g)].map((share) => [snake(share[1]!), Number(share[2])]),
     }));
     expect(rows).toHaveLength(80);
-    expect(LIFTS.map(({ id, body, shares }) => ({ id, body, shares }))).toEqual(rows);
+    expect(LIFTS.map(({ id, body, counts, shares }) => ({ id, body, counts, shares }))).toEqual(rows);
     for (const lift of LIFTS) expect(lift.shares.reduce((sum, share) => sum + share[1], 0), lift.id).toBe(100);
   });
 
@@ -62,6 +63,32 @@ describe('the load model', () => {
     expect(new Ledger(log(pullUps)).day(AT).regions.lats).toMatchObject({ recovery: null, reason: 'no_body_weight' });
     expect(new Ledger(log(pullUps, 70_000)).day(AT).regions.lats).toMatchObject({ reason: null, strain: 1 });
     expect(new Ledger(EMPTY_LOG).day(AT).overall.recovery).toBeNull();
+  });
+
+  it('follows the crate for sleds, for a missing effort and for a lift that nobody knows', () => {
+    const rust = readFileSync(join(process.cwd(), '../rust/veta-fit/src/lib.rs'), 'utf8');
+    expect(rust).toContain('effort.unwrap_or(10.0) - 5.0');
+    const with_ = (part: Partial<FitSet>) => new Ledger(log([set({ time: ago(20) }), set(part)])).day(AT);
+    expect(with_({ exercise: 'leg_press' }).regions.quads.load_7d).toBeCloseTo(100 * 0.7 * 10 * 0.6, 6);
+    const guess = with_({ effort: null });
+    expect(guess.regions.quads.recovery).toBe(with_({ effort: 10 }).regions.quads.recovery);
+    expect(guess.regions.quads.effort_missing).toBe(true);
+    const strange = with_({ exercise: 'farmer_carry' });
+    expect(strange.overall).toMatchObject({ load_7d: null, strain: null, recovery: null, reason: 'unknown_exercise' });
+    expect(strange.regions.quads.recovery).toBe(1);
+    expect(strange.unknown_exercises).toEqual(['farmer_carry']);
+  });
+
+  it('shows the heaviest set as it was logged, also on a sled', () => {
+    const ledger = new Ledger(log([set({ exercise: 'leg_press', time: ago(20) }), set({ exercise: 'leg_press' })]));
+    expect(regionFacts(ledger, 'quads', Date.parse(AT)).best?.weeks.at(-1)).toBe(100_000);
+  });
+
+  it('takes a window without its first moment and with its last one', () => {
+    const at = Date.parse(AT);
+    const ledger = new Ledger(log([7, 6.5, 0, 0, -1, 20].map((days) => set({ time: ago(days) }))));
+    expect(ledger.window(at, 7 * DAY).map((row) => (at - row.at) / DAY)).toEqual([6.5, 0, 0]);
+    expect(new Ledger(EMPTY_LOG).window(at, DAY)).toEqual([]);
   });
 
   it('previews a plan without changing the log', () => {

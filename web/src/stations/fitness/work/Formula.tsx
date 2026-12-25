@@ -56,6 +56,7 @@ export function Formula({ fitness }: { fitness: Fitness }) {
             {last && lift && typeof load === 'number' ? (
               <>
                 {lift.name}: {lift.body ? `(${lift.body}% of ${sayWeight(log.body_weight_g ?? 0, 'kg')} + ${sayWeight(last.set.weight_g ?? 0, 'kg')})` : sayWeight(last.set.weight_g ?? 0, 'kg')}{' '}
+                {lift.counts < 100 ? `× ${lift.counts}% on the slope ` : ''}
                 × {last.set.reps} × {shareOf(lift, region)}% = <strong>{whole(load)}</strong>
               </>
             ) : (
@@ -76,7 +77,7 @@ export function Formula({ fitness }: { fitness: Fitness }) {
           <dt>Recovery</dt>
           <dd>
             1 − what is still felt of each set, at least 0. A set fades over {hoursOf(region)} hours here, up to{' '}
-            {Math.round(hoursOf(region) * 12) / 10} when it was very hard; 48 to 96 over all muscles.
+            {Math.round(hoursOf(region) * 12) / 10} when it was very hard or no effort was typed; 48 to 96 over all muscles.
           </dd>
           <dd className={styles.worked}>
             {recovery === null ? (

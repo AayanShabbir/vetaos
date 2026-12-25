@@ -123,7 +123,7 @@ export function LoadTape({ fitness, hero }: { fitness: Fitness; hero?: boolean }
         <span>
           strain <strong>{strain === null ? NOT_KNOWN : decimals(2)(strain)}</strong>
         </span>
-        {reason ? <span className={styles.quiet}>{REASON_WORDS[reason]}</span> : null}
+        {reason && source.state !== 'unknown' ? <span className={styles.quiet}>{REASON_WORDS[reason]}</span> : null}
       </p>
       <div ref={ref} className={styles.plot}>
         <svg width={width} height={height} aria-hidden="true">

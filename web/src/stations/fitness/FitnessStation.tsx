@@ -121,8 +121,8 @@ export function FitnessStation({ readState, isExiting = false }: FitnessStationP
             )}
             <p className={styles.about}>
               {choice === 'sample'
-                ? 'Made-up numbers, so you can see how it works.'
-                : 'Only what you typed in. It stays on this Mac.'}
+                ? 'Made-up numbers.'
+                : 'Only what you typed in.'}
             </p>
             {resolved === 'local' ? null : (
               <SourceLine state={resolved} pane={pane} noun={NOUNS[pane]} action={actions.connections} />

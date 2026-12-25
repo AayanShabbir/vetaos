@@ -5,6 +5,13 @@
 
 /* ---- One line that opens over the screen ---- */
 
+.source {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 8px;
+  min-width: 0;
+}
+
 .line {
   position: relative;
   flex: 0 1 auto;
@@ -52,7 +59,7 @@
 }
 
 .line[data-state='denied'] .mark {
-  color: var(--hv-status-offline);
+  color: var(--hv-status-attention);
 }
 
 .more {

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { listActions, pressAction } from '../../../actions/namedActions';
@@ -67,7 +69,7 @@ describe('Fitness: the body and the work behind it', () => {
     type('weight', '110');
     fireEvent.click(screen.getByTestId('fitness-plan'));
     expect(body()).toHaveTextContent('The plan hits 3 tired regions');
-    expect(screen.getByTestId('fitness-region-quads')).toHaveTextContent(/33%.*after the plan.*tired, in the plan/);
+    expect(screen.getByTestId('fitness-region-quads')).toHaveTextContent(/35%.*after the plan.*tired, in the plan/);
     expect(screen.getByRole('table', { name: 'What the plan hits' })).toHaveTextContent(/Quads tired\+1,188/);
     expect(saved().sets).toHaveLength(0);
     expect(press('fitness.planClear')).toEqual({ ok: true });
@@ -163,5 +165,123 @@ describe('Fitness: the body and the work behind it', () => {
     );
     unmount();
     expect(mine()).toEqual([]);
+  });
+
+  it('logs a plan only when each weight in it was typed', () => {
+    show();
+    fireEvent.click(screen.getByTestId('fitness-plan'));
+    const reason = 'Bench press has the weight of last time. Take it out and add it with your own.';
+    expect(press('fitness.planLog')).toEqual({ ok: false, reason });
+    expect(screen.getByTestId('fitness-bench')).toHaveTextContent(reason);
+    expect(screen.getByRole('list', { name: 'Planned lifts' })).toHaveTextContent('80 kg, as last time');
+    // The plan stays when the log is switched, and so does its guess.
+    press('fitness.log', 'typed');
+    expect(press('fitness.planLog')).toMatchObject({ ok: false });
+    expect(saved().sets).toHaveLength(0);
+    press('fitness.planRemove', '0');
+    type('weight', '82.5');
+    fireEvent.click(screen.getByTestId('fitness-plan'));
+    expect(press('fitness.planLog')).toEqual({ ok: true });
+    expect(saved().sets).toHaveLength(3);
+    expect(saved().sets[0]).toMatchObject({ weight_g: 82_500 });
+  });
+
+  it('keeps a typed weight the same weight when the unit changes', () => {
+    show();
+    type('weight', '100');
+    press('fitness.unit', 'lb');
+    expect(screen.getByTestId('fitness-weight')).toHaveValue('220.5');
+    press('fitness.unit', 'lb');
+    expect(screen.getByTestId('fitness-weight')).toHaveValue('220.5');
+    press('fitness.unit', 'kg');
+    expect(screen.getByTestId('fitness-weight')).toHaveValue('100');
+    type('weight', 'heavy');
+    press('fitness.unit', 'lb');
+    expect(screen.getByTestId('fitness-weight')).toHaveValue('heavy');
+  });
+
+  it('takes nothing out of the plan or the log without a place', () => {
+    show();
+    type('weight', '80');
+    fireEvent.click(screen.getByTestId('fitness-plan'));
+    for (const arg of [undefined, '', ' ', '1']) expect(press('fitness.planRemove', arg)).toMatchObject({ ok: false });
+    expect(screen.getByRole('list', { name: 'Planned lifts' })).toHaveTextContent('Bench press');
+    fireEvent.click(screen.getByTestId('fitness-log-set'));
+    for (const arg of ['', '0,', '9']) expect(press('fitness.setRemove', arg)).toMatchObject({ ok: false });
+    expect(saved().sets).toHaveLength(3);
+    expect(press('fitness.planRemove', '0')).toEqual({ ok: true });
+  });
+
+  it.each(['unavailable', 'denied'] as const)('shows the way to Connections without opening the line, when %s', (state) => {
+    show(state);
+    expect(screen.getByTestId('fitness-open-connections').closest('details')).toBeNull();
+    expect(screen.getByTestId('fitness-summary-state')).not.toHaveAttribute('open');
+  });
+
+  it('says what is wrong with new fields after an earlier action', () => {
+    show();
+    type('weight', '80');
+    fireEvent.click(screen.getByTestId('fitness-plan'));
+    const status = () => within(screen.getByTestId('fitness-bench')).getByRole('status');
+    expect(status()).toHaveTextContent('Planned: Bench press, 3 sets.');
+    type('weight', 'heavy');
+    expect(status()).toHaveTextContent('The weight is not a number.');
+    expect(status()).not.toHaveTextContent('Planned');
+  });
+
+  describe('with a log that has gaps', () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const set = (exercise: string, days: number, weight_g: number) => ({ exercise, weight_g, reps: 8, effort: null, time: daysAgo(days) });
+    const keep = (...sets: object[]) =>
+      localStorage.setItem('vetaos.fitness.log', JSON.stringify({ sets, body_weight_g: null, injuries: {} }));
+
+    it('counts the regions that are not known in the headline', () => {
+      keep(set('back_squat', 20, 100_000), set('pull_up', 0.1, 0));
+      show();
+      expect(body()).toHaveTextContent('None of 19 known regions is tired');
+      expect(body()).toHaveTextContent('5 not known');
+      expect(body()).not.toHaveTextContent('No region is tired');
+    });
+
+    it('gives a region that is not known no verdict and no end', () => {
+      keep(set('back_squat', 20, 100_000), set('pull_up', 0.1, 0));
+      show();
+      press('fitness.region', 'lats');
+      const muscle = screen.getByTestId('fitness-muscle');
+      expect(muscle).toHaveTextContent('no estimate');
+      expect(muscle).toHaveTextContent(/Nothing felt after\s*not known/);
+      expect(muscle).not.toHaveTextContent(/recovered/);
+    });
+
+    it('feels nothing of a set without load', () => {
+      keep(set('back_squat', 20, 100_000), set('back_squat', 0.1, 0));
+      show();
+      expect(screen.getByTestId('fitness-muscle')).toHaveTextContent(/100%.*fresh.*Nothing felt after\s*now/);
+    });
+
+    it('shows an old log as STALE with its age', () => {
+      keep(set('back_squat', 40, 100_000), set('back_squat', 20.5, 100_000));
+      show();
+      expect(body()).toHaveTextContent(/STALE\s*20 ?d/);
+    });
+
+    it('says how many lines are not listed', () => {
+      keep(...Array.from({ length: 65 }, (_, i) => set('back_squat', i + 1, 100_000)));
+      show();
+      fireEvent.click(screen.getByTestId('fitness-tab-workouts'));
+      expect(screen.getByTestId('fitness-sets')).toHaveTextContent('5 older lines count in the numbers and are not listed.');
+    });
+  });
+
+  it('blames no short log when there is no log', () => {
+    show('empty');
+    fireEvent.click(screen.getByTestId('fitness-tab-workouts'));
+    expect(screen.getByTestId('fitness-tape')).toHaveTextContent('No sets typed in yet.');
+    expect(screen.getByTestId('fitness-tape')).not.toHaveTextContent('younger than 14 days');
+  });
+
+  it('keeps red out of a refused source, which is not critical', () => {
+    const css = readFileSync(join(process.cwd(), 'src/stations/fitness/work/Sources.module.css'), 'utf8');
+    expect(css).not.toContain('--hv-status-offline');
   });
 });
