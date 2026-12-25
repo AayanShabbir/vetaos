@@ -37,6 +37,8 @@ describe('map model', () => {
 
     const opencode = agents.find((agent) => agent.id === 'opencode')!;
     expect(opencode.stateLabel).toBe('Signed out');
+    // Only the owner can sign in, so it waits for the owner and is not a failure.
+    expect(opencode.state).toBe('wait');
 
     const perplexity = agents.find((agent) => agent.id === 'perplexity')!;
     expect(perplexity.task).toBeNull();

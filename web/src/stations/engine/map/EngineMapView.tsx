@@ -1,381 +1,252 @@
-import { useMemo, useState } from 'react';
-import type { SpriteState } from '../../../components/HarnessSprite';
-import {
-  Btn,
-  Count,
-  hueProps,
-  KeyValue,
-  Meta,
-  Meter,
-  Panel,
-  Row,
-  RowList,
-  SectionTitle,
-  StateChip,
-  type Tone,
-} from '../../../components/kit/kit';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { registerActions, type NamedAction } from '../../../actions/namedActions';
+import { Panel, type Source } from '../../../components/deck';
+import { Verdict } from '../../../components/deck/Frame';
+import { Btn, Count, Meta } from '../../../components/kit/kit';
 import { useEngineMap } from '../../../data/engineMapStore';
 import { useEngine } from '../../../data/engineStore';
-import { canonicalHarnessName } from '../../../data/harnesses';
-import { DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
+import { DEMO_SNAPSHOT } from '../../../data/savant';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
-import { MACHINE_FACTS } from '../fleet/fleetOverview';
-import { useMacStatus } from '../shared/useMacStatus';
 import { useWide } from '../shared/useWide';
 import { EngineWorkspacePanel } from '../workspaces/EngineWorkspacePanel';
+import { layoutTopology, neighbour, placeTags, type Rect, type Spot } from './forceLayout';
+import { agentsOn, buildAgents, buildLinks, PLACES, summarizePlace, type AgentView, type Place } from './mapModel';
 import {
-  agentsOn,
-  budgetText,
-  buildAgents,
-  buildLinks,
-  firstAgentForPlace,
-  openTaskForPlace,
-  PLACES,
-  summarizePlace,
-  tasksOnPlace,
-  taskStateText,
-  taskTone,
-  type AgentView,
-  type LinkView,
-  type Place,
-} from './mapModel';
+  agentTone,
+  bandOf,
+  buildCalls,
+  buildNodes,
+  handOvers,
+  KIND_WORD,
+  totalsFor,
+  type HandOver,
+  type TopoLink,
+  type TopoNode,
+} from './topologyModel';
+import { AgentDetails, LinkDetails, NodeDetails, PlaceDetails, type Shared } from './parts/Details';
+import { KindMark } from './parts/KindMark';
+import { Legend } from './parts/Legend';
+import { LinkLayer } from './parts/LinkLayer';
 import { Mark } from './parts/Mark';
+import { named } from './parts/named';
+import { RealReads } from './parts/RealReads';
+import { SPRITE } from './parts/sprite';
+import { useBox, type Box } from './parts/useBox';
+import { ActivityPanel, AllLinks, MachinesPanel } from './parts/WideColumn';
 import styles from './EngineMapView.module.css';
 
-type Pick = { kind: 'agent'; id: string } | { kind: 'place'; place: Place };
+type Pick = { kind: 'node'; id: string } | { kind: 'place'; place: Place } | { kind: 'link'; id: string };
 
-const SPRITE: Record<Tone, SpriteState> = {
-  ok: 'working',
-  wait: 'attention',
-  fail: 'offline',
-  idle: 'idle',
+const HERO_SOURCE: Source = {
+  state: 'sample',
+  asOf: null,
+  reason: 'Example links, traffic and delay: no collector reports them yet.',
 };
+/** Room for the traffic line, so the layout does not depend on the number in it. */
+const WIDEST_PASS = '999/min';
+const FALLBACK = { width: 840, height: 640 };
 
-function PlaceCard({
-  place,
+function PlaceHead({ place, agents, rect, picked }: { place: Place; agents: readonly AgentView[]; rect: Rect; picked: boolean }) {
+  const summary = summarizePlace(agents);
+  return (
+    <button
+      type="button"
+      className={styles.placePick}
+      style={{ left: rect.x, top: rect.y, width: rect.w }}
+      aria-pressed={picked}
+      {...named('map.pickPlace', place)}
+    >
+      <span className={styles.placeName}>{place}</span>
+      <Meta>{`${summary.agents} agents · ${summary.working} running · ${summary.needs} need you`}</Meta>
+    </button>
+  );
+}
+
+function GraphNode({
+  node,
+  spot,
+  passes,
+  picked,
+  near,
+}: {
+  node: TopoNode;
+  spot: Spot;
+  passes: string | null;
+  picked: boolean;
+  near: boolean;
+}) {
+  const { agent } = node;
+  const role = agent
+    ? {
+        role: 'option',
+        'aria-selected': picked,
+        'data-harness-id': agent.id,
+        'data-agent': agent.id,
+        'data-state': agent.state,
+      }
+    : { 'aria-pressed': picked, tabIndex: -1 };
+  return (
+    <button
+      type="button"
+      className={styles.node}
+      style={{ left: spot.left, top: spot.top, width: spot.w, height: spot.h }}
+      title={`${KIND_WORD[node.kind]} on ${node.place}`}
+      data-node={node.id}
+      data-kind={node.kind}
+      data-tone={agent ? agentTone(agent) : undefined}
+      data-near={near || undefined}
+      {...role}
+      {...named('map.pick', node.id)}
+    >
+      {agent ? (
+        <span className={styles.agentMark} style={{ width: spot.mark, height: spot.mark }}>
+          <Mark id={agent.id} state={SPRITE[agent.state]} />
+        </span>
+      ) : (
+        <KindMark kind={node.kind as Exclude<TopoNode['kind'], 'agent'>} size={spot.mark} />
+      )}
+      <span className={styles.nodeName}>{node.name}</span>
+      {agent ? (
+        <span className={styles.word} data-tone={agent.state}>
+          <Verdict signal={{ tone: agentTone(agent), word: agent.stateLabel }} />
+        </span>
+      ) : null}
+      {passes ? <Meta className={styles.passes}>{passes}</Meta> : null}
+    </button>
+  );
+}
+
+/** The hero: every machine with what runs on it, and a link for each pair that talks. */
+function Topology({
+  box: { width, height },
+  nodes,
   agents,
-  tasks,
   links,
+  hands,
   picked,
   wide,
-  onPick,
-  onPipelines,
 }: {
-  place: Place;
+  box: Box;
+  nodes: readonly TopoNode[];
   agents: readonly AgentView[];
-  tasks: readonly SavantTask[];
-  links: readonly LinkView[];
+  links: readonly TopoLink[];
+  hands: readonly HandOver[];
   picked: Pick;
   wide: boolean;
-  onPick: (pick: Pick) => void;
-  onPipelines: (task: SavantTask) => void;
 }) {
-  const summary = summarizePlace(agents);
-  const pickedPlace = picked.kind === 'place' && picked.place === place;
-  const incoming = links.filter((link) => link.to === place).length;
-  const outgoing = links.filter((link) => link.from === place).length;
-  const placeTasks = tasksOnPlace(tasks, agents, place);
-  const machine = MACHINE_FACTS.find((fact) => fact.id === place);
-  const mac = useMacStatus(place === 'Mac');
-  return (
-    <Panel
-      className={styles.place}
-      data-place={place}
-      data-picked={pickedPlace || undefined}
-      title={
-        <button
-          type="button"
-          className={styles.placePick}
-          aria-pressed={pickedPlace}
-          onClick={() => onPick({ kind: 'place', place })}
-        >
-          <span className={styles.placeName}>{place}</span>
-          <Meta>{`${summary.agents} agents · ${summary.working} running · ${summary.needs} need you`}</Meta>
-        </button>
-      }
-    >
-      <ul className={styles.agents} aria-label={`${place} agents`} role="listbox">
-        {agents.map((agent) => {
-          const chosen = picked.kind === 'agent' && picked.id === agent.id;
-          const hue = hueProps(agent.id);
-          return (
-            <li key={agent.id}>
-              <button
-                type="button"
-                {...hue}
-                role="option"
-                aria-selected={chosen}
-                data-harness-id={agent.id}
-                data-agent={agent.id}
-                data-state={agent.state}
-                className={[hue.className, styles.agent, chosen && styles.agentChosen].filter(Boolean).join(' ')}
-                onClick={() => onPick({ kind: 'agent', id: agent.id })}
-              >
-                <span className={styles.agentHead}>
-                  <Mark id={agent.id} state={SPRITE[agent.state]} />
-                  <strong className={styles.agentName}>{agent.name}</strong>
-                  <StateChip tone={agent.state} className={styles.agentChip}>
-                    {agent.stateLabel}
-                  </StateChip>
-                </span>
-                <span className={styles.agentTask}>
-                  {agent.task ? agent.task.title : 'No task assigned'}
-                </span>
-                <span className={styles.agentFacts}>
-                  <span>
-                    <Meta>
-                      {agent.task ? `${agent.task.elapsed} of ${agent.task.budget}` : 'No task budget'}
-                    </Meta>
-                    {agent.taskPct !== null ? (
-                      <Meter label={`${agent.name} task progress`} value={agent.taskPct} />
-                    ) : null}
-                  </span>
-                  <span>
-                    <Meta>
-                      {agent.used === null ? 'Budget not reported' : `Budget ${agent.used} of ${agent.limit}`}
-                    </Meta>
-                    <Meter label={`${agent.name} budget used`} value={agent.budgetPct ?? 0} />
-                  </span>
-                </span>
-                {wide ? (
-                  <Meta>{`Context ${agent.contextPct === null ? '—' : `${agent.contextPct}%`} · Queue ${agent.queue}`}</Meta>
-                ) : null}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {wide ? (
-        <>
-          <SectionTitle>Work on this machine</SectionTitle>
-          {placeTasks.length ? (
-            <RowList aria-label={`Work on ${place}`}>
-              {placeTasks.map((task) => (
-                <li key={task.task_id}>
-                  <Row
-                    onClick={() => onPipelines(task)}
-                    title={task.title}
-                    trailing={<StateChip tone={taskTone(task)}>{taskStateText(task)}</StateChip>}
-                    meta={canonicalHarnessName(task.harness)}
-                  />
-                </li>
-              ))}
-            </RowList>
-          ) : (
-            <Meta>No sample tasks on this machine.</Meta>
-          )}
-          {machine ? (
-            <>
-              <SectionTitle>Services</SectionTitle>
-              <KeyValue
-                rows={[
-                  ['Known', mac ?? machine.known],
-                  ['Services', machine.services],
-                  ...(machine.note ? ([['Note', machine.note]] as const) : []),
-                ]}
-              />
-            </>
-          ) : null}
-        </>
-      ) : null}
-      <footer className={styles.placeFoot}>
-        <Meta>{`Budget used ${budgetText(summary)}`}</Meta>
-        <Meta>
-          {incoming || outgoing
-            ? `${incoming} waiting here · ${outgoing} feeding another place`
-            : 'No cross-place waits'}
-        </Meta>
-      </footer>
-    </Panel>
-  );
-}
+  // A cut link keeps its place in the layout, so nothing jumps when it drops.
+  const shape = links.map((link) => link.id).join('|');
+  const { places, spots } = useMemo(() => {
+    const pairs = shape.split('|').map((id) => {
+      const [from, to] = id.split('>');
+      return { from: from!, to: to! };
+    });
+    return layoutTopology(
+      nodes.map((node) => ({
+        ...node,
+        words: [...(node.agent ? [node.agent.stateLabel] : []), ...(wide ? [WIDEST_PASS] : [])],
+      })),
+      pairs,
+      width,
+      height,
+    );
+  }, [nodes, shape, wide, width, height]);
 
-function LinkLane({ links }: { links: readonly LinkView[] }) {
-  const caption = links.length
-    ? links.map((link) => link.label).join(' · ')
-    : 'No task waits on a task running on another place.';
-  return (
-    <div className={styles.lane}>
-      <svg
-        className={styles.links}
-        viewBox="0 0 300 100"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        {links.map((link) => {
-          const x1 = 50 + PLACES.indexOf(link.from) * 100;
-          const x2 = 50 + PLACES.indexOf(link.to) * 100;
-          const d = `M${x1} 100 C${x1} 30 ${x2} 30 ${x2} 100`;
-          return (
-            <g key={link.id} data-link={`${link.from}-${link.to}`}>
-              <path className={styles.linkTrack} d={d} />
-              <path className={styles.linkFlow} d={d} pathLength={100} />
-            </g>
-          );
-        })}
-      </svg>
-      <p className={styles.laneText} title={caption}>
-        {caption}
-      </p>
-    </div>
-  );
-}
+  const pickedNode = picked.kind === 'node' ? picked.id : null;
+  const pickedLink = picked.kind === 'link' ? picked.id : null;
+  const pickedPlace = picked.kind === 'place' ? picked.place : null;
+  // Lit: the links of the picked thing. For a machine these are the links over its border.
+  const lit = useMemo(() => {
+    const inside = new Set(
+      nodes.filter((node) => node.id === pickedNode || node.place === pickedPlace).map((node) => node.id),
+    );
+    return new Set(
+      links
+        .filter((link) => link.id === pickedLink || inside.has(link.from) !== inside.has(link.to))
+        .map((link) => link.id),
+    );
+  }, [links, nodes, pickedLink, pickedNode, pickedPlace]);
+  const near = new Set(links.filter((link) => lit.has(link.id)).flatMap((link) => [link.from, link.to]));
 
-/** Every agent's log lines in one place, newest first. Each line starts with its time. */
-function Activity({ agents, pickedId }: { agents: readonly AgentView[]; pickedId: string | null }) {
-  const lines = agents
-    .flatMap((agent) => agent.trace.map((line) => ({ agent, line })))
-    .sort((a, b) => b.line.localeCompare(a.line));
-  return (
-    <Panel className={styles.activity} title="Activity across machines" meta={`${lines.length} log lines · newest first`}>
-      <ul className={styles.activityList} aria-label="Activity across machines">
-        {lines.map(({ agent, line }, index) => (
-          <li key={`${index}-${agent.id}`} data-picked={agent.id === pickedId || undefined}>
-            <span>{line.slice(0, 8)}</span>
-            <span>{`${agent.name} · ${agent.place}`}</span>
-            <span>{line.slice(9)}</span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
-}
+  const tags = useMemo(() => {
+    const wanted = links.flatMap((link) => {
+      const from = spots.get(link.from);
+      const to = spots.get(link.to);
+      const band = bandOf(link);
+      if (!from || !to) return [];
+      if (band === 'down') return [{ id: link.id, from, to, text: '× dropped', must: true }];
+      if (band === 'slow') return [{ id: link.id, from, to, text: `◆ slow ${link.delay} ms`, must: true }];
+      if (!lit.has(link.id) || link.delay === null) return [];
+      return [{ id: link.id, from, to, text: `${link.delay} ms`, must: false }];
+    });
+    const taken: Rect[] = [...spots.values()].map(({ left, top, w, h }) => ({ x: left, y: top, w, h }));
+    for (const { x, y } of Object.values(places)) taken.push({ x, y, w: 272, h: 44 });
+    // The words that must be seen choose their place first.
+    return placeTags(wanted.sort((a, b) => Number(b.must) - Number(a.must)), taken);
+  }, [links, lit, places, spots]);
 
-function AgentPanel({
-  agent,
-  wide,
-  onPipelines,
-  onFleet,
-}: {
-  agent: AgentView;
-  wide: boolean;
-  onPipelines: (task: SavantTask) => void;
-  onFleet: (id: string) => void;
-}) {
-  const task = agent.task;
-  const rows: Array<readonly [string, string]> = [
-    ['Machine', agent.place],
-    ['Current task', task ? task.title : 'No task assigned'],
-  ];
-  if (task) {
-    rows.push(['Task state', taskStateText(task)]);
-    rows.push(['Task time', `${task.elapsed} of ${task.budget}`]);
-  }
-  rows.push(
-    ['Budget used', agent.used === null ? 'Not reported' : `${agent.used} of ${agent.limit}`],
-    ['Login', agent.signedIn ? 'Signed in' : 'Signed out'],
-    ['Last run', agent.lastRun],
-    ['Last error', agent.lastError ?? 'None'],
-  );
-  if (wide) rows.push(['Tools', agent.tools]);
-  return (
-    <Panel
-      id="harness-inspector"
-      className={styles.inspector}
-      aria-label="Picked agent"
-      title={
-        <span className={styles.named}>
-          <Mark id={agent.id} state={SPRITE[agent.state]} size={20} />
-          <span id="inspector-name">{agent.name}</span>
-        </span>
-      }
-      meta={`${agent.model} · ${agent.place}`}
-    >
-      <StateChip tone={agent.state}>{agent.stateLabel}</StateChip>
-      <KeyValue rows={rows} />
-      {task && agent.taskPct !== null ? (
-        <Meter label={`${agent.name} task progress`} value={agent.taskPct} />
-      ) : null}
-      {agent.latestStep ? <p className={styles.step}>{agent.latestStep}</p> : null}
-      <div className={styles.actions}>
-        {task ? (
-          <Btn variant="chosen" onClick={() => onPipelines(task)}>
-            Open Pipelines on task
-          </Btn>
-        ) : (
-          <p className={styles.hint}>This agent has no task to open in Pipelines.</p>
-        )}
-        <Btn onClick={() => onFleet(agent.id)}>Open Fleet</Btn>
-      </div>
-    </Panel>
-  );
-}
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const at = event.target instanceof HTMLElement ? event.target.dataset.node : undefined;
+    const from = at === undefined ? undefined : spots.get(at);
+    if (!from || event.altKey || event.ctrlKey || event.metaKey) return;
+    const next = neighbour(event.key, from, [...spots].map(([id, { x, y }]) => ({ id, x, y })));
+    if (next === null) return;
+    event.preventDefault();
+    event.currentTarget.querySelector<HTMLElement>(`[data-node="${CSS.escape(next)}"]`)?.focus();
+  };
 
-function PlacePanel({
-  place,
-  agents,
-  tasks,
-  links,
-  onPick,
-  onPipelines,
-  onFleet,
-}: {
-  place: Place;
-  agents: readonly AgentView[];
-  tasks: readonly SavantTask[];
-  links: readonly LinkView[];
-  onPick: (pick: Pick) => void;
-  onPipelines: (task: SavantTask) => void;
-  onFleet: (id: string) => void;
-}) {
-  const summary = summarizePlace(agents);
-  const placeTask = openTaskForPlace(tasks, agents, place);
-  const fleetAgent = firstAgentForPlace(agents, place);
-  const running = agents.flatMap((agent) =>
-    agent.task && agent.task.status === 'in-progress' ? [agent] : [],
-  );
-  const waits = links.filter((link) => link.from === place || link.to === place);
-  const stateWord = summary.needs
-    ? `${summary.needs} waiting on you`
-    : summary.working
-      ? `${summary.working} running`
-      : 'No agent running';
-  return (
-    <Panel
-      className={styles.inspector}
-      aria-label="Picked place"
-      title={place}
-      meta={`${summary.agents} agents · ${summary.working} running · ${summary.needs} need you`}
-    >
-      <StateChip tone={summary.needs ? 'wait' : summary.working ? 'ok' : 'idle'}>{stateWord}</StateChip>
-      <KeyValue
-        rows={[
-          ['Agents', agents.map((agent) => agent.name).join(', ')],
-          ['Running tasks', running.length ? running.map((agent) => agent.task!.title).join(' · ') : 'None'],
-          ['Budget used', budgetText(summary)],
-          ['Cross-place waits', waits.length ? waits.map((link) => link.label).join(' · ') : 'None'],
-        ]}
+  const draw = (node: TopoNode) => {
+    const spot = spots.get(node.id);
+    if (!spot) return null;
+    const totals = totalsFor(links, new Set([node.id]));
+    return (
+      <GraphNode
+        node={node}
+        spot={spot}
+        passes={wide ? `${totals.in + totals.out}/min` : null}
+        picked={pickedNode === node.id}
+        near={near.has(node.id)}
       />
-      <SectionTitle>Agents on {place}</SectionTitle>
-      <RowList aria-label={`Agents on ${place}`}>
-        {agents.map((agent) => (
-          <li key={agent.id}>
-            <Row
-              onClick={() => onPick({ kind: 'agent', id: agent.id })}
-              title={
-                <span className={styles.named}>
-                  <Mark id={agent.id} state={SPRITE[agent.state]} />
-                  <span>{agent.name}</span>
-                </span>
-              }
-              trailing={<StateChip tone={agent.state}>{agent.stateLabel}</StateChip>}
-              meta={agent.task ? agent.task.title : 'No task assigned'}
-            />
-          </li>
-        ))}
-      </RowList>
-      <div className={styles.actions}>
-        {placeTask ? (
-          <Btn variant="chosen" onClick={() => onPipelines(placeTask)}>
-            Open Pipelines on task
-          </Btn>
-        ) : (
-          <p className={styles.hint}>No open task on {place} to open in Pipelines.</p>
-        )}
-        {fleetAgent ? <Btn onClick={() => onFleet(fleetAgent.id)}>Open Fleet</Btn> : null}
+    );
+  };
+
+  return (
+    <div className={styles.graph} onKeyDown={onKeyDown}>
+      <LinkLayer
+        width={width}
+        height={height}
+        places={places}
+        spots={spots}
+        links={links}
+        hands={hands}
+        tags={tags}
+        lit={lit}
+        pickedLink={pickedLink}
+        pickedPlace={pickedPlace}
+      />
+      <div id="harness-dock-list">
+        {PLACES.map((place) => {
+          const own = nodes.filter((node) => node.place === place);
+          return (
+            <section key={place} data-place={place} aria-label={`What runs on ${place}`}>
+              <PlaceHead
+                place={place}
+                agents={agentsOn(agents, place)}
+                rect={places[place]}
+                picked={picked.kind === 'place' && picked.place === place}
+              />
+              <ul role="listbox" aria-label={`${place} agents`}>
+                {own.map((node) => (node.agent ? <li key={node.id} role="presentation">{draw(node)}</li> : null))}
+              </ul>
+              <ul aria-label={`${place} services, containers and tools`}>
+                {own.map((node) => (node.agent ? null : <li key={node.id}>{draw(node)}</li>))}
+              </ul>
+            </section>
+          );
+        })}
       </div>
-    </Panel>
+    </div>
   );
 }
 
@@ -384,62 +255,161 @@ export function EngineMapView() {
   const { jumpToPipelineWorkspace } = useEngine();
   const { selectHarness, requestFleetControl } = useEngineMap();
   const wide = useWide();
+  const [field, box] = useBox<HTMLDivElement>(FALLBACK);
   const workspace = subView === 'workspace';
   const tasks = DEMO_SNAPSHOT.tasks;
   const agents = useMemo(() => buildAgents(tasks), [tasks]);
-  const links = useMemo(() => buildLinks(tasks, agents), [tasks, agents]);
+  const nodes = useMemo(() => buildNodes(agents), [agents]);
+  const waits = useMemo(() => buildLinks(tasks, agents), [tasks, agents]);
+  const hands = useMemo(
+    () => handOvers(waits, (id) => tasks.find((task) => task.task_id === id)?.harness),
+    [waits, tasks],
+  );
+  const [cuts, setCuts] = useState<ReadonlySet<string>>(() => new Set());
+  const links = useMemo(() => buildCalls(cuts), [cuts]);
   const [picked, setPicked] = useState<Pick>(() => {
     const first = agents.find((agent) => agent.state === 'wait') ?? agents[0];
-    return first ? { kind: 'agent', id: first.id } : { kind: 'place', place: 'Mac' };
+    return first ? { kind: 'node', id: first.id } : { kind: 'place', place: 'Mac' };
   });
 
-  const runningTasks = tasks.filter((task) => task.status === 'in-progress');
+  const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const needs = agents.filter((agent) => agent.state === 'wait');
-  const pickedAgent = picked.kind === 'agent' ? agents.find((agent) => agent.id === picked.id) : undefined;
-  const pickedPlace = picked.kind === 'place' ? picked.place : PLACES[0]!;
+  const firstNeed = needs[0]?.id;
 
-  const openPipelines = (task: SavantTask) => {
-    jumpToPipelineWorkspace(task.workspace_id, task.task_id);
-    selectEngineTab('pipelines');
-  };
-  const openFleet = (id: string) => {
-    selectHarness(id);
-    requestFleetControl();
-    selectEngineTab('fleet');
+  const actions = useMemo(() => {
+    const nameOf = (id: string) => byId.get(id)?.name ?? id;
+    const linkOf = (id: string) => links.find((link) => link.id === id);
+    const say = (id: string) => {
+      const link = linkOf(id);
+      return link ? `${nameOf(link.from)} to ${nameOf(link.to)}` : id;
+    };
+    const noLink = (id: string) => (linkOf(id) ? null : `No link is called "${id}"`);
+    const pick: NamedAction = {
+      name: 'map.pick',
+      label: (id) => `Show ${nameOf(id)} on the Topology`,
+      blocked: (id) => (byId.has(id) ? null : `Nothing on the Topology is called "${id}"`),
+      run: (id) => setPicked({ kind: 'node', id }),
+    };
+    const pickPlace: NamedAction = {
+      name: 'map.pickPlace',
+      label: (place) => `Show the machine ${place}`,
+      blocked: (place) => (PLACES.some((name) => name === place) ? null : `No machine is called "${place}"`),
+      run: (place) => setPicked({ kind: 'place', place: place as Place }),
+    };
+    const pickLink: NamedAction = {
+      name: 'map.pickLink',
+      label: (id) => `Show the link ${say(id)}`,
+      blocked: noLink,
+      run: (id) => setPicked({ kind: 'link', id }),
+    };
+    const needsYou: NamedAction = {
+      name: 'map.needsYou',
+      label: () => 'Show the first agent that needs you',
+      blocked: () => (firstNeed ? null : 'No agent needs you'),
+      run: () => {
+        if (firstNeed) setPicked({ kind: 'node', id: firstNeed });
+      },
+    };
+    const openWorkspace: NamedAction = {
+      name: 'map.openWorkspace',
+      label: () => 'Open the workspace sheet',
+      run: () => openEngineWorkspace('[data-testid="earth-open-workspace"]'),
+    };
+    const pipelines: NamedAction = {
+      name: 'map.openPipelines',
+      label: (id) => `Open Pipelines on ${tasks.find((task) => task.task_id === id)?.title ?? id}`,
+      blocked: (id) => (tasks.some((task) => task.task_id === id) ? null : `No task is called "${id}"`),
+      run: (id) => {
+        const task = tasks.find((item) => item.task_id === id);
+        if (!task) return;
+        jumpToPipelineWorkspace(task.workspace_id, task.task_id);
+        selectEngineTab('pipelines');
+      },
+    };
+    const fleet: NamedAction = {
+      name: 'map.openFleet',
+      label: (id) => `Open Fleet on ${nameOf(id)}`,
+      blocked: (id) => (byId.get(id)?.agent ? null : `No agent is called "${id}"`),
+      run: (id) => {
+        selectHarness(id);
+        requestFleetControl();
+        selectEngineTab('fleet');
+      },
+    };
+    const cut: NamedAction = {
+      name: 'map.cutLink',
+      label: (id) => `Try the example without the link ${say(id)}. Nothing real is cut`,
+      blocked: (id) => noLink(id) ?? (linkOf(id)?.down ? 'This link is already down' : null),
+      run: (id) => {
+        setCuts((old) => new Set(old).add(id));
+        setPicked({ kind: 'link', id });
+      },
+    };
+    const restore: NamedAction = {
+      name: 'map.restoreLink',
+      label: (id) => `Put the example link ${say(id)} back`,
+      blocked: (id) => noLink(id) ?? (linkOf(id)?.cut ? null : 'This link was not cut here'),
+      run: (id) => setCuts((old) => new Set([...old].filter((item) => item !== id))),
+    };
+    return { pick, pickPlace, pickLink, needsYou, openWorkspace, pipelines, fleet, cut, restore };
+  }, [
+    byId,
+    firstNeed,
+    jumpToPipelineWorkspace,
+    links,
+    openEngineWorkspace,
+    requestFleetControl,
+    selectEngineTab,
+    selectHarness,
+    tasks,
+  ]);
+  useEffect(() => registerActions(Object.values(actions)), [actions]);
+
+  const running = tasks.filter((task) => task.status === 'in-progress').length;
+  const cutLinks = links.filter((link) => link.cut);
+  const shared: Shared = { nodes: byId, links, actions };
+  const pickedNode = picked.kind === 'node' ? byId.get(picked.id) : undefined;
+  const pickedLink = picked.kind === 'link' ? links.find((link) => link.id === picked.id) : undefined;
+
+  const details = () => {
+    if (pickedLink) return <LinkDetails {...shared} link={pickedLink} />;
+    if (pickedNode?.agent) return <AgentDetails {...shared} node={pickedNode} agent={pickedNode.agent} wide={wide} />;
+    if (pickedNode && pickedNode.kind !== 'agent') {
+      return <NodeDetails {...shared} node={{ ...pickedNode, kind: pickedNode.kind }} />;
+    }
+    const place = picked.kind === 'place' ? picked.place : PLACES[0]!;
+    return <PlaceDetails {...shared} place={place} agents={agentsOn(agents, place)} tasks={tasks} waits={waits} />;
   };
 
   return (
     <>
       <EnginePageHeading
-        title="Map"
+        title="Topology"
         facts={
           <>
-            {`${PLACES.length} places · ${agents.length} agents · ${runningTasks.length} running · ${needs.length} need you · `}
+            {`${PLACES.length} places · ${agents.length} agents · ${running} running · ${needs.length} need you · `}
             <span>Example data</span>
           </>
         }
         sources={[
           {
             id: 'map',
-            name: 'Map places and agents',
+            name: 'Topology places, links and agents',
             tone: 'idle',
             state: 'Sample',
             detail:
-              'Example tasks and harness machines shared with the Overview. A place is the machine a harness runs on in the sample; nothing here is a live probe.',
+              'Example tasks and harness machines shared with the Overview, and example links between them. A place is the machine a harness runs on in the sample; nothing in the graph is a live probe.',
           },
         ]}
         actions={
           workspace ? null : (
             <>
-              {needs[0] ? (
-                <Btn onClick={() => setPicked({ kind: 'agent', id: needs[0]!.id })}>
+              {needs.length ? (
+                <Btn action={actions.needsYou}>
                   Needs you <Count>{needs.length}</Count>
                 </Btn>
               ) : null}
-              <Btn
-                data-testid="earth-open-workspace"
-                onClick={() => openEngineWorkspace('[data-testid="earth-open-workspace"]')}
-              >
+              <Btn data-testid="earth-open-workspace" action={actions.openWorkspace}>
                 Workspace
               </Btn>
             </>
@@ -451,42 +421,46 @@ export function EngineMapView() {
           <div className={styles.workspace}>
             <EngineWorkspacePanel />
           </div>
-        ) : (
-          <>
-            <div className={styles.field} id="harness-dock">
-              <LinkLane links={links} />
-              <div className={styles.places} id="harness-dock-list">
-                {PLACES.map((place) => (
-                  <PlaceCard
-                    key={place}
-                    place={place}
-                    agents={agentsOn(agents, place)}
-                    tasks={tasks}
-                    links={links}
-                    picked={picked}
-                    wide={wide}
-                    onPick={setPicked}
-                    onPipelines={openPipelines}
-                  />
-                ))}
-              </div>
-              {wide ? <Activity agents={agents} pickedId={pickedAgent?.id ?? null} /> : null}
-            </div>
-            {pickedAgent ? (
-              <AgentPanel agent={pickedAgent} wide={wide} onPipelines={openPipelines} onFleet={openFleet} />
-            ) : (
-              <PlacePanel
-                place={pickedPlace}
-                agents={agentsOn(agents, pickedPlace)}
-                tasks={tasks}
+        ) : null}
+        <Panel hero title="Where it runs and what talks to what" source={HERO_SOURCE} className={styles.hero}>
+          <Legend />
+          <div ref={field} className={styles.field} id="harness-dock">
+            {box ? (
+              <Topology
+                box={box}
+                nodes={nodes}
+                agents={agents}
                 links={links}
-                onPick={setPicked}
-                onPipelines={openPipelines}
-                onFleet={openFleet}
+                hands={hands}
+                picked={picked}
+                wide={wide}
               />
-            )}
-          </>
-        )}
+            ) : null}
+          </div>
+          <p className={styles.waits} title={waits.map((link) => link.label).join(' · ')}>
+            {waits.length
+              ? waits.map((link) => link.label).join(' · ')
+              : 'No task waits on a task running on another place.'}
+          </p>
+        </Panel>
+        {wide && !workspace ? (
+          <div className={styles.column}>
+            <MachinesPanel agents={agents} tasks={tasks} />
+            <ActivityPanel agents={agents} pickedId={pickedNode?.agent?.id ?? null} />
+          </div>
+        ) : null}
+        {wide || !workspace ? (
+          <div className={styles.rail}>
+            {details()}
+            {wide ? <AllLinks links={links} nodes={byId} pickedLink={pickedLink?.id ?? null} /> : null}
+            <RealReads />
+          </div>
+        ) : null}
+        <p className="sr-only" role="status">
+          {cutLinks.length
+            ? `Cut in the example: ${cutLinks.map((link) => `${byId.get(link.from)?.name} to ${byId.get(link.to)?.name}`).join(', ')}`
+            : ''}
+        </p>
       </div>
     </>
   );
