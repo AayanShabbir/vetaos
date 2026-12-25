@@ -232,149 +232,34 @@
 .bay {
   display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 16px;
   min-height: 440px;
   padding: 12px 0;
 }
 
-.ruler {
-  position: relative;
-  flex: none;
-  width: 40px;
-}
 
-.ruler span {
-  position: absolute;
-  right: 12px;
-  color: var(--hv-text-tertiary);
-  transform: translateY(50%);
-}
-
-.ruler span::after {
-  position: absolute;
-  top: 50%;
-  right: -10px;
-  width: 6px;
-  height: 1px;
-  background: var(--hv-card-border-hover);
-  content: '';
-}
-
-.ruler .pointer {
-  color: var(--hv-text-primary);
-  font-weight: 500;
-}
-
-.ruler .pointer::after {
-  background: var(--hv-text-primary);
-}
-
-.ladder {
-  position: relative;
-  flex: none;
-  width: 72px;
-  padding: 0 8px;
-  border: solid var(--hv-card-border-hover);
-  border-width: 0 1px;
-}
-
-/* Brackets: this is the hero. */
-.ladder::before,
-.ladder::after {
-  position: absolute;
-  right: -5px;
-  left: -5px;
-  height: 8px;
-  border: 1px solid var(--hv-text-secondary);
-  content: '';
-}
-
-.ladder::before {
-  top: -9px;
-  border-bottom: 0;
-}
-
-.ladder::after {
-  bottom: -9px;
-  border-top: 0;
-}
-
-.ladder svg {
-  width: 100%;
-  height: 100%;
-}
-
-.rung {
-  fill: var(--hv-status-working);
-}
-
-.rungChosen {
-  fill: var(--hv-accent);
-}
-
-.rungOff {
-  fill: var(--hv-card-border);
-}
-
-/* Where the score stands: the one glow of the screen, and only while there is a score. */
-.top {
-  position: absolute;
-  right: 0;
-  left: 0;
-  height: 2px;
-  background: var(--hv-text-primary);
-  box-shadow: 0 0 12px 1px var(--hv-accent);
-  transform: translateY(50%);
-}
-
-/* Scanlines at 3%, on the two graphics only. */
-.ladder[data-hero],
-.plot {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--hv-text-primary) 3%, transparent) 0 1px,
-    transparent 1px 3px
-  );
-}
-
-.leaders {
-  flex: none;
-  width: 32px;
-  height: 100%;
-  fill: none;
-}
-
-.leader,
-.leaderChosen {
-  stroke: var(--hv-card-border-hover);
-  vector-effect: non-scaling-stroke;
-}
-
-.leaderChosen {
-  stroke: var(--hv-accent);
-}
-
-/* Same height for every part, so the leader lines meet the middle of each. The first part is the lowest. */
-.root .parts {
+/* Plain rows: a name, the points, one solid bar on a quiet track, and why. */
+.parts {
   display: grid;
-  flex: 1;
-  grid-auto-rows: 1fr;
-  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .parts li {
-  display: flex;
-  align-items: center;
   min-width: 0;
 }
 
 .part {
   display: grid;
-  flex: 1;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 8px;
-  min-width: 0;
-  padding: 7px 8px;
-  border: 1px solid var(--hv-card-border-hover);
+  gap: 4px 8px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--hv-text-primary);
   font: inherit;
@@ -383,18 +268,26 @@
 }
 
 .part:hover {
-  background: var(--hv-card-bg-hover);
+  background: var(--surface-control-hover);
 }
 
 .part[aria-pressed='true'] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
+}
+
+.partBar {
+  grid-column: 1 / -1;
+  height: 3px;
+  background:
+    linear-gradient(var(--hv-status-working), var(--hv-status-working)) 0 0 / var(--part) 100% no-repeat,
+    var(--hv-card-border-hover);
 }
 
 .partWhy {
   grid-column: 1 / -1;
   color: var(--hv-text-secondary);
 }
+
 
 .missing,
 .waits {
@@ -630,7 +523,6 @@
 .plot:focus-visible {
   outline: 1px solid var(--hv-focus-ring);
   outline-offset: 0;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--hv-accent) 40%, transparent);
 }
 
 .grid {
@@ -640,7 +532,6 @@
 
 .middle {
   stroke: var(--hv-status-working);
-  stroke-dasharray: 2 4;
   vector-effect: non-scaling-stroke;
 }
 
@@ -651,7 +542,6 @@
 .trend {
   stroke: var(--hv-text-primary);
   stroke-width: 1.5;
-  stroke-dasharray: 10 5;
   vector-effect: non-scaling-stroke;
 }
 
@@ -721,11 +611,11 @@
 }
 
 .legend [data-key='middle'] {
-  border-top: 1px dotted var(--hv-status-working);
+  border-top: 1px solid var(--hv-status-working);
 }
 
 .legend [data-key='trend'] {
-  border-top-style: dashed;
+  border-top: 1px solid var(--hv-text-primary);
 }
 
 .legend [data-key='night'],
@@ -1029,10 +919,6 @@
   .row {
     grid-template: 'name value spark state why' minmax(32px, 1fr) 'name day spark state why' auto / 168px 112px minmax(200px, 1fr) 88px 312px;
     gap: 0 16px;
-  }
-
-  .ladder {
-    width: 128px;
   }
 
   .import {

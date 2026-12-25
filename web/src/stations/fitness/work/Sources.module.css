@@ -25,7 +25,9 @@
   gap: 8px;
   min-height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--border-hairline-strong);
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   list-style: none;
   cursor: pointer;
 }
@@ -46,7 +48,7 @@
 }
 
 .line summary:hover {
-  border-color: var(--hv-accent);
+  background: var(--surface-control-hover);
 }
 
 .line summary:focus-visible {
@@ -72,7 +74,7 @@
   width: 520px;
   max-width: 90vw;
   padding: 16px;
-  border: 1px solid var(--border-hairline-strong);
+  border-radius: var(--radius-panel);
   background: var(--hv-surface);
 }
 
@@ -140,7 +142,6 @@
 
 .inspector {
   padding-left: 16px;
-  border-left: 1px solid var(--hv-accent);
 }
 
 .rows {

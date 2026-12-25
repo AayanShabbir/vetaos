@@ -327,7 +327,9 @@
   align-items: center;
 }
 
+/* Solid squares; the slanted one keeps its hatch, which is the fact "not known". */
 .legend i {
+  width: 8px;
   height: 8px;
 }
 

@@ -55,17 +55,16 @@
   gap: 8px;
   min-height: var(--hit-target-min);
   padding: 0 12px;
-  border: 1px solid var(--hv-card-border-hover);
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--hv-text-primary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
 }
 
 .back:hover {
-  border-color: var(--hv-accent);
-  background: var(--hv-card-bg-hover);
+  background: var(--surface-control-hover);
 }
 
 .title {
@@ -86,27 +85,24 @@
   align-items: center;
   align-self: flex-start;
   flex: none;
-  border: 1px solid var(--hv-card-border-hover);
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
 }
 
 .tab {
   min-height: 26px;
   padding: 0 12px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--hv-text-secondary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   cursor: pointer;
 }
 
-.tab + .tab {
-  border-left: 1px solid var(--hv-card-border);
-}
-
 .tab:hover {
   color: var(--hv-text-primary);
-  background: var(--hv-card-bg-hover);
+  background: var(--surface-control-hover);
 }
 
 .tab[aria-selected='true'] {
@@ -168,7 +164,7 @@
   gap: 8px;
   max-width: 680px;
   padding: 8px 12px;
-  border: 1px solid var(--hv-card-border);
+  border-radius: var(--radius-panel);
   background: var(--hv-panel-solid);
 }
 
