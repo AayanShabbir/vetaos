@@ -1,15 +1,35 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { pressAction } from '../actions/namedActions';
 import { DOMAIN_ORDER, ENGINE_TAB_ORDER } from '../data/shell';
+import { escapeInside, getMode, setMode } from '../shell/command/mode';
 import { useStation } from '../shell/useStation';
 
-function isTypingTarget(target: EventTarget | null): boolean {
+/** Single keys that press a named action. `.` is kept for the radial menu and does nothing yet. */
+const SINGLE_KEYS: Record<string, string> = {
+  ':': 'shell.command',
+  '?': 'shell.keys',
+  n: 'needs.next',
+};
+
+/** Where a single key belongs to someone else: a field, or another dialog that has the focus. */
+function isTaken(event: KeyboardEvent): boolean {
+  const target = event.composedPath()[0] ?? event.target;
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  return Boolean(
+    target.closest(
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], dialog, [aria-modal="true"]',
+    ),
+  );
 }
 
 export function useKeyboardShortcuts(): void {
+  const station = useStation();
+  const now = useRef(station);
+  useEffect(() => {
+    now.current = station;
+  });
+
   const {
     activeDomain,
     subView,
@@ -19,7 +39,6 @@ export function useKeyboardShortcuts(): void {
     selectStation,
     selectEngineTab,
     toggleSpotlight,
-    closeSpotlight,
     toggleAthena,
     closeAthena,
     toggleCommandPalette,
@@ -27,7 +46,23 @@ export function useKeyboardShortcuts(): void {
     leaveWorkspaceToEarth,
     leaveStation,
     leaveEngine,
-  } = useStation();
+  } = station;
+
+  // The palette and Ask Veta lie over every panel, and panels take Escape in the capture phase.
+  // This one listener is there from the start, before any panel opens, so the top layer hears it first.
+  useEffect(() => {
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      const layer = now.current;
+      if (!layer.commandPaletteOpen && !layer.spotlightOpen) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!layer.commandPaletteOpen) layer.closeSpotlight();
+      else if (!escapeInside()) layer.closeCommandPalette();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -47,10 +82,11 @@ export function useKeyboardShortcuts(): void {
         return;
       }
 
-      // Cmd/Ctrl+K -> toggle Command Palette
+      // Cmd/Ctrl+K -> toggle the search. Over the command line or the keys it changes to the search.
       if (mod && (event.key === 'k' || event.key === 'K')) {
         event.preventDefault();
-        toggleCommandPalette();
+        if (commandPaletteOpen && getMode() !== 'search') setMode('search');
+        else toggleCommandPalette();
         return;
       }
 
@@ -60,23 +96,15 @@ export function useKeyboardShortcuts(): void {
         const targetStation = DOMAIN_ORDER[idx];
         if (targetStation) {
           event.preventDefault();
+          if (commandPaletteOpen) closeCommandPalette();
           selectStation(targetStation);
           return;
         }
       }
 
-      // Escape layered priority: Command Palette -> Spotlight -> Veta -> leave Engine
+      // Escape, once no panel took it: Veta -> leave Engine or the station
       if (event.key === 'Escape') {
-        if (commandPaletteOpen) {
-          event.preventDefault();
-          closeCommandPalette();
-          return;
-        }
-        if (spotlightOpen) {
-          event.preventDefault();
-          closeSpotlight();
-          return;
-        }
+        if (event.defaultPrevented || event.isComposing) return;
         if (athenaOpen) {
           event.preventDefault();
           closeAthena();
@@ -105,27 +133,25 @@ export function useKeyboardShortcuts(): void {
         return;
       }
 
-      // Bare 1..5 and 6 -> switch Engine tabs when not typing and palette closed
-      if (
-        !mod &&
-        !event.altKey &&
-        !isTypingTarget(event.target) &&
-        !commandPaletteOpen &&
-        !spotlightOpen
-      ) {
-        if (event.key >= '1' && event.key <= '7') {
-          const idx = Math.min(Number(event.key) - 1, ENGINE_TAB_ORDER.length - 1);
-          const targetTab = ENGINE_TAB_ORDER[idx];
-          if (targetTab) {
-            event.preventDefault();
-            if (activeDomain !== 'engine') {
-              selectStation('engine', { subTab: targetTab });
-            } else {
-              selectEngineTab(targetTab);
-            }
-          }
+      // Single keys: never while typing, under an open layer, or from a key that is held down.
+      if (mod || event.altKey || event.isComposing || event.defaultPrevented || event.repeat) return;
+      if (commandPaletteOpen || spotlightOpen || isTaken(event)) return;
+
+      // Bare 1..9 -> the Engine tab with that place, if there is one
+      if (/^[1-9]$/.test(event.key)) {
+        const targetTab = ENGINE_TAB_ORDER[Number(event.key) - 1];
+        if (!targetTab) return;
+        event.preventDefault();
+        if (activeDomain !== 'engine') {
+          selectStation('engine', { subTab: targetTab });
+        } else {
+          selectEngineTab(targetTab);
         }
+        return;
       }
+
+      const action = Object.hasOwn(SINGLE_KEYS, event.key) ? SINGLE_KEYS[event.key] : undefined;
+      if (action && pressAction(action).ok) event.preventDefault();
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -139,7 +165,6 @@ export function useKeyboardShortcuts(): void {
     selectStation,
     selectEngineTab,
     toggleSpotlight,
-    closeSpotlight,
     toggleAthena,
     closeAthena,
     toggleCommandPalette,

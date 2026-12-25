@@ -1,226 +1,174 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { ENGINE_TAB_LABELS, ENGINE_TAB_ORDER, STATIONS } from '../data/shell';
-import { useOptics } from '../hooks/useOptics';
-import { useStation } from './useStation';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { listActions, registerActions } from '../actions/namedActions';
+import { readInitialOptics, useOptics } from '../hooks/useOptics';
+import { readAction } from './command/actionInfo';
+import { CommandBody } from './command/CommandBody';
+import { KeySheet } from './command/KeySheet';
+import { resetMode, setMode, useMode } from './command/mode';
+import type { PlanContext } from './command/plan';
+import { useCommandData } from './command/useCommandData';
+import { usePerform } from './command/usePerform';
 import styles from './CommandPalette.module.css';
+import { useStation } from './useStation';
 
-interface PaletteCommand {
-  id: string;
-  label: string;
-  hint: string;
-  run: () => void;
-}
+const NOTICE_MS = 5000;
 
+const systemWantsLessMotion = () =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** One dialog with three faces: search everything, the command line, and the keys of this screen. */
 export function CommandPalette() {
-  const { commandPaletteOpen, closeCommandPalette, selectStation, selectEngineTab } =
-    useStation();
-  const { optics, setTheme, setGlass, setReducedMotion } = useOptics();
-  const [query, setQuery] = useState('');
-  const [activeIdx, setActiveIdx] = useState(0);
+  const { commandPaletteOpen: open, openCommandPalette, closeCommandPalette } = useStation();
+  const { mode, line } = useMode();
+  const { optics, setTheme } = useOptics();
+  const { data, read } = useCommandData(open);
+  const [notice, setNotice] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const afterLeave = useRef<(() => void) | null>(null);
+  const lastNeed = useRef<string | null>(null);
+  const jumping = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-
-    if (commandPaletteOpen) {
-      if (typeof dialog.showModal === 'function') {
-        if (!dialog.open) {
-          try {
-            dialog.showModal();
-          } catch {
-            dialog.setAttribute('open', '');
-          }
-        }
-      } else {
-        dialog.setAttribute('open', '');
-      }
-      inputRef.current?.focus();
-    } else if (dialog.open || dialog.hasAttribute('open')) {
-      if (typeof dialog.close === 'function') {
+    if (open) {
+      if (!dialog.open) {
         try {
-          dialog.close();
+          dialog.showModal();
         } catch {
-          dialog.removeAttribute('open');
+          dialog.setAttribute('open', '');
         }
-      } else {
+      }
+      dialog.querySelector<HTMLElement>('input, button')?.focus();
+      return;
+    }
+    if (dialog.open || dialog.hasAttribute('open')) {
+      try {
+        dialog.close();
+      } catch {
         dialog.removeAttribute('open');
       }
     }
-  }, [commandPaletteOpen]);
+    resetMode();
+    const then = afterLeave.current;
+    afterLeave.current = null;
+    then?.();
+  }, [open]);
 
-  const commands = useMemo<PaletteCommand[]>(() => {
-    const stationCmds: PaletteCommand[] = STATIONS.map((s) => ({
-      id: `station-${s.id}`,
-      label: `Go to ${s.label}`,
-      hint: `Cmd+${s.shortcut}`,
-      run: () => selectStation(s.id),
-    }));
-    const engineCmds: PaletteCommand[] = ENGINE_TAB_ORDER.map((tab, idx) => ({
-      id: `engine-${tab}`,
-      label: `Engine: ${ENGINE_TAB_LABELS[tab]}`,
-      hint: `${idx + 1}`,
-      run: () => selectEngineTab(tab),
-    }));
-    const opticsCmds: PaletteCommand[] = [
-      {
-        id: 'optics-theme',
-        label: `Theme: ${optics.theme === 'dark' ? 'Switch to Light' : 'Switch to Dark'}`,
-        hint: 'Optics',
-        run: () => setTheme(optics.theme === 'dark' ? 'light' : 'dark'),
-      },
-      {
-        id: 'optics-glass-crystal',
-        label: 'Glass: Crystal',
-        hint: 'Optics',
-        run: () => setGlass('crystal'),
-      },
-      {
-        id: 'optics-glass-frosted',
-        label: 'Glass: Frosted',
-        hint: 'Optics',
-        run: () => setGlass('frosted'),
-      },
-      {
-        id: 'optics-glass-solid',
-        label: 'Glass: Solid',
-        hint: 'Optics',
-        run: () => setGlass('solid'),
-      },
-      {
-        id: 'optics-motion',
-        label: `Motion: ${optics.reducedMotion ? 'Enable Full Motion' : 'Reduce Motion'}`,
-        hint: 'Accessibility',
-        run: () => setReducedMotion(!optics.reducedMotion),
-      },
-    ];
-    return [...stationCmds, ...engineCmds, ...opticsCmds];
-  }, [
-    selectStation,
-    selectEngineTab,
-    optics.theme,
-    optics.reducedMotion,
-    setTheme,
-    setGlass,
-    setReducedMotion,
-  ]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return commands;
-    return commands.filter(
-      (c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q),
-    );
-  }, [commands, query]);
-
-  const execute = (cmd: PaletteCommand | undefined) => {
-    if (!cmd) return;
-    cmd.run();
-    setQuery('');
-    setActiveIdx(0);
-    closeCommandPalette();
-  };
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActiveIdx((i) => (filtered.length ? (i + 1) % filtered.length : 0));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActiveIdx((i) =>
-        filtered.length ? (i - 1 + filtered.length) % filtered.length : 0,
-      );
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      execute(filtered[activeIdx]);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
+  /** Closes the dialog, then goes on: while it is open nothing behind it can take the focus. */
+  const leave = useCallback(
+    (then?: () => void) => {
+      if (!dialogRef.current?.hasAttribute('open')) {
+        then?.();
+        return;
+      }
+      afterLeave.current = then ?? null;
       closeCommandPalette();
+    },
+    [closeCommandPalette],
+  );
+  const perform = usePerform(leave);
+
+  const nextNeed = useCallback(async () => {
+    if (jumping.current) return;
+    jumping.current = true;
+    leave();
+    try {
+      const { needs } = await read();
+      const { things, source, note } = needs;
+      const sample = source === 'sample' ? ' Sample data.' : source === 'stale' ? ' From an old copy.' : '';
+      if (source === 'unknown') return setNotice(`Not known if anything needs you. ${note ?? ''}`.trim());
+      if (!things.length) return setNotice(`Nothing needs you.${sample}`);
+      const index = (things.findIndex((thing) => thing.id === lastNeed.current) + 1) % things.length;
+      const thing = things[index]!;
+      lastNeed.current = thing.id;
+      const outcome = await perform({ do: 'open', thing });
+      setNotice(
+        'failed' in outcome ? outcome.failed : `Needs you, ${index + 1} of ${things.length}: “${thing.title}”.${sample}`,
+      );
+    } finally {
+      jumping.current = false;
     }
-  };
+  }, [leave, perform, read]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+    // setTheme tells only its own component; the others would put the old theme back later.
+    window.dispatchEvent(new CustomEvent('veta:optics-sync', { detail: readInitialOptics() }));
+  }, [setTheme]);
+
+  // The keys, the command line and Veta all press these by name.
+  useEffect(() => {
+    const show = (next: 'command' | 'keys') => () => {
+      setMode(next);
+      openCommandPalette();
+    };
+    return registerActions([
+      { name: 'shell.command', label: () => 'Open the command line', run: show('command') },
+      { name: 'shell.keys', label: () => 'Show the keys of this screen', run: show('keys') },
+      { name: 'needs.next', label: () => 'Go to the next thing that needs you', run: () => void nextNeed() },
+      { name: 'theme.toggle', label: () => 'Switch between dark and light', run: toggleTheme },
+    ]);
+  }, [nextNeed, openCommandPalette, toggleTheme]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const context = useMemo<PlanContext>(
+    () => ({
+      data,
+      actions: open ? listActions() : [],
+      readAction,
+      motion: { reduced: optics.reducedMotion, system: systemWantsLessMotion() },
+    }),
+    [data, open, optics.reducedMotion],
+  );
 
   return (
-    <dialog
-      ref={dialogRef}
-      id="command-palette"
-      className={`v4-command-palette ${styles.commandPalette}`}
-      data-hud="on"
-      aria-labelledby="command-palette-label"
-      onCancel={(e) => {
-        e.preventDefault();
-        closeCommandPalette();
-      }}
-    >
-      <div className={`v4-cmd-header ${styles.cmdHeader}`}>
-        <span className={`v4-cmd-search-icon ${styles.cmdSearchIcon}`} aria-hidden="true">
-          &gt;
-        </span>
-        <label id="command-palette-label" className="sr-only" htmlFor="command-palette-input">
-          Command palette search
-        </label>
-        <input
-          ref={inputRef}
-          id="command-palette-input"
-          className={`v4-cmd-input ${styles.cmdInput}`}
-          type="search"
-          placeholder="Jump to sector, harness, glass preset, or theme…"
-          autoComplete="off"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActiveIdx(0);
-          }}
-          onKeyDown={handleKeyDown}
-        />
-        <button
-          id="command-palette-close"
-          className={styles.cmdClose}
-          type="button"
-          data-testid="search-close"
-          aria-label="Close command palette"
-          onClick={closeCommandPalette}
-        >
-          Esc
-        </button>
-      </div>
-
-      <div className={`v4-cmd-body ${styles.cmdBody}`}>
-        <div id="cmd-scope-banner" className={`v4-cmd-scope-banner ${styles.cmdScopeBanner}`} hidden />
-        <ul
-          id="command-palette-results"
-          className={`v4-cmd-results ${styles.cmdResults}`}
-          role="listbox"
-          aria-label="Command results"
-        >
-          {filtered.map((cmd, idx) => (
-            <li key={cmd.id} role="option" aria-selected={idx === activeIdx}>
-              <button
-                type="button"
-                className={`${styles.cmdItem} ${idx === activeIdx ? styles.cmdItemActive : ''}`}
-                onClick={() => execute(cmd)}
-              >
-                <span>{cmd.label}</span>
-                <span className={styles.cmdItemHint}>{cmd.hint}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div
-          id="command-palette-empty"
-          className={`v4-cmd-empty ${styles.cmdEmpty}`}
-          hidden={filtered.length > 0}
-        >
-          <p>No matching sectors, harnesses, or controls.</p>
-        </div>
-      </div>
-
-      <footer className={`v4-cmd-footer ${styles.cmdFooter}`}>
-        <span>↑/↓ Navigate</span>
-        <span>Enter Open</span>
-        <span>Esc Dismiss</span>
-      </footer>
-    </dialog>
+    <>
+      <dialog
+        ref={dialogRef}
+        id="command-palette"
+        className={styles.palette}
+        data-hud="on"
+        data-mode={mode}
+        aria-labelledby="command-palette-label"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeCommandPalette();
+        }}
+      >
+        {open ? (
+          <>
+            {mode === 'keys' ? (
+              <>
+                <h1 id="command-palette-label" className={styles.sheetHead}>
+                  Keys
+                </h1>
+                <KeySheet />
+              </>
+            ) : (
+              <CommandBody key={mode} mode={mode} start={line} context={context} perform={perform} tell={setNotice} />
+            )}
+            <button
+              id="command-palette-close"
+              className={styles.close}
+              type="button"
+              data-testid="search-close"
+              aria-label="Close"
+              onClick={closeCommandPalette}
+            >
+              Esc
+            </button>
+          </>
+        ) : null}
+      </dialog>
+      <p id="command-notice" className={styles.notice} role="status" data-hud="on" hidden={!notice}>
+        {notice}
+      </p>
+    </>
   );
 }
