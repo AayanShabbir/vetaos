@@ -12,6 +12,8 @@ import {
   heldCount,
   inboxWords,
   mergeSources,
+  needsYou,
+  pullPlace,
   pullWants,
   waited,
   type Ask,
@@ -198,6 +200,37 @@ describe('what was not read', () => {
     const mixed = buildInbox(input({ requests: { read: list([row()]), example: false } }));
     expect(mixed.source.state).toBe('sample');
   });
+});
+
+describe('the total', () => {
+  it('counts what waits for a decision, and is not zero when nothing was read', () => {
+    const inbox = buildInbox(input());
+    expect(needsYou(inbox)).toBe(6);
+    expect(inboxWords(inbox)).toMatch(/^6 decisions wait for you\./);
+    expect(needsYou({ ...inbox, asks: [] })).toBe(0);
+    expect(needsYou({ ...inbox, asks: [], source: { state: 'unknown', asOf: null } })).toBeNull();
+  });
+
+  it('is a least number while the list goes on', () => {
+    const read = list([row()]);
+    const page = { ...read, data: { ...read.data, next: '2026-12-24' } as RequestPage };
+    const inbox = buildInbox(input({ desktop: true, requests: { read: page, example: false } }));
+    expect(inboxWords(inbox)).toMatch(/^At least 1 decision waits for you\./);
+  });
+});
+
+it('opens the pull request of the right repository', () => {
+  const pull = GITHUB_SAMPLE.pulls.find((item) => item.number === 39)!;
+  const twins = ['one/A', 'two/B'].map((repo) => ({ ...pull, repo, number: 7 }));
+  const github = { source: 'sample' as const, pulls: twins, fetchedAt: null, reason: null };
+  const { asks } = buildInbox(input({ github }));
+  expect(
+    asks.filter((ask) => ask.origin === 'GitHub').map((ask) => [ask.id, ask.place.pull]),
+  ).toEqual([
+    ['pull:one/A#7', 'one/A#7'],
+    ['pull:two/B#7', 'two/B#7'],
+  ]);
+  expect(pullPlace(twins[1]!).path).toBe('/engine/github');
 });
 
 describe('what nobody records', () => {

@@ -14,9 +14,12 @@ import { pullKey, pullStatus } from '../engine/github/pullStatus';
 import {
   holdsOf,
   holdWords,
+  isComplete,
   openLabel,
   plural,
   pullPlace,
+  schoolPlace,
+  waitWords,
   type Ask,
   type Inbox,
   type Place,
@@ -26,8 +29,7 @@ import {
 
 export type Phase = 'morning' | 'night';
 export const MOST_LINES = 7;
-/** Until the Inbox has a place in the shell. */
-export const INBOX_PATH = '/lab/inbox';
+export const INBOX_PATH = '/inbox';
 const DAY_TURNS_AT = 15;
 const NIGHT_ENDS_AT = 4;
 /** A held stock says something from this much in a day. */
@@ -105,10 +107,10 @@ export function phaseAt(now: Date): Phase {
 
 const life = (id: string): Place => ({
   path: '/life',
-  lifeTab: 'today',
   row: `[data-life-id="${id}"]`,
 });
-const GOALS: Place = { path: '/life', lifeTab: 'goals' };
+/** Opens the tab and picks no row: in Goals a press on a row ticks it off. */
+const GOALS: Place = { path: '/life?life=goals' };
 
 /** "2:30p" to minutes after midnight. */
 export function minutesOf(time: string): number | null {
@@ -147,7 +149,7 @@ function schoolLines(input: OwnInput): Line[] {
         state: 'sample' as const,
         asOf: null,
         weight,
-        place: life(`due-${head.item.id}`),
+        place: schoolPlace(head.item.id),
       },
     ];
   };
@@ -200,8 +202,8 @@ function classLine({ now }: OwnInput): Line[] {
         state: 'sample',
         asOf: null,
         weight: 60,
-        // Life shows its classes without a row of their own.
-        place: { path: '/life', lifeTab: 'today' },
+        // School draws its classes on the runway, without a row of their own.
+        place: schoolPlace(),
       },
     ];
   }
@@ -299,7 +301,7 @@ function engineLines({ inbox, pulls, pullState, pullsAsOf }: BriefInput): Line[]
     lines.push({
       id: 'inbox:waiting',
       module: 'Inbox',
-      text: `${plural(inbox.asks.length, 'decision waits', 'decisions wait')} for you`,
+      text: waitWords(inbox),
       note: holdWords(inbox.asks),
       tone: 'wait',
       word: 'waits',
@@ -349,15 +351,19 @@ function engineLines({ inbox, pulls, pullState, pullsAsOf }: BriefInput): Line[]
   return lines;
 }
 
-/** Claims no more about the other decisions than what is recorded of them. */
-function askStep(ask: Ask, asks: readonly Ask[]): FirstStep {
+/** Claims no more about the other decisions than what was read and is recorded of them. */
+function askStep(ask: Ask, inbox: Pick<Inbox, 'asks' | 'readers'>): FirstStep {
+  const { asks } = inbox;
+  const complete = isComplete(inbox);
   const held = holdsOf(ask);
   const why = held
-    ? asks.every((item) => item.holds)
+    ? complete && asks.every((item) => item.holds)
       ? 'No other open decision holds more.'
       : 'No other is known to hold more.'
     : asks.length === 1
-      ? 'It is the only decision that waits.'
+      ? complete
+        ? 'It is the only decision that waits.'
+        : 'It is the only decision found in what was read.'
       : ask.since
         ? 'None is known to wait longer.'
         : 'How long the decisions wait is not recorded.';
@@ -380,9 +386,10 @@ const REASONS: Record<string, string> = {
 /** Morning: free the agents first, they work while the owner does. Night: what ends with the day first. */
 export function firstStep(
   phase: Phase,
-  asks: readonly Ask[],
+  inbox: Pick<Inbox, 'asks' | 'readers'>,
   lines: readonly Line[],
 ): FirstStep | null {
+  const { asks } = inbox;
   const holding = asks.find((ask) => holdsOf(ask) > 0);
   const own = ['school:today', 'school:late', 'life:routine']
     .map((id) => lines.find((line) => line.id === id))
@@ -391,7 +398,7 @@ export function firstStep(
     ? {
         title: own.text,
         reason: REASONS[own.id]!,
-        button: 'Open in Life',
+        button: openLabel(own.place),
         place: own.place,
         state: own.state,
         asOf: own.asOf,
@@ -399,8 +406,8 @@ export function firstStep(
     : null;
   const urgent = own?.id === 'school:today' ? mine : null;
   if (phase === 'night' && urgent) return urgent;
-  if (holding) return askStep(holding, asks);
-  return mine ?? (asks[0] ? askStep(asks[0], asks) : null);
+  if (holding) return askStep(holding, inbox);
+  return mine ?? (asks[0] ? askStep(asks[0], inbox) : null);
 }
 
 const unreadLine = ({ name, reason, place }: Unread): Line => ({
@@ -435,6 +442,6 @@ export function buildBrief(input: BriefInput): Brief {
     // What matters keeps its place. Only the room that is left tells what was not read.
     lines: [...lines, ...input.unread.slice(0, MOST_LINES - lines.length).map(unreadLine)],
     left: all.slice(MOST_LINES),
-    first: firstStep(input.phase, input.inbox.asks, all),
+    first: firstStep(input.phase, input.inbox, all),
   };
 }

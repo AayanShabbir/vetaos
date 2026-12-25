@@ -1,17 +1,33 @@
 import { useEffect, useState } from 'react';
 import type { NamedAction } from '../../actions/namedActions';
-import { Ladder, Panel, type Source } from '../../components/deck';
+import { Ladder, Panel, Truth, type Source } from '../../components/deck';
 import { Btn, KeyValue, SectionTitle, StateChip } from '../../components/kit/kit';
 import type { MoveProps } from '../../motion';
-import { latest, noDataReason } from '../../requests/useEngineData';
+import { latest } from '../../requests/useEngineData';
 import type { createRequestAdapter } from '../../requests/requestAdapter';
-import { openLabel, plural, requestFacts, type Ask } from './asks';
+import { openLabel, plural, readSource, requestFacts, type Ask } from './asks';
 import styles from './Inbox.module.css';
 
 export type ReadRequest = ReturnType<typeof createRequestAdapter>['read'];
 
-/** A request has more to show than its row. It is read when it is picked. */
-function RequestProof({ id, read }: { id: string; read: ReadRequest }) {
+/**
+ * A request has more to show than its row. It is read when it is picked and again when the list is
+ * newer. It is a read of its own, so it says its own age and never borrows the one of the list.
+ */
+function RequestProof({
+  id,
+  read,
+  listed,
+  sample,
+  now,
+}: {
+  id: string;
+  read: ReadRequest;
+  /** When the list was read. */
+  listed: string | null;
+  sample: boolean;
+  now: number;
+}) {
   const [reply, setReply] = useState<Awaited<ReturnType<ReadRequest>> | null>(null);
   useEffect(() => {
     let here = true;
@@ -21,16 +37,21 @@ function RequestProof({ id, read }: { id: string; read: ReadRequest }) {
     return () => {
       here = false;
     };
-  }, [id, read]);
+  }, [id, read, listed]);
   const detail = latest(reply)?.data;
+  const own = readSource(reply, now);
+  const source: Source = !reply
+    ? { ...own, reason: 'Reading the limits.' }
+    : sample && detail
+      ? { state: 'sample', asOf: null }
+      : own;
   return (
     <section className={styles.block}>
-      <SectionTitle>Limits it is bound to</SectionTitle>
-      {detail ? (
-        <KeyValue rows={requestFacts(detail)} />
-      ) : (
-        <p>{reply ? noDataReason(reply) : 'Reading the limits.'}</p>
-      )}
+      <div className={styles.own} data-testid="inbox-limits-source">
+        <SectionTitle>Limits it is bound to</SectionTitle>
+        <Truth source={source} />
+      </div>
+      {detail ? <KeyValue rows={requestFacts(detail)} /> : null}
     </section>
   );
 }
@@ -40,12 +61,14 @@ export function Evidence({
   source,
   open,
   readRequest,
+  now,
   move,
 }: {
   ask: Ask;
   source: Source;
   open: NamedAction;
   readRequest?: ReadRequest;
+  now: number;
   move: MoveProps;
 }) {
   const lines = ask.files.map((file) => ({
@@ -108,7 +131,14 @@ export function Evidence({
           </section>
         ) : null}
         {kind === 'request' && readRequest ? (
-          <RequestProof key={ask.id} id={rest.join(':')} read={readRequest} />
+          <RequestProof
+            key={ask.id}
+            id={rest.join(':')}
+            read={readRequest}
+            listed={ask.asOf}
+            sample={ask.state === 'sample'}
+            now={now}
+          />
         ) : null}
         {ask.proof
           .filter((item) => item.lines.length)

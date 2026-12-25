@@ -2,7 +2,7 @@ import { act, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGo } from '../useGo';
 
-const station = { openPlace: vi.fn(), openAthena: vi.fn(), selectSubTab: vi.fn() };
+const station = { openPlace: vi.fn(), openAthena: vi.fn() };
 const engine = { jumpToPipelineWorkspace: vi.fn() };
 vi.mock('../../../shell/useStation', () => ({ useStation: () => station }));
 vi.mock('../../../data/engineStore', () => ({ useEngine: () => engine }));
@@ -99,6 +99,7 @@ it('opens Veta, the right workspace and the right part of Life', () => {
   expect(station.openPlace).not.toHaveBeenCalled();
   result.current({ path: '/engine/approval', task: { workspaceId: 'w', id: 't' } });
   expect(engine.jumpToPipelineWorkspace).toHaveBeenCalledWith('w', 't');
-  result.current({ path: '/life', lifeTab: 'goals' });
-  expect(station.selectSubTab).toHaveBeenCalledWith('life', 'goals');
+  // A bare /life goes back to Today, so the part is in the address.
+  result.current({ path: '/life?life=goals' });
+  expect(station.openPlace).toHaveBeenLastCalledWith('/life?life=goals');
 });
