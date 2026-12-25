@@ -1,0 +1,78 @@
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.link {
+  color: var(--hv-accent);
+  text-underline-offset: 4px;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 360px;
+}
+
+.stage::after {
+  position: absolute;
+  inset: 0;
+  background: var(--deck-scan, none);
+  pointer-events: none;
+  content: '';
+}
+
+.stack {
+  position: absolute;
+  inset: 0;
+  fill: none;
+}
+
+.face {
+  fill: var(--hv-panel-elevated);
+  stroke: var(--border-hairline-strong);
+}
+
+.side {
+  fill: var(--bg-void);
+  stroke: var(--border-hairline-strong);
+}
+
+.rib,
+.post {
+  stroke: var(--hv-edge-dim);
+}
+
+.post {
+  stroke-dasharray: 2 4;
+}
+
+.lead {
+  stroke: var(--border-hairline-strong);
+}
+
+/* You are looking at the top one. */
+.stack [data-layer='web'] .face {
+  fill: var(--surface-node-selected);
+  stroke: var(--hv-accent);
+  filter: var(--deck-glow, none);
+}
+
+.stack [data-layer='web'] .rib {
+  stroke: color-mix(in srgb, var(--hv-accent) 30%, transparent);
+}
+
+.stack text {
+  fill: var(--text-primary);
+  font: 500 var(--type-heading-size)/20px var(--font-mono);
+}
+
+.stack .second {
+  fill: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.stack .low {
+  fill: var(--text-tertiary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}

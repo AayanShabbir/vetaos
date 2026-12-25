@@ -1,0 +1,160 @@
+.controls {
+  display: grid;
+  gap: 16px;
+}
+
+.switches {
+  display: grid;
+  gap: 8px;
+}
+
+.specimen {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 16px;
+}
+
+.specimen > div {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.scope {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-rows: repeat(4, minmax(56px, 2fr)) minmax(88px, 4fr) auto;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scope::after {
+  position: absolute;
+  inset: 0;
+  background: var(--deck-scan, none);
+  pointer-events: none;
+  content: '';
+}
+
+.scope > li {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.laneName {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+
+.laneName strong {
+  color: var(--text-primary);
+  font: 500 var(--type-heading-size)/20px var(--font-mono);
+}
+
+.off {
+  color: var(--text-tertiary);
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-bottom: 1px solid var(--border-hairline-strong);
+}
+
+.plot svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+}
+
+.tick {
+  stroke: var(--hv-edge-dim);
+}
+
+.curve {
+  stroke: var(--hv-status-working);
+  stroke-width: 1.5;
+}
+
+.area {
+  fill: color-mix(in srgb, var(--hv-accent) 6%, transparent);
+}
+
+.end {
+  stroke: var(--hv-accent);
+}
+
+.flat {
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 2 4;
+}
+
+.play {
+  animation: play var(--span) linear both;
+  filter: var(--deck-glow, none);
+}
+
+.play path {
+  stroke: var(--accent-ice);
+  stroke-width: 2;
+}
+
+.endWord {
+  position: absolute;
+  bottom: 4px;
+  padding: 0 8px;
+  color: var(--hv-accent);
+  white-space: nowrap;
+}
+
+.endWord[data-side='left'] {
+  transform: translateX(-100%);
+}
+
+.axis {
+  height: 16px;
+  color: var(--text-tertiary);
+}
+
+.axis > div {
+  position: relative;
+}
+
+.axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.axis span:first-child {
+  transform: none;
+}
+
+.axis span[data-last] {
+  right: 0;
+  transform: none;
+}
+
+@keyframes play {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@container (width < 560px) {
+  .scope > li {
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 8px;
+  }
+}

@@ -200,9 +200,17 @@ describe('Settings legacy panes (restored)', () => {
       const body = screen.getByTestId('settings-body');
       const text = body.textContent ?? '';
       expect(text, page.id).not.toMatch(/PuruVJ|macos-web|rdev|liquid-glass-react/i);
-      expect(text, page.id).not.toMatch(/\b(On|Off)\b/);
+      // The sound page has a real mixer. Its rows for alerts still say no value that is not there.
+      const rows = screen.getByTestId(`settings-${page.id}-rows`);
+      expect(rows.textContent, page.id).not.toMatch(/\b(On|Off)\b/);
+      if (page.id !== 'notifications') expect(text, page.id).not.toMatch(/\b(On|Off)\b/);
       expect(text, page.id).not.toMatch(/current session|as of/i);
-      expect(body.querySelectorAll('input, [role="switch"], [role="checkbox"], button')).toHaveLength(0);
+      const controls = [...body.querySelectorAll('input, [role="switch"], [role="checkbox"], button')];
+      if (page.id === 'notifications') {
+        // Each control there belongs to the mixer or to a sound, and does what it says (see SettingsNew.test.tsx).
+        expect(controls.filter((control) => !/^settings-sound-/.test(control.getAttribute('data-testid') ?? ''))).toEqual([]);
+        expect(rows.querySelectorAll('input, button')).toHaveLength(0);
+      } else expect(controls).toHaveLength(0);
       const source = screen.getByTestId(`settings-${page.id}-source`);
       expect(source.textContent, page.id).not.toMatch(/local preferences|current session|as of/i);
       expect(source.getAttribute('data-state'), page.id).not.toMatch(/local/i);

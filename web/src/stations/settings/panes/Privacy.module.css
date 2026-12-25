@@ -1,0 +1,92 @@
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.sum strong {
+  color: var(--text-primary);
+  font: 500 var(--type-display-size)/40px var(--font-mono);
+}
+
+.map {
+  position: relative;
+  flex: 1 1 200px;
+  min-height: 160px;
+  overflow: hidden;
+}
+
+.map svg {
+  position: absolute;
+  inset: 0;
+}
+
+.map::after {
+  position: absolute;
+  inset: 0;
+  background: var(--deck-scan, none);
+  pointer-events: none;
+  content: '';
+}
+
+.empty {
+  fill: var(--hv-panel-elevated);
+}
+
+.block {
+  fill: var(--hv-status-working);
+}
+
+.block[data-odd] {
+  fill: var(--border-hairline-strong);
+}
+
+.block[data-on] {
+  fill: var(--hv-accent);
+  filter: var(--deck-glow, none);
+}
+
+.keys {
+  flex: none;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.keys th {
+  padding: 0 16px 8px 0;
+  color: var(--text-tertiary);
+  font-weight: 400;
+  text-align: left;
+}
+
+.keys td {
+  padding: 6px 16px 6px 0;
+  border-top: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.keys td:first-child {
+  color: var(--text-primary);
+}
+
+.keys :is(td, th):last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.keys [data-empty] td {
+  color: var(--text-tertiary);
+}
+
+.keys [data-on] td {
+  background: var(--surface-control-hover);
+}

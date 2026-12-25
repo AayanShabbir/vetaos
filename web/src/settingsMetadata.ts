@@ -1,12 +1,16 @@
-import { SETTINGS_PAGES, SETTINGS_PAGE_GROUPS, type SettingsPageId } from './data/settings';
+import {
+  SETTINGS_NAV_SECTIONS,
+  SETTINGS_PAGES,
+  SETTINGS_PAGE_GROUPS,
+  type SettingsPageId,
+} from './data/settings';
 
 export type LegacySettingsPageId = Extract<
   SettingsPageId,
   'wallpaper' | 'notifications' | 'privacy' | 'about'
 >;
 
-// Allowlist: only these legacy row labels ship. Fixture values, footers, statuses, and
-// removed vendor credits stay out of the projection.
+// Allowlist: only these rows ship on the panes that had no controls of their own.
 const ALLOWED_ROWS: Record<LegacySettingsPageId, readonly string[]> = {
   wallpaper: ['backdrop'],
   notifications: [
@@ -31,6 +35,8 @@ const ALLOWED_ROWS: Record<LegacySettingsPageId, readonly string[]> = {
 export interface LegacySettingsRowMeta {
   id: string;
   label: string;
+  /** What this build can say about it. */
+  value: string;
 }
 
 export interface LegacySettingsPageMeta {
@@ -49,7 +55,7 @@ export const LEGACY_SETTINGS_PAGES: readonly LegacySettingsPageMeta[] = (
   const rows = SETTINGS_PAGE_GROUPS[id]
     .flatMap((group) => group.rows)
     .filter((row) => allowed.includes(row.id))
-    .map((row) => ({ id: row.id, label: row.label }));
+    .map((row) => ({ id: row.id, label: row.label, value: row.control.text }));
   if (!page || rows.length !== allowed.length) {
     throw new Error(`Settings metadata projection mismatch for ${id}`);
   }
@@ -83,3 +89,33 @@ export const SETTINGS_LICENSE_HREF = (() => {
 
 /** Shipped attribution verified in public/LICENSES/THIRD_PARTY.md and public/assets/harness-logos. */
 export const SETTINGS_SHIPPED_ATTRIBUTION = '@lobehub/icons-static-svg · MIT';
+
+export type SettingsPaneId = SettingsPageId | 'connections';
+
+export interface SettingsNavGroup {
+  heading: string;
+  pages: readonly { id: SettingsPaneId; label: string; description: string }[];
+}
+
+/** The groups at the left of Settings, in the order of the keys and of the command line. */
+export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
+  ...SETTINGS_NAV_SECTIONS.map(({ heading, pageIds }) => ({
+    heading,
+    pages: pageIds.map((id) => {
+      const { label, description } = PAGE_BY_ID.get(id)!;
+      return { id, label, description };
+    }),
+  })),
+  {
+    heading: 'Data',
+    pages: [
+      { id: 'connections', label: 'Connections', description: 'What is connected, and when it last answered.' },
+    ],
+  },
+];
+
+/** The rows of a page that state a fact of this build. */
+export const settingsFacts = (id: SettingsPageId): readonly LegacySettingsRowMeta[] =>
+  SETTINGS_PAGE_GROUPS[id]
+    .flatMap((group) => group.rows)
+    .map((row) => ({ id: row.id, label: row.label, value: row.control.text }));

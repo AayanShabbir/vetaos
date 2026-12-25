@@ -1,0 +1,78 @@
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.worst {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.worst li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.sum strong {
+  color: var(--text-primary);
+  font: 500 var(--type-display-size)/40px var(--font-mono);
+  filter: var(--deck-glow, none);
+}
+
+.grid {
+  flex: 1;
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.grid thead th {
+  height: 32px;
+  padding: 0 16px;
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-align: left;
+}
+
+.grid tbody th {
+  padding: 8px 16px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.grid td {
+  padding: 8px 4px 8px 16px;
+  border: 1px solid transparent;
+  vertical-align: middle;
+}
+
+.grid td > span {
+  display: block;
+  white-space: nowrap;
+}
+
+.letters {
+  font: 500 var(--type-display-size)/40px var(--font-mono);
+}
+
+.grid .unused {
+  color: var(--text-secondary);
+}
+
+.grid [data-lowest] {
+  border-color: var(--border-hairline-strong);
+}

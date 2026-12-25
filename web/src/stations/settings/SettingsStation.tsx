@@ -1,323 +1,185 @@
+import { useCallback, useEffect, useMemo, type KeyboardEvent, type ReactNode } from 'react';
+import { pressAction, type NamedAction } from '../../actions/namedActions';
+import { Panel } from '../../components/deck';
+import { Btn } from '../../components/kit/kit';
 import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-} from 'react';
-import {
-  SourceLabel,
-  StationPage,
-  StationRegion,
   StationStateView,
   resolveStationReadState,
   stationStateLabel,
   type StationDataState,
   type StationReadState,
 } from '../../components/StationReadout';
-import { HARNESS_SPECS } from '../../data/harnesses';
-import { useOptics, type ThemeMode } from '../../hooks/useOptics';
-import { useStation } from '../../shell';
-import {
-  LEGACY_SETTINGS_PAGES,
-  SETTINGS_LICENSE_HREF,
-  SETTINGS_SHIPPED_ATTRIBUTION,
-  type LegacySettingsPageId,
-} from '../../settingsMetadata';
-import styles from './SettingsEngine.module.css';
-import {
-  clearSettingsAnchor,
-  focusSettingsAnchor,
-  selectSettings,
-} from './settingsSelection';
+import { useStation } from '../../shell/useStation';
+import { SETTINGS_NAV, type SettingsPaneId } from '../../settingsMetadata';
+import { About } from './panes/About';
+import { Appearance } from './panes/Appearance';
+import { Connections } from './panes/Connections';
+import { General } from './panes/General';
+import { Ground } from './panes/Ground';
+import { Harnesses } from './panes/Harnesses';
+import { Keys } from './panes/Keys';
+import { Privacy } from './panes/Privacy';
+import { Sound } from './panes/Sound';
+import { useActions, type PaneProps } from './parts';
 import { settingsPageAnchorId } from './settingsAnchor';
+import { clearSettingsAnchor, focusSettingsAnchor, selectSettings } from './settingsSelection';
+import styles from './SettingsStation.module.css';
 
 export interface SettingsStationProps {
-  /** True only for the 160 ms outgoing copy rendered by StationSwitcher. */
+  /** True only for the short outgoing copy rendered by StationSwitcher. */
   isExiting?: boolean;
   /** Read state override for tests and the gallery. Shipped default is local preferences. */
   readState?: StationReadState;
 }
 
-type SettingsPaneId = 'general' | 'appearance' | 'harnesses' | 'stations' | 'connections' | LegacySettingsPageId;
+const PAGES = SETTINGS_NAV.flatMap((group) => group.pages);
 
-type SettingsPaneMeta = { title: string; description: string; source: string; noun: string };
+interface PageCopy {
+  source: string;
+  stateLabel: string;
+  age?: string;
+  /** What the page says when its source is not there. */
+  states: Record<StationDataState, string>;
+  unavailableLabel: string;
+}
 
-const PAGE_META: Record<Exclude<SettingsPaneId, LegacySettingsPageId>, SettingsPaneMeta> = {
-  general: {
-    title: 'General',
-    description: 'Static workspace defaults shown as labels, not live preferences.',
-    source: 'VetaOS static defaults',
-    noun: 'default rows',
+const LOCAL: Pick<PageCopy, 'states' | 'unavailableLabel'> = {
+  states: {
+    denied: 'VetaOS local settings denied this read. No settings are shown, and no cached fallback is used.',
+    empty: 'This browser returned no settings.',
+    unavailable: 'Local preferences could not be read. No settings are shown.',
   },
-  appearance: {
-    title: 'Appearance',
-    description: 'Theme, motion and transparency preferences. These are local display controls only.',
-    source: 'VetaOS local preferences',
-    noun: 'appearance rows',
+  unavailableLabel: 'Unavailable · local preferences unavailable',
+};
+const BUILT_IN: Pick<PageCopy, 'states' | 'unavailableLabel'> = {
+  states: {
+    denied: 'Access was denied for this read. No static metadata is shown and no cached fallback is used.',
+    empty: 'No static metadata is available.',
+    unavailable: 'The static metadata could not be read. No rows are shown.',
   },
+  unavailableLabel: 'Unavailable · built-in metadata unavailable',
+};
+
+const COPY: Record<SettingsPaneId, PageCopy> = {
+  general: { source: 'VetaOS local preferences', stateLabel: 'Local', ...LOCAL },
+  appearance: { source: 'VetaOS local preferences', stateLabel: 'Local', age: 'current session', ...LOCAL },
   harnesses: {
-    title: 'Harnesses',
-    description: 'Built-in harness roster. Static list, not live status. Read only in this batch.',
     source: 'VetaOS built-in roster',
-    noun: 'harnesses',
+    stateLabel: 'Static list · not live status',
+    states: {
+      denied: 'Access was denied for this read. No harnesses are shown and no cached fallback is used.',
+      empty: 'VetaOS built-in roster returned no harnesses.',
+      unavailable: 'The built-in roster could not be read. No harnesses are shown.',
+    },
+    unavailableLabel: 'Unavailable · built-in roster unavailable',
   },
   stations: {
-    title: 'Stations',
-    description: 'Stations available in the solar shell.',
-    source: 'VetaOS station registry',
-    noun: 'stations',
+    source: 'VetaOS station registry and key list',
+    stateLabel: 'Read from this build',
+    ...LOCAL,
+    unavailableLabel: 'Unavailable · station registry unavailable',
   },
-  connections: {
-    title: 'Connections',
-    description: 'Read-only list of sources VetaOS will read.',
-    source: 'VetaOS connection list',
-    noun: 'connections',
-  },
+  wallpaper: { source: 'VetaOS design tokens', stateLabel: 'Measured in this window', ...BUILT_IN },
+  notifications: { source: 'VetaOS sound desk', stateLabel: 'Kept in this browser', ...BUILT_IN },
+  privacy: { source: 'VetaOS built-in metadata', stateLabel: 'Read-only · not a preference', ...BUILT_IN },
+  about: { source: 'VetaOS built-in notices', stateLabel: 'Read from this build', ...BUILT_IN },
+  connections: { source: 'VetaOS source list', stateLabel: 'Times of this session', ...LOCAL },
 };
 
-const LEGACY_COPY: Record<
-  LegacySettingsPageId,
-  { description: string; source: string; stateLabel: string; note: string; rowValue: string }
-> = {
-  wallpaper: {
-    description: 'Static description of the solar-system backdrop.',
-    source: 'VetaOS static backdrop',
-    stateLabel: 'Static description · not a preference',
-    note: 'The solar-system backdrop is static. No wallpaper preference is read or changed.',
-    rowValue: 'Static solar-system backdrop',
-  },
-  notifications: {
-    description: 'Notification preferences are unavailable in this build.',
-    source: 'VetaOS built-in metadata',
-    stateLabel: 'Unavailable · not a preference',
-    note: 'Notification preferences are unavailable in this build. Nothing is enabled, read, or changed here.',
-    rowValue: 'Unavailable',
-  },
-  privacy: {
-    description: 'Privacy and security preferences are read-only in this build.',
-    source: 'VetaOS built-in metadata',
-    stateLabel: 'Read-only · not a preference',
-    note: 'Privacy and security preferences are read-only in this build. No permission or telemetry setting is read or changed here.',
-    rowValue: 'Read-only',
-  },
-  about: {
-    description: 'Static attribution and notice link only.',
-    source: 'VetaOS built-in notices',
-    stateLabel: 'Static attribution · not live status',
-    note: 'Static attribution and license notice link only. No version or preference is read here.',
-    rowValue: '',
-  },
+const NOTES = {
+  wallpaper: 'The ground is flat. There is no picture, sky or planet behind the work, and nothing to choose.',
+  notifications: 'No alert is built yet, so there is nothing to allow. Sounds are real: use the mixer.',
+  privacy: 'Names and sizes only. The values stay in the browser and are not shown here.',
+  about: 'The notices of the parts others made. No release number is read here.',
 };
-
-function pageMeta(page: SettingsPaneId): SettingsPaneMeta {
-  const legacy = LEGACY_SETTINGS_PAGES.find((candidate) => candidate.id === page);
-  if (legacy) {
-    const copy = LEGACY_COPY[legacy.id];
-    return {
-      title: legacy.label,
-      description: copy.description,
-      source: copy.source,
-      noun: 'metadata rows',
-    };
-  }
-  return PAGE_META[page as Exclude<SettingsPaneId, LegacySettingsPageId>];
-}
-
-function stateBody(
-  page: SettingsPaneId,
-  dataState: StationDataState,
-  source: string,
-  noun: string,
-  isLegacy: boolean,
-): string {
-  if (dataState === 'denied') {
-    if (page === 'harnesses') {
-      return 'Access was denied for this read. No harnesses are shown and no cached fallback is used.';
-    }
-    if (isLegacy) {
-      return 'Access was denied for this read. No static metadata is shown and no cached fallback is used.';
-    }
-    if (page === 'general') {
-      return 'VetaOS static defaults denied this read. No defaults are shown, and no cached fallback is used.';
-    }
-    return 'VetaOS local settings denied this read. No settings are shown, and no cached fallback is used.';
-  }
-  if (dataState === 'empty') {
-    if (isLegacy) return 'No static metadata is available.';
-    if (page === 'general') return 'No static defaults are available.';
-    return `${source} returned no ${noun}.`;
-  }
-  if (page === 'harnesses') return 'The built-in roster could not be read. No harnesses are shown.';
-  if (isLegacy) return 'The static metadata could not be read. No rows are shown.';
-  if (page === 'general') return 'Static defaults could not be read. No defaults are shown.';
-  return unavailableBody();
-}
-
-const TABS: readonly { id: SettingsPaneId; label: string }[] = [
-  { id: 'general', label: 'General' },
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'harnesses', label: 'Harnesses' },
-  { id: 'stations', label: 'Stations' },
-  ...LEGACY_SETTINGS_PAGES.map((page) => ({ id: page.id, label: page.label })),
-  { id: 'connections', label: 'Connections' },
-];
-
-const STATIONS: readonly { id: string; label: string }[] = [
-  { id: 'life', label: 'Life' },
-  { id: 'school', label: 'School' },
-  { id: 'fitness', label: 'Fitness' },
-  { id: 'money', label: 'Money' },
-  { id: 'knowledge', label: 'Knowledge' },
-  { id: 'engine', label: 'Engine' },
-  { id: 'settings', label: 'Settings' },
-];
-
-const GENERAL_ROWS: readonly { label: string; value: string }[] = [
-  { label: 'Launch at login', value: 'Off' },
-  { label: 'Default station', value: 'Life' },
-  { label: 'Language', value: 'English' },
-  { label: 'Time format', value: '12h' },
-  { label: 'Account', value: 'Aayan' },
-];
-
-const CONNECTIONS: readonly { id: string; source: string; status: string }[] = [
-  { id: 'brightspace', source: 'Brightspace via MCPHub', status: 'Not connected' },
-  { id: 'hevy', source: 'Hevy', status: 'Not connected' },
-  { id: 'myfitnesspal', source: 'MyFitnessPal', status: 'Not connected' },
-  { id: 'fitdays', source: 'Fitdays', status: 'Not connected' },
-  { id: 'alpaca', source: 'Alpaca paper (unverified)', status: 'Not connected' },
-  { id: 'savant-olympus', source: 'Savant Olympus', status: 'Not connected' },
-];
-
-const THEMES: readonly { id: ThemeMode; label: string }[] = [
-  { id: 'dark', label: 'Dark' },
-  { id: 'light', label: 'Light' },
-];
 
 function normalizePage(raw: string | undefined): SettingsPaneId {
   const value = (raw ?? '').toLowerCase();
-  if (
-    value === 'general' ||
-    value === 'appearance' ||
-    value === 'harnesses' ||
-    value === 'stations' ||
-    value === 'connections'
-  ) {
-    return value;
-  }
-  const legacy = LEGACY_SETTINGS_PAGES.find((page) => page.id === value);
-  return legacy ? legacy.id : 'general';
+  return PAGES.find((page) => page.id === value)?.id ?? 'general';
 }
 
-function unavailableBody(): string {
-  return 'Local preferences could not be read. No settings are shown.';
-}
-
-type HarnessChipTone = 'neutral' | 'approval' | 'unverified';
-
-function HarnessChip({
-  glyph,
-  label,
-  tone = 'neutral',
-}: {
-  glyph: string;
-  label: string;
-  tone?: HarnessChipTone;
-}) {
-  const toneClass =
-    tone === 'approval'
-      ? styles.chipApproval
-      : tone === 'unverified'
-        ? styles.chipUnverified
-        : styles.chipNeutral;
+function Groups({ page, onSelect }: { page: SettingsPaneId; onSelect: (id: SettingsPaneId) => void }) {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[role="tab"]');
+    if (!target) return;
+    const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const index = tabs.indexOf(target);
+    const to: Record<string, number> = {
+      ArrowDown: index + 1,
+      ArrowRight: index + 1,
+      ArrowUp: index - 1,
+      ArrowLeft: index - 1,
+      Home: 0,
+      End: tabs.length - 1,
+    };
+    if (Object.hasOwn(to, event.key)) {
+      event.preventDefault();
+      tabs[(to[event.key]! + tabs.length) % tabs.length]?.focus();
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      const next = PAGES[index];
+      if (next) onSelect(next.id);
+    }
+  };
   return (
-    <span className={`${styles.harnessChip} ${toneClass}`}>
-      <span className={styles.chipGlyph} aria-hidden="true">
-        {glyph}
-      </span>
-      {label}
-    </span>
-  );
-}
-
-function EvidenceRow({
-  label,
-  value,
-  chip,
-}: {
-  label: string;
-  value: ReactNode;
-  chip?: ReactNode;
-}) {
-  return (
-    <div className={styles.evidenceRow}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-      {chip ? <dd className={styles.evidenceChip}>{chip}</dd> : null}
+    <div
+      className={styles.groups}
+      role="tablist"
+      aria-orientation="vertical"
+      aria-label="Settings sections"
+      data-testid="settings-tabs"
+      onKeyDown={onKeyDown}
+    >
+      {SETTINGS_NAV.map((group) => (
+        <div key={group.heading} className={styles.group} role="presentation">
+          <span className={styles.groupName} aria-hidden="true">
+            {group.heading}
+          </span>
+          {group.pages.map((item) => {
+            const selected = item.id === page;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                className={styles.tab}
+                data-testid={`settings-tab-${item.id}`}
+                aria-selected={selected}
+                aria-describedby={selected ? 'settings-page-about-line' : undefined}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => onSelect(item.id)}
+              >
+                <span data-testid={`menubar-word-${item.id}`} aria-pressed={selected}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }
 
 export function SettingsStation({ isExiting = false, readState }: SettingsStationProps) {
-  const { activeSubTabs, selectSubTab } = useStation();
-  const { optics, setTheme, setReducedMotion, setReduceTransparency } = useOptics();
+  const { activeSubTabs, selectSubTab, leaveStation } = useStation();
   const page = normalizePage(activeSubTabs.settings);
-  const meta = pageMeta(page);
-  const legacyPage = LEGACY_SETTINGS_PAGES.find((candidate) => candidate.id === page) ?? null;
-  const legacyCopy = legacyPage ? LEGACY_COPY[legacyPage.id] : null;
+  const meta = PAGES.find((candidate) => candidate.id === page)!;
+  const copy = COPY[page];
   const resolved = resolveStationReadState(readState, 'local');
   const dataState: StationDataState | null = resolved === 'local' ? null : resolved;
-  const tabs = useMemo(() => TABS, []);
-  const [selectedHarnessId, setSelectedHarnessId] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const selectedHarness = HARNESS_SPECS.find((harness) => harness.id === selectedHarnessId) ?? null;
 
-  useEffect(() => {
-    if (page !== 'harnesses' || !panelOpen || !selectedHarnessId) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      setPanelOpen(false);
-      rowRefs.current[selectedHarnessId]?.focus();
-    };
-    window.addEventListener('keydown', onEscape, true);
-    return () => window.removeEventListener('keydown', onEscape, true);
-  }, [page, panelOpen, selectedHarnessId]);
-
-  const handleHarnessKeyDown = (
-    event: ReactKeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) => {
-    const { key } = event;
-    if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
-      event.preventDefault();
-      const last = HARNESS_SPECS.length - 1;
-      const nextIndex =
-        key === 'Home'
-          ? 0
-          : key === 'End'
-            ? last
-            : key === 'ArrowDown'
-              ? Math.min(index + 1, last)
-              : Math.max(index - 1, 0);
-      const next = HARNESS_SPECS[nextIndex];
-      if (!next) return;
-      setSelectedHarnessId(next.id);
-      rowRefs.current[next.id]?.focus();
-      return;
-    }
-    if (key === 'Enter' || key === ' ') {
-      event.preventDefault();
-      const harness = HARNESS_SPECS[index];
-      if (!harness) return;
-      setSelectedHarnessId(harness.id);
-      setPanelOpen(true);
-    }
-  };
+  const open = useMemo<NamedAction>(
+    () => ({
+      name: 'settings.open',
+      label: (id) => `Open Settings, ${PAGES.find((item) => item.id === id)?.label ?? id}`,
+      blocked: (id) => (PAGES.some((item) => item.id === id) ? null : 'Settings has no page with that name'),
+      run: (id) => selectSubTab('settings', id),
+    }),
+    [selectSubTab],
+  );
+  useActions(useMemo(() => (isExiting ? [] : [open]), [open, isExiting]));
+  const openConnections = useCallback(() => selectSubTab('settings', 'connections'), [selectSubTab]);
 
   useEffect(() => {
     if (isExiting) return;
@@ -328,409 +190,74 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
 
   useEffect(() => () => clearSettingsAnchor(), []);
 
-  const stateLabel = dataState
-    ? stationStateLabel(
-        dataState,
-        page === 'harnesses'
-          ? 'Unavailable · built-in roster unavailable'
-          : legacyPage
-            ? 'Unavailable · built-in metadata unavailable'
-            : page === 'general'
-              ? 'Unavailable · static defaults unavailable'
-              : page === 'stations'
-                ? 'Unavailable · station registry unavailable'
-                : 'Unavailable · local preferences unavailable',
-      )
-    : 'Local';
-
-  const sourceStateLabel = legacyCopy
-    ? legacyCopy.stateLabel
-    : page === 'harnesses' || page === 'stations'
-      ? 'Static list · not live status'
-      : page === 'general'
-        ? 'Static defaults · not live preferences'
-        : stateLabel;
+  let body: ReactNode;
+  if (dataState) {
+    body = (
+      <Panel
+        className={styles.fault}
+        title={meta.label}
+        source={{ state: 'unknown', asOf: null, reason: 'Nothing was read' }}
+      >
+        <StationStateView
+          state={dataState}
+          source={copy.source}
+          stateLabel={stationStateLabel(dataState, copy.unavailableLabel)}
+          region={page}
+          testId={`settings-${page}-state`}
+          body={copy.states[dataState]}
+        />
+        {page === 'harnesses' && dataState !== 'empty' ? (
+          <div className={styles.way}>
+            <Btn action={open} arg="connections">
+              Open Connections
+            </Btn>
+            <p>Opens Settings, Connections. This screen cannot change access.</p>
+          </div>
+        ) : null}
+      </Panel>
+    );
+  } else {
+    const pane: PaneProps = {
+      page,
+      title: meta.label,
+      source: copy.source,
+      stateLabel: copy.stateLabel,
+      age: copy.age ?? null,
+    };
+    const panes: Record<SettingsPaneId, () => ReactNode> = {
+      general: () => <General {...pane} />,
+      appearance: () => <Appearance {...pane} />,
+      harnesses: () => <Harnesses {...pane} onOpenConnections={openConnections} />,
+      stations: () => <Keys {...pane} />,
+      wallpaper: () => <Ground {...pane} note={NOTES.wallpaper} />,
+      notifications: () => <Sound {...pane} note={NOTES.notifications} />,
+      privacy: () => <Privacy {...pane} note={NOTES.privacy} />,
+      about: () => <About {...pane} note={NOTES.about} />,
+      connections: () => <Connections {...pane} />,
+    };
+    body = panes[page]();
+  }
 
   return (
-    <StationPage
-      station="settings"
-      title="Settings"
-      lede="General, Appearance, Harnesses, Stations, Connections, and static Wallpaper, Notifications, Privacy & Security, and About panes."
-      tabs={tabs}
-      activeTab={page}
-      onSelectTab={(id) => selectSubTab('settings', id)}
-      readState={resolved}
+    <section
+      className={styles.settingsRoot}
+      data-testid="settings-station"
+      data-p6b-station="settings"
+      data-station-state={resolved}
+      aria-label="Settings"
     >
-      <StationRegion title={meta.title} description={meta.description}>
-        {dataState ? (
-          <>
-            <StationStateView
-              state={dataState}
-              source={meta.source}
-              stateLabel={stateLabel}
-              region={page}
-              testId={`settings-${page}-state`}
-              body={stateBody(page, dataState, meta.source, meta.noun, Boolean(legacyPage))}
-            />
-            {page === 'harnesses' && (dataState === 'denied' || dataState === 'unavailable') ? (
-              <div className={styles.stateActions}>
-                <button
-                  type="button"
-                  className={styles.routeBtn}
-                  onClick={() => selectSubTab('settings', 'connections')}
-                >
-                  Open Connections
-                </button>
-                <p className={styles.actionScope}>
-                  Opens Settings, Connections. This screen cannot change access.
-                </p>
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <SourceLabel
-              source={meta.source}
-              stateLabel={sourceStateLabel}
-              region={page}
-              testId={`settings-${page}-source`}
-              age={page === 'appearance' ? 'current session' : null}
-            />
-
-            {page === 'general' ? (
-              <dl className={styles.rows} data-testid="settings-general-rows">
-                {GENERAL_ROWS.map((row) => (
-                  <div key={row.label} className={styles.row}>
-                    <dt>{row.label}</dt>
-                    <dd>{row.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-
-            {page === 'appearance' ? (
-              <div className={styles.controls} data-testid="settings-appearance-controls">
-                <div className={styles.controlGroup}>
-                  <span className={styles.controlLabel}>Theme</span>
-                  <div className={styles.buttonRow} role="group" aria-label="Theme">
-                    {THEMES.map((theme) => (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        className={styles.optionBtn}
-                        data-testid={`settings-theme-${theme.id}`}
-                        aria-pressed={optics.theme === theme.id ? 'true' : 'false'}
-                        onClick={() => setTheme(theme.id)}
-                      >
-                        {theme.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className={styles.buttonRow}>
-                  <button
-                    type="button"
-                    role="switch"
-                    className={styles.optionBtn}
-                    data-testid="settings-toggle-reduced-motion"
-                    aria-checked={optics.reducedMotion ? 'true' : 'false'}
-                    onClick={() => setReducedMotion(!optics.reducedMotion)}
-                  >
-                    Reduce motion: {optics.reducedMotion ? 'On' : 'Off'}
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    className={styles.optionBtn}
-                    data-testid="settings-toggle-reduced-transparency"
-                    aria-checked={optics.reduceTransparency ? 'true' : 'false'}
-                    onClick={() => setReduceTransparency(!optics.reduceTransparency)}
-                  >
-                    Reduce transparency: {optics.reduceTransparency ? 'On' : 'Off'}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
-            {page === 'harnesses' ? (
-              <div className={styles.harnessesWrap}>
-                <p className={styles.countLine} data-testid="settings-harness-count">
-                  {HARNESS_SPECS.length} listed · approval status unknown
-                </p>
-                <div className={styles.harnessLayout}>
-                  <ul className={styles.harnessRows} data-testid="settings-harness-rows">
-                    {HARNESS_SPECS.map((harness, index) => {
-                      const selected = selectedHarnessId === harness.id;
-                      const tabStop = selected || (!selectedHarnessId && index === 0);
-                      return (
-                        <li
-                          key={harness.id}
-                          className={styles.harnessRow}
-                          data-testid={`settings-harness-${harness.id}`}
-                          data-harness-sprite={harness.id}
-                        >
-                          <button
-                            type="button"
-                            ref={(element) => {
-                              rowRefs.current[harness.id] = element;
-                            }}
-                            className={styles.harnessRowBtn}
-                            tabIndex={tabStop ? 0 : -1}
-                            aria-current={selected ? 'true' : undefined}
-                            onClick={() => {
-                              setSelectedHarnessId(harness.id);
-                              setPanelOpen(true);
-                            }}
-                            onKeyDown={(event) => handleHarnessKeyDown(event, index)}
-                          >
-                            <span className={styles.rowIndex} aria-hidden="true">
-                              {String(index + 1).padStart(2, '0')}
-                            </span>
-                            <span className={styles.rowBody}>
-                              <span className={styles.rowTitle}>{harness.name}</span>
-                              <span className={styles.rowModel}>
-                                {harness.model || '—'}
-                                <HarnessChip glyph="◦" label="Label only" />
-                              </span>
-                            </span>
-                            <HarnessChip glyph="◇" label="Unverified" tone="unverified" />
-                            <span className={styles.rowMeta}>Not yet probed</span>
-                            <span className={styles.rowChevron} aria-hidden="true">
-                              ›
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-
-                  {selectedHarness && panelOpen ? (
-                    <aside
-                      className={styles.harnessPanel}
-                      aria-labelledby="settings-harness-panel-title"
-                    >
-                      <p className={styles.panelEyebrow}>Harness evidence</p>
-                      <h3 id="settings-harness-panel-title" className={styles.panelTitle}>
-                        {selectedHarness.name}
-                      </h3>
-                      <p className={styles.panelStatus}>
-                        <HarnessChip
-                          glyph="◇"
-                          label="Unverified · not yet probed"
-                          tone="unverified"
-                        />
-                      </p>
-                      <p className={styles.panelCopy}>
-                        Built-in roster only. No probe has run, so no host evidence is available
-                        and approval status is unknown.
-                      </p>
-                      <dl className={styles.evidenceRows}>
-                        <EvidenceRow
-                          label="HOST"
-                          value="Not yet probed"
-                          chip={<HarnessChip glyph="◇" label="Unverified" tone="unverified" />}
-                        />
-                        <EvidenceRow
-                          label="MODEL LABEL"
-                          value={selectedHarness.model || '—'}
-                          chip={<HarnessChip glyph="◦" label="Label only" />}
-                        />
-                        <EvidenceRow
-                          label="ACCOUNT"
-                          value="Not linked"
-                          chip={
-                            <HarnessChip
-                              glyph="◇"
-                              label="Requires owner approval"
-                              tone="approval"
-                            />
-                          }
-                        />
-                        <EvidenceRow
-                          label="CAPABILITY"
-                          value="Not granted"
-                          chip={
-                            <HarnessChip
-                              glyph="◇"
-                              label="Requires owner approval"
-                              tone="approval"
-                            />
-                          }
-                        />
-                        <EvidenceRow
-                          label="DATA CLASS"
-                          value="Not set"
-                          chip={
-                            <HarnessChip
-                              glyph="◇"
-                              label="Requires owner approval"
-                              tone="approval"
-                            />
-                          }
-                        />
-                        <EvidenceRow
-                          label="COST CEILING"
-                          value="Not set"
-                          chip={
-                            <HarnessChip
-                              glyph="◇"
-                              label="Requires owner approval"
-                              tone="approval"
-                            />
-                          }
-                        />
-                        <EvidenceRow
-                          label="LAST PROBE"
-                          value="Not yet probed"
-                          chip={<HarnessChip glyph="◇" label="Unverified" tone="unverified" />}
-                        />
-                        <EvidenceRow
-                          label="REASON"
-                          value="No probe has run"
-                          chip={<HarnessChip glyph="◇" label="Unverified" tone="unverified" />}
-                        />
-                        <EvidenceRow
-                          label="ROUTE"
-                          value={
-                            <button
-                              type="button"
-                              className={styles.routeBtn}
-                              onClick={() => selectSubTab('settings', 'connections')}
-                            >
-                              Settings, Connections
-                            </button>
-                          }
-                        />
-                      </dl>
-                      <p className={styles.panelNote}>
-                        Per-harness host, account, capability, data class and cost ceiling are
-                        approved separately. Nothing can be switched on here.
-                      </p>
-                    </aside>
-                  ) : (
-                    <aside
-                      className={styles.harnessPanel}
-                      aria-labelledby="settings-harness-summary-title"
-                    >
-                      <p className={styles.panelEyebrow}>Roster summary</p>
-                      <h3 id="settings-harness-summary-title" className={styles.panelTitle}>
-                        Built-in harness roster
-                      </h3>
-                      <p className={styles.panelStatus}>
-                        <HarnessChip glyph="○" label="Static list · not live status" />
-                      </p>
-                      <p className={styles.panelCopy}>
-                        Read-only until the owner approves each harness. A model label is not
-                        coverage.
-                      </p>
-                      <dl className={styles.evidenceRows}>
-                        <EvidenceRow label="LISTED" value={`${HARNESS_SPECS.length} harnesses`} />
-                        <EvidenceRow
-                          label="APPROVED"
-                          value="Unknown"
-                          chip={
-                            <HarnessChip
-                              glyph="◇"
-                              label="Requires owner approval"
-                              tone="approval"
-                            />
-                          }
-                        />
-                        <EvidenceRow
-                          label="LAST PROBE"
-                          value="Not yet probed"
-                          chip={<HarnessChip glyph="◇" label="Unverified" tone="unverified" />}
-                        />
-                        <EvidenceRow
-                          label="ROUTE"
-                          value={
-                            <button
-                              type="button"
-                              className={styles.routeBtn}
-                              onClick={() => selectSubTab('settings', 'connections')}
-                            >
-                              Settings, Connections
-                            </button>
-                          }
-                        />
-                      </dl>
-                      <p className={styles.panelNote}>
-                        Select a row to inspect. Approval status is unknown.
-                      </p>
-                    </aside>
-                  )}
-                </div>
-              </div>
-            ) : null}
-
-            {page === 'stations' ? (
-              <ul className={styles.rows} data-testid="settings-station-rows">
-                {STATIONS.map((station) => (
-                  <li key={station.id} className={styles.row} data-testid={`settings-station-${station.id}`}>
-                    <span>{station.label}</span>
-                    <span>Visible</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            {page === 'connections' ? (
-              <div className={styles.connectionsWrap}>
-                <p className={styles.note} data-testid="settings-connections-note">
-                  Connection status is not tracked yet. Sources VetaOS will read:
-                </p>
-                <ul className={styles.rows} data-testid="settings-connection-list">
-                  {CONNECTIONS.map((connection) => (
-                    <li
-                      key={connection.id}
-                      className={styles.row}
-                      data-testid={`settings-connection-${connection.id}`}
-                      data-status={connection.status}
-                    >
-                      <span>{connection.source}</span>
-                      <span className={styles.connectionStatus}>{connection.status}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {legacyPage && legacyCopy ? (
-              <div className={styles.connectionsWrap}>
-                <p className={styles.note} data-testid={`settings-${legacyPage.id}-note`}>
-                  {legacyCopy.note}
-                </p>
-                <dl className={styles.rows} data-testid={`settings-${legacyPage.id}-rows`}>
-                  {legacyPage.rows.map((row) => (
-                    <div
-                      key={row.id}
-                      className={styles.row}
-                      data-testid={`settings-${legacyPage.id}-row-${row.id}`}
-                    >
-                      <dt>{row.label}</dt>
-                      <dd>
-                        {legacyPage.id === 'about' && row.id === 'open-source-licenses' ? (
-                          <a
-                            className={styles.routeBtn}
-                            data-testid="settings-about-license-link"
-                            href={SETTINGS_LICENSE_HREF}
-                          >
-                            View third-party notices
-                          </a>
-                        ) : legacyPage.id === 'about' && row.id === 'grok-antigravity' ? (
-                          SETTINGS_SHIPPED_ATTRIBUTION
-                        ) : (
-                          legacyCopy.rowValue
-                        )}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            ) : null}
-          </>
-        )}
-      </StationRegion>
-    </StationPage>
+      <header className={styles.head}>
+        <button type="button" className={styles.back} data-testid="settings-back" aria-label="Back" onClick={leaveStation}>
+          <span aria-hidden="true">←</span>
+          <span>Back</span>
+        </button>
+        <h1 data-testid="settings-title">Settings</h1>
+        <p id="settings-page-about-line">{meta.description}</p>
+      </header>
+      <Groups page={page} onSelect={(id) => pressAction(open.name, id)} />
+      <div className={styles.body} data-testid="settings-body">
+        {body}
+      </div>
+    </section>
   );
 }
