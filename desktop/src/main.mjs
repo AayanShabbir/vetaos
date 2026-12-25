@@ -260,8 +260,6 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function measureRendererScript() {
   return `(() => {
-    const ambient = document.querySelector('.v4-ambient-field');
-    const ambientAnimations = ambient ? ambient.getAnimations() : [];
     const solar = window.__vetaSolar ? window.__vetaSolar.getState() : null;
     return {
       now: performance.now(),
@@ -273,14 +271,9 @@ function measureRendererScript() {
       rafRequests: window.__vetaRafRequests ?? null,
       stageMode: document.getElementById('solar-stage')?.getAttribute('data-mode') ?? null,
       fallbackHidden: document.getElementById('solar-fallback-still')?.hidden ?? null,
-      cssAnimationCount: ambientAnimations.length,
-      cssAnimation: ambientAnimations.length
-        ? {
-            currentTime: ambientAnimations[0].currentTime,
-            playState: ambientAnimations[0].playState,
-            transform: getComputedStyle(ambient).transform,
-          }
-        : null,
+      // The clock that every CSS animation on the page runs on, and how many of them run now.
+      cssClock: document.timeline.currentTime,
+      cssRunning: document.getAnimations().filter((animation) => animation.playState === 'running').length,
       errors: window.__vetaErrors ?? [],
     };
   })()`;
