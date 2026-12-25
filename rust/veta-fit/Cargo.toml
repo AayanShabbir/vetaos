@@ -1,0 +1,33 @@
+[package]
+name = "veta-fit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "Turns logged sets into load, strain and recovery for each muscle region, native and in the browser"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Only the browser build needs this: cargo build --features wasm --target wasm32-unknown-unknown
+wasm = ["dep:wasm-bindgen"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = { version = "0.3", default-features = false, features = ["serde-well-known"] }
+wasm-bindgen = { version = "0.2", optional = true }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Small first: the browser downloads this.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
