@@ -71,7 +71,7 @@ describe('P6b FitnessStation read-only shell', () => {
     );
   });
 
-  it('switches Summary, Workouts, and Trends regions', () => {
+  it('switches Summary, Workouts, and Diagnostics regions', () => {
     render(
       <MemoryRouter initialEntries={['/fitness']}>
         <AppRoutes />
@@ -83,59 +83,28 @@ describe('P6b FitnessStation read-only shell', () => {
     expect(screen.getByTestId('fitness-trends-source')).toBeInTheDocument();
   });
 
-  it('CSS guards: no override flags, no raw colour, no --apple-font, no --apple-system-blue, 0/50% radii only, reduced-motion blocks present', () => {
+  it('style guards: no override flags, no raw colour, no old font or blue, square corners, and nothing that moves', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
-    const stationCss = readFileSync(join(dir, 'FitnessStation.module.css'), 'utf8');
-    const css = stationCss;
-    expect(css).not.toContain(['!', 'important'].join(''));
-    expect(css).not.toMatch(/#0a84ff/i);
-    expect(stationCss, 'FitnessStation.module.css').not.toMatch(new RegExp('!' + 'import' + 'ant'));
-    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/\brgba?\(|\bhsla?\(/);
-    expect(stationCss, 'FitnessStation.module.css').not.toMatch(
-      new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
+    const files = ['.', 'fit', 'body', 'work'].flatMap((part) =>
+      fs.readdirSync(join(dir, part)).filter((name) => /\.(css|tsx?)$/.test(name)).map((name) => join(part, name)),
     );
-    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
-    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/var\(--apple-font\)/);
-    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/var\(--apple-system-blue\)/);
-    expect(stationCss, 'FitnessStation.module.css').not.toMatch(/#0a84ff/i);
-    const nonZeroRadii = Array.from(stationCss.matchAll(/border-radius:\s*([^;]+);/g))
-      .map((m) => m[1]!.trim())
-      .filter(
-        (val) =>
-          val !== '0' &&
-          val !== '50%' &&
-          val !== 'var(--cut-panel) 0' &&
-          val !== 'var(--cut-control) 0',
-      );
-    expect(nonZeroRadii, 'FitnessStation.module.css unexpected border-radius').toEqual([]);
-    expect(stationCss, 'FitnessStation.module.css @media prefers-reduced-motion').toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*transition:\s*none;/,
-    );
-    expect(stationCss, "FitnessStation.module.css :root[data-motion='reduced']").toMatch(
-      /:root\[data-motion='reduced'\][\s\S]*transition:\s*none;/,
-    );
-    expect(stationCss, 'FitnessStation.module.css .fitnessRange').toMatch(
-      /\.fitnessRange\s*\{[^}]*border-radius:\s*0;/s,
-    );
-    expect(stationCss, 'FitnessStation.module.css .fitnessRangeIndicator').toMatch(
-      /\.fitnessRangeIndicator\s*\{[^}]*border-radius:\s*0;/s,
-    );
-    expect(stationCss, 'FitnessStation.module.css .fitnessRangeBtn').toMatch(
-      /\.fitnessRangeBtn\s*\{[^}]*border-radius:\s*0;/s,
-    );
-    expect(stationCss, 'FitnessStation.module.css .fitnessScanLine').toMatch(
-      /\.fitnessScanLine\s*\{\s*animation:\s*none;/s,
-    );
-    for (const file of ['FitnessStation.tsx', 'index.ts']) {
-      const src = readFileSync(join(dir, file), 'utf8');
-      expect(src, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
-      expect(src, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-      expect(src, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
-      expect(src, file).not.toMatch(
+    expect(files.filter((file) => file.endsWith('.css'))).toHaveLength(4);
+    for (const file of files) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(
         new RegExp(['inner', 'HTML'].join('') + '|' + ['dangerously', 'SetInner', 'HTML'].join('') + '|eval\\('),
       );
-      expect(src, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+      expect(text, file).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+      expect(text, file).not.toMatch(/shell\/(planet|Planet|solar)/);
+      if (!file.endsWith('.css')) continue;
+      expect(text, file).not.toMatch(/var\(--apple-font\)|var\(--apple-system-blue\)/);
+      const radii = Array.from(text.matchAll(/border-radius:\s*([^;]+);/g)).map((m) => m[1]!.trim());
+      expect(radii.filter((value) => value !== '0' && value !== '50%'), file).toEqual([]);
+      // With no transition and no animation of its own, reduced motion has nothing to stop here.
+      expect(text, file).not.toMatch(/\b(transition|animation)(-[a-z]+)?\s*:/);
     }
   });
 
@@ -265,7 +234,7 @@ describe('P6b Fitness station shared-shell and label contracts (restored)', () =
     expect(win.querySelector('.veta-pillar-shell')).toHaveAttribute('data-pane', 'summary');
   });
 
-  it('labels the Fitness title and Trends tab, marks only the active panel is-active, and renders no legacy motion-indicator', () => {
+  it('labels the Fitness title and Diagnostics tab, marks only the active panel is-active, and renders no legacy motion-indicator', () => {
     render(
       <MemoryRouter initialEntries={['/fitness']}>
         <AppRoutes />
@@ -273,7 +242,7 @@ describe('P6b Fitness station shared-shell and label contracts (restored)', () =
     );
     expect(screen.getByTestId('fitness-title')).toHaveTextContent('Fitness');
     expect(screen.getByTestId('fitness-tabs')).toBeInTheDocument();
-    expect(screen.getByTestId('menubar-word-trends')).toHaveTextContent('Trends');
+    expect(screen.getByTestId('menubar-word-trends')).toHaveTextContent('Diagnostics');
     expect(document.getElementById('panel-fitness')).toHaveClass('is-active');
     expect(screen.getByTestId('fitness-tab-workouts')).not.toHaveClass('is-active');
     expect(document.querySelector('#panel-fitness .motion-indicator')).toBeNull();

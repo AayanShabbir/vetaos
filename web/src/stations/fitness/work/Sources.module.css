@@ -1,0 +1,175 @@
+.quiet {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* ---- One line that opens over the screen ---- */
+
+.line {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.line summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border-hairline-strong);
+  list-style: none;
+  cursor: pointer;
+}
+
+.line summary::-webkit-details-marker {
+  display: none;
+}
+
+.line summary::after {
+  flex: none;
+  margin-left: 8px;
+  color: var(--text-primary);
+  content: '+';
+}
+
+.line[open] summary::after {
+  content: '−';
+}
+
+.line summary:hover {
+  border-color: var(--hv-accent);
+}
+
+.line summary:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.mark {
+  color: var(--text-tertiary);
+}
+
+.line[data-state='denied'] .mark {
+  color: var(--hv-status-offline);
+}
+
+.more {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  width: 520px;
+  max-width: 90vw;
+  padding: 16px;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--hv-surface);
+}
+
+.more h3,
+.inspector h3,
+.brief h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font: 500 var(--type-label-size)/16px var(--font-mono);
+}
+
+.more p,
+.brief p,
+.open p {
+  margin: 0;
+}
+
+.route {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.route:hover {
+  text-decoration-color: var(--hv-accent);
+}
+
+.route:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+}
+
+.open {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* ---- The local read state ---- */
+
+.providers {
+  flex: none;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px 32px;
+}
+
+.brief,
+.inspector {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.brief p {
+  color: var(--text-secondary);
+}
+
+.inspector {
+  padding-left: 16px;
+  border-left: 1px solid var(--hv-accent);
+}
+
+.rows {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- The order of the sources ---- */
+
+.order {
+  grid-area: order;
+}
+
+.order ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 0 8px;
+}
+
+.order strong {
+  font-weight: 500;
+}
+
+.order li > :last-child {
+  grid-column: 2 / -1;
+}
+
+.number {
+  color: var(--text-tertiary);
+}

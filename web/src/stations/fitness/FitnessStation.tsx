@@ -1,25 +1,25 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react';
-import {
-  SourceLabel,
-  StationPage,
-  StationRegion,
-  StationStateView,
   resolveStationReadState,
-  stationStateLabel,
-  type StationDataState,
+  StationPage,
   type StationReadState,
 } from '../../components/StationReadout';
-import { useStation } from '../../shell';
+import { Segments } from '../../components/kit/kit';
+import { useStation } from '../../shell/useStation';
+import { BodyPanel } from './body/BodyPanel';
+import { useFitness, type LogChoice } from './useFitness';
+import { sampleVitals, VitalsPanel } from './vitals';
+import { Bench } from './work/Bench';
+import { Formula, FORMULA_ID } from './work/Formula';
+import { LoadTape } from './work/LoadTape';
+import { MusclePanel } from './work/MusclePanel';
+import { SetLog } from './work/SetLog';
+import { Providers, SourceLine, SourceOrder } from './work/Sources';
+import { Weeks } from './work/Weeks';
 import styles from './FitnessStation.module.css';
 
 export interface FitnessStationProps {
-  /** True only for the 160 ms outgoing copy rendered by StationSwitcher. */
+  /** True only for the short outgoing copy rendered by StationSwitcher. */
   isExiting?: boolean;
   /** Read state override for tests and the gallery. Shipped default is unavailable. */
   readState?: StationReadState;
@@ -27,308 +27,138 @@ export interface FitnessStationProps {
 
 type FitnessPaneId = 'summary' | 'workouts' | 'trends';
 
-const SOURCE = 'Hevy / MyFitnessPal / Fitdays';
-
 const TABS: readonly { id: FitnessPaneId; label: string }[] = [
   { id: 'summary', label: 'Summary' },
   { id: 'workouts', label: 'Workouts' },
-  { id: 'trends', label: 'Trends' },
+  // The id stays, because routes and saved links use it.
+  { id: 'trends', label: 'Diagnostics' },
 ];
 
-const PANES: Record<FitnessPaneId, { title: string; description: string; noun: string }> = {
-  summary: {
-    title: 'Today',
-    description: 'Training load, nutrition targets, and body metrics for today.',
-    noun: 'daily summary records',
-  },
-  workouts: {
-    title: 'Workouts',
-    description: 'Workout history and routines from Hevy.',
-    noun: 'workouts',
-  },
-  trends: {
-    title: 'Trends',
-    description: 'Weight and body-composition trends from Fitdays and MyFitnessPal.',
-    noun: 'trend points',
-  },
+const NOUNS: Record<FitnessPaneId, string> = {
+  summary: 'daily summary records',
+  workouts: 'workouts',
+  trends: 'trend points',
 };
 
-/** Source rows only. The build has no read probe, so every provider stays unverified. */
-const PROVIDERS: readonly { id: string; tag: string }[] = [
-  { id: 'hevy', tag: 'Hevy · Workouts' },
-  { id: 'myfitnesspal', tag: 'MyFitnessPal · Nutrition' },
-  { id: 'fitdays', tag: 'Fitdays · Body metrics' },
-];
+const LOGS = [
+  { value: 'sample', label: 'Sample' },
+  { value: 'typed', label: 'Mine' },
+] as const;
 
-function normalizeFitnessPane(raw: string | undefined): FitnessPaneId {
+const WIDE = '(width >= 2400px)';
+
+/** From here on the working of the model fits beside the body. */
+function useWide(): boolean {
+  const [wide, setWide] = useState(() => window.matchMedia?.(WIDE).matches ?? false);
+  useEffect(() => {
+    const query = window.matchMedia?.(WIDE);
+    if (!query) return;
+    const read = () => setWide(query.matches);
+    query.addEventListener?.('change', read);
+    return () => query.removeEventListener?.('change', read);
+  }, []);
+  return wide;
+}
+
+const normalizeFitnessPane = (raw: string | undefined): FitnessPaneId => {
   const value = (raw ?? '').toLowerCase();
   return value === 'workouts' || value === 'trends' ? value : 'summary';
-}
+};
 
-function stateBody(state: StationDataState, noun: string): string {
-  if (state === 'denied') {
-    return 'Hevy / MyFitnessPal / Fitdays denied this read. No training, nutrition, or body metrics are shown, and no cached fallback is shown.';
-  }
-  if (state === 'empty') {
-    return `Hevy / MyFitnessPal / Fitdays returned no ${noun}.`;
-  }
-  return 'Hevy / MyFitnessPal / Fitdays is not connected in this build. No training, nutrition, or body metrics are shown.';
-}
-
-/** Fitness on Venus: read-only fitness station shell with honest unavailable, empty, and denied states. */
-export function FitnessStation({ readState }: FitnessStationProps) {
+/** Fitness: the body and the work behind it, the load model shown openly, and the owner's health readings. */
+export function FitnessStation({ readState, isExiting = false }: FitnessStationProps) {
   const { activeSubTabs, selectSubTab, selectStation } = useStation();
   const resolved = resolveStationReadState(readState);
   const pane = normalizeFitnessPane(activeSubTabs.fitness);
-  const tabs = useMemo(() => TABS, []);
-  const meta = PANES[pane];
-  const isLocal = resolved === 'local';
-  const state: StationDataState = isLocal ? 'unavailable' : resolved;
-  const stateLabel = stationStateLabel(state);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [selectionResolved, setSelectionResolved] = useState(resolved);
-  const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const selected = isLocal ? (PROVIDERS.find((item) => item.id === selectedId) ?? null) : null;
+  const wide = useWide();
+  const [askedFormula, setAskedFormula] = useState(0);
 
-  // Reset on read-state change so denial or unavailable leaves no retained selection or inspector.
-  if (selectionResolved !== resolved) {
-    setSelectionResolved(resolved);
-    setSelectedId(null);
-    setPanelOpen(false);
-  }
-
-  const openConnections = () => {
+  const onConnections = useCallback(() => {
     selectSubTab('settings', 'connections');
     selectStation('settings');
-  };
-
-  const closeDetails = () => {
-    setPanelOpen(false);
-    if (selectedId) rowRefs.current[selectedId]?.focus();
-  };
-
+  }, [selectStation, selectSubTab]);
+  const onFormula = useCallback(() => {
+    if (!document.getElementById(FORMULA_ID)) selectSubTab('fitness', 'workouts');
+    setAskedFormula((count) => count + 1);
+  }, [selectSubTab]);
+  // After the tab with the formula is there.
   useEffect(() => {
-    if (!panelOpen || !selectedId) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      setPanelOpen(false);
-      rowRefs.current[selectedId]?.focus();
-    };
-    window.addEventListener('keydown', onEscape, true);
-    return () => window.removeEventListener('keydown', onEscape, true);
-  }, [panelOpen, selectedId]);
+    if (!askedFormula) return;
+    const panel = document.getElementById(FORMULA_ID);
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView?.({ block: 'nearest' });
+  }, [askedFormula]);
 
-  const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
-    const { key } = event;
-    if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
-      event.preventDefault();
-      const last = PROVIDERS.length - 1;
-      const nextIndex =
-        key === 'Home'
-          ? 0
-          : key === 'End'
-            ? last
-            : key === 'ArrowDown'
-              ? Math.min(index + 1, last)
-              : Math.max(index - 1, 0);
-      const next = PROVIDERS[nextIndex];
-      if (!next) return;
-      setSelectedId(next.id);
-      rowRefs.current[next.id]?.focus();
-      return;
-    }
-    if (key === 'Enter' || key === ' ') {
-      event.preventDefault();
-      const item = PROVIDERS[index];
-      if (!item) return;
-      setSelectedId(item.id);
-      setPanelOpen(true);
-    }
-  };
-
-  const routeRow = (
-    <p className={styles.routeLine}>
-      <span className={styles.routeLabel}>Route</span>{' '}
-      <button
-        type="button"
-        className={styles.routeBtn}
-        data-testid="fitness-route-connections"
-        onClick={openConnections}
-      >
-        Settings, Connections
-      </button>
-    </p>
-  );
-
-  const decision = (caption: string) => (
-    <div className={styles.decisionRow}>
-      <button
-        type="button"
-        className={styles.primaryBtn}
-        data-testid="fitness-open-connections"
-        onClick={openConnections}
-      >
-        Open Connections
-      </button>
-      <p className={styles.actionScope} data-testid="fitness-scope-caption">
-        {caption}
-      </p>
-    </div>
-  );
+  const fitness = useFitness({
+    cleared: resolved === 'denied' || resolved === 'empty',
+    quiet: isExiting,
+    onFormula,
+    onConnections,
+  });
+  const { actions, choice, cleared } = fitness;
+  const vitals = useMemo(() => (choice === 'sample' ? sampleVitals() : undefined), [choice]);
 
   return (
-    <StationPage
-      station="fitness"
-      title="Fitness"
-      lede="Training, nutrition, and body metrics. Read only."
-      tabs={tabs}
-      activeTab={pane}
-      onSelectTab={(id) => selectSubTab('fitness', id)}
-      readState={resolved}
-    >
-      <StationRegion title={meta.title} description={meta.description}>
-        {isLocal ? (
-          <>
-            <SourceLabel
-              source={SOURCE}
-              stateLabel="Unverified · not probed"
-              region={pane}
-              testId={`fitness-${pane}-source`}
-            />
-            <section className={styles.briefPanel} data-testid="fitness-brief" aria-label="Brief">
-              <p className={styles.eyebrow}>Source</p>
-              <h3 className={styles.panelTitle}>No source has been probed</h3>
-              <p className={styles.bodyCopy}>
-                Nothing is shown as today&apos;s training, nutrition, or body metrics. No training
-                rings, targets, or readings are drawn until a read succeeds.
-              </p>
-            </section>
-            <p className={styles.rowsProvenance} data-testid="fitness-sources-provenance">
-              Sources: Example data
+    <div className={styles.skin}>
+      <StationPage
+        station="fitness"
+        title="Fitness"
+        lede="Estimates from your own sets and readings. Not medical advice."
+        tabs={TABS}
+        activeTab={pane}
+        onSelectTab={(id) => selectSubTab('fitness', id)}
+        readState={resolved}
+      >
+        <div className={styles.screen} data-fitness-pane={pane}>
+          <div className={styles.bar}>
+            {cleared ? null : (
+              <Segments
+                ariaLabel="Whose numbers"
+                options={LOGS}
+                value={choice}
+                onSelect={(next: LogChoice) => actions.log.run(next)}
+              />
+            )}
+            <p className={styles.about}>
+              {choice === 'sample'
+                ? 'Made-up numbers, so you can see how it works.'
+                : 'Only what you typed in. It stays on this Mac.'}
             </p>
-            <ul
-              className={styles.rows}
-              data-testid="fitness-source-rows"
-              aria-label="Example sources"
-            >
-              {PROVIDERS.map((item, index) => {
-                const isSelected = selectedId === item.id;
-                const tabStop = isSelected || (!selectedId && index === 0);
-                return (
-                  <li key={item.id} className={styles.row} data-testid={`fitness-row-${item.id}`}>
-                    <button
-                      type="button"
-                      ref={(element) => {
-                        rowRefs.current[item.id] = element;
-                      }}
-                      className={styles.rowBtn}
-                      tabIndex={tabStop ? 0 : -1}
-                      aria-current={isSelected ? 'true' : undefined}
-                      onClick={() => {
-                        setSelectedId(item.id);
-                        setPanelOpen(true);
-                      }}
-                      onKeyDown={(event) => handleRowKeyDown(event, index)}
-                    >
-                      <span className={styles.rowChip}>Example</span>
-                      <span className={styles.rowTitle}>{item.tag}</span>
-                      <span className={styles.rowState}>
-                        <span aria-hidden="true">◇</span> Unverified
-                      </span>
-                      <span className={styles.rowMeta}>Last sync not probed</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {decision('Opening Connections shows the existing route. It never changes access.')}
-            {selected && panelOpen ? (
-              <aside
-                className={styles.inspector}
-                aria-labelledby="fitness-inspector-title"
-                data-testid="fitness-inspector"
-              >
-                <p className={styles.eyebrow}>Selected source</p>
-                <h3 id="fitness-inspector-title" className={styles.inspectorTitle}>
-                  {selected.tag}
-                </h3>
-                <dl className={styles.kv}>
-                  <div className={styles.kvRow}>
-                    <dt>State</dt>
-                    <dd>
-                      <span aria-hidden="true">◇</span> Unverified
-                    </dd>
-                  </div>
-                  <div className={styles.kvRow}>
-                    <dt>Last sync</dt>
-                    <dd>Not probed</dd>
-                  </div>
-                  <div className={styles.kvRow}>
-                    <dt>Reason</dt>
-                    <dd>Not probed</dd>
-                  </div>
-                  <div className={styles.kvRow}>
-                    <dt>Freshness cutoff</dt>
-                    <dd>UNKNOWN</dd>
-                  </div>
-                  <div className={styles.kvRow}>
-                    <dt>Route</dt>
-                    <dd>
-                      <button
-                        type="button"
-                        className={styles.routeBtn}
-                        data-testid="fitness-inspector-route-connections"
-                        onClick={openConnections}
-                      >
-                        Settings, Connections
-                      </button>
-                    </dd>
-                  </div>
-                </dl>
-                <p className={styles.bodyCopy}>
-                  What stays empty: no training, nutrition, or body metrics are shown until a read
-                  succeeds. Source status is Example data, not a provider read.
-                </p>
-                <div className={styles.decisionRow}>
-                  <button type="button" className={styles.secondaryBtn} onClick={closeDetails}>
-                    Close details
-                  </button>
-                  <p className={styles.actionScope}>
-                    Esc closes details. Focus stays on the selected row.
-                  </p>
-                </div>
-              </aside>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <StationStateView
-              state={state}
-              source={SOURCE}
-              stateLabel={stateLabel}
-              region={pane}
-              testId={`fitness-${pane}-state`}
-              body={stateBody(state, meta.noun)}
-            />
-            {state === 'denied' ? (
-              <p className={styles.bodyCopy} data-testid="fitness-denied-cleared">
-                Access denied. No rows shown. No cached fallback.
-              </p>
-            ) : null}
-            {routeRow}
-            {state === 'denied'
-              ? decision('Opening Connections shows the access route. It does not restore access.')
-              : state === 'unavailable'
-                ? decision(
-                    'Opening Connections shows the existing route. It never changes access.',
-                  )
-                : null}
-          </>
-        )}
-      </StationRegion>
-    </StationPage>
+            {resolved === 'local' ? null : (
+              <SourceLine state={resolved} pane={pane} noun={NOUNS[pane]} action={actions.connections} />
+            )}
+          </div>
+          {resolved === 'local' ? <Providers key={pane} pane={pane} action={actions.connections} /> : null}
+          {pane === 'summary' ? (
+            <div className={styles.summary} data-wide={wide || undefined}>
+              <BodyPanel fitness={fitness} />
+              <MusclePanel fitness={fitness} />
+              <Bench fitness={fitness} />
+              {wide ? (
+                <>
+                  <LoadTape fitness={fitness} />
+                  <Weeks fitness={fitness} />
+                  <SetLog fitness={fitness} />
+                  <Formula fitness={fitness} />
+                </>
+              ) : null}
+            </div>
+          ) : pane === 'workouts' ? (
+            <div className={styles.workouts} data-wide={wide || undefined}>
+              <LoadTape fitness={fitness} hero />
+              <Formula fitness={fitness} />
+              <Weeks fitness={fitness} />
+              <SetLog fitness={fitness} />
+              {wide ? <MusclePanel fitness={fitness} /> : null}
+              <SourceOrder fitness={fitness} />
+            </div>
+          ) : (
+            <div className={styles.vitals}>
+              <VitalsPanel data={vitals} />
+            </div>
+          )}
+        </div>
+      </StationPage>
+    </div>
   );
 }
