@@ -69,7 +69,7 @@ export function brightness(eventsPerSecond: number): number {
 }
 
 export const STAGES = [
-  { key: 'waiting', label: 'Waiting' },
+  { key: 'waiting', label: 'Queued' },
   { key: 'running', label: 'Running' },
   { key: 'checking', label: 'Checking' },
   { key: 'needsYou', label: 'Needs you' },
@@ -110,12 +110,13 @@ const CORE_WORD: Record<ReactorToolState, { word: string; mark: Mark }> = {
   'signed-out': { word: 'Sign-in', mark: 'dash' },
   unknown: { word: 'Unknown', mark: 'question' },
   running: { word: 'Running', mark: 'dot' },
-  idle: { word: 'Idle', mark: 'ring' },
+  // Nothing is running: the count is 0, so the word is what there are none of.
+  idle: { word: 'Running', mark: 'ring' },
 };
 
 export interface Core {
   state: ReactorToolState;
-  /** Runs alive, or a dash when that is not known. */
+  /** How many the word stands for: "1 Failed", "2 Waiting", "13 Running". A dash when that is not known. */
   count: string;
   word: string;
   mark: Mark;
@@ -135,14 +136,22 @@ export function coreText(word: string, radius: number) {
   return { letter, text } as const;
 }
 
-/** The worst state on the machine, from the tools and from the counts that no tool explains. */
+/**
+ * The worst state on the machine, from the tools and from the counts that no tool explains, and how many are in
+ * it. The runs alive are the count only when nothing is worse: "2" above "Failed" must never mean two running.
+ */
 export function coreOf({ tools, stages, alive }: ReactorState): Core {
   const present = new Set<ReactorToolState>(tools.map((tool) => tool.state));
   if (stages && stages.needsYou > 0) present.add('waiting');
   if (alive === null) present.add('unknown');
   else present.add(alive > 0 ? 'running' : 'idle');
   const state = RANK.find((item) => present.has(item)) ?? 'unknown';
-  return { state, count: alive === null ? '—' : String(alive), ...CORE_WORD[state] };
+  const inState = tools.filter((tool) => tool.state === state).length;
+  let count: number | null = inState;
+  if (state === 'waiting') count = Math.max(inState, stages?.needsYou ?? 0);
+  else if (state === 'running' || state === 'idle') count = alive;
+  else if (state === 'unknown' && alive === null) count = null;
+  return { state, count: count === null ? '—' : String(count), ...CORE_WORD[state] };
 }
 
 const list = (names: readonly string[]) =>
@@ -154,36 +163,49 @@ export interface Fault {
   text: string;
 }
 
-/** The three answers in words: is it working, on what, is anything wrong. Worst first. */
-export function answerOf(state: ReactorState): { work: string; wrong: Fault[] } {
+export interface Answer {
+  /** Who waits for the owner. It is said first. Null: nobody. */
+  needs: string | null;
+  work: string;
+  wrong: Fault[];
+}
+
+/** The answers in words: who needs the owner, is it working, on what, and is anything wrong. Worst first. */
+export function answerOf(state: ReactorState): Answer {
   const { tools, alive, source, stages } = state;
   const named = (kind: ReactorToolState) =>
     tools.filter((tool) => tool.state === kind).map((tool) => tool.name);
-  const busy = tools.filter((tool) => tool.active > 0).map((tool) => tool.name);
+  const waiting = named('waiting');
+  const asked = stages?.needsYou ?? 0;
+  let needs: string | null = null;
+  if (waiting.length) needs = `${list(waiting)} ${waiting.length === 1 ? 'needs' : 'need'} you.`;
+  else if (asked > 0) needs = `${plural(asked, 'request')} ${asked === 1 ? 'needs' : 'need'} you.`;
+
+  // A tool that waits for the owner is not working, although its runs are alive.
+  const busy = tools.filter((tool) => tool.active > 0 && tool.state !== 'waiting');
+  const on = busy.length ? ` on ${list(busy.map((tool) => tool.name))}` : '';
   let work: string;
   if (alive === null) work = 'It is not known if anything is running.';
-  else if (alive === 0) work = 'Idle. Nothing is running.';
-  else work = `Working: ${plural(alive, 'run')}${busy.length ? ` on ${list(busy)}` : ''}.`;
-  if (source.state === 'stale')
-    work = `At the last reading: ${work.charAt(0).toLowerCase()}${work.slice(1)}`;
+  else if (alive === 0) work = needs ? 'Nothing is running.' : 'Idle. Nothing is running.';
+  else if (!waiting.length) work = `Working: ${plural(alive, 'run')}${on}.`;
+  else if (busy.length)
+    work = `Working: ${plural(
+      busy.reduce((sum, tool) => sum + tool.active, 0),
+      'run',
+    )}${on}.`;
+  else if (stages?.running === 0 && asked >= alive)
+    work = `${plural(alive, 'run')} ${alive === 1 ? 'waits' : 'wait'}.`;
+  else work = `${plural(alive, 'run')} ${alive === 1 ? 'is' : 'are'} alive.`;
+  if (source.state === 'stale') {
+    if (needs) needs = `At the last reading: ${needs}`;
+    else work = `At the last reading: ${work.charAt(0).toLowerCase()}${work.slice(1)}`;
+  }
 
   const wrong: Fault[] = [];
   const failed = named('failed');
-  const waiting = named('waiting');
   const out = named('signed-out');
   const unknown = named('unknown');
   if (failed.length) wrong.push({ state: 'failed', text: `${list(failed)} failed` });
-  if (waiting.length) {
-    wrong.push({
-      state: 'waiting',
-      text: `${list(waiting)} ${waiting.length === 1 ? 'needs' : 'need'} you`,
-    });
-  } else if (stages && stages.needsYou > 0) {
-    wrong.push({
-      state: 'waiting',
-      text: `${plural(stages.needsYou, 'request')} ${stages.needsYou === 1 ? 'needs' : 'need'} you`,
-    });
-  }
   if (out.length)
     wrong.push({
       state: 'signed-out',
@@ -194,7 +216,7 @@ export function answerOf(state: ReactorState): { work: string; wrong: Fault[] } 
     wrong.push({ state: 'unknown', text: 'No tool has reported its state' });
   else if (unknown.length)
     wrong.push({ state: 'unknown', text: `The state of ${list(unknown)} is not known` });
-  return { work, wrong };
+  return { needs, work, wrong };
 }
 
 /** The words need this much beside the machine, or above it. */

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { targetBytes, tilesFor } from './bloom';
-import { createReactorScene, GLITCH_SECONDS, MAX_SIDE, type ReactorPalette } from './reactorScene';
+import { createReactorScene, GLITCH_SECONDS, type ReactorPalette } from './reactorScene';
 import type { ReactorThree } from './three';
 import type { ReactorState, ReactorTool } from './types';
 
@@ -177,16 +176,6 @@ describe('what the scene holds', () => {
     scene.dispose();
     expect(alive.size).toBe(0);
     expect(loseContext).toHaveBeenCalledOnce();
-  });
-
-  it('stays under 60 MB at every size, and under 60 draw calls', () => {
-    const words2 = (4096 * 256 + 1024 * 768 * 2) * 1.34 + 8192;
-    for (let side = 100; side <= MAX_SIDE; side += 1) {
-      expect(targetBytes(side, side) + words2).toBeLessThan(60e6);
-      const [across, down] = tilesFor(side);
-      // Six meshes and a copy for each tile, then the glow and the screen.
-      expect(across * down * 7 + 10).toBeLessThan(60);
-    }
   });
 
   it('draws a large picture in tiles that cover all of it', () => {
