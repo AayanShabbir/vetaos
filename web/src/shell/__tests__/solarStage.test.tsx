@@ -555,7 +555,7 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
     expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(true);
   });
 
-  it('keeps one backdrop focus on station click and hands off to Earth on Engine click', () => {
+  it('gives Life the Sun, leaves the other stations on plain ground, and hands off to Earth on the Map', () => {
     render(
       <MemoryRouter initialEntries={['/life']}>
         <AppRoutes />
@@ -569,42 +569,20 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
     expect(solar).toHaveAttribute('data-active', 'true');
 
     fireEvent.click(document.querySelector('[data-testid="dock-school"]')!);
-    expect(shell).toHaveAttribute('data-backdrop-owner', 'solar');
-    expect(solar).toHaveAttribute('data-focus', 'overview');
+    expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
+    expect(solar).toHaveAttribute('data-active', 'false');
+    expect(solar).toHaveAttribute('data-focus', 'sun');
 
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
     expect(shell).toHaveAttribute('data-backdrop-owner', 'earth');
     expect(solar).toHaveAttribute('data-active', 'false');
   });
 
-  it('never draws Solar and Earth in the same scheduler frame and cancels deferred start on reversal', async () => {
+  it('stops Solar at once on leaving Life, loads no Earth behind Engine, and cancels a deferred start on reversal', async () => {
     localStorage.setItem('vetaos.v4.earthBackdrop', 'on');
     const scheduler = new FakeScheduler();
     const fake = createFakeThree();
-    let currentFrame = 0;
-    const drawsByFrame = new Map<number, Set<'solar' | 'earth'>>();
-    const recordDraw = (producer: 'solar' | 'earth') => {
-      if (!drawsByFrame.has(currentFrame)) drawsByFrame.set(currentFrame, new Set());
-      drawsByFrame.get(currentFrame)!.add(producer);
-    };
-
-    const origRender = fake.three.WebGLRenderer.prototype.render;
-    fake.three.WebGLRenderer.prototype.render = function (...args: unknown[]) {
-      recordDraw('solar');
-      return (origRender as (...a: unknown[]) => void).apply(this, args);
-    };
-
-    const simulateMock = vi.fn((pause: boolean) => {
-      if (!pause) {
-        recordDraw('earth');
-      }
-    });
-    const earthLoader = vi.fn(async () => {
-      window.__vetaEngine = {
-        getState: () => ({ mode: 'webgl' }),
-        simulateWebGLFallback: simulateMock,
-      };
-    });
+    const earthLoader = vi.fn(async () => undefined);
 
     render(
       <MemoryRouter initialEntries={['/life']}>
@@ -621,54 +599,50 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
         </DomainsProvider>
       </MemoryRouter>,
     );
-
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
     });
 
     // Frame 1: Solar draws
-    currentFrame = 1;
     act(() => {
       scheduler.step(16);
     });
-    expect(drawsByFrame.get(1)).toEqual(new Set(['solar']));
+    const drawnInLife = fake.renderCalls;
+    expect(drawnInLife).toBeGreaterThan(0);
 
-    // Navigate to Engine in frame 1: Solar stops synchronously, Earth is deferred to frame 2
+    // Engine: Solar stops synchronously, and nothing takes its place
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
     fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
+    await act(async () => {
+      scheduler.step(16);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fake.renderCalls).toBe(drawnInLife);
     expect(earthLoader).not.toHaveBeenCalled();
-    expect(drawsByFrame.get(1)).toEqual(new Set(['solar']));
 
-    // Frame 2: deferred Earth start fires
-    currentFrame = 2;
-    await act(async () => {
-      scheduler.step(16);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(earthLoader).toHaveBeenCalledTimes(1);
-    expect(drawsByFrame.get(2)?.has('solar')).toBeFalsy();
-
-    // Navigate back to Life -> Solar deferred to frame 3; then reverse to Engine before frame 3 fires
+    // Back to Life, then reverse to Engine before the deferred Solar start fires: the start is cancelled
     fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
-    expect(simulateMock).toHaveBeenCalledWith(true);
-    const solarDrawsBeforeReversal = fake.renderCalls;
-
-    // Reversal back to Engine before deferred Solar start fires: cancels Solar start
+    expect(fake.renderCalls).toBe(drawnInLife);
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
     fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
-    currentFrame = 3;
     await act(async () => {
       scheduler.step(16);
       await Promise.resolve();
     });
+    expect(fake.renderCalls).toBe(drawnInLife);
+    expect(earthLoader).not.toHaveBeenCalled();
 
-    expect(fake.renderCalls).toBe(solarDrawsBeforeReversal);
-    expect(simulateMock).toHaveBeenLastCalledWith(false);
-    for (const producers of drawsByFrame.values()) {
-      expect(producers.size).toBeLessThanOrEqual(1);
+    // Staying in Life: Solar starts again on a later frame, never in the click itself
+    fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
+    expect(fake.renderCalls).toBe(drawnInLife);
+    for (let i = 0; i < 2; i += 1) {
+      act(() => {
+        scheduler.step(16);
+      });
     }
+    expect(fake.renderCalls).toBeGreaterThan(drawnInLife);
   });
 
   describe('Life Sun close-up', () => {
@@ -746,7 +720,7 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
       }
     });
 
-    it('keeps School and the other stations on the live overview', async () => {
+    it('stops the Sun on School and the other stations, which stand on plain ground', async () => {
       const fake = createFakeThree();
       const { scheduler, raf } = await mountShell('/life', fake);
       const shell = document.getElementById('v4-viewport-shell')!;
@@ -758,9 +732,17 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
       });
       raf.flush();
       expect(shell).toHaveAttribute('data-domain', 'school');
-      expect(solar).toHaveAttribute('data-focus', 'overview');
-      expect(window.__vetaSolar?.getState().focus).toBe('overview');
-      expect(window.__vetaSolar?.projectFocused?.()).not.toBeNull();
+      expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
+      expect(solar).toHaveAttribute('data-active', 'false');
+      const drawn = fake.renderCalls;
+      for (const station of ['fitness', 'money', 'knowledge', 'settings']) {
+        fireEvent.click(document.querySelector(`[data-testid="dock-${station}"]`)!);
+        act(() => {
+          scheduler.step(16);
+        });
+        expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
+      }
+      expect(fake.renderCalls).toBe(drawn);
       expect(document.getElementById('solar-stage')).not.toHaveTextContent('Orbital overview · not to scale');
     });
 

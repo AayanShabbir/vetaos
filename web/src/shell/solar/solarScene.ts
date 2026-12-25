@@ -25,6 +25,7 @@ import {
   SOLAR_TEXTURE_ANISOTROPY_CAP,
   SPHERE_SEGMENTS,
   STAR_COUNT,
+  SUN_GLOW,
   SUN_RADIUS,
   SUN_TEXTURE_URL,
   TONE_MAPPING_EXPOSURE,
@@ -257,11 +258,13 @@ function blackbodyColor(t: number): [number, number, number] {
   return [1.0, 0.82, 0.64]; // K/M pale orange
 }
 
-// Textures that make the current view truthful: Sun and sky always, the focused body's maps,
+// Textures that make the current view truthful: the Sun always, the sky behind anything but the
+// Sun close-up (which draws on the plain window ground), the focused body's maps,
 // and every visible body's maps in the overview. Deferred off-screen maps do not gate readiness.
 function focusTextureUrls(focus: SolarFocusTarget): string[] {
-  const urls = [SUN_TEXTURE_URL, SKY_DOME_TEXTURE_URL];
+  const urls = [SUN_TEXTURE_URL];
   if (focus === 'sun') return urls;
+  urls.push(SKY_DOME_TEXTURE_URL);
   const specs = focus === 'overview' ? PLANET_SPECS : PLANET_SPECS.filter((spec) => spec.id === focus);
   for (const spec of specs) {
     for (const url of [
@@ -343,7 +346,8 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: initialBackingPixels <= SOLAR_MSAA_MAX_BACKING_PIXELS,
-      alpha: false,
+      // The Sun close-up has no backdrop of its own: the window ground shows through.
+      alpha: true,
       powerPreference: 'high-performance',
     });
   } catch {
@@ -395,23 +399,22 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     renderer.outputColorSpace = THREE.SRGBColorSpace;
   }
 
-  // Real HDR bloom, used only for the Sun close-up. Earth/Engine and the overview station
-  // frames keep the direct render path.
-  const sunBloom = createSunBloom(
-    THREE,
-    renderer,
-    Math.max(1, Math.round(width * dpr)),
-    Math.max(1, Math.round(height * dpr)),
-    computeSunBloomScale(width, height, dpr),
-  );
+  // HDR bloom for the Sun close-up. Off: the flat skin has no glow, so every focus renders directly.
+  const sunBloom = SUN_GLOW
+    ? createSunBloom(
+        THREE,
+        renderer,
+        Math.max(1, Math.round(width * dpr)),
+        Math.max(1, Math.round(height * dpr)),
+        computeSunBloomScale(width, height, dpr),
+      )
+    : null;
 
   const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() ?? SOLAR_TEXTURE_ANISOTROPY_CAP;
   const targetAniso = Math.min(SOLAR_TEXTURE_ANISOTROPY_CAP, maxAniso);
 
   const scene = new THREE.Scene();
-  if (colors.bg) {
-    scene.background = new THREE.Color(colors.bg);
-  }
+  const spaceGround = colors.bg ? new THREE.Color(colors.bg) : null;
   const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 450);
 
   const ambient = new THREE.AmbientLight(colors.ambientLight || 0x304060, 0.95);
@@ -911,7 +914,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   prominenceGroup.visible = false;
 
   // Deep-space Milky Way sky dome (low-exposure BackSide)
-  const skyTex = loadTex(SKY_DOME_TEXTURE_URL, true, 'sky');
+  const skyTex = currentFocus === 'sun' ? null : loadTex(SKY_DOME_TEXTURE_URL, true, 'sky');
   const skyGeo = trackGeo(new THREE.SphereGeometry(320, 48, 32));
   const skyMat = shaderThree
     ? trackMat(createSkyDomeMaterial(shaderThree, skyTex, SKY_EXPOSURE))
@@ -997,6 +1000,19 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   const planets: PlanetRuntime[] = [];
   const planetById = new Map<string, PlanetRuntime>();
   const deferredLoads: Array<{ bodyId: string; run: () => void }> = [];
+  if (!skyTex) {
+    deferredLoads.push({
+      bodyId: 'sky',
+      run: () => {
+        if (disposed || failed) return;
+        const assign = (tex: ThreeTexture) => {
+          if ('uniforms' in skyMat) skyMat.uniforms.uSkyMap!.value = tex;
+          else (skyMat as unknown as { map?: ThreeTexture }).map = tex;
+        };
+        assign(loadTexAsync(SKY_DOME_TEXTURE_URL, true, assign, 'sky'));
+      },
+    });
+  }
 
   const isPriorityDiffuse = (id: PlanetSpec['id']) => currentFocus === 'overview' || id === currentFocus;
   const isPriorityAux = (id: PlanetSpec['id']) =>
@@ -1241,17 +1257,17 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   function applyFocusComposition() {
     const isOverview = currentFocus === 'overview';
     const isSunCloseUp = currentFocus === 'sun';
-    // A close-up Sun fills the frame with its own light; the starfield and Milky Way only add
-    // high-luminance noise to the text-safe side.
+    // The close-up Sun stands on the plain window ground: no sky, stars, corona or limb plasma.
+    if (spaceGround) scene.background = isSunCloseUp ? null : spaceGround;
     if (skyMesh.visible !== undefined) skyMesh.visible = !isSunCloseUp;
     if (starPoints.visible !== undefined) starPoints.visible = !isSunCloseUp;
-    prominenceGroup.visible = isSunCloseUp;
+    prominenceGroup.visible = isSunCloseUp && SUN_GLOW;
     const sunScale = isOverview ? OVERVIEW_SUN_RADIUS / SUN_RADIUS : 1;
     sunMesh.scale?.set(sunScale, sunScale, sunScale);
     coronaMesh.scale?.set(sunScale, sunScale, sunScale);
-    coronaMesh.visible = isOverview || currentFocus === 'sun';
+    coronaMesh.visible = isOverview || (isSunCloseUp && SUN_GLOW);
     if ('uniforms' in coronaMat && coronaMat.uniforms.uIntensity) {
-      coronaMat.uniforms.uIntensity.value = isOverview ? 1.0 : currentFocus === 'sun' ? 0.70 : 0.0;
+      coronaMat.uniforms.uIntensity.value = isOverview ? 1.0 : isSunCloseUp && SUN_GLOW ? 0.70 : 0.0;
     }
 
     for (const p of planets) {
@@ -1695,7 +1711,7 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
   function drainDeferredForReducedMotion() {
     if (!deferredReady || disposed || failed) return;
     flushCropWaiters();
-    while (deferredLoads.length > 0 && !disposed && !failed) {
+    while (deferredLoads.length > 0 && currentFocus !== 'sun' && !disposed && !failed) {
       const entry = deferredLoads.shift()!;
       entry.run();
     }
@@ -1734,7 +1750,8 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
     wasSettled = settled;
     const isVisibleBody = (bodyId: string) =>
       currentFocus === 'overview' || bodyId === currentFocus || bodyId === 'sky' || bodyId === 'sun';
-    if (settled && frameCount >= 2 && deferredReady && deferredLoads.length > 0) {
+    // The Sun close-up shows only the Sun, so nothing else is fetched for it.
+    if (currentFocus !== 'sun' && settled && frameCount >= 2 && deferredReady && deferredLoads.length > 0) {
       if (deferredCooldownFrames > 0) {
         deferredCooldownFrames -= 1;
       } else if (rawFrameDtMs > 22.0 && deferredSlowSkips < 2) {
@@ -1855,7 +1872,10 @@ export function createSolarController(opts: CreateSolarControllerOptions): Solar
       if (nextFocus === 'sun') camera.clearViewOffset?.();
       if (reducedMotion) {
         snapToGoal();
-        if (running) renderCurrentFrame();
+        if (running) {
+          renderCurrentFrame();
+          drainDeferredForReducedMotion();
+        }
       } else {
         settled = false;
       }

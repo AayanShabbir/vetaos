@@ -1,5 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
-import chamferStyles from '../components/chamfer.module.css';
+import { useEffect, useState } from 'react';
 import mapStyles from '../stations/engine/map/EngineMapView.module.css';
 import earthStyles from './EarthStage.module.css';
 import './earthInjected.css';
@@ -30,8 +29,6 @@ export interface PlanetAnchorLayerProps {
   /** Clamp projection diameter to the centre gap on compact viewports. */
   compactGapDiameter?: boolean;
 }
-
-const CUT_SM = { '--cut': 'var(--hv-chamfer-sm)' } as CSSProperties;
 
 /** The one pin and one tether for a planet station (SPEC §4.3). Moved from Life unchanged except for the prefix. */
 export function PlanetAnchorLayer({
@@ -158,7 +155,6 @@ export function PlanetAnchorLayer({
       <svg id={`${prefix}-tether-svg`} className={styles.tether} aria-hidden="true">
         {box ? (
           <>
-            <path className={`${earthStyles.tetherFringe} tetherFringe`} d={box.path} />
             <path className={`${earthStyles.tetherPath} tetherPath`} d={box.path} />
           </>
         ) : null}
@@ -169,8 +165,8 @@ export function PlanetAnchorLayer({
             <>
               <span className={`earth-marker-dot ${styles.pinDot}`} style={{ left: box.x, top: box.y }} />
               <div
-                className={`earth-marker-btn ${chamferStyles.chamfer} ${styles.callout}`}
-                style={{ ...CUT_SM, left: box.calloutX, top: box.calloutY }}
+                className={`earth-marker-btn ${styles.callout}`}
+                style={{ left: box.calloutX, top: box.calloutY }}
               >
                 <span className={styles.calloutBadge}>{pinDetail.badge ?? text}</span>
                 <span className={styles.calloutMetrics}>

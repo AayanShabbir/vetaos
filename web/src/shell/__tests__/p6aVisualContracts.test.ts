@@ -436,8 +436,8 @@ describe('P6a journey visual contracts', () => {
       ).toBe(true);
     }
 
-    // One rule covers every Map button.
-    expect(map).toMatch(/\.map button:focus-visible\s*\{\s*outline:\s*2px[^}]*outline-offset:\s*-2px/);
+    // One rule covers every Map button. The terminal skin takes the ring from 2px to 1px.
+    expect(map).toMatch(/\.map button:focus-visible\s*\{\s*outline:\s*[12]px[^}]*outline-offset:\s*-[12]px/);
   });
 
   it('keeps the ledger zone visible and compacts the Engine status bar at 900px', () => {

@@ -20,27 +20,16 @@ export interface BackdropArbiterInput {
   earthBackdrop: EarthBackdropMode;
 }
 
-/** Every station shares one backdrop composition; Engine keeps its own tabs. */
-export const STATION_BACKDROP_FOCUS: SolarFocusTarget = 'overview';
+/** Life is the only station with a solar view, and that view is the Sun close-up. */
+export const SOLAR_FOCUS: SolarFocusTarget = 'sun';
 
-export function resolveSolarFocus(domain: StationId): SolarFocusTarget {
-  // Life is the Sun close-up; the other stations keep the overview. Engine's tabs decide their own backdrop.
-  if (domain === 'engine' || domain === 'life') return 'sun';
-  return STATION_BACKDROP_FOCUS;
-}
-
+/**
+ * Who draws behind the content. Every station stands on the plain window ground except Life (its Sun)
+ * and the Engine Map (its Earth). `earthBackdrop` stays in the input for the callers that store it.
+ */
 export function resolveBackdropOwner(input: BackdropArbiterInput): BackdropOwner {
-  if (input.documentHidden) {
-    return 'none';
-  }
-  if (input.domain !== 'engine') {
-    return 'solar';
-  }
-  if (input.engineTab === 'orbital') {
-    return 'earth';
-  }
-  if (input.engineTab === 'overview') {
-    return 'solar';
-  }
-  return input.earthBackdrop === 'on' ? 'earth' : 'none';
+  if (input.documentHidden) return 'none';
+  if (input.domain === 'life') return 'solar';
+  if (input.domain === 'engine' && input.engineTab === 'orbital') return 'earth';
+  return 'none';
 }

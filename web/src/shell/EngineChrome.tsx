@@ -4,6 +4,7 @@ import { registerActions, type NamedAction } from '../actions/namedActions';
 import { useLedger } from '../ledger/ledgerStore';
 import { EngineSidebar } from './EngineSidebar';
 import { formatLedgerFooter } from './ledgerStatusLine';
+import { SEARCH_KEY } from './searchKey';
 import {
   ENGINE_TAB_LABELS,
   ENGINE_TAB_ORDER,
@@ -220,12 +221,11 @@ export function EngineChrome() {
         id="prism-dock-wrap"
         className={`prism-dock-wrap ${styles.prismDockWrap}`}
         data-hud="on"
-        data-planet={activeDomain === 'life' ? 'earth' : undefined}
         data-space="apple"
       >
         <nav
           id="prism-dock"
-          className={`prism-dock v4-liquid-glass ${styles.prismDock}`}
+          className={`prism-dock ${styles.prismDock}`}
           role="navigation"
           aria-label="Stations"
         >
@@ -255,9 +255,8 @@ export function EngineChrome() {
 
       <footer
         id="engine-statusbar"
-        className={`engine-statusbar v4-liquid-glass ${styles.engineStatusbar}`}
+        className={`engine-statusbar ${styles.engineStatusbar}`}
         data-hud="on"
-        data-planet={activeDomain === 'life' ? 'earth' : undefined}
         data-space="apple"
         role="contentinfo"
         aria-label="Engine status"
@@ -317,6 +316,7 @@ export function EngineChrome() {
               <circle cx="7" cy="7" r="4.5" />
               <path d="m10.5 10.5 3.5 3.5" />
             </svg>
+            <kbd className={styles.footerKey}>{SEARCH_KEY}</kbd>
           </ActionButton>
         </span>
         </div>

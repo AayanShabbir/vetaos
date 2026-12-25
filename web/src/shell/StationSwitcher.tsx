@@ -19,6 +19,9 @@ function isReducedMotion(): boolean {
   );
 }
 
+/** One short fade says that the station changed; nothing moves. */
+const SWITCH_MS = 80;
+
 const P6B_STATIONS: ReadonlySet<StationId> = new Set([
   'school',
   'fitness',
@@ -73,18 +76,18 @@ export function StationSwitcher() {
     exitTimerRef.current = window.setTimeout(() => {
       exitTimerRef.current = null;
       setExiting((prev) => (prev === outgoingId ? null : prev));
-    }, 160);
+    }, SWITCH_MS);
 
     const outEl = panelRefs.current[outgoingId];
     if (outEl && typeof outEl.animate === 'function') {
       const anim = outEl.animate(
         [
-          { opacity: 1, transform: 'scale(1)' },
-          { opacity: 0, transform: 'scale(0.97)' },
+          { opacity: 1 },
+          { opacity: 0 },
         ],
         {
-          duration: 160,
-          easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
+          duration: SWITCH_MS,
+          easing: 'linear',
           fill: 'forwards',
         },
       );
@@ -101,12 +104,12 @@ export function StationSwitcher() {
     if (inEl && typeof inEl.animate === 'function') {
       const anim = inEl.animate(
         [
-          { opacity: 0, transform: 'scale(1.03)' },
-          { opacity: 1, transform: 'scale(1)' },
+          { opacity: 0 },
+          { opacity: 1 },
         ],
         {
-          duration: 260,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          duration: SWITCH_MS,
+          easing: 'linear',
           fill: 'none',
         },
       );

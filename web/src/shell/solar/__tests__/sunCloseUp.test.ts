@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveSolarFocus } from '../../backdropArbiter';
+import { resolveBackdropOwner, SOLAR_FOCUS } from '../../backdropArbiter';
 import {
   SUN_CLOSEUP_FRAME,
   sunCameraGoal,
@@ -22,12 +22,14 @@ function diskCoverage(width: number, height: number, step = 2): number {
 }
 
 describe('Life solar focus mapping', () => {
-  it('gives Life the Sun close-up and leaves the other stations on the overview', () => {
-    expect(resolveSolarFocus('life')).toBe('sun');
-    for (const station of ['school', 'fitness', 'money', 'knowledge', 'settings'] as const) {
-      expect(resolveSolarFocus(station)).toBe('overview');
+  it('gives Life the Sun close-up and leaves the other stations without a solar view', () => {
+    const owner = (domain: 'life' | 'school' | 'fitness' | 'money' | 'knowledge' | 'settings' | 'engine') =>
+      resolveBackdropOwner({ domain, engineTab: 'overview', documentHidden: false, earthBackdrop: 'on' });
+    expect(SOLAR_FOCUS).toBe('sun');
+    expect(owner('life')).toBe('solar');
+    for (const station of ['school', 'fitness', 'money', 'knowledge', 'settings', 'engine'] as const) {
+      expect(owner(station)).toBe('none');
     }
-    expect(resolveSolarFocus('engine')).toBe('sun');
   });
 });
 

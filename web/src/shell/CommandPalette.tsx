@@ -12,7 +12,7 @@ interface PaletteCommand {
 }
 
 export function CommandPalette() {
-  const { activeDomain, commandPaletteOpen, closeCommandPalette, selectStation, selectEngineTab } =
+  const { commandPaletteOpen, closeCommandPalette, selectStation, selectEngineTab } =
     useStation();
   const { optics, setTheme, setGlass, setReducedMotion } = useOptics();
   const [query, setQuery] = useState('');
@@ -145,9 +145,8 @@ export function CommandPalette() {
     <dialog
       ref={dialogRef}
       id="command-palette"
-      className={`v4-command-palette v4-liquid-glass hv-glass-island ${styles.commandPalette}`}
-      data-hud={activeDomain === 'life' || activeDomain === 'engine' ? 'on' : undefined}
-      data-planet={activeDomain === 'life' ? 'earth' : undefined}
+      className={`v4-command-palette ${styles.commandPalette}`}
+      data-hud="on"
       aria-labelledby="command-palette-label"
       onCancel={(e) => {
         e.preventDefault();
@@ -155,17 +154,9 @@ export function CommandPalette() {
       }}
     >
       <div className={`v4-cmd-header ${styles.cmdHeader}`}>
-        <svg
-          className={`v4-cmd-search-icon ${styles.cmdSearchIcon}`}
-          width="18"
-          height="18"
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="7" cy="7" r="4.75" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M10.7 10.7L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
+        <span className={`v4-cmd-search-icon ${styles.cmdSearchIcon}`} aria-hidden="true">
+          &gt;
+        </span>
         <label id="command-palette-label" className="sr-only" htmlFor="command-palette-input">
           Command palette search
         </label>
@@ -185,7 +176,7 @@ export function CommandPalette() {
         />
         <button
           id="command-palette-close"
-          className={`obs-btn obs-btn-pill obs-btn-ghost ${styles.cmdClose}`}
+          className={styles.cmdClose}
           type="button"
           data-testid="search-close"
           aria-label="Close command palette"

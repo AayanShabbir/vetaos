@@ -2,7 +2,9 @@ import { useEffect, useState, type ComponentProps } from 'react';
 import { PageHeading, type DiagnosticSource, type Tone } from '../components/kit/kit';
 import { useLedger } from '../ledger/ledgerStore';
 import { EngineTabIcon } from './EngineChrome';
+import styles from './EngineChrome.module.css';
 import { formatLedgerFooter } from './ledgerStatusLine';
+import { SEARCH_KEY } from './searchKey';
 import { useStation } from './useStation';
 
 type Props = Omit<ComponentProps<typeof PageHeading>, 'sources' | 'icon'> & {
@@ -10,7 +12,7 @@ type Props = Omit<ComponentProps<typeof PageHeading>, 'sources' | 'icon'> & {
 };
 
 /** Every Engine tab's heading. The Engine ledger is always one of its sources. */
-export function EnginePageHeading({ sources = [], ...rest }: Props) {
+export function EnginePageHeading({ sources = [], actions, ...rest }: Props) {
   const { activeEngineTab } = useStation();
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
   const [now, setNow] = useState(() => new Date());
@@ -40,7 +42,19 @@ export function EnginePageHeading({ sources = [], ...rest }: Props) {
   };
 
   return (
-    <PageHeading {...rest} icon={<HeadingIcon tab={activeEngineTab} />} sources={[...sources, ledger]} />
+    <PageHeading
+      {...rest}
+      icon={<HeadingIcon tab={activeEngineTab} />}
+      sources={[...sources, ledger]}
+      actions={
+        <>
+          <span className={styles.searchHint} data-testid="search-key">
+            Search <kbd>{SEARCH_KEY}</kbd>
+          </span>
+          {actions}
+        </>
+      }
+    />
   );
 }
 

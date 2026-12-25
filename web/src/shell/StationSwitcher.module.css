@@ -1,6 +1,8 @@
+/* Beside the rail, under the status line, down to the bottom edge of the window. It reaches 1px under
+   its neighbours, so a station's own frame shares their line and two lines never lie side by side. */
 .pillarPanel {
   position: absolute;
-  inset: 16px 16px 44px 88px;
+  inset: calc(var(--shell-top) - 1px) -1px -1px calc(var(--shell-rail) - 1px);
   display: block;
   padding: 0;
   overflow: hidden;

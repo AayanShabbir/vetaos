@@ -276,19 +276,6 @@ export const SolarStage = forwardRef<SolarStageHandle, SolarStageProps>(function
           hidden={!showFallback}
         />
       </picture>
-      {focus !== 'overview' && focus !== 'sun' ? (
-        <div className={styles.hudOverlay} aria-hidden="true">
-          <svg
-            className={styles.hudRings}
-            viewBox="0 0 1440 900"
-            preserveAspectRatio="xMidYMid slice"
-          >
-            <circle className={styles.hudRing} cx="720" cy="450" r="290" />
-            <circle className={styles.hudRingDashed} cx="720" cy="450" r="440" />
-            <circle className={styles.hudRing} cx="720" cy="450" r="610" />
-          </svg>
-        </div>
-      ) : null}
       {focus === 'overview' && !showFallback && !stationFrameOpen ? (
         <span className={styles.scaleNote} aria-hidden="true">
           Orbital overview · not to scale

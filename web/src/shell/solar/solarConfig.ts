@@ -9,7 +9,8 @@ export const RING_RADIAL_SEGMENTS = 128;
 export const RING_THETA_SEGMENTS = 64;
 export const TONE_MAPPING_EXPOSURE = 1.08;
 export const STAR_COUNT = 2400;
-export const SKY_EXPOSURE = 0.26;
+/** No sky picture behind any body: the dome stays black. */
+export const SKY_EXPOSURE = 0;
 export const SOLAR_MAX_BACKING_PIXELS = 5_600_000;
 export const SOLAR_MSAA_MAX_BACKING_PIXELS = 4_000_000;
 export const SOLAR_BLOOM_MAX_BACKING_PIXELS = 4_000_000;
@@ -39,6 +40,8 @@ export function computeSunBloomScale(width: number, height: number, devicePixelR
 export const SUN_TEXTURE_URL = '/assets/planets/4k_sun.webp';
 export const SKY_DOME_TEXTURE_URL = '/assets/planets/4k_stars_milky_way.webp';
 export const SUN_RADIUS = 3.2;
+/** Corona, limb plasma and bloom around the Sun close-up. The flat skin has no glow. */
+export const SUN_GLOW: boolean = false;
 
 export interface PlanetSpec {
   id: Exclude<SolarFocusTarget, 'sun' | 'overview'> | 'uranus' | 'neptune';
@@ -116,7 +119,8 @@ export const PLANET_SPECS: readonly PlanetSpec[] = [
     cloudSpeed: -0.018,
     atmoColor: [0.36, 0.68, 1.0],
     atmoScale: 1.045,
-    atmoStrength: 0.78,
+    // No blue air around the Earth: Overview draws it with this value.
+    atmoStrength: 0,
     focusOffset: [6.0, 1.2, 8.0],
     lookOffset: [-2.75, -2.8, 0],
   },
@@ -233,7 +237,7 @@ export interface OverviewPlanetStyle {
 export const OVERVIEW_PLANET_STYLES: Record<PlanetSpec['id'], OverviewPlanetStyle> = {
   mercury: { rimColor: [0.85, 0.87, 0.90], rimStrength: 0.08, albedoBoost: 1.38, nightLift: 0.42 },
   venus: { rimColor: [1.0, 0.84, 0.48], rimStrength: 0.46, albedoBoost: 1.12, nightLift: 0.58 },
-  earth: { rimColor: [0.38, 0.70, 1.0], rimStrength: 0.54, albedoBoost: 1.16, nightLift: 0.55 },
+  earth: { rimColor: [0.38, 0.70, 1.0], rimStrength: 0, albedoBoost: 1.16, nightLift: 0.55 },
   mars: { rimColor: [0.98, 0.62, 0.40], rimStrength: 0.42, albedoBoost: 1.24, nightLift: 0.52 },
   jupiter: { rimColor: [0.96, 0.82, 0.64], rimStrength: 0.30, albedoBoost: 1.08, nightLift: 0.50 },
   saturn: { rimColor: [0.98, 0.90, 0.72], rimStrength: 0.32, albedoBoost: 1.12, nightLift: 0.54 },

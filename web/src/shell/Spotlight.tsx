@@ -34,10 +34,9 @@ export function Spotlight() {
   return (
     <div
       id="veta-spotlight"
-      className={`veta-spotlight liquid-glass apple-material-thick ${styles.vetaSpotlight}`}
+      className={`veta-spotlight ${styles.vetaSpotlight}`}
       data-shell-chrome=""
-      data-hud={activeDomain === 'life' || activeDomain === 'engine' ? 'on' : undefined}
-      data-planet={activeDomain === 'life' ? 'earth' : undefined}
+      data-hud="on"
       role="dialog"
       aria-label="Ask Veta"
       hidden={!spotlightOpen}
@@ -47,15 +46,9 @@ export function Spotlight() {
         className={`veta-spotlight-field ${styles.vetaSpotlightField}`}
         onSubmit={handleSubmit}
       >
-        <svg
-          className={`veta-spotlight-icon ${styles.vetaSpotlightIcon}`}
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="7" cy="7" r="4.75" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M10.7 10.7 L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
+        <span className={`veta-spotlight-icon ${styles.vetaSpotlightIcon}`} aria-hidden="true">
+          &gt;
+        </span>
         <input
           ref={inputRef}
           id="veta-spotlight-input"

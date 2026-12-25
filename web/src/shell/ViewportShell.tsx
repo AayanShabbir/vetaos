@@ -12,17 +12,19 @@ export function ViewportShell(props: ViewportShellProps = {}) {
   return (
     <ViewportShellCore
       {...props}
-      renderSolar={({ solarRef, active, focus, reducedMotion, loadThree, scheduler }) => (
-        <DeferredSolarStage
-          stageRef={solarRef}
-          active={active}
-          focus={focus}
-          reducedMotion={reducedMotion}
-          loadThree={loadThree}
-          scheduler={scheduler}
-          deferUntilPaint={false}
-        />
-      )}
+      renderSolar={({ mounted, solarRef, active, focus, reducedMotion, loadThree, scheduler }) =>
+        mounted ? (
+          <DeferredSolarStage
+            stageRef={solarRef}
+            active={active}
+            focus={focus}
+            reducedMotion={reducedMotion}
+            loadThree={loadThree}
+            scheduler={scheduler}
+            deferUntilPaint={false}
+          />
+        ) : null
+      }
     />
   );
 }
