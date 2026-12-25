@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,6 +87,8 @@ describe('Engine Fleet overview', () => {
     expect(opencodeRow).toHaveTextContent('Not reported');
     expect(opencodeRow).toHaveTextContent('no runs in 14 days');
     expect(opencodeRow).not.toHaveTextContent(/0%|\$0/);
+    // It is offline, so its queue was not counted either.
+    expect(opencodeRow.querySelector('td:nth-child(8)')).toHaveTextContent('not known');
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('AGY');
 
     const services = [...container.querySelectorAll('[data-service]')].map((el) => [
@@ -179,7 +183,7 @@ describe('Engine Fleet overview', () => {
     renderFleet();
     const answer = screen.getByTestId('fleet-answer');
     expect(answer).toHaveAttribute('data-best', 'codex');
-    expect(answer).toHaveTextContent('Best pick by most changes accepted. Next best: Claude.');
+    expect(answer).toHaveTextContent('Best pick by highest share of runs accepted. Next best: Claude.');
     // DeepSeek waits for the owner and OpenCode is signed out: always last, whatever the measure.
     expect(order().slice(-2)).toEqual(['deepseek', 'opencode']);
 
@@ -215,7 +219,8 @@ describe('Engine Fleet overview', () => {
     expect(compare).toHaveTextContent('AGY against Codex');
 
     fireEvent.click(screen.getByRole('button', { name: 'Compare AGY with OpenCode' }));
-    expect(screen.getByTestId('fleet-verdict')).toHaveTextContent('Too little is known: 1 of 5 measures');
+    expect(screen.getByTestId('fleet-verdict')).toHaveTextContent('Too little is known: 0 of 5 measures');
+    expect(compare.querySelector('[data-measure="queue"]')).toHaveAttribute('data-lead', 'unknown');
     expect(compare).toHaveTextContent('Signed out');
     expect(compare.querySelector('[data-measure="accepted"]')).toHaveAttribute('data-lead', 'unknown');
     expect(compare.querySelector('[data-measure="accepted"]')).toHaveTextContent('not known');
@@ -333,6 +338,148 @@ describe('Engine Fleet overview', () => {
     expect(container.querySelectorAll('#fleet-runs ul[aria-label="Recent runs"] li')).toHaveLength(2);
   });
 
+  const badge = (id: string) => document.querySelector(`#${id} [data-part="truth"]`);
+  const LIVE_WORKSPACES = (fetched_at: string) => ({
+    state: 'live',
+    source: 'savant_live_snapshot',
+    fetched_at,
+    workspaces: [{ workspace_id: 'w1', name: 'One', status: 'open' }],
+  });
+
+  it('does not call the services LIVE because a bridge is present', async () => {
+    setDesktopBridge({ listWorkspaces: async () => LIVE_WORKSPACES(new Date().toISOString()) });
+    const { container } = renderFleet();
+    expect(container.querySelector('[data-service="engine"]')).toHaveTextContent('Up');
+    // Three lines say "not checked" or "down", so there is nothing with an age to be live about.
+    await waitFor(() => expect(container.querySelector('[data-service="ledger"]')).toHaveTextContent('Down'));
+    expect(badge('fleet-services')).toHaveAttribute('data-state', 'unknown');
+    expect(document.getElementById('fleet-services')).toHaveTextContent('No service gave a reading. The lines say why.');
+
+    fireEvent.click(screen.getByTestId('fleet-services-read'));
+    await waitFor(() => expect(badge('fleet-services')).toHaveAttribute('data-state', 'live'));
+    expect(document.getElementById('fleet-services')).toHaveTextContent('Counts only for the services that answered a read.');
+  });
+
+  it('lets LIVE run out by itself, and runs no timer while the tab is hidden', async () => {
+    vi.useFakeTimers();
+    let hidden = false;
+    const spy = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const turn = (next: boolean) => {
+      hidden = next;
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    };
+    try {
+      setDesktopBridge({
+        listWorkspaces: async () => LIVE_WORKSPACES(new Date().toISOString()),
+        dispatch: {
+          tools: async () => ({
+            state: 'live',
+            fetched_at: new Date().toISOString(),
+            tools: [
+              {
+                harness: 'codex',
+                enabled: true,
+                version: '1.0.0',
+                queued: 0,
+                last_run_at: null,
+                last_run_ok: null,
+                last_error: null,
+              },
+            ],
+          }),
+        },
+        github: {
+          read: async () => ({ state: 'live', fetchedAt: new Date().toISOString(), pulls: [], commitsPerDay: [] }),
+        },
+      } as BridgeWindow['vetaosDesktop']);
+      const { container } = renderFleet();
+      await pass(10);
+      fireEvent.click(screen.getByTestId('fleet-knowledge-read'));
+      await pass(10);
+      const panels = ['fleet-tools', 'fleet-knowledge', 'fleet-services'];
+      for (const id of panels) expect(badge(id), id).toHaveAttribute('data-state', 'live');
+
+      await pass(31_000);
+      expect(badge('fleet-tools')).toHaveAttribute('data-state', 'stale');
+      expect(badge('fleet-knowledge')).toHaveAttribute('data-state', 'live');
+
+      turn(true);
+      await pass(60_000);
+      expect(badge('fleet-knowledge')).toHaveAttribute('data-state', 'live');
+      turn(false);
+      expect(badge('fleet-knowledge')).toHaveAttribute('data-state', 'stale');
+      expect(badge('fleet-services')).toHaveAttribute('data-state', 'stale');
+      // The words follow the badge.
+      expect(document.getElementById('fleet-knowledge')).toHaveTextContent('Cached');
+      expect(container.querySelector('[data-service="github"]')).toHaveTextContent('Cached');
+      expect(container.querySelector('[data-service="knowledge"]')).not.toHaveTextContent('Live');
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows load, context and latency at every width', () => {
+    // Below 2400 px they are in the Load tab.
+    const narrow = renderFleet();
+    expect(document.getElementById('fleet-sample')).toHaveTextContent('Load 68%');
+    narrow.unmount();
+
+    // From 2400 px they are in the rack, and no rule may hide a column of it.
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width >= 2400px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    renderFleet();
+    expect(document.getElementById('fleet-sample')).toBeNull();
+    const row = document.querySelector('#fleet-table-wrap tr[data-harness="claude"]')!;
+    expect(row).toHaveTextContent('68%');
+    expect(row).toHaveTextContent('Latency14 ms');
+    const css = readFileSync(join(import.meta.dirname, '../fleet/EngineFleetView.module.css'), 'utf8');
+    const hiding = [...css.matchAll(/([^{}]+)\{[^{}]*display:\s*none[^{}]*\}/g)].map((rule) => rule[1]!.trim());
+    expect(hiding.length).toBeGreaterThan(0);
+    expect(hiding.filter((selector) => /nth-child|\bt[hdr]\b/.test(selector))).toEqual([]);
+  });
+
+  it('draws the even-pace line for each tool with a known window, also when it is on pace', () => {
+    renderFleet();
+    const pace = (id: string) => document.querySelectorAll(`#fleet-table-wrap tr[data-harness="${id}"] [role="meter"] line`);
+    // Codex lasts until its limit starts again, Claude does not. Grok gives no usage.
+    expect(document.querySelector('#fleet-table-wrap tr[data-harness="codex"]')).not.toHaveTextContent('short');
+    expect(pace('codex')).toHaveLength(1);
+    expect(pace('claude')).toHaveLength(1);
+    expect(pace('grok')).toHaveLength(0);
+  });
+
+  it('writes the whole name of a run, and draws its time only when it has ended', async () => {
+    setDesktopBridge({
+      listRuns: async () => ({
+        state: 'live',
+        source: 'engine_ledger',
+        fetched_at: '2026-12-24T01:10:00Z',
+        runs: [
+          { run_id: 'a', command_id: 'first', state: 'running', started_at: '2026-12-24T01:05:00Z', ended_at: null, receipt_ref: null },
+          { run_id: 'b', command_id: 'second', state: 'succeeded', started_at: '2026-12-24T01:02:00Z', ended_at: '2026-12-24T01:04:00Z', receipt_ref: null },
+          { run_id: 'c', command_id: 'third', state: 'succeeded', started_at: '2026-12-24T01:00:00Z', ended_at: '2026-12-24T01:01:00Z', receipt_ref: null },
+        ],
+      }),
+    });
+    renderFleet();
+    await waitFor(() => expect(document.getElementById('fleet-runs')).toHaveTextContent('3 runs'));
+    const lines = [...document.querySelectorAll('#fleet-runs li')].map((row) => {
+      const line = row.querySelector<HTMLElement>('[data-known]')!;
+      return [line.dataset.known, line.querySelector('i')?.style.transform];
+    });
+    expect(lines).toEqual([
+      ['false', undefined],
+      ['true', 'scaleX(1)'],
+      ['true', 'scaleX(0.5)'],
+    ]);
+  });
+
   it('keeps denied, empty and unavailable states honest with no rows or fixtures', () => {
     window.history.replaceState({}, '', '/engine/fleet?readState=denied');
     const denied = renderFleet();
@@ -361,6 +508,11 @@ describe('Engine Fleet overview', () => {
     expect(screen.getByTestId('g09-state')).toHaveTextContent('Empty');
     expect(screen.getByTestId('g09-state')).toHaveTextContent('Simulated example empty state');
     expect(screen.queryByTestId('g09-state')).not.toHaveTextContent('not reachable');
+    // The dark rack names the tools, and says of every reading that it is missing. No figure stands in it.
+    const bays = document.querySelector('#panel-fleet [data-part="bays"]')!;
+    expect(bays).toHaveTextContent('OpenCode');
+    expect(bays.textContent!.match(/not known/g)).toHaveLength(HARNESS_TOTAL_COUNT * 4);
+    expect(bays.textContent!.replace('14 days', '')).not.toMatch(/\d/);
     expect(document.getElementById('fleet-table-wrap')).toBeNull();
   });
 

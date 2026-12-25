@@ -19,6 +19,7 @@ export function FleetRuns({
   const ledger = ledgerResult && (ledgerResult.state === 'live' || ledgerResult.state === 'cached') ? ledgerResult : null;
   const rows = ledger ? ledgerRunRows(ledger) : exampleRunRows();
   const total = ledger ? ledger.runs.length : EXAMPLE_TOTAL;
+  const longest = Math.max(...rows.map((run) => run.seconds ?? 0));
   const source: Source = ledger
     ? { state: ledger.state === 'live' ? 'live' : 'stale', asOf: ledger.fetched_at }
     : sample(`Example runs · ledger ${reading.word.toLowerCase()}`);
@@ -33,11 +34,14 @@ export function FleetRuns({
           {rows.map((run) => (
             <li key={run.key}>
               <time>{run.time}</time>
-              <span className={styles.runTitle} title={run.title}>
-                {run.title}
-              </span>
+              <span className={styles.runTitle}>{run.title}</span>
               <StateChip tone={run.tone}>{run.state}</StateChip>
               <time>{run.duration}</time>
+              <span className={styles.runLine} data-known={run.seconds !== null} aria-hidden="true">
+                {run.seconds === null || !longest ? null : (
+                  <i style={{ transform: `scaleX(${run.seconds / longest})` }} />
+                )}
+              </span>
             </li>
           ))}
         </ul>
@@ -48,6 +52,7 @@ export function FleetRuns({
         {ledger
           ? `Newest ${rows.length} of ${total} runs. The ledger does not say which tool made a run.`
           : `${rows.length} of ${total} example runs · no ledger read yet.`}
+        {rows.length ? ' Line: run time, longest is full.' : null}
       </Meta>
     </Panel>
   );

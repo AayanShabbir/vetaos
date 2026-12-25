@@ -81,7 +81,8 @@ export function rackUnit(harness: HarnessProvenance): RackUnit {
     cost: rack?.costPerAccepted ?? null,
     burn,
     limitLeftPct: burn ? Math.max(0, 1 - burn.usedPart) * 100 : null,
-    queue: sample ? harness.sampleQueue : null,
+    // The record of an offline tool holds a placeholder 0, not a count.
+    queue: sample && harness.holoStatus !== 'offline' ? harness.sampleQueue : null,
     hold: holdOf(harness, sample),
   };
 }
@@ -122,7 +123,7 @@ export const MEASURES: readonly Measure[] = [
 
 export type RankBy = Exclude<MeasureId, 'queue'>;
 export const RANKS: readonly { value: RankBy; label: string; why: string }[] = [
-  { value: 'accepted', label: 'Accepted', why: 'most changes accepted' },
+  { value: 'accepted', label: 'Accepted', why: 'highest share of runs accepted' },
   { value: 'speed', label: 'Speed', why: 'shortest median time' },
   { value: 'cost', label: 'Cost', why: 'lowest cost per accepted change' },
   { value: 'limit', label: 'Limit left', why: 'most of the limit left' },

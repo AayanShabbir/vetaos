@@ -57,7 +57,7 @@ export function FleetKnowledge({
         </Btn>
         <Meta>
           {summary.has
-            ? 'Snapshot time and counts come from the live Savant read.'
+            ? `Snapshot time and counts come from the ${status === 'live' ? 'live' : 'last'} Savant read.`
             : 'Press Check to run the existing Savant read.'}
         </Meta>
       </div>

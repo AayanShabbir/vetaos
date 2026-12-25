@@ -24,7 +24,7 @@ function Side({ unit, place }: { unit: RackUnit; place: 'A' | 'B' }) {
 function Rung({ item, a, b, top }: { item: Measure; a: RackUnit; b: RackUnit; top: number }) {
   const lead = leadOf(item, a, b);
   const [x, y] = [item.read(a), item.read(b)];
-  const bar = (value: number | null) => ({ width: `${value === null || top <= 0 ? 0 : (value / top) * 100}%` });
+  const bar = (value: number | null) => ({ transform: `scaleX(${value === null || top <= 0 ? 0 : value / top})` });
   return (
     <li className={styles.rung} data-measure={item.id} data-lead={lead}>
       <span className={styles.value} data-side="a">
