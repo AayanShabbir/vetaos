@@ -41,39 +41,60 @@ export function recordingLight(camera: WorkshopCaptureState, microphone: PushToT
 /**
  * Whether the preview is moving. An open camera is not yet a picture, and the panel must not say it is.
  * The video is found by its events inside the bay, so it does not matter how the caller holds its ref.
+ * A video keeps its last picture, and says nothing of it, when its camera is pulled out: only the track tells.
  */
 function usePicture(state: WorkshopCaptureState) {
   const [bay, setBay] = useState<HTMLDivElement | null>(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!bay || state !== 'live') return;
+    const watched = new Set<MediaStreamTrack>();
+    const trackEvents = ['ended', 'mute', 'unmute'] as const;
     const look = () => {
       const video = bay.querySelector('video');
-      setShown(video !== null && !video.paused && video.readyState >= 2);
+      const stream = video?.srcObject;
+      const tracks = stream && 'getVideoTracks' in stream ? stream.getVideoTracks() : null;
+      for (const track of tracks ?? []) {
+        if (watched.has(track)) continue;
+        watched.add(track);
+        for (const name of trackEvents) track.addEventListener?.(name, look);
+      }
+      const sending = tracks === null || tracks.some((track) => track.readyState === 'live' && !track.muted);
+      setShown(video !== null && !video.paused && !video.ended && video.readyState >= 2 && sending);
     };
     // These events do not bubble, but they can be caught on the way down.
-    const events = ['playing', 'pause', 'emptied'] as const;
+    const events = ['playing', 'pause', 'waiting', 'stalled', 'ended', 'emptied'] as const;
     for (const name of events) bay.addEventListener(name, look, true);
     look();
     return () => {
       for (const name of events) bay.removeEventListener(name, look, true);
+      for (const track of watched) for (const name of trackEvents) track.removeEventListener?.(name, look);
       setShown(false);
     };
   }, [bay, state]);
   return [setBay, shown] as const;
 }
 
-function cameraSource(state: WorkshopCaptureState, picture: boolean, frozenSeconds: number, now: number): Source {
+function cameraSource(
+  state: WorkshopCaptureState,
+  picture: boolean,
+  frozenSeconds: number | undefined,
+  now: number,
+): Source {
   if (state === 'live') {
     return picture
       ? { state: 'live', asOf: null, reason: 'the camera gives no time for its frames' }
       : { state: 'unknown', asOf: null, reason: 'the camera is open, but its picture is not moving' };
   }
-  if (state === 'frozen') return {
+  if (state === 'frozen') {
+    // Nobody said for how long: that is an age not known, not an age of 0.
+    const told = frozenSeconds !== undefined && Number.isFinite(frozenSeconds);
+    return {
       state: 'stale',
-      asOf: new Date(now - frozenSeconds * 1000).toISOString(),
+      asOf: told ? new Date(now - frozenSeconds * 1000).toISOString() : null,
       reason: 'frames are not arriving',
     };
+  }
   return { state: 'unknown', asOf: null, reason: 'no camera is open' };
 }
 
@@ -92,7 +113,7 @@ export function WorkshopProject({
   captureState = 'off',
   pttState = 'idle',
   savedFrame = null,
-  frozenSeconds = 0,
+  frozenSeconds,
   frameTimeLabel = '',
   deniedReason,
   settingsPath,

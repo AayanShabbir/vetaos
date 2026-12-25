@@ -100,6 +100,52 @@ describe('the camera panel', () => {
     expect(truth()).toHaveTextContent('the camera gives no time for its frames');
   });
 
+  it.each([
+    ['stalls while it waits for frames', 'waiting', 'readyState', 1, 4],
+    ['stalls while nothing arrives', 'stalled', 'readyState', 1, 4],
+    ['comes to its end', 'ended', 'ended', true, false],
+  ] as const)('stops saying LIVE when the preview %s, and says it again when it plays', (_, event, key, broken, whole) => {
+    const videoRef = createRef<HTMLVideoElement>();
+    render(<WorkshopProject captureState="live" videoRef={videoRef} />);
+    const video = videoRef.current!;
+    play(video);
+    expect(truth()).toHaveAttribute('data-state', 'live');
+    Object.defineProperty(video, key, { configurable: true, value: broken });
+    fireEvent(video, new Event(event));
+    expect(video.paused).toBe(false);
+    expect(truth()).toHaveAttribute('data-state', 'unknown');
+    expect(truth()).toHaveTextContent('its picture is not moving');
+    // The device may still be open, so the light stays on.
+    expect(screen.getByTestId('workshop-light')).toHaveTextContent('on · camera');
+    Object.defineProperty(video, key, { configurable: true, value: whole });
+    fireEvent(video, new Event('playing'));
+    expect(truth()).toHaveAttribute('data-state', 'live');
+  });
+
+  it('stops saying LIVE when the camera itself stops sending, though the video says nothing', () => {
+    const videoRef = createRef<HTMLVideoElement>();
+    render(<WorkshopProject captureState="live" videoRef={videoRef} />);
+    const video = videoRef.current!;
+    const track = Object.assign(new EventTarget(), { readyState: 'live', muted: false });
+    Object.defineProperty(video, 'srcObject', { configurable: true, value: { getVideoTracks: () => [track] } });
+    const tell = (name: string, change: Partial<typeof track>) =>
+      act(() => {
+        Object.assign(track, change);
+        track.dispatchEvent(new Event(name));
+      });
+    play(video);
+    expect(truth()).toHaveAttribute('data-state', 'live');
+    tell('mute', { muted: true });
+    expect(truth()).toHaveAttribute('data-state', 'unknown');
+    tell('unmute', { muted: false });
+    expect(truth()).toHaveAttribute('data-state', 'live');
+    // As a browser leaves the video when its camera is pulled out: not paused, not ended, with its last picture.
+    tell('ended', { readyState: 'ended' });
+    expect([video.paused, video.ended, video.readyState]).toEqual([false, false, 4]);
+    expect(truth()).toHaveAttribute('data-state', 'unknown');
+    expect(screen.getByTestId('workshop-light')).toHaveTextContent('on · camera');
+  });
+
   it('sees the preview when the caller holds it with a function', () => {
     let video: HTMLVideoElement | null = null;
     const hold = (element: HTMLVideoElement | null) => {
@@ -115,6 +161,17 @@ describe('the camera panel', () => {
     expect(truth()).toHaveAttribute('data-state', 'stale');
     expect(truth()).toHaveTextContent('42s');
     expect(truth()).not.toHaveTextContent('age not known');
+  });
+
+  it('says that the age is not known when nobody gives it, and keeps a given 0 a 0', () => {
+    const { rerender } = render(<WorkshopProject captureState="frozen" />);
+    expect(truth()).toHaveAttribute('data-state', 'stale');
+    expect(truth()).toHaveTextContent('age not known');
+    expect(truth()).not.toHaveTextContent(/\d+s/);
+    rerender(<WorkshopProject captureState="frozen" frozenSeconds={Number.NaN} />);
+    expect(truth()).toHaveTextContent('age not known');
+    rerender(<WorkshopProject captureState="frozen" frozenSeconds={0} />);
+    expect(truth()).toHaveTextContent('0s');
   });
 });
 
