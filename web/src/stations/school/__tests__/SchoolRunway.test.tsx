@@ -1,0 +1,221 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { listActions, pressAction } from '../../../actions/namedActions';
+import { DomainsProvider } from '../../../data/domainsStore';
+import { SchoolStationHost } from '../../../shell/schoolBoard';
+import { StationProvider } from '../../../shell/useStation';
+import type { SchoolStationProps } from '../SchoolStation';
+
+const NOW = new Date(2026, 11, 7, 8, 0);
+
+function show(props: SchoolStationProps = { readState: 'local' }) {
+  return render(
+    <MemoryRouter initialEntries={['/school']}>
+      <DomainsProvider>
+        <StationProvider>
+          <SchoolStationHost {...props} />
+        </StationProvider>
+      </DomainsProvider>
+    </MemoryRouter>,
+  );
+}
+
+const press = (name: string, arg?: string) => {
+  let result;
+  act(() => {
+    result = pressAction(name, arg);
+  });
+  return result;
+};
+
+describe('School runway', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('marks every panel with drawn data as SAMPLE, and nothing as LIVE', () => {
+    show();
+    for (const id of ['school-runway', 'school-next', 'school-exam', 'school-dials']) {
+      expect(screen.getByTestId(id), id).toHaveAttribute('data-state', 'sample');
+    }
+    expect(screen.getByTestId('school-source-panel')).toHaveAttribute('data-state', 'unknown');
+    expect(document.querySelector('[data-state="live"]')).toBeNull();
+    expect(screen.getByTestId('school-forecast')).toHaveTextContent(/of work, .* free/);
+    expect(screen.getByTestId('school-next').querySelectorAll('ol > li')).toHaveLength(3);
+    expect(screen.getByTestId('school-exam')).toHaveTextContent('4 of 8 topics covered');
+  });
+
+  it('shows not known, never zero, until something is read', () => {
+    show({});
+    const runway = screen.getByTestId('school-runway');
+    expect(runway).toHaveAttribute('data-state', 'unknown');
+    expect(runway).toHaveTextContent('Brightspace is not connected');
+    expect(within(runway).getAllByText('not known').length).toBeGreaterThan(0);
+    expect(runway).not.toHaveTextContent(/\b0(\.0)? ?h\b/);
+  });
+
+  it('shows the sample only when the owner asks, and puts it away again', () => {
+    show({});
+    expect(screen.queryByTestId('school-rows')).toBeNull();
+    fireEvent.click(screen.getByTestId('school-show-sample'));
+    expect(screen.getByTestId('school-station')).toHaveAttribute('data-station-state', 'local');
+    expect(screen.getByTestId('school-rows-provenance')).toHaveTextContent('Rows: Example data');
+    press('school.hideSample');
+    expect(screen.queryByTestId('school-rows')).toBeNull();
+  });
+
+  it('does not offer the sample over a denied read', () => {
+    show({ readState: 'denied' });
+    expect(screen.queryByTestId('school-show-sample')).toBeNull();
+    press('school.showSample');
+    expect(screen.queryByTestId('school-rows')).toBeNull();
+  });
+
+  it('gives a row of the owner no invented weight, hours or time', () => {
+    show();
+    act(() => {
+      (window.__vetaDomains as { importSnapshot: (s: unknown) => void }).importSnapshot({
+        schoolDueItems: [{ id: 'mine', course: 'ZZ-900', text: 'My task', meta: 'ZZ-900', done: false, dueOffset: 2 }],
+      });
+    });
+    const row = screen.getByTestId('school-row-mine');
+    expect(row).toHaveTextContent('weight not known');
+    expect(row).not.toHaveTextContent(/\d\d:\d\d/);
+    fireEvent.click(within(row).getByRole('button'));
+    expect(screen.getByTestId('school-inspector')).toHaveTextContent('Work leftnot known');
+    expect(pressAction('school.lockFocus', 'mine')).toEqual({
+      ok: false,
+      reason: 'No study block is planned for it',
+    });
+  });
+
+  it('moves a block out of an hour the owner refuses, and undoes it', () => {
+    show();
+    const when = () => screen.getByTestId('school-next').querySelector('li')!.textContent!;
+    const before = when();
+    fireEvent.click(screen.getByTestId('school-skip-block'));
+    expect(when()).not.toBe(before);
+    expect(screen.getByTestId('school-next')).toHaveTextContent('1 block moved.');
+    press('school.restoreBlocks');
+    expect(when()).toBe(before);
+  });
+
+  it('locks focus on real minutes, asks before it ends, and counts them as worked', () => {
+    show();
+    fireEvent.click(screen.getByTestId('school-focus-start'));
+    const focus = screen.getByTestId('school-focus');
+    expect(focus).toHaveTextContent('running');
+    expect(focus).toHaveTextContent('6 other tasks are out of sight');
+    expect(screen.queryByTestId('school-rows')).toBeNull();
+    const task = focus.querySelector('h2:not([title])')!.textContent!;
+    act(() => {
+      vi.advanceTimersByTime(15 * 60_000);
+    });
+
+    // Another tab does not let go of the lock without an answer.
+    fireEvent.click(screen.getByTestId('school-tab-courses'));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('15 of 60 min count as worked');
+    expect(screen.getByRole('button', { name: 'Stay' })).toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByTestId('school-focus-end')).toHaveFocus();
+
+    fireEvent.click(screen.getByTestId('school-focus-end'));
+    fireEvent.click(screen.getByTestId('school-focus-confirm'));
+    expect(screen.queryByTestId('school-focus')).toBeNull();
+    fireEvent.click(within(screen.getByTestId('school-rows')).getByText(task));
+    expect(screen.getByTestId('school-inspector')).toHaveTextContent('Work left0.8 h');
+  });
+
+  it('keeps the lock when the screen is left and opened again, with ids and times only', () => {
+    const { unmount } = show();
+    fireEvent.click(screen.getByTestId('school-focus-start'));
+    unmount();
+    expect(sessionStorage.getItem('vetaos.school.focus')).toMatch(
+      /^\{"lock":\{"taskId":"sch-\d","startedAt":\d+,"minutes":\d+\},"worked":\{\}\}$/,
+    );
+    show();
+    expect(screen.getByTestId('school-focus')).toBeInTheDocument();
+  });
+
+  it('survives broken stored data', () => {
+    sessionStorage.setItem('vetaos.school.focus', '{"lock":{"taskId":4},"worked":{"a":"x"}}');
+    show();
+    expect(screen.queryByTestId('school-focus')).toBeNull();
+    expect(screen.getByTestId('school-rows')).toBeInTheDocument();
+  });
+
+  it('registers its buttons as named actions, and none of them submits', () => {
+    const { unmount } = show();
+    const names = listActions().filter((name) => name.startsWith('school.'));
+    expect(names).toEqual([
+      'school.askEndFocus',
+      'school.closeTask',
+      'school.endFocus',
+      'school.hideSample',
+      'school.lockFocus',
+      'school.moveBlock',
+      'school.openConnections',
+      'school.restoreBlocks',
+      'school.showSample',
+      'school.stayInFocus',
+    ]);
+    expect(screen.queryByRole('button', { name: /submit|hand in/i })).toBeNull();
+    unmount();
+    expect(listActions().filter((name) => name.startsWith('school.'))).toEqual([]);
+  });
+
+  it('links to veta-lms for reading only when the shell gives an address', () => {
+    const { unmount } = show();
+    fireEvent.click(screen.getAllByTestId(/^school-row-/)[0]!.querySelector('button')!);
+    expect(screen.queryByRole('link', { name: /veta-lms/ })).toBeNull();
+    expect(screen.getByTestId('school-source-panel')).toHaveTextContent('veta-lms, no address set');
+    unmount();
+    show({ readState: 'local', readerHref: (id) => `/lms/${id}` });
+    fireEvent.click(screen.getAllByTestId(/^school-row-/)[0]!.querySelector('button')!);
+    expect(screen.getByRole('link', { name: /Read in veta-lms/ })).toHaveAttribute('href', '/lms/sch-3');
+  });
+
+  it('draws the week and the term as sample, with the store deciding what is done', () => {
+    show();
+    fireEvent.click(screen.getByTestId('menubar-word-calendar'));
+    expect(screen.getByTestId('school-calendar')).toHaveAttribute('data-state', 'sample');
+    expect(screen.getByTestId('school-calendar')).toHaveTextContent('Compass Room');
+    fireEvent.click(screen.getByTestId('menubar-word-courses'));
+    const term = screen.getByTestId('school-term');
+    expect(term).toHaveTextContent('KITE-120 Kite building');
+    expect(term).toHaveTextContent('26%');
+    const api = window.__vetaDomains as unknown as {
+      exportSnapshot: () => { schoolDueItems: Array<{ id: string; done: boolean }> };
+      importSnapshot: (s: unknown) => void;
+    };
+    act(() => {
+      api.importSnapshot({
+        schoolDueItems: api
+          .exportSnapshot()
+          .schoolDueItems.map((item) => (item.id === 'sch-4' ? { ...item, done: true } : item)),
+      });
+    });
+    expect(screen.getByTestId('school-term')).toHaveTextContent('28%');
+  });
+
+  it('T20 hygiene for every School file: tokens only, no planet, no address', () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    for (const file of readdirSync(dir).filter((name) => /\.(css|tsx?)$/.test(name))) {
+      const text = readFileSync(join(dir, file), 'utf8');
+      expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/);
+      expect(text, file).not.toMatch(/https?:\/\//);
+      expect(text, file).not.toMatch(/planet|solar|mars/i);
+      expect(text, file).not.toMatch(/--hv-status-offline|--apple-red|tone: 'fail'/);
+    }
+  });
+});

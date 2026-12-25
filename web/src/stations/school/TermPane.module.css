@@ -1,0 +1,113 @@
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: 560px;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+}
+
+.art text {
+  fill: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.week path {
+  stroke: var(--hv-edge-dim);
+  stroke-dasharray: 1 7;
+}
+
+.art .week text {
+  fill: var(--text-tertiary);
+}
+
+.art .name {
+  fill: var(--text-primary);
+  font: 500 var(--type-heading-size)/16px var(--font-mono);
+}
+
+.art .name tspan {
+  fill: var(--text-secondary);
+  font-size: var(--type-label-size);
+  font-weight: 400;
+}
+
+.art .figure {
+  fill: var(--text-primary);
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+  text-anchor: end;
+}
+
+.sum {
+  fill: color-mix(in srgb, var(--text-secondary) 15%, transparent);
+}
+
+.solid,
+.planned {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 1.5;
+}
+
+.planned {
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 3 3;
+}
+
+.strip {
+  fill: var(--hv-panel-elevated);
+  stroke: var(--border-hairline-strong);
+  shape-rendering: crispedges;
+}
+
+.centre {
+  stroke: var(--text-tertiary);
+}
+
+.piece rect {
+  fill: var(--hv-surface);
+  stroke: var(--text-primary);
+  shape-rendering: crispedges;
+}
+
+.piece[data-done] rect {
+  fill: var(--hv-status-working);
+  stroke: var(--hv-status-working);
+}
+
+
+.piece[data-late] rect {
+  stroke: var(--hv-status-attention);
+}
+
+.art .weight {
+  fill: var(--text-primary);
+  font-weight: 500;
+  text-anchor: middle;
+}
+
+.art .piece[data-done] .weight {
+  fill: var(--text-inverse);
+}
+
+.art .piece[data-late] text {
+  fill: var(--hv-status-attention);
+}
+
+.now {
+  stroke: var(--hv-accent);
+  shape-rendering: crispedges;
+}
+
+.nowMark {
+  fill: var(--hv-accent);
+}
+
+.over {
+  position: absolute;
+  inset: 48px 16px;
+  display: grid;
+  place-items: center;
+}

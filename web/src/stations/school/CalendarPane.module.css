@@ -1,0 +1,70 @@
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: 480px;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+}
+
+.art text {
+  fill: var(--text-tertiary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.hour path {
+  stroke: var(--hv-edge-dim);
+  stroke-dasharray: 1 7;
+}
+
+.hour text {
+  text-anchor: end;
+}
+
+.day path {
+  stroke: var(--hv-edge-dim);
+  shape-rendering: crispedges;
+}
+
+.day text {
+  fill: var(--text-secondary);
+}
+
+.art .today {
+  fill: var(--hv-accent);
+  font-weight: 500;
+}
+
+.art .day text[data-full] {
+  fill: var(--hv-status-attention);
+}
+
+.landing rect {
+  fill: var(--hv-surface);
+}
+
+.landing path {
+  stroke: var(--text-primary);
+  stroke-width: 2;
+  shape-rendering: crispedges;
+}
+
+.art .landing text {
+  fill: var(--text-primary);
+  font-weight: 500;
+}
+
+.now {
+  stroke: var(--hv-accent);
+  stroke-width: 2;
+  shape-rendering: crispedges;
+}
+
+.over {
+  position: absolute;
+  inset: 48px 16px;
+  display: grid;
+  place-items: center;
+}

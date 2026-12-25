@@ -1,0 +1,181 @@
+import {
+  SCHOOL_BOARD_EXTRAS,
+  INITIAL_SCHOOL_DUE_ITEMS,
+  KNOWN_COURSES,
+  SCHOOL_TIMETABLE,
+  schoolBlockMinutes,
+} from '../../../data/school';
+import { buildSchoolBoardRows, buildSchoolWeek } from '../../../shell/schoolBoard';
+import {
+  addDays,
+  clock,
+  dayPosition,
+  dayStart,
+  descent,
+  laterTasks,
+  leadDays,
+  makePlan,
+  nextBlocks,
+  toTask,
+  untilText,
+  type PlanRules,
+  type SchoolTask,
+} from '../model';
+import { plateSide } from '../Runway';
+import { SCHOOL_SAMPLE } from '../schoolSample';
+
+const NOW = new Date(2026, 11, 7, 8, 0).getTime(); // a Monday
+const HOUR = 3_600_000;
+
+const RULES: PlanRules = { from: 540, to: 1020, dayCap: 4, practiceHours: 0.5, busy: [] };
+
+function task(id: string, days: number | null, hours: number | null, patch: Partial<SchoolTask> = {}): SchoolTask {
+  return {
+    id,
+    course: 'TIDE-101',
+    title: id,
+    meta: '',
+    dueLabel: '',
+    provenance: 'example',
+    due: days === null ? null : addDays(dayStart(NOW), days) + 17 * HOUR,
+    timeKnown: true,
+    weight: 10,
+    hours,
+    exam: false,
+    practice: false,
+    ...patch,
+  };
+}
+
+const hoursOf = (blocks: ReadonlyArray<{ start: number; end: number }>) =>
+  blocks.reduce((sum, block) => sum + (block.end - block.start) / HOUR, 0);
+
+describe('School plan', () => {
+  it('fits blocks into free hours only, and never past the landing', () => {
+    const week = { Mon: [{ course: 'X', kind: 'Lecture', room: 'Y', start: 600, end: 720 }] };
+    const plan = makePlan([task('a', 0, 3)], week, RULES, NOW);
+    expect(plan.blocks.map((block) => `${clock(block.start)}-${clock(block.end)}`)).toEqual([
+      '09:00-10:00',
+      '12:00-14:00',
+    ]);
+    expect(plan.short).toEqual({});
+    expect(plan.crunch).toBeNull();
+  });
+
+  it('says how many hours do not fit, and names the full days as the crunch', () => {
+    const plan = makePlan([task('a', 1, 6), task('b', 2, 9)], {}, RULES, NOW);
+    expect(hoursOf(plan.blocks)).toBe(12);
+    expect(plan.short).toEqual({ b: 3 });
+    expect(plan.crunch).toMatchObject({ need: 15, free: 12, short: 3 });
+    expect(dayPosition(plan.crunch!.from, dayStart(NOW))).toBe(0);
+    expect(dayPosition(plan.crunch!.to, dayStart(NOW))).toBe(2);
+  });
+
+  it('starts work earlier before it calls it short', () => {
+    // Three hours normally start two days before; the days before the landing are taken.
+    const plan = makePlan([task('a', 6, 24), task('b', 7, 3)], {}, RULES, NOW);
+    expect(leadDays(3)).toBe(2);
+    expect(plan.short).toEqual({});
+  });
+
+  it('leaves a moved block empty and plans around it', () => {
+    const first = makePlan([task('a', 1, 2)], {}, RULES, NOW);
+    const again = makePlan([task('a', 1, 2)], {}, RULES, NOW, [first.blocks[0]!]);
+    expect(again.blocks[0]!.start).toBeGreaterThanOrEqual(first.blocks[0]!.end);
+    expect(hoursOf(again.blocks)).toBe(2);
+  });
+
+  it('counts worked minutes, and gives practice only what graded work leaves', () => {
+    expect(makePlan([task('a', 1, 2)], {}, RULES, NOW, [], { a: 30 }).left.a).toBe(1.5);
+    const drill = task('drill', 0, 1, { practice: true, weight: null });
+    const plan = makePlan([drill, task('a', 0, 4)], {}, RULES, NOW);
+    expect(plan.blocks.every((block) => block.taskId === 'a')).toBe(true);
+    expect(plan.short).toEqual({});
+  });
+
+  it('keeps unknown out of the forecast: no date, or no hours', () => {
+    const plan = makePlan([task('a', null, 2), task('b', 1, null)], {}, RULES, NOW);
+    expect(plan.blocks).toEqual([]);
+    expect(plan.left).toEqual({});
+  });
+
+  it('never gives sample facts to a row the owner added', () => {
+    const row = {
+      id: 'sch-1', course: 'ZZ-900', meta: '', title: 'Mine', dueLabel: '', dueDay: dayStart(NOW), provenance: 'local' as const,
+    };
+    expect(toTask(row, SCHOOL_SAMPLE)).toMatchObject({ weight: null, hours: null, timeKnown: false });
+  });
+
+  it('falls to the ground only when all the work is planned', () => {
+    const fits = task('a', 2, 3);
+    const line = descent(fits, makePlan([fits], {}, RULES, NOW));
+    expect(line[0]!.hours).toBe(3);
+    expect(line[line.length - 1]!.hours).toBe(0);
+    const long = task('b', 0, 6);
+    const stops = descent(long, makePlan([long], {}, RULES, NOW));
+    expect(stops[stops.length - 1]!.hours).toBe(2);
+  });
+
+  it('draws a plate with an area that follows the weight', () => {
+    expect(plateSide(25, 50)).toBe(50);
+    expect(plateSide(6.25, 50)).toBe(25);
+    expect(plateSide(null, 50)).toBe(16);
+  });
+
+  it('says a time left in the two largest units', () => {
+    expect(untilText(26 * HOUR + 60_000)).toBe('1 d 2 h');
+    expect(untilText(80 * 60_000)).toBe('1 h 20 min');
+    expect(untilText(-5)).toBe('0 min');
+  });
+});
+
+describe('School sample data', () => {
+  const rows = buildSchoolBoardRows(INITIAL_SCHOOL_DUE_ITEMS, new Date(NOW));
+
+  it('has one set of weights, courses and dates in the store and in the course plans', () => {
+    const pieces = SCHOOL_SAMPLE.courses.flatMap((course) =>
+      course.pieces.map((piece) => ({ ...piece, course: course.id })),
+    );
+    for (const item of INITIAL_SCHOOL_DUE_ITEMS) {
+      if (item.dueOffset === undefined) continue;
+      expect(pieces.find((piece) => piece.taskId === item.id)).toMatchObject({
+        title: item.text,
+        course: item.course,
+        offset: item.dueOffset,
+        weight: SCHOOL_SAMPLE.facts[item.id]!.weight,
+      });
+    }
+    for (const course of SCHOOL_SAMPLE.courses) {
+      const total = course.pieces.reduce((sum, piece) => sum + piece.weight, 0);
+      expect(total, course.id).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it('uses made-up courses only, and every class time can be read', () => {
+    const courses = new Set(KNOWN_COURSES.filter((course) => course !== 'all') as string[]);
+    for (const item of [...INITIAL_SCHOOL_DUE_ITEMS, ...SCHOOL_BOARD_EXTRAS]) {
+      expect(courses.has(item.course), item.id).toBe(true);
+    }
+    for (const day of SCHOOL_TIMETABLE) {
+      for (const block of day.blocks) {
+        expect(courses.has(block.course)).toBe(true);
+        expect(schoolBlockMinutes(block.time), block.time).not.toBeNull();
+      }
+    }
+    expect(schoolBlockMinutes('11:30a–1:00p')).toEqual({ start: 690, end: 780 });
+    expect(schoolBlockMinutes('11:30–1:00p')).toEqual({ start: 690, end: 780 });
+    expect(schoolBlockMinutes('soon')).toBeNull();
+  });
+
+  it('shows a crunch, with three different tasks as the next actions', () => {
+    const tasks = rows.map((row) => toTask(row, SCHOOL_SAMPLE));
+    const plan = makePlan(
+      [...tasks, ...laterTasks(SCHOOL_SAMPLE.courses, NOW)],
+      buildSchoolWeek(SCHOOL_TIMETABLE),
+      SCHOOL_SAMPLE.rules,
+      NOW,
+    );
+    expect(plan.crunch!.short).toBeGreaterThan(0);
+    expect(new Set(nextBlocks(plan, tasks).map((next) => next.task.id)).size).toBe(3);
+  });
+});

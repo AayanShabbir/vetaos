@@ -6,16 +6,16 @@ import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
 
 const sch1: QuickLookItem = {
   id: 'sch-1',
-  course: 'CHEM-107',
-  text: 'CQ9 Reactions & Stoichiometry check',
+  course: 'TIDE-101',
+  text: 'Harbour log 3',
   meta: 'quiz',
   origin: 'fixture',
 };
 
 const sch2: QuickLookItem = {
   id: 'sch-2',
-  course: 'CHEM-107',
-  text: 'Partial Lab Report 1 & 2 — Methods / Intro',
+  course: 'TIDE-101',
+  text: 'Box kite build report',
   meta: 'lab report',
 };
 
@@ -41,7 +41,7 @@ describe('School Quick Look (shipped component)', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAttribute('aria-labelledby', 'school-ql-title');
     expect(document.getElementById('school-ql-title')).toHaveTextContent(
-      'CQ9 Reactions & Stoichiometry check',
+      'Harbour log 3',
     );
     expect(document.querySelector('.school-ql-date')).toHaveTextContent('Due Nov 28, 2026');
     expect(document.querySelector('.school-ql-prompt')).toHaveTextContent(/^Review the reaction types/);
@@ -57,7 +57,7 @@ describe('School Quick Look (shipped component)', () => {
   it('renders the sch-2 title and removes the portal on unmount', () => {
     const { unmount } = render(<QuickLook item={sch2} onClose={noop} />);
     expect(document.getElementById('school-ql-title')).toHaveTextContent(
-      'Partial Lab Report 1 & 2 — Methods / Intro',
+      'Box kite build report',
     );
     unmount();
     expect(document.querySelector('.school-ql-scrim')).toBeNull();

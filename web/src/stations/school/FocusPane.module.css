@@ -1,0 +1,137 @@
+.pane {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) clamp(272px, 20%, 480px);
+  gap: 16px;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 24px;
+}
+
+.head > figure {
+  flex: 0 0 232px;
+}
+
+.words {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  color: var(--text-secondary);
+}
+
+.words h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--hv-status-attention);
+}
+
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+}
+
+.art text {
+  fill: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  text-anchor: middle;
+}
+
+.art .level,
+.art .end {
+  text-anchor: end;
+}
+
+.tick path {
+  stroke: var(--hv-edge-dim);
+  shape-rendering: crispedges;
+}
+
+.passed {
+  fill: color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+.plan,
+.line,
+.drop,
+.minutes {
+  fill: none;
+}
+
+.plan {
+  stroke: var(--border-hairline-strong);
+  stroke-width: 2;
+  stroke-dasharray: 2 6;
+}
+
+/* White-hot: this is running. */
+.line {
+  stroke: var(--apple-blue-label);
+  stroke-width: 2;
+  filter: var(--deck-glow, none);
+}
+
+.drop {
+  stroke: var(--apple-blue-label);
+  shape-rendering: crispedges;
+}
+
+.marker,
+.done {
+  fill: var(--apple-blue-label);
+}
+
+.strip {
+  fill: var(--hv-panel-elevated);
+  stroke: var(--border-hairline-strong);
+  shape-rendering: crispedges;
+}
+
+.minutes {
+  stroke: var(--text-tertiary);
+  shape-rendering: crispedges;
+}
+
+.scan {
+  position: absolute;
+  top: 0;
+  background: var(--deck-scan, none);
+  pointer-events: none;
+}
+
+.open ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.open li {
+  line-height: 24px;
+}
+
+@media (width <= 1000px) {
+  .pane {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+}

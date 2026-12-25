@@ -1,0 +1,50 @@
+.columns rect {
+  shape-rendering: crispedges;
+}
+
+.columns text {
+  fill: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.busy rect {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 1 3;
+}
+
+.busy text {
+  fill: var(--text-tertiary);
+}
+
+.class rect {
+  fill: var(--hv-panel-elevated);
+  stroke: var(--hv-edge-dim);
+}
+
+/* Planned graded work is a place to act, so it is ice. The chosen task's blocks fill up. */
+.block rect {
+  fill: var(--surface-node-selected);
+  stroke: var(--hv-accent);
+}
+
+.block[data-quiet] rect {
+  fill: var(--hv-panel-elevated);
+  stroke: var(--border-hairline-strong);
+}
+
+.columns .block text {
+  fill: var(--text-secondary);
+}
+
+.columns .block text[data-line='0'] {
+  fill: var(--text-primary);
+}
+
+.block[data-active] rect {
+  fill: var(--hv-accent);
+}
+
+.columns .block[data-active] text[data-line] {
+  fill: var(--text-inverse);
+}
