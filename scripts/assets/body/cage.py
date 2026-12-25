@@ -10,7 +10,7 @@ from scipy.sparse.linalg import spsolve
 
 from makehuman import Base
 
-MALE, MUSCLE, LEAN = 0.82, 0.80, 0.42
+MALE, MUSCLE, LEAN = 0.78, 0.62, 0.45
 EPS = 1e-6
 
 
@@ -24,12 +24,12 @@ def shape(base: Base) -> None:
                 base.apply(f"macrodetails/universal-{sex}-young-{muscle}-{weight}", a * b * c)
                 base.apply(f"macrodetails/proportions/{sex}-young-{muscle}-{weight}-idealproportions", a * b * c)
     for name, amount in (
-        ("torso/torso-vshape-incr", 0.30),
-        ("torso/torso-muscle-dorsi-incr", 0.25),
+        ("torso/torso-vshape-incr", 0.12),
+        ("torso/torso-muscle-dorsi-incr", 0.15),
         ("torso/torso-muscle-pectoral-incr", 0.20),
         ("stomach/stomach-tone-incr", 0.6),
         ("pelvis/bulge-decr", 1.0),
-        ("armslegs/l-upperarm-shoulder-muscle-incr", 0.30),
+        ("armslegs/l-upperarm-shoulder-muscle-incr", 0.10),
         ("armslegs/l-lowerleg-muscle-incr", 0.30),
         ("armslegs/l-hand-scale-decr", 0.15),
     ):
@@ -95,6 +95,14 @@ class Mesh:
         return np.arange(start, len(self.v)).reshape(points.shape[:-1])
 
 
+def tightest(mesh: Mesh, middle: np.ndarray, radius: float) -> np.ndarray:
+    """Where the quads near a point are smallest: the middle of a set of rings, however the body is shaped."""
+    size = np.linalg.norm(mesh.v[mesh.q] - mesh.v[np.roll(mesh.q, 1, axis=1)], axis=2).mean(1)
+    centre = mesh.v[mesh.q].mean(1)
+    near = np.linalg.norm(centre - middle, axis=1) < radius
+    return centre[near][np.argsort(size[near])[:24]].mean(0)
+
+
 def regrid(mesh: Mesh, middle: np.ndarray, radius: float) -> None:
     """Swap the rings around a point for a plain grid. Rings give a bullseye that draws the eye."""
     topo = Topology(mesh.q, mesh.v)
@@ -151,6 +159,25 @@ def ray_radius(tri: np.ndarray, centre: np.ndarray, dirs: np.ndarray) -> np.ndar
     return out
 
 
+# Planes of the face, by direction from the middle of the head: sideways, width, up, width, height in dm.
+FACE = (
+    (0.28, 0.24, 0.47, 0.085, 0.030),  # brow
+    (0.33, 0.14, 0.305, 0.080, -0.055),  # hollow of the eye
+    (0.0, 0.085, 0.16, 0.17, 0.040),  # bridge of the nose
+    (0.0, 0.10, -0.075, 0.060, 0.030),  # tip of the nose
+    (0.56, 0.17, 0.06, 0.12, 0.032),  # cheekbone
+    (0.50, 0.14, -0.30, 0.16, -0.040),  # hollow of the cheek
+    (0.0, 0.20, -0.46, 0.04, -0.020),  # above the chin
+    (0.0, 0.15, -0.58, 0.075, 0.030),  # chin
+    (0.62, 0.16, -0.56, 0.09, 0.030),  # corner of the jaw
+    (0.80, 0.14, 0.42, 0.16, -0.040),  # temple
+)
+
+
+def hill(x: float, middle: float, width: float) -> float:
+    return float(np.exp(-(((x - middle) / width) ** 2)))
+
+
 def head(mesh: Mesh, neck: list[int], old: np.ndarray) -> np.ndarray:
     """New head: rings from the neck to the crown over a softened copy of the old surface."""
     centre = np.array([0.0, 7.45, 0.42])
@@ -163,14 +190,17 @@ def head(mesh: Mesh, neck: list[int], old: np.ndarray) -> np.ndarray:
     dirs, radius = dirs[~np.isnan(radius)], radius[~np.isnan(radius)]
 
     def soften(d: np.ndarray) -> np.ndarray:
-        # Eyes, mouth and ears need more softening than the skull and the nose.
-        point = centre + d * 1.0
-        sigma = np.radians(2.4)
-        sigma += np.radians(5.2) * np.exp(-(((np.abs(point[0]) - 0.36) / 0.22) ** 2) - ((d[1] + 0.12) / 0.16) ** 2) * (d[2] > 0)
-        sigma += np.radians(3.4) * np.exp(-((point[0] / 0.4) ** 2) - ((d[1] + 0.62) / 0.13) ** 2) * (d[2] > 0)
-        sigma += np.radians(5.0) * np.exp(-(((np.abs(d[0]) - 0.98) / 0.16) ** 2))
+        # Eyes, mouth and ears are blurred away; the planes of brow, nose, cheek, jaw and chin are put back by hand.
+        x, y, z = abs(d[0]), d[1], d[2]
+        front = z > 0
+        sigma = 2.3 + 4.2 * front * hill(x, 0.34, 0.20) * hill(y, 0.30, 0.13)
+        sigma += 3.6 * front * hill(x, 0.0, 0.36) * hill(y, -0.30, 0.13) + 5.5 * hill(x, 0.98, 0.18)
+        sigma = np.radians(sigma)
         w = np.exp(-np.arccos(np.clip(dirs @ d, -1, 1)) ** 2 / (2 * sigma**2))
-        return centre + d * (w @ radius) / w.sum()
+        r = (w @ radius) / w.sum()
+        if front:
+            r += sum(h * hill(x, a, s) * hill(y, b, t) for a, s, b, t, h in FACE)
+        return centre + d * r
 
     ring = mesh.v[neck]
     ends = ring - centre
@@ -281,10 +311,11 @@ def build(base: Base) -> dict:
     head_ids = head(mesh, neck, outer)
 
     # Chest and navel: swap the ring topology for plain grids.
-    regrid(mesh, np.array([0.95, 4.26, 1.32]), 0.36)
+    ring = tightest(mesh, np.array([0.95, 4.26, 1.32]), 0.6)
+    regrid(mesh, ring, 0.40)
     navel(mesh)
     d = lambda p, r: np.linalg.norm(mesh.v - np.array(p), axis=1) < r  # noqa: E731
-    fair(mesh, d([0.95, 4.26, 1.32], 0.62) | d([0, 2.21, 1.25], 0.42) | d([0, 0.0, 0.9], 0.75) | d([0, -0.55, 0.3], 0.5)
+    fair(mesh, d(ring, 0.64) | d([0, 2.21, 1.25], 0.42) | d([0, 0.0, 0.9], 0.75) | d([0, -0.55, 0.3], 0.5)
          | d([0, 0.15, -0.35], 0.48))
 
     # Rig weights for the parts that move. New vertices belong to the trunk.

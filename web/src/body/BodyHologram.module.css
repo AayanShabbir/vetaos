@@ -50,6 +50,18 @@
   min-height: 0;
   overflow: hidden;
   background: var(--bg-void);
+
+  /* Never under 12 px, larger on a tall stage. The same sum is hudSize in bodyLayout.ts. */
+  font-size: max(var(--type-label-size), 1.35cqh);
+  line-height: 1.35;
+}
+
+.hologram[data-compact] {
+  min-height: 320px;
+}
+
+.hologram[data-compact] .stage {
+  height: 100%;
 }
 
 .canvas {
@@ -91,7 +103,7 @@
   left: 0;
   visibility: hidden;
   box-sizing: border-box;
-  width: 208px;
+  width: 17.5em;
   padding: 8px 12px;
   background: var(--hv-surface);
   border: 1px solid var(--hv-accent);
@@ -99,14 +111,14 @@
 
 .label strong {
   display: block;
-  font: 500 var(--type-heading-size)/16px var(--font-mono);
+  font: 500 1.15em/1.3 var(--font-mono);
 }
 
 .label dl {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  margin: 8px 0 4px;
+  gap: 0.3em 1em;
+  margin: 0.6em 0 0.3em;
 }
 
 .label dt,
@@ -121,6 +133,28 @@
 
 .label dd span {
   color: var(--hv-text-secondary);
+}
+
+/* No room beside the figure: a strip of four columns under the feet. */
+.overlay[data-dock] .label {
+  display: grid;
+  grid-template: auto auto / 1fr auto;
+  gap: 0 1.5em;
+  width: min(100% - 16px, 40em);
+}
+
+.overlay[data-dock] .label dl {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  grid-template-rows: auto auto;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  gap: 0 1.5em;
+  margin: 0;
+}
+
+.overlay[data-dock] .label dd {
+  text-align: left;
 }
 
 .injury {
@@ -140,26 +174,26 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 0;
   color: var(--hv-text-secondary);
   white-space: nowrap;
   pointer-events: none;
-  transform: translate(-50%, -48px);
+  transform: translate(-50%, -100%);
 }
 
 .gauge b {
-  font: 400 var(--type-display-size)/32px var(--font-mono);
+  font: 400 max(var(--type-display-size), 3cqh)/1.15 var(--font-mono);
   color: var(--hv-text-primary);
 }
 
 .gauge b[data-unknown] {
-  font-size: var(--type-heading-size);
+  font-size: 1.15em;
+  line-height: 2;
   color: var(--hv-text-secondary);
 }
 
 .gauge small {
   position: absolute;
-  font-size: var(--type-label-size);
+  font-size: 1em;
 }
 
 .gauge[data-edge='right'] small {
@@ -182,6 +216,10 @@
   white-space: nowrap;
   background: var(--bg-void);
   transform: translateX(-50%);
+}
+
+.hologram[data-compact] .heart {
+  top: 4px;
 }
 
 .flat {

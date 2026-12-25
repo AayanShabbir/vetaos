@@ -27,6 +27,9 @@ export const REGION_IDS = [
 ] as const;
 
 export type RegionId = (typeof REGION_IDS)[number];
+/** For names that come from outside, like the address bar. */
+export const isRegion = (name: unknown): name is RegionId => REGION_IDS.includes(name as RegionId);
+
 export type BodyView = 'front' | 'side' | 'back';
 
 export type Source = { state: 'live' | 'stale' | 'sample' | 'unknown'; asOf: string | null; reason?: string };

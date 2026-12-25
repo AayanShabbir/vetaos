@@ -37,6 +37,13 @@ export interface Target extends Disposable {
   texture: unknown;
   setSize(width: number, height: number): void;
 }
+export interface Texture extends Disposable {
+  generateMipmaps: boolean;
+  minFilter: unknown;
+  magFilter: unknown;
+  anisotropy: number;
+  needsUpdate: boolean;
+}
 export interface Renderer extends Disposable {
   autoClear: boolean;
   sortObjects: boolean;
@@ -57,12 +64,14 @@ export interface ThreeLike {
   Camera: new () => unknown;
   BufferGeometry: new () => Geometry;
   BufferAttribute: new (array: ArrayBufferView, size: number, normalized?: boolean) => unknown;
+  DataTexture: new (data: ArrayBufferView, width: number, height: number) => Texture;
   RawShaderMaterial: new (options: Record<string, unknown>) => Material;
   Mesh: new (geometry: Geometry, material: Material) => Object3D;
   Points: new (geometry: Geometry, material: Material) => Object3D;
   GLSL3: unknown;
   HalfFloatType: unknown;
   LinearFilter: unknown;
+  LinearMipmapLinearFilter: unknown;
   BackSide: unknown;
   FrontSide: unknown;
   DoubleSide: unknown;

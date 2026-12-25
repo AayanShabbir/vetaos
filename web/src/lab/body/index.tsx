@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BodyHologram, type RegionId, type Source } from '../../body';
+import { BodyHologram, isRegion, type Source } from '../../body';
 import { sampleBody, type SampleKind } from '../../body/bodySample';
 import type { BodyStats } from '../../body/bodyScene';
 import { Btn, Meta, Segments } from '../../components/kit/kit';
@@ -23,6 +23,11 @@ const MOTION = [
   { value: 'still', label: 'Still' },
 ] as const;
 
+const SIZES = [
+  { value: 'full', label: 'Full' },
+  { value: 'compact', label: 'Compact' },
+] as const;
+
 const isKind = (value: string | null): value is SampleKind => KINDS.some((item) => item.value === value);
 
 /** /lab/body: the hero alone, with every state one press away. ?state=, ?muscle= and ?motion=still open one directly. */
@@ -39,7 +44,9 @@ export default function BodyLab() {
   );
   const [readAt, setReadAt] = useState(() => Date.now());
   const [stats, setStats] = useState<BodyStats | null>(null);
+  const [compact, setCompact] = useState(() => query.has('compact'));
   const [off3d, setOff3d] = useState(false);
+  const asked = query.get('muscle');
   const still = motion === null ? optics.reducedMotion : motion === 'still';
 
   const state = useMemo(() => {
@@ -62,23 +69,34 @@ export default function BodyLab() {
         <Segments ariaLabel="Source" options={SOURCES} value={source} onSelect={setSource} />
         <Segments ariaLabel="Motion" options={MOTION} value={still ? 'still' : 'full'} onSelect={setMotion} />
         <Btn onClick={() => setReadAt(Date.now())}>New reading</Btn>
+        <Segments
+          ariaLabel="Size"
+          options={SIZES}
+          value={compact ? 'compact' : 'full'}
+          onSelect={(size) => setCompact(size === 'compact')}
+        />
         <Btn aria-pressed={off3d} onClick={() => setOff3d((on) => !on)}>
           {off3d ? '3D on' : '3D off'}
         </Btn>
         {stats ? (
           <Meta className={styles.stats}>
             <span data-testid="body-stats">
-              {`${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k triangles · ${Math.round(stats.targetBytes / 1048576)} MB targets · ${stats.level}`}
+              {`${stats.calls} draws · ${Math.round(stats.triangles / 1000)}k triangles · ${Math.round(stats.targetBytes / 1048576)} MB targets · ${Math.round(stats.textureBytes / 1048576)} MB map · ${stats.level}`}
             </span>
           </Meta>
         ) : null}
       </header>
-      <div className={styles.hero}>
+      <div
+        className={styles.hero}
+        data-compact={compact || undefined}
+        style={compact ? { width: Number(query.get('compact')) || 640 } : undefined}
+      >
         <BodyHologram
           key={off3d ? 'off' : 'on'}
           state={state}
           reduced={still}
-          initial={(query.get('muscle') as RegionId | null) ?? null}
+          initial={isRegion(asked) ? asked : null}
+          compact={compact}
           onStats={setStats}
           {...(off3d ? { loadThree: noThree } : {})}
         />

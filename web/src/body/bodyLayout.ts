@@ -12,29 +12,50 @@ export interface BodyLayout {
   /** How far from the middle the label sits, and the farthest its outer edge may go. */
   labelGap: number;
   labelEnd: number;
+  /** Height of the strip under the feet that holds the label when there is no room beside the figure, else 0. */
+  dock: number;
+  /** Extra height kept free above the head on a short stage, for the line of words at the top. */
+  crown: number;
+  /** Rungs of a ladder: fewer on a short one, so they never close up. */
+  rungs: number;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
+/** Room beside the strain ladder for the bracket of the usual range. */
+const EDGE = 24;
+/** The label beside the figure is at least this wide. */
+const LABEL = 216;
+
+/** Text on the stage: 12 px, and larger on a tall stage. Same sum as --hud in the style sheet. */
+export const hudSize = (height: number): number => Math.max(12, height * 0.0135);
+
 export function bodyLayout(width: number, height: number): BodyLayout {
+  const text = hudSize(height);
   const barWidth = Math.round(clamp(height * 0.075, 28, 96));
-  const tall = Math.round(height * 0.66);
-  const y = Math.round(height * 0.19);
+  const reach = Math.round(Math.min(Math.max(height * 0.6, 250), width / 2 - EDGE - barWidth / 2));
+  const labelGap = Math.round(height * 0.2);
+  const labelEnd = reach - Math.round(barWidth / 2) - 16;
+  const dock = labelEnd - labelGap < LABEL * (text / 12) ? Math.round(text * 5) : 0;
+  const free = height - dock;
+  // On a short stage the words above and below a ladder still need their lines.
+  const y = Math.round(Math.max(free * 0.19, 12 + text * 4.5));
+  const tall = Math.round(Math.min(free * 0.66, free - y - 24 - text * 1.5));
   const middle = Math.round(width / 2);
-  const reach = Math.round(Math.min(height * 0.6, width / 2 - 24 - barWidth / 2));
   return {
     recovered: { x: middle - reach - Math.round(barWidth / 2), y, width: barWidth, height: tall },
     strain: { x: middle + reach - Math.round(barWidth / 2), y, width: barWidth, height: tall },
-    labelGap: Math.round(height * 0.2),
-    labelEnd: Math.max(width * 0.3, reach - Math.round(barWidth / 2) - 16),
+    labelGap,
+    labelEnd,
+    dock,
+    crown: Math.round(Math.max(0, text * 2 + 10 - free * 0.05)),
+    rungs: 8 * Math.round(clamp(tall / 6.8, 32, 72) / 8),
   };
 }
 
-const RUNGS = 72;
-
 /** Heights of the rungs, 0..1, closer together toward the bottom. The scale itself stays linear. */
-export const rungs = (): number[] =>
-  Array.from({ length: RUNGS + 1 }, (_, i) => {
-    const u = i / RUNGS;
+export const rungs = (count = 72): number[] =>
+  Array.from({ length: count + 1 }, (_, i) => {
+    const u = i / count;
     return u * (0.42 + 0.58 * u);
   });
