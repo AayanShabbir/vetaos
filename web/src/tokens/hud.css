@@ -7,7 +7,7 @@
   --hv-orb-track: var(--border-hairline);
   --hv-orb-disc-bg: var(--surface-control);
   --hv-orb-disc-border: var(--border-hairline-strong);
-  --hv-orb-disc-light: #ece2e2;
+  --hv-orb-disc-light: #dce8f0;
   --hv-orb-disc-shadow: 0 0 transparent;
   --hv-liquid-glass-bg: var(--hv-surface);
   --hv-liquid-glass-shadow: 0 0 transparent;
@@ -27,15 +27,15 @@
   --hv-harness-opencode-bar: var(--hv-text-secondary);
 
   /* Solar stage. Read by script, so plain colours only. The scrim is solid: it covers the space picture. */
-  --solar-bg: #080606;
-  --solar-starfield: #080606;
-  --solar-sun-color: #bdaaaa;
-  --solar-sun-glow: #080606;
-  --solar-ambient-light: #845050;
-  --solar-sun-light: #ece2e2;
-  --solar-orbit-ring: #332020;
-  --solar-orbit-ring-active: #845050;
-  --solar-earth-atmosphere: #845050;
+  --solar-bg: #05070a;
+  --solar-starfield: #05070a;
+  --solar-sun-color: #a3b5c2;
+  --solar-sun-glow: #05070a;
+  --solar-ambient-light: #5a7385;
+  --solar-sun-light: #dce8f0;
+  --solar-orbit-ring: #22303c;
+  --solar-orbit-ring-active: #5a7385;
+  --solar-earth-atmosphere: #5a7385;
   --solar-fallback-scrim: var(--bg-void);
 
   /* Station accents. One accent for all: green is what you can act on or have chosen. */

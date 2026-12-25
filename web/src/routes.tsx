@@ -1,4 +1,4 @@
-import { Suspense, type ComponentType, type ReactNode, useEffect, useRef } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactNode, useEffect, useRef } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { DomainsProvider } from './data/domainsStore';
 import { EngineProvider } from './data/engineStore';
@@ -6,8 +6,11 @@ import { desktopLedgerTransport } from './desktop/bridge';
 import { LedgerProvider } from './ledger/ledgerStore';
 import { StationProvider } from './shell/useStation';
 
+const LabRoute = lazy(() => import('./lab/LabRoute'));
+
+// Pages outside the shell.
 function isGalleryPath(pathname: string): boolean {
-  return pathname === '/gallery' || pathname === '/gallery/';
+  return pathname === '/gallery' || pathname === '/gallery/' || pathname.startsWith('/lab');
 }
 
 export interface AppRouteTreeProps {
@@ -36,12 +39,13 @@ export function AppRouteTree({ shell, gallery: Gallery }: AppRouteTreeProps) {
     <Suspense
       fallback={
         <main role="status" aria-live="polite" aria-busy="true">
-          Loading gallery
+          Loading
         </main>
       }
     >
       <Routes>
         <Route path="/gallery" element={<Gallery />} />
+        <Route path="/lab/:name?" element={<LabRoute />} />
         <Route
           path="*"
           element={

@@ -12,28 +12,28 @@
 1. **One frame.** Every Engine screen has the same order: sidebar, page heading, body, bottom status bar.
 2. **One kit.** Screens are built from `web/src/components/kit/kit.tsx`. A screen adds layout, not new controls.
 3. **One type scale and two cuts.** Stylelint rejects raw pixel font sizes and raw cut radii. Both cuts are 0.
-4. **Terminal, not game HUD.** The model is tmux, btop, lazygit and k9s: solid near-black ground, 1px solid lines, square corners. A status dot may stay round. The cut and chamfer tokens keep their names (`--cut-panel`, `--cut-control`, `--hv-chamfer-sm`) and are all 0.
+4. **Cold Steel.** A hacker terminal with the presence of a command deck: near-black and gunmetal, 1px solid lines, square corners, ice light. One hero graphic for each screen, and it always shows data. The cut and chamfer tokens keep their names (`--cut-panel`, `--cut-control`, `--hv-chamfer-sm`) and are 0.
 5. **Colour has a meaning.** See section 2. The one bright element in a view is what is chosen or the main button, in inverse video (`--hv-text-primary` ground, `--hv-surface-obsidian` ink). A filled red block always means failure.
-6. **Red means here.** `--hv-accent` marks what you can act on, what is chosen, and keyboard focus, on every screen.
-7. **Clean first.** No dead buttons, no decoration that carries no information, no empty band where real information exists.
+6. **Ice means here, red means critical.** `--hv-accent` (ice) marks what you can act on, what is chosen, and keyboard focus. Red is only for failed, dangerous and stop: a healthy screen has no red pixel.
+7. **No cause, no effect.** Every effect comes from data or from the owner's action. Glow: one hero and one focused item. Glitch: 180 ms, once, when a value or link breaks. Scanlines: 3%, on graphics only. Bloom: inside heroes only. Brackets: focus, the hero, or the panel Veta points at. Reduced motion shows a still frame that still updates. No dead buttons and no invented numbers.
 
 ### 1.1 Backdrop
 
-The ground is `--bg-void`, flat. No photo, wallpaper, starfield or planet behind the work. The Overview Earth is content, not a backdrop, and stays: drag to turn, scroll to zoom, pause, reset. Harness pins sit on the surface, machines in a high orbit, open tasks in a low orbit.
+The ground is `--bg-void`, flat. No photo, wallpaper, starfield or planet behind the work. The Engine has no Earth, globe or planet.
 
 ### 1.2 Grounds and lines (once liquid glass)
 
 | Tier | Dark | Light | Token |
 | --- | --- | --- | --- |
-| window | `#080606` | `#f6f2f2` | `--bg-void` |
-| card, panel | `#0e0a0a` | `#fbf9f9` | `--hv-surface`, `--glass-card-fill` |
-| row, control | `#160f0f` | `#f3eeee` | `--glass-row-fill`, `--surface-control` |
-| hover | `#221515` | `#f1ebeb` | `--surface-control-hover` |
-| selected | `#3a1215` | `#fbe6e6` | `--surface-node-selected` |
-| line | `#332020` | `#cfc2c2` | `--hv-edge-dim`, `--border-hairline` |
-| strong line | `#845050` | `#8d7676` | `--border-hairline-strong` |
+| window | `#05070a` | `#f2f6f8` | `--bg-void` |
+| card, panel | `#0b1016` | `#f8fafb` | `--hv-surface`, `--glass-card-fill` |
+| row, control | `#131b24` | `#edf2f5` | `--glass-row-fill`, `--surface-control` |
+| hover | `#1a2530` | `#e8eff3` | `--surface-control-hover` |
+| selected | `#12303d` | `#d9eef5` | `--surface-node-selected` |
+| line | `#22303c` | `#bccad4` | `--hv-edge-dim`, `--border-hairline` |
+| strong line | `#5a7385` | `#7d909e` | `--border-hairline-strong` |
 
-No glow, blur, shadow, gradient, sheen, tilt or specular edge. The `--glass-*`, fringe and tilt tokens keep their names, and every saved glass, fringe or tilt setting gives this same solid skin, so `prefers-reduced-transparency` has nothing left to remove. A token that was a shadow, blur, gradient or picture is `none`. Do not put one in a comma list: `none` there drops the whole declaration.
+No blur, glass, sheen, tilt or specular edge. The `--glass-*`, fringe and tilt tokens keep their names, and every saved glass, fringe or tilt setting gives this same solid skin, so `prefers-reduced-transparency` has nothing left to remove.
 
 ---
 
@@ -43,14 +43,14 @@ Dark mode is the design target; light follows the same rules. Text clears 4.5:1 
 
 | Meaning | Dark | Light | Token |
 | --- | --- | --- | --- |
-| act on it, chosen, focus | `#ff4b45` | `#b3161c` | `--hv-accent` |
-| healthy, done | `#cbbcbc` | `#5a4646` | `--hv-status-working`, `--apple-green` |
-| waiting, needs you | `#e3b341` | `#8a5a00` | `--hv-status-idle`, `--hv-status-attention`, `--apple-amber` |
-| failed, dangerous | `#ff4b45` | `#b3161c` | `--hv-status-offline`, `--apple-red` |
-| running now | `#ffffff` | `#1f1818` | `--apple-blue` |
-| primary ink | `#ece2e2` | `#1f1818` | `--hv-text-primary` |
-| secondary ink | `#bdaaaa` | `#4d3b3b` | `--hv-text-secondary` |
-| lowest ink | `#9e8a8a` | `#6b5555` | `--hv-text-tertiary` |
+| act on it, chosen, focus | `#7fe3ff` | `#0a5f7a` | `--hv-accent` |
+| healthy, done | `#9fb3c1` | `#41535f` | `--hv-status-working`, `--apple-green` |
+| waiting, needs you | `#f2b24c` | `#8a5a00` | `--hv-status-idle`, `--hv-status-attention`, `--apple-amber` |
+| failed, dangerous | `#ff4d4d` | `#b3161c` | `--hv-status-offline`, `--apple-red` |
+| running now | `#f2fcff` | `#111c24` | `--apple-blue` |
+| primary ink | `#dce8f0` | `#111c24` | `--hv-text-primary` |
+| secondary ink | `#a3b5c2` | `#3b4d5b` | `--hv-text-secondary` |
+| lowest ink | `#7d909e` | `#566a78` | `--hv-text-tertiary` |
 
 Roles, harnesses, courses, stations and chart series have no colour of their own: they use neutral ink and are told apart by name, icon and place (`--hv-role-*`, `--hv-harness-*`). Danger buttons have a red line and red ink. Other buttons have a 1px line on a transparent ground.
 

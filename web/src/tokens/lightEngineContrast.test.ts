@@ -76,10 +76,10 @@ function ratioFor(name: string): number {
 }
 
 describe('light Engine palette contrast (computed from token values)', () => {
-  it('ships the near-white panel, dark ink, and red accent', () => {
-    expect(light['--hv-surface']?.toUpperCase()).toBe('#FBF9F9');
-    expect(light['--hv-text-primary']?.toUpperCase()).toBe('#1F1818');
-    expect(light['--hv-focus-ring']?.toUpperCase()).toBe('#B3161C');
+  it('ships the near-white panel, dark ink, and steel-blue accent', () => {
+    expect(light['--hv-surface']?.toUpperCase()).toBe('#F8FAFB');
+    expect(light['--hv-text-primary']?.toUpperCase()).toBe('#111C24');
+    expect(light['--hv-focus-ring']?.toUpperCase()).toBe('#0A5F7A');
   });
 
   it('keeps body and label text at >= 4.5:1 on the light surface', () => {
@@ -116,7 +116,7 @@ describe('light Engine palette contrast (computed from token values)', () => {
 
   it('draws quiet panel lines in the one normal line colour', () => {
     for (const name of ['--hv-edge-dim', '--hv-card-border', '--hv-border-ice'])
-      expect(light[name], name).toBe('#cfc2c2');
+      expect(light[name], name).toBe('#bccad4');
   });
 
   it('emits the light overrides in the single generated light theme block', () => {
@@ -124,9 +124,9 @@ describe('light Engine palette contrast (computed from token values)', () => {
     const lightBlocks = css.match(/^:root\[data-theme='light'\] \{$/gm) ?? [];
     expect(lightBlocks).toHaveLength(1);
     for (const name of [
-      '--hv-surface: #fbf9f9;',
-      '--hv-text-primary: #1f1818;',
-      '--hv-focus-ring: #b3161c;',
+      '--hv-surface: #f8fafb;',
+      '--hv-text-primary: #111c24;',
+      '--hv-focus-ring: #0a5f7a;',
     ]) {
       expect(css).toContain(name);
     }

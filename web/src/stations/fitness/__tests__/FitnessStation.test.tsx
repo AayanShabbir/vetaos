@@ -148,10 +148,10 @@ describe('P6b FitnessStation read-only shell', () => {
     style.textContent = css;
     document.head.appendChild(style);
     expect(getComputedStyle(document.documentElement).getPropertyValue('--surface-scrim-dark').trim()).toBe(
-      '#0e0a0a',
+      '#0b1016',
     );
     expect(getComputedStyle(document.documentElement).getPropertyValue('--glass-solid-fallback').trim()).toBe(
-      '#0e0a0a',
+      '#0b1016',
     );
     style.remove();
   });

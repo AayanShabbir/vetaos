@@ -308,7 +308,9 @@ export function analyzeSrcReachability(webRootDir: string): ReachabilityReport {
     return visited;
   };
 
-  const prodSet = fs.existsSync(mainAbs) ? scanGraph([mainEntry]) : new Set<string>();
+  // LabRoute finds its pages with import.meta.glob, which this scan cannot follow.
+  const labPages = allSrcFiles.filter((f) => /^src\/lab\/[^/]+\/index\.tsx$/.test(f));
+  const prodSet = fs.existsSync(mainAbs) ? scanGraph([mainEntry, ...labPages]) : new Set<string>();
   const testSet = scanGraph(testRoots);
 
   const productionReachable = Array.from(prodSet).sort();
