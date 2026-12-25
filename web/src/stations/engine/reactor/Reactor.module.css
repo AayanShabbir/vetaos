@@ -1,0 +1,335 @@
+.reactor {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--type-data-size);
+  line-height: var(--type-data-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.info {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reactor p,
+.reactor dl,
+.reactor dd {
+  margin: 0;
+}
+
+.reactor b {
+  font-weight: 500;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.answer {
+  flex: 1;
+  min-width: 0;
+}
+
+.work {
+  font-size: var(--type-heading-size);
+  font-weight: 500;
+  line-height: var(--type-heading-line);
+}
+
+.wrong {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.wrong > span {
+  white-space: normal;
+}
+
+.source {
+  flex: none;
+  max-width: 40%;
+  color: var(--text-secondary);
+  line-height: var(--type-heading-line);
+  text-align: right;
+}
+
+.reason {
+  display: block;
+  color: var(--text-tertiary);
+  line-height: var(--type-label-line);
+}
+
+.stages {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  color: var(--text-tertiary);
+}
+
+.stages > div {
+  display: flex;
+  gap: 8px;
+}
+
+.stages dd {
+  color: var(--text-secondary);
+}
+
+.stages [data-some] dd {
+  color: var(--text-primary);
+}
+
+.stages [data-stage='needsYou'][data-some],
+.stages [data-stage='needsYou'][data-some] dd {
+  color: var(--hv-status-attention);
+}
+
+.facts {
+  flex: none;
+  min-height: calc(var(--type-data-line) * 2);
+  color: var(--text-tertiary);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.key[data-chosen] {
+  color: var(--text-secondary);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  gap: 24px;
+  min-height: 0;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stage[hidden],
+.table[hidden] {
+  display: none;
+}
+
+.stage:focus-visible {
+  outline: 1px solid var(--focus-ring-color);
+  outline-offset: -1px;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+}
+
+.canvas canvas {
+  display: block;
+}
+
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.lines line {
+  stroke: var(--border-hairline-strong);
+  stroke-width: 1;
+}
+
+.lines line[data-on] {
+  stroke: var(--hv-accent);
+}
+
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 118px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  line-height: var(--type-label-line);
+  user-select: none;
+}
+
+.label b {
+  display: block;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label[data-side='left'] {
+  text-align: right;
+}
+
+.key[data-chosen] b,
+.label[aria-selected='true'] b {
+  color: var(--hv-accent);
+}
+
+.reactor[data-phase='loading'] .canvas,
+.reactor[data-phase='loading'] .label,
+.reactor[data-phase='loading'] .lines {
+  visibility: hidden;
+}
+
+.reactor[data-compact] .lines,
+.reactor[data-compact] .label {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.table {
+  flex: 0 1 640px;
+  overflow: auto;
+  min-width: 0;
+}
+
+.source[data-source='live'] b {
+  color: var(--hv-accent);
+}
+
+.none {
+  color: var(--text-tertiary);
+}
+
+.note {
+  padding-top: 8px;
+  color: var(--text-tertiary);
+}
+
+.notice {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+/* The words stand beside the machine when that leaves the larger ring. */
+.reactor[data-beside] .frame {
+  flex-direction: row;
+  gap: 24px;
+}
+
+.reactor[data-beside] .info {
+  flex: 0 0 264px;
+  gap: 24px;
+}
+
+.reactor[data-beside] .head,
+.reactor[data-beside] .stages,
+.reactor[data-beside] .key {
+  flex-direction: column;
+}
+
+.reactor[data-beside] .head {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.reactor[data-beside] .answer {
+  flex: none;
+}
+
+.reactor[data-beside] .source {
+  max-width: none;
+  line-height: var(--type-data-line);
+  text-align: left;
+}
+
+.reactor[data-beside] .stages {
+  gap: 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.reactor[data-beside] .stages > div {
+  justify-content: space-between;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.reactor[data-beside] .key {
+  gap: 4px;
+}
+
+/* A small panel: the chosen tool's facts take the place of the stage counts, so the machine does not move. */
+.reactor[data-compact] .head {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.reactor[data-compact] .answer {
+  flex: 1 0 100%;
+}
+
+.reactor[data-compact] .source {
+  flex: 1;
+  max-width: none;
+  text-align: left;
+}
+
+.reactor[data-compact] .stages,
+.reactor[data-compact] .key {
+  gap: 0 16px;
+}
+
+.reactor[data-compact]:not([data-beside]) .info {
+  display: grid;
+  gap: 4px;
+}
+
+.reactor[data-compact]:not([data-beside]) .stages,
+.reactor[data-compact]:not([data-beside]) .facts {
+  grid-area: 2 / 1;
+}
+
+.reactor[data-compact]:not([data-chosen]) .facts,
+.reactor[data-compact][data-chosen]:not([data-beside]) .stages {
+  visibility: hidden;
+}
+
+.reactor[data-compact] .main {
+  flex-direction: column;
+}
+
+.reactor[data-compact] .table {
+  flex: 0 1 auto;
+  max-height: 60%;
+}

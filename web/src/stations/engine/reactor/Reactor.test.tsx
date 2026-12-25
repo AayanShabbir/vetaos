@@ -1,0 +1,178 @@
+import { act, createRef } from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Reactor, type ReactorHandle } from './Reactor';
+import { createReactorScene, type ReactorScene } from './reactorScene';
+import type { ReactorState, ReactorTool } from './types';
+
+vi.mock('./reactorScene', () => ({ createReactorScene: vi.fn() }));
+
+const scene = {
+  update: vi.fn(),
+  setReducedMotion: vi.fn(),
+  resize: vi.fn(),
+  pause: vi.fn(),
+  resume: vi.fn(),
+  dispose: vi.fn(),
+  pulse: vi.fn(),
+  choose: vi.fn(),
+  lean: vi.fn(),
+  toolAt: vi.fn(() => null),
+  setPalette: vi.fn(),
+  stats: vi.fn(),
+} satisfies ReactorScene;
+const loadThree = () => Promise.resolve({});
+
+const tool = (id: string, over: Partial<ReactorTool> = {}): ReactorTool => ({
+  id,
+  name: id.toUpperCase(),
+  share: 0.5,
+  active: 2,
+  eventsPerSecond: 3,
+  state: 'running',
+  lastEventAt: null,
+  limitLeft: 0.4,
+  ...over,
+});
+const state: ReactorState = {
+  source: { state: 'sample', asOf: '2026-12-25T14:32:00Z' },
+  tools: [
+    tool('a'),
+    tool('b', { state: 'waiting' }),
+    tool('c', { state: 'unknown', share: null, active: Number.NaN, limitLeft: null }),
+  ],
+  stages: { waiting: 1, running: 2, checking: 3, needsYou: 1, doneToday: 47 },
+  alive: 4,
+};
+const onSelect = vi.fn();
+const show = async (over: Partial<Parameters<typeof Reactor>[0]> = {}) => {
+  const view = render(
+    <Reactor state={state} reduced={false} onSelect={onSelect} loadThree={loadThree} {...over} />,
+  );
+  await act(async () => {});
+  return view;
+};
+const phase = () => screen.getByTestId('reactor').dataset.phase;
+const stage = () => screen.getByRole('listbox', { hidden: true });
+const picked = () =>
+  stage().querySelector('[aria-selected="true"]')?.getAttribute('data-tool') ?? null;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(createReactorScene).mockReset().mockReturnValue(scene);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('what the reactor says without the picture', () => {
+  it('answers the three questions, with the source', async () => {
+    await show();
+    expect(screen.getByText('Working: 4 runs on A and B.')).toBeInTheDocument();
+    expect(screen.getByText('B needs you')).toBeInTheDocument();
+    expect(screen.getByText('SAMPLE')).toBeInTheDocument();
+    expect(screen.getByText('Done today').nextSibling).toHaveTextContent('47');
+  });
+
+  it('does not say that all is well now from an old reading', async () => {
+    const tools = [tool('a')];
+    await show({
+      state: { ...state, tools, stages: null, source: { state: 'stale', asOf: null } },
+    });
+    expect(screen.getByText('Nothing was wrong then')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing is wrong')).toBeNull();
+  });
+
+  it('has every tool in a table, with unknown as unknown', async () => {
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'Table' }));
+    const row = within(screen.getByRole('table')).getByRole('button', { name: 'C' }).closest('tr')!;
+    expect(row).toHaveTextContent('Not known');
+    expect(row).not.toHaveTextContent('0%');
+  });
+
+  it('shows the table when there is no WebGL2', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(createReactorScene).mockImplementation(() => {
+      throw new Error('WebGL2 is not available');
+    });
+    await show();
+    expect(phase()).toBe('failed');
+    expect(screen.getByRole('table')).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('3D is off here');
+  });
+});
+
+describe('choosing a tool', () => {
+  it('moves with the arrows, opens with Enter, clears with Escape', async () => {
+    const outside = vi.fn();
+    window.addEventListener('keydown', outside);
+    await show();
+    fireEvent.keyDown(stage(), { key: 'ArrowRight' });
+    expect(picked()).toBe('a');
+    expect(scene.choose).toHaveBeenLastCalledWith('a');
+    fireEvent.keyDown(stage(), { key: 'ArrowLeft' });
+    expect(picked()).toBe('c');
+    fireEvent.keyDown(stage(), { key: 'Home' });
+    expect(screen.getByText('Limit left: 40%')).toBeInTheDocument();
+    fireEvent.keyDown(stage(), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('a');
+    fireEvent.keyDown(stage(), { key: 'Escape' });
+    expect(picked()).toBeNull();
+    // Those keys were for the reactor. The next Escape is for the shell.
+    expect(outside).not.toHaveBeenCalled();
+    fireEvent.keyDown(stage(), { key: 'Escape' });
+    expect(outside).toHaveBeenCalledOnce();
+    window.removeEventListener('keydown', outside);
+  });
+
+  it('opens a tool from its name', async () => {
+    await show();
+    fireEvent.click(stage().querySelector('[data-tool="b"]')!);
+    expect(onSelect).toHaveBeenCalledWith('b');
+  });
+});
+
+describe('the life of the picture', () => {
+  it('gives the scene its data, events and motion setting', async () => {
+    const ref = createRef<ReactorHandle>();
+    const view = await show({ ref });
+    expect(scene.update).toHaveBeenCalledWith(state);
+    ref.current!.pulse('a', 'done');
+    expect(scene.pulse).toHaveBeenCalledWith('a', 'done');
+    view.rerender(<Reactor state={state} reduced onSelect={onSelect} loadThree={loadThree} />);
+    expect(scene.setReducedMotion).toHaveBeenLastCalledWith(true);
+  });
+
+  it('stops drawing while the page is hidden', async () => {
+    await show();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange'));
+    expect(scene.pause).toHaveBeenCalled();
+    scene.resume.mockClear();
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event('visibilitychange'));
+    expect(scene.resume).toHaveBeenCalled();
+  });
+
+  it('shows the table when the context is lost, and starts again when it comes back', async () => {
+    await show();
+    const first = document.querySelector('canvas')!;
+    const lost = new Event('webglcontextlost', { cancelable: true });
+    fireEvent(first, lost);
+    expect(lost.defaultPrevented).toBe(true);
+    expect(phase()).toBe('lost');
+    expect(screen.getByRole('table')).toBeVisible();
+    fireEvent(first, new Event('webglcontextrestored'));
+    await act(async () => {});
+    expect(phase()).toBe('ready');
+    expect(scene.dispose).toHaveBeenCalledOnce();
+    expect(document.querySelectorAll('canvas')).toHaveLength(1);
+    expect(document.querySelector('canvas')).not.toBe(first);
+  });
+
+  it('frees the scene when it leaves', async () => {
+    const view = await show();
+    view.unmount();
+    expect(scene.dispose).toHaveBeenCalledOnce();
+    expect(document.querySelector('canvas')).toBeNull();
+  });
+});
