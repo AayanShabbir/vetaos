@@ -1,0 +1,15 @@
+.page {
+  height: 100dvh;
+  min-height: 720px;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.controls button[aria-checked='true'] {
+  color: var(--hv-accent);
+}
