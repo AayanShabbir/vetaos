@@ -32,7 +32,7 @@
 }
 
 .shape[data-state='ready'] {
-  color: var(--hv-accent);
+  color: var(--text-primary);
 }
 
 .shape[data-state='open'] {

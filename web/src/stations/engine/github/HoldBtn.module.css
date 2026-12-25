@@ -14,7 +14,7 @@
 .hold::before {
   position: absolute;
   inset: 0;
-  background: var(--hv-accent);
+  background: var(--surface-node-selected);
   transform: scaleX(0);
   transform-origin: left;
   content: '';

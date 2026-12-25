@@ -96,7 +96,8 @@
 
 /* The one thing that glows: a way that is open to the end. */
 [data-tone='ready'] > :is(.done, .next, .home) {
-  stroke: var(--hv-accent);
+  stroke: var(--text-primary);
+  stroke-width: 1;
 }
 
 [data-on] > .done {
@@ -104,11 +105,11 @@
 }
 
 [data-tone='ready'][data-on] > .done {
-  stroke: var(--hv-accent);
+  stroke: var(--text-primary);
 }
 
 .arrow.arrow {
-  fill: var(--hv-accent);
+  fill: var(--text-primary);
 }
 
 .word {
@@ -130,7 +131,7 @@
 }
 
 .word[data-state='ready'] {
-  fill: var(--hv-accent);
+  fill: var(--text-primary);
 }
 
 [data-on] .word:is([data-state='pass'], [data-state='skipped'], [data-state='unknown']) {
@@ -163,8 +164,8 @@
 }
 
 .commit[data-on] {
-  fill: var(--hv-accent);
-  stroke: var(--hv-accent);
+  fill: var(--text-primary);
+  stroke: var(--text-primary);
 }
 
 .newest {
@@ -208,7 +209,7 @@
 }
 
 .verdict[data-tone='ready'] {
-  color: var(--hv-accent);
+  color: var(--text-primary);
 }
 
 .verdict[data-broke] {
@@ -247,12 +248,10 @@
 }
 
 .lane.lane:hover {
-  border-color: var(--border-hairline-strong);
-  background: transparent;
+  background: var(--surface-control-hover);
 }
 
 .lane.lane[aria-pressed='true'] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
 }
 
@@ -298,7 +297,7 @@
   top: 3px;
   width: 17px;
   height: 17px;
-  border: 1px solid var(--hv-accent);
+  border: 1px solid var(--text-primary);
   pointer-events: none;
 }
 

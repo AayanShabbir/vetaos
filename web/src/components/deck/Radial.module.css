@@ -54,7 +54,7 @@
 
 .sector[data-on] path {
   fill: var(--surface-node-selected);
-  stroke: var(--hv-accent);
+  stroke: var(--hv-text-primary);
 }
 
 .sector[data-on] text {
@@ -104,7 +104,7 @@
 }
 
 .label[data-on] {
-  border-color: var(--hv-accent);
+  border-color: var(--hv-text-primary);
   background: var(--surface-node-selected);
 }
 

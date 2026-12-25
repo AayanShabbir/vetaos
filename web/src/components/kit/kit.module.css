@@ -341,7 +341,7 @@
 }
 
 .rowOn .rowTitle {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
 }
 
 .rowMeta {
@@ -399,7 +399,7 @@
 }
 
 .table tr[aria-selected='true'] td:first-child {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
 }
 
 .table tr[data-clickable]:not([aria-selected='true']):hover td {
@@ -527,7 +527,7 @@
 
 .taskCardOn,
 .taskCardOn:hover {
-  border-color: var(--hv-accent);
+  border-color: var(--hv-text-secondary);
   background: var(--surface-node-selected);
 }
 
@@ -592,7 +592,7 @@
   color: var(--hv-text-primary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   background: var(--hv-panel-solid);
-  border: 1px solid var(--hv-card-border);
+  border-radius: var(--radius-panel);
 }
 
 .headingTitle {

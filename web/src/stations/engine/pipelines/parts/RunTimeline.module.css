@@ -69,13 +69,10 @@
   background: var(--border-hairline-strong);
 }
 
-/* The critical path is a double line everywhere: in the graph, here and in the key. */
+/* The critical path is a white 2px line everywhere: in the graph, here and in the key. */
 .link[data-critical] {
-  width: 3px;
-  border: solid var(--text-primary);
-  border-width: 0 1px;
-  background: transparent;
-  transform: translateX(-1px);
+  width: 2px;
+  background: var(--text-primary);
 }
 
 .link[data-future] {
@@ -132,7 +129,7 @@
 }
 
 .lane[aria-pressed='true'] .name {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
 }
 
 .track {

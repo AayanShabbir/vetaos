@@ -11,7 +11,7 @@
 }
 
 .thumb:hover {
-  border-color: var(--hv-accent);
+  border-color: var(--hv-text-secondary);
 }
 
 .thumb svg {

@@ -64,12 +64,12 @@
 
 .chosen {
   fill: var(--surface-node-selected);
-  stroke: var(--hv-accent);
+  stroke: none;
 }
 
 .cursor {
   fill: none;
-  stroke: var(--hv-accent);
+  stroke: var(--text-primary);
 }
 
 .caption {
@@ -147,7 +147,7 @@
 }
 
 .dot:hover .hit {
-  stroke: var(--hv-accent);
+  stroke: var(--text-primary);
 }
 
 .legend {

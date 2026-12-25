@@ -61,7 +61,6 @@ export function GraphEdge({
     >
       <title>{`${names[0]} to ${names[1]}: ${STATE[handover.state]}${waited ? `, waited ${fmtDuration(waited)}` : ''}${critical ? '. On the critical path' : ''}`}</title>
       <path d={d} data-line className={styles.line} />
-      {critical ? <path d={d} data-line className={styles.core} /> : null}
       {goes ? <path className={styles.arrow} d={`M${end.x} ${end.y}l-6 -4v8z`} /> : null}
       {handover.state === 'held' ? (
         <path className={styles.held} d={`M${start.x + 10} ${start.y - 6}l6 6-6 6-6-6z`} />

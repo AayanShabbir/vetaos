@@ -1,8 +1,9 @@
 .hold.hold {
   position: relative;
   overflow: hidden;
-  border-color: var(--hv-accent);
-  color: var(--hv-accent);
+  border-color: transparent;
+  background: var(--surface-control);
+  color: var(--text-primary);
   font-weight: 500;
   touch-action: none;
   user-select: none;
@@ -14,13 +15,13 @@
 }
 
 .hold.hold[data-look='outline'] {
-  border-color: var(--border-hairline-strong);
+  border-color: transparent;
   color: var(--text-primary);
 }
 
 .hold.hold:disabled,
 .hold.hold[aria-disabled='true'] {
-  border-color: var(--border-hairline-strong);
+  border-color: transparent;
   color: var(--text-tertiary);
 }
 
@@ -28,8 +29,7 @@
   position: absolute;
   inset: 0;
   background: var(--surface-node-selected);
-  border-right: 2px solid var(--hv-accent);
-  transform: translateX(-101%);
+   transform: translateX(-101%);
 }
 
 .hold[data-look='danger'] .fill {

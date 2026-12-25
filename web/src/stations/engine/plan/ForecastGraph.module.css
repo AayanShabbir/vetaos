@@ -116,7 +116,7 @@
 }
 
 .bar[data-selected='true'] .box {
-  stroke: var(--hv-accent);
+  fill: var(--surface-node-selected);
 }
 
 /* No times: the place in the order is known, the length is not. */
@@ -171,7 +171,7 @@
 
 .chain path {
   fill: none;
-  stroke: var(--hv-accent);
+  stroke: var(--text-primary);
   stroke-width: 3;
   stroke-dasharray: 1;
   animation: reach calc(var(--motion-settle) * 2) var(--ease-settle) 1 both;
@@ -216,7 +216,6 @@
 }
 
 .node.node[aria-pressed='true'] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
   color: var(--text-primary);
 }
@@ -275,6 +274,7 @@
 
 .step[data-selected='true'] :is(.name, .second) {
   background: var(--surface-node-selected);
+  color: var(--text-primary);
 }
 
 .id,
@@ -304,7 +304,7 @@
 }
 
 .step:hover .name {
-  color: var(--hv-accent);
+  color: var(--text-primary);
 }
 
 .step[data-dim]:not([data-selected='true']) :is(.name, .second, .state),

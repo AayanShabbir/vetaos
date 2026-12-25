@@ -121,7 +121,7 @@
 }
 
 .link:hover:not(:disabled) {
-  border-color: var(--hv-accent);
+  border-color: var(--hv-text-secondary);
   background: var(--surface-control-hover);
 }
 

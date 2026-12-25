@@ -80,7 +80,7 @@
 }
 
 .name.name:hover {
-  border-color: var(--hv-accent);
+  border-color: var(--hv-text-primary);
 }
 
 .folder,
@@ -99,7 +99,7 @@
 }
 
 .row[data-here] .file {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
   font-weight: 500;
 }
 
@@ -162,7 +162,7 @@
 
 .bracket {
   fill: none;
-  stroke: var(--hv-accent);
+  stroke: var(--hv-text-primary);
 }
 
 .flag {
@@ -271,7 +271,7 @@
 
 .key [data-mark='here']::before {
   width: 8px;
-  border: solid var(--hv-accent);
+  border: solid var(--hv-text-primary);
   border-width: 0 1px;
 }
 

@@ -181,7 +181,7 @@
 }
 
 .code [data-here]:not(.pair) {
-  outline: 1px solid var(--hv-accent);
+  outline: 1px solid var(--hv-text-primary);
   outline-offset: -1px;
 }
 

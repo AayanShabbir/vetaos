@@ -46,7 +46,7 @@
 }
 
 .track:hover {
-  border-color: var(--hv-accent);
+  border-color: var(--hv-text-secondary);
 }
 
 .apple.checked,

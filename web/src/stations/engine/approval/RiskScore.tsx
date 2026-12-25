@@ -6,7 +6,7 @@ import { FreshPanel } from './FreshPanel';
 import { BANDS, RULES, type Risk } from './risk';
 import styles from './RiskScore.module.css';
 
-/** The sum as one bar with a piece for each reason, and every reason with its rule. */
+/** The sum as one solid bar with the band limits marked, and every reason with its rule. */
 export function RiskScore({ risk, source, onPlace }: { risk: Risk | null; source: Source; onPlace: NamedAction }) {
   const end = Math.max(100, risk?.score ?? 0);
   return (
@@ -20,9 +20,7 @@ export function RiskScore({ risk, source, onPlace }: { risk: Risk | null; source
             <StateChip tone={risk.tone}>{risk.word}</StateChip>
             <div className={styles.scale} aria-hidden="true">
               <div className={styles.bar}>
-                {risk.reasons.map((reason) => (
-                  <i key={reason.id} data-tone={reason.tone} style={{ width: `${(reason.points / end) * 100}%` }} />
-                ))}
+                <i data-tone={risk.tone} style={{ width: `${(risk.score / end) * 100}%` }} />
               </div>
               {BANDS.map((band) => (
                 <span key={band.from} className={styles.band} style={{ left: `${(band.from / end) * 100}%` }}>
