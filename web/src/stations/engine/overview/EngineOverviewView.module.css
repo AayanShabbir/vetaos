@@ -101,7 +101,8 @@
 /* Tables: the long column gives way, the short ones keep their width. */
 .clipFirst td:first-child,
 .clipFirstColumn td:first-child,
-.clipSecond td:nth-child(2) {
+.clipSecond td:nth-child(2),
+.clipThird td:nth-child(3) {
   width: 100%;
   max-width: 0;
   overflow: hidden;

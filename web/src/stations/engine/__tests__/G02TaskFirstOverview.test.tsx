@@ -44,7 +44,7 @@ describe('G02 task-first Engine overview', () => {
     expect(screen.queryByText('Step log')).toBeNull();
     expect(screen.queryByTestId('overview-signal')).toBeNull();
 
-    // Left: Needs you over Fleet health. Middle: GitHub | Tokens over the Earth. Right: Running now over Ask Veta.
+    // Left: Needs you over Fleet health. Middle: the hero slot over GitHub | Tokens. Right: Running now over Ask Veta.
     expect(screen.getByRole('heading', { name: 'Needs you' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Fleet health' })).toBeInTheDocument();
     expect(screen.getByTestId('overview-center-github')).toHaveAttribute('aria-selected', 'true');

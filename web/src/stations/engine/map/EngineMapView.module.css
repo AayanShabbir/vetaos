@@ -329,12 +329,6 @@
   }
 }
 
-/* Angled glass leans the side panel towards the field. */
-:root[data-tilt='3d'] .inspector {
-  transform: var(--hv-tilt-right);
-  transform-origin: 100% 50%;
-}
-
 @keyframes map-link {
   from { stroke-dashoffset: 7; }
   to { stroke-dashoffset: -93; }

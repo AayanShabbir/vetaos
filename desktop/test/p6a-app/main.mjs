@@ -96,7 +96,7 @@ if (scenario) {
       !!document.getElementById('panel-orbital') &&
       !!shell &&
       shell.getAttribute('data-domain') === 'engine' &&
-      shell.getAttribute('data-backdrop-owner') === 'earth'
+      shell.getAttribute('data-backdrop-owner') === 'none'
     );
   }
 
@@ -305,7 +305,7 @@ if (scenario) {
       };
     });
     assert(surface.shellDomain === 'engine', `Earth domain must be engine, got ${surface.shellDomain}`);
-    assert(surface.backdrop === 'earth', `Earth backdrop owner must be earth, got ${surface.backdrop}`);
+    assert(surface.backdrop === 'none', `Map backdrop owner must be none, got ${surface.backdrop}`);
     assert(surface.openWorkspaceVisible, 'earth-open-workspace must be visible on Earth');
     assert(surface.engineBackVisible, 'engine-back must be visible on Earth');
     assert(
@@ -465,7 +465,7 @@ if (scenario) {
     });
     assert(wsState.path === '/engine/workspace', `route must be /engine/workspace, got ${wsState.path}`);
     assert(wsState.orbital, 'Earth orbital panel must remain mounted under the workspace');
-    assert(wsState.backdrop === 'earth', `workspace backdrop must be earth, got ${wsState.backdrop}`);
+    assert(wsState.backdrop === 'none', `workspace backdrop must be none, got ${wsState.backdrop}`);
     assert(wsState.panelPresent, 'engine-workspace-panel must be present');
     assert(wsState.backVisible, 'workspace-back-to-earth must be visible');
     assert(
@@ -633,7 +633,7 @@ if (scenario) {
           !!document.getElementById('panel-orbital') &&
           !!document.getElementById('harness-dock') &&
           !!shell &&
-          shell.getAttribute('data-backdrop-owner') === 'earth'
+          shell.getAttribute('data-backdrop-owner') === 'none'
         );
       },
       [],
@@ -679,7 +679,7 @@ if (scenario) {
           !!document.getElementById('panel-orbital') &&
           !!document.getElementById('harness-dock') &&
           !!shell &&
-          shell.getAttribute('data-backdrop-owner') === 'earth'
+          shell.getAttribute('data-backdrop-owner') === 'none'
         );
       },
       [],

@@ -55,7 +55,7 @@ describe('P6b SettingsStation read-only shell', () => {
     );
   });
 
-  it('Appearance exposes theme and glass controls with local preferences', () => {
+  it('Appearance exposes the theme control, and no Glass control, with local preferences', () => {
     render(
       <MemoryRouter initialEntries={['/settings?settings=appearance']}>
         <AppRoutes />
@@ -63,8 +63,8 @@ describe('P6b SettingsStation read-only shell', () => {
     );
     fireEvent.click(screen.getByTestId('settings-theme-light'));
     expect(document.documentElement.dataset.theme).toBe('light');
-    fireEvent.click(screen.getByTestId('settings-glass-solid'));
-    expect(document.documentElement.dataset.glass).toBe('solid');
+    expect(localStorage.getItem('vetaos.v4.theme')).toBe('light');
+    expect(screen.queryByRole('group', { name: 'Glass' })).toBeNull();
   });
 
   it('Connections lists the decision sources read-only with no connect controls', () => {
@@ -269,31 +269,6 @@ describe('P6b SettingsStation read-only shell', () => {
     unmount();
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
-  });
-
-  it('T12: glass mode buttons update data-glass, storage', () => {
-    render(
-      <MemoryRouter initialEntries={['/settings?settings=appearance']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    const crystalBtn = screen.getByTestId('settings-glass-crystal');
-    const frostedBtn = screen.getByTestId('settings-glass-frosted');
-    const solidBtn = screen.getByTestId('settings-glass-solid');
-
-    expect(crystalBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(document.documentElement.getAttribute('data-glass')).toBe('crystal');
-
-    fireEvent.click(frostedBtn);
-    expect(frostedBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(document.documentElement.getAttribute('data-glass')).toBe('frosted');
-    expect(localStorage.getItem('vetaos.v5.glassMode')).toBe('frosted');
-
-    fireEvent.click(solidBtn);
-    expect(solidBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(document.documentElement.getAttribute('data-glass')).toBe('solid');
-    expect(localStorage.getItem('vetaos.v5.glassMode')).toBe('solid');
   });
 
   it('T13 (D1: M01/M02/M04): syncs selection/focus on mount/navigation, clears on unmount', () => {

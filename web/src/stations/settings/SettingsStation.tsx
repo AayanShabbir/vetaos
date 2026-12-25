@@ -17,7 +17,7 @@ import {
   type StationReadState,
 } from '../../components/StationReadout';
 import { HARNESS_SPECS } from '../../data/harnesses';
-import { useOptics, type GlassMode, type ThemeMode } from '../../hooks/useOptics';
+import { useOptics, type ThemeMode } from '../../hooks/useOptics';
 import { useStation } from '../../shell';
 import {
   LEGACY_SETTINGS_PAGES,
@@ -53,7 +53,7 @@ const PAGE_META: Record<Exclude<SettingsPaneId, LegacySettingsPageId>, SettingsP
   },
   appearance: {
     title: 'Appearance',
-    description: 'Theme and glass preferences. These are local display controls only.',
+    description: 'Theme, motion and transparency preferences. These are local display controls only.',
     source: 'VetaOS local preferences',
     noun: 'appearance rows',
   },
@@ -196,12 +196,6 @@ const THEMES: readonly { id: ThemeMode; label: string }[] = [
   { id: 'light', label: 'Light' },
 ];
 
-const GLASS_MODES: readonly { id: GlassMode; label: string }[] = [
-  { id: 'crystal', label: 'Crystal' },
-  { id: 'frosted', label: 'Frosted' },
-  { id: 'solid', label: 'Solid' },
-];
-
 function normalizePage(raw: string | undefined): SettingsPaneId {
   const value = (raw ?? '').toLowerCase();
   if (
@@ -268,7 +262,7 @@ function EvidenceRow({
 
 export function SettingsStation({ isExiting = false, readState }: SettingsStationProps) {
   const { activeSubTabs, selectSubTab } = useStation();
-  const { optics, setTheme, setGlass, setReducedMotion, setReduceTransparency } = useOptics();
+  const { optics, setTheme, setReducedMotion, setReduceTransparency } = useOptics();
   const page = normalizePage(activeSubTabs.settings);
   const meta = pageMeta(page);
   const legacyPage = LEGACY_SETTINGS_PAGES.find((candidate) => candidate.id === page) ?? null;
@@ -429,23 +423,6 @@ export function SettingsStation({ isExiting = false, readState }: SettingsStatio
                         onClick={() => setTheme(theme.id)}
                       >
                         {theme.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className={styles.controlGroup}>
-                  <span className={styles.controlLabel}>Glass</span>
-                  <div className={styles.buttonRow} role="group" aria-label="Glass">
-                    {GLASS_MODES.map((mode) => (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        className={styles.optionBtn}
-                        data-testid={`settings-glass-${mode.id}`}
-                        aria-pressed={optics.glass === mode.id ? 'true' : 'false'}
-                        onClick={() => setGlass(mode.id)}
-                      >
-                        {mode.label}
                       </button>
                     ))}
                   </div>

@@ -225,19 +225,12 @@ export function SystemDefaultsCard({ machine }: { machine: MachineId }) {
 }
 
 export function SystemAppearanceCard() {
-  const { optics, setEarthBackdrop, setReducedMotion, setHighContrast, setReduceTransparency } = useOptics();
+  const { optics, setReducedMotion, setHighContrast, setReduceTransparency } = useOptics();
   const switches = [
-    {
-      id: 'sys-switch-earth-backdrop',
-      label: 'Earth behind tabs',
-      desc: 'Keep 3D Earth visible behind tabs.',
-      checked: optics.earthBackdrop === 'on',
-      toggle: () => setEarthBackdrop(optics.earthBackdrop === 'on' ? 'off' : 'on'),
-    },
     {
       id: 'sys-switch-motion',
       label: 'Reduced motion',
-      desc: 'Freeze Earth rotation & dock sweep.',
+      desc: 'Still frames that keep updating.',
       checked: optics.reducedMotion,
       toggle: () => setReducedMotion(!optics.reducedMotion),
     },
@@ -286,9 +279,7 @@ export function SystemAppearanceCard() {
         ))}
       </div>
       <Meta>
-        <span id="system-optics-readout">
-          Theme {optics.theme} · Glass {optics.glass} · Fringe {optics.fringe} · Tilt {optics.tilt} · Sky {optics.sky}
-        </span>
+        <span id="system-optics-readout">Theme {optics.theme}</span>
       </Meta>
     </Panel>
   );

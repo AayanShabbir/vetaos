@@ -5,7 +5,6 @@ import type { SolarScheduler } from './solar/solarScene';
 export interface ViewportShellProps {
   scheduler?: SolarScheduler;
   loadThree?: () => Promise<unknown>;
-  loadEarthEngine?: () => Promise<unknown>;
 }
 
 export function ViewportShell(props: ViewportShellProps = {}) {

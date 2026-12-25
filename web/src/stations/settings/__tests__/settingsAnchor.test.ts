@@ -34,15 +34,15 @@ describe('settingsAnchor helpers', () => {
       delta: 'APPROVAL UNKNOWN',
       tone: 'neutral',
     });
-    expect(settingsPinDetail('appearance', { ...optics, glass: 'crystal', reducedMotion: false })).toMatchObject({
+    expect(settingsPinDetail('appearance', { ...optics, theme: 'dark', reducedMotion: false })).toMatchObject({
       badge: 'OPTICS',
-      value: 'CRYSTAL',
+      value: 'DARK',
       delta: 'ON',
       tone: 'up',
     });
-    expect(settingsPinDetail('appearance', { ...optics, glass: 'frosted', reducedMotion: true })).toMatchObject({
+    expect(settingsPinDetail('appearance', { ...optics, theme: 'light', reducedMotion: true })).toMatchObject({
       badge: 'OPTICS',
-      value: 'FROSTED',
+      value: 'LIGHT',
       delta: 'REDUCED',
       tone: 'neutral',
     });

@@ -14,7 +14,7 @@ function renderSystem() {
 describe('Engine System', () => {
   beforeEach(() => {
     window.localStorage.clear();
-    for (const attr of ['data-motion', 'data-earth-backdrop', 'data-contrast', 'data-transparency']) {
+    for (const attr of ['data-motion', 'data-contrast', 'data-transparency']) {
       document.documentElement.removeAttribute(attr);
     }
   });
@@ -128,15 +128,19 @@ describe('Engine System', () => {
     expect(document.getElementById('sys-switch-motion')).toHaveAttribute('aria-checked', 'true');
     expect(document.documentElement.getAttribute('data-motion')).toBe('reduced');
 
-    fireEvent.click(document.getElementById('sys-switch-earth-backdrop')!);
-    expect(document.documentElement.getAttribute('data-earth-backdrop')).toBe('off');
-
     fireEvent.click(document.getElementById('sys-switch-contrast')!);
     expect(document.documentElement.getAttribute('data-contrast')).toBe('more');
 
     fireEvent.click(document.getElementById('sys-switch-transparency')!);
     expect(document.documentElement.getAttribute('data-transparency')).toBe('reduced');
     expect(document.getElementById('system-optics-readout')).toHaveTextContent('Theme');
+  });
+
+  it('has no switch that does nothing', () => {
+    renderSystem();
+    const ids = [...document.querySelectorAll('[role="switch"]')].map((item) => item.id);
+    expect(ids).toEqual(['sys-switch-motion', 'sys-switch-contrast', 'sys-switch-transparency']);
+    expect(document.getElementById('panel-system')).not.toHaveTextContent(/earth|glass|fringe|tilt|sky/i);
   });
 
   it('uses three columns at 2400px and up and two columns below', () => {

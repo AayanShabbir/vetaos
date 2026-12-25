@@ -92,7 +92,7 @@ describe('P6a journey keyboard focus and state visibility', () => {
     await waitFor(() => expect(earthOpen).toHaveFocus());
     expect(document.getElementById('v4-viewport-shell')).toHaveAttribute(
       'data-backdrop-owner',
-      'earth',
+      'none',
     );
 
     await user.keyboard('{Enter}');
