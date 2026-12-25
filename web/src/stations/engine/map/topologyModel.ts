@@ -21,7 +21,8 @@ export interface TopoLink {
   id: string;
   from: string;
   to: string;
-  calls: number;
+  /** Null while the link is down: nothing measured it, so it is not 0. */
+  calls: number | null;
   /** What passes while the link is up. */
   usual: number;
   /** Null when there is no reply to time. It is never 0. */
@@ -89,7 +90,7 @@ function delayOf({ from, delay }: SampleCall): number | null {
 
 export const CUT_REASON = 'You cut it here, in the example';
 
-/** The links as they are now. A cut link carries nothing, and a link that is down has no delay. */
+/** The links as they are now. A link that is down has no traffic and no delay to read. */
 export function buildCalls(cuts: ReadonlySet<string>, calls: readonly SampleCall[] = SAMPLE_CALLS): TopoLink[] {
   return calls.map((call) => {
     const id = `${call.from}>${call.to}`;
@@ -99,7 +100,7 @@ export function buildCalls(cuts: ReadonlySet<string>, calls: readonly SampleCall
       id,
       from: call.from,
       to: call.to,
-      calls: down ? 0 : call.callsPerMinute,
+      calls: down ? null : call.callsPerMinute,
       usual: call.callsPerMinute,
       delay: down ? null : delayOf(call),
       down,
@@ -154,8 +155,9 @@ export function handOvers(
 }
 
 export interface Totals {
-  in: number;
-  out: number;
+  /** Null when no link is known, or when nothing is known to pass and one of the links is down. */
+  in: number | null;
+  out: number | null;
   /** In and out together while every link is up. */
   usual: number;
   /** The slowest link that has a delay, or null when none has. */
@@ -165,18 +167,32 @@ export interface Totals {
 
 /** What passes a set of nodes: one node, or a whole machine when traffic inside it does not count. */
 export function totalsFor(links: readonly TopoLink[], inside: ReadonlySet<string>): Totals {
-  const totals: Totals = { in: 0, out: 0, usual: 0, slowest: null, down: 0 };
+  const totals: Totals = { in: null, out: null, usual: 0, slowest: null, down: 0 };
+  const passed = { in: 0, out: 0 };
+  const sure = { in: false, out: false };
+  const lost = { in: false, out: false };
   for (const link of links) {
     const from = inside.has(link.from);
     const to = inside.has(link.to);
     if (from === to) continue;
     totals.usual += link.usual;
-    if (from) totals.out += link.calls;
-    else totals.in += link.calls;
+    const way = from ? 'out' : 'in';
+    if (link.calls === null) lost[way] = true;
+    else {
+      sure[way] = true;
+      passed[way] += link.calls;
+    }
     if (link.down) totals.down += 1;
     if (link.delay !== null) totals.slowest = Math.max(totals.slowest ?? 0, link.delay);
   }
+  for (const way of ['in', 'out'] as const) totals[way] = passed[way] || (sure[way] && !lost[way] ? 0 : null);
   return totals;
+}
+
+/** In and out together. Null when no link is known, or when nothing is known to pass and a link is down. */
+export function passing({ in: into, out, down }: Totals): number | null {
+  const nothing = down > 0 || (into === null && out === null);
+  return (into ?? 0) + (out ?? 0) || (nothing ? null : 0);
 }
 
 function reach(from: string, links: readonly TopoLink[]): Set<string> {
@@ -210,7 +226,7 @@ export function byTrouble(a: TopoLink, b: TopoLink): number {
   return (
     Number(b.down !== null) - Number(a.down !== null) ||
     (b.delay ?? -1) - (a.delay ?? -1) ||
-    b.calls - a.calls
+    (b.calls ?? -1) - (a.calls ?? -1)
   );
 }
 

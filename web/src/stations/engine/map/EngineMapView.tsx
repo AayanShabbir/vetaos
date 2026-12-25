@@ -19,6 +19,7 @@ import {
   buildNodes,
   handOvers,
   KIND_WORD,
+  passing,
   totalsFor,
   type HandOver,
   type TopoLink,
@@ -26,8 +27,9 @@ import {
 } from './topologyModel';
 import { AgentDetails, LinkDetails, NodeDetails, PlaceDetails, type Shared } from './parts/Details';
 import { KindMark } from './parts/KindMark';
+import { FlowLayer } from './parts/FlowLayer';
 import { Legend } from './parts/Legend';
-import { LinkLayer } from './parts/LinkLayer';
+import { LinkLayer, TagLayer } from './parts/LinkLayer';
 import { Mark } from './parts/Mark';
 import { named } from './parts/named';
 import { RealReads } from './parts/RealReads';
@@ -43,6 +45,7 @@ const HERO_SOURCE: Source = {
   asOf: null,
   reason: 'Example links, traffic and delay: no collector reports them yet.',
 };
+const NO_LINKS: Source = { ...HERO_SOURCE, reason: 'No link is known, so no line is drawn between the machines.' };
 /** Room for the traffic line, so the layout does not depend on the number in it. */
 const WIDEST_PASS = '999/min';
 const FALLBACK = { width: 840, height: 640 };
@@ -138,7 +141,7 @@ function Topology({
   // A cut link keeps its place in the layout, so nothing jumps when it drops.
   const shape = links.map((link) => link.id).join('|');
   const { places, spots } = useMemo(() => {
-    const pairs = shape.split('|').map((id) => {
+    const pairs = (shape ? shape.split('|') : []).map((id) => {
       const [from, to] = id.split('>');
       return { from: from!, to: to! };
     });
@@ -199,12 +202,12 @@ function Topology({
   const draw = (node: TopoNode) => {
     const spot = spots.get(node.id);
     if (!spot) return null;
-    const totals = totalsFor(links, new Set([node.id]));
+    const passes = passing(totalsFor(links, new Set([node.id])));
     return (
       <GraphNode
         node={node}
         spot={spot}
-        passes={wide ? `${totals.in + totals.out}/min` : null}
+        passes={wide ? (passes === null ? '—' : `${passes}/min`) : null}
         picked={pickedNode === node.id}
         near={near.has(node.id)}
       />
@@ -220,11 +223,12 @@ function Topology({
         spots={spots}
         links={links}
         hands={hands}
-        tags={tags}
         lit={lit}
         pickedLink={pickedLink}
         pickedPlace={pickedPlace}
       />
+      <FlowLayer links={links} hands={hands} spots={spots} lit={lit} />
+      <TagLayer width={width} height={height} links={links} tags={tags} />
       <div id="harness-dock-list">
         {PLACES.map((place) => {
           const own = nodes.filter((node) => node.place === place);
@@ -313,6 +317,8 @@ export function EngineMapView() {
     const openWorkspace: NamedAction = {
       name: 'map.openWorkspace',
       label: () => 'Open the workspace sheet',
+      // Opening it twice would forget where the focus has to go back to.
+      blocked: () => (workspace ? 'The workspace sheet is already open' : null),
       run: () => openEngineWorkspace('[data-testid="earth-open-workspace"]'),
     };
     const pipelines: NamedAction = {
@@ -362,6 +368,7 @@ export function EngineMapView() {
     selectEngineTab,
     selectHarness,
     tasks,
+    workspace,
   ]);
   useEffect(() => registerActions(Object.values(actions)), [actions]);
 
@@ -418,44 +425,46 @@ export function EngineMapView() {
       />
       <div className={styles.map} data-workspace={workspace || undefined}>
         {workspace ? (
+          // The sheet covers the whole tab. Under it the graph would keep moving, and Tab would stop on what nobody sees.
           <div className={styles.workspace}>
             <EngineWorkspacePanel />
           </div>
-        ) : null}
-        <Panel hero title="Where it runs and what talks to what" source={HERO_SOURCE} className={styles.hero}>
-          <Legend />
-          <div ref={field} className={styles.field} id="harness-dock">
-            {box ? (
-              <Topology
-                box={box}
-                nodes={nodes}
-                agents={agents}
-                links={links}
-                hands={hands}
-                picked={picked}
-                wide={wide}
-              />
+        ) : (
+          <>
+            <Panel hero title="Where it runs and what talks to what" source={links.length ? HERO_SOURCE : NO_LINKS} className={styles.hero}>
+              <Legend />
+              <div ref={field} className={styles.field} id="harness-dock">
+                {box ? (
+                  <Topology
+                    box={box}
+                    nodes={nodes}
+                    agents={agents}
+                    links={links}
+                    hands={hands}
+                    picked={picked}
+                    wide={wide}
+                  />
+                ) : null}
+              </div>
+              <p className={styles.waits} title={waits.map((link) => link.label).join(' · ')}>
+                {waits.length
+                  ? waits.map((link) => link.label).join(' · ')
+                  : 'No task waits on a task running on another place.'}
+              </p>
+            </Panel>
+            {wide ? (
+              <div className={styles.column}>
+                <MachinesPanel agents={agents} tasks={tasks} />
+                <ActivityPanel agents={agents} pickedId={pickedNode?.agent?.id ?? null} />
+              </div>
             ) : null}
-          </div>
-          <p className={styles.waits} title={waits.map((link) => link.label).join(' · ')}>
-            {waits.length
-              ? waits.map((link) => link.label).join(' · ')
-              : 'No task waits on a task running on another place.'}
-          </p>
-        </Panel>
-        {wide && !workspace ? (
-          <div className={styles.column}>
-            <MachinesPanel agents={agents} tasks={tasks} />
-            <ActivityPanel agents={agents} pickedId={pickedNode?.agent?.id ?? null} />
-          </div>
-        ) : null}
-        {wide || !workspace ? (
-          <div className={styles.rail}>
-            {details()}
-            {wide ? <AllLinks links={links} nodes={byId} pickedLink={pickedLink?.id ?? null} /> : null}
-            <RealReads />
-          </div>
-        ) : null}
+            <div className={styles.rail}>
+              {details()}
+              {wide ? <AllLinks links={links} nodes={byId} pickedLink={pickedLink?.id ?? null} /> : null}
+              <RealReads />
+            </div>
+          </>
+        )}
         <p className="sr-only" role="status">
           {cutLinks.length
             ? `Cut in the example: ${cutLinks.map((link) => `${byId.get(link.from)?.name} to ${byId.get(link.to)?.name}`).join(', ')}`

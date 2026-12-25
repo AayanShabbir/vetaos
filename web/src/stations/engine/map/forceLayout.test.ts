@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutTopology, neighbour, placeTags, type Spot } from './forceLayout';
+import { entryOf, layoutTopology, neighbour, placeTags, type Spot } from './forceLayout';
 import { buildAgents } from './mapModel';
 import { buildCalls, buildNodes } from './topologyModel';
 
@@ -59,6 +59,17 @@ describe('the words on a link', () => {
     expect(placeTags([{ ...line, id: 'a', must: false }], [])).toHaveLength(1);
     expect(placeTags([{ ...line, id: 'a', must: false }], wall)).toHaveLength(0);
     expect(placeTags([{ ...line, id: 'a', must: true }], wall)).toHaveLength(1);
+  });
+});
+
+describe('the arrow of a link', () => {
+  const spot = (x: number, y: number): Spot => ({ x, y, left: x - 30, top: y - 12, w: 60, h: 40, mark: 24 });
+
+  it('stops before the box of the node that is called, words included', () => {
+    expect(entryOf(spot(0, 0), spot(300, 0), 3)).toEqual({ x: 267, y: 0, angle: 0 });
+    // From below it stops under the words, not under the mark.
+    expect(entryOf(spot(0, 300), spot(0, 0), 3)).toEqual({ x: 0, y: 31, angle: -90 });
+    expect(entryOf(spot(0, 0), spot(20, 0), 3)).toBeNull();
   });
 });
 

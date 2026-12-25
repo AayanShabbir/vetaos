@@ -29,7 +29,7 @@ export interface AgentView {
   latestStep: string | null;
   /** Sample context use and queue depth from the checked-in harness record. */
   contextPct: number | null;
-  queue: number;
+  queue: number | null;
   tools: string;
   trace: readonly string[];
 }
@@ -96,7 +96,8 @@ function stateOf(signedIn: boolean, task: SavantTask | null): { state: Tone; sta
       : { state: 'ok', stateLabel: 'Working' };
   }
   if (task.status === 'ready') return { state: 'wait', stateLabel: 'Ready' };
-  if (task.status === 'blocked') return { state: 'fail', stateLabel: 'Blocked' };
+  // It waits on other work and nothing failed, so it is steel, as in Pipelines.
+  if (task.status === 'blocked') return { state: 'idle', stateLabel: 'Blocked' };
   if (task.status === 'done') return { state: 'ok', stateLabel: 'Done' };
   return { state: 'idle', stateLabel: 'Queued' };
 }
@@ -136,7 +137,7 @@ export function buildAgents(tasks: readonly SavantTask[] = DEMO_SNAPSHOT.tasks):
         lastError: sample.lastError,
         latestStep: task?.stepLog?.length ? task.stepLog[task.stepLog.length - 1]! : null,
         contextPct,
-        queue: record?.sampleQueue ?? 0,
+        queue: record?.sampleQueue ?? null,
         tools: record?.sampleTools ?? '—',
         trace: record?.sampleTrace ?? [],
       },
@@ -242,7 +243,6 @@ export function tasksOnPlace(
 export function taskTone(task: SavantTask): Tone {
   if (task.status === 'in-progress') return task.gateState === 'AWAITING APPROVAL' ? 'wait' : 'ok';
   if (task.status === 'ready') return 'wait';
-  if (task.status === 'blocked') return 'fail';
   if (task.status === 'done') return 'ok';
   return 'idle';
 }

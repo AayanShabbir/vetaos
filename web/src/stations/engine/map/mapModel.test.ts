@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
 import {
   buildAgents,
@@ -78,7 +78,22 @@ describe('map model', () => {
     expect(tasksOnPlace(tasks, agents, 'Rig')).toHaveLength(8);
     expect(tasksOnPlace(tasks, agents, 'Cloud')).toEqual([]);
     expect(taskTone(tasks.find((task) => task.task_id === 'demo-t06')!)).toBe('wait');
-    expect(taskTone(tasks.find((task) => task.task_id === 'demo-t08')!)).toBe('fail');
+    // Blocked waits on other work. It did not fail, so it is not red.
+    expect(taskTone(tasks.find((task) => task.task_id === 'demo-t08')!)).toBe('idle');
+    expect(agents.find((agent) => agent.id === 'deepseek')).toMatchObject({ state: 'idle', stateLabel: 'Blocked' });
+    expect(agents.filter((agent) => agent.state === 'fail')).toEqual([]);
+  });
+
+  it('has no queue for a harness without a record, and does not call it 0', async () => {
+    vi.resetModules();
+    vi.doMock('../../../data/engineProvenance', () => ({ HARNESS_PROVENANCE: [] }));
+    try {
+      const fresh = await import('./mapModel');
+      expect(fresh.buildAgents(tasks).map((agent) => agent.queue)).toEqual(Array(8).fill(null));
+    } finally {
+      vi.doUnmock('../../../data/engineProvenance');
+      vi.resetModules();
+    }
   });
 
   it('reads each harness sample context, queue, tools and trace', () => {
