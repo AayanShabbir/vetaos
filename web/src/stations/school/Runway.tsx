@@ -13,6 +13,7 @@ import {
   hoursText,
   isFull,
   leadDays,
+  LETTER,
   type PlanRules,
   type SchoolPlan,
   type SchoolTask,
@@ -55,11 +56,10 @@ interface SlopeName {
 /** Puts a name at the head of each slope. One that would lie on another goes a line higher. */
 function placeNames(
   heads: readonly SlopeName[],
-  letter: number,
   bounds: { top: number; right: number },
 ): SlopeName[] {
   const placed: SlopeName[] = [];
-  const wide = (name: SlopeName) => name.text.length * letter + 8;
+  const wide = (name: SlopeName) => name.text.length * LETTER + 8;
   for (const head of heads) {
     if (head.x + wide(head) > bounds.right) continue;
     const y = [0, 1, 2]
@@ -133,8 +133,6 @@ export function Runway({
   const outside = (at: number) => dayPosition(at, origin) > count || dayPosition(at, origin) < 0;
 
   const tall = height > 1000;
-  // The label size grows on a very wide screen, see SchoolStation.module.css.
-  const letter = width > 1600 ? 8.45 : 7.25;
   const lane = tall ? 32 : 26;
   const strip = tall ? 88 : plan ? 64 : 48;
   const lanes = Math.min(tasks.length * lane, Math.round(height * 0.4));
@@ -171,7 +169,6 @@ export function Runway({
           const at = { id: task.id, x: xAt(slopeStart(task, plan, now)) + 6, y: Math.round(y(hours)) - 6 };
           return at.y > ground - 40 ? [] : [{ ...at, text: `${task.title} ${hoursText(hours)}` }];
         }),
-        letter,
         { top: skyTop + 8, right: width - RIGHT },
       )
     : [];
@@ -373,11 +370,13 @@ export function Runway({
                 if (!short || task.due === null || outside(task.due)) return null;
                 const at = xAt(task.due);
                 const end = at > width - 112;
+                // The frame of the crunch ends close behind the landing, and the words do not stand on it.
+                const edge = crunchSpan && crunchSpan.to > at && crunchSpan.to < at + 112 ? crunchSpan.to : at;
                 return (
                   <text
                     key={task.id}
                     className={styles.shortName}
-                    x={at + (end ? -8 : 8)}
+                    x={end ? at - 8 : edge + 8}
                     y={(y(short) + ground) / 2 + 4}
                     textAnchor={end ? 'end' : 'start'}
                   >
@@ -437,6 +436,11 @@ export function Runway({
             const late = task.due <= now;
             const waits = late || Boolean(plan?.short[task.id]);
             const rowY = laneTop + index * lane + lane / 2;
+            // Names of later work stand to the right, unless the leader of the next landing runs down there.
+            const size = `${task.title} ${task.dueLabel} ${task.weight}%`.length * LETTER + 24;
+            const flip =
+              at > width - 280 ||
+              beyond.some((other) => other.due! > task.due! && xAt(other.due!) < at + size);
             return (
               <g
                 key={task.id}
@@ -474,11 +478,13 @@ export function Runway({
                 {extra ? (
                   <text
                     className={styles.laterName}
-                    x={at + (at > width - 280 ? -12 : 12)}
+                    x={at + (flip ? -12 : 12)}
                     y={rowY + 4}
-                    textAnchor={at > width - 280 ? 'end' : 'start'}
+                    textAnchor={flip ? 'end' : 'start'}
                   >
-                    <tspan>{task.title}</tspan> {task.dueLabel} {task.weight}%
+                    <tspan>{task.title}</tspan>
+                    {/* One piece of text: the outline of a second piece would cover the end of the first. */}
+                    {` ${task.dueLabel} ${task.weight}%`}
                   </text>
                 ) : null}
               </g>
@@ -521,7 +527,7 @@ export function Runway({
                     <text key={day.at} x={x(index + before + 0.5)} y={height - 6} data-full={full || undefined}>
                       {full ? '■ ' : ''}
                       {Number(day.planned.toFixed(1))}
-                      {dayWidth > 11 * letter ? `/${Number(day.usable.toFixed(1))}` : ''}
+                      {dayWidth > 11 * LETTER ? `/${Number(day.usable.toFixed(1))}` : ''}
                     </text>
                   );
                 })}
@@ -579,7 +585,7 @@ export function Runway({
                 mixed ? 'Local item' : '',
               ].filter(Boolean);
               // To the right of its landing, and to the left only when there is no room.
-              const flip = at + 32 + (label.join('').length + label.length) * letter + label.length * 8 > width;
+              const flip = at + 32 + (label.join('').length + label.length) * LETTER + label.length * 8 > width;
               const example = task.provenance === 'example';
               const waits = task.due !== null && (task.due <= now || Boolean(plan?.short[task.id]));
               return (

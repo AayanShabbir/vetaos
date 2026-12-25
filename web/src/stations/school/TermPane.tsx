@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { addDays, dayName, dayStart, type SchoolCourse } from './model';
+import { addDays, dayName, dayStart, LETTER, type SchoolCourse } from './model';
 import { plateSide } from './Runway';
 import { useBox } from './useBox';
 import styles from './TermPane.module.css';
@@ -26,7 +26,6 @@ export function TermRunways({
   const weeks = Array.from({ length: Math.floor((LAST - FIRST) / 7) + 1 }, (_, index) => FIRST + index * 7);
   // Without courses the runways are drawn dark, so the empty screen keeps the shape of the full one.
   const rows = courses ?? [null, null, null, null];
-  const letter = width > 1600 ? 8.45 : 7.25;
   const lanes = rows.length || 1;
   const lane = (height - TOP) / lanes;
   const strip = Math.min(64, Math.max(40, lane * 0.28));
@@ -106,7 +105,7 @@ export function TermRunways({
               />
               {plates.map(({ piece, side, at, lift }) => {
                 const late = !piece.done && piece.offset < 0;
-                const size = (piece.title.length + (late ? 2 : 0)) * letter;
+                const size = (piece.title.length + (late ? 2 : 0)) * LETTER;
                 // No name lies on the line of today: late work stands before it, the rest after it.
                 const start = late
                   ? Math.min(at - side / 2, x(0) - size - 8)

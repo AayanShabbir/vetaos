@@ -351,7 +351,10 @@ function findCrunch(days: readonly PlanDay[]): Crunch | null {
   let best: Crunch | null = null;
   let run: PlanDay[] = [];
   const close = () => {
-    while (run.length && run[0]!.usable === 0 && run[0]!.short === 0) run.shift();
+    const blocked = (day: PlanDay) => day.usable === 0 && day.short === 0;
+    // A day without a free hour joins two full days. Before the first or after the last it counts for nothing.
+    while (run.length && blocked(run[0]!)) run.shift();
+    while (run.length && blocked(run[run.length - 1]!)) run.pop();
     if (!run.length) return;
     const sum = (pick: (day: PlanDay) => number) => run.reduce((total, day) => total + pick(day), 0);
     const short = sum((day) => day.short);
@@ -463,14 +466,17 @@ export function hoursText(hours: number): string {
   return `${Number(hours.toFixed(1))} h`;
 }
 
+/** The width of one letter of a label, in pixels. Text has the same size on every screen. */
+export const LETTER = 7.25;
+
 /** A name that fits: whole, or the part before its colon, or as many whole words as there is room for. */
 export function shortName(title: string, letters: number): string {
   if (title.length <= letters) return title;
   const head = title.split(':')[0]!;
   if (head.length < title.length && head.length <= letters) return head;
-  const cut = title.slice(0, Math.max(1, letters - 1));
-  const space = cut.lastIndexOf(' ');
-  return `${cut.slice(0, space > 0 ? space : cut.length)}…`;
+  const room = Math.max(1, letters - 1);
+  const space = title.lastIndexOf(' ', room);
+  return `${title.slice(0, space > 0 ? space : room)}…`;
 }
 
 /** A name on two lines when one is too short for it. */

@@ -7,6 +7,7 @@ import {
   dayPosition,
   dayStart,
   isFull,
+  LETTER,
   shortName,
   type PlanRules,
   type SchoolPlan,
@@ -50,9 +51,7 @@ export function FreeHours({
   const landings = tasks.filter(
     (task) => task.due !== null && task.due > now && dayPosition(task.due, origin) < count && !task.practice,
   );
-  // The label size grows on a very wide screen, see SchoolStation.module.css.
-  const letter = count === 14 ? 8.45 : 7.25;
-  const letters = Math.floor((dayWidth - 16) / letter);
+  const letters = Math.floor((dayWidth - 16) / LETTER);
   return (
     <div ref={ref} className={styles.plot} data-empty={plan ? undefined : ''}>
       <svg className={styles.art} width={width} height={height} aria-hidden="true">
@@ -97,7 +96,6 @@ export function FreeHours({
             height={fit}
             active={active}
             names={(id) => names.get(id) ?? ''}
-            letter={letter}
             quiet={(id) => drills.has(id)}
           />
         ) : null}

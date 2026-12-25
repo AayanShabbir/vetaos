@@ -444,21 +444,6 @@
   line-height: 48px;
 }
 
-@media (width >= 2400px) {
-  .answer > figure {
-    flex-basis: 304px;
-  }
-
-  .answer > figure > span {
-    font-size: calc(var(--type-display-size) * 2.4);
-    line-height: 72px;
-  }
-
-  .words strong {
-    font-size: var(--type-title-size);
-  }
-}
-
 .answer > figure > span[data-known='false'] {
   line-height: 32px;
   filter: none;

@@ -153,10 +153,3 @@
   background: var(--deck-scan, none);
   pointer-events: none;
 }
-
-@media (width >= 2400px) {
-  .pane {
-    --type-label-size: var(--type-heading-size);
-    --type-data-size: var(--type-heading-size);
-  }
-}

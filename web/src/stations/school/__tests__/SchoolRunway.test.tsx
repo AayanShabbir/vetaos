@@ -5,8 +5,11 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { listActions, pressAction } from '../../../actions/namedActions';
 import { DomainsProvider } from '../../../data/domainsStore';
+import { SCHOOL_BOARD_EXTRAS } from '../../../data/school';
 import { SchoolStationHost } from '../../../shell/schoolBoard';
 import { StationProvider } from '../../../shell/useStation';
+import { laterTasks, LETTER } from '../model';
+import { SCHOOL_SAMPLE } from '../schoolSample';
 import type { SchoolStationProps } from '../SchoolStation';
 
 const NOW = new Date(2026, 11, 7, 8, 0);
@@ -241,6 +244,23 @@ describe('School runway', () => {
     expect(listActions().filter((name) => name.startsWith('school.'))).toEqual([]);
   });
 
+  it('locks focus only on a task of the board, never on later work or practice', () => {
+    show();
+    const { courses } = SCHOOL_SAMPLE;
+    const others = [
+      ...laterTasks(courses, NOW.getTime()).map((task) => task.id),
+      ...SCHOOL_BOARD_EXTRAS.map((item) => item.id),
+    ];
+    expect(others.length).toBeGreaterThan(1);
+    for (const id of others) {
+      expect(press('school.lockFocus', id), id).toEqual({
+        ok: false,
+        reason: 'Focus locks on a task of the board only',
+      });
+    }
+    expect(sessionStorage.getItem('vetaos.school.focus')).toBeNull();
+  });
+
   it('keeps the lock when the screen is left and opened again, with ids and times only', () => {
     const { unmount } = show();
     fireEvent.click(screen.getByTestId('school-focus-start'));
@@ -311,6 +331,63 @@ describe('School runway', () => {
       });
     });
     expect(screen.getByTestId('school-term')).toHaveTextContent('28%');
+  });
+
+  it('sets no text size for a wide screen: a bigger screen never means bigger text', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    for (const name of readdirSync(root).filter((file) => file.endsWith('.css'))) {
+      // From a query for a wide screen to the bracket in the first column that closes it.
+      const wide = readFileSync(join(root, name), 'utf8').match(/@media \(width >= [^]*?\n}/g) ?? [];
+      expect(wide.join('\n'), name).not.toMatch(/--type-|font(-size)?:|line-height:/);
+    }
+  });
+
+  describe('on a wide screen', () => {
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(2200);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+    const texts = () => [...document.querySelectorAll('svg text')];
+
+    it('cuts a name in the calendar at the letter width of every other screen', () => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1700);
+      show();
+      fireEvent.click(screen.getByTestId('school-tab-calendar'));
+      // 14 days in 1648px: 97px of text in a column hold 13 letters of 7.25px, and 11 of a larger size.
+      expect(texts().map((text) => text.textContent)).toContain('Harbour log 3');
+    });
+
+    it('draws no line through the names of later work', () => {
+      show();
+      const leaders = [...document.querySelectorAll('svg path')].flatMap((path) => {
+        const [, x, to] = /^M([\d.]+) [\d.]+V([\d.]+)$/.exec(path.getAttribute('d') ?? '') ?? [];
+        return x && to ? [{ x: Number(x), to: Number(to) }] : [];
+      });
+      const names = texts().filter((text) => /^.+ \w{3} \d+ \w{3} \d+%$/.test(text.textContent ?? ''));
+      expect(names.length).toBeGreaterThan(2);
+      for (const name of names) {
+        const size = name.textContent!.length * LETTER;
+        const at = Number(name.getAttribute('x'));
+        const from = name.getAttribute('text-anchor') === 'end' ? at - size : at;
+        const cut = leaders.filter(
+          (line) => line.x > from && line.x < from + size && line.to > Number(name.getAttribute('y')) - 8,
+        );
+        expect(cut, name.textContent!).toEqual([]);
+        // The title and one more piece, so that no outline is painted over a digit.
+        expect(name.childNodes, name.textContent!).toHaveLength(2);
+      }
+    });
+
+    it('writes the hours that are short beside the frame of the crunch, not on it', () => {
+      show();
+      const short = texts().find((text) => text.textContent?.endsWith('h short'))!;
+      const frame = [...document.querySelectorAll('svg path')]
+        .map((path) => /^M[\d.]+ [\d.]+V[\d.]+H([\d.]+)V/.exec(path.getAttribute('d') ?? '')?.[1])
+        .find(Boolean);
+      expect(Number(short.getAttribute('x'))).toBeGreaterThan(Number(frame));
+    });
   });
 
   it('T20 hygiene for every School file: tokens only, no planet, no address', () => {

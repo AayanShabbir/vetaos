@@ -77,6 +77,20 @@ describe('School plan', () => {
     expect(dayPosition(plan.crunch!.to, dayStart(NOW))).toBe(2);
   });
 
+  it('does not count days without a free hour behind the last full day as a crunch', () => {
+    const lesson = [{ course: 'X', kind: 'Lecture', room: 'Y', start: 540, end: 1020 }];
+    const week = { Tue: lesson, Wed: lesson };
+    const nine = addDays(dayStart(NOW), 1) + 9 * HOUR;
+    const one = makePlan([task('a', 1, 1, { due: nine })], week, { ...RULES, dayCap: 1 }, NOW);
+    expect(one.days.slice(0, 3).map((day) => [day.usable, day.planned])).toEqual([[1, 1], [0, 0], [0, 0]]);
+    expect(one.crunch).toBeNull();
+
+    // Work that does not fit still ends its crunch on the last day that has work.
+    const more = makePlan([task('a', 1, 3, { due: nine })], week, { ...RULES, dayCap: 1 }, NOW);
+    expect(more.crunch).toMatchObject({ short: 2 });
+    expect(dayPosition(more.crunch!.to, dayStart(NOW))).toBe(1);
+  });
+
   it('starts work earlier before it calls it short', () => {
     // Three hours normally start two days before; the days before the landing are taken.
     const plan = makePlan([task('a', 6, 24), task('b', 7, 3)], {}, RULES, NOW);
@@ -224,6 +238,9 @@ describe('School sample data', () => {
     expect(shortName('Map 5: Isle of Nowhere', 30)).toBe('Map 5: Isle of Nowhere');
     expect(shortName('Map 5: Isle of Nowhere', 12)).toBe('Map 5');
     expect(shortName('Box kite build report', 12)).toBe('Box kite…');
+    // A word that ends where the room ends is whole, so it stays.
+    expect(shortName('Box kite build report', 15)).toBe('Box kite build…');
+    expect(shortName('Estuary', 5)).toBe('Estu…');
     expect(wrapName('Map 5: Isle of Nowhere', 18)).toEqual(['Map 5: Isle of', 'Nowhere']);
   });
 });
