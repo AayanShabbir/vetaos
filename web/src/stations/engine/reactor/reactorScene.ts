@@ -20,7 +20,7 @@ import {
   TAU,
   type ArcSlot,
 } from './layout';
-import { createFacePlate, createRingPlate, PLATE_FONT, PLATE_TEXT } from './plates';
+import { createFacePlate, createRingPlate, PLATE_FONT, PLATE_TEXT, SCALE_TEXT_MAX } from './plates';
 import {
   ARC_FRAG,
   ARC_VERT,
@@ -107,10 +107,13 @@ const LEAN = 0.062;
 const RING_TEXELS = 512;
 const MAX_PULSES = 64;
 const MAX_DPR = 2;
-/** Most device pixels on one side. Above this the picture gets no better, only heavier. */
-const MAX_SIDE = 2048;
+/** Most device pixels on one side. It keeps all textures together under 60 MB. */
+export const MAX_SIDE = 1664;
 const PULSE_SECONDS = 1.25;
-const GLITCH_SECONDS = 0.18;
+export const GLITCH_SECONDS = 0.18;
+/** How long the core shows that an event has landed, and how many landings it shows at once. */
+const HIT_SECONDS = 0.7;
+const MAX_HITS = 4;
 const TONE = { hot: 0, ice: 1, amber: 2, red: 3, steel: 4, ink: 5 } as const;
 const PULSE: Record<ReactorPulseKind, { kind: number; tone: number }> = {
   event: { kind: 0, tone: TONE.ice },
@@ -165,6 +168,13 @@ interface Pulse {
   age: number;
 }
 
+interface Hit {
+  angle: number;
+  tone: number;
+  age: number;
+  strength: number;
+}
+
 const isBar = (tool: ReactorTool) => tool.state !== 'signed-out' && tool.state !== 'unknown';
 const linesOf = (tool: ReactorTool) =>
   Number.isFinite(tool.active) ? Math.min(MAX_LINES, Math.max(0, tool.active)) : 0;
@@ -190,31 +200,59 @@ export function createReactorScene(
     powerPreference: 'high-performance',
   });
   if (!context) throw new Error('WebGL2 is not available');
-  const renderer = new three.WebGLRenderer({ canvas, context });
-  renderer.autoClear = false;
-  renderer.info.autoReset = false;
-  renderer.setPixelRatio(1);
-  renderer.setClearColor(0, 0);
-
+  // Everything made below is freed by `free`, also when a later step fails half way.
   const owned: Disposable[] = [];
   const own = <T extends Disposable>(item: T): T => {
     owned.push(item);
     return item;
   };
+  const free = () => {
+    // Last made, first freed: the renderer goes last, or it would forget what it still holds.
+    for (const item of owned.splice(0).reverse()) item.dispose();
+    if (!context.isContextLost()) context.getExtension('WEBGL_lose_context')?.loseContext();
+  };
+  try {
+    return build(three, canvas, context, { palette, reducedMotion, onAnchors }, own, free);
+  } catch (error) {
+    free();
+    throw error;
+  }
+}
+
+function build(
+  three: ReactorThree,
+  canvas: HTMLCanvasElement,
+  context: WebGL2RenderingContext,
+  {
+    palette,
+    reducedMotion,
+    onAnchors,
+  }: Pick<ReactorSceneOptions, 'palette' | 'onAnchors'> & { reducedMotion: boolean },
+  own: <T extends Disposable>(item: T) => T,
+  free: () => void,
+): ReactorScene {
+  const renderer = own(new three.WebGLRenderer({ canvas, context }));
+  renderer.autoClear = false;
+  renderer.info.autoReset = false;
+  renderer.setPixelRatio(1);
+  renderer.setClearColor(0, 0);
+
   const bloom = own(createBloom(three, renderer));
 
   // --- pictures made in code: words, and the light and shape of the tool ring by angle
   const plate = createRingPlate();
   const face = createFacePlate();
-  const sheet = (element: HTMLCanvasElement): Texture => {
+  // The words are masks, so they need one channel or two, not four.
+  const sheet = (element: HTMLCanvasElement, format: unknown): Texture => {
     const texture = own(new three.CanvasTexture(element));
+    texture.format = format;
     texture.minFilter = three.LinearMipmapLinearFilter;
     texture.wrapS = three.RepeatWrapping;
     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     return texture;
   };
-  const plateMap = sheet(plate.element);
-  const faceMap = sheet(face.element);
+  const plateMap = sheet(plate.element, three.RedFormat);
+  const faceMap = sheet(face.element, three.RGFormat);
   const ringData = new Uint16Array(RING_TEXELS * 2 * 4);
   const ringMap = own(
     new three.DataTexture(ringData, RING_TEXELS, 2, three.RGBAFormat, three.HalfFloatType),
@@ -244,7 +282,9 @@ export function createReactorScene(
   const uAlive = u(0);
   const uKnown = u(0);
   const uScale = u(0);
-  const uText = u(1);
+  const uText = u<number[]>([1, 1]);
+  const uHit = u<number[]>(new Array<number>(MAX_HITS * 4).fill(0));
+  const uHitCol = u<number[]>(new Array<number>(MAX_HITS * 3).fill(0));
   const uDim = u(1);
   const uSpin = u(0);
   const uCount = u<number[]>([1, 1, 1]);
@@ -286,6 +326,8 @@ export function createReactorScene(
     uStage: stageValues,
     uStageCol: stageColors,
     uKnown,
+    uHit,
+    uHitCol,
   };
 
   const scene = new three.Scene();
@@ -353,6 +395,7 @@ export function createReactorScene(
   let data: ReactorState | null = null;
   let bars: Bar[] = [];
   let pulses: Pulse[] = [];
+  let hits: Hit[] = [];
   const timers = new Set<number>();
   let chosen: string | null = null;
   let reduced = reducedMotion;
@@ -364,6 +407,7 @@ export function createReactorScene(
   let anchorsMoved = true;
   let spinSpeed = 0;
   let coreHit = 0;
+  let countColor: number[] = [1, 1, 1];
   let colors = palette;
   const lean = { x: new Heavy(REST.x, 0.9), y: new Heavy(REST.y, 0.9) };
   const power = new Heavy(0.6, 1.4);
@@ -436,12 +480,13 @@ export function createReactorScene(
     });
 
     const worst = coreOf(data);
-    face.draw(worst, size.height / (2 * HALF_VIEW));
+    const radius = size.height / (2 * HALF_VIEW);
+    face.draw(worst, radius);
     faceMap.needsUpdate = true;
-    plate.draw(scale, stages);
+    plate.draw(scale, stages, radius);
     plateMap.needsUpdate = true;
     const running = alive !== null && alive > 0;
-    uCount.value = running
+    countColor = running
       ? scaled(colors.hot, 1.15 * (fresh ? 1 : 0.75))
       : scaled(alive === null ? colors.ink : colors.steel, 1);
     uWord.value =
@@ -454,7 +499,11 @@ export function createReactorScene(
             : scaled(colors.steel, 0.95);
 
     power.goal = !fresh ? 0.62 : running ? 1 : 1.12;
-    core.goal = running ? (0.72 + 0.03 * Math.min(10, alive)) * held : alive === null ? 0.05 : 0.24;
+    core.goal = running
+      ? (0.98 + 0.035 * Math.min(10, alive)) * held
+      : alive === null
+        ? 0.05
+        : 0.24;
     const rate = tools.reduce(
       (sum, tool) => sum + (Number.isFinite(tool.eventsPerSecond) ? tool.eventsPerSecond : 0),
       0,
@@ -569,7 +618,8 @@ export function createReactorScene(
       const picked = tool.id === chosen;
       if (isBar(tool)) {
         // The one glitch: three hard steps in 180 ms, when the tool breaks.
-        const beat = bar.glitch > 0 ? Math.floor((bar.glitch / GLITCH_SECONDS) * 3) : -1;
+        const beat =
+          bar.glitch > 0 ? Math.min(2, Math.floor((bar.glitch / GLITCH_SECONDS) * 3)) : -1;
         const jump = beat < 0 ? 0 : (beat - 1) * 0.012;
         const flash = beat < 0 ? 1 : [0.25, 1.7, 0.4][beat]!;
         partsOf(bar).forEach((part, i, all) => {
@@ -651,7 +701,7 @@ export function createReactorScene(
       // In reduced motion the event is one still mark on its way, not a moving one.
       const eased = reduced ? 0.52 : t * t * (3 - 2 * t) * 0.6 + t * 0.4;
       const radius = start + (0.29 - start) * eased;
-      const light = reduced ? 1 : Math.min(1, t / 0.1) * Math.min(1, (1 - t) / 0.08);
+      const light = reduced ? 1 : Math.min(1, t / 0.1) * Math.min(1, (1 - t) / 0.04);
       const length = reduced ? 0.2 : 0.05 + 0.13 * Math.sin(Math.PI * Math.min(1, t * 1.05));
       // The trail is never longer than the way behind it.
       const trail = reduced ? length : Math.min(length, start - radius + 0.02);
@@ -678,6 +728,28 @@ export function createReactorScene(
     shared.uPulse.value = lights;
     shared.uPulseCol.value = tints;
     trailRows.done(row, trailMesh);
+  };
+
+  /** The core takes an event in. In a rush each one counts for less, so the core swells and never flickers. */
+  const land = ({ id, kind }: Pulse) => {
+    const bar = bars.find((item) => item.tool.id === id);
+    if (!bar) return;
+    const busy = hits.reduce((sum, hit) => sum + hit.strength * (1 - hit.age), 0);
+    const strength = 1 / (1 + busy);
+    const angle = (bar.from.value + bar.to.value) / 2;
+    hits = [...hits, { angle, tone: PULSE[kind].tone, age: 0, strength }].slice(-MAX_HITS);
+    coreHit += (1 - coreHit) * 0.6 * strength;
+  };
+  const writeHits = () => {
+    const rows = new Array<number>(MAX_HITS * 4).fill(0);
+    const tints = new Array<number>(MAX_HITS * 3).fill(0);
+    hits.forEach((hit, i) => {
+      rows.splice(i * 4, 4, hit.angle, hit.age, hit.strength, 0);
+      tints.splice(i * 3, 3, ...tones.value.slice(hit.tone * 3, hit.tone * 3 + 3));
+    });
+    uHit.value = rows;
+    uHitCol.value = tints;
+    uCount.value = countColor.map((value) => value * (1 + coreHit * 0.22));
   };
 
   /** Moves everything one step. True while something is still moving. */
@@ -711,18 +783,20 @@ export function createReactorScene(
       for (const pulse of pulses) {
         pulse.age += dt;
         if (pulse.age < PULSE_SECONDS) alive.push(pulse);
-        else coreHit = Math.min(1, coreHit + 0.3);
+        else land(pulse);
       }
       pulses = alive;
     }
-    coreHit = coreHit > 0.004 ? coreHit * Math.exp(-dt / 0.3) : 0;
-    if (coreHit > 0) moving = true;
+    for (const hit of hits) hit.age += dt / HIT_SECONDS;
+    hits = hits.filter((hit) => hit.age < 1);
+    coreHit = coreHit > 0.004 ? coreHit * Math.exp(-dt / 0.28) : 0;
+    if (coreHit > 0 || hits.length) moving = true;
     if (spinSpeed > 0 && !reduced) {
       uSpin.value = (uSpin.value + spinSpeed * dt) % TAU;
       moving = true;
     }
     shared.uPower.value = power.value;
-    shared.uCore.value = core.value * (1 + coreHit * 0.45);
+    shared.uCore.value = core.value * (1 + coreHit * 0.6);
     uDim.value = dim.value;
     if (ringMoved) anchorsMoved = true;
     return moving || ringMoved;
@@ -758,6 +832,7 @@ export function createReactorScene(
     writeBars();
     writeRing();
     writePulses();
+    writeHits();
     renderer.info.reset();
     bloom.render(scene, camera);
     counters.calls = renderer.info.render.calls;
@@ -772,6 +847,18 @@ export function createReactorScene(
       );
     }
     if (moving) kick();
+  };
+  /** In reduced motion an event is two still frames: one with its mark, and one without it. */
+  const holdStill = (pulse: Pulse) => {
+    const timer = window.setTimeout(
+      () => {
+        timers.delete(timer);
+        pulses = pulses.filter((item) => item !== pulse);
+        kick();
+      },
+      (PULSE_SECONDS - pulse.age) * 1000,
+    );
+    timers.add(timer);
   };
   const kick = () => {
     if (!request && !paused && !gone) request = requestAnimationFrame(frame);
@@ -799,8 +886,15 @@ export function createReactorScene(
       kick();
     },
     setReducedMotion(on) {
+      if (on === reduced) return;
       reduced = on;
+      for (const timer of timers) window.clearTimeout(timer);
+      timers.clear();
       if (on) {
+        // Events on their way stop where a still event stands, and leave on time.
+        pulses.forEach(holdStill);
+        hits = [];
+        coreHit = 0;
         lean.x.goal = REST.x;
         lean.y.goal = REST.y;
         lean.x.snap();
@@ -818,8 +912,8 @@ export function createReactorScene(
       renderer.setSize(w, h, false);
       bloom.setSize(w, h);
       shared.uPx.value = (2 * HALF_VIEW) / h;
-      const letter = (PLATE_TEXT * height) / (2 * HALF_VIEW);
-      uText.value = letter >= 12 ? 1 : 0;
+      const radius = height / (2 * HALF_VIEW);
+      uText.value = [SCALE_TEXT_MAX, PLATE_TEXT].map((letter) => (letter * radius >= 12 ? 1 : 0));
       anchorsMoved = true;
       kick();
     },
@@ -840,15 +934,7 @@ export function createReactorScene(
       const pulse: Pulse = { id, kind, age: 0 };
       pulses.push(pulse);
       if (pulses.length > MAX_PULSES) pulses.shift();
-      if (reduced) {
-        // Two still frames: one with the mark, one without it.
-        const timer = window.setTimeout(() => {
-          timers.delete(timer);
-          pulses = pulses.filter((item) => item !== pulse);
-          kick();
-        }, PULSE_SECONDS * 1000);
-        timers.add(timer);
-      }
+      if (reduced) holdStill(pulse);
       kick();
     },
     choose(id) {
@@ -894,8 +980,8 @@ export function createReactorScene(
       textureBytes:
         bloom.bytes() +
         Math.round(
-          (plate.element.width * plate.element.height + face.element.width * face.element.height) *
-            4 *
+          (plate.element.width * plate.element.height +
+            face.element.width * face.element.height * 2) *
             1.333,
         ) +
         ringData.byteLength,
@@ -905,9 +991,7 @@ export function createReactorScene(
       gone = true;
       cancelAnimationFrame(request);
       for (const timer of timers) window.clearTimeout(timer);
-      for (const item of owned) item.dispose();
-      renderer.dispose();
-      if (!context.isContextLost()) context.getExtension('WEBGL_lose_context')?.loseContext();
+      free();
     },
   };
 }

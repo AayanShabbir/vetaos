@@ -31,11 +31,21 @@ export interface Mesh extends Object3D {
 export interface Camera extends Object3D {
   fov: number;
   updateProjectionMatrix(): void;
+  setViewOffset(
+    fullWidth: number,
+    fullHeight: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): void;
+  clearViewOffset(): void;
 }
 export interface Texture extends Disposable {
   needsUpdate: boolean;
   anisotropy: number;
   wrapS: unknown;
+  format: unknown;
   minFilter: unknown;
   magFilter: unknown;
   generateMipmaps: boolean;
@@ -43,6 +53,7 @@ export interface Texture extends Disposable {
 }
 export interface Target extends Disposable {
   texture: Texture;
+  viewport: { set(x: number, y: number, width: number, height: number): unknown };
   setSize(width: number, height: number): void;
 }
 export interface Renderer extends Disposable {
@@ -91,6 +102,8 @@ export interface ReactorThree {
   GLSL3: unknown;
   HalfFloatType: unknown;
   RGBAFormat: unknown;
+  RGFormat: unknown;
+  RedFormat: unknown;
   LinearFilter: unknown;
   LinearMipmapLinearFilter: unknown;
   RepeatWrapping: unknown;

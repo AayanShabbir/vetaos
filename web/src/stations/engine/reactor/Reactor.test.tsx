@@ -101,6 +101,82 @@ describe('what the reactor says without the picture', () => {
   });
 });
 
+describe('the layout', () => {
+  /** A page that lays the reactor out as the style sheet does, and tells it when a size changes. */
+  function page(width: number, height: number) {
+    const watchers = new Set<() => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly tell: () => void) {
+          watchers.add(tell);
+        }
+        observe() {}
+        disconnect() {
+          watchers.delete(this.tell);
+        }
+      },
+    );
+    const widthOf = (element: Element) => {
+      if (element.getAttribute('role') !== 'listbox') return width;
+      const root = screen.getByTestId('reactor').dataset;
+      const table = !document.querySelector('[id$="-table"]')!.hasAttribute('hidden');
+      const room = width - (root.beside === undefined ? 0 : 288);
+      return table && root.stacked === undefined ? room - 664 : room;
+    };
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return widthOf(this);
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(height);
+    return () => act(() => watchers.forEach((tell) => tell()));
+  }
+  const look = () => {
+    const { beside, stacked, marks } = screen.getByTestId('reactor').dataset;
+    return JSON.stringify([beside, stacked, marks, screen.queryByRole('table') !== null]);
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [1400, 500],
+    [1330, 420],
+    [900, 700],
+    [520, 500],
+    [3400, 1370],
+  ])('settles at once in a panel of %i x %i', async (width, height) => {
+    const measure = page(width, height);
+    await show();
+    measure();
+    const first = look();
+    for (let i = 0; i < 6; i += 1) {
+      measure();
+      expect(look()).toBe(first);
+    }
+  });
+
+  it('shows no words beside the ring in `compact`, but keeps every fact for a reader', async () => {
+    page(360, 360);
+    await show({ compact: true });
+    expect(screen.queryByRole('button', { name: 'Table' })).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByText('SAMPLE')).toBeVisible();
+    expect(stage()).toHaveTextContent('?');
+    expect(stage()).not.toHaveTextContent('Needs you');
+    expect(
+      screen.getByRole('option', { name: /^B, Needs you, active runs 2/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('B needs you').closest('.sr-only')).not.toBeNull();
+    fireEvent.keyDown(stage(), { key: 'ArrowRight' });
+    expect(screen.getByText('Limit left: 40%').closest('.sr-only')).not.toBeNull();
+    expect(screen.getAllByText('A').some((name) => !name.closest('.sr-only'))).toBe(true);
+  });
+
+  it('shows the table in `compact` when there is no picture', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await show({ compact: true, loadThree: () => Promise.reject(new Error('off')) });
+    expect(screen.getByRole('table')).toBeVisible();
+  });
+});
+
 describe('choosing a tool', () => {
   it('moves with the arrows, opens with Enter, clears with Escape', async () => {
     const outside = vi.fn();
@@ -167,6 +243,16 @@ describe('the life of the picture', () => {
     expect(scene.dispose).toHaveBeenCalledOnce();
     expect(document.querySelectorAll('canvas')).toHaveLength(1);
     expect(document.querySelector('canvas')).not.toBe(first);
+  });
+
+  it('frees a scene that fails after it was made', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    scene.update.mockImplementationOnce(() => {
+      throw new Error('bad data');
+    });
+    await show();
+    expect(phase()).toBe('failed');
+    expect(scene.dispose).toHaveBeenCalledOnce();
   });
 
   it('frees the scene when it leaves', async () => {
