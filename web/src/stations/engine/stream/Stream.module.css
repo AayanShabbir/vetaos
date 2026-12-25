@@ -11,7 +11,7 @@
   min-width: 0;
   min-height: 0;
   color: var(--text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -59,7 +59,7 @@
 }
 
 .fact[data-tone='run'] > :not(:last-child) {
-  color: var(--apple-blue-label);
+  color: var(--hv-text-primary);
 }
 
 .fact[data-tone='wait'] > :not(:last-child) {
@@ -150,7 +150,7 @@
   right: 0;
   z-index: 1;
   width: 3px;
-  background: var(--apple-blue-label);
+  background: var(--hv-text-primary);
 }
 
 .playhead {
@@ -207,6 +207,7 @@
 /* On the line of the waterfall's own key. */
 .laneKey {
   margin: 0;
+  font-family: var(--font-ui);
   padding: 32px 9px 0;
   color: var(--text-secondary);
   text-align: right;
@@ -225,23 +226,23 @@
   padding: 0 8px;
   overflow: clip visible;
   border: 1px solid transparent;
-  border-left-color: var(--border-hairline-strong);
+  border-left-color: var(--hv-edge-dim);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
+  font-family: var(--font-mono);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .lane:hover {
-  border-color: var(--border-hairline-strong);
   background: var(--surface-control-hover);
   color: var(--text-primary);
 }
 
 .lane[aria-pressed='true'] {
-  border-color: var(--hv-accent);
+  border-color: transparent;
   background: var(--surface-node-selected);
   color: var(--text-primary);
 }
@@ -253,11 +254,12 @@
 
 .laneName {
   overflow: hidden;
+  font-family: var(--font-ui);
   text-overflow: ellipsis;
 }
 
 .lane[data-doing='running'] :is(.laneMark, .laneState) {
-  color: var(--apple-blue-label);
+  color: var(--hv-text-primary);
 }
 
 .lane[data-doing='waits'] :is(.laneMark, .laneState) {
@@ -286,7 +288,8 @@
 .filter > label {
   flex: 1 1 240px;
   max-width: 420px;
-  background: var(--hv-surface);
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
 }
 
 .matches {
@@ -409,7 +412,6 @@
 
 .row[aria-selected='true'] {
   background: var(--surface-node-selected);
-  box-shadow: inset 2px 0 var(--hv-accent);
 }
 
 .row:not([data-kind='output']) .text,
@@ -426,7 +428,7 @@
 }
 
 .row[data-running] .kind {
-  color: var(--apple-blue-label);
+  color: var(--hv-text-primary);
 }
 
 :is(.row, .full)[data-kind='waits'] :is(.kind, .fullKind),
@@ -441,7 +443,7 @@
 
 .screen mark {
   background: transparent;
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -494,7 +496,7 @@
   justify-content: center;
   gap: 8px;
   padding: 8px 16px;
-  border-left: 1px solid var(--border-hairline-strong);
+  border-left: 1px solid var(--hv-edge-dim);
   color: var(--text-secondary);
   box-sizing: border-box;
 }
@@ -546,7 +548,6 @@
 
 .fail[aria-current] {
   background: var(--surface-node-selected);
-  box-shadow: inset 2px 0 var(--hv-accent);
 }
 
 .failAbout {
@@ -615,7 +616,7 @@
 }
 
 .around [data-here] > span:first-child {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
 }
 
 /* An ultrawide window shows more: each failure in one line, and the chosen line with more around it. */

@@ -89,7 +89,7 @@
 
 .waits::before {
   content: '▸▸ ';
-  color: var(--apple-blue-label);
+  color: var(--hv-text-primary);
 }
 
 .field {
@@ -126,18 +126,17 @@
 
 .ground {
   fill: var(--hv-surface);
-  stroke: var(--hv-edge-dim);
   shape-rendering: crispedges;
 }
 
 .ground[data-picked] {
-  stroke: var(--hv-accent);
+  fill: var(--hv-panel-elevated);
 }
 
 /* ---- links ---- */
 
 .wire {
-  --link: var(--border-hairline-strong);
+  --link: var(--hv-text-primary);
 }
 
 .wire[data-band='middle'],
@@ -163,12 +162,17 @@
 }
 
 .cable {
-  stroke: color-mix(in srgb, var(--link) 38%, transparent);
+  stroke: color-mix(in srgb, var(--link) 40%, transparent);
 }
 
 .core {
-  stroke: var(--link);
+  stroke: color-mix(in srgb, var(--link) 40%, transparent);
   stroke-width: 1;
+}
+
+.wire[data-band='slow'] .core,
+.wire[data-band='down'] .core {
+  stroke: var(--link);
 }
 
 .wire[data-band='quiet'] .core {
@@ -223,7 +227,7 @@
   left: -6px;
   width: 12px;
   height: 4px;
-  background: var(--apple-blue-label);
+  background: var(--hv-text-primary);
 }
 
 .flows[data-hidden] > span,
@@ -249,7 +253,7 @@
 }
 
 .hand {
-  --link: var(--apple-blue-label);
+  --link: var(--hv-text-primary);
 }
 
 .handTrack {
@@ -303,7 +307,7 @@
 
 .placePick:hover .placeName,
 .placePick[aria-pressed='true'] .placeName {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
 }
 
 .node {
@@ -375,16 +379,17 @@
 
 .node:hover .kind,
 .node:hover .agentMark {
-  stroke: var(--hv-accent);
-  border-color: var(--hv-accent);
+  stroke: var(--text-secondary);
+  border-color: var(--text-secondary);
 }
 
+/* The chosen node: a white ring of one line, no coloured frame. */
 .node[aria-selected='true'] .agentMark,
 .node[aria-pressed='true'] .kind {
-  border-color: var(--hv-accent);
+  border-color: var(--hv-text-primary);
   background: var(--surface-node-selected);
   fill: var(--surface-node-selected);
-  stroke: var(--hv-accent);
+  stroke: var(--hv-text-primary);
 }
 
 .node[aria-selected='true'] .nodeName,
@@ -522,7 +527,7 @@
 .readLine {
   width: 100%;
   height: 12px;
-  stroke: var(--hv-accent);
+  stroke: var(--hv-text-primary);
 }
 
 .readLine[data-down] {

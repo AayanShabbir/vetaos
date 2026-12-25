@@ -61,32 +61,28 @@ function sayDay(day: DayRuns | null, index: number): string {
   return `${rackDay(index)}, ${day ? `${day.accepted} accepted, ${day.returned} returned` : 'no runs'}`;
 }
 
-const BLOCKS = 20;
-
-/** Limit used, in twenty blocks, with a line where an even use would stand. Amber blocks are ahead of it. */
+/** Limit used, as one solid bar on a quiet track. A mark shows where an even use would stand. Amber is ahead of it. */
 export function BurnBar({ name, burn }: { name: string; burn: Burn }) {
   const pace = burn.shortDays === null ? null : burn.pacePart;
-  const block = (part: number) => Math.round(part * BLOCKS);
-  const full = block(burn.usedPart);
-  const even = pace === null ? full : Math.min(full, block(pace));
-  const row = (from: number, to: number) =>
-    Array.from({ length: Math.max(0, to - from) }, (_, i) => `M${from + i} 2h.75v6h-.75z`).join('');
+  const used = burn.usedPart;
+  const even = pace === null ? used : Math.min(used, pace);
+  const span = (from: number, to: number) => (to > from ? `M${from} 0h${to - from}v1h-${to - from}z` : '');
   return (
     <svg
       className={styles.burn}
-      viewBox={`0 0 ${BLOCKS} 10`}
+      viewBox="0 0 1 1"
       preserveAspectRatio="none"
       role="meter"
       aria-label={`${name} plan limit used`}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(burn.usedPart * 100)}
+      aria-valuenow={Math.round(used * 100)}
     >
-      <path className={styles.empty} d={row(full, BLOCKS)} />
-      <path className={styles.taken} d={row(0, even)} />
-      <path className={styles.ahead} d={row(even, full)} />
+      <path className={styles.empty} d={span(0, 1)} />
+      <path className={styles.taken} d={span(0, even)} />
+      <path className={styles.ahead} d={span(even, used)} />
       {burn.pacePart === null ? null : (
-        <line className={styles.pace} x1={burn.pacePart * BLOCKS} x2={burn.pacePart * BLOCKS} y1="0" y2="10" />
+        <line className={styles.pace} x1={burn.pacePart} x2={burn.pacePart} y1="-0.5" y2="1.5" />
       )}
     </svg>
   );

@@ -1,4 +1,4 @@
-/* One 24px line on top of the tab, above the page heading. */
+/* One 24px row on the ground, above the page heading: words, then one hairline under them. */
 .bar {
   display: flex;
   flex: none;
@@ -6,8 +6,7 @@
   min-width: 0;
   height: 24px;
   overflow: hidden;
-  border: 1px solid var(--hv-edge-dim);
-  background: var(--hv-surface);
+  border-bottom: 1px solid var(--hv-edge-dim);
   color: var(--hv-text-primary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
@@ -18,9 +17,8 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 0 12px;
+  padding: 0 12px 0 0;
   border: 0;
-  border-right: 1px solid var(--hv-edge-dim);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -37,8 +35,8 @@ button.item {
   cursor: pointer;
 }
 
-button.item:hover {
-  background: var(--hv-card-bg-hover);
+button.item:hover .value {
+  color: var(--hv-text-secondary);
 }
 
 button.item:focus-visible {
@@ -52,12 +50,11 @@ button.item:focus-visible {
 
 .end {
   margin-left: auto;
-  border-right: 0;
-  border-left: 1px solid var(--hv-edge-dim);
+  padding: 0;
 }
 
 .running {
-  color: var(--apple-blue-label);
+  color: var(--hv-text-primary);
 }
 
 .ledger[data-state='live'] {

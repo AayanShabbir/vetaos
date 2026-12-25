@@ -19,7 +19,7 @@
 }
 
 .running {
-  fill: var(--apple-blue-label);
+  fill: var(--hv-text-primary);
 }
 
 .hit {
@@ -27,7 +27,7 @@
 }
 
 .hit:hover {
-  fill: color-mix(in srgb, var(--hv-accent) 16%, transparent);
+  fill: var(--surface-control-hover);
 }
 
 .unknown,
@@ -46,13 +46,16 @@
 .burn {
   display: block;
   width: 100%;
-  height: 10px;
+  height: 3px;
   overflow: visible;
-  shape-rendering: crispedges;
 }
 
 .empty {
   fill: var(--rack-track, var(--hv-edge-dim));
+}
+
+.burn .taken {
+  fill: var(--text-secondary);
 }
 
 .ahead {
@@ -60,7 +63,7 @@
 }
 
 .pace {
-  stroke: var(--text-primary);
+  stroke: var(--hv-text-primary);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
@@ -73,8 +76,8 @@
 }
 
 .bar {
-  height: 2px;
-  margin-top: 5px;
+  height: 3px;
+  margin-top: 4px;
   background: var(--rack-track, var(--hv-edge-dim));
 }
 
@@ -84,7 +87,7 @@
 
 .bar > span {
   display: block;
-  height: 2px;
+  height: 3px;
   background: var(--text-secondary);
 }
 
