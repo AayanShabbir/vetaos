@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { BigNumber, whole, type Source } from '../../components/deck';
+import { scaleText } from '../../components/deck/format';
 import { StateChip } from '../../components/kit/kit';
 import { limitVerdict, scaleLines, type MonthEnd } from './model';
 import { Hatch, Plot } from './Plot';
@@ -112,7 +113,8 @@ export function MonthHero({
               </g>
             );
           }
-          const high = Math.max(month.limit, month.end, ...total) * 1.06;
+          // A month of nothing still needs a scale to stand on.
+          const high = Math.max(month.limit, month.end, ...total) * 1.06 || 1;
           const y = (value: number) => bottom - (value / high) * (bottom - top);
           const line = total
             .map((value, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(value).toFixed(1)}`)
@@ -126,6 +128,8 @@ export function MonthHero({
           const most = [...spent].sort((a, b) => b - a)[1] || Math.max(...spent, 1);
           const bar = Math.max(2, Math.min(24, Math.floor((x(1) - x(0)) * 0.5)));
           const todayX = Math.round(x(today - 1)) + 0.5;
+          // A limit near zero brings its name down to where today is written, so today moves up a line.
+          const todayY = bottom - (limitY > bottom - 24 ? 32 : 8);
           // Two labels at the right edge keep a line of text between them.
           const endLabelY =
             Math.abs(endY - limitY) < 22 ? limitY + (endY >= limitY ? 22 : -22) : endY;
@@ -142,7 +146,7 @@ export function MonthHero({
                     <line className={styles.rule} x1={left} x2={right} y1={at} y2={at} />
                     {free ? (
                       <text className={styles.scale} x={right + 12} y={at + 4}>
-                        {whole(value)}
+                        {scaleText(value, whole)}
                       </text>
                     ) : null}
                   </g>
@@ -163,7 +167,7 @@ export function MonthHero({
               </text>
 
               <line className={styles.today} x1={todayX} x2={todayX} y1={top} y2={foot} />
-              <text className={styles.limitText} x={todayX + 8} y={bottom - 8}>
+              <text className={styles.limitText} x={todayX + 8} y={todayY}>
                 today, day {today} of {days}
               </text>
               <path

@@ -49,6 +49,17 @@ export function Treemap({
     );
   }
   const total = positions.reduce((sum, item) => sum + item.value, cash);
+  if (!(total > 0)) {
+    // Known, but with no area to share out: a share of nothing is not a number.
+    const words = `the account holds ${whole(total)} ${UNIT}`;
+    return (
+      <Frame label="Positions" className={styles.fill} text={`No shares to draw: ${words}.`}>
+        <div className={styles.void} aria-hidden="true">
+          <span>{words}, no shares to draw</span>
+        </div>
+      </Frame>
+    );
+  }
   const tiles = [...positions].sort((a, b) => b.value - a.value);
   // Cash takes its place by size like the rest, or it would squeeze the smallest tile flat.
   const cashAt = tiles.filter((item) => item.value >= cash).length;
@@ -180,8 +191,13 @@ export function MovedToday({
 }) {
   const [ref, { width, height }] = useBox<HTMLDivElement>(440, 200);
   const rows = (positions ?? [])
-    .map((item) => ({ ...item, by: moved(item) }))
-    .sort((a, b) => b.by - a.by);
+    // After a fall of 100% nothing tells what the holding was worth: the amount is not known, not 0.
+    .map((item) => {
+      const told = item.today > -100;
+      return { ...item, told, by: told ? moved(item) : 0 };
+    })
+    .sort((a, b) => Number(b.told) - Number(a.told) || b.by - a.by);
+  const told = rows.every((row) => row.told);
   // To the cent: moves that cancel out must not leave a trace of a rise.
   const total = Math.round(rows.reduce((sum, row) => sum + row.by, 0) * 100) / 100;
   const steps = rows.map((row, index) => {
@@ -224,13 +240,13 @@ export function MovedToday({
               <tr key={item.id}>
                 <th scope="row">{item.about}</th>
                 <td>
-                  {say(item.by)}, {two(Math.abs(item.today))}%
+                  {item.told ? say(item.by) : 'amount not known'}, {two(Math.abs(item.today))}%
                 </td>
               </tr>
             ))}
             <tr>
               <th scope="row">All together</th>
-              <td>{say(total)}</td>
+              <td>{told ? say(total) : 'not known'}</td>
             </tr>
           </tbody>
         </table>
@@ -258,7 +274,7 @@ export function MovedToday({
               <g
                 key={item.id}
                 className={styles.step}
-                data-way={wayOf(item.by)}
+                data-way={wayOf(item.told ? item.by : item.today)}
                 data-on={item.id === chosen || undefined}
               >
                 <rect className={styles.stepGround} x="0" y={y} width={width} height={row} />
@@ -270,22 +286,26 @@ export function MovedToday({
                     {whole(item.value)}
                   </text>
                 )}
-                <rect
-                  className={styles.stepBar}
-                  x={a}
-                  y={y + row / 2 - half}
-                  width={Math.max(1.5, b - a)}
-                  height={half * 2}
-                />
-                <line
-                  className={styles.join}
-                  x1={end}
-                  x2={end}
-                  y1={y + row / 2 + half}
-                  y2={y + row * 1.5 - half}
-                />
+                {item.told ? (
+                  <rect
+                    className={styles.stepBar}
+                    x={a}
+                    y={y + row / 2 - half}
+                    width={Math.max(1.5, b - a)}
+                    height={half * 2}
+                  />
+                ) : null}
+                {(steps[index + 1]?.told ?? told) ? (
+                  <line
+                    className={styles.join}
+                    x1={end}
+                    x2={end}
+                    y1={y + row / 2 + half}
+                    y2={y + row * 1.5 - half}
+                  />
+                ) : null}
                 <text className={styles.stepBy} x={width - 72} y={y + row / 2 + 4} textAnchor="end">
-                  {signed(item.by)}
+                  {item.told ? signed(item.by) : '?'}
                 </text>
                 <text className={styles.stepPart} x={width} y={y + row / 2 + 4} textAnchor="end">
                   {mark(item.today)} {two(Math.abs(item.today))}%
@@ -298,14 +318,16 @@ export function MovedToday({
             <text x="0" y={(steps.length + 0.5) * row + 4}>
               ALL
             </text>
-            <rect
-              x={x(Math.min(0, total))}
-              y={(steps.length + 0.5) * row - half}
-              width={Math.max(1.5, x(Math.max(0, total)) - x(Math.min(0, total)))}
-              height={half * 2}
-            />
+            {told ? (
+              <rect
+                x={x(Math.min(0, total))}
+                y={(steps.length + 0.5) * row - half}
+                width={Math.max(1.5, x(Math.max(0, total)) - x(Math.min(0, total)))}
+                height={half * 2}
+              />
+            ) : null}
             <text x={width - 72} y={(steps.length + 0.5) * row + 4} textAnchor="end">
-              {signed(total)}
+              {told ? signed(total) : '?'}
             </text>
             <text x={width} y={(steps.length + 0.5) * row + 4} textAnchor="end">
               {UNIT}

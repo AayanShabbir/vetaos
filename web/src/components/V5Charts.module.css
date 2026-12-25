@@ -451,6 +451,16 @@
   background: var(--p2r3-data-primary);
 }
 
+/* Over its limit: the colour, a shape and the words. */
+.budgetRow[data-over] .budgetFill {
+  background: var(--status-amber);
+}
+
+.budgetOver {
+  color: var(--status-amber);
+  font-weight: 500;
+}
+
 .budgetGap {
   display: flex;
   align-items: center;

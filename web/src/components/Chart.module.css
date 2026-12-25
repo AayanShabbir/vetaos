@@ -91,7 +91,13 @@
 }
 
 .swatchEmpty {
-  background: var(--hv-card-border);
+  border: 1px dashed var(--hv-text-secondary);
+}
+
+.cellEmpty {
+  fill: transparent;
+  stroke: var(--hv-text-secondary);
+  stroke-dasharray: 3 3;
 }
 
 .readout {

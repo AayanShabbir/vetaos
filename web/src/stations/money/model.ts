@@ -155,6 +155,15 @@ export function scaleLines(low: number, high: number, about = 4): number[] {
   return lines;
 }
 
+/**
+ * How far a value went from its start, in percent. Null when the start gives no percentage: nothing can be
+ * divided by zero, and against a debt the sign would come out the wrong way round.
+ */
+export function gainOf(start: number, end: number): number | null {
+  const gain = (end / start - 1) * 100;
+  return start > 0 && Number.isFinite(gain) ? gain : null;
+}
+
 export type Way = 'up' | 'down' | 'flat';
 
 /** Which way a number went. No move is flat, never up. */

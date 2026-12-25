@@ -830,18 +830,31 @@ function BulletChart({ spec }: { spec: BulletChartSpec }) {
   );
 }
 
+/** One reading for each cell of the grid. The drawing and its words both count these. */
+function heatCells(spec: HeatmapChartSpec): { rows: number; cols: number; cells: Array<number | null> } {
+  const rows = spec.rows || 5;
+  const cols = spec.cols || 7;
+  return { rows, cols, cells: readings(spec.values ?? [], rows * cols) };
+}
+
+/** Exactly `count` readings. One that is absent, or is not a number, is missing. */
+function readings(values: ReadonlyArray<number | null>, count: number): Array<number | null> {
+  return Array.from({ length: count }, (_, i) => {
+    const value = values[i];
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  });
+}
+
 function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const containerWidth = useContainerWidth(frameRef);
-  const rows = spec.rows || 5;
-  const cols = spec.cols || 7;
-  const values = spec.values || [];
+  const { rows, cols, cells } = heatCells(spec);
   const rowLabels = spec.rowLabels || WEEKDAYS.slice(0, rows);
   const labelW = 40;
   const width = Math.max(containerWidth, 240);
   const cell = Math.max(24, Math.floor((width - labelW - 8) / cols));
   const height = 20 + rows * (cell + 4) + 8;
-  const known = values.filter((v): v is number => v != null);
+  const known = cells.filter((v): v is number => v != null);
   const max = known.length ? Math.max(...known) : 1;
 
   return (
@@ -870,14 +883,16 @@ function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
             {rowLabels[i] || ''}
           </text>
         ))}
-        {Array.from({ length: rows * cols }, (_, i) => {
-          const value = values[i];
+        {cells.map((value, i) => {
           const x = labelW + (i % cols) * cell;
           const y = 20 + Math.floor(i / cols) * cell;
-          let fill: string = GRID;
-          if (value != null) fill = HEAT_CSS[heatStep(value, max)] ?? GRID;
+          // Missing is an empty dashed cell: beside the lowest shade, another dark fill reads as a low value.
+          const look =
+            value == null
+              ? { x: x + 0.5, y: y + 0.5, width: cell - 5, height: cell - 5, className: styles.cellEmpty }
+              : { x, y, width: cell - 4, height: cell - 4, fill: HEAT_CSS[heatStep(value, max)] ?? GRID };
           return (
-            <rect key={`cell-${i}`} x={x} y={y} width={cell - 4} height={cell - 4} fill={fill}>
+            <rect key={`cell-${i}`} {...look}>
               <title>{`${rowLabels[Math.floor(i / cols)] || ''} ${dateLabel(i % cols, spec)}: ${value == null ? 'No data' : formatNum(value, 0)}`}</title>
             </rect>
           );
@@ -950,12 +965,13 @@ function buildSummaryText(spec: ChartSpec): string {
     case 'line': {
       let latest: number | null = null;
       let missing = 0;
-      for (const v of spec.values) {
+      const values = readings(spec.values, spec.times.length);
+      for (const v of values) {
         if (v == null) missing += 1;
         else latest = v;
       }
       const unit = spec.unit ? ` ${spec.unit}` : '';
-      return `${spec.label || 'Series'}: latest ${formatNum(latest, spec.digits)}${unit}${lag(spec.values)}. ${missing} missing interval${missing === 1 ? '' : 's'}, shown as gaps.`;
+      return `${spec.label || 'Series'}: latest ${formatNum(latest, spec.digits)}${unit}${lag(values)}. ${missing} missing interval${missing === 1 ? '' : 's'}, shown as gaps.`;
     }
     case 'svg-line': {
       let latest: number | null = null;
@@ -977,8 +993,9 @@ function buildSummaryText(spec: ChartSpec): string {
       return `${spec.label || 'Bullet'}: ${val} of ${tgt}.`;
     }
     case 'heatmap': {
-      const knownCount = spec.values.filter((v) => v != null).length;
-      const missing = spec.values.filter((v) => v == null).length;
+      const { cells } = heatCells(spec);
+      const missing = cells.filter((v) => v == null).length;
+      const knownCount = cells.length - missing;
       return `${spec.label || 'Heatmap'}: ${knownCount} filled cells, ${missing} missing. A stronger shade is higher. ${spec.rowLabels ? 'Names' : 'Weekdays'} label the rows. ${spec.colLabels ? 'Names' : spec.start ? 'Dates' : 'Numbers'} label the columns.`;
     }
     case 'rings': {
@@ -988,9 +1005,10 @@ function buildSummaryText(spec: ChartSpec): string {
     }
     case 'price': {
       let latest: number | null = null;
-      for (const v of spec.values) if (v != null) latest = v;
+      const values = readings(spec.values, spec.times.length);
+      for (const v of values) if (v != null) latest = v;
       const digits = spec.digits ?? 2;
-      return `${spec.label || 'Price'}: latest ${latest == null ? 'No data' : Number(latest).toFixed(digits)}${lag(spec.values)}. Previous close ${spec.prevClose == null ? 'No data' : Number(spec.prevClose).toFixed(digits)}.`;
+      return `${spec.label || 'Price'}: latest ${latest == null ? 'No data' : Number(latest).toFixed(digits)}${lag(values)}. Previous close ${spec.prevClose == null ? 'No data' : Number(spec.prevClose).toFixed(digits)}.`;
     }
   }
 }
