@@ -168,6 +168,15 @@ describe('the body of Veta', () => {
     expect(canvas()).toBeInTheDocument();
   });
 
+  it('lets the picture under her page go under reduced motion too, with only her mark drawn', async () => {
+    localStorage.setItem('vetaos.v3.reducedMotion', 'true');
+    const Hero = () => <output data-testid="hero">{String(use3dTurn(TURN_3D.hero))}</output>;
+    await show(undefined, <Hero />, true);
+    expect(screen.getByTestId('hero')).toHaveTextContent('false');
+    expect(canvas()).toBeNull();
+    expect(document.querySelector('#veta-page-living-sprite svg')).toBeInTheDocument();
+  });
+
   it('keeps the panel’s own mark when her file does not come', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const broken = vetaBodyFrom(() => Promise.reject(new Error('gone')));

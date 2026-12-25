@@ -1,8 +1,8 @@
-/* Beside the rail, under the status line, down to the bottom edge of the window. It reaches 1px under
-   its neighbours, so a station's own frame shares their line and two lines never lie side by side. */
+/* Beside the rail, under the status line, down to the edges of the window. It reaches 1px under its two
+   neighbours, so a station's own frame shares their line. At the window's edge there is none: it stops there. */
 .pillarPanel {
   position: absolute;
-  inset: calc(var(--shell-top) - 1px) -1px -1px calc(var(--shell-rail) - 1px);
+  inset: calc(var(--shell-top) - 1px) 0 0 calc(var(--shell-rail) - 1px);
   display: block;
   padding: 0;
   overflow: hidden;
@@ -33,10 +33,16 @@
   z-index: 1;
 }
 
-.p6bHost {
+.host {
   display: flex;
   width: 100%;
   height: 100%;
   min-height: 0;
   pointer-events: auto;
+}
+
+/* A station fills it, whether it says so itself or not. */
+.host > * {
+  flex: 1;
+  min-width: 0;
 }

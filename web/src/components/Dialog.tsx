@@ -53,22 +53,12 @@ export function Dialog({
           el.setAttribute('open', '');
         }
       }
-    } else {
-      if (el.open) {
-        try {
-          if (typeof el.close === 'function') {
-            el.close();
-          } else {
-            el.removeAttribute('open');
-          }
-        } catch {
-          el.removeAttribute('open');
-        }
-      }
-      if (previousFocusRef.current && previousFocusRef.current.isConnected) {
-        previousFocusRef.current.focus();
-      }
     }
+    // A closed dialog is not drawn at all, so the way out is here and not in a run with `open` false.
+    return () => {
+      const back = previousFocusRef.current;
+      if (back?.isConnected) back.focus();
+    };
   }, [open]);
 
   if (!open) {

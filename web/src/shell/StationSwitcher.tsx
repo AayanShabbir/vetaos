@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { type AppleStationId, type StationId } from '../data/shell';
+import { type StationId, type SubTabStation } from '../data/shell';
+import { BriefStation } from '../stations/brief/BriefStation';
 import { EngineStation } from '../stations/engine';
 import { FitnessStation } from '../stations/fitness';
+import { InboxStation } from '../stations/inbox/InboxStation';
 import { KnowledgeStation } from '../stations/knowledge';
 import { LifeStation, lifeStyles } from '../stations/life';
 import { MoneyStation } from '../stations/money';
@@ -23,6 +25,8 @@ function isReducedMotion(): boolean {
 const SWITCH_MS = 80;
 
 const P6B_STATIONS: ReadonlySet<StationId> = new Set([
+  'brief',
+  'inbox',
   'school',
   'fitness',
   'money',
@@ -140,6 +144,8 @@ export function StationSwitcher({ covered = false }: { covered?: boolean }) {
 
   const renderStationContent = (station: StationId, isExiting: boolean) => {
     if (station === 'engine') return <EngineStation />;
+    if (station === 'brief') return <BriefStation />;
+    if (station === 'inbox') return <InboxStation />;
     if (station === 'life') return <LifeStation />;
     if (station === 'school') return <SchoolStationHost isExiting={isExiting} />;
     if (station === 'fitness') return <FitnessStation isExiting={isExiting} />;
@@ -177,10 +183,10 @@ export function StationSwitcher({ covered = false }: { covered?: boolean }) {
         inert={isExiting || covered ? true : undefined}
       >
         {P6B_STATIONS.has(station) ? (
-          <div className={styles.p6bHost}>{renderStationContent(station, isExiting)}</div>
+          <div className={styles.host}>{renderStationContent(station, isExiting)}</div>
         ) : (
           <StationWindow
-            station={station as AppleStationId}
+            station={station as SubTabStation}
             shellClassName={
               station === 'life' ? `${lifeStyles.lifeShell} life-shell` : undefined
             }

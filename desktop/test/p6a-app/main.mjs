@@ -488,8 +488,8 @@ if (scenario) {
     assert(wsState.panelPresent, 'engine-workspace-panel must be present');
     assert(wsState.backVisible, 'workspace-back-to-earth must be visible');
     assert(
-      wsState.backLabel === 'Back to Map',
-      `workspace back label must be "Back to Map", got ${wsState.backLabel}`,
+      wsState.backLabel === 'Back to Topology',
+      `workspace back label must be "Back to Topology", got ${wsState.backLabel}`,
     );
     assert(
       wsState.previewSelected === 'true' && wsState.liveSelected === 'false',
@@ -540,16 +540,16 @@ if (scenario) {
         badge: text('[data-testid="workspace-status-badge"]'),
         age: text('[data-testid="workspace-age-stamp"]'),
         rigExists: !!item('ws-rig-1'),
-        shaderExists: !!item('ws-earth-shader'),
+        shaderExists: !!item('ws-elbow-sensor'),
         rigSelected: item('ws-rig-1') ? item('ws-rig-1').getAttribute('aria-selected') : null,
-        shaderSelected: item('ws-earth-shader')
-          ? item('ws-earth-shader').getAttribute('aria-selected')
+        shaderSelected: item('ws-elbow-sensor')
+          ? item('ws-elbow-sensor').getAttribute('aria-selected')
           : null,
       };
     });
     assert(/Live · Savant snapshot/.test(data.badge || ''), `live badge mismatch: ${data.badge}`);
     assert(
-      /Confirmed \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC \(\d+[smhd] ago\)/.test(data.age || ''),
+      /Confirmed \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · \d+[smhd] ago/.test(data.age || ''),
       `live age stamp mismatch: ${data.age}`,
     );
     assert(data.rigExists && data.shaderExists, 'both stub live workspaces must render');
@@ -561,13 +561,13 @@ if (scenario) {
   }
 
   async function selectNonDefaultWorkspace(win) {
-    await tabTo(win, 'workspace-item-ws-earth-shader');
+    await tabTo(win, 'workspace-item-ws-elbow-sensor');
     await pressKey(win, 'Enter');
     await waitFor(
       win,
       'non-default workspace selected',
       () => {
-        const shader = document.querySelector('[data-testid="workspace-item-ws-earth-shader"]');
+        const shader = document.querySelector('[data-testid="workspace-item-ws-elbow-sensor"]');
         const rig = document.querySelector('[data-testid="workspace-item-ws-rig-1"]');
         const detail = document.querySelector('[data-testid="workspace-detail"]');
         return (
@@ -576,13 +576,13 @@ if (scenario) {
           !!rig &&
           rig.getAttribute('aria-selected') === 'false' &&
           !!detail &&
-          (detail.textContent || '').includes('Earth Shader Calibration')
+          (detail.textContent || '').includes('Elbow Sensor Calibration')
         );
       },
       [],
       5000,
     );
-    record.selection = 'ws-earth-shader';
+    record.selection = 'ws-elbow-sensor';
   }
 
   async function assertViewportGeometry(win, name) {
@@ -817,13 +817,13 @@ if (scenario) {
       win,
       'selection preserved after visible Back',
       () => {
-        const shader = document.querySelector('[data-testid="workspace-item-ws-earth-shader"]');
+        const shader = document.querySelector('[data-testid="workspace-item-ws-elbow-sensor"]');
         const detail = document.querySelector('[data-testid="workspace-detail"]');
         return (
           !!shader &&
           shader.getAttribute('aria-selected') === 'true' &&
           !!detail &&
-          (detail.textContent || '').includes('Earth Shader Calibration')
+          (detail.textContent || '').includes('Elbow Sensor Calibration')
         );
       },
       [],
@@ -844,13 +844,13 @@ if (scenario) {
       win,
       'selection preserved after Escape',
       () => {
-        const shader = document.querySelector('[data-testid="workspace-item-ws-earth-shader"]');
+        const shader = document.querySelector('[data-testid="workspace-item-ws-elbow-sensor"]');
         const detail = document.querySelector('[data-testid="workspace-detail"]');
         return (
           !!shader &&
           shader.getAttribute('aria-selected') === 'true' &&
           !!detail &&
-          (detail.textContent || '').includes('Earth Shader Calibration')
+          (detail.textContent || '').includes('Elbow Sensor Calibration')
         );
       },
       [],
@@ -911,7 +911,7 @@ if (scenario) {
     );
     assert(
       data.rows.includes('workspace-item-ws-rig-1') &&
-        data.rows.includes('workspace-item-ws-earth-shader'),
+        data.rows.includes('workspace-item-ws-elbow-sensor'),
       `cached snapshot rows missing: ${data.rows.join(',')}`,
     );
     const ageSeconds = parseAgeSeconds(data.age);

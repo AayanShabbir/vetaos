@@ -1,6 +1,8 @@
 import { STATION_COLORS } from '../tokens/palette';
 
 export type StationId =
+  | 'brief'
+  | 'inbox'
   | 'life'
   | 'school'
   | 'fitness'
@@ -24,6 +26,7 @@ export type EngineTabId =
 
 export type SubTabStation = 'life' | 'school' | 'fitness' | 'money' | 'knowledge' | 'settings';
 
+/** The stations of the keys Ctrl+1 to 7. Brief and Inbox have a key of their own, so these stay where they are. */
 export const DOMAIN_ORDER: readonly StationId[] = [
   'life',
   'school',
@@ -56,7 +59,10 @@ export interface StationMeta {
   color: string;
 }
 
+/** In the order of the dock. */
 export const STATIONS: readonly StationMeta[] = [
+  { id: 'brief', label: 'Brief', shortcut: 'b', color: STATION_COLORS.brief },
+  { id: 'inbox', label: 'Inbox', shortcut: 'i', color: STATION_COLORS.inbox },
   { id: 'life', label: 'Life', shortcut: '1', color: STATION_COLORS.life },
   { id: 'school', label: 'School', shortcut: '2', color: STATION_COLORS.school },
   { id: 'fitness', label: 'Fitness', shortcut: '3', color: STATION_COLORS.fitness },
@@ -71,7 +77,10 @@ export interface MenuWordItem {
   label: string;
 }
 
-export const STATION_MENUS: Record<StationId, readonly MenuWordItem[]> = {
+/** False for a station that is one screen without sections. */
+export const hasPanes = (station: StationId): station is SubTabStation => station in DEFAULT_SUB_TABS;
+
+export const STATION_MENUS: Record<SubTabStation | 'engine', readonly MenuWordItem[]> = {
   life: [
     { id: 'today', label: 'Today' },
     { id: 'week', label: 'Week' },
@@ -148,6 +157,8 @@ export const STATION_WINDOW_TABS: Record<
 };
 
 export const SPOTLIGHT_ASKS: Record<StationId, readonly [string, string, string]> = {
+  brief: ['What should I do first?', 'What changed since my last visit?', 'What can wait until tomorrow?'],
+  inbox: ['Which answer lets the most work go on?', 'What has waited longest?', 'What can I decide in a minute?'],
   life: ['What is late today?', 'Open School', 'Which muscles are recovered?'],
   school: [
     'What is due this week?',
@@ -190,6 +201,8 @@ export const ENGINE_TAB_LABELS: Record<EngineTabId, string> = {
 };
 
 export const STATION_ROUTE_MAP: Record<AppleStationId, string> = {
+  brief: '/brief',
+  inbox: '/inbox',
   life: '/life',
   school: '/school',
   fitness: '/fitness',

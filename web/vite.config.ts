@@ -3,15 +3,12 @@ import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
-function rewriteEarthAssets(req: IncomingMessage, _res: ServerResponse, next: () => void) {
+function rewritePublicScripts(req: IncomingMessage, _res: ServerResponse, next: () => void) {
   const raw = req.url ?? '';
   const q = raw.indexOf('?');
   const path = q >= 0 ? raw.slice(0, q) : raw;
   const query = q >= 0 ? raw.slice(q) : '';
-  const earth = path.match(/\/assets\/earth\/[^/]+$/);
-  if (earth && !path.startsWith('/assets/earth/')) {
-    req.url = `${earth[0]}${query}`;
-  } else if (/\/js\/earth\.js$/.test(path) && path !== '/js/earth.js') {
+  if (/\/js\/earth\.js$/.test(path) && path !== '/js/earth.js') {
     req.url = `/js/earth.js${query}`;
   } else if (/^\/(js|vendor)\/.*\.js$/.test(path) && query.startsWith('?import')) {
     // Vite adds ?import to dynamic imports, then refuses to serve public files that carry it.
@@ -59,12 +56,12 @@ export default defineConfig({
     react(),
     publicBase(),
     {
-      name: 'earth-asset-rewrite',
+      name: 'public-script-rewrite',
       configureServer(server) {
-        server.middlewares.use(rewriteEarthAssets);
+        server.middlewares.use(rewritePublicScripts);
       },
       configurePreviewServer(server) {
-        server.middlewares.use(rewriteEarthAssets);
+        server.middlewares.use(rewritePublicScripts);
       },
     },
   ],

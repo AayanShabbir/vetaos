@@ -25,7 +25,8 @@ function detail(source: Source, now: number): string | null {
 
 /** Says how far a panel can be trusted. The age counts on by itself. */
 export function Truth({ source }: { source: Source }) {
-  const now = useNow();
+  // Only an age counts on; a sample has none.
+  const now = useNow(source.state === 'live' || source.state === 'stale');
   const age = detail(source, now);
   const reason = source.reason ?? (source.state === 'unknown' ? 'reason not given' : null);
   return (

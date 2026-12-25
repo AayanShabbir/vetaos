@@ -27,21 +27,22 @@ describe('useKeyboardShortcuts leaveStation branch', () => {
 });
 
 describe('the key sheet and the shell agree', () => {
-  it('answers every single key the sheet lists, except the one that is not built', async () => {
+  const place = { domain: 'engine', tab: 'orbital', previous: 'life' } as const;
+  const lines = [...screenKeys(place).lines, ...SHELL_KEYS].filter((line) => line.keys.length === 1);
+
+  it('lists the keys of this screen and of the shell', () => {
+    expect(lines.map((line) => line.keys)).toEqual(expect.arrayContaining(['1', '7', ':', '?', 'n', 'b', 'i', 'm', '.']));
+  });
+
+  // Each key opens a real screen, so each has a test and a time limit of its own.
+  it.each(lines)('answers $keys, or says that it is not built', async (line) => {
     render(
       <MemoryRouter initialEntries={['/engine/map']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-    const place = { domain: 'engine', tab: 'orbital', previous: 'life' } as const;
-    const lines = [...screenKeys(place).lines, ...SHELL_KEYS].filter((line) => line.keys.length === 1);
-    expect(lines.map((line) => line.keys)).toEqual(expect.arrayContaining(['1', '7', ':', '?', 'n', '.']));
-    for (const line of lines) {
-      // fireEvent answers false when the shell took the key.
-      expect(fireEvent.keyDown(window, { key: line.keys }), line.keys).toBe(Boolean(line.later));
-      fireEvent.keyDown(window, { key: 'Escape' });
-      if (document.documentElement.dataset.domain !== 'engine') fireEvent.keyDown(window, { key: '5' });
-    }
-    await screen.findByText(/^Needs you, /);
+    // fireEvent answers false when the shell took the key.
+    expect(fireEvent.keyDown(window, { key: line.keys }), line.keys).toBe(Boolean(line.later));
+    if (line.keys === 'n') await screen.findByText(/^Needs you, /);
   });
 });

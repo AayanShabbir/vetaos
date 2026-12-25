@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const src = `${process.cwd()}/src`;
@@ -480,5 +480,36 @@ describe('P6a journey visual contracts', () => {
         /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?transition:\s*none/,
       );
     }
+  });
+});
+
+describe('names in CSS modules', () => {
+  it('has no digit before a small letter: the build renames ".p6bHost" to "p6BHost" and the class is lost', () => {
+    const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.module.css'));
+    expect(files.length).toBeGreaterThan(50);
+    const lost = files.flatMap((file) =>
+      [...stripComments(readCss(file)).matchAll(/\.([A-Za-z_][\w-]*\d[a-z][\w-]*)/g)].map((name) => `${file}: ${name[1]}`),
+    );
+    expect(lost).toEqual([]);
+  });
+});
+
+describe('the frame around a station', () => {
+  it('lets every station fill it: Brief says no width of its own and was half as wide as the window', () => {
+    const css = stripComments(readCss('shell/StationSwitcher.module.css'));
+    expect(css).toMatch(/\.host \{[^}]*display: flex;/);
+    expect(css).toMatch(/\.host > \* \{\s*flex: 1;\s*min-width: 0;/);
+  });
+});
+
+describe('what is gone for good', () => {
+  it('has no word of the old sky in the sample data, the page and the styles', () => {
+    expect(readCss('data/savant.ts')).not.toMatch(/earth|night-side|orbit|\bshader calibration/i);
+    expect(readCss('../index.html')).not.toContain('data-backdrop-owner');
+    expect(readCss('tokens/v4r4-dark.css')).not.toMatch(/hubble|p2r3-sky|p2r3-orbit/);
+  });
+
+  it('keeps the red dot of Diagnostics a dot, without the room that the red chip has for its word', () => {
+    expect(readCss('components/kit/kit.module.css')).toMatch(/\.dot\.fail \{\s*padding: 0;\s*color: var\(--hv-status-offline\);/);
   });
 });

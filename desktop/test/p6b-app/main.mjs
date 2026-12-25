@@ -373,6 +373,9 @@ if (scenario) {
     await sleep(240);
   }
 
+  // Fitness says its state in a line that opens: a <details> is a group, and no live region.
+  const calmRole = (station) => (station.id === 'fitness' ? null : 'status');
+
   async function assertStation(win, station, expectedState) {
     const snap = await evalIn(win, stationSnapshotFn, station.id);
     assert(snap, `${station.id}: station snapshot missing`);
@@ -405,7 +408,7 @@ if (scenario) {
         `${station.id}: state card data-state ${snap.states[0].dataState} !== ${expectedState}`,
       );
       assert(
-        snap.states[0].role === (expectedState === 'denied' ? 'alert' : 'status'),
+        snap.states[0].role === (expectedState === 'denied' ? 'alert' : calmRole(station)),
         `${station.id}: state card role ${snap.states[0].role} for ${expectedState}`,
       );
     }
@@ -415,7 +418,7 @@ if (scenario) {
     if (station.id === 'knowledge') {
       assert(!snap.olympusWindow, 'knowledge: mock Olympus window/rail must not render');
       assert(
-        snap.obsidianNote === 'Notes live in Obsidian. VetaOS stores no notes.',
+        snap.obsidianNote === 'Notes live in Trilium. VetaOS stores no notes.',
         `knowledge: obsidian note mismatch: ${snap.obsidianNote}`,
       );
     }
@@ -459,6 +462,14 @@ if (scenario) {
 
   async function assertGeometry(win, station, name) {
     await waitStationAnimationsSettled(win, station);
+    // In a small window Knowledge scrolls, and its state line stands under the map: it must be reachable and whole.
+    if (station.id === 'knowledge') {
+      await evalIn(win, () => {
+        const line = document.querySelector('[data-testid^="knowledge-"][data-testid$="-state"]');
+        line?.scrollIntoView({ block: 'nearest' });
+        return true;
+      });
+    }
     const snap = await evalIn(win, stationSnapshotFn, station.id);
     const [w, h] = name.split('x').map(Number);
     assert(
@@ -495,7 +506,9 @@ if (scenario) {
       );
     }
     if (snap.stateCardRect) {
-      const sourceInsideCard = within(snap.sourceLabelRect, snap.stateCardRect);
+      // Knowledge keeps this label for screen readers only: 1 px wide, and .sr-only moves it out by its -1 px margin.
+      const forReaders = snap.sourceLabelRect.width === 1;
+      const sourceInsideCard = within(snap.sourceLabelRect, snap.stateCardRect, forReaders ? 1 : undefined);
       assert(
         sourceInsideCard,
         `${station.id}@${name}: source label outside state card: ${JSON.stringify(snap.sourceLabelRect)} vs ${JSON.stringify(snap.stateCardRect)}`,
@@ -620,7 +633,7 @@ if (scenario) {
       await waitStation(win, station, 'empty');
       const { snap, state } = await verifyVisibleState(win, station, 'empty', '· Empty · as of —');
       assert(state.text.includes('Empty'), `${station.id}: empty state heading missing: ${state.text}`);
-      assert(state.role === 'status', `${station.id}: empty state role ${state.role}`);
+      assert(state.role === calmRole(station), `${station.id}: empty state role ${state.role}`);
       if (station.id === 'settings') {
         assert(!snap.settingsHarnessRows, 'settings: harness rows must not render in empty state');
         assert(!snap.settingsAppearance, 'settings: appearance controls must not render in empty state');

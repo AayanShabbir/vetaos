@@ -67,23 +67,42 @@ function readClock(): number {
   return clock;
 }
 
+function moveClock(): void {
+  clock = Date.now();
+  for (const listener of listeners) listener();
+}
+
+/** Nobody reads a hidden tab, so its clock rests there. */
+function runClock(): void {
+  window.clearInterval(timer);
+  timer = document.hidden ? undefined : window.setInterval(moveClock, 1000);
+}
+
+function onVisibility(): void {
+  if (!document.hidden) moveClock();
+  runClock();
+}
+
 function watchClock(onChange: () => void): () => void {
   readClock();
   listeners.add(onChange);
   if (listeners.size === 1) {
-    timer = window.setInterval(() => {
-      clock = Date.now();
-      for (const listener of listeners) listener();
-    }, 1000);
+    document.addEventListener('visibilitychange', onVisibility);
+    runClock();
   }
   return () => {
     listeners.delete(onChange);
-    if (listeners.size === 0) window.clearInterval(timer);
+    if (listeners.size > 0) return;
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.clearInterval(timer);
   };
 }
 
-export function useNow(): number {
-  return useSyncExternalStore(watchClock, readClock);
+const noClock = () => () => {};
+
+/** The time in milliseconds, once a second. Give false where nothing on the screen counts on. */
+export function useNow(ticking = true): number {
+  return useSyncExternalStore(ticking ? watchClock : noClock, readClock);
 }
 
 /**

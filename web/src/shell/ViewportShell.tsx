@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { hasPanes } from '../data/shell';
 import { useHeadingFocus, useSpotlightReturn } from '../hooks/useHeadingFocus';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useOptics } from '../hooks/useOptics';
@@ -56,7 +57,7 @@ export function ViewportShell({
   const { activeDomain, activeSubTabs, activeTab, commandPaletteOpen, hasScreen, onVeta, spotlightOpen, subView } = useStation();
   useScreenFocus(onVeta);
   // A section of a station can have its own heading, so a change of section is a change of place too.
-  const section = activeDomain === 'engine' ? subView : activeSubTabs[activeDomain];
+  const section = hasPanes(activeDomain) ? activeSubTabs[activeDomain] : subView;
   useHeadingFocus(onVeta ? 'veta' : `${activeTab} ${section ?? ''}`, commandPaletteOpen);
   useSpotlightReturn(spotlightOpen);
 

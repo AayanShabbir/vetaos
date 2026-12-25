@@ -4,7 +4,7 @@ import { DEMO_SNAPSHOT } from '../../../data/savant';
 import type { LedgerRun } from '../../../ledger/ledgerContract';
 import type { RequestDetail, RequestRow } from '../../../requests/requestContract';
 import { EXAMPLE_REQUESTS } from '../../../stations/engine/approval/requestExample';
-import type { ActionInfo } from '../actionInfo';
+import { readAction, type ActionInfo } from '../actionInfo';
 import { catalog, search } from '../catalog';
 import { buildData, type DataInput } from '../data';
 import { parse } from '../grammar';
@@ -199,5 +199,32 @@ describe('search', () => {
   it('starts with what needs the owner and has no glass entries', () => {
     expect(find('')[0]).toMatchObject({ title: 'Needs you', entries: [{ id: 'needs-request-req-2' }] });
     expect(find('glass')).toEqual([]);
+  });
+});
+
+describe('what stays in this window', () => {
+  it.each([
+    'brief.open', 'inbox.open', 'knowledge.zoomIn', 'cameras.choose', 'clipping.setIn', 'workshop.close',
+  ])('%s runs on one Enter', (name) => expect(readAction(name, '').outside).toBe(false));
+
+  it.each(['knowledge.confirmWrite', 'some.newAction'])('%s asks for a second one', (name) =>
+    expect(readAction(name, '').outside).toBe(true),
+  );
+});
+
+describe('go workspace', () => {
+  it('says why not while the sheet is open, in the line and in the search', () => {
+    const open = (blocked: string | null): PlanContext => ({
+      data: buildData(LIVE),
+      actions: ['map.openWorkspace'],
+      readAction: () => ({ label: 'Open the workspace sheet', blocked, outside: false }),
+      motion: { reduced: false, system: false },
+    });
+    const line = parse('go workspace', { actions: [], tools: [] });
+    expect(planOf(line, open(null)).effect).toMatchObject({ do: 'go' });
+    const shut = open('The workspace sheet is already open');
+    expect(planOf(line, shut)).toMatchObject({ effect: null, say: 'The workspace sheet is already open.' });
+    const entry = catalog(shut)[0]!.entries.find((item) => item.id === 'go-workspace');
+    expect(entry?.plan.effect).toBeNull();
   });
 });

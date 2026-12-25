@@ -64,15 +64,7 @@ button.item:focus-visible {
   color: var(--hv-status-working);
 }
 
-.ledger[data-state='cached'] {
+/* Broken but safe: no run and no data is in danger, so it is not red. */
+.ledger:is([data-state='cached'], [data-state='denied'], [data-state='unavailable']) {
   color: var(--hv-status-attention);
-}
-
-.ledger[data-state='denied'] {
-  color: var(--hv-status-attention);
-}
-
-/* Not read is not a failure of the work, so it is not red. */
-.ledger[data-state='unavailable'] {
-  color: var(--text-secondary);
 }

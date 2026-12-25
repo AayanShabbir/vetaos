@@ -16,6 +16,7 @@ import {
   ENGINE_ROUTE_MAP,
   ENGINE_TAB_LABELS,
   ENGINE_TAB_ORDER,
+  hasPanes,
   STATIONS,
   STATION_ROUTE_MAP,
   type AppleStationId,
@@ -35,14 +36,7 @@ export interface StationResolution {
   subView?: 'workspaces' | 'workspace';
 }
 
-const APPLE_STATIONS: ReadonlySet<string> = new Set([
-  'life',
-  'school',
-  'fitness',
-  'money',
-  'knowledge',
-  'settings',
-]);
+const APPLE_STATIONS: ReadonlySet<string> = new Set(Object.keys(STATION_ROUTE_MAP));
 
 const ENGINE_TABS: ReadonlySet<string> = new Set(ENGINE_TAB_ORDER);
 const tabAt = (path: string) => ENGINE_TAB_ORDER.find((tab) => ENGINE_ROUTE_MAP[tab] === path);
@@ -156,6 +150,13 @@ function subTabsAt(
     else if (key === station) next[key] = DEFAULT_SUB_TABS[key];
   }
   return next;
+}
+
+/** The address of a station with the pane that was chosen in it last. */
+function addressOf(station: AppleStationId, panes: Record<SubTabStation, string>): string {
+  const pane = hasPanes(station) ? panes[station] : undefined;
+  const query = pane && hasPanes(station) && pane !== DEFAULT_SUB_TABS[station] ? `?${station}=${encodeURIComponent(pane)}` : '';
+  return `${STATION_ROUTE_MAP[station]}${query}`;
 }
 
 export interface StationContextValue {
@@ -362,7 +363,7 @@ export function StationProvider({
     const label = STATIONS.find((station) => station.id === domain)?.label ?? 'Life';
     return {
       station: domain,
-      tab: domain === 'engine' ? engineTab : activeSubTabs[domain],
+      tab: domain === 'engine' ? engineTab : hasPanes(domain) ? activeSubTabs[domain] : domain,
       label: domain === 'engine' ? `${label} · ${ENGINE_TAB_LABELS[engineTab]}` : label,
       path: place.pathname,
     };
@@ -568,7 +569,7 @@ export function StationProvider({
   const leaveVeta = useCallback(() => {
     const { domain } = resolution;
     const params = new URLSearchParams(below?.search);
-    if (domain !== 'engine') {
+    if (hasPanes(domain)) {
       const pane = activeSubTabs[domain];
       if (pane === DEFAULT_SUB_TABS[domain]) params.delete(domain);
       else params.set(domain, pane);
@@ -583,10 +584,7 @@ export function StationProvider({
       const seq = prev.seq + 1;
       return { ...prev, seq, pending: { seq, kind: 'apple', station: target } };
     });
-    const subTab = activeSubTabs[target];
-    const defaultSub = DEFAULT_SUB_TABS[target];
-    const suffix = subTab && subTab !== defaultSub ? `?${target}=${encodeURIComponent(subTab)}` : '';
-    navigateIfChanged(`${STATION_ROUTE_MAP[target]}${suffix}`);
+    navigateIfChanged(addressOf(target, activeSubTabs));
   }, [activeSubTabs, navigateIfChanged, previousStation]);
 
   const leaveStation = useCallback(() => {
@@ -625,10 +623,7 @@ export function StationProvider({
         pending: { seq, kind: 'apple', station: targetApple },
       };
     });
-    const subTab = activeSubTabs[targetApple];
-    const defaultSub = DEFAULT_SUB_TABS[targetApple];
-    const suffix = subTab && subTab !== defaultSub ? `?${targetApple}=${encodeURIComponent(subTab)}` : '';
-    navigateIfChanged(`${STATION_ROUTE_MAP[targetApple]}${suffix}`);
+    navigateIfChanged(addressOf(targetApple, activeSubTabs));
   }, [activeSubTabs, navigateIfChanged, resolution.domain, stationReturn]);
 
   const openSpotlight = useCallback(() => setSpotlightOpen(true), []);
@@ -636,7 +631,9 @@ export function StationProvider({
   const toggleSpotlight = useCallback(() => setSpotlightOpen((v) => !v), []);
 
   const openPlace = useCallback(
-    (path: string) => {
+    (asked: string) => {
+      // The Inbox was on a workbench until it got its place, and Brief still says so.
+      const path = asked.replace(/^\/lab\/inbox(?=$|[?#])/, STATION_ROUTE_MAP.inbox);
       const [, pathname = path, search = ''] = /^([^?#]*)(\?[^#]*)?/.exec(path) ?? [];
       const target = resolveStationFromLocation(pathname, search, '');
       noteDeparture(target.domain);

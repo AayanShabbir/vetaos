@@ -63,6 +63,13 @@ export function pressPlan(name: string, arg: string, context: PlanContext): Plan
   };
 }
 
+/** Opening the workspace sheet twice would forget where the focus has to go back to, so its own button's rule counts. */
+export function goPlan(screen: Screen, context: PlanContext): Plan {
+  const opener = 'map.openWorkspace';
+  const why = screen.place.kind === 'workspace' && context.actions.includes(opener) ? context.readAction(opener, '').blocked : null;
+  return why ? cannot(sentence(why)) : { say: `Goes to ${screen.label}.`, effect: { do: 'go', screen } };
+}
+
 export function openPlan(thing: Thing): Plan {
   const title = `“${short(thing.title)}”`;
   const say =
@@ -161,7 +168,7 @@ export function planOf(parsed: Parsed, context: PlanContext): Plan {
     case 'go': {
       const screen = findScreen(command.screen);
       return screen
-        ? { say: `Goes to ${screen.label}.`, effect: { do: 'go', screen } }
+        ? goPlan(screen, context)
         : cannot(`No screen is called “${command.screen}”. Press Tab after “go ” to see them.`);
     }
     case 'runs': {

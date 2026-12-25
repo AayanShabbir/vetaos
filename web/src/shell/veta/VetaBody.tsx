@@ -35,7 +35,8 @@ function Body({ avatar, state, size }: VetaAvatarProps & { avatar: Avatar }) {
   const snapshot = useSyncExternalStore(veta.subscribe, veta.getSnapshot);
   const level = useMotionLevel();
   const still = level === 'still';
-  const turn = use3dTurn(size === 'page' ? TURN_3D.page : TURN_3D.dock, !still);
+  // Her page takes the turn also when she stands still: the picture under it is not seen, so its context is let go.
+  const turn = use3dTurn(size === 'page' ? TURN_3D.page : TURN_3D.dock, size === 'page' || !still);
   const work = readWork(snapshot, avatar.MODULES);
 
   if (still || !turn) return <avatar.VetaMark size={size === 'page' ? 192 : 128} modules={work.modules} />;

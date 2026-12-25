@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   STATION_WINDOW_TABS,
-  type AppleStationId,
   type StationId,
   type SubTabStation,
   type WindowTabStation,
@@ -9,19 +8,19 @@ import {
 import { useStation } from './useStation';
 import styles from './StationWindow.module.css';
 
-function isWindowTabStation(id: AppleStationId): id is WindowTabStation {
+function isWindowTabStation(id: SubTabStation): id is WindowTabStation {
   return id === 'life' || id === 'school' || id === 'fitness' || id === 'money';
 }
 
 export interface StationWindowProps {
-  station: AppleStationId;
+  station: SubTabStation;
   shellClassName?: string;
   children?: ReactNode;
 }
 
 export function StationWindow({ station, shellClassName, children }: StationWindowProps) {
   const { activeEngineTab, activeSubTabs, selectSubTab } = useStation();
-  const activeSubTab = activeSubTabs[station as SubTabStation];
+  const activeSubTab = activeSubTabs[station];
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [indicatorMeasured, setIndicatorMeasured] = useState(false);

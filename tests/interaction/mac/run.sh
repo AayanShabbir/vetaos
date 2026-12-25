@@ -19,7 +19,7 @@ else
   sleep 1
   BASE_URL="http://127.0.0.1:$PORT/"
 fi
-export PLAYWRIGHT_CORE=/Users/aayan/.hermes/cache/scratch/macpw/node_modules/playwright-core
+export PLAYWRIGHT_CORE="${PLAYWRIGHT_CORE:-$HOME/.hermes/cache/scratch/macpw/node_modules/playwright-core}"
 export CHROMIUM_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 export NODE_OPTIONS="--require $HERE/shim.cjs"
 node tests/interaction/run.cjs "$BASE_URL" "$J" "$OUT" --viewports "$VP"

@@ -94,7 +94,7 @@ export function VetaPanel({
 
   return (
     <>
-      <div className={styles.stage}>
+      <div className={styles.stage} data-size={size} data-talk={turns.length > 0 || undefined}>
         <div id={`${id}-living-sprite`} className={`veta-sprite ${styles.avatar}`} data-state={state} aria-hidden="true">
           {shown ? (renderAvatar?.({ state, words, size }) ?? <AvatarPlaceholder />) : null}
         </div>

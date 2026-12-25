@@ -1,3 +1,4 @@
+import { EngineHeadingParts } from '../../shell/EnginePageHeading';
 import { useStation } from '../../shell/useStation';
 import { EngineFleetView } from './fleet/EngineFleetView';
 import { EngineApprovalView } from './approval/EngineApprovalView';
@@ -36,7 +37,12 @@ function EngineTab() {
     return <EngineStreamView />;
   }
   if (activeEngineTab === 'github') {
-    return <GitHubDeck />;
+    // It draws the plain heading of the kit, so the parts of the Engine come from here.
+    return (
+      <EngineHeadingParts>
+        <GitHubDeck />
+      </EngineHeadingParts>
+    );
   }
   return <EngineSystemView />;
 }

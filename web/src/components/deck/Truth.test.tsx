@@ -51,5 +51,6 @@ describe('Truth', () => {
       <Truth source={{ state: 'sample', asOf: '2026-12-24T11:59:56Z' }} />,
     );
     expect(container.textContent).toBe('SAMPLE');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

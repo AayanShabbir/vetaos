@@ -419,7 +419,7 @@ describe('EnginePipelines (T1–T8)', () => {
 
       fireEvent.click(screen.getByTestId('pipeline-ws-demo-ws-shader'));
       expect(document.getElementById('pipeline-task-title')).toHaveTextContent(
-        'Boost night-side city lights falloff',
+        'Smooth the slow-speed torque falloff',
       );
 
       fireEvent.keyDown(document, { key: 'Escape' });
@@ -427,7 +427,7 @@ describe('EnginePipelines (T1–T8)', () => {
       fireEvent.click(within(inspector).getByRole('button', { name: 'Close' }));
       expect(inspector).not.toHaveAttribute('hidden');
       expect(document.getElementById('pipeline-task-title')).toHaveTextContent(
-        'Boost night-side city lights falloff',
+        'Smooth the slow-speed torque falloff',
       );
     } finally {
       window.matchMedia = origMatchMedia;

@@ -5,7 +5,7 @@ const path = require('path');
 
 const DEFAULT_PLAYWRIGHT =
   process.env.PLAYWRIGHT_CORE ||
-  '/home/zapitking/.hermes/work/figma-cua/node_modules/playwright-core';
+  require('os').homedir() + '/.hermes/work/figma-cua/node_modules/playwright-core';
 
 function getChromiumLaunchOptions() {
   const executablePath = process.env.CHROMIUM_PATH || '/usr/bin/chromium';

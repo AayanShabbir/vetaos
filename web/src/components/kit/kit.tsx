@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -408,12 +410,22 @@ export interface DiagnosticSource {
   dataState?: string;
 }
 
+/** What a frame adds to every page heading inside it. */
+export interface HeadingFrame {
+  icon: ReactNode;
+  /** Stands before the page's own buttons. */
+  hint: ReactNode;
+  /** The last line of Diagnostics. */
+  source: DiagnosticSource;
+}
+export const HeadingParts = createContext<HeadingFrame | null>(null);
+
 /** Tab heading: name, one line of facts, Diagnostics beside them, the tab's buttons at the far right. */
 export function PageHeading({
   title,
   icon,
   facts,
-  sources,
+  sources: own,
   actions,
 }: {
   title: string;
@@ -422,6 +434,8 @@ export function PageHeading({
   sources: readonly DiagnosticSource[];
   actions?: ReactNode;
 }) {
+  const frame = useContext(HeadingParts);
+  const sources = frame ? [...own, frame.source] : own;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const rereads = useRef(new Map<string, () => void>());
@@ -477,7 +491,7 @@ export function PageHeading({
   return (
     <header className={cx(styles.heading, styles.cutControl)} data-testid="page-heading">
       <h1 className={styles.headingTitle}>
-        {icon}
+        {icon ?? frame?.icon}
         {title}
       </h1>
       {facts ? <Meta className={styles.headingFacts}>{facts}</Meta> : null}
@@ -492,7 +506,10 @@ export function PageHeading({
         <span className={cx(styles.dot, TONE_CLASS[tone])} aria-hidden="true" />
         Diagnostics · {word}
       </ActionButton>
-      <div className={styles.headingActions}>{actions}</div>
+      <div className={styles.headingActions}>
+        {frame?.hint}
+        {actions}
+      </div>
       <Panel
         id={id}
         className={styles.drawer}

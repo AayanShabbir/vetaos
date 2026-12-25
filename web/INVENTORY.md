@@ -6,6 +6,8 @@
 - **Scope:** Complete 1:1 port map of the vanilla app (`index.html`, `gallery.html`, `js/*.js`, `styles/*.css`, `tokens.json`, `assets/*`, `vendor/*`, `tests/interaction/journeys/*.json`) into the React + TypeScript + Vite architecture under `web/`.
 - **Protected Files (Never Edit):** `server.py`, `js/earth.js`, `tests/test_bridge_host_static_security.py`, `tests/test_capture_security.py`.
 
+- **Not here any more:** the 3D globe, its pictures and the space backdrops left with design system 8, and so did their rows.
+
 ---
 
 ## 1. Screens & Routes Map
@@ -22,7 +24,7 @@ The React rebuild replaces hash/query-only switching (`?tab=`, `#domain`) with c
 | 6 | `/knowledge` | `?tab=knowledge`, `?tab=vault`, `#knowledge`, `?knowledge=graph\|outline\|properties` | `#panel-knowledge` (`data-kn-pane`) | `web/src/stations/knowledge/KnowledgeStation.tsx` | `web/src/data/knowledge.ts` | Apple 3-pane Obsidian vault + SVG graph + backlinks |
 | 7 | `/settings` | `?tab=settings`, `#settings`, `?settings=general\|appearance\|harnesses\|stations\|wallpaper\|notifications\|privacy\|about` | `#panel-settings` (`#settings-root`) | `web/src/stations/settings/SettingsStation.tsx` | `web/src/data/settings.ts` | Apple macOS Settings window; 8 categories |
 | 8 | `/engine` | `?tab=engine`, `#engine` | `#panel-orbital` (default active Engine view) | `web/src/stations/engine/EngineStation.tsx` | `web/src/data/engine.ts` | Engine Full Space wrapper; defaults to `/engine/map` |
-| 9 | `/engine/map` | `?tab=orbital`, `#orbital` | `#panel-orbital` + `#earth-stage` | `web/src/stations/engine/map/EngineMapView.tsx` | `web/src/data/engine.ts` + `js/earth.js` | 3D Earth observatory, `#harness-dock`, `#harness-inspector`, `#harness-comm-dock` |
+| 9 | `/engine/map` | `?tab=orbital`, `#orbital` | `#panel-orbital` | `web/src/stations/engine/map/EngineMapView.tsx` | `web/src/data/engine.ts` | Topology: places, links and agents, `#harness-dock`, `#harness-inspector`, `#harness-comm-dock` |
 | 10 | `/engine/pipelines` | `?tab=pipelines`, `#pipelines` | `#panel-pipelines` | `web/src/stations/engine/pipelines/EnginePipelinesView.tsx` | `web/src/data/savant.ts` | Kahn DAG topology canvas, capsule, unlinked drawer, task inspector |
 | 11 | `/engine/fleet` | `?tab=fleet`, `#fleet`, `?fleetView=table\|cards` | `#panel-fleet` | `web/src/stations/engine/fleet/EngineFleetView.tsx` | `web/src/data/engine.ts` | 3-pane Fleet roster, posture strip, sortable table/cards, uPlot+SVG charts, inspector |
 | 12 | `/engine/overview` | `?tab=overview`, `#overview` | `#panel-overview` | `web/src/stations/engine/overview/EngineOverviewView.tsx` | `web/src/data/engine.ts` + `web/src/data/savant.ts` | 5-panel Command Bento (Workstreams, Status/Queue, Comm stream, Matrix, Schedule) |
@@ -58,14 +60,12 @@ The React rebuild replaces hash/query-only switching (`?tab=`, `#domain`) with c
 | Bottom macOS Dock | `index.html:1107-1136`, `js/nav.js:330-598`, `js/dock-magnify.js:1-124` | 7 station squircle SVGs (`life`, `school`, `fitness`, `money`, `knowledge`, `engine`, `settings`), cosine pointer magnification (`MAX_SCALE=1.32`, `MAX_LIFT=10`, `RADIUS=156`), press/bounce spring feedback | `web/src/shell/Dock.tsx` | `web/src/data/shell.ts` (`STATIONS`) |
 | Station Window Chrome & Pill Tabs | `js/station-window.js:1-230`, `js/r18-apple-motion.js:1-45` | Wraps Apple station shells in `.veta-station-window.liquid-glass` with top centered pill tablist + sliding `.motion-indicator` | `web/src/shell/StationWindow.tsx` | `web/src/shell/useStation.ts` |
 | Station Switcher Transition | `js/tabs.js:791-862` (`transitionPanels`), `styles/shell-v2.css` | Crossfade-scale station transition (out: `0.97` over 160ms; in: `1.03 -> 1` over 260ms; honors `prefers-reduced-motion`) | `web/src/shell/StationSwitcher.tsx` | `web/src/shell/useStation.ts` |
-| Wallpaper & Deep-Space Sky Backdrop | `index.html:42-44`, `js/nav.js:161-229`, `js/wallpaper.js:1-46`, `js/shell.js:840-873` | 2-layer crossfading `.webp` station wallpaper (`#apple-wallpaper`), preloaded image cache, plus `#sky-backdrop` (`studio`/`hubble`/`void`) and Settings Wallpaper page (`?settings=wallpaper`) | `web/src/shell/Wallpaper.tsx` | `web/src/data/shell.ts`, `web/src/hooks/useOptics.ts` |
 | Engine Chrome (Back, Prism Dock, Statusbar) | `index.html:1081-1105`, `js/nav.js:47-49`, `js/tabs.js:1228-1324`, `js/shell.js:974-1009,2130-2135` | Top-left `#engine-back` (`Esc`), left vertical `#prism-dock` (5 tabs: Map/Pipelines/Fleet/Overview/System), bottom `#engine-statusbar` (`active`, `queue`, `spend`, `Rig thedon`, `harnesses`, 24h clock) | `web/src/shell/EngineChrome.tsx` | `web/src/shell/useStation.ts`, `web/src/data/engine.ts` |
 | Athena Copilot Drawer & Action Popup | `index.html:1152-1180`, `js/assistant.js:1-1031` | Slide-over `#veta-ai-drawer` (`Cmd+J`), living sprite, context pill, station prompt chips, grounded command execution (EDITH zone/protein/Hevy, Brightspace switch/promote, Savant views, macros, cross-station nav), `#veta-ai-popup` 10s Undo banner | `web/src/shell/AthenaDrawer.tsx` | `web/src/hooks/useAthena.ts`, `web/src/data/athena.ts` |
 | Spotlight Ask Bar | `index.html:1138-1149`, `js/nav.js:246-328,608-624` | Centered floating dialog (`Cmd+Space` or `?spotlight=open`), input + 3 station-specific asks, empty/error states, hands off to Athena drawer | `web/src/shell/Spotlight.tsx` | `web/src/data/athena.ts` (`ASKS`) |
 | Command Palette Modal | `index.html:1184-1208`, `js/tabs.js:1401-1790` | `<dialog id="command-palette">` (`Cmd+K`), batch scope banner, fuzzy filter across batch actions, 6 macros, 7 domains, 5 Engine tabs, 10 harnesses, workspaces, 14 knowledge docs, optics/a11y toggles | `web/src/shell/CommandPalette.tsx` | `web/src/hooks/useCommandPalette.ts` |
 | School Quick Look Modal | `js/r18-school-quicklook.js:1-65` | Modal dialog (`.school-ql-scrim`, `.school-ql-card`) with course chip, `#school-ql-title`, due date, custom SVG assignment artwork, study prompt, `Tab` focus trap, `Esc` close | `web/src/components/QuickLook.tsx` | `web/src/data/school.ts` |
 | Bulk Action Bar & Undo Toast Region | `index.html:1096-1097`, `js/batch.js:1-624` | Multi-select (`Shift+Click` range), `#veta-bulk-bar` (`Complete`, `Promote -> Life`, `Priority: High`, `Clear`), 6 macros with dry-run, 30-deep `Cmd+Z` undo stack, `#veta-toast-region` | `web/src/shell/BulkBar.tsx`, `web/src/shell/ToastRegion.tsx` | `web/src/hooks/useBatchSelection.ts`, `web/src/data/batch.ts` |
-| Persistent 3D Earth Stage & Tethers | `index.html:56-83`, `js/earth.js:1-1180`, `js/tabs.js:581-767,937-972` | Protected `js/earth.js` Three.js WebGL globe + 2D SVG fallback + `#tether-svg` connectors; auto-pauses (`simulateWebGLFallback(true)`) when leaving Engine | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (unmodified) |
 | Focus HUD / EDITH & Life Focus | `js/domains.js:1155-1385,1481-1611,2110-2228` | Life Focus Hours bar chart (`lifeFocus: true`), Life Glance counters, Fitness Body Scan HUD (`#fitness-body-hud-svg`; legacy `FITNESS_ZONES` / `buildHoloBodyHudSvg` is dead code with no call site, not ported in R4.3) | `web/src/stations/life/LifeStation.tsx`, `web/src/stations/fitness/parts/FitnessBodyScanSvg.tsx` | `web/src/data/life.ts`, `web/src/data/fitness.ts` |
 
 ### 2B. Complete Keyboard Shortcuts Registry
@@ -87,7 +87,6 @@ The React rebuild replaces hash/query-only switching (`?tab=`, `#domain`) with c
 | `ArrowDown` / `ArrowUp` / `Home` / `End` / `Enter` / `Space` | Engine Harness Dock list | Roving focus & select harness in `#harness-dock-list` | `js/shell.js:1523-1544` | `web/src/stations/engine/map/parts/HarnessDock.tsx` |
 | `ArrowLeft` / `ArrowRight` / `ArrowUp` / `ArrowDown` / `Home` / `End` / `Enter` / `Space` | Prism Dock (`#prism-dock`) | W3C APG tablist navigation across Engine sectors | `js/tabs.js:1299-1321` | `web/src/shell/EngineChrome.tsx` |
 | `ArrowLeft` / `ArrowRight` / `ArrowUp` / `ArrowDown` / `+` / `=` / `-` / `_` / `0` | Pipeline Canvas (`#pipeline-flow-canvas`) | Pan 48px, zoom `1.15x` / `1/1.15x`, and `0` fit/center DAG | `js/pipelines.js:1999-2023` | `web/src/stations/engine/pipelines/parts/PipelineCanvas.tsx` |
-| `Enter` / `Space` | Interactive SVG/Row items | Select Life day, Fitness zone, Earth fallback pin, Pipeline task node, Knowledge graph node, Fleet row, Overview workstream row, or Batch select toggle | `js/domains.js:783,1053,1374`, `js/earth.js:727`, `js/pipelines.js:1653`, `js/tabs.js:1939,2273,2745` | Respective component handlers |
 
 ---
 
@@ -105,7 +104,7 @@ All `data-testid` attributes must be preserved 1:1 so `tests/interaction/journey
 | `pipeline-filter-edges` | `index.html:290` | Pipeline workspace filter: Edges | — | `web/src/stations/engine/workspaces/EngineWorkspacesView.tsx` | `web/src/data/savant.ts` (`workspaceFilter='edges'`) |
 | `pipeline-filter-all` | `index.html:291` | Pipeline workspace filter: All | `p9-pipelines.json` | `web/src/stations/engine/workspaces/EngineWorkspacesView.tsx` | `web/src/data/savant.ts` (`workspaceFilter='all'`) |
 | `pipeline-ws-demo-ws-observatory` | `index.html:314` | Workspace row: Harness Orchestration | `p9-pipelines.json` | `web/src/stations/engine/workspaces/EngineWorkspacesView.tsx` | `web/src/data/savant.ts` (`selectedWorkspaceId`) |
-| `pipeline-ws-demo-ws-shader` | `index.html:324` | Workspace row: Earth Shader Calibration | `p9-pipelines.json` | `web/src/stations/engine/workspaces/EngineWorkspacesView.tsx` | `web/src/data/savant.ts` (`selectedWorkspaceId`) |
+| `pipeline-ws-demo-ws-shader` | `index.html:324` | Workspace row: Elbow Sensor Calibration | `p9-pipelines.json` | `web/src/stations/engine/workspaces/EngineWorkspacesView.tsx` | `web/src/data/savant.ts` (`selectedWorkspaceId`) |
 | `pipeline-mode-demo` | `index.html:364` | Pipeline mode tab: Snapshot (`#btn-mode-demo`) | `p9-pipelines.json` | `web/src/stations/engine/pipelines/parts/PipelineCanvas.tsx` | `web/src/data/savant.ts` (`mode='demo'`) |
 | `pipeline-mode-live` | `index.html:365` | Pipeline mode tab: Live (`#btn-mode-live`) | `p9-pipelines.json` | `web/src/stations/engine/pipelines/parts/PipelineCanvas.tsx` | `web/src/data/savant.ts` (`mode='live'`) |
 | `fleet-filter-all` | `index.html:526` | Fleet filter pill: All · 10 | — | `web/src/stations/engine/fleet/parts/FleetRoster.tsx` | `web/src/data/engine.ts` (`fleetFilter='all'`) |
@@ -160,14 +159,6 @@ All `data-testid` attributes must be preserved 1:1 so `tests/interaction/journey
 | `v4-lg-refract` | `index.html:34` | Shell / Glass | `web/src/components/GlassSurface.tsx` | `web/src/tokens/tokens.css` (`--glass-filter-refract`) | SVG feDisplacementMap filter definition |
 | `v4-viewport-shell` | `index.html:41` | Shell | `web/src/shell/ViewportShell.tsx` | `web/src/shell/useStation.ts` (`activeDomain`, `activeTab`) | Root shell container (`data-active-tab`, `data-domain`, `data-backdrop`) |
 | `apple-wallpaper` | `index.html:42` | Shell / Wallpaper | `web/src/shell/Wallpaper.tsx` | `web/src/data/shell.ts` (`STATION_WALLPAPERS`) | Crossfading 2-layer station wallpaper host |
-| `sky-backdrop` | `index.html:44` | Shell / Wallpaper | `web/src/shell/Wallpaper.tsx` | `web/src/hooks/useOptics.ts` (`skyMode`) | Deep-space Hubble / Studio / Void sky layer |
-| `earth-stage` | `index.html:56` | Engine / Map | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (protected contract) | 3D Earth root mount expected by `js/earth.js` |
-| `earth-webgl-canvas` | `index.html:57` | Engine / Map | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (protected contract) | WebGL canvas expected by `js/earth.js` |
-| `earth-markers-layer` | `index.html:58` | Engine / Map | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (protected contract) | 2D projected harness pins layer |
-| `earth-fallback` | `index.html:60` | Engine / Map | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (`simulateWebGLFallback`) | 2D SVG fallback container when WebGL disabled/unavailable |
-| `earth-fallback-svg` | `index.html:66` | Engine / Map | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` | Orthographic SVG globe |
-| `earth-fallback-pins` | `index.html:76` | Engine / Map | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (protected contract) | SVG group for fallback harness pins |
-| `tether-svg` | `index.html:83` | Engine / Map | `web/src/stations/engine/map/parts/EarthStage.tsx` | `web/src/shell/useStation.ts` | Living Earth-to-wing SVG tether overlay |
 | `veta-menubar` | `index.html:86` | Shell / MenuBar | `web/src/shell/MenuBar.tsx` | `web/src/shell/useStation.ts` | Top floating macOS-style menu bar |
 | `veta-brand-logo` | `index.html:88` | Shell / MenuBar | `web/src/shell/MenuBar.tsx` | `web/src/shell/useStation.ts` | Top-left brand link returning to `/life` |
 | `veta-station-name` | `index.html:95` | Shell / MenuBar | `web/src/shell/MenuBar.tsx` | `web/src/data/shell.ts` (`STATIONS`) | Active station title in menu bar |
@@ -361,7 +352,6 @@ All `data-testid` attributes must be preserved 1:1 so `tests/interaction/journey
 | `system-runtime-rows` | `index.html:1027` | Engine / System | `web/src/stations/engine/system/parts/SystemRuntimesCard.tsx` | `web/src/data/engine.ts` (`HARNESS_PROVENANCE`) | Runtimes tbody |
 | `system-security-posture` | `index.html:1028` | Engine / System | `web/src/stations/engine/system/parts/SystemSecurityCard.tsx` | `web/src/data/engine.ts` | Security & access posture checklist |
 | `system-optics-studio` | `index.html:1029` | Engine / System | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` | Appearance switches card |
-| `sys-switch-earth-backdrop` | `index.html:1036` | Engine / System | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` (`earthBackdrop`) | Earth behind tabs switch |
 | `sys-switch-motion` | `index.html:1046` | Engine / System | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` (`reducedMotion`) | Reduced motion switch (shared with Settings) |
 | `sys-switch-contrast` | `index.html:1056` | Engine / System | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` (`highContrast`) | High contrast switch |
 | `sys-switch-transparency` | `index.html:1066` | Engine / System | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` (`reduceTransparency`) | Reduce transparency switch (shared with Settings) |
@@ -486,8 +476,6 @@ Every literal and template ID queried in `js/*.js` is listed below. Items presen
 | `btn-focus-unmapped` | `getElementById` | `js/shell.js:1971` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/map/EngineMapView.tsx` | `web/src/data/engine.ts` |
 | `btn-fringe-mode` | `getElementById` | `js/shell.js:789`, `js/shell.js:1120` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` |
 | `btn-glass-mode` | `getElementById` | `js/shell.js:745`, `js/shell.js:1117` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` |
-| `btn-globe-zoom-in` | `getElementById` | `js/shell.js:1943` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` |
-| `btn-globe-zoom-out` | `getElementById` | `js/shell.js:1950` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` |
 | `btn-high-contrast` | `getElementById` | `js/shell.js:941`, `js/shell.js:1178` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` |
 | `btn-orbital-to-fleet` | `getElementById` | `js/shell.js:1992` | Defined in `index.html` | `web/src/stations/engine/map/parts/HarnessInspector.tsx` | `web/src/shell/useStation.ts` |
 | `btn-orbital-to-pipelines` | `getElementById` | `js/shell.js:2003` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/map/parts/HarnessInspector.tsx` | `web/src/shell/useStation.ts` |
@@ -515,8 +503,6 @@ Every literal and template ID queried in `js/*.js` is listed below. Items presen
 | `btn-veta-ai` | `closest` | `js/assistant.js:997` | Legacy defensive query (not in current HTML) | `web/src/shell/MenuBar.tsx` | `web/src/hooks/useAthena.ts` |
 | `btn-veta-ai-toggle` | `getElementById` | `js/tabs.js:1177` | Defined in `index.html` | `web/src/shell/MenuBar.tsx` | `web/src/hooks/useAthena.ts` |
 | `btn-workspace-picker` | `getElementById` | `js/pipelines.js:1867`, `js/pipelines.js:2077`, `js/pipelines.js:2084` | Defined in `index.html` | `web/src/stations/engine/pipelines/parts/PipelineCanvas.tsx` | `web/src/data/savant.ts` (`selectedWorkspaceId`) |
-| `btnId` | `getElementById` (dynamic) | `js/shell.js:2021`, `js/tabs.js:2125` | Parameterized helper (`harness-dock`, `harness-inspector`, `btn-toggle-dock`, `btn-toggle-inspector`, `btn-orbital-*`, `btn-fleet-*`, `kpi-val-*`, `kpi-sub-*`, `kpi-badge-*`, `btn-globe-*`, `panel-life`..`panel-settings`) | `web/src/stations/engine/*`, `web/src/shell/StationWindow.tsx` | `web/src/data/engine.ts`, `web/src/data/savant.ts` |
-| `buttonId` | `getElementById` (dynamic) | `js/shell.js:1189` | Parameterized helper (`harness-dock`, `harness-inspector`, `btn-toggle-dock`, `btn-toggle-inspector`, `btn-orbital-*`, `btn-fleet-*`, `kpi-val-*`, `kpi-sub-*`, `kpi-badge-*`, `btn-globe-*`, `panel-life`..`panel-settings`) | `web/src/stations/engine/*`, `web/src/shell/StationWindow.tsx` | `web/src/data/engine.ts`, `web/src/data/savant.ts` |
 | `cmd-scope-banner` | `getElementById` | `js/tabs.js:1402` | Defined in `index.html` | `web/src/shell/CommandPalette.tsx` | `web/src/hooks/useBatchSelection.ts` |
 | `command-palette` | `getElementById` | `js/tabs.js:1347`, `js/tabs.js:1356`, `js/tabs.js:1721`, `js/tabs.js:1738`, `js/tabs.js:1751` | Defined in `index.html` | `web/src/shell/CommandPalette.tsx` | `web/src/hooks/useCommandPalette.ts` |
 | `command-palette-close` | `getElementById` | `js/tabs.js:1750` | Defined in `index.html` | `web/src/shell/CommandPalette.tsx` | `web/src/hooks/useCommandPalette.ts` |
@@ -532,11 +518,6 @@ Every literal and template ID queried in `js/*.js` is listed below. Items presen
 | `dock-lens` | `getElementById` | `js/shell.js:996` | Legacy defensive query (not in current HTML) | `web/src/shell/EngineChrome.tsx` | `web/src/shell/useStation.ts` |
 | `dock-scroll-area` | `getElementById` | `js/shell.js:1236`, `js/shell.js:2051` | Defined in `index.html` | `web/src/stations/engine/map/parts/HarnessDock.tsx` | `web/src/stations/engine/map/parts/HarnessDock.tsx` |
 | `dock-scroll-fade` | `getElementById` | `js/shell.js:1238` | Defined in `index.html` | `web/src/stations/engine/map/parts/HarnessDock.tsx` | `web/src/stations/engine/map/parts/HarnessDock.tsx` |
-| `earth-fallback` | `getElementById` | `js/earth.js:388` | Defined in `index.html` | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (`simulateWebGLFallback`) |
-| `earth-fallback-pins` | `getElementById` | `js/earth.js:389`, `js/shell.js:1286`, `js/shell.js:1375` | Defined in `index.html` | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (protected contract) |
-| `earth-markers-layer` | `getElementById` | `js/earth.js:387`, `js/shell.js:1270`, `js/shell.js:1301`, `js/shell.js:1374`, `js/tabs.js:607` (+1 more) | Defined in `index.html` | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (protected contract) |
-| `earth-stage` | `getElementById` | `js/earth.js:385`, `js/tabs.js:621` | Defined in `index.html` | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (protected contract) |
-| `earth-webgl-canvas` | `getElementById` | `js/earth.js:386` | Defined in `index.html` | `web/src/stations/engine/map/parts/EarthStage.tsx` | `js/earth.js` (protected contract) |
 | `engine-back` | `getElementById` | `js/nav.js:153`, `js/nav.js:606` | Defined in `index.html` | `web/src/shell/EngineChrome.tsx` | `web/src/shell/useStation.ts` (`previousStation`) |
 | `engine-back-label` | `getElementById` | `js/nav.js:152` | Defined in `index.html` | `web/src/shell/EngineChrome.tsx` | `web/src/shell/useStation.ts` (`previousStation`) |
 | `engine-status-clock` | `getElementById` | `js/shell.js:2131` | Defined in `index.html` | `web/src/shell/EngineChrome.tsx` | `web/src/shell/EngineChrome.tsx` (local clock) |
@@ -576,7 +557,6 @@ Every literal and template ID queried in `js/*.js` is listed below. Items presen
 | `health-latency` | `getElementById` | `js/tabs.js:3259` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/system/EngineSystemView.tsx` | `web/src/hooks/useOptics.ts` |
 | `health-reachability` | `getElementById` | `js/tabs.js:3258` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/system/EngineSystemView.tsx` | `web/src/hooks/useOptics.ts` |
 | `health-webgl-status` | `getElementById` | `js/tabs.js:3261` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/system/EngineSystemView.tsx` | `web/src/hooks/useOptics.ts` |
-| `id` | `getElementById` (dynamic) | `js/shell.js:1958`, `js/station-window.js:223`, `js/tabs.js:1999`, `js/tabs.js:2220` | Parameterized helper (`harness-dock`, `harness-inspector`, `btn-toggle-dock`, `btn-toggle-inspector`, `btn-orbital-*`, `btn-fleet-*`, `kpi-val-*`, `kpi-sub-*`, `kpi-badge-*`, `btn-globe-*`, `panel-life`..`panel-settings`) | `web/src/stations/engine/*`, `web/src/shell/StationWindow.tsx` | `web/src/data/engine.ts`, `web/src/data/savant.ts` |
 | `inspector-brand-wrap` | `querySelector` (dynamic prefix) | `js/shell.js:1549-1550,1568` | Legacy defensive query (not in current HTML; resolved via `#${prefix}${id.slice('inspector-'.length)}`) | `web/src/stations/engine/map/parts/HarnessInspector.tsx` | `web/src/data/engine.ts` (`harness.brandSvg`) |
 | `inspector-coords` | `querySelector` (dynamic prefix) | `js/shell.js:1549-1550,1554` | Legacy defensive query (not in current HTML; resolved via `#${prefix}${id.slice('inspector-'.length)}`) | `web/src/stations/engine/map/parts/HarnessInspector.tsx` | `web/src/data/engine.ts` (`harness.coords`) |
 | `inspector-disclosure-badge` | `querySelector` (dynamic prefix) | `js/shell.js:1549-1550,1562` | Legacy defensive query (not in current HTML; resolved via `#${prefix}${id.slice('inspector-'.length)}`) | `web/src/stations/engine/map/parts/HarnessInspector.tsx` | `web/src/data/engine.ts` (`harness.mapped`) |
@@ -615,7 +595,6 @@ Every literal and template ID queried in `js/*.js` is listed below. Items presen
 | `panel-money` | `getElementById`, `querySelector` | `js/domains.js:2676`, `js/domains.js:2896`, `js/domains.js:3540`, `js/domains.js:3545` | Defined in `index.html` | `web/src/stations/money/MoneyStation.tsx` | `web/src/data/money.ts` |
 | `panel-orbital` | `getElementById` | `js/shell.js:1319`, `js/tabs.js:752`, `js/tabs.js:996` | Defined in `index.html` | `web/src/stations/engine/map/EngineMapView.tsx` | `web/src/data/engine.ts` |
 | `panel-school` | `getElementById` | `js/domains.js:1861`, `js/tabs.js:1036` | Defined in `index.html` | `web/src/stations/school/SchoolStation.tsx` | `web/src/data/school.ts` |
-| `panelId` | `getElementById` (dynamic) | `js/shell.js:1188` | Parameterized helper (`harness-dock`, `harness-inspector`, `btn-toggle-dock`, `btn-toggle-inspector`, `btn-orbital-*`, `btn-fleet-*`, `kpi-val-*`, `kpi-sub-*`, `kpi-badge-*`, `btn-globe-*`, `panel-life`..`panel-settings`) | `web/src/stations/engine/*`, `web/src/shell/StationWindow.tsx` | `web/src/data/engine.ts`, `web/src/data/savant.ts` |
 | `pipeline-active-ws-counts` | `getElementById` | `js/pipelines.js:1025` | Defined in `index.html` | `web/src/stations/engine/pipelines/parts/PipelineCanvas.tsx` | `web/src/data/savant.ts` (`ws.taskCount`, `ws.edgeCount`) |
 | `pipeline-active-ws-name` | `getElementById` | `js/pipelines.js:1024` | Defined in `index.html` | `web/src/stations/engine/pipelines/parts/PipelineCanvas.tsx` | `web/src/data/savant.ts` (`ws.name`) |
 | `pipeline-canvas-notice` | `getElementById` | `js/pipelines.js:1233` | Defined in `index.html` | `web/src/stations/engine/pipelines/parts/PipelineCanvas.tsx` | `web/src/data/savant.ts` |
@@ -669,7 +648,6 @@ Every literal and template ID queried in `js/*.js` is listed below. Items presen
 | `school-search` | `getElementById` | `js/domains.js:1924` | Created dynamically in JS | `web/src/stations/school/parts/SchoolToolbar.tsx` | `web/src/data/school.ts` (`schoolQuery`) |
 | `settings-root` | `getElementById` | `js/settings.js:5` | Defined in `index.html` | `web/src/stations/settings/SettingsStation.tsx` | `web/src/data/settings.ts` |
 | `sys-switch-contrast` | `getElementById` | `js/shell.js:942`, `js/shell.js:1180` | Defined in `index.html` | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` (`highContrast`) |
-| `sys-switch-earth-backdrop` | `getElementById` | `js/shell.js:910`, `js/shell.js:1166` | Defined in `index.html` | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` (`earthBackdrop`) |
 | `sys-switch-motion` | `getElementById` | `js/shell.js:924`, `js/shell.js:1175` | Defined in `index.html` | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` (`reducedMotion`) |
 | `sys-switch-transparency` | `getElementById` | `js/shell.js:959`, `js/shell.js:1183` | Defined in `index.html` | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` (`reduceTransparency`) |
 | `system-glass-surface-readout` | `getElementById` | `js/shell.js:761`, `js/tabs.js:3219` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` |
@@ -680,8 +658,6 @@ Every literal and template ID queried in `js/*.js` is listed below. Items presen
 | `system-snapshot-date` | `getElementById` | `js/tabs.js:3285` | Defined in `index.html` | `web/src/stations/engine/system/parts/SystemStorageCard.tsx` | `web/src/data/knowledge.ts` (`KNOWLEDGE_SNAPSHOT_DATE`) |
 | `system-tier-badge` | `getElementById` | `js/shell.js:759`, `js/tabs.js:3216` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` |
 | `system-wcag-primary` | `getElementById` | `js/tabs.js:3218` | Legacy defensive query (not in current HTML) | `web/src/stations/engine/system/parts/SystemOpticsCard.tsx` | `web/src/hooks/useOptics.ts` |
-| `tether-svg` | `getElementById` | `js/tabs.js:582`, `js/tabs.js:1149`, `js/tabs.js:1252` | Defined in `index.html` | `web/src/stations/engine/map/parts/EarthStage.tsx` | `web/src/shell/useStation.ts` |
-| `tm-earth` | `getElementById` | `js/shell.js:852`, `js/shell.js:888`, `js/shell.js:913` | Legacy defensive query (not in current HTML) | `web/src/hooks/useOptics.ts` | `web/src/hooks/useOptics.ts` |
 | `tm-glass` | `getElementById` | `js/shell.js:752` | Legacy defensive query (not in current HTML) | `web/src/hooks/useOptics.ts` | `web/src/hooks/useOptics.ts` |
 | `tm-harnesses` | `getElementById` | `js/shell.js:1431` | Legacy defensive query (not in current HTML) | `web/src/data/engine.ts` | `web/src/data/engine.ts` |
 | `tm-tasks` | `getElementById` | `js/pipelines.js:462` | Legacy defensive query (not in current HTML) | `web/src/data/savant.ts` | `web/src/data/savant.ts` |
@@ -773,7 +749,6 @@ Per v3 plan constraints: shared data lives in typed modules under `web/src/data/
 | `KNOWLEDGE_DOCS`, `SAVANT_STRIP_IDS`, `KNOWLEDGE_SNAPSHOT_DATE`, `KNOWLEDGE_SNAPSHOT_CREATED` | `js/tabs.js:31-363,2478-2486`, `js/orb.js:9` | 14 Markdown-structured docs (`id`, `title`, `shortTitle`, `type`, `typeLabel`, `tags`, `links`, `authority`, `scope`, `sections`), 4 Savant Olympus doc IDs, `2026-11-27` snapshot date | `web/src/data/knowledge.ts` | `KNOWLEDGE_DOCS`, `SAVANT_STRIP_IDS`, `KNOWLEDGE_SNAPSHOT_DATE`, `KnowledgeDoc` |
 | Settings `pages`, `stations`, `stationColors`, `descriptions` | `js/settings.js:7-22` | 8 Settings categories (`general`, `appearance`, `harnesses`, `stations`, `wallpaper`, `notifications`, `privacy`, `about`) + `42% used` storage fixture | `web/src/data/settings.ts` | `SETTINGS_PAGES`, `SETTINGS_DESCRIPTIONS`, `SettingsPageId` |
 | `VetaOrbs.harnesses` (`HARNESSES`), `HARNESS_PROVENANCE`, `HARNESS_COMM_SEED`, `MONOGRAM_SPECS`, `OVERVIEW_SAMPLE_RUNS`, `OVERVIEW_SAMPLE_SCHEDULE`, `FLEET_ROSTER_ROLES`, `FLEET_DEMO_HISTORY`, `SIM_STATE_LABELS`, `RIG`, `TOKEN_FALLBACKS` | `js/orb.js:10-21`, `js/shell.js:10-585,1775-1807`, `js/tabs.js:365-400,3162-3193,3291`, `js/charts.js:680-683` | 10 harnesses (identity, coordinates, status/holo/gate, model, spend, sample trace, orb/mascot/brand/glb assets), comm seeds, fleet history, Rig `thedon` (`CPU 34%`, `GPU 58%`, `RAM 47%` + 24h series) | `web/src/data/engine.ts` | `HARNESS_PROVENANCE`, `HARNESS_SPECS`, `HARNESS_COMM_SEED`, `OVERVIEW_SAMPLE_RUNS`, `OVERVIEW_SAMPLE_SCHEDULE`, `FLEET_DEMO_HISTORY`, `RIG_FIXTURE`, `TOKEN_FALLBACKS`, `HarnessProvenance` |
-| `MAPPED_HARNESSES`, `CAMERA_PRESETS`, `TEXTURE_PATHS` | `js/earth.js:21-117` | 6 mapped Earth cities (`claude`, `codex`, `perplexity`, `xai`, `gemini`, `deepseek`), 4 camera presets (`americas`, `europe`, `asia`, `reset`), 5 Earth texture paths | `js/earth.js` (protected) + `web/src/data/engine.ts` (mirror types) | `EARTH_CAMERA_PRESETS`, `EarthState` |
 | `STAGES`, `DEMO_SNAPSHOT`, `FALLBACK_WORKSPACES`, `WORKFLOW_HARNESS_CYCLE` | `js/pipelines.js:11-336`, `js/tabs.js:402-407` | 4 DAG stages (`blocked`, `active`, `todo`, `done`), 4 workspaces, 12 tasks with `depends_on` edges, `gateState`, `elapsed`, `budget`, `stepLog` | `web/src/data/savant.ts` | `PIPELINE_STAGES`, `DEMO_SNAPSHOT`, `SavantSnapshot`, `SavantWorkspace`, `SavantTask` |
 | `ASKS`, `PILLAR_CHIPS`, `SAVANT_OLYMPUS_VIEWS`, `PILLAR_LABELS` | `js/nav.js:15-23`, `js/assistant.js:11-65` | Station Spotlight asks (3/station), Athena drawer chips (4/station), 4 Savant Olympus view mappings | `web/src/data/athena.ts` | `SPOTLIGHT_ASKS`, `ATHENA_PILLAR_CHIPS`, `SAVANT_OLYMPUS_VIEWS` |
 | `MACROS` | `js/batch.js:14-57` | 6 batch macros (`triage-all`, `organize-school`, `organize-life`, `organize-fitness`, `organize-money`, `organize-knowledge`) | `web/src/data/batch.ts` | `BATCH_MACROS`, `BatchMacro` |
@@ -790,9 +765,7 @@ Per v3 plan constraints: shared data lives in typed modules under `web/src/data/
 | `localStorage['vetaos.v5.glassMode']` | `js/shell.js:590` | `'crystal' \| 'frosted' \| 'solid'` (legacy `'clear' \| 'liquid' \| 'tinted'`) | `web/src/hooks/useOptics.ts` (`glassMode`) |
 | `localStorage['vetaos.h8.fringeMode']` | `js/shell.js:591` | `'vivid' \| 'subtle' \| 'off'` | `web/src/hooks/useOptics.ts` (`fringeMode`) |
 | `localStorage['vetaos.h7.tiltMode']` | `js/shell.js:592` | `'3d' \| 'flat'` | `web/src/hooks/useOptics.ts` (`tiltMode`) |
-| `localStorage['vetaos.h8.skyMode']` | `js/shell.js:593` | `'studio' \| 'hubble' \| 'void'` | `web/src/hooks/useOptics.ts` (`skyMode`) |
 | `localStorage['vetaos.v4.theme']` | `js/shell.js:594` | `'dark' \| 'light'` | `web/src/hooks/useOptics.ts` (`theme`) |
-| `localStorage['vetaos.v4.earthBackdrop']` | `js/shell.js:595` | Boolean `'true' \| 'false'` (`data-earth-backdrop="on\|off"`) | `web/src/hooks/useOptics.ts` (`earthBackdrop`) |
 
 ### 5C. Legacy Global APIs (`window.__veta*`) -> React Hooks / Contexts
 
@@ -803,8 +776,6 @@ Per v3 plan constraints: shared data lives in typed modules under `web/src/data/
 | `window.__vetaBatch` | `js/batch.js:592-609` | `MACROS`, `toggleSelect`, `selectAllVisible`, `clearSelection`, `isSelected`, `getSelectedCount`, `getSelectedItems`, `executeBulk`, `getMacros`, `dryRunMacro`, `runMacro`, `undo`, `getUndoStackDepth`, `renderBulkBar`, `showToast`, `dismissToast` | `web/src/hooks/useBatchSelection.ts` |
 | `window.__vetaAI` | `js/assistant.js:1014-1022` | `open`, `close`, `toggle`, `isOpen`, `refreshContext`, `ask`, `getHistory` | `web/src/hooks/useAthena.ts` |
 | `window.__vetaPipelines` | `js/pipelines.js:2284-2301` | `getState`, `selectWorkspace`, `selectTask`, `setMode`, `setScope`, `refresh`, `fitView`, `zoomBy`, `panBy`, `approveSelectedTask`, `reassignSelectedTask`, `setNodePosition`, `setInspectorCollapsed` | `web/src/stations/engine/pipelines/usePipelines.ts` |
-| `window.VetaV3Shell` | `js/shell.js:2086-2120` | `getHarnesses`, `getBrandSvgFallback`, `getGateBadgeMeta`, `renderInspector`, `buildNotchMeter`, `selectHarness`, `applyHarnessAction`, `syncEarthMarkerLabels`, `syncViewpoint`, `setGlassMode`, `cycleGlassMode`, `setFringeMode`, `cycleFringeMode`, `setTiltMode`, `cycleTiltMode`, `setSkyMode`, `cycleSkyMode`, `syncPrismDockLens`, `setTheme`, `setEarthBackdrop`, `setReducedMotion`, `setHighContrast`, `setReduceTransparency`, `getState` | `web/src/hooks/useOptics.ts`, `web/src/data/engine.ts` |
-| `window.__vetaEngine` | `js/earth.js:1167-1173` | `setPreset`, `selectHarness`, `getState`, `setReducedMotion`, `simulateWebGLFallback` | Preserved untouched via `js/earth.js`; driven by `web/src/stations/engine/map/parts/EarthStage.tsx` |
 | `window.VetaCharts` | `js/charts.js:822-830` | `mountFleetHistory`, `mountLine`, `mountBar`, `mountBullet`, `mountHeatmap`, `mountRings`, `mountPrice` | `web/src/components/Chart.tsx` |
 | `window.VetaOrbs` | `js/orb.js:105` | `harnesses`, `canonicalHarnessName`, `statusToOrbState`, `createOrb`, `mountGallery` | `web/src/components/HarnessOrb.tsx` |
 | `window.VetaSchoolQuickLook` | `js/r18-school-quicklook.js:58` | `thumb`, `classify`, `prompt` | `web/src/components/QuickLook.tsx` |
@@ -856,13 +827,6 @@ Per v3 plan constraints: shared data lives in typed modules under `web/src/data/
 
 | Asset Path | Category | Referenced By | Disposition & Target Path |
 |---|---|---|---|
-| `assets/LICENSE-hubble.txt` | Other | — | Keep in `web/public/assets/LICENSE-hubble.txt` |
-| `assets/earth/LICENSE-threejs.txt` | Earth 3D Textures | License notice for Three.js / Earth textures | Keep license in `web/public/assets/earth/LICENSE-threejs.txt` |
-| `assets/earth/earth_atmos_2048.jpg` | Earth 3D Textures | `js/earth.js` | Keep in `web/public/assets/earth/earth_atmos_2048.jpg` (required by protected `js/earth.js`) |
-| `assets/earth/earth_clouds_1024.png` | Earth 3D Textures | `js/earth.js` | Keep in `web/public/assets/earth/earth_clouds_1024.png` (required by protected `js/earth.js`) |
-| `assets/earth/earth_lights_2048.png` | Earth 3D Textures | `js/earth.js` | Keep in `web/public/assets/earth/earth_lights_2048.png` (required by protected `js/earth.js`) |
-| `assets/earth/earth_normal_2048.jpg` | Earth 3D Textures | `js/earth.js` | Keep in `web/public/assets/earth/earth_normal_2048.jpg` (required by protected `js/earth.js`) |
-| `assets/earth/earth_specular_2048.jpg` | Earth 3D Textures | `js/earth.js` | Keep in `web/public/assets/earth/earth_specular_2048.jpg` (required by protected `js/earth.js`) |
 | `assets/fonts/LICENSE-geist.txt` | Self-Hosted Fonts | Geist SIL OFL 1.1 license | Keep license in `web/public/assets/fonts/LICENSE-geist.txt` |
 | `assets/fonts/fonts.css` | Self-Hosted Fonts | `gallery.html`, `index.html` | Keep in `web/public/assets/fonts/fonts.css` (imported by Engine HUD `@font-face`) |
 | `assets/fonts/geist-400.woff2` | Self-Hosted Fonts | — | Keep in `web/public/assets/fonts/geist-400.woff2` (imported by Engine HUD `@font-face`) |
@@ -874,7 +838,6 @@ Per v3 plan constraints: shared data lives in typed modules under `web/src/data/
 | `assets/generated/news-chips.webp` | Money News Media | `js/domains.js`, `js/wallpaper.js` | Keep in `web/public/assets/generated/news-chips.webp` (Money Stocks News cards) |
 | `assets/generated/news-ev.webp` | Money News Media | `js/domains.js`, `js/wallpaper.js` | Keep in `web/public/assets/generated/news-ev.webp` (Money Stocks News cards) |
 | `assets/generated/news-markets.webp` | Money News Media | `js/domains.js`, `js/wallpaper.js` | Keep in `web/public/assets/generated/news-markets.webp` (Money Stocks News cards) |
-| `assets/generated/space-plate.webp` | Backdrop Plate | `styles/liquid-glass.css` | Keep in `web/public/assets/generated/space-plate.webp` (`styles/shell-v2.css`) |
 | `assets/generated/wallpapers/fitness.webp` | Station Wallpapers | `js/wallpaper.js` | Keep in `web/public/assets/generated/wallpapers/fitness.webp` (served by `web/server/serve.mjs`; `server.py` currently 403s `.webp`) |
 | `assets/generated/wallpapers/knowledge.webp` | Station Wallpapers | `js/wallpaper.js` | Keep in `web/public/assets/generated/wallpapers/knowledge.webp` (served by `web/server/serve.mjs`; `server.py` currently 403s `.webp`) |
 | `assets/generated/wallpapers/life.webp` | Station Wallpapers | `js/wallpaper.js` | Keep in `web/public/assets/generated/wallpapers/life.webp` (served by `web/server/serve.mjs`; `server.py` currently 403s `.webp`) |
@@ -895,7 +858,6 @@ Per v3 plan constraints: shared data lives in typed modules under `web/src/data/
 | `assets/harness-logos/hermes.png` | Harness Marks | `js/orb.js` | Keep in `web/public/assets/harness-logos/hermes.png` (`HarnessOrb.tsx`) |
 | `assets/harness-logos/opencode.svg` | Harness Marks | `js/orb.js` | Keep in `web/public/assets/harness-logos/opencode.svg` (`HarnessOrb.tsx`) |
 | `assets/harness-logos/perplexity.svg` | Harness Marks | `js/orb.js` | Keep in `web/public/assets/harness-logos/perplexity.svg` (`HarnessOrb.tsx`) |
-| `assets/hubble-backdrop.jpg` | Sky Backdrop | `js/wallpaper.js`, `styles/tokens.css` | Keep in `web/public/assets/hubble-backdrop.jpg` (Hubble sky mode + `test_design_system.py`) |
 | `assets/models/claude.glb` | 3D GLB Models | `js/shell.js` | Keep in `web/public/assets/models/claude.glb` (referenced in `HARNESS_PROVENANCE.modelAsset`; check R6 usage) |
 | `assets/models/codex.glb` | 3D GLB Models | `js/shell.js` | Keep in `web/public/assets/models/codex.glb` (referenced in `HARNESS_PROVENANCE.modelAsset`; check R6 usage) |
 | `assets/models/deepseek.glb` | 3D GLB Models | Unreferenced on disk | Unreferenced in DOM/JS; retire or keep archived in R6 (`assets/models/deepseek.glb`) |
@@ -976,10 +938,9 @@ Per v3 plan constraints: shared data lives in typed modules under `web/src/data/
 | JS-Created / Cloned IDs (Section 4C) | 14 groups (13 `fleet-insp-*` + 25 SVG gradient IDs + 11 JS-created literal IDs) | Verified 0 missing in Section 4C |
 | Total Checked Unique IDs (Section 4A–4E combined) | 374 unique literal/statically-resolved IDs (HTML + JS-queried + resolved `inspector-*` / `fleet-insp-*` slots + ARIA/`for` + legacy defensive queries; plus 46 JS-created SVG/template IDs in Section 4C) | Verified 0 missing across `getElementById`, `querySelector('#...')`, `querySelectorAll('#...')`, `closest('#...')`, `js/shell.js:1549-1568` prefix expansion, and ARIA refs |
 | `tokens.json` & Stylesheets (Section 6) | 324 tokens + 15 `styles/*.css` files | All 324 custom properties and all 15 CSS files mapped |
-| Assets & Vendor Files (Section 7) | 81 `assets/` files + 18 `vendor/` files + protected `js/earth.js` | Every file on disk categorized as Keep, Port, or Retire in R6 |
 
 Verification command run from repo root:
 ```bash
-python3 /Users/aayan/.hermes/cache/scratch/r0-verify-check.py
+python3 r0-verify-check.py
 ```
 - Result: `missing_testids == 0`, `missing_ids == 0`, `missing_files == 0`, `missing_dispositions == 0`, exit code `0`.

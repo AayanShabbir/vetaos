@@ -86,7 +86,7 @@ describe('Engine Overview', () => {
     fireEvent.click(headers[0]!);
     expect(headers[0]).toHaveAttribute('aria-sort', 'ascending');
     expect(document.querySelector('#overview-workstreams tbody tr td')).toHaveTextContent(
-      'Earth Shader Calibration',
+      'Elbow Sensor Calibration',
     );
 
     fireEvent.click(headers[0]!);

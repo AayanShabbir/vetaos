@@ -1,6 +1,16 @@
 import { LEDGER_UNAVAILABLE_LABEL, type LedgerReadResult } from '../ledger/ledgerContract';
 import type { LedgerReadStatus } from '../ledger/ledgerStore';
 
+/** The shape beside the words, so that the colour is not the only sign. */
+export const LEDGER_MARK: Record<LedgerReadStatus, string> = {
+  live: '●',
+  cached: '◆',
+  unavailable: '◆',
+  denied: '◆',
+  loading: '○',
+  idle: '○',
+};
+
 function formatLedgerStamp(iso: string): string {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return iso;

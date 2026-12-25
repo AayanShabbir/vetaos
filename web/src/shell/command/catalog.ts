@@ -3,7 +3,7 @@ import { actionArgs } from './actionInfo';
 import type { SourceState, Shelf, Thing, Tone } from './data';
 import { match } from './fuzzy';
 import { ACTION_KEYS } from './keys';
-import { motionPlan, openPlan, pressPlan, type Plan, type PlanContext } from './plan';
+import { goPlan, motionPlan, openPlan, pressPlan, type Plan, type PlanContext } from './plan';
 import { SCREENS } from './screens';
 
 export interface Entry {
@@ -82,7 +82,7 @@ function settingEntries(context: PlanContext): Entry[] {
       id: `go-${screen.name}`,
       label: screen.label,
       command: `go ${screen.name}`,
-      plan: { say: `Goes to ${screen.label}.`, effect: { do: 'go', screen } },
+      plan: goPlan(screen, context),
     }),
   );
   const motion = (['full', 'calm', 'still'] as const).map(
@@ -120,7 +120,7 @@ export function catalog(context: PlanContext): Group[] {
         key: screen.key,
         command: `go ${screen.name}`,
         find: screen.alias,
-        plan: { say: `Goes to ${screen.label}.`, effect: { do: 'go', screen } },
+        plan: goPlan(screen, context),
       })),
     ),
     shelfGroup('Runs', data.runs),
@@ -153,7 +153,7 @@ export function search(query: string, groups: readonly Group[], needs: Shelf): G
     const start = [waiting, ...groups];
     return start
       .map((group) => {
-        const limit = group.title === 'Screens' ? 14 : START_LIMIT;
+        const limit = group.title === 'Screens' ? 16 : START_LIMIT;
         return { ...group, entries: group.entries.slice(0, limit), more: Math.max(0, group.entries.length - limit) };
       })
       .filter((group) => group.entries.length > 0 || group.source === 'unknown');

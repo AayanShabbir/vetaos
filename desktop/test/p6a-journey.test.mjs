@@ -20,7 +20,7 @@ const SCREEN_DIR =
 
 const SAVANT_WORKSPACES = [
   { workspace_id: 'ws-rig-1', name: 'Rig Workspace', status: 'open' },
-  { workspace_id: 'ws-earth-shader', name: 'Earth Shader Calibration', status: 'open' },
+  { workspace_id: 'ws-elbow-sensor', name: 'Elbow Sensor Calibration', status: 'open' },
 ];
 
 const ENGINE_RUNS = [
@@ -233,7 +233,7 @@ function runP6aScenario({
       VETAOS_USER_DATA_DIR: userDataDir,
       VETAOS_ENGINE_URL: `http://127.0.0.1:${enginePort}`,
       VETAOS_ENGINE_SESSION_TOKEN: 'sess-p6a-stub',
-      VETAOS_ENGINE_WORKSPACE_ID: 'ws-earth-shader',
+      VETAOS_ENGINE_WORKSPACE_ID: 'ws-elbow-sensor',
       VETAOS_P6A_SCENARIO: scenario,
       VETAOS_P6A_THEME: theme || 'dark',
       VETAOS_P6A_WIDTH: String(width || 1280),
@@ -376,7 +376,7 @@ test(
       assert.equal(dark.themeActual, 'dark');
       assert.equal(dark.backs.length, 2);
       for (const back of dark.backs) {
-        assert.equal(back.selection, 'ws-earth-shader');
+        assert.equal(back.selection, 'ws-elbow-sensor');
         assert.equal(back.restored, true);
         assert.equal(back.focus, '[data-testid="earth-open-workspace"]');
       }

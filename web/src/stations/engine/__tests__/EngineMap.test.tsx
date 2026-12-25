@@ -167,7 +167,7 @@ describe('Engine Topology, once the Map', () => {
   it('opens Pipelines on the picked agent task', () => {
     openMap();
     fireEvent.click(agent('codex'));
-    expect(within(inspector()).getByText('Validate 2D SVG fallback label clearances')).toBeInTheDocument();
+    expect(within(inspector()).getByText('Validate the encoder fallback on one line')).toBeInTheDocument();
     fireEvent.click(within(inspector()).getByRole('button', { name: 'Open Pipelines on task' }));
     expect(document.getElementById('panel-pipelines')).toBeInTheDocument();
   });

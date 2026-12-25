@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parent.parent
-CSS = ROOT / 'web' / 'src' / 'stations' / 'engine' / 'pipelines' / 'EnginePipelinesView.module.css'
+FOLDER = ROOT / 'web' / 'src' / 'stations' / 'engine' / 'pipelines'
 
 
 def _extract_blocks(css_text: str) -> list[tuple[str, str]]:
@@ -33,27 +33,18 @@ def _extract_blocks(css_text: str) -> list[tuple[str, str]]:
 
 
 def test_pipeline_css_uses_token_colors_and_respects_motion():
-    raw = CSS.read_text(encoding='utf-8')
-    text = re.sub(r'/\*.*?\*/', '', raw, flags=re.S)
-    assert text.strip(), 'EnginePipelinesView.module.css must not be empty'
+    sheets = sorted(FOLDER.rglob('*.module.css'))
+    assert len(sheets) >= 6, 'the styles of Pipelines moved: point FOLDER at them'
+    text = '\n'.join(re.sub(r'/\*.*?\*/', '', sheet.read_text(encoding='utf-8'), flags=re.S) for sheet in sheets)
     assert not re.findall(r'#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(', text, flags=re.I)
     assert 'var(--hv-accent)' in text
-    assert 'var(--hv-chamfer-' in text
     assert '@media (prefers-reduced-motion: reduce)' in text
     assert ':focus-visible' in text
+    # The --hv-chamfer-* cuts are gone from here: a corner is square, or the panel cut of the design system.
+    assert set(re.findall(r'border-radius:\s*([^;]+);', text)) <= {'0', 'var(--cut-panel)'}
 
     blocks = _extract_blocks(text)
-    node_rules = [(sel, body) for sel, body in blocks if '.pipelineNode' in sel]
-    edge_rules = [(sel, body) for sel, body in blocks if '.pipelineEdge' in sel]
-    task_row_rules = [
-        (sel, body)
-        for sel, body in blocks
-        if any(tok in sel for tok in ('.pipelineWsBtn', '.pipelineRecentRuns', '.pipelineTimelineRow'))
-    ]
-    assert node_rules, 'Expected pipeline node rules (.pipelineNode*) to exist'
-    assert edge_rules, 'Expected pipeline edge rules (.pipelineEdge*) to exist'
-    assert task_row_rules, (
-        'Expected pipeline task-row rules (.pipelineWsBtn/.pipelineRecentRuns/.pipelineTimelineRow) to exist'
-    )
-    for sel, body in node_rules + edge_rules + task_row_rules:
+    for name in ('.node', '.edge', '.run', '.bar'):
+        assert any(re.search(re.escape(name) + r'\b', sel) for sel, _ in blocks), f'Expected rules for {name}'
+    for sel, body in blocks:
         assert 'backdrop-filter' not in body, f'Forbidden backdrop-filter on {sel}'

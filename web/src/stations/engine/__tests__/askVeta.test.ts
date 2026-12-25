@@ -21,7 +21,7 @@ const data: AskData = {
   plan: PLAN_SAMPLE,
   running: [
     { title: 'Engineer: worker core', harness: 'Claude', elapsed: '14m 20s', budget: '30m' },
-    { title: 'Boost night-side city lights falloff', harness: 'Hermes', elapsed: '7m 44s', budget: '20m' },
+    { title: 'Smooth the slow-speed torque falloff', harness: 'Hermes', elapsed: '7m 44s', budget: '20m' },
   ],
   pulls: GITHUB_SAMPLE.pulls,
 };

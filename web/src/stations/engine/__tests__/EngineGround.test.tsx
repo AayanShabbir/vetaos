@@ -54,8 +54,8 @@ describe('the ground under the Engine', () => {
       open(path);
       const panel = document.querySelector(path.endsWith('map') ? '#panel-orbital' : '#panel-overview')!;
       expect(panel).toHaveClass('is-active');
-      // "Earth Shader Calibration" is the title of a sample task, not a name of this screen.
-      expect(panel.textContent!.replaceAll('Earth Shader Calibration', '')).not.toMatch(/earth|globe|planet|orbit/i);
+      // "Elbow Sensor Calibration" is the title of a sample task, not a name of this screen.
+      expect(panel.textContent!.replaceAll('Elbow Sensor Calibration', '')).not.toMatch(/earth|globe|planet|orbit/i);
       cleanup();
     }
   });

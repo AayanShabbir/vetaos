@@ -23,13 +23,17 @@ export interface ActionDescription {
 
 export type PressResult = { ok: true } | { ok: false; reason: string };
 
-const registry = new Map<string, NamedAction>();
+/** Two parts of a screen can give the same name. The one that came last answers; when it goes, the other is back. */
+const registry = new Map<string, NamedAction[]>();
+const current = (name: string) => registry.get(name)?.at(-1);
 
 export function registerActions(actions: readonly NamedAction[]): () => void {
-  for (const action of actions) registry.set(action.name, action);
+  for (const action of actions) registry.set(action.name, [...(registry.get(action.name) ?? []), action]);
   return () => {
     for (const action of actions) {
-      if (registry.get(action.name) === action) registry.delete(action.name);
+      const left = (registry.get(action.name) ?? []).filter((item) => item !== action);
+      if (left.length) registry.set(action.name, left);
+      else registry.delete(action.name);
     }
   };
 }
@@ -40,13 +44,13 @@ export function listActions(): string[] {
 
 /** What the action would do now, without doing it. Null when it is not on this screen. */
 export function describeAction(name: string, arg = ''): ActionDescription | null {
-  const action = registry.get(name);
+  const action = current(name);
   if (!action) return null;
   return { label: action.label(arg), blocked: action.blocked?.(arg) ?? null, outside: action.outside };
 }
 
 export function pressAction(name: string, arg = ''): PressResult {
-  const action = registry.get(name);
+  const action = current(name);
   if (!action) return { ok: false, reason: `"${name}" is not on this screen` };
   const reason = action.blocked?.(arg) ?? null;
   if (reason) return { ok: false, reason };
