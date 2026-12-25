@@ -9,7 +9,9 @@ import { GitHubDeck } from './GitHubDeck';
 import { GitHubPanel } from './GitHubPanel';
 import { GITHUB_SAMPLE } from './githubSample';
 import { HOLD_MS } from './HoldBtn';
+import { fromDeckJson } from './deckJson';
 import { pullPick } from './pullStatus';
+import { YearPanel } from './YearPanel';
 
 const host = window as unknown as { vetaosDesktop?: { github?: GitHubBridge } };
 
@@ -365,5 +367,93 @@ describe('GitHub deck', () => {
     render(<GitHubPanel />);
     expect((await screen.findAllByText('Sign in with gh first.')).length).toBeGreaterThan(0);
     expect(screen.getByText('No pull request is shown.')).toBeInTheDocument();
+  });
+
+  it('keeps the choice of a repository when only the sum of all is not known', () => {
+    const deck = printed() as unknown as { commits: { days: unknown } };
+    deck.commits.days = null;
+    render(<GitHubDeck json={deck} />);
+    fireEvent.click(screen.getByTestId('github-tab-year'));
+    const year = within(screen.getByRole('region', { name: 'A year of commits' }));
+    expect(year.getByText('The sum of all repositories is not known. Choose one repository.')).toBeInTheDocument();
+    expect(year.queryByText(/In 0 days/)).toBeNull();
+    fireEvent.click(within(year.getByRole('group', { name: 'Repository of the year' })).getByRole('button', { name: 'n' }));
+    expect(year.getByRole('slider', { name: 'Commits by day, cursor' })).toBeInTheDocument();
+    expect(year.getByText('In 4 days')).toBeInTheDocument();
+    cleanup();
+    // With no repository to choose it does not ask for one.
+    render(<YearPanel data={{ days: null, byRepo: [] }} repo="all" who="total" day={null} />);
+    expect(screen.queryByText(/Choose one repository/)).toBeNull();
+    expect(screen.queryByRole('group')).toBeNull();
+  });
+
+  it('can show a repository that has only closed pull requests, or only issues', () => {
+    const deck = printed() as unknown as Record<'pulls' | 'issues', { items: Record<string, unknown>[] }>;
+    const [open, , merged] = deck.pulls.items;
+    deck.pulls.items = [{ ...merged, repo: 'o/closed-only' }, { ...open, repo: 'o/open-only' }];
+    deck.issues.items = [{ ...deck.issues.items[0], repo: 'o/issues-only', number: 77 }];
+    expect(fromDeckJson(deck).pulls.data).toHaveLength(2);
+    render(<GitHubDeck json={deck} />);
+    const names = within(screen.getByRole('group', { name: 'Repository' })).getAllByRole('button').map((button) => button.textContent);
+    // What is open comes first, and is what the screen opens on.
+    expect(names[0]).toBe('open-only');
+    expect(names).toEqual(expect.arrayContaining(['closed-only', 'issues-only']));
+    act(() => expect(pressAction('github.repo', 'o/closed-only')).toEqual({ ok: true }));
+    expect(screen.getByRole('group', { name: 'Recent pull requests' })).toBeInTheDocument();
+    act(() => expect(pressAction('github.repo', 'o/issues-only')).toEqual({ ok: true }));
+    fireEvent.click(screen.getByTestId('github-tab-issues'));
+    expect(screen.getByTestId('issue-77')).toBeInTheDocument();
+  });
+
+  it('says none only of a repository that was read', () => {
+    const deck = printed() as unknown as Record<'pulls' | 'issues', { items: Record<string, unknown>[]; repos: unknown[] }>;
+    const source = printed().pulls!.source;
+    const failed = { repo: 'o/failed', source: { state: 'unknown', as_of: null, reason: 'GitHub said no' } };
+    deck.pulls.repos.push({ repo: 'o/quiet', source }, failed);
+    deck.issues.items.push({ ...deck.issues.items[0], repo: 'o/quiet', number: 77 }, { ...deck.issues.items[0], repo: 'o/failed', number: 78 });
+    deck.pulls.items.push({ ...deck.pulls.items[0], repo: 'o/no-issues-read' });
+    render(<GitHubDeck json={deck} />);
+    const hero = () => within(screen.getByRole('region', { name: 'On the way to main' }));
+    act(() => void pressAction('github.repo', 'o/quiet'));
+    expect(hero().getByText('No pull requests')).toBeInTheDocument();
+    act(() => void pressAction('github.repo', 'o/failed'));
+    expect(hero().queryByText('No pull requests')).toBeNull();
+    expect(screen.getByText('Pull requests not known')).toBeInTheDocument();
+    expect(detail().getByText('The pull requests of this repository were not read.')).toBeInTheDocument();
+    act(() => void pressAction('github.repo', 'o/no-issues-read'));
+    fireEvent.click(screen.getByTestId('github-tab-issues'));
+    expect(screen.queryByText('No open issue.')).toBeNull();
+    expect(screen.getByText('The issues of this repository were not read.')).toBeInTheDocument();
+  });
+
+  it('says the age of the release line when it is not the age of the pull requests', async () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const deck = printed(ago(10.5)) as unknown as { unreleased: { source: { state: string; as_of: string } } };
+    deck.unreleased.source = { state: 'stale', as_of: ago(360.5) };
+    host.vetaosDesktop = { github: bridge({ state: 'cached', fetchedAt: ago(10.5) } as Partial<GitHubRead>) };
+    render(<GitHubDeck json={deck} />);
+    await screen.findByTestId('pull-pick-39');
+    const ages = () => [...screen.getByRole('region', { name: 'On the way to main' }).querySelectorAll('[data-part="truth"]')].map((truth) => truth.textContent);
+    expect(ages()).toHaveLength(2);
+    expect(ages()[0]).toMatch(/^STALE10m/);
+    expect(ages()[1]).toMatch(/^STALE6h/);
+    // A screen reader gets it too.
+    expect(screen.getByRole('region', { name: 'On the way to main' }).querySelectorAll('[aria-hidden="true"] [data-part="truth"]')).toHaveLength(0);
+    cleanup();
+    delete host.vetaosDesktop;
+    render(<GitHubDeck />);
+    expect(ages()).toHaveLength(1);
+  });
+
+  it('takes the heading of the Engine in place of its own, with what it has to say', () => {
+    render(<GitHubDeck />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    cleanup();
+    render(<GitHubDeck heading={(props) => <PageHeading {...props} title={`Engine ${props.title}`} />} />);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((one) => one.textContent)).toEqual(['Engine GitHub']);
+    const heading = within(screen.getByTestId('page-heading'));
+    expect(heading.getByText('Calls left', { selector: 'span *' })).toBeInTheDocument();
+    act(() => expect(pressAction('page.diagnostics')).toEqual({ ok: true }));
+    expect(heading.getByText('Release line')).toBeInTheDocument();
   });
 });

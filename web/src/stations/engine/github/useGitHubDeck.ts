@@ -49,9 +49,12 @@ function bridgeYear(github: GitHubView): DeckData['year'] {
 
 const SAMPLE = fromDeckJson(DECK_SAMPLE);
 
+/** The older of two readings. A time that is not known counts as the oldest. */
+const older = (a: Source, b: Source) => ((Date.parse(b.asOf ?? '') || 0) < (Date.parse(a.asOf ?? '') || 0) ? b : a);
+
 /**
  * The desktop app's pull requests with what the deck knows more. One panel has one truth, so rows that only
- * an older deck has make the whole panel as old as that deck, and a sample is never mixed into a reading.
+ * an older deck has make the whole panel as old as the older of the two, and a sample is never mixed into a reading.
  */
 function joinPulls(github: GitHubView, deck: DeckData['pulls'] | undefined): Part<DeckPull[]> {
   const source = sourceOf(github);
@@ -59,8 +62,12 @@ function joinPulls(github: GitHubView, deck: DeckData['pulls'] | undefined): Par
   const old = deck.source.state === 'stale';
   // An age that was counted then is wrong now, so an old deck adds who wrote it and nothing that moves.
   const data = mergePulls(github.pulls, deck.data).map((pull) => (old && pull.own ? { ...pull, ageDays: null } : pull));
-  const kept = old && shownPulls(data).list.some((pull) => pull.own === null);
-  return { source: kept ? { ...deck.source, reason: 'some of these are from a kept copy of the deck' } : source, data };
+  // The screen shows one repository at a time, so each has its own list of what is shown.
+  const kept = old && [...new Set(data.map((pull) => pull.repo))].some((repo) => shownPulls(data.filter((pull) => pull.repo === repo)).list.some((pull) => pull.own === null));
+  // What an old deck did not find is not a live "none".
+  if (!kept) return { source, data, repos: old ? undefined : deck.repos };
+  const oldest = source.state === 'stale' ? older(source, deck.source) : deck.source;
+  return { source: { state: 'stale', asOf: oldest.asOf, reason: 'some of these are from a kept copy of the deck' }, data, repos: deck.repos };
 }
 
 const PARTS = ['pulls', 'issues', 'actions', 'year', 'unreleased', 'rate'] as const;

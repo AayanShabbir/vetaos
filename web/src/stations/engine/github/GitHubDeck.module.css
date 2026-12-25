@@ -38,8 +38,16 @@
   margin-left: auto;
 }
 
+/* Many repositories scroll in their own place, so that the facts and the ages keep theirs. */
+.repos {
+  max-width: 30vw;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
 .rate {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   white-space: nowrap;

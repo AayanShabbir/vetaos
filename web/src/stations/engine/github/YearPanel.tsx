@@ -67,9 +67,8 @@ export function YearPanel({
     const date = dayUnder(field, year[0]?.date);
     if (date) pressAction('github.day', date === day ? '' : date);
   };
-  if (!chosen) return <Meta>The sum of all repositories is not known. Choose one repository.</Meta>;
   return (
-    <div className={styles.year}>
+    <div className={styles.year} data-known={chosen !== null}>
       <div
         className={styles.calendar}
         onClick={press}
@@ -77,17 +76,23 @@ export function YearPanel({
           if (event.key === 'Enter') press(event);
         }}
       >
-        <Heatgrid kind="calendar" label="Commits by day" days={year} unit="commits" />
+        {chosen ? (
+          <Heatgrid kind="calendar" label="Commits by day" days={year} unit="commits" />
+        ) : (
+          <Meta>{split ? 'The sum of all repositories is not known. Choose one repository.' : 'The commits by day are not known.'}</Meta>
+        )}
       </div>
       <div className={styles.yearSide}>
         {split ? (
           <>
-            <Segments<string>
-              ariaLabel="Repository of the year"
-              value={repo}
-              onSelect={(value) => pressAction('github.yearRepo', value)}
-              options={[{ value: 'all', label: 'All' }, ...data.byRepo.map((one) => ({ value: one.repo, label: shortRepo(one.repo) }))]}
-            />
+            <div className={styles.yearRepos}>
+              <Segments<string>
+                ariaLabel="Repository of the year"
+                value={repo}
+                onSelect={(value) => pressAction('github.yearRepo', value)}
+                options={[{ value: 'all', label: 'All' }, ...data.byRepo.map((one) => ({ value: one.repo, label: shortRepo(one.repo) }))]}
+              />
+            </div>
             <Segments<YearWho>
               ariaLabel="Who wrote it"
               value={who}
@@ -110,12 +115,12 @@ export function YearPanel({
               Clear the day
             </Btn>
           </>
-        ) : (
+        ) : chosen ? (
           <>
             <BigNumber label={`In ${days.length} days`} value={total} unit="commits" />
             <Meta>Press a day to filter the commits by it.</Meta>
           </>
-        )}
+        ) : null}
       </div>
     </div>
   );

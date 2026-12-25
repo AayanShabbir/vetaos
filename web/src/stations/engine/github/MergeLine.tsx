@@ -357,15 +357,15 @@ export function MergeLine({
         {line ? <span className={styles.nowName} style={{ left: at.now }}>{line.branch}</span> : null}
         <span className={styles.nextName}>{lanes.length ? 'merges into main' : ''}</span>
       </div>
-      <div className={styles.readout} style={{ top: at.trunk + 34 }} aria-hidden="true">
+      <div className={styles.readout} style={{ top: at.trunk + 34 }}>
         {under ? (
-          <span className={styles.reading}>
+          <span className={styles.reading} aria-hidden="true">
             {shortSha(under.sha)} {under.title} · {under.kind} · <Ago at={under.at} from={from} />
           </span>
         ) : (
           <>
             {shown.length ? (
-              <span className={styles.key}>
+              <span className={styles.key} aria-hidden="true">
                 <i data-who="person" /> person <i data-who="agent" /> agent
               </span>
             ) : null}

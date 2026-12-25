@@ -193,6 +193,24 @@
   gap: 8px;
 }
 
+.yearRepos {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+/* Without a sum there is only a sentence and the choice it asks for, so they stand together. */
+.year[data-known='false'] {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.year[data-known='false'] .yearSide {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
 /* Three panels side by side: the days get the whole width, and the numbers stand under them. */
 @media (width >= 2400px) {
   .year {

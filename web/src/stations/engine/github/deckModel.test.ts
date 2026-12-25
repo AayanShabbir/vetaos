@@ -178,6 +178,26 @@ describe('what is not known, not live, or not there', () => {
     expect(from('sample').data).toHaveLength(GITHUB_SAMPLE.pulls.length);
   });
 
+  it('is as old as its oldest row, also when that row is in a repository of its own', () => {
+    const json = fromDeckJson(FIXTURE);
+    const row = json.pulls.data![0]!;
+    const deck = (asOf: string | null, state: 'open' | 'merged') => ({
+      ...json,
+      pulls: { source: { state: 'stale' as const, asOf }, data: [{ ...row, key: 'o/b#99', repo: 'o/b', number: 99, state }] },
+    });
+    const read = (source: 'live' | 'cached', fetchedAt: string) => ({ source, fetchedAt, bridge: null, ...GITHUB_SAMPLE });
+    // Only a merged one, in a repository that the desktop app did not send.
+    expect(deckView(read('live', '2026-12-25T12:00:00Z'), deck('2026-12-25T09:00:00Z', 'merged')).pulls.source).toMatchObject({ state: 'stale', asOf: '2026-12-25T09:00:00Z' });
+    // Both are old: the older time counts, whichever side it is on.
+    expect(deckView(read('cached', '2026-12-25T10:00:00Z'), deck('2026-12-25T11:50:00Z', 'open')).pulls.source).toMatchObject({ state: 'stale', asOf: '2026-12-25T10:00:00Z' });
+    expect(deckView(read('cached', '2026-12-25T11:50:00Z'), deck('2026-12-25T10:00:00Z', 'open')).pulls.source).toMatchObject({ state: 'stale', asOf: '2026-12-25T10:00:00Z' });
+    expect(deckView(read('cached', '2026-12-25T11:50:00Z'), deck(null, 'open')).pulls.source.asOf).toBeNull();
+    // A row that no list shows does not make the panel old.
+    const hidden = { ...deck('2026-12-25T09:00:00Z', 'merged') };
+    hidden.pulls.data[0]!.repo = GITHUB_SAMPLE.pulls[0]!.repo;
+    expect(deckView(read('live', '2026-12-25T12:00:00Z'), hidden).pulls.source.state).toBe('live');
+  });
+
   it('gives the rows the height there is, within limits', () => {
     expect([rowHeight(-56, 5, 22), rowHeight(160, 5, 22), rowHeight(900, 5, 22), rowHeight(100, 0, 22)]).toEqual([22, 32, 40, 40]);
   });
