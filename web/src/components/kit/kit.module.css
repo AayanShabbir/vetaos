@@ -135,10 +135,10 @@
 .chosen,
 .chosen:hover,
 .chosen:active {
-  border-color: var(--hv-accent);
-  background: var(--hv-accent);
+  border-color: var(--hv-text-primary);
+  background: var(--hv-text-primary);
   color: var(--hv-surface-obsidian);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .quiet {
@@ -253,9 +253,9 @@
 
 .segmentOn,
 .segmentOn:hover {
-  color: var(--hv-surface-obsidian);
-  background: var(--hv-accent);
-  font-weight: 600;
+  color: var(--hv-text-primary);
+  background: var(--surface-node-selected);
+  font-weight: 500;
 }
 
 /* Search */
@@ -337,7 +337,7 @@
 
 .rowTitle {
   overflow: hidden;
-  font-weight: 600;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -442,8 +442,11 @@
   color: var(--hv-status-idle);
 }
 
+/* The only filled red: failure must never look like "chosen". */
 .fail {
-  color: var(--hv-status-offline);
+  padding: 0 6px;
+  color: var(--hv-surface-obsidian);
+  background: var(--hv-status-offline);
 }
 
 /* `boxed` is the same chip without a box; the space keeps neighbours apart. */
@@ -484,7 +487,7 @@
 .meter > span {
   display: block;
   height: 100%;
-  background: var(--hv-accent);
+  background: var(--hv-status-working);
 }
 
 .count {
@@ -526,7 +529,7 @@
 
 .taskTitle {
   flex: 1;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .taskFoot {
@@ -544,9 +547,8 @@
   outline-offset: -1px;
 }
 
-/* On a green ground the ring moves inside and turns dark, or it would not show. */
-.chosen:focus-visible,
-.segmentOn:focus-visible {
+/* On a light ground the ring moves inside and turns dark, or it would not show. */
+.chosen:focus-visible {
   outline-color: var(--hv-surface-obsidian);
   outline-offset: -3px;
 }

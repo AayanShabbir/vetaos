@@ -7,11 +7,11 @@ Verifies:
 2. Valid W3C-style tokens.json (zero duplicate keys) synced 1:1 with styles/tokens.css,
    including all canonical Vetaos.pen hv-* tokens and optics modes.
 3. Exact WCAG 2.x relative luminance contrast ratios (>= 4.5:1 text, >= 3.0:1 UI/borders/focus)
-   across Dark (default), Light (:root[data-theme='light']), and hv-* surface #0E110F.
+   across Dark (default), Light (:root[data-theme='light']), and hv-* surface #0E0A0A.
 4. Every former glass fill (default, clear, liquid, tinted, reduced transparency) is a solid ground.
 5. Shell dimensions and one offline-safe Geist Mono font stack (zero external font URLs, no Sora or IBM Plex).
 6. Unambiguous status-color-plus-shape maps: legacy statusContract and 4-cue holographicStatusContract
-   (working ● #6EE787, idle ○ #E3B341, attention ▲ #E3B341, offline ⊘ #FF7B72), plus zero un-tokenized neon spam.
+   (working ● #CBBCBC, idle ○ #E3B341, attention ▲ #E3B341, offline ⊘ #FF4B45), plus zero un-tokenized neon spam.
 7. Reduced-motion parity, compatibility CSS variable preservation, zero raw color literals in
    styles/engine.css, valid vendored assets/hubble-backdrop.jpg, and zero Savant backend URLs.
 """
@@ -41,7 +41,7 @@ HUBBLE_BACKDROP = REPO / "web/public/assets/hubble-backdrop.jpg"
 
 REQUIRED_SECTIONS = [
     ("1. Foundations", ["foundations", "liquid glass", "window", "card", "row", "reduced-transparency", "specular", "earth"]),
-    ("2. Color & Accessibility Contract", ["color", "accessibility", "4.5:1", "dark", "green means interactive"]),
+    ("2. Color & Accessibility Contract", ["color", "accessibility", "4.5:1", "dark", "red means here"]),
     ("3. Typography & Information Density Grammar", ["typography", "geist", "32", "24", "16", "14", "12", "13", "11", "tabular", "sentence case"]),
     ("4. Layout & Navigation Grammar", ["spacing", "8", "12", "16", "24", "32", "48", "64", "chamfer"]),
     ("5. Component & 5-State Spec", ["component", "default", "hover", "empty", "error", "gallery.html"]),
@@ -160,52 +160,52 @@ REQUIRED_HV_TOKENS: dict[str, str] = {
     "--hv-chamfer-lg": "0px",
     "--hv-chamfer-panel": "0px",
     # Optics / Edges
-    "--hv-accent": "#6EE787",
-    "--hv-edge": "#6EE787",
-    "--hv-edge-dim": "#29302B",
-    "--hv-edge-dim-solid": "#8B978D",
+    "--hv-accent": "#FF4B45",
+    "--hv-edge": "#FF4B45",
+    "--hv-edge-dim": "#332020",
+    "--hv-edge-dim-solid": "#9E8A8A",
     "--hv-edge-inner": "transparent",
-    "--hv-focus-ring": "#6EE787",
+    "--hv-focus-ring": "#FF4B45",
     "--hv-fringe-magenta": "transparent",
     "--hv-fringe-cyan": "transparent",
     "--hv-fringe-strength": "0",
-    "--hv-glass-tint": "#0E110F",
-    "--hv-glass-crystal": "#0E110F",
-    "--hv-glass-frosted": "#0E110F",
-    "--hv-glass-solid": "#0E110F",
-    "--hv-glass-active-bg": "#0E110F",  # resolves var(--hv-glass-crystal)
+    "--hv-glass-tint": "#0E0A0A",
+    "--hv-glass-crystal": "#0E0A0A",
+    "--hv-glass-frosted": "#0E0A0A",
+    "--hv-glass-solid": "#0E0A0A",
+    "--hv-glass-active-bg": "#0E0A0A",  # resolves var(--hv-glass-crystal)
     "--hv-glass-blur": "0px",
     "--hv-glass-sat": "100%",
     "--hv-glass-filter": "none",
-    "--hv-surface": "#0E110F",
+    "--hv-surface": "#0E0A0A",
     "--hv-backdrop-image": "none",
     "--hv-tilt-left": "none",
     "--hv-tilt-right": "none",
-    "--hv-selection-outline": "#6EE787",
+    "--hv-selection-outline": "#FF4B45",
     "--hv-selection-glow": "none",
-    "--hv-cyber-border-active": "#6EE787",
+    "--hv-cyber-border-active": "#FF4B45",
     # Ink
-    "--hv-text-primary": "#DBE3DC",
-    "--hv-text-secondary": "#A9B5AB",
-    "--hv-text-tertiary": "#8B978D",
+    "--hv-text-primary": "#ECE2E2",
+    "--hv-text-secondary": "#BDAAAA",
+    "--hv-text-tertiary": "#9E8A8A",
     # 4 distinct 3-cue statuses
-    "--hv-status-working": "#6EE787",
+    "--hv-status-working": "#CBBCBC",
     "--hv-status-idle": "#E3B341",
     "--hv-status-attention": "#E3B341",
-    "--hv-status-offline": "#FF7B72",
+    "--hv-status-offline": "#FF4B45",
     # Roles and harnesses carry no colour: neutral ink
-    "--hv-role-root": "#DBE3DC",
-    "--hv-role-architect": "#A9B5AB",
-    "--hv-role-designer": "#A9B5AB",
-    "--hv-role-engineer": "#A9B5AB",
-    "--hv-role-verifier": "#A9B5AB",
-    "--hv-harness-antigravity": "#A9B5AB",
-    "--hv-harness-claude": "#A9B5AB",
-    "--hv-harness-codex": "#A9B5AB",
-    "--hv-harness-hermes": "#A9B5AB",
-    "--hv-harness-cursor": "#A9B5AB",
-    "--hv-harness-gemini": "#A9B5AB",
-    "--hv-harness-ollama": "#A9B5AB",
+    "--hv-role-root": "#ECE2E2",
+    "--hv-role-architect": "#BDAAAA",
+    "--hv-role-designer": "#BDAAAA",
+    "--hv-role-engineer": "#BDAAAA",
+    "--hv-role-verifier": "#BDAAAA",
+    "--hv-harness-antigravity": "#BDAAAA",
+    "--hv-harness-claude": "#BDAAAA",
+    "--hv-harness-codex": "#BDAAAA",
+    "--hv-harness-hermes": "#BDAAAA",
+    "--hv-harness-cursor": "#BDAAAA",
+    "--hv-harness-gemini": "#BDAAAA",
+    "--hv-harness-ollama": "#BDAAAA",
     # Motion: 120ms or less
     "--hv-motion-intent": "80ms",
     "--hv-motion-lock": "100ms",
@@ -337,7 +337,7 @@ def resolve_css_var(var_name: str, env: dict[str, str], depth: int = 0) -> str:
 
 
 def parse_color(val: str) -> tuple[tuple[int, int, int], float]:
-    v = val.strip()
+    v = re.sub(r"^#(.)(.)(.)$", r"#\1\1\2\2\3\3", val.strip())
     m_hex = re.fullmatch(r"#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?", v)
     if m_hex:
         h = m_hex.group(1)
@@ -665,7 +665,7 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
 
     record("liquid_glass_alpha_bounds", len(alpha_errors) == 0, f"errors={alpha_errors or 'none'}")
 
-    # 7. Exact WCAG 2.x contrast verification for Dark, Light, and hv-* #0E110F surface
+    # 7. Exact WCAG 2.x contrast verification for Dark, Light, and hv-* #0E0A0A surface
     wcag_errors: list[str] = []
 
     def check_theme_wcag(theme_label: str, env: dict[str, str], worst_bg_rgb: tuple[int, int, int]) -> None:
@@ -719,7 +719,7 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
     check_theme_wcag("dark", root_vars, (74, 101, 132))
     check_theme_wcag("light", light_vars, (156, 176, 201))
 
-    # hv-* WCAG over --hv-surface (#0E110F)
+    # hv-* WCAG over --hv-surface (#0E0A0A)
     hv_surface_raw = resolve_css_var("--hv-surface", root_vars)
     if not hv_surface_raw:
         wcag_errors.append("missing --hv-surface")
@@ -819,10 +819,10 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
 
     holo_contract = tokens_data.get("holographicStatusContract", {}) if isinstance(tokens_data, dict) else {}
     expected_holo = {
-        "working": ("#6EE787", "●"),
+        "working": ("#CBBCBC", "●"),
         "idle": ("#E3B341", "○"),
         "attention": ("#E3B341", "▲"),
-        "offline": ("#FF7B72", "⊘"),
+        "offline": ("#FF4B45", "⊘"),
     }
     if not isinstance(holo_contract, dict) or set(expected_holo) - set(holo_contract):
         status_errors.append("holographicStatusContract missing working/idle/attention/offline")

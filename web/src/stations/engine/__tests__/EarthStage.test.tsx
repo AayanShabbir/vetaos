@@ -40,7 +40,7 @@ describe('EarthStage', () => {
     window.removeEventListener('error', onError);
   });
 
-  it('pauses on leave and resumes with veta:tab-change', () => {
+  it('never wakes behind Engine tabs', () => {
     vi.useFakeTimers();
     localStorage.setItem('vetaos.v4.earthBackdrop', 'on');
     const simulate = vi.fn();
@@ -59,18 +59,13 @@ describe('EarthStage', () => {
     act(() => {
       vi.advanceTimersByTime(200);
     });
-    expect(simulate).toHaveBeenCalledWith(true);
-    expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(true);
-
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
     fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
-    expect(simulate).toHaveBeenLastCalledWith(true);
     act(() => {
       vi.advanceTimersByTime(16);
     });
-    expect(simulate).toHaveBeenLastCalledWith(false);
-    expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(false);
-    expect(tabChange).toHaveBeenCalled();
+    expect(simulate).not.toHaveBeenCalledWith(false);
+    expect(tabChange).not.toHaveBeenCalled();
     window.removeEventListener('veta:tab-change', tabChange);
     localStorage.clear();
     vi.useRealTimers();

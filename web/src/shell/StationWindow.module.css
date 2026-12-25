@@ -30,7 +30,7 @@
   top: 0;
   left: 0;
   z-index: 0;
-  background: var(--hv-accent);
+  background: var(--surface-node-selected);
   pointer-events: none;
   transition: transform 80ms linear;
 }
@@ -51,12 +51,12 @@
 }
 
 .vetaStationTab[aria-selected='true'] {
-  color: var(--hv-surface-obsidian);
-  font-weight: 600;
+  color: var(--hv-text-primary);
+  font-weight: 500;
 }
 
 .vetaStationTabFallbackActive[aria-selected='true'] {
-  background: var(--hv-accent);
+  background: var(--surface-node-selected);
 }
 
 .vetaStationTab:focus-visible {

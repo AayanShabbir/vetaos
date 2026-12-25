@@ -110,21 +110,15 @@
 }
 
 .tab[aria-selected='true'] {
-  color: var(--hv-surface-obsidian);
-  background: var(--hv-accent);
-  font-weight: 600;
+  color: var(--hv-text-primary);
+  background: var(--surface-node-selected);
+  font-weight: 500;
 }
 
 .back:focus-visible,
 .tab:focus-visible {
   outline: 1px solid var(--hv-focus-ring);
   outline-offset: -1px;
-}
-
-/* On a green ground the ring moves inside and turns dark, or it would not show. */
-.tab[aria-selected='true']:focus-visible {
-  outline-color: var(--hv-surface-obsidian);
-  outline-offset: -3px;
 }
 
 .body {

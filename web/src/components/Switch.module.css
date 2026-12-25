@@ -32,7 +32,7 @@
   color: var(--hv-text-secondary);
 }
 
-/* Off: an outlined box with the block on the left. On: a green box with the block on the right. */
+/* Off: an outlined box with the block on the left. On: a light box with the block on the right. */
 .track {
   position: relative;
   flex: none;
@@ -51,8 +51,8 @@
 
 .apple.checked,
 .hud.checked {
-  border-color: var(--hv-accent);
-  background: var(--hv-accent);
+  border-color: var(--hv-text-primary);
+  background: var(--hv-text-primary);
 }
 
 .knob {

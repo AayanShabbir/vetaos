@@ -13,8 +13,8 @@
 2. **One kit.** Screens are built from `web/src/components/kit/kit.tsx`. A screen adds layout, not new controls.
 3. **One type scale and two cuts.** Stylelint rejects raw pixel font sizes and raw cut radii. Both cuts are 0.
 4. **Terminal, not game HUD.** The model is tmux, btop, lazygit and k9s: solid near-black ground, 1px solid lines, square corners. A status dot may stay round. The cut and chamfer tokens keep their names (`--cut-panel`, `--cut-control`, `--hv-chamfer-sm`) and are all 0.
-5. **Colour has a meaning.** See section 2. The one bright element in a view is what is chosen or the main button, in inverse video (`--hv-accent` ground, `--text-inverse` ink).
-6. **Green means interactive.** `--hv-accent` marks what you can act on, what is chosen, and keyboard focus, on every screen.
+5. **Colour has a meaning.** See section 2. The one bright element in a view is what is chosen or the main button, in inverse video (`--hv-text-primary` ground, `--hv-surface-obsidian` ink). A filled red block always means failure.
+6. **Red means here.** `--hv-accent` marks what you can act on, what is chosen, and keyboard focus, on every screen.
 7. **Clean first.** No dead buttons, no decoration that carries no information, no empty band where real information exists.
 
 ### 1.1 Backdrop
@@ -25,13 +25,13 @@ The ground is `--bg-void`, flat. No photo, wallpaper, starfield or planet behind
 
 | Tier | Dark | Light | Token |
 | --- | --- | --- | --- |
-| window | `#0a0c0b` | `#f4f6f3` | `--bg-void` |
-| card, panel | `#0e110f` | `#fafbf9` | `--hv-surface`, `--glass-card-fill` |
-| row, control | `#141816` | `#f0f3ef` | `--glass-row-fill`, `--surface-control` |
-| hover | `#1b211d` | `#eef3ee` | `--surface-control-hover` |
-| selected | `#17301f` | `#e4f6e8` | `--surface-node-selected` |
-| line | `#29302b` | `#c3cbc4` | `--hv-edge-dim`, `--border-hairline` |
-| strong line | `#48534b` | `#7d8980` | `--border-hairline-strong` |
+| window | `#080606` | `#f6f2f2` | `--bg-void` |
+| card, panel | `#0e0a0a` | `#fbf9f9` | `--hv-surface`, `--glass-card-fill` |
+| row, control | `#160f0f` | `#f3eeee` | `--glass-row-fill`, `--surface-control` |
+| hover | `#221515` | `#f1ebeb` | `--surface-control-hover` |
+| selected | `#3a1215` | `#fbe6e6` | `--surface-node-selected` |
+| line | `#332020` | `#cfc2c2` | `--hv-edge-dim`, `--border-hairline` |
+| strong line | `#5e3838` | `#8d7676` | `--border-hairline-strong` |
 
 No glow, blur, shadow, gradient, sheen, tilt or specular edge. The `--glass-*`, fringe and tilt tokens keep their names, and every saved glass, fringe or tilt setting gives this same solid skin, so `prefers-reduced-transparency` has nothing left to remove. A token that was a shadow, blur, gradient or picture is `none`. Do not put one in a comma list: `none` there drops the whole declaration.
 
@@ -43,13 +43,14 @@ Dark mode is the design target; light follows the same rules. Text clears 4.5:1 
 
 | Meaning | Dark | Light | Token |
 | --- | --- | --- | --- |
-| act on it, chosen, healthy | `#6ee787` | `#1a7f37` | `--hv-accent`, `--hv-status-working`, `--apple-green` |
+| act on it, chosen, focus | `#ff4b45` | `#b3161c` | `--hv-accent` |
+| healthy, done | `#cbbcbc` | `#5a4646` | `--hv-status-working`, `--apple-green` |
 | waiting, needs you | `#e3b341` | `#8a5a00` | `--hv-status-idle`, `--hv-status-attention`, `--apple-amber` |
-| failed, dangerous | `#ff7b72` | `#b42318` | `--hv-status-offline`, `--apple-red` |
-| running now | `#79b8ff` | `#0b5cad` | `--apple-blue` |
-| primary ink | `#dbe3dc` | `#1a1f1b` | `--hv-text-primary` |
-| secondary ink | `#a9b5ab` | `#424b44` | `--hv-text-secondary` |
-| lowest ink | `#8b978d` | `#59645b` | `--hv-text-tertiary` |
+| failed, dangerous | `#ff4b45` | `#b3161c` | `--hv-status-offline`, `--apple-red` |
+| running now | `#ffffff` | `#1f1818` | `--apple-blue` |
+| primary ink | `#ece2e2` | `#1f1818` | `--hv-text-primary` |
+| secondary ink | `#bdaaaa` | `#4d3b3b` | `--hv-text-secondary` |
+| lowest ink | `#9e8a8a` | `#6b5555` | `--hv-text-tertiary` |
 
 Roles, harnesses, courses, stations and chart series have no colour of their own: they use neutral ink and are told apart by name, icon and place (`--hv-role-*`, `--hv-harness-*`). Danger buttons have a red line and red ink. Other buttons have a 1px line on a transparent ground.
 
@@ -116,7 +117,7 @@ Kit components: `Btn`, `Segments`, `SearchField`, `Panel`, `PageHeading`, `Secti
 | default | quiet hairline |
 | hover | the ground goes to the hover tier or the line gets strong; nothing moves |
 | selected | selected ground or inverse video |
-| focus | 1px solid green outline on `:focus-visible`, no halo |
+| focus | 1px solid red outline on `:focus-visible`, no halo |
 | empty | `Empty`: say what is missing and why |
 | error | shape, word and the way to recover |
 

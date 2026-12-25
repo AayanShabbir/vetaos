@@ -80,18 +80,13 @@
 
 .dockTabActive,
 .dockTabActive:hover {
-  background: var(--hv-accent);
-  color: var(--hv-surface-obsidian);
+  background: var(--surface-node-selected);
+  color: var(--hv-text-primary);
 }
 
 .dockTab:focus-visible {
   outline: 1px solid var(--hv-focus-ring);
   outline-offset: -1px;
-}
-
-.dockTabActive:focus-visible {
-  outline-color: var(--hv-surface-obsidian);
-  outline-offset: -3px;
 }
 
 /* Status line of every station but Engine: one line along the top of the window. */
@@ -153,7 +148,7 @@
 }
 
 .footerLabel {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .footerClock {
@@ -196,8 +191,8 @@
 }
 
 .footerBtn[aria-expanded='true'] {
-  background: var(--hv-accent);
-  color: var(--hv-surface-obsidian);
+  background: var(--surface-node-selected);
+  color: var(--hv-text-primary);
 }
 
 .footerBtn:focus-visible {

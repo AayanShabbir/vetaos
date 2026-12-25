@@ -31,7 +31,7 @@
 .cmdSearchIcon {
   flex: none;
   color: var(--hv-accent);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .cmdInput {
@@ -118,8 +118,8 @@
 .cmdItemActive,
 .cmdItemActive:hover,
 .cmdItemActive .cmdItemHint {
-  background: var(--hv-accent);
-  color: var(--hv-surface-obsidian);
+  background: var(--surface-node-selected);
+  color: var(--hv-text-primary);
 }
 
 .cmdItem:focus-visible,

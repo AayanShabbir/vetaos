@@ -22,7 +22,7 @@
   top: 0;
   bottom: 0;
   left: 0;
-  background: var(--hv-accent);
+  background: var(--surface-node-selected);
   pointer-events: none;
 }
 
@@ -49,8 +49,8 @@
 
 .active,
 .active:hover {
-  color: var(--hv-surface-obsidian);
-  font-weight: 600;
+  color: var(--hv-text-primary);
+  font-weight: 500;
 }
 
 .option:disabled {
@@ -61,11 +61,6 @@
 .option:focus-visible {
   outline: 1px solid var(--hv-focus-ring);
   outline-offset: -1px;
-}
-
-.active:focus-visible {
-  outline-color: var(--hv-surface-obsidian);
-  outline-offset: -3px;
 }
 
 .skeletonWrap {

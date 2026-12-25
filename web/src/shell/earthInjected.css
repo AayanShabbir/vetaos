@@ -17,9 +17,9 @@
 }
 
 .earth-marker-btn.is-selected {
-  background: var(--hv-accent);
+  background: var(--surface-node-selected);
   border-color: var(--hv-accent);
-  color: var(--hv-surface-obsidian);
+  color: var(--hv-text-primary);
 }
 
 .earth-marker-dot {

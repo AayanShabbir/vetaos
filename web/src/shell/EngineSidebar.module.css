@@ -86,21 +86,18 @@
 }
 
 .on {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .on,
 .on:hover,
 .item[aria-expanded='true'] {
-  color: var(--hv-surface-obsidian);
-  background: var(--hv-accent);
+  color: var(--hv-text-primary);
+  background: var(--surface-node-selected);
 }
 
-/* A green ring is lost on the green row, so the chosen row draws its ring inside, in the ground colour. */
-.on:focus-visible,
-.item[aria-expanded='true']:focus-visible {
-  outline-color: var(--hv-surface-obsidian);
-  outline-offset: -3px;
+.on svg {
+  color: var(--hv-accent);
 }
 
 .label {

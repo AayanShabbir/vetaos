@@ -141,15 +141,15 @@ describe('Engine Overview', () => {
     expect(pillFor('Plan: lock goal and scope')?.textContent).toBe('●VERIFIED');
   });
 
-  it('T10: Overview mounts solar backdrop owner, high-contrast scrims, and compact 1024x600 rules', () => {
+  it('T10: Overview stands on the plain ground, high-contrast scrims, and compact 1024x600 rules', () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/engine/overview']}>
         <AppRoutes />
       </MemoryRouter>,
     );
     const shell = container.querySelector('#v4-viewport-shell');
-    expect(shell).toHaveAttribute('data-backdrop-owner', 'solar');
-    expect(container.querySelector('#solar-stage')).toHaveAttribute('data-focus', 'sun');
+    expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
+    expect(container.querySelector('#solar-stage')).toBeNull();
 
     const here = dirname(fileURLToPath(import.meta.url));
     const overviewCss = readFileSync(join(here, '../overview/EngineOverviewView.module.css'), 'utf8');

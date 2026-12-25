@@ -200,14 +200,14 @@ describe('Knowledge anchor helpers (restored)', () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerH });
   });
 
-  it('preserves reduced-motion attribute and hidden-tab backdrop owner', () => {
+  it('preserves reduced-motion attribute and never shows a backdrop', () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/?tab=knowledge']}>
         <AppRoutes />
       </MemoryRouter>,
     );
     const shell = container.querySelector('#v4-viewport-shell');
-    expect(shell).toHaveAttribute('data-backdrop-owner', 'solar');
+    expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
 
     document.documentElement.setAttribute('data-motion', 'reduced');
     expect(document.documentElement.getAttribute('data-motion')).toBe('reduced');
@@ -222,7 +222,7 @@ describe('Knowledge anchor helpers (restored)', () => {
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(shell).toHaveAttribute('data-backdrop-owner', 'solar');
+    expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
   });
 
   it('keeps the knowledge styles and selection exports', () => {

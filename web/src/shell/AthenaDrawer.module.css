@@ -136,10 +136,10 @@
 }
 
 .vetaAiSend {
-  border-color: var(--hv-accent);
-  background: var(--hv-accent);
+  border-color: var(--hv-text-primary);
+  background: var(--hv-text-primary);
   color: var(--hv-surface-obsidian);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .vetaAiInput:focus-visible,
