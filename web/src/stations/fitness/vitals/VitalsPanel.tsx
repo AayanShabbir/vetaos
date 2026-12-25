@@ -4,24 +4,34 @@ import {
   isBare,
   parseVitals,
   sourceNow,
+  type Note,
   type Signal,
   type SignalId,
   type Source,
   type SourceState,
   type Vitals,
 } from './contract';
-import { ChooseFile, ImportData } from './ImportData';
+import type { DayView } from './DayPlot';
+import { ChooseFile, ImportData, useHandOver } from './ImportData';
 import { NoteMark, SourceTag, type Tone } from './marks';
-import { NAMES, dayAndYear, slotX, windowIndex } from './model';
+import {
+  DAYS_NEEDED,
+  NAMES,
+  WINDOW_DAYS,
+  YEAR_DAYS,
+  dayAndYear,
+  dayFrom,
+  dayNumber,
+  slotX,
+} from './model';
 import { ReadinessLadder } from './ReadinessLadder';
 import { SignalRows } from './SignalRows';
 import { SignalView } from './SignalView';
 import { SleepStrip } from './SleepStrip';
+import { useSlidingStart } from './useSlidingStart';
+import { WhatIsRead } from './WhatIsRead';
 import { WorkoutGrid } from './WorkoutGrid';
 import styles from './Vitals.module.css';
-
-/** Nights with sleep, in the last 28 days, before a score makes sense. The importer must use the same number. */
-export const NIGHTS_NEEDED = 14;
 
 const NOT_ADVICE = 'Your own numbers against your own usual. Not medical advice.';
 
@@ -30,6 +40,7 @@ export interface VitalsPanelProps {
   data?: unknown;
   /** Gets the chosen file and nothing else happens to it here. Without it no import control is shown. */
   onImport?: (file: File) => void;
+  /** Earlier nights a part of the score needs. The importer has the same number. */
   nightsNeeded?: number;
   /** For tests. */
   now?: number;
@@ -44,18 +55,23 @@ function useNow(fixed?: number): number {
   return fixed ?? now;
 }
 
-export function VitalsPanel({ data, onImport, nightsNeeded = NIGHTS_NEEDED, now: fixed }: VitalsPanelProps) {
+export function VitalsPanel({ data, onImport, nightsNeeded = DAYS_NEEDED, now: fixed }: VitalsPanelProps) {
   const now = useNow(fixed);
   const none = data === undefined || data === null;
   const parsed = useMemo(() => (none ? null : parseVitals(data)), [none, data]);
+
+  const hand = useHandOver(data, onImport);
+  const frame = { ...hand.dropProps, 'data-over': hand.over ? '' : undefined };
 
   if (parsed?.ok && !isBare(parsed.vitals)) {
     return (
       <Bay
         vitals={parsed.vitals}
         source={sourceNow(parsed.vitals.source, now)}
-        onImport={onImport}
+        said={hand.said}
+        onFiles={onImport && hand.take}
         nightsNeeded={nightsNeeded}
+        frame={frame}
       />
     );
   }
@@ -65,21 +81,44 @@ export function VitalsPanel({ data, onImport, nightsNeeded = NIGHTS_NEEDED, now:
       ? (parsed.vitals.source.reason ?? 'The file was read, but it holds no readings.')
       : parsed.reason;
   return (
-    <section className={styles.root} aria-label="Diagnostics">
+    <section className={styles.root} aria-label="Diagnostics" {...frame}>
       <Head state="unknown" facts={reason} />
-      <Panel className={styles.nothing} title="No readings" aria-label="No readings" actions={<SourceTag state="unknown" />}>
-        <ImportData onImport={onImport} />
-      </Panel>
+      <div className={styles.bare}>
+        <Panel title="No readings" aria-label="No readings" actions={<SourceTag state="unknown" />}>
+          <ImportData over={hand.over} said={hand.said} onFiles={onImport && hand.take} />
+        </Panel>
+        <WhatIsRead nightsNeeded={nightsNeeded} />
+      </div>
     </section>
   );
 }
 
-function Head({ state, facts, children }: { state: SourceState; facts: string; children?: ReactNode }) {
+/** The signals a note is about, unless its sentence already names them. */
+function NoteSignals({ note }: { note: Note }) {
+  const names = note.signals.map((id) => NAMES[id]).filter((name) => !note.say.includes(name));
+  return names.length ? <span className={styles.noteSignals}> ({names.join(', ')})</span> : null;
+}
+
+function Head({
+  state,
+  facts,
+  said,
+  children,
+}: {
+  state: SourceState;
+  facts: string;
+  /** Takes the place of the facts while there is something to say about a file. */
+  said?: string;
+  children?: ReactNode;
+}) {
   return (
     <header className={styles.head}>
       <h2>Diagnostics</h2>
       <SourceTag state={state} />
-      <p>{facts}</p>
+      <div>
+        {said ? null : <p>{facts}</p>}
+        {said === undefined ? null : <p role="status">{said}</p>}
+      </div>
       <div className={styles.headEnd}>
         <p>{NOT_ADVICE}</p>
         {children}
@@ -100,13 +139,17 @@ const clockText = (instant: string) =>
 function Bay({
   vitals,
   source,
-  onImport,
+  said,
+  onFiles,
   nightsNeeded,
+  frame,
 }: {
   vitals: Vitals;
   source: Source;
-  onImport?: (file: File) => void;
+  said: string;
+  onFiles?: (files: readonly File[]) => void;
   nightsNeeded: number;
+  frame: object;
 }) {
   const { signals, readiness, workouts, notes, problems, range } = vitals;
   const end = range.to;
@@ -127,8 +170,27 @@ function Bay({
 
   const [picksDay, setDay] = useState<string | null>(null);
   const day = picksDay && picksDay <= end ? picksDay : null;
-  const dayIndex = day ? windowIndex(day, end) : -1;
-  const style = (dayIndex >= 0 ? { '--day-x': `${slotX(dayIndex)}%` } : {}) as CSSProperties;
+  const last = dayNumber(end);
+  // The rows always show the newest days; the large view and the nights can go back.
+  const dayIndex = day ? dayNumber(day) - last + WINDOW_DAYS - 1 : -1;
+  const style = (dayIndex >= 0 ? { '--day-x': `${slotX(dayIndex, WINDOW_DAYS)}%` } : {}) as CSSProperties;
+
+  const first = useMemo(() => {
+    const oldest = signals.flatMap((s) => [s.series[0]?.day, s.latest?.day]).filter((d) => d !== undefined);
+    return dayNumber([range.from, ...oldest].reduce((a, b) => (b < a ? b : a)));
+  }, [signals, range.from]);
+  const [long, setLong] = useState(false);
+  const length = long ? Math.min(YEAR_DAYS, Math.max(WINDOW_DAYS, last - first + 1)) : WINDOW_DAYS;
+  const home = last - length + 1;
+  const [start, setStart] = useSlidingStart(day ? dayNumber(day) : null, home, length);
+  const view: DayView = { first, last, start, length };
+  const page = (step: -1 | 1) => {
+    const next = Math.min(home, Math.max(first, start + step * length));
+    const shown = dayNumber(day ?? signal.latest?.day ?? end);
+    setStart(next);
+    // The day keeps its place on the screen.
+    setDay(dayFrom(Math.min(next + length - 1, Math.max(next, shown + next - start))));
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !day) return;
@@ -148,17 +210,17 @@ function Bay({
       style={style}
       data-day={dayIndex >= 0 ? '' : undefined}
       onKeyDown={onKeyDown}
+      {...frame}
     >
-      <Head state={source.state} facts={facts.join(' ')}>
-        {onImport ? <ChooseFile label="Bring in a newer file" onFiles={(files) => files[0] && onImport(files[0])} /> : null}
+      <Head state={source.state} facts={facts.join(' ')} said={said}>
+        {onFiles ? <ChooseFile label="Bring in a newer file" onFiles={onFiles} /> : null}
       </Head>
       <div className={styles.bays}>
         <ReadinessLadder
           readiness={readiness}
-          sleep={sleep}
-          to={end}
+          signals={signals}
           nightsNeeded={nightsNeeded}
-          source={source.state}
+          source={source}
           chosen={chosen}
           onChoose={setPicked}
         />
@@ -170,8 +232,18 @@ function Bay({
           chosen={chosen}
           onChoose={setPicked}
         />
-        <SignalView signal={signal} end={end} source={source.state} tone={toneOf(signal)} day={day} onDay={setDay} />
-        <SleepStrip signal={sleep} end={end} source={source.state} day={day} onDay={setDay} />
+        <SignalView
+          signal={signal}
+          view={view}
+          source={source.state}
+          tone={toneOf(signal)}
+          day={day}
+          onDay={setDay}
+          long={long}
+          onLong={setLong}
+          onPage={page}
+        />
+        <SleepStrip signal={sleep} view={view} source={source.state} day={day} onDay={setDay} />
         <WorkoutGrid workouts={workouts} range={range} source={source.state} day={day} onDay={setDay} />
         <Panel
           className={styles.notes}
@@ -186,9 +258,7 @@ function Bay({
                 <NoteMark level={note.level} />
                 <span>
                   {note.say}
-                  {note.signals.length ? (
-                    <span className={styles.noteSignals}> ({note.signals.map((id) => NAMES[id]).join(', ')})</span>
-                  ) : null}
+                  <NoteSignals note={note} />
                 </span>
               </li>
             ))}

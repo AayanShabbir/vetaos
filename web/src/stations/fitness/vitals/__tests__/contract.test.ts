@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIVE_FOR_MS, SIGNAL_IDS, isBare, parseVitals, sourceNow, type Vitals } from '../contract';
-import { sampleBroken, sampleFewNights, sampleVitals } from '../sample';
+import { sampleBroken, sampleFewNights, sampleStale, sampleVitals } from '../sample';
+import importer from './importer.json';
 
 type Loose = Record<string, unknown>;
 
@@ -40,6 +41,32 @@ describe('parseVitals', () => {
   it('reads the samples without a single problem', () => {
     expect(read(sampleVitals()).problems).toEqual([]);
     expect(read(sampleFewNights()).problems).toEqual([]);
+    expect(read(sampleStale()).problems).toEqual([]);
+  });
+
+  // Written by rust/veta-health from a made-up export: a year, a week, one that is 9 days old, and none.
+  it('reads what the importer really writes without a single problem', () => {
+    const full = read(importer.full);
+    expect(full.problems).toEqual([]);
+    expect(full.readiness.score).toBe(importer.full.readiness.score);
+    expect(full.signals.filter((s) => s.baseline).length).toBeGreaterThan(6);
+    expect(read(importer.few)).toMatchObject({ problems: [], readiness: { score: null, readable: true } });
+    expect(read(importer.old)).toMatchObject({ problems: [], source: { state: 'stale' } });
+    expect(read(importer.none).problems).toEqual([]);
+    expect(isBare(read(importer.none))).toBe(true);
+  });
+
+  it('cuts a usual range at what can exist, and keeps the range', () => {
+    const one = (over: Loose) => read(file({ signals: [signal(over)] })).signals.find((s) => s.id === over.id)!;
+    const exercise = one({
+      id: 'exercise_minutes',
+      unit: 'min',
+      baseline: { median: 9, low: -19, high: 38, days: 28 },
+      state: 'above',
+    });
+    expect(exercise).toMatchObject({ baseline: { median: 9, low: 0, high: 38 }, state: 'above' });
+    const oxygen = one({ id: 'spo2', unit: '%', baseline: { median: 98, low: 96, high: 101, days: 28 } });
+    expect(oxygen.baseline).toMatchObject({ low: 96, high: 100 });
   });
 
   it('refuses a file it cannot place, with a reason', () => {

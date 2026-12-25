@@ -1,9 +1,10 @@
 import { SIGNAL_IDS, UNITS, type DayValue, type SignalId } from './contract';
-import { NAMES, TREND_DAYS, addDays, against, say, sayRange, weekday } from './model';
+import { DAYS_NEEDED, PARTS_NEEDED, TREND_DAYS, USUAL_DAYS, addDays, dayNumber, weekday } from './model';
 
 /**
- * Made-up health data for the lab page and the tests, in the importer's shape. Nobody was measured.
- * The same numbers come out every time. Readiness weights here are invented too.
+ * Made-up health data for the lab page and the tests. Nobody was measured, and the same numbers come out
+ * every time. The shape, the sums and the sentences follow the importer (rust/veta-health), so that what
+ * fits here also fits the real thing.
  */
 
 const TO = '2026-12-24';
@@ -20,9 +21,16 @@ function randomFrom(seed: number) {
 }
 
 interface Plan {
+  label: string;
+  /** The unit inside a sentence. */
+  said: string;
   middle: number;
   spread: number;
   digits: number;
+  /** The usual range is never narrower than this on either side. */
+  least: number;
+  /** A total of the day. The day of the export is not over, so it has none. */
+  total?: boolean;
   /** Slow change over the year. */
   drift?: number;
   weekend?: number;
@@ -35,21 +43,29 @@ interface Plan {
 const notWorn = (ago: number) => ago >= 38 && ago <= 46;
 
 const PLANS: Record<SignalId, Plan> = {
-  resting_hr: { middle: 55, spread: 1.7, digits: 0, drift: -3, tail: [2, 4, 6] },
-  hrv_sdnn: { middle: 58, spread: 7, digits: 0, drift: 5, tail: [-6, -12, -17] },
-  sleep_hours: { middle: 7.3, spread: 0.6, digits: 2, weekend: 0.7, tail: [-0.5, -1.1, -1.7] },
-  respiratory_rate: { middle: 14.4, spread: 0.45, digits: 1 },
-  spo2: { middle: 97, spread: 0.8, digits: 0, has: () => false },
-  wrist_temp: { middle: 35.8, spread: 0.16, digits: 2 },
-  vo2max: { middle: 43.6, spread: 0.35, digits: 1, drift: 2.4, has: (ago) => ago % 6 === 2 },
-  steps: { middle: 8600, spread: 2100, digits: 0, weekend: -1200 },
-  active_energy: { middle: 560, spread: 120, digits: 0, weekend: -60 },
-  exercise_minutes: { middle: 14, spread: 5, digits: 0 },
-  weight: { middle: 72.6, spread: 0.35, digits: 1, drift: -1.8, has: (ago, chance) => ago === 1 || chance < 0.42 },
+  resting_hr: { label: 'Resting heart rate', said: ' bpm', middle: 55, spread: 1.7, digits: 0, least: 2, drift: -3, tail: [6, 5.5, 6] },
+  hrv_sdnn: { label: 'Heart rate variability', said: ' ms', middle: 58, spread: 6, digits: 0, least: 4, drift: 5, tail: [2, 1, 1] },
+  sleep_hours: { label: 'Sleep', said: ' h', middle: 7.3, spread: 0.5, digits: 1, least: 0.5, weekend: 0.4, tail: [0.2, -0.4, -1.1] },
+  // Not measured in the last nights, so the score has to do without it.
+  respiratory_rate: { label: 'Respiratory rate', said: ' breaths a minute', middle: 14.4, spread: 0.45, digits: 1, least: 0.6, has: (ago) => ago > 2 },
+  spo2: { label: 'Oxygen saturation', said: '%', middle: 97, spread: 0.8, digits: 1, least: 1, has: () => false },
+  wrist_temp: { label: 'Wrist temperature asleep', said: ' °C', middle: 35.8, spread: 0.16, digits: 2, least: 0.2 },
+  vo2max: { label: 'VO2max', said: ' ml/kg/min', middle: 43.6, spread: 0.35, digits: 1, least: 1, drift: 2.4, has: (ago) => ago % 6 === 2 },
+  steps: { label: 'Step count', said: '', middle: 8600, spread: 2100, digits: 0, least: 500, total: true, weekend: -1200 },
+  active_energy: { label: 'Active energy', said: ' kcal', middle: 560, spread: 120, digits: 0, least: 50, total: true, weekend: -60 },
+  exercise_minutes: { label: 'Exercise time', said: ' min', middle: 9, spread: 5, digits: 0, least: 10, total: true },
+  weight: { label: 'Weight', said: ' kg', middle: 72.6, spread: 0.35, digits: 1, least: 0.5, drift: -1.8, has: (ago, chance) => ago === 1 || chance < 0.62 },
 };
 
+const round = (value: number, digits: number) => Number(value.toFixed(digits));
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return (sorted[Math.floor((sorted.length - 1) / 2)]! + sorted[Math.ceil((sorted.length - 1) / 2)]!) / 2;
+}
+
 function makeSeries(id: SignalId): DayValue[] {
-  const { middle, spread, digits, drift = 0, weekend = 0, tail = [], has } = PLANS[id];
+  const { middle, spread, digits, total, drift = 0, weekend = 0, tail = [], has } = PLANS[id];
   const { next, bell } = randomFrom(101 + SIGNAL_IDS.indexOf(id) * 7919);
   const out: DayValue[] = [];
   for (let ago = DAYS - 1; ago >= 0; ago -= 1) {
@@ -58,70 +74,105 @@ function makeSeries(id: SignalId): DayValue[] {
       middle +
       drift * (0.5 - ago / DAYS) +
       (weekday(day) > 4 ? weekend : 0) +
-      bell() * spread +
+      bell() * spread * (ago < tail.length ? 0.2 : 1) +
       (ago < tail.length ? tail[tail.length - 1 - ago]! : 0);
     const chance = next();
-    if (notWorn(ago) && id !== 'weight') continue;
+    if ((total && ago === 0) || (notWorn(ago) && id !== 'weight')) continue;
     if (has ? !has(ago, chance) : chance < 0.02 && ago > 3) continue;
-    out.push({ day, value: Number(Math.max(0, raw).toFixed(digits)) });
+    out.push({ day, value: round(Math.max(0, raw), digits) });
   }
   return out;
 }
 
-const at = (sorted: readonly number[], share: number) => sorted[Math.round((sorted.length - 1) * share)]!;
-
-function makeSignal(id: SignalId, workouts: ReturnType<typeof makeWorkouts>) {
-  const series = makeSeries(id);
-  // Exercise is the workouts of the day and a little walking about, so the two panels agree.
-  if (id === 'exercise_minutes') {
-    for (const point of series) {
-      for (const w of workouts) if (w.day === point.day) point.value += w.minutes;
-    }
-  }
-  const latest = series.at(-1) ?? null;
-  const base = { id, unit: UNITS[id], latest, series };
+/** The importer's sums: median and spread of the 28 days before the last value, and the middle one of all slopes. */
+function judge(id: SignalId, series: DayValue[]) {
+  const { label, said, digits, least } = PLANS[id];
+  const base = { id, unit: UNITS[id], latest: series.at(-1) ?? null, series };
+  const { latest } = base;
   if (!latest) {
-    return { ...base, baseline: null, state: 'unknown', trend_28d: null, why: 'The export holds no readings of this kind.' };
+    return { ...base, baseline: null, state: 'unknown', trend_28d: null, why: `${label}: no full day with data in this range.` };
   }
-  const before = series.slice(0, -1).slice(-60).map((p) => p.value).sort((a, b) => a - b);
-  const baseline = { median: at(before, 0.5), low: at(before, 0.1), high: at(before, 0.9), days: before.length };
-  const recent = series.filter((p) => p.day > addDays(TO, -TREND_DAYS)).map((p) => p.value);
-  const middle = (recent.length - 1) / 2;
-  const mean = recent.reduce((a, b) => a + b, 0) / recent.length;
-  const slope =
-    recent.reduce((sum, v, i) => sum + (i - middle) * (v - mean), 0) /
-    Math.max(1, recent.reduce((sum, _, i) => sum + (i - middle) ** 2, 0));
-  const state = against(latest.value, { baseline } as Parameters<typeof against>[1]);
-  const usual = sayRange(id, baseline.low, baseline.high);
+  const ago = (p: DayValue) => dayNumber(latest.day) - dayNumber(p.day);
+  const before = series.filter((p) => ago(p) > 0 && ago(p) <= USUAL_DAYS).map((p) => p.value);
+  const recent = series.filter((p) => ago(p) < TREND_DAYS);
+  const slopes = recent.flatMap((a, i) => recent.slice(i + 1).map((b) => (b.value - a.value) / (ago(a) - ago(b))));
+  const trend_28d = recent.length < DAYS_NEEDED ? null : round(median(slopes) * TREND_DAYS, digits + 1);
+  const text = `${label} was ${latest.value}${said} on ${latest.day}`;
+  if (before.length < DAYS_NEEDED) {
+    const why = `${text}, and your usual is not known yet: ${before.length} days of data in the 28 before, 14 are needed.`;
+    return { ...base, baseline: null, state: 'unknown', trend_28d, why };
+  }
+  const middle = median(before);
+  const half = Math.max(least, 2 * 1.4826 * median(before.map((v) => Math.abs(v - middle))));
+  const [low, high] = [round(middle - half, digits), round(middle + half, digits)];
+  const state = latest.value > high ? 'above' : latest.value < low ? 'below' : 'usual';
   return {
     ...base,
-    baseline,
+    baseline: { median: round(middle, digits), low, high, days: before.length },
     state,
-    trend_28d: Number((slope * (recent.length - 1)).toFixed(3)),
-    why:
-      state === 'usual'
-        ? `Inside your usual ${usual}.`
-        : `${say(id, latest.value)} is ${state} your usual ${usual}.`,
+    trend_28d,
+    why: `${text}, ${state === 'usual' ? 'inside' : state} your usual range of ${low} to ${high}${said}.`,
   };
+}
+
+type Judged = ReturnType<typeof judge>;
+
+const PARTS: { id: SignalId; max: number; better: 'higher' | 'lower' }[] = [
+  { id: 'hrv_sdnn', max: 35, better: 'higher' },
+  { id: 'resting_hr', max: 25, better: 'lower' },
+  { id: 'sleep_hours', max: 25, better: 'higher' },
+  { id: 'respiratory_rate', max: 15, better: 'lower' },
+];
+
+/** The usual value gives 80 % of the points, and each spread away from it 20 % less or more. */
+function makeReadiness(signals: readonly Judged[]) {
+  const parts = PARTS.flatMap(({ id, max, better }) => {
+    const { latest, baseline } = signals.find((s) => s.id === id)!;
+    if (!latest || !baseline || latest.day < addDays(TO, -1)) return [];
+    const { label, said, digits } = PLANS[id];
+    const off = latest.value - baseline.median;
+    const good = (better === 'higher' ? off : -off) / ((baseline.high - baseline.low) / 4);
+    const points = Math.round(max * Math.min(1, Math.max(0, 0.8 + 0.2 * good)));
+    const place = off ? `${round(Math.abs(off), digits)} ${off < 0 ? 'below' : 'above'} your usual ${baseline.median}` : 'at your usual value';
+    return [{ id, points, max, why: `${label} is ${latest.value}${said}, ${place}; ${better} gives more points.` }];
+  });
+  const sum = (key: 'points' | 'max') => parts.reduce((all, p) => all + p[key], 0);
+  return {
+    score: parts.length < PARTS_NEEDED ? null : Math.round((sum('points') / sum('max')) * 100),
+    parts,
+    missing: PARTS.map((p) => p.id).filter((id) => !parts.some((p) => p.id === id)),
+  };
+}
+
+/** For a signal of the body that left the usual range, and how many days in a row. */
+function makeNotes(signals: readonly Judged[]) {
+  return signals.slice(0, 6).flatMap(({ id, latest, baseline, state, series }) => {
+    if (!latest || !baseline || state === 'usual' || latest.day < addDays(TO, -1)) return [];
+    const inside = [...series].reverse().findIndex((p) => (state === 'above' ? p.value <= baseline.high : p.value >= baseline.low));
+    const off = round(Math.abs(latest.value - baseline.median), PLANS[id].digits);
+    const days = inside === 1 ? `on ${latest.day}` : `for ${inside} days`;
+    const level = inside >= 3 ? 'watch' : 'info';
+    return [{ level, say: `${PLANS[id].label} is ${off}${PLANS[id].said} ${state} your usual ${days}.`, signals: [id] }];
+  });
 }
 
 function makeWorkouts() {
   const { next } = randomFrom(4242);
   const plan = [
-    { kind: 'Strength', minutes: 52, burn: 6.4, hr: 118 },
-    { kind: 'Running', minutes: 34, burn: 11.2, hr: 152 },
-    { kind: 'Cycling', minutes: 61, burn: 8.6, hr: 138 },
-    { kind: 'Walking', minutes: 38, burn: 4.6, hr: 101 },
+    { kind: 'traditional strength training', minutes: 52, burn: 6.4, hr: 118 },
+    { kind: 'running', minutes: 34, burn: 11.2, hr: 152 },
+    { kind: 'cycling', minutes: 61, burn: 8.6, hr: 138 },
+    { kind: 'walking', minutes: 38, burn: 4.6, hr: 101 },
   ];
   const out = [];
-  for (let ago = DAYS - 1; ago >= 0; ago -= 1) {
+  for (let ago = DAYS - 1; ago >= 1; ago -= 1) {
     const day = addDays(TO, -ago);
     const chance = next();
-    const size = ago > 2 ? 0.6 + next() * 0.8 : 1.4;
-    const pick = plan[ago > 2 ? Math.floor(next() * plan.length) : ago]!;
-    if (ago > 2 && (notWorn(ago) || chance > (weekday(day) % 2 === 0 ? 0.68 : 0.3))) continue;
+    const size = 0.6 + next() * 0.8;
+    const pick = plan[Math.floor(next() * plan.length)]!;
+    if (ago > 1 && (notWorn(ago) || chance > (weekday(day) % 2 === 0 ? 0.68 : 0.3))) continue;
     const minutes = Math.round(pick.minutes * size);
-    const worn = next() > 0.08;
+    const worn = ago === 1 || next() > 0.08;
     out.push({
       day,
       kind: pick.kind,
@@ -129,69 +180,50 @@ function makeWorkouts() {
       kcal: worn ? Math.round(minutes * pick.burn) : null,
       avg_hr: worn ? Math.round(pick.hr + (size - 1) * 12) : null,
     });
-    if (chance < 0.06) out.push({ day, kind: 'Walking', minutes: 22, kcal: 98, avg_hr: 99 });
+    if (chance < 0.06) out.push({ day, kind: 'walking', minutes: 22, kcal: 98, avg_hr: 99 });
   }
   return out;
 }
 
-const PARTS: { id: SignalId; max: number; points: number }[] = [
-  { id: 'sleep_hours', max: 30, points: 14 },
-  { id: 'hrv_sdnn', max: 25, points: 11 },
-  { id: 'resting_hr', max: 25, points: 13 },
-  { id: 'respiratory_rate', max: 10, points: 9 },
-  { id: 'wrist_temp', max: 10, points: 10 },
-];
-
-export function sampleVitals() {
-  const workouts = makeWorkouts();
-  const signals = SIGNAL_IDS.map((id) => makeSignal(id, workouts));
-  const partWhy = (id: SignalId) => {
-    const { state } = signals.find((s) => s.id === id)!;
-    return state === 'usual' ? 'Last night was inside your usual.' : `Last night was ${state} your usual.`;
-  };
+function makeFile(from: string) {
+  const workouts = makeWorkouts().filter((w) => w.day >= from);
+  const signals = SIGNAL_IDS.map((id) => {
+    const series = makeSeries(id).filter((p) => p.day >= from);
+    // Exercise is the workouts of the day and a little walking about, so the two panels agree.
+    if (id === 'exercise_minutes') {
+      for (const p of series) for (const w of workouts) if (w.day === p.day) p.value += w.minutes;
+    }
+    return judge(id, series);
+  });
   return {
     version: 1,
     generated_at: `${TO}T12:20:00Z`,
-    range: { from: addDays(TO, 1 - DAYS), to: TO },
+    range: { from, to: TO },
     source: { state: 'sample', as_of: `${TO}T12:04:00Z`, reason: 'Made-up numbers. No person was measured.' },
     signals,
-    readiness: {
-      score: PARTS.reduce((sum, p) => sum + p.points, 0),
-      parts: PARTS.map((p) => ({ ...p, why: partWhy(p.id) })),
-      missing: ['spo2'],
-    },
+    readiness: makeReadiness(signals),
     workouts,
-    notes: [
-      {
-        level: 'watch',
-        say: 'Resting heart rate went up while sleep and heart rate variability went down, three nights in a row.',
-        signals: ['resting_hr', 'hrv_sdnn', 'sleep_hours'],
-      },
-      { level: 'info', say: `${NAMES.exercise_minutes} was above usual on 24 December.`, signals: ['exercise_minutes'] },
-      { level: 'info', say: 'No readings from 8 to 16 November. The watch was not worn.', signals: [] },
-    ],
+    notes: makeNotes(signals),
   };
 }
 
+export const sampleVitals = () => makeFile(addDays(TO, 1 - DAYS));
+
 /** The first days with a watch: numbers exist, a usual range and a score do not. */
 export function sampleFewNights() {
-  const full = sampleVitals();
-  const from = addDays(TO, -4);
+  const file = makeFile(addDays(TO, -5));
+  const say = `Readiness needs two of its four parts, and ${file.readiness.parts.length} can be judged now.`;
+  return { ...file, notes: [{ level: 'info', say, signals: file.readiness.missing }] };
+}
+
+/** Ten days after the last export. The importer then gives no score. */
+export function sampleStale() {
+  const missing = PARTS.map((p) => p.id);
   return {
-    ...full,
-    range: { from, to: TO },
-    signals: full.signals.map((s) => ({
-      ...s,
-      series: s.series.filter((p) => p.day >= from),
-      latest: s.latest && s.latest.day >= from ? s.latest : null,
-      baseline: null,
-      state: 'unknown',
-      trend_28d: null,
-      why: s.latest ? 'Too few days to know your usual.' : s.why,
-    })),
-    readiness: { score: null, parts: [], missing: PARTS.map((p) => p.id) },
-    workouts: full.workouts.filter((w) => w.day >= from),
-    notes: [{ level: 'info', say: 'Wear the watch at night. Each night brings the score closer.', signals: ['sleep_hours'] }],
+    ...sampleVitals(),
+    source: { state: 'stale', as_of: `${TO}T12:04:00Z`, reason: 'The newest export is 10 days old.' },
+    readiness: { score: null, parts: [], missing },
+    notes: [{ level: 'info', say: 'The newest export is 10 days old, so no readiness is given.', signals: missing }],
   };
 }
 

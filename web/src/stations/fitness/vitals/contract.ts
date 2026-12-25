@@ -59,6 +59,8 @@ export interface Signal {
   /** One value a day, oldest first. */
   series: DayValue[];
   why: string;
+  /** True when the file had something here that could not be read. That is not the same as "none". */
+  broken: boolean;
 }
 
 export interface ReadinessPart {
@@ -78,6 +80,7 @@ export interface Readiness {
 
 export interface Workout {
   day: string;
+  /** With a capital: the importer writes "traditional strength training". */
   kind: string;
   minutes: number;
   kcal: number | null;
@@ -140,7 +143,7 @@ function fits(id: SignalId, value: unknown): value is number {
   return value >= 0 && (id !== 'spo2' || value <= 100);
 }
 
-export const unknownSignal = (id: SignalId, why: string): Signal => ({
+const unknownSignal = (id: SignalId, why: string, broken: boolean): Signal => ({
   id,
   latest: null,
   baseline: null,
@@ -148,20 +151,28 @@ export const unknownSignal = (id: SignalId, why: string): Signal => ({
   trend: null,
   series: [],
   why,
+  broken,
 });
 
 function readBaseline(id: SignalId, raw: unknown): Baseline | null {
   if (!isObj(raw)) return null;
   const { median, low, high, days } = raw;
-  if (!fits(id, median) || !fits(id, low) || !fits(id, high)) return null;
+  if (!fits(id, median) || !isNum(low) || !isNum(high)) return null;
   if (!isNum(days) || days < 1 || low > median || median > high) return null;
-  return { median, low, high, days };
+  // The importer takes the same distance to both sides of the middle, so on a signal that swings a lot
+  // the low end can fall under 0. No value can be there: the range starts at 0.
+  return {
+    median,
+    low: id === 'wrist_temp' ? low : Math.max(0, low),
+    high: id === 'spo2' ? Math.min(100, high) : high,
+    days,
+  };
 }
 
 function readSignal(id: SignalId, raw: Obj, to: string, problems: string[]): Signal {
   if (raw.unit !== UNITS[id]) {
     problems.push(`${NAMES[id]}: the unit is not ${UNITS[id]}, so its numbers are not shown.`);
-    return unknownSignal(id, 'This signal came in a unit this screen cannot read.');
+    return unknownSignal(id, 'The unit cannot be read here.', true);
   }
   const goodDay = (day: unknown): day is string => isDay(day) && day <= to;
 
@@ -199,6 +210,8 @@ function readSignal(id: SignalId, raw: Obj, to: string, problems: string[]): Sig
   // "Usual" says nothing without both a value and a usual range to hold it against.
   const state: SignalState = known && latest && baseline ? word : 'unknown';
 
+  const lostValue = !latest && rawLatest !== null;
+  const lostUsual = !baseline && raw.baseline !== null;
   return {
     id,
     latest,
@@ -207,14 +220,14 @@ function readSignal(id: SignalId, raw: Obj, to: string, problems: string[]): Sig
     trend: isNum(raw.trend_28d) ? raw.trend_28d : null,
     series,
     // The importer's sentence talks about its own numbers. Without them it would say more than is known.
-    why:
-      !latest && rawLatest !== null
-        ? 'The last value could not be read.'
-        : !baseline && raw.baseline !== null
-          ? 'The usual range could not be read.'
-          : isText(raw.why)
-            ? raw.why
-            : 'No reason was given.',
+    why: lostValue
+      ? 'The last value could not be read.'
+      : lostUsual
+        ? 'The usual range could not be read.'
+        : isText(raw.why)
+          ? raw.why
+          : 'No reason was given.',
+    broken: lostValue || lostUsual || bad > 0 || !Array.isArray(raw.series),
   };
 }
 
@@ -231,7 +244,7 @@ function readSignals(raw: unknown, to: string, problems: string[]): Signal[] {
       problems.push(`${strange} ${strange === 1 ? 'signal' : 'signals'} not known here or sent twice.`);
     }
   }
-  return SIGNAL_IDS.map((id) => found.get(id) ?? unknownSignal(id, 'This signal is not in the file.'));
+  return SIGNAL_IDS.map((id) => found.get(id) ?? unknownSignal(id, 'This signal is not in the file.', false));
 }
 
 function readReadiness(raw: unknown, problems: string[]): Readiness {
@@ -283,7 +296,7 @@ function readWorkouts(raw: unknown, to: string, problems: string[]): Workout[] |
       if (isText(item.kind) && [item.kcal, item.avg_hr].every((v) => v === null || amount(v) !== null)) {
         out.push({
           day: item.day,
-          kind: item.kind,
+          kind: item.kind.charAt(0).toUpperCase() + item.kind.slice(1),
           minutes: item.minutes as number,
           kcal: amount(item.kcal),
           avgHr: amount(item.avg_hr),

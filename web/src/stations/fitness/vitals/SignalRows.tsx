@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, type KeyboardEvent } from 'react';
 import { Panel } from '../../../components/kit/kit';
 import type { Signal, SignalId, SourceState } from './contract';
-import { NAMES, STATE_WORD, WINDOW_DAYS, dotPath, linePath, say, scaleFor, shortDay, slots } from './model';
+import { NAMES, STATE_WORD, WINDOW_DAYS, dayNumber, dotPath, linePath, say, scaleFor, shortDay, shortReason, slots } from './model';
 import { Reading, SourceTag, StateMark, type Tone } from './marks';
 import styles from './Vitals.module.css';
 
@@ -69,13 +69,14 @@ const SignalRow = memo(function SignalRow({
   chosen: boolean;
   onChoose: (id: SignalId) => void;
 }) {
-  const { id, latest, state, why } = signal;
+  const { id, latest, state } = signal;
+  const reason = shortReason(signal);
   return (
     <button
       type="button"
       className={styles.row}
       data-signal={id}
-      aria-label={`${NAMES[id]}: ${latest ? `${say(id, latest.value)} on ${shortDay(latest.day)}` : 'no value'}, ${STATE_WORD[state]}. ${why}`}
+      aria-label={`${NAMES[id]}: ${latest ? `${say(id, latest.value)} on ${shortDay(latest.day)}` : 'no value'}, ${STATE_WORD[state]}, ${reason}`}
       aria-current={chosen ? 'true' : undefined}
       tabIndex={chosen ? 0 : -1}
       onClick={() => onChoose(id)}
@@ -84,7 +85,7 @@ const SignalRow = memo(function SignalRow({
       <Reading className={styles.rowValue} value={latest ? say(id, latest.value) : null} />
       <Spark signal={signal} end={end} />
       <StateMark state={state} tone={tone} />
-      <span className={styles.rowWhy}>{why}</span>
+      <span className={styles.rowWhy}>{reason}</span>
       <span className={styles.rowDay}>{latest ? shortDay(latest.day) : 'no day'}</span>
     </button>
   );
@@ -92,7 +93,7 @@ const SignalRow = memo(function SignalRow({
 
 function Spark({ signal, end }: { signal: Signal; end: string }) {
   const { path, dots, band, last } = useMemo(() => {
-    const values = slots(signal.series, end);
+    const values = slots(signal.series, dayNumber(end) - WINDOW_DAYS + 1, WINDOW_DAYS);
     const { y } = scaleFor(signal, values);
     const { baseline } = signal;
     const at = values.reduce<number>((found, v, i) => (v === null ? found : i), -1);

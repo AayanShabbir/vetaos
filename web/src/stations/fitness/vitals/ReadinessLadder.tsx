@@ -1,31 +1,29 @@
 import { Panel } from '../../../components/kit/kit';
-import type { Readiness, Signal, SignalId, SourceState } from './contract';
-import { NAMES, TREND_DAYS, addDays } from './model';
+import type { Readiness, Signal, SignalId, Source } from './contract';
+import { NAMES, PARTS_NEEDED, earlierDays, shortDay } from './model';
 import { SourceTag } from './marks';
 import styles from './Vitals.module.css';
 
 const RUNGS = Array.from({ length: 100 }, (_, i) => i);
 const plain = (n: number) => String(Number(n.toFixed(1)));
 
-/** Every rung is one point. The parts stack up from 0 with the first part on top, so the top lit rung is the score. */
+/** Every rung is one point of the score. The parts stack up from 0 with the first part on top, so the top lit rung is the score. */
 export function ReadinessLadder({
   readiness,
-  sleep,
-  to,
+  signals,
   nightsNeeded,
   source,
   chosen,
   onChoose,
 }: {
   readiness: Readiness;
-  sleep: Signal;
-  to: string;
+  signals: readonly Signal[];
   nightsNeeded: number;
-  source: SourceState;
+  source: Source;
   chosen: SignalId;
   onChoose: (id: SignalId) => void;
 }) {
-  const { score, parts, missing, readable } = readiness;
+  const { score, parts, missing } = readiness;
   const points = parts.reduce((sum, p) => sum + p.points, 0);
   const max = parts.reduce((sum, p) => sum + p.max, 0);
   // When a part is missing the score can be out of fewer points. The stack still ends at the score.
@@ -34,18 +32,17 @@ export function ReadinessLadder({
     const from = parts.slice(i + 1).reduce((sum, p) => sum + p.points, 0) * scale;
     return { part, from, to: from + part.points * scale };
   });
-  const agrees =
-    score === null || Math.abs(score - points) <= 1 || (max > 0 && Math.abs(score - (points / max) * 100) <= 1);
+  const agrees = score === null || (max > 0 && Math.abs(score - (points / max) * 100) <= 1);
 
   return (
     <Panel
       className={styles.ready}
       title="Readiness"
       aria-label="Readiness"
-      actions={<SourceTag state={score === null ? 'unknown' : source} />}
+      actions={<SourceTag state={score === null ? 'unknown' : source.state} />}
     >
       {score === null ? (
-        <NoScore readable={readable} sleep={sleep} to={to} needed={nightsNeeded} />
+        <NoScore readiness={readiness} signals={signals} source={source} needed={nightsNeeded} />
       ) : (
         <p className={styles.score}>
           <strong>{plain(score)}</strong> of 100
@@ -111,7 +108,7 @@ export function ReadinessLadder({
                     onClick={() => onChoose(part.id)}
                   >
                     <span>{NAMES[part.id]}</span>
-                    <span className={styles.partPoints}>
+                    <span>
                       {plain(part.points)} of {plain(part.max)}
                     </span>
                     <span className={styles.partWhy}>{part.why}</span>
@@ -125,9 +122,14 @@ export function ReadinessLadder({
           <div className={styles.waits}>
             <h3>Waits for</h3>
             <ul>
-              {missing.map((id) => (
-                <li key={id}>{NAMES[id]}</li>
-              ))}
+              {signals
+                .filter((s) => missing.includes(s.id))
+                .map((s) => (
+                  <li key={s.id}>
+                    {NAMES[s.id]}
+                    <span className={styles.waitFor}>{waitText(s, nightsNeeded)}</span>
+                  </li>
+                ))}
             </ul>
           </div>
         ) : null}
@@ -140,6 +142,11 @@ export function ReadinessLadder({
               : 'Nothing is missing from the score.'}
           </p>
           {!parts.length ? <p>The file does not say what made this score.</p> : null}
+          {parts.length && agrees && max !== 100 ? (
+            <p>
+              The parts give {plain(points)} of {plain(max)} points. That is {plain(score)} of 100.
+            </p>
+          ) : null}
           {parts.length && !agrees ? (
             <p>
               The parts add up to {plain(points)} of {plain(max)}. That does not match the score.
@@ -151,24 +158,41 @@ export function ReadinessLadder({
   );
 }
 
+/** What a missing part waits for. Never a count of 0 for something that could not be read. */
+function waitText(signal: Signal, needed: number): string {
+  if (signal.broken) return signal.latest ? 'some days could not be read' : 'could not be read';
+  const days = earlierDays(signal);
+  if (days === null) return 'no readings';
+  return days < needed ? `${days} of ${needed} earlier nights` : `last value ${shortDay(signal.latest!.day)}`;
+}
+
 function NoScore({
-  readable,
-  sleep,
-  to,
+  readiness: { parts, missing, readable },
+  signals,
+  source,
   needed,
 }: {
-  readable: boolean;
-  sleep: Signal;
-  to: string;
+  readiness: Readiness;
+  signals: readonly Signal[];
+  source: Source;
   needed: number;
 }) {
   if (!readable) return <p className={styles.noScore}>Unknown. The score in the file could not be read.</p>;
-  const since = addDays(to, 1 - TREND_DAYS);
-  const nights = sleep.series.filter((p) => p.day >= since).length;
-  if (nights >= needed) {
+  if (source.state === 'stale') {
+    return <p className={styles.noScore}>No score for today. {source.reason ?? 'The readings are old.'}</p>;
+  }
+  // The score comes with the second part that has enough nights, so the count is that of the part that is second.
+  const nights = signals
+    .filter((s) => missing.includes(s.id) && !s.broken)
+    .map(earlierDays)
+    .filter((days) => days !== null && days < needed)
+    .sort((a, b) => b! - a!)[PARTS_NEEDED - 1 - parts.length];
+  if (nights == null) {
     return (
       <p className={styles.noScore}>
-        Unknown. The file holds {nights} nights but gives no score.
+        {missing.length
+          ? `Unknown. The score needs ${PARTS_NEEDED} parts, and ${parts.length} can be judged now.`
+          : 'Unknown. The file gives no score and does not say why.'}
       </p>
     );
   }
@@ -183,7 +207,7 @@ function NoScore({
         ))}
       </span>
       <p>
-        {nights} of {needed} nights in the last {TREND_DAYS} days. {needed - nights} more needed.
+        {nights} of {needed} nights to hold the last one against. {needed - nights} more needed.
       </p>
     </div>
   );
