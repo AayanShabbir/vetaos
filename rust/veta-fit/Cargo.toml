@@ -17,7 +17,8 @@ wasm = ["dep:wasm-bindgen"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 time = { version = "0.3", default-features = false, features = ["serde-well-known"] }
-wasm-bindgen = { version = "0.2", optional = true }
+# The exact version: the wasm-bindgen program must have the same one.
+wasm-bindgen = { version = "=0.2.131", optional = true }
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }

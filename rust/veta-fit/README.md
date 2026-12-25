@@ -140,11 +140,13 @@ The log starts 30 days ago. The moment is 2026-03-30 18:00 UTC.
 
 ## Browser build
 
-    rustup target add wasm32-unknown-unknown
-    cargo build --locked --release --features wasm --target wasm32-unknown-unknown
-    wasm-bindgen --target web --remove-name-section --out-dir pkg target/wasm32-unknown-unknown/release/veta_fit.wasm
+    scripts/build-wasm.sh            # from the root of the repo; writes web/public/wasm and web/src/wasm/glue
+    scripts/build-wasm.sh --check    # fails when the committed files are not what this source gives
 
-`wasm-bindgen` must have the version that `Cargo.lock` has. The build uses one thread, so the page needs no
-special isolation headers, but its content policy must allow `'wasm-unsafe-eval'` in `script-src`.
+The script pins the Rust and `wasm-bindgen` versions; `Cargo.lock` must have the same `wasm-bindgen`.
+The build uses one thread, so the page needs no special isolation headers. A content policy that is sent with
+the worker file must allow `'wasm-unsafe-eval'` in `script-src`.
+The app calls it through `web/src/wasm`, and `/lab/wasm` shows every function.
+
 It exports `day(log, at)`, `history(log, at, weeks)`, `preview(log, plan)` and `lifts()`. All take and return
 text, and throw an `Error` that never quotes the input. A text over 32 MB is refused before it is copied in.

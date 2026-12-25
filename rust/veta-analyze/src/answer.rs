@@ -104,10 +104,10 @@ pub fn answer(command: &str, input: &str) -> Result<String, Error> {
     }
 }
 
-fn read<T: DeserializeOwned>(input: &str) -> Result<T, Error> {
+pub(crate) fn read<T: DeserializeOwned>(input: &str) -> Result<T, Error> {
     Ok(serde_json::from_str(input)?)
 }
 
-fn write<T: Serialize>(value: &T) -> Result<String, Error> {
+pub(crate) fn write<T: Serialize>(value: &T) -> Result<String, Error> {
     Ok(serde_json::to_string(value)?)
 }
