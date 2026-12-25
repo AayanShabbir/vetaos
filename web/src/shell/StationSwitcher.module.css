@@ -16,6 +16,11 @@
   pointer-events: none;
 }
 
+.pillarPanel[hidden],
+.enginePanel[hidden] {
+  display: none;
+}
+
 .panelActive {
   opacity: 1;
   visibility: visible;

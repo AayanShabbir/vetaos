@@ -9,6 +9,7 @@ import {
   type Ref,
 } from 'react';
 import { Btn, DataTable, StateChip, type Tone } from '../../../components/kit/kit';
+import { TURN_3D, use3dTurn } from '../../../hooks/use3dTurn';
 import {
   answerOf,
   arrange,
@@ -99,6 +100,7 @@ export function Reactor({
 }: ReactorProps) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed' | 'lost'>('loading');
   const [attempt, setAttempt] = useState(0);
+  const turn = use3dTurn(TURN_3D.hero);
   const [picked, setPicked] = useState<string | null>(null);
   const [space, setSpace] = useState({ width: 0, height: 0 });
   const [wanted, setWanted] = useState<boolean | null>(null);
@@ -144,7 +146,7 @@ export function Reactor({
     const box = stage.current;
     const holder = slot.current;
     const outer = frame.current;
-    if (!box || !holder || !outer) return;
+    if (!turn || !box || !holder || !outer) return;
     let gone = false;
     let made: ReactorScene | null = null;
     // A fresh canvas each time: a context that was let go cannot be used again.
@@ -244,7 +246,7 @@ export function Reactor({
       scene.current = null;
       canvas.remove();
     };
-  }, [attempt, loadThree]);
+  }, [attempt, loadThree, turn]);
 
   const move = (by: number) => {
     if (!shown.length) return;

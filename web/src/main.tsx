@@ -9,15 +9,7 @@ import { OWNER_ACCOUNT_ID, readDesktopMachine } from './desktop/bridge';
 import { App } from './ProductionApp';
 import { refuseApiCalls, routerBase, SAMPLE_ONLY } from './publicPath';
 import { ColdStart, type BootCheck } from './shell/boot';
-import { armFirstPaint } from './shell/solar/firstPaint';
 import { armSound, play } from './sound';
-
-function FirstPaintSignal() {
-  useEffect(() => {
-    armFirstPaint();
-  }, []);
-  return null;
-}
 
 /** A static host can answer an unknown path with the page itself, so an answer counts only as JSON. */
 const answers = (url: string) => async () => {
@@ -94,7 +86,6 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <FirstPaintSignal />
     <App />
     <Boot />
   </StrictMode>,

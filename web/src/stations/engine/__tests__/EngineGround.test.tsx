@@ -35,7 +35,6 @@ describe('the ground under the Engine', () => {
       await act(async () => {
         await vi.dynamicImportSettled();
       });
-      expect(document.getElementById('v4-viewport-shell')).toHaveAttribute('data-backdrop-owner', 'none');
       expect(document.getElementById('solar-stage')).toBeNull();
       expect(document.querySelector('canvas')).toBeNull();
     }
@@ -78,7 +77,7 @@ describe('the ground under the Engine', () => {
     const sources = (readdirSync('src', { recursive: true }) as string[])
       .filter((path) => /\.(tsx?|css)$/.test(path) && !path.includes('__tests__') && !path.includes('.test.'))
       .map((path) => `src/${path}`);
-    expect(sources).toContain('src/shell/ViewportShellCore.tsx');
+    expect(sources).toContain('src/shell/ViewportShell.tsx');
     const loaders = [...sources, 'index.html'].filter((path) =>
       /\/js\/earth|\/assets\/earth\/|OrbitControls/.test(readFileSync(path, 'utf8')),
     );

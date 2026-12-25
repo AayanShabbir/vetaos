@@ -335,7 +335,7 @@ async function runScenarioOrThrow(params) {
 }
 
 test(
-  'real Electron keyboard-only P6a journey (Life -> Earth -> workspace -> Back) with theme, reduced-motion, viewport, ledger, offline and denied states',
+  'real Electron keyboard-only P6a journey (Life -> Map -> workspace -> Back) with theme, reduced-motion, viewport, ledger, offline and denied states',
   { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 360000 },
   async () => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetaos-p6a-userdata-'));
@@ -364,7 +364,7 @@ test(
       await waitForHealth(bridgePort);
 
       // 1. Dark 1280x800: the full keyboard journey, live workspace selection, Back (control + Escape),
-      //    ledger label/age on Earth, viewport geometry and dark screenshots.
+      //    ledger label/age on the Map, viewport geometry and dark screenshots.
       savant.setBehavior('live');
       const dark = await launch('journey-dark', {
         theme: 'dark',
@@ -372,7 +372,7 @@ test(
         height: 800,
         reduced: false,
       });
-      assert.deepEqual(dark.steps, ['life', 'earth', 'workspace', 'back']);
+      assert.deepEqual(dark.steps, ['life', 'map', 'workspace', 'back']);
       assert.equal(dark.themeActual, 'dark');
       assert.equal(dark.backs.length, 2);
       for (const back of dark.backs) {
@@ -409,22 +409,22 @@ test(
         reduced: false,
       });
       assert.equal(light.themeActual, 'light');
-      assert.deepEqual(light.steps, ['life', 'earth', 'workspace', 'back']);
+      assert.deepEqual(light.steps, ['life', 'map', 'workspace', 'back']);
       assert.ok(light.screenshots.some((shot) => shot.name === 'light-1280x800.png'));
       assert.ok(light.screenshots.some((shot) => shot.name === 'light-900x700.png'));
       console.log('P6A_THEME light ok');
 
-      // 3. Reduced motion: instant cut, zero scripted animations/transitions, reduced-motion Earth PNG.
+      // 3. Reduced motion: instant cut, zero scripted animations/transitions, reduced-motion Map PNG.
       const reduced = await launch('reduced-motion', {
         theme: 'dark',
         width: 1280,
         height: 800,
         reduced: true,
       });
-      assert.deepEqual(reduced.steps, ['life', 'earth']);
+      assert.deepEqual(reduced.steps, ['life', 'map']);
       assert.equal(reduced.reducedMotion.transitions, 0);
       assert.equal(reduced.reducedMotion.animateCalls, 0);
-      assert.ok(reduced.screenshots.some((shot) => shot.name === 'reduced-motion-earth.png'));
+      assert.ok(reduced.screenshots.some((shot) => shot.name === 'reduced-motion-map.png'));
       console.log('P6A_REDUCED_MOTION transitions=0');
 
       // 4. Offline workspace data: stub Savant unavailable -> P3b/P2 cached fallback with saved age.
@@ -456,7 +456,7 @@ test(
         'dark-900x700.png',
         'light-1280x800.png',
         'light-900x700.png',
-        'reduced-motion-earth.png',
+        'reduced-motion-map.png',
       ];
       for (const name of expectedShots) {
         const file = path.join(SCREEN_DIR, name);

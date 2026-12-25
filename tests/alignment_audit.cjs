@@ -175,7 +175,7 @@ function auditInPage() {
   }));
 
   function contentLeaf(el) {
-    if (!shown(el) || el.closest(chromeSel) || el.closest('[aria-hidden="true"], #earth-stage, #apple-wallpaper, #sky-backdrop, .wallpaper, .apple-wallpaper')) return false;
+    if (!shown(el) || el.closest(chromeSel) || el.closest('[aria-hidden="true"], #apple-wallpaper, .wallpaper, .apple-wallpaper')) return false;
     const style = getComputedStyle(el);
     if ((style.position === 'absolute' || style.position === 'fixed') && !el.matches('input, button, canvas, svg')) return false;
     return el.matches('input, button, textarea, select, canvas, svg, img') || [...el.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());

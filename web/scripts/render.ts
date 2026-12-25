@@ -205,6 +205,8 @@ async function main(): Promise<void> {
       await page
         .goto(opts.url, { waitUntil: 'networkidle', timeout: 30000 })
         .catch(() => page.goto(opts.url, { waitUntil: 'load', timeout: 30000 }));
+      // The cold start covers the app and takes the first clicks and keys.
+      await page.waitForSelector('[data-testid="cold-start"]', { state: 'detached' });
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(opts.waitMs);
 

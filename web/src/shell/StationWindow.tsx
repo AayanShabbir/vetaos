@@ -48,40 +48,24 @@ export function StationWindow({ station, shellClassName, children }: StationWind
     }
   }, [tabConfig, activeSubTab]);
 
-  // Planet stations (Life, School, Fitness, Money, Knowledge, Settings) draw their own tabs in the list header, so the top tablist is off.
-  const isPlanet =
+  // These stations draw their own tabs in the list header, so the top tablist is off.
+  const drawsOwnTabs =
     station === 'life' ||
     station === 'school' ||
     station === 'fitness' ||
     station === 'money' ||
     station === 'knowledge' ||
     station === 'settings';
-  const isHud = isPlanet;
-  const planet =
-    station === 'life'
-      ? 'earth'
-      : station === 'school'
-        ? 'mars'
-        : station === 'fitness'
-          ? 'venus'
-          : station === 'money'
-            ? 'jupiter'
-            : station === 'knowledge'
-              ? 'saturn'
-              : station === 'settings'
-                ? 'mercury'
-                : undefined;
-  const showTabs = Boolean(tabConfig) && !isPlanet;
+  const showTabs = Boolean(tabConfig) && !drawsOwnTabs;
   const isMap = (station as StationId) === 'engine' && activeEngineTab === 'orbital';
 
   return (
     <div
       className={`veta-station-window liquid-glass ${styles.vetaStationWindow} ${
-        isHud ? styles.lifeFrame : ''
+        drawsOwnTabs ? styles.lifeFrame : ''
       }`.trim()}
-      data-hud={isHud ? 'on' : undefined}
-      data-planet={planet}
-      data-station={isPlanet ? station : isMap ? 'engine-map' : undefined}
+      data-hud={drawsOwnTabs ? 'on' : undefined}
+      data-station={drawsOwnTabs ? station : isMap ? 'engine-map' : undefined}
     >
       {showTabs && tabConfig && (
         <div

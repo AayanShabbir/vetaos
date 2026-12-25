@@ -19,7 +19,9 @@
 
 ### 1.1 Backdrop
 
-The ground is `--bg-void`, flat. No photo, wallpaper, starfield or planet behind the work. The Engine has no Earth, globe or planet.
+The ground of the whole app is `--bg-void`, flat. No photo, wallpaper, starfield or planet behind the work, and nothing is drawn there: no station has an Earth, globe or planet, also not in a name.
+
+**One 3D context in the app.** A 3D picture asks `hooks/use3dTurn.ts` first and lets its context go in the same effect. Veta on `/veta` comes first, then the hero of the screen, then Veta in the dock; who waits shows a still. Without WebGL, with a lost context or under reduced motion there is a still as well, and a hidden window draws nothing.
 
 ### 1.2 Grounds and lines (once liquid glass)
 
@@ -159,7 +161,7 @@ A named action that sets `outside: false` changes only this window and runs on o
 
 Life, School, Fitness, Money, Knowledge and Settings wear the same skin as Engine. Engine is the only full space: it takes the viewport, and a back control returns to the previous station. Knowledge stays a station, not a backend call; no component calls a private service from the browser.
 
-`/veta` is Veta over the whole station area, with the rail and the status bar around it. It replaces the drawer, so there is one avatar at a time. Escape goes back to the screen it was opened from.
+`/veta` is Veta over the whole station area, with the rail and the status bar around it. It is a place of its own with its own name in both, and it replaces the drawer, so there is one avatar at a time. The screen it was opened from stays alive below it, hidden and inert: it is not drawn and hears no key, but a camera or a chosen task is still there. Veta is told that screen, not her own page, and she says when a camera runs there. Escape goes back to it.
 
 ---
 

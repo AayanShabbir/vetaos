@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { pressAction } from '../actions/namedActions';
 import { DOMAIN_ORDER, ENGINE_TAB_ORDER } from '../data/shell';
 import { escapeInside, getMode, setMode } from '../shell/command/mode';
@@ -12,20 +12,19 @@ const SINGLE_KEYS: Record<string, string> = {
   n: 'needs.next',
 };
 
-/** Where a single key belongs to someone else: a field, or another dialog that has the focus. */
+/** Where a single key belongs to someone else: a field, or a dialog that has the focus, the Veta drawer too. */
 function isTaken(event: KeyboardEvent): boolean {
   const target = event.composedPath()[0] ?? event.target;
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   return Boolean(
     target.closest(
-      'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], dialog, [aria-modal="true"]',
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], dialog, [role="dialog"], [aria-modal="true"]',
     ),
   );
 }
 
-/** `leaveVeta` is given while the /veta page is open: Escape then goes back to the screen it was opened from. */
-export function useKeyboardShortcuts(leaveVeta?: () => void): void {
+export function useKeyboardShortcuts(): void {
   const station = useStation();
   const now = useRef(station);
   useEffect(() => {
@@ -35,6 +34,7 @@ export function useKeyboardShortcuts(leaveVeta?: () => void): void {
   const {
     activeDomain,
     subView,
+    onVeta,
     spotlightOpen,
     athenaOpen,
     commandPaletteOpen,
@@ -45,14 +45,16 @@ export function useKeyboardShortcuts(leaveVeta?: () => void): void {
     closeAthena,
     toggleCommandPalette,
     closeCommandPalette,
-    leaveWorkspaceToEarth,
+    leaveWorkspaceToMap,
     leaveStation,
     leaveEngine,
+    leaveVeta,
   } = station;
+  const answer = useRef<(event: KeyboardEvent) => void>(() => undefined);
 
   // The palette, Ask Veta and the drawer lie over every panel, and panels take Escape in the capture phase.
-  // This one listener is there from the start, before any panel opens, so the top layer hears it first.
-  useEffect(() => {
+  // This one listener is there before any panel's own (a layout effect), so the top layer hears it first.
+  useLayoutEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return;
       const layer = now.current;
@@ -68,6 +70,20 @@ export function useKeyboardShortcuts(leaveVeta?: () => void): void {
     };
     window.addEventListener('keydown', onEscape, true);
     return () => window.removeEventListener('keydown', onEscape, true);
+  }, []);
+
+  // The screen below Veta is alive, and so are its key listeners on the window and the document. No key press may
+  // reach a screen that nobody sees, so the shell answers here and the event ends. Typing and pressing a button are
+  // the browser's own work and go on. The release of a key passes: it can end something that was held down.
+  useLayoutEffect(() => {
+    const onCovered = (event: KeyboardEvent) => {
+      const layer = now.current;
+      if (!layer.onVeta || !layer.hasScreen || layer.commandPaletteOpen || layer.spotlightOpen) return;
+      answer.current(event);
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener('keydown', onCovered, true);
+    return () => window.removeEventListener('keydown', onCovered, true);
   }, []);
 
   useEffect(() => {
@@ -116,14 +132,14 @@ export function useKeyboardShortcuts(leaveVeta?: () => void): void {
           closeAthena();
           return;
         }
-        if (leaveVeta) {
+        if (onVeta) {
           event.preventDefault();
           leaveVeta();
           return;
         }
         if (activeDomain === 'engine' && subView === 'workspace') {
           event.preventDefault();
-          leaveWorkspaceToEarth();
+          leaveWorkspaceToMap();
           return;
         }
         if (activeDomain === 'engine') {
@@ -171,11 +187,13 @@ export function useKeyboardShortcuts(leaveVeta?: () => void): void {
       if (action && pressAction(action).ok) event.preventDefault();
     };
 
+    answer.current = onKeyDown;
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeDomain,
     subView,
+    onVeta,
     spotlightOpen,
     athenaOpen,
     commandPaletteOpen,
@@ -186,7 +204,7 @@ export function useKeyboardShortcuts(leaveVeta?: () => void): void {
     closeAthena,
     toggleCommandPalette,
     closeCommandPalette,
-    leaveWorkspaceToEarth,
+    leaveWorkspaceToMap,
     leaveStation,
     leaveEngine,
     leaveVeta,

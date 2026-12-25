@@ -90,10 +90,6 @@ describe('P6a journey keyboard focus and state visibility', () => {
     expect(document.getElementById('panel-orbital')).toBeInTheDocument();
     const earthOpen = screen.getByTestId('earth-open-workspace');
     await waitFor(() => expect(earthOpen).toHaveFocus());
-    expect(document.getElementById('v4-viewport-shell')).toHaveAttribute(
-      'data-backdrop-owner',
-      'none',
-    );
 
     await user.keyboard('{Enter}');
     const panel = screen.getByTestId('engine-workspace-panel');
@@ -101,7 +97,7 @@ describe('P6a journey keyboard focus and state visibility', () => {
 
     const backControl = screen.getByTestId('workspace-back-to-earth');
     expect(backControl).toBeVisible();
-    expect(backControl).toHaveAccessibleName(/Back to Earth/i);
+    expect(backControl).toHaveAccessibleName(/Back to Map/i);
 
     const shaderRow = screen.getByTestId('workspace-item-demo-ws-shader');
     shaderRow.focus();
@@ -136,7 +132,7 @@ describe('P6a journey keyboard focus and state visibility', () => {
     );
     await waitFor(() => expect(screen.getByTestId('earth-open-workspace')).toHaveFocus());
 
-    // Escape from Earth returns to Life with focus on the control that opened Earth.
+    // Escape from the Map returns to Life with focus on the control that opened the Map.
     await user.keyboard('{Escape}');
     await waitFor(() => expect(document.getElementById('panel-life')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId('life-open-earth')).toHaveFocus());
@@ -182,7 +178,7 @@ describe('P6a journey keyboard focus and state visibility', () => {
     }
   });
 
-  it('keeps the ledger state label and as-of age visible in EngineChrome on Earth for live, cached, denied and unavailable', async () => {
+  it('keeps the ledger state label and as-of age visible in EngineChrome on the Map for live, cached, denied and unavailable', async () => {
     const liveTransport: LedgerTransport = async () => ({ status: 200, body: liveLedgerBody() });
 
     const liveView = renderEngineWithLedger(liveTransport, {

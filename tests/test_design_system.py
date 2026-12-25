@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""VetaOS Engine Design System Verification Suite (Phase p1 + h1-tokens-and-hubble).
+"""VetaOS Engine Design System Verification Suite (Phase p1 + h1-tokens).
 
 Verifies:
 1. 7 required baseline sections + Holographic HUD hv-* documentation in DESIGN-SYSTEM.md
@@ -13,7 +13,7 @@ Verifies:
 6. Unambiguous status-color-plus-shape maps: legacy statusContract and 4-cue holographicStatusContract
    (working ● #9FB3C1, idle ○ #F2B24C, attention ▲ #F2B24C, offline ⊘ #FF4D4D), plus zero un-tokenized neon spam.
 7. Reduced-motion parity, compatibility CSS variable preservation, zero raw color literals in
-   styles/engine.css, valid vendored assets/hubble-backdrop.jpg, and zero Savant backend URLs.
+   styles/engine.css, and zero Savant backend URLs.
 """
 from __future__ import annotations
 
@@ -37,7 +37,6 @@ VAULT_DOC = pathlib.Path(
 VAULT_GONE = "VETA_VAULT_DESIGN_DOC" not in os.environ and not VAULT_DOC.exists()
 TOKENS_JSON = REPO / "tokens.json"
 TOKENS_CSS = REPO / "web/src/tokens/tokens.css"
-HUBBLE_BACKDROP = REPO / "web/public/assets/hubble-backdrop.jpg"
 
 REQUIRED_SECTIONS = [
     ("1. Foundations", ["foundations", "liquid glass", "window", "card", "row", "reduced-transparency", "specular", "earth"]),
@@ -861,17 +860,7 @@ def evaluate_all_checks() -> list[tuple[str, bool, str]]:
 
     record("status_contracts_and_no_unlicensed_neon", len(status_errors) == 0, f"errors={status_errors or 'none'}")
 
-    # 10. Hubble AM 0644-741 backdrop asset vendored cleanly
-    asset_ok = False
-    asset_detail = f"missing {HUBBLE_BACKDROP}"
-    if HUBBLE_BACKDROP.exists():
-        size = HUBBLE_BACKDROP.stat().st_size
-        header = HUBBLE_BACKDROP.read_bytes()[:3]
-        asset_ok = size > 100_000 and header == b"\xff\xd8\xff"
-        asset_detail = f"size={size}, header={header.hex()}"
-    record("hubble_backdrop_asset", asset_ok, asset_detail)
-
-    # 11. Reduced-motion parity + zero Savant backend URLs
+    # 10. Reduced-motion parity + zero Savant backend URLs
     motion_ok = (
         "@media (prefers-reduced-motion: reduce)" in tokens_css_raw
         and ":root[data-motion='reduced']" in tokens_css_raw
@@ -940,9 +929,6 @@ class DesignSystemTests(unittest.TestCase):
 
     def test_status_contracts_and_no_unlicensed_neon(self) -> None:
         self._assert_check("status_contracts_and_no_unlicensed_neon")
-
-    def test_hubble_backdrop_asset(self) -> None:
-        self._assert_check("hubble_backdrop_asset")
 
     def test_reduced_motion_and_easing(self) -> None:
         self._assert_check("reduced_motion_and_easing")

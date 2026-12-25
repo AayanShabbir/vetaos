@@ -73,9 +73,8 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
         </MemoryRouter>,
       );
 
-      // 1. Horizon -> Life on Sun
+      // 1. Horizon -> Life
       expect(document.getElementById('panel-life')).toBeInTheDocument();
-      expect(document.getElementById('solar-stage')).toHaveAttribute('data-focus', 'sun');
 
       // Preserve prior Life context: switch to Week or select an item on Today
       const dueRow = document.querySelector('[data-life-id="due-sch-1"]') as HTMLElement;
@@ -91,10 +90,6 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
 
       // 3. Earth (Engine Map) opens on plain ground, with nothing drawn behind it
       expect(document.getElementById('panel-orbital')).toBeInTheDocument();
-      expect(document.getElementById('v4-viewport-shell')).toHaveAttribute(
-        'data-backdrop-owner',
-        'none',
-      );
 
       // Select Claude on Earth to verify Earth context preservation across Engine workspace -> Back
       const claudeRow = document.querySelector(
@@ -111,10 +106,6 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
 
       const wsPanel = screen.getByTestId('engine-workspace-panel');
       expect(wsPanel).toBeInTheDocument();
-      expect(document.getElementById('v4-viewport-shell')).toHaveAttribute(
-        'data-backdrop-owner',
-        'none',
-      );
       // Simulated preview is explicitly marked, never faked as live
       expect(wsPanel).toHaveTextContent(/Simulated preview/i);
 

@@ -14,7 +14,7 @@ describe('P6b FitnessStation navigation and back', () => {
     document.documentElement.removeAttribute('data-motion');
   });
 
-  it('reaches Fitness from the solar shell and Back restores focus', () => {
+  it('reaches Fitness from the shell and Back restores focus', () => {
     render(
       <MemoryRouter initialEntries={['/life']}>
         <AppRoutes />

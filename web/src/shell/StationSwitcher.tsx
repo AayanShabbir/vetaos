@@ -30,18 +30,25 @@ const P6B_STATIONS: ReadonlySet<StationId> = new Set([
   'settings',
 ]);
 
-export function StationSwitcher() {
+/**
+ * `covered` is true while Veta has the whole screen. The station then stays alive, so that a live camera or a chosen
+ * task is still there afterwards, but it is not drawn, cannot be reached and is not read out.
+ */
+export function StationSwitcher({ covered = false }: { covered?: boolean }) {
   const { activeDomain, activeEngineTab } = useStation();
   const reducedMotion = isReducedMotion();
 
   const [current, setCurrent] = useState<StationId>(activeDomain);
   const [exiting, setExiting] = useState<StationId | null>(null);
+  const [wasCovered, setWasCovered] = useState(covered);
 
   if (activeDomain !== current) {
     const prev = current;
     setCurrent(activeDomain);
-    setExiting(reducedMotion ? null : prev);
+    // A screen that was not on view has nothing to fade out.
+    setExiting(reducedMotion || wasCovered ? null : prev);
   }
+  if (covered !== wasCovered) setWasCovered(covered);
 
   const panelRefs = useRef<Partial<Record<StationId, HTMLElement | null>>>({});
   const exitTimerRef = useRef<number | null>(null);
@@ -165,8 +172,9 @@ export function StationSwitcher() {
         data-veta-pillar={isEngine || station === 'settings' ? undefined : station}
         role="tabpanel"
         aria-labelledby={labelledBy}
-        aria-hidden={isExiting ? 'true' : 'false'}
-        inert={isExiting ? true : undefined}
+        hidden={covered}
+        aria-hidden={isExiting || covered ? 'true' : 'false'}
+        inert={isExiting || covered ? true : undefined}
       >
         {P6B_STATIONS.has(station) ? (
           <div className={styles.p6bHost}>{renderStationContent(station, isExiting)}</div>

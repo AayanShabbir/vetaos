@@ -263,7 +263,7 @@ describe('P6b Money station shared-shell and label contracts (restored)', () => 
     localStorage.clear();
   });
 
-  it('marks the Money station shell with data-hud, data-planet jupiter, and data-pane stocks/budget/paper', () => {
+  it('marks the Money station shell with data-hud, no data-planet, and data-pane stocks/budget/paper', () => {
     render(
       <MemoryRouter initialEntries={['/money']}>
         <StationProvider>
@@ -276,7 +276,7 @@ describe('P6b Money station shared-shell and label contracts (restored)', () => 
     const win = document.querySelector('.veta-station-window[data-station="money"]')!;
     const shell = win.querySelector('.veta-pillar-shell')!;
     expect(win).toHaveAttribute('data-hud', 'on');
-    expect(win).toHaveAttribute('data-planet', 'jupiter');
+    expect(win).not.toHaveAttribute('data-planet');
     expect(shell).toHaveAttribute('data-pane', 'stocks');
     fireEvent.click(screen.getByTestId('menubar-word-budget'));
     expect(shell).toHaveAttribute('data-pane', 'budget');

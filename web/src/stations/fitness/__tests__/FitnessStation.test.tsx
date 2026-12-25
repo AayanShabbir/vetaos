@@ -218,7 +218,7 @@ describe('P6b Fitness station shared-shell and label contracts (restored)', () =
     localStorage.clear();
   });
 
-  it('marks the Fitness station shell with data-hud, data-planet venus, and data-pane summary', () => {
+  it('marks the Fitness station shell with data-hud, no data-planet, and data-pane summary', () => {
     render(
       <MemoryRouter initialEntries={['/fitness']}>
         <StationProvider>
@@ -230,7 +230,7 @@ describe('P6b Fitness station shared-shell and label contracts (restored)', () =
     );
     const win = document.querySelector('.veta-station-window[data-station="fitness"]')!;
     expect(win).toHaveAttribute('data-hud', 'on');
-    expect(win).toHaveAttribute('data-planet', 'venus');
+    expect(win).not.toHaveAttribute('data-planet');
     expect(win.querySelector('.veta-pillar-shell')).toHaveAttribute('data-pane', 'summary');
   });
 

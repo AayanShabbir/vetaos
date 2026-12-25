@@ -133,7 +133,7 @@ describe('P6b SettingsStation read-only shell', () => {
     );
   });
 
-  it('reaches Settings from the solar shell and Back restores focus', () => {
+  it('reaches Settings from the shell and Back restores focus', () => {
     localStorage.setItem('vetaos.v3.reducedMotion', 'true');
     render(
       <MemoryRouter initialEntries={['/life']}>
@@ -316,7 +316,7 @@ describe('P6b Settings station shared-shell and tab label contracts (restored)',
     localStorage.clear();
   });
 
-  it('marks the Settings station shell with data-hud, data-planet mercury, and data-station settings', () => {
+  it('marks the Settings station shell with data-hud, no data-planet, and data-station settings', () => {
     render(
       <MemoryRouter initialEntries={['/settings']}>
         <StationProvider>
@@ -328,7 +328,7 @@ describe('P6b Settings station shared-shell and tab label contracts (restored)',
     );
     const win = document.querySelector('.veta-station-window[data-station="settings"]')!;
     expect(win).toHaveAttribute('data-hud', 'on');
-    expect(win).toHaveAttribute('data-planet', 'mercury');
+    expect(win).not.toHaveAttribute('data-planet');
     expect(win).toHaveAttribute('data-station', 'settings');
   });
 

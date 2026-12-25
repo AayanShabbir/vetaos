@@ -13,6 +13,8 @@ import {
   type StationId,
 } from '../data/shell';
 import { useStation } from './useStation';
+import { wayBack } from './veta/keys';
+import { VETA_PLACE, VetaRailEntry } from './veta/VetaRailEntry';
 import styles from './EngineChrome.module.css';
 
 /** The time, once a second. It rests while the page is hidden, or while nothing on the screen needs it. */
@@ -193,9 +195,9 @@ const tabById = (id: string) => ENGINE_TAB_ORDER.find((tab) => tab === id);
 export type FrameActions = ReturnType<typeof useFrameActions>;
 
 function useFrameActions() {
-  const { activeDomain, previousStation, selectEngineTab, selectStation, leaveEngine, toggleAthena, openCommandPalette } =
+  const { activeDomain, onVeta, vetaScreen, previousStation, selectEngineTab, selectStation, leaveEngine, leaveVeta, toggleAthena, openCommandPalette } =
     useStation();
-  const isEngine = activeDomain === 'engine';
+  const isEngine = activeDomain === 'engine' && !onVeta;
   const actions = useMemo(() => {
     const openTab: NamedAction = {
       name: 'engine.openTab',
@@ -211,13 +213,13 @@ function useFrameActions() {
     };
     const back: NamedAction = {
       name: 'shell.back',
-      label: () => `Back to ${stationById(previousStation)?.label ?? 'Life'}`,
-      run: leaveEngine,
+      label: () => `Back to ${onVeta ? wayBack(vetaScreen) : (stationById(previousStation)?.label ?? 'Life')}`,
+      run: onVeta ? leaveVeta : leaveEngine,
     };
     const veta: NamedAction = { name: 'veta.toggle', label: () => 'Open or close Veta', run: toggleAthena };
     const search: NamedAction = { name: 'shell.search', label: () => 'Search', run: openCommandPalette };
     return { openTab, openStation, back, veta, search };
-  }, [leaveEngine, openCommandPalette, previousStation, selectEngineTab, selectStation, toggleAthena]);
+  }, [leaveEngine, leaveVeta, onVeta, openCommandPalette, previousStation, selectEngineTab, selectStation, toggleAthena, vetaScreen]);
 
   useEffect(() => {
     const { openTab, openStation, ...always } = actions;
@@ -231,9 +233,10 @@ export function EngineChrome() {
   const {
     activeDomain,
     athenaOpen,
+    onVeta,
   } = useStation();
-  const isEngine = activeDomain === 'engine';
-  const stationMeta = STATIONS.find((s) => s.id === activeDomain) ?? STATIONS[0]!;
+  const isEngine = activeDomain === 'engine' && !onVeta;
+  const stationMeta = onVeta ? VETA_PLACE : STATIONS.find((s) => s.id === activeDomain) ?? STATIONS[0]!;
   const activeTabLabel = stationMeta.label;
 
   // The Engine's sidebar has its own clock.
@@ -268,7 +271,7 @@ export function EngineChrome() {
           aria-label="Stations"
         >
           {STATIONS.map((station) => {
-            const active = activeDomain === station.id;
+            const active = !onVeta && activeDomain === station.id;
             return (
               <ActionButton
                 key={station.id}
@@ -288,6 +291,7 @@ export function EngineChrome() {
               </ActionButton>
             );
           })}
+          <VetaRailEntry />
         </nav>
       </div>
 

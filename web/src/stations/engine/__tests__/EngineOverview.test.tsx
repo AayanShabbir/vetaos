@@ -147,9 +147,7 @@ describe('Engine Overview', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
-    const shell = container.querySelector('#v4-viewport-shell');
-    expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
-    expect(container.querySelector('#solar-stage')).toBeNull();
+    expect(container.querySelector('#v4-viewport-shell canvas')).toBeNull();
 
     const here = dirname(fileURLToPath(import.meta.url));
     const overviewCss = readFileSync(join(here, '../overview/EngineOverviewView.module.css'), 'utf8');

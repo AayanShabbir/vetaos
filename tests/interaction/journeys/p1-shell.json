@@ -12,8 +12,7 @@
         "js": [
           "[document.getElementById('prism-dock'), ...document.querySelectorAll('#prism-dock *')].filter(el => { const s = getComputedStyle(el); const b = s.backdropFilter || s.webkitBackdropFilter || 'none'; return b && b !== 'none'; }).length === 1",
           "(() => { const rail = document.getElementById('prism-dock').getBoundingClientRect(); const bar = document.getElementById('engine-statusbar').getBoundingClientRect(); const w = document.querySelector('#v4-stage-viewport > .v4-tab-panel.is-active .veta-station-window').getBoundingClientRect(); return (w.left - rail.right) >= 12 && (bar.top - w.bottom) >= 12; })()",
-          "document.querySelectorAll('#prism-dock button').length === 7 && document.querySelectorAll('#prism-dock svg text, #prism-dock img').length === 0",
-          "document.querySelectorAll('#solar-stage #solar-webgl-canvas').length === 1"
+          "document.querySelectorAll('#prism-dock button').length === 8 && document.querySelectorAll('#prism-dock svg text, #prism-dock img').length === 0"
         ]
       }
     },
@@ -153,7 +152,7 @@
         "countExactly": { "sel": "#v4-stage-viewport > .v4-tab-panel", "n": 1 },
         "js": [
           "(() => { const p = document.getElementById('panel-life'); const s = getComputedStyle(p); return p.classList.contains('is-active') && s.opacity === '1' && (s.transform === 'none' || s.transform === 'matrix(1, 0, 0, 1, 0, 0)'); })()",
-          "document.querySelectorAll('#prism-dock button').length === 7"
+          "document.querySelectorAll('#prism-dock button').length === 8"
         ]
       }
     },

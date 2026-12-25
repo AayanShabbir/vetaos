@@ -76,7 +76,7 @@ function useExpired(fetchedAt: string | null, watched: boolean): boolean {
 
 export function EngineWorkspacePanel() {
   const panelRef = useRef<HTMLElement | null>(null);
-  const { leaveWorkspaceToEarth, selectEngineTab } = useStation();
+  const { leaveWorkspaceToMap, selectEngineTab } = useStation();
   const {
     workspaceSourceMode,
     workspaceReadStatus,
@@ -292,7 +292,7 @@ export function EngineWorkspacePanel() {
           className={styles.backBtn}
           data-testid="workspace-back-to-earth"
           aria-label="Back to Map"
-          onClick={leaveWorkspaceToEarth}
+          onClick={leaveWorkspaceToMap}
         >
           <span aria-hidden="true">←</span>
           <span>Back to Map</span>

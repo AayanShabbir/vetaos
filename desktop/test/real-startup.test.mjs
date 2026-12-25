@@ -230,9 +230,9 @@ function frameRate(sampleStart, sampleEnd) {
   const dtMs = sampleEnd.renderer.now - sampleStart.renderer.now;
   assert.ok(dtMs > 0, 'measurement interval must be positive');
   return {
-    frames: sampleEnd.renderer.solar.frameCount - sampleStart.renderer.solar.frameCount,
+    frames: sampleEnd.renderer.veta.frames - sampleStart.renderer.veta.frames,
     rafTicks: sampleEnd.renderer.rafTicks - sampleStart.renderer.rafTicks,
-    fps: ((sampleEnd.renderer.solar.frameCount - sampleStart.renderer.solar.frameCount) * 1000) / dtMs,
+    fps: ((sampleEnd.renderer.veta.frames - sampleStart.renderer.veta.frames) * 1000) / dtMs,
   };
 }
 
@@ -245,13 +245,13 @@ function assertCssClockStopped(start, end, label) {
 
 function assertSingleLoop(sampleStart, sampleEnd, label) {
   const { frames, rafTicks, fps } = frameRate(sampleStart, sampleEnd);
-  assert.ok(frames > 0, `${label}: Solar frames should advance`);
+  assert.ok(frames > 0, `${label}: the frames of Veta should advance`);
   assert.ok(rafTicks > 0, `${label}: rAF should advance`);
   assert.ok(fps > 5, `${label}: expected a live frame rate, got ${fps.toFixed(1)} fps`);
   const ratio = frames / rafTicks;
   assert.ok(
     ratio >= 0.6 && ratio <= 1.4,
-    `${label}: expected one Solar loop per rAF, got ${frames} frames / ${rafTicks} ticks (${ratio.toFixed(2)}x)`,
+    `${label}: expected one 3D loop per rAF, got ${frames} frames / ${rafTicks} ticks (${ratio.toFixed(2)}x)`,
   );
   return { frames, rafTicks, fps, ratio };
 }
@@ -269,7 +269,8 @@ test(
       assert.equal(result.electron, '44.10.2');
       assert.equal(result.hiddenStart.window.visible, false);
       assert.equal(result.hiddenEnd.window.visible, false);
-      assert.equal(result.hiddenStart.renderer.stageMode, 'fallback');
+      assert.notEqual(result.hiddenStart.renderer.veta.phase, 'ready');
+      assert.equal(result.hiddenEnd.renderer.veta.frames, 0, 'a hidden start must draw no 3D frame');
 
       assertCssClockStopped(result.hiddenStart, result.hiddenEnd, 'hidden boot');
       const hiddenRafDelta =
@@ -290,7 +291,7 @@ test(
       assert.equal(result.visibleStart.window.visible, true);
       assert.equal(result.visibleStart.renderer.hidden, false);
       assert.equal(result.visibleStart.renderer.visibilityState, 'visible');
-      assert.equal(result.visibleStart.renderer.solar.mode, 'webgl');
+      assert.equal(result.visibleStart.renderer.veta.phase, 'ready');
       assertSingleLoop(result.visibleStart, result.visibleEnd, 'hidden-boot restore');
       assert.deepEqual(result.visibleEnd.renderer.errors, []);
 
@@ -308,7 +309,7 @@ test(
 );
 
 test(
-  'real Electron lifecycle pauses hidden Solar and CSS animations then restores one loop over two cycles',
+  'real Electron lifecycle pauses a hidden Veta and CSS animations then restores one loop over two cycles',
   { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 90000 },
   async () => {
     await withUpstream(async ({ port }) => {
@@ -321,8 +322,8 @@ test(
       assert.equal(result.initial.window.visible, true);
       assert.equal(result.initial.renderer.visibilityState, 'visible');
       assert.equal(result.initial.renderer.hidden, false);
-      assert.equal(result.initial.renderer.solar.mode, 'webgl');
-      assert.equal(result.initial.renderer.solar.running, true);
+      assert.equal(result.initial.renderer.veta.phase, 'ready');
+      assert.equal(result.initial.renderer.veta.state, 'offline', 'no brain is connected');
       assertSingleLoop(result.initial, result.initialAfter, 'initial visible');
       assert.deepEqual(result.initialAfter.renderer.errors, []);
 
@@ -339,9 +340,9 @@ test(
         assert.equal(typeof hiddenStart.renderer.visibilityState, 'string');
         assert.equal(typeof hiddenStart.window.frameVisibilityState, 'string');
         assert.equal(
-          hiddenEnd.renderer.solar.frameCount - hiddenStart.renderer.solar.frameCount,
+          hiddenEnd.renderer.veta.frames - hiddenStart.renderer.veta.frames,
           0,
-          `${label}: hidden frames continue (${hiddenStart.renderer.solar.frameCount} -> ${hiddenEnd.renderer.solar.frameCount})`,
+          `${label}: hidden frames continue (${hiddenStart.renderer.veta.frames} -> ${hiddenEnd.renderer.veta.frames})`,
         );
         assert.equal(
           hiddenEnd.renderer.rafTicks - hiddenStart.renderer.rafTicks,
@@ -353,7 +354,7 @@ test(
 
         assert.equal(visibleEnd.window.visible, true, `${label}: window should be restored`);
         assert.equal(visibleStart.renderer.visibilityState, 'visible');
-        assert.equal(visibleStart.renderer.solar.mode, 'webgl');
+        assert.equal(visibleStart.renderer.veta.phase, 'ready');
         assertSingleLoop(visibleStart, visibleEnd, `${label} restored`);
         assert.ok(
           visibleEnd.renderer.cssClock > visibleStart.renderer.cssClock,
@@ -369,16 +370,15 @@ test(
         `WEBGL_lose_context must be supported on CI: ${result.contextLoss.reason}`,
       );
       assert.equal(result.contextLoss.exhausted, true, 'loseContext must report the context lost');
-      assert.equal(result.contextFallback.renderer.solar.fallbackReason, 'context-lost');
-      assert.equal(result.contextFallback.renderer.fallbackHidden, false);
-      assert.equal(result.contextFallback.renderer.solar.mode, 'fallback');
+      assert.equal(result.contextFallback.renderer.veta.phase, 'failed');
+      assert.equal(result.contextFallback.renderer.veta.mark, true, 'her mark must stand for a lost picture');
       assert.deepEqual(result.contextFallback.renderer.errors, []);
-      assert.equal(result.recoveredStart.renderer.fallbackHidden, true);
-      assert.equal(result.recoveredStart.renderer.solar.fallbackReason, null);
-      assert.equal(result.recoveredStart.renderer.solar.mode, 'webgl');
+      assert.equal(result.recoveredStart.renderer.veta.phase, 'ready');
+      assert.equal(result.recoveredStart.renderer.veta.mark, false);
+      assert.equal(result.recoveredStart.renderer.veta.canvases, 1, 'the lost canvas must be gone');
       assertSingleLoop(result.recoveredStart, result.recoveredEnd, 'context recovery');
       assert.deepEqual(result.recoveredEnd.renderer.errors, []);
-      // solarScene.ts stops on loss; SolarStage.tsx rebuilds one controller on webglcontextrestored.
+      // VetaAvatar.tsx frees the scene on loss and makes a new one on webglcontextrestored.
       console.log(
         `P1B_CONTEXT_LOSS supported=${result.contextLoss.supported} lost=${result.contextLoss.exhausted} outcome=restored`,
       );
@@ -411,11 +411,13 @@ test(
       assert.equal(result.idleStart.renderer.hidden, false);
       assert.equal(result.idleStart.renderer.visibilityState, 'visible');
       assert.equal(result.idleStart.renderer.motion, 'reduced');
-      assert.equal(result.idleStart.renderer.solar.mode, 'webgl');
+      assert.equal(result.idleStart.renderer.veta.phase, null);
+      assert.equal(result.idleStart.renderer.veta.mark, true, 'her still mark stands for her');
+      assert.equal(result.idleStart.renderer.veta.canvases, 0, 'reduced motion needs no 3D context');
       assert.equal(result.idleEnd.renderer.motion, 'reduced');
-      assert.equal(result.quiescent, true, 'reduced-motion textures should settle');
+      assert.equal(result.quiescent, true, 'the page should come to rest under reduced motion');
       assert.equal(
-        result.idleEnd.renderer.solar.frameCount - result.idleStart.renderer.solar.frameCount,
+        result.idleEnd.renderer.veta.frames - result.idleStart.renderer.veta.frames,
         0,
         'reduced-motion idle should not render frames',
       );
@@ -428,7 +430,7 @@ test(
       assert.deepEqual(result.idleEnd.renderer.errors, []);
 
       assert.equal(result.resumedStart.renderer.motion, null);
-      assert.equal(result.resumedStart.renderer.solar.mode, 'webgl');
+      assert.equal(result.resumedStart.renderer.veta.phase, 'ready');
       assertSingleLoop(result.resumedStart, result.resumedEnd, 'reduced-motion resume');
       assert.deepEqual(result.resumedEnd.renderer.errors, []);
 

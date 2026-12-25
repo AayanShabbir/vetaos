@@ -12,7 +12,7 @@ describe('P6b MoneyStation navigation and back', () => {
     document.documentElement.removeAttribute('data-motion');
   });
 
-  it('reaches Money from the solar shell and Back restores focus', () => {
+  it('reaches Money from the shell and Back restores focus', () => {
     render(
       <MemoryRouter initialEntries={['/life']}>
         <AppRoutes />

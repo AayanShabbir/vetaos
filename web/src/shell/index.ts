@@ -12,4 +12,3 @@ export {
   type StationContextValue,
   type StationResolution,
 } from './useStation';
-export { Wallpaper } from './Wallpaper';

@@ -76,6 +76,14 @@
   white-space: nowrap;
 }
 
+/* White-hot: a camera runs, on a screen that Veta covers. */
+.cameraOn {
+  display: block;
+  padding: 4px 8px;
+  color: var(--apple-blue);
+  font: 400 var(--type-label-size)/20px var(--font-mono);
+}
+
 /* State line */
 .stateLine {
   display: flex;
