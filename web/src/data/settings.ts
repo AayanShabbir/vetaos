@@ -1,4 +1,5 @@
 import { HARNESS_SPECS, type HarnessSpec } from './harnesses';
+import { ENGINE_ROUTE_MAP, STATION_ROUTE_MAP, STATIONS } from './shell';
 
 export type SettingsPageId =
   | 'general'
@@ -54,15 +55,11 @@ export const SETTINGS_NAV_SECTIONS: readonly SettingsNavSection[] = [
   { heading: 'This device', pageIds: ['notifications', 'privacy', 'about'] },
 ] as const;
 
-export const SETTINGS_STATION_ITEMS: readonly { label: string }[] = [
-  { label: 'Life' },
-  { label: 'School' },
-  { label: 'Fitness' },
-  { label: 'Money' },
-  { label: 'Knowledge' },
-  { label: 'Engine' },
-  { label: 'Settings' },
-] as const;
+/** The stations of the shell, in the order of their keys, with the address of each. */
+export const SETTINGS_STATION_ITEMS: readonly { label: string; route: string }[] = STATIONS.map(({ id, label }) => ({
+  label,
+  route: id === 'engine' ? ENGINE_ROUTE_MAP.overview : STATION_ROUTE_MAP[id],
+}));
 
 export function isSettingsPageId(value: string): value is SettingsPageId {
   return SETTINGS_PAGES.some((p) => p.id === value);
@@ -109,7 +106,7 @@ export const SETTINGS_PAGE_GROUPS: Record<SettingsPageId, readonly SettingsGroup
       rows: SETTINGS_STATION_ITEMS.map((item) => ({
         id: `station-${item.label.toLowerCase()}`,
         label: item.label,
-        control: { kind: 'value', text: 'Visible' },
+        control: { kind: 'value', text: item.route },
       })),
     },
   ],

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { readDesktopMachine } from '../../desktop/bridge';
 import { useLedger } from '../../ledger/ledgerStore';
 import { readStorageMap } from './storageMap';
 
@@ -32,6 +33,7 @@ const PLANNED: readonly SourceLine[] = [
   planned('fitdays', 'Fitdays', 'Weight'),
   planned('alpaca', 'Alpaca paper (unverified)', 'Paper trades'),
   planned('savant-olympus', 'Savant Olympus', 'Notes and memory'),
+  planned('apple-health', 'Apple Health', 'Sleep, heart and steps'),
 ];
 
 export interface Sources {
@@ -43,13 +45,28 @@ export interface Sources {
 export function useSources(): Sources {
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
   const [store, setStore] = useState(readStorageMap);
-  const desktop = Boolean(window.vetaosDesktop);
+  // Null: asked, no answer yet. A browser has no machine to ask.
+  const [machine, setMachine] = useState<Awaited<ReturnType<typeof readDesktopMachine>> | null>(null);
+  const [asked, setAsked] = useState(0);
+  const bridge = window.vetaosDesktop as (Record<string, unknown> & typeof window.vetaosDesktop) | undefined;
+  const desktop = Boolean(bridge);
+  const absent = desktop ? 'This desktop app does not offer it' : 'Only the desktop app has it';
   const hasLedger = Boolean(window.vetaosDesktop?.listRuns);
 
   // Only where there is a ledger to ask. A browser has none, and asking would change its label to a fault.
   useEffect(() => {
     if (hasLedger && ledgerReadStatus === 'idle') void refreshLedger();
   }, [hasLedger, ledgerReadStatus, refreshLedger]);
+
+  useEffect(() => {
+    let left = false;
+    void readDesktopMachine().then((result) => {
+      if (!left) setMachine(result);
+    });
+    return () => {
+      left = true;
+    };
+  }, [asked]);
 
   const answered = ledgerResult && 'fetched_at' in ledgerResult ? ledgerResult.fetched_at : null;
   const ledger: SourceLine = {
@@ -59,7 +76,7 @@ export function useSources(): Sources {
     planned: false,
     answeredAt: answered,
     ...(!hasLedger
-      ? { state: 'not connected' as const, reason: 'Only the desktop app has it' }
+      ? { state: 'not connected' as const, reason: absent }
       : ledgerReadStatus === 'live'
         ? { state: 'connected' as const, reason: null }
         : ledgerReadStatus === 'cached'
@@ -88,6 +105,30 @@ export function useSources(): Sources {
     answeredAt: null,
     reason: 'Engine reads it and does not pass its time to Settings',
   };
+  /** Another screen reads it. Asking again from here could start a sign-in, so this page only says who does. */
+  const elsewhere = (id: string, name: string, gives: string, there: boolean, screen: string): SourceLine => ({
+    id,
+    name,
+    gives,
+    planned: false,
+    state: there ? 'unknown' : 'not connected',
+    answeredAt: null,
+    reason: there ? `${screen} reads it and does not pass its time to Settings` : absent,
+  });
+  const box: SourceLine = {
+    id: 'this-machine',
+    name: 'This machine',
+    gives: 'Processor, memory, system',
+    planned: false,
+    answeredAt: machine?.state === 'live' ? machine.machine.checkedAt : null,
+    ...(typeof bridge?.machine !== 'function'
+      ? { state: 'not connected' as const, reason: absent }
+      : machine === null
+        ? { state: 'unknown' as const, reason: 'Asked, no answer yet' }
+        : machine.state === 'live'
+          ? { state: 'connected' as const, reason: null }
+          : { state: 'not connected' as const, reason: 'It did not answer' }),
+  };
   const app: SourceLine = {
     id: 'desktop-app',
     name: 'Desktop app',
@@ -98,12 +139,24 @@ export function useSources(): Sources {
     reason: desktop ? 'Its link is here. It keeps no time of its last answer' : 'This is a browser window',
   };
 
+  const reread = useCallback(() => {
+    setStore(readStorageMap());
+    setAsked((count) => count + 1);
+    if (hasLedger) void refreshLedger();
+  }, [hasLedger, refreshLedger]);
+
   return {
-    lines: [settings, ledger, app, engine, ...PLANNED],
-    reread: () => {
-      setStore(readStorageMap());
-      if (hasLedger) void refreshLedger();
-    },
+    lines: [
+      settings,
+      box,
+      ledger,
+      app,
+      engine,
+      elsewhere('engine-requests', 'Engine requests', 'What you asked agents to do', Boolean(bridge?.dispatch), 'Engine'),
+      elsewhere('github', 'GitHub', 'Pull requests and checks', Boolean(bridge?.github), 'The GitHub page'),
+      ...PLANNED,
+    ],
+    reread,
   };
 }
 

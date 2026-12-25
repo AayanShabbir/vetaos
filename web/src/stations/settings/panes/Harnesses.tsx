@@ -29,7 +29,7 @@ const cellsWith = (proof: Proof) => FIELDS.filter((field) => field.proof === pro
 
 const ROSTER: Source = { state: 'unknown', asOf: null, reason: 'The list is built in. No probe has run.' };
 const EVIDENCE: Source = { ...ROSTER, reason: 'Nothing has been checked' };
-const BOARD: Source = { ...ROSTER, reason: 'Nothing is proven yet. A filled slot is only a name.' };
+const BOARD: Source = { ...ROSTER, reason: 'Nothing is proven yet. Each line stops at its first gate.' };
 
 function Chip({ proof, children }: { proof: Proof; children?: ReactNode }) {
   return (
@@ -46,7 +46,7 @@ function Line({ label, value, proof }: { label: string; value: ReactNode; proof?
       <dt>{label}</dt>
       <dd>{value}</dd>
       {proof ? (
-        <dd>
+        <dd data-beside={proof !== 'owner' || undefined}>
           <Chip proof={proof} />
         </dd>
       ) : null}
@@ -161,12 +161,14 @@ export function Harnesses({ onOpenConnections, ...pane }: PaneProps & { onOpenCo
       detail={
         <aside className={styles.aside} aria-labelledby="settings-harness-panel-title">
           <Panel title={shown ? 'Harness evidence' : 'Roster summary'} source={EVIDENCE} headingLevel={3}>
-            <h4 id="settings-harness-panel-title" className={styles.title}>
-              {shown ? shown.name : 'Built-in harness roster'}
-            </h4>
+            <div className={styles.head}>
+              <h4 id="settings-harness-panel-title" className={styles.title}>
+                {shown ? shown.name : 'Built-in harness roster'}
+              </h4>
+              {shown ? <Chip proof="unchecked">Unverified · not yet probed</Chip> : null}
+            </div>
             {shown ? (
               <>
-                <Chip proof="unchecked">Unverified · not yet probed</Chip>
                 <dl className={styles.evidence}>
                   <Line label="HOST" value="Not yet probed" proof="unchecked" />
                   <Line label="MODEL LABEL" value={shown.model || '—'} proof="label" />
@@ -206,7 +208,8 @@ export function Harnesses({ onOpenConnections, ...pane }: PaneProps & { onOpenCo
               <span />
               {FIELDS.map((field) => (
                 <span key={field.id} data-proof={field.proof}>
-                  {field.label}
+                  <span>{field.label}</span>
+                  <span>{field.value ?? 'a name, not proof'}</span>
                 </span>
               ))}
             </div>
@@ -219,7 +222,7 @@ export function Harnesses({ onOpenConnections, ...pane }: PaneProps & { onOpenCo
               >
                 <span>{harness.name}</span>
                 {FIELDS.map((field) => (
-                  <span key={field.id} className={styles.slot} data-proof={field.proof}>
+                  <span key={field.id} className={field.proof === 'label' ? styles.label : styles.gate} data-proof={field.proof}>
                     {field.proof === 'label' ? harness.model || '—' : null}
                   </span>
                 ))}

@@ -43,9 +43,8 @@ describe('The name of the owner', () => {
 
     fireEvent.change(field, { target: { value: 'Test Pilot' } });
     expect(readOwnerName()).toBe('Test Pilot');
-    expect(screen.getByText('Good evening, Test Pilot.')).toBeInTheDocument();
-    // No canvas and no sound in this test browser: the greeting names the faults instead of a welcome.
-    expect(screen.getByTestId('settings-greeting')).toHaveTextContent('Online with 2 faults.');
+    // This test browser has no canvas, no sound and no colours: the greeting names them instead of a welcome.
+    expect(screen.getByTestId('settings-greeting')).toHaveTextContent('Online with 3 faults.');
 
     fireEvent.click(screen.getByTestId('settings-owner-name-clear'));
     expect(field).toHaveValue('');
@@ -176,9 +175,9 @@ describe('The sources', () => {
     expect(screen.getByTestId('settings-connection-settings-store')).toHaveAttribute('data-status', 'connected');
     expect(screen.getByTestId('settings-connection-engine-workspaces')).toHaveAttribute('data-status', 'unknown');
     expect(screen.getByTestId('settings-connection-run-ledger')).toHaveTextContent('Only the desktop app has it');
-    expect(screen.getByTestId('settings-body')).toHaveTextContent('1 of 10');
+    expect(screen.getByTestId('settings-body')).toHaveTextContent('1 of 7');
     const said = screen.getByTestId('settings-sources-text');
-    expect(said.textContent?.match(/never answered/g)).toHaveLength(9);
+    expect(said.textContent?.match(/never answered/g)).toHaveLength(13);
   });
 
   it('has read again as a named action', () => {
@@ -192,7 +191,7 @@ describe('The sources', () => {
 describe('What the browser keeps', () => {
   it('shows names and sizes, never a value, and marks what nothing reads', () => {
     localStorage.setItem('vetaos.profile.name', 'Secret Pilot');
-    localStorage.setItem('vetaos.ancient', '1');
+    localStorage.setItem('vetaos.v5.glassMode', '1');
     localStorage.setItem('another.app', 'x');
     open('privacy');
     const table = screen.getByTestId('settings-privacy-keys');

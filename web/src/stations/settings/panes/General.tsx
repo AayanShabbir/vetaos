@@ -13,26 +13,51 @@ import { Facts, Field, PaneLayout, useActions, useBox, useLocalSource, type Pane
 import { readStorageMap } from '../storageMap';
 import styles from './General.module.css';
 
+type Found = 'good' | 'bad' | 'unknown';
+
+/** Good only when every pair that is in use was measured and is clear. */
+function readContrast(): Found {
+  const used = measureContrast().flatMap((row, g) => row.filter((_, i) => isUsed(GROUNDS[g]!, INKS[i]!)));
+  if (used.some((ratio) => ratio !== null && ratio < LEAST)) return 'bad';
+  return used.includes(null) ? 'unknown' : 'good';
+}
+
 /** Four things this page can check here and now, without asking anyone. */
-const CHECKS: readonly { id: string; label: string; good: string; bad: string; test: () => boolean }[] = [
-  { id: 'store', label: 'Settings store', good: 'readable', bad: 'blocked', test: () => readStorageMap().keys !== null },
+const CHECKS: readonly { id: string; label: string; words: Partial<Record<Found, string>>; test: () => Found }[] = [
+  {
+    id: 'store',
+    label: 'Settings store',
+    words: { good: 'readable', bad: 'blocked' },
+    test: () => (readStorageMap().keys ? 'good' : 'bad'),
+  },
   {
     id: 'contrast',
     label: 'Text contrast',
-    good: 'all clear',
-    bad: 'too low',
-    test: () =>
-      measureContrast().every((row, g) =>
-        row.every((ratio, i) => !isUsed(GROUNDS[g]!, INKS[i]!) || ratio === null || ratio >= LEAST),
-      ),
+    words: { good: 'all clear', bad: 'too low', unknown: 'not measured' },
+    test: readContrast,
   },
-  { id: 'canvas', label: 'Graphics', good: 'ready', bad: 'missing', test: () => typeof CanvasRenderingContext2D === 'function' },
-  { id: 'sound', label: 'Sound output', good: 'ready', bad: 'missing', test: () => typeof AudioContext === 'function' },
+  // Only that the browser has them. Neither is opened for this.
+  {
+    id: 'canvas',
+    label: 'Graphics',
+    words: { good: 'supported', bad: 'missing' },
+    test: () => (typeof CanvasRenderingContext2D === 'function' ? 'good' : 'bad'),
+  },
+  {
+    id: 'sound',
+    label: 'Sound output',
+    words: { good: 'supported', bad: 'missing' },
+    test: () => (typeof AudioContext === 'function' ? 'good' : 'bad'),
+  },
 ];
+/** The start knows two answers. What was not measured is not ok. */
+const stateOf = (found: Found) => (found === 'good' ? 'ok' : 'off');
+/** The app works without any of these, so none of them is red. */
+const TONES = { good: 'ok', bad: 'wait', unknown: 'idle' } as const satisfies Record<Found, string>;
 const BOOT_CHECKS: readonly BootCheck[] = CHECKS.map(({ id, label, test }) => ({
   id,
   label,
-  run: async () => (test() ? 'ok' : 'off'),
+  run: async () => stateOf(test()),
 }));
 
 const HOURS = [
@@ -57,7 +82,7 @@ export function General(pane: PaneProps) {
   const [kept, setKept] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [now] = useState(() => new Date());
-  const [checks] = useState(() => CHECKS.map((check) => ({ ...check, ok: check.test() })));
+  const [checks] = useState(() => CHECKS.map((check) => ({ ...check, found: check.test() })));
   const [ref, box] = useBox();
 
   const { set, clear, start } = useMemo(() => {
@@ -74,7 +99,7 @@ export function General(pane: PaneProps) {
   useActions(useMemo(() => [set, clear, start], [set, clear, start]));
 
   const called = name.trim() || 'operator';
-  const words = greet(checks.map((check) => (check.ok ? 'ok' : 'off')), called, now);
+  const words = greet(checks.map((check) => stateOf(check.found)), called, now);
   const next = planBoot('auto', level, now);
   // The opening at the far end of the room holds the words, as in the start itself.
   const a = Math.min(264, box.width / 2 - 24);
@@ -162,7 +187,7 @@ export function General(pane: PaneProps) {
           >
             <div ref={ref} className={styles.stage}>
               <Room
-                bays={checks.map((check) => (check.ok ? 'ok' : 'off'))}
+                bays={checks.map((check) => stateOf(check.found))}
                 width={box.width}
                 height={box.height}
                 a={a}
@@ -178,7 +203,7 @@ export function General(pane: PaneProps) {
                     <li key={check.id}>
                       <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                       <span>{check.label}</span>
-                      <StateChip tone={check.ok ? 'ok' : 'fail'}>{check.ok ? check.good : check.bad}</StateChip>
+                      <StateChip tone={TONES[check.found]}>{check.words[check.found]}</StateChip>
                     </li>
                   ))}
                 </ol>

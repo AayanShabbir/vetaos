@@ -76,14 +76,27 @@ const COPY: Record<SettingsPaneId, PageCopy> = {
   stations: {
     source: 'VetaOS station registry and key list',
     stateLabel: 'Read from this build',
-    ...LOCAL,
+    states: {
+      denied: 'Access was denied for this read. No stations and no keys are shown.',
+      empty: 'The station registry returned no stations.',
+      unavailable: 'The station registry could not be read. No stations and no keys are shown.',
+    },
     unavailableLabel: 'Unavailable · station registry unavailable',
   },
   wallpaper: { source: 'VetaOS design tokens', stateLabel: 'Measured in this window', ...BUILT_IN },
   notifications: { source: 'VetaOS sound desk', stateLabel: 'Kept in this browser', ...BUILT_IN },
   privacy: { source: 'VetaOS built-in metadata', stateLabel: 'Read-only · not a preference', ...BUILT_IN },
   about: { source: 'VetaOS built-in notices', stateLabel: 'Read from this build', ...BUILT_IN },
-  connections: { source: 'VetaOS source list', stateLabel: 'Times of this session', ...LOCAL },
+  connections: {
+    source: 'VetaOS source list',
+    stateLabel: 'Times of this session',
+    states: {
+      denied: 'Access was denied for this read. No source is shown, and no old answer in its place.',
+      empty: 'The source list is empty.',
+      unavailable: 'The source list could not be read. No source is shown.',
+    },
+    unavailableLabel: 'Unavailable · source list unavailable',
+  },
 };
 
 const NOTES = {

@@ -5,7 +5,6 @@ import { Btn, Meta } from '../../components/kit/kit';
 import { SourceLabel } from '../../components/StationReadout';
 import { useAssemble } from '../../motion';
 import type { SettingsPaneId } from '../../settingsMetadata';
-import { useWide } from '../engine/shared/useWide';
 import { Register } from './Register';
 import styles from './SettingsStation.module.css';
 
@@ -48,7 +47,7 @@ export function useLocalSource(): Source {
   return useMemo(() => ({ state: 'live', asOf }), [asOf]);
 }
 
-/** Controls and details at the left, the one hero at the right. An ultrawide window adds the list of all settings. */
+/** Controls and details at the left, the one hero at the right. The list of all settings takes the room that is left. */
 export function PaneLayout({
   pane,
   controls,
@@ -62,7 +61,6 @@ export function PaneLayout({
   detail?: ReactNode;
   hero: ReactNode;
 }) {
-  const wide = useWide();
   const open = useAssemble('settings');
   const local = useLocalSource();
   const place = (index: number, area: string) => {
@@ -85,11 +83,9 @@ export function PaneLayout({
       </div>
       {detail ? <div {...place(1, styles.detail!)}>{detail}</div> : null}
       <div {...place(2, styles.heroCell!)}>{hero}</div>
-      {wide ? (
-        <div {...place(3, styles.register!)}>
-          <Register />
-        </div>
-      ) : null}
+      <div {...place(3, styles.register!)}>
+        <Register />
+      </div>
     </div>
   );
 }

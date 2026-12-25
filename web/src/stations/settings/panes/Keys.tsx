@@ -33,12 +33,13 @@ const linesOf = (cap: Cap, map: readonly KeyBinding[], mod: boolean) =>
 
 /** Lines that do the same thing for a row of keys become one: "1 to 7". */
 function grouped(lines: readonly KeyBinding[]) {
-  const out: (KeyBinding & { until?: string })[] = [];
+  const out: (KeyBinding & { until?: string; all: string[] })[] = [];
   for (const line of lines) {
     const last = out[out.length - 1];
     if (last && last.what === line.what && last.place === line.place && last.verdict === line.verdict) {
       last.until = line.shown.replace(`${MOD_KEY}+`, '');
-    } else out.push({ ...line });
+      last.all.push(line.key);
+    } else out.push({ ...line, all: [line.key] });
   }
   return out;
 }
@@ -157,7 +158,10 @@ export function Keys(pane: PaneProps) {
               {conflicts === 0 ? 'No conflicts' : `◆ ${conflicts} conflict${conflicts === 1 ? '' : 's'}`}
             </strong>
             <span>
-              {map.length} keys in use · {count('shared')} shared with the browser, where VetaOS answers first
+              {map.length} keys in use ·{' '}
+              {count('shared') > 0
+                ? `${count('shared')} shared with the browser, where VetaOS answers first`
+                : 'this window shares none with a browser'}
             </span>
           </p>
           <div className={styles.board} aria-hidden="true">
@@ -166,7 +170,7 @@ export function Keys(pane: PaneProps) {
                 {row.map((cap, at) => {
                   const lines = linesOf(cap, map, mod);
                   const verdict = RANK.find((name) => lines.some((line) => line.verdict === name));
-                  const pressed = answer && lines.some((line) => line.shown.toLowerCase() === answer.shown.toLowerCase());
+                  const pressed = answer?.mod === mod && cap.key !== '' && [cap.key, cap.shifted].includes(answer.key);
                   return (
                     <span
                       key={at}
@@ -197,7 +201,10 @@ export function Keys(pane: PaneProps) {
             </thead>
             <tbody>
               {all.map((line) => (
-                <tr key={`${line.id}${line.what}`}>
+                <tr
+                    key={`${line.id}${line.what}`}
+                    data-on={(answer?.mod === line.mod && line.all.includes(answer.key)) || undefined}
+                  >
                   <td>
                     <kbd>{line.shown}</kbd>
                     {line.until ? `${/\d/.test(line.until) ? ' to' : ''} ${line.until}` : ''}
