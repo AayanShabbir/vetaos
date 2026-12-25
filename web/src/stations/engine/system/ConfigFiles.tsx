@@ -1,26 +1,26 @@
 import compose from '../../../../../engine/deploy/rig/compose.rig.yml?raw';
 import roles from '../../../../../modules/harnesses/roles.toml?raw';
 import repo from '../../../../../modules/repos/vetaos.toml?raw';
-import { Panel } from '../../../components/kit/kit';
-import styles from './EngineSystemView.module.css';
+import { Panel } from '../../../components/deck';
+import { fromCode } from './SystemCards';
+import styles from './SystemCards.module.css';
 
 /** The real checked-in files, bundled at build time so this view cannot drift from them. */
-const FILES = [
-  { path: 'modules/harnesses/roles.toml', meta: 'Who may run and dispatch what', text: roles },
-  { path: 'modules/repos/vetaos.toml', meta: 'How this repository is checked', text: repo },
-  { path: 'engine/deploy/rig/compose.rig.yml', meta: 'How the Engine runs on the Rig', text: compose },
-];
+export const FILES = [
+  { id: 'roles', path: 'modules/harnesses/roles.toml', meta: 'Who may run and dispatch what', text: roles },
+  { id: 'repo', path: 'modules/repos/vetaos.toml', meta: 'How this repository is checked', text: repo },
+  { id: 'compose', path: 'engine/deploy/rig/compose.rig.yml', meta: 'How the Engine runs on the Rig', text: compose },
+] as const;
 
-export function ConfigFiles() {
+export type FileId = (typeof FILES)[number]['id'];
+
+export function ConfigFiles({ id, className }: { id: FileId; className?: string }) {
+  const file = FILES.find((item) => item.id === id)!;
   return (
-    <div className={styles.files}>
-      {FILES.map((file) => (
-        <Panel key={file.path} className={styles.file} title={file.path} meta={`${file.meta} · Read-only`}>
-          <pre className={styles.code} tabIndex={0}>
-            {file.text}
-          </pre>
-        </Panel>
-      ))}
-    </div>
+    <Panel className={className} title={file.path} source={fromCode(`${file.meta}. Read-only.`)}>
+      <pre className={styles.code} tabIndex={0} aria-label={file.path}>
+        {file.text}
+      </pre>
+    </Panel>
   );
 }
