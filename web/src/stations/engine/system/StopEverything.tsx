@@ -6,7 +6,7 @@ import { ageText } from '../../../components/deck/format';
 import { useNow } from '../../../components/deck/hooks';
 import { Btn, Meta, StateChip, type Tone } from '../../../components/kit/kit';
 import type { RequestState } from '../../../requests/requestContract';
-import { useAwake, useStopEverything, withRuns, type StopList } from './useStopEverything';
+import { MAX_AGE_MS, useAwake, useStopEverything, withRuns, type StopList } from './useStopEverything';
 import styles from './StopEverything.module.css';
 
 export const HOLD_MS = 1200;
@@ -22,13 +22,11 @@ const STATE: Record<RequestState, { tone: Tone; word: string }> = {
 };
 
 const many = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-/** After this a list is too old to say yes to without a word about it. */
-const OLD_LIST_MS = 30_000;
 
-/** "3 requests, 2 of them with runs". With pages left unread both numbers are only the least. */
-function stopText({ rows, more }: Pick<StopList, 'rows' | 'more'>): string {
+/** "3 requests, 2 of them with runs", or "3 now, 2 of ...". With pages left unread both numbers are only the least. */
+function stopText({ rows, more }: Pick<StopList, 'rows' | 'more'>, count = many(rows.length, 'request')): string {
   const least = more ? 'at least ' : '';
-  return `${least}${many(rows.length, 'request')}, ${least}${withRuns(rows)} of them with runs`;
+  return `${least}${count}, ${least}${withRuns(rows)} of them with runs`;
 }
 
 /** Hold with the mouse, a finger, Space or Enter. Letting go early does nothing. */
@@ -74,31 +72,39 @@ function useHold(ready: boolean, onHeld: () => void) {
   };
 }
 
-/** How old the list is. The owner can think for minutes, and the engine goes on in that time. */
-function ListAge({ asOf }: { asOf: string }) {
-  const now = useNow();
-  const age = ageText(asOf, now) ?? 'an unknown time';
-  if (now - Date.parse(asOf) < OLD_LIST_MS) return <Meta>{`List read ${age} ago.`}</Meta>;
-  return <StateChip tone="wait">{`List read ${age} ago. For a new one, keep running and hold again.`}</StateChip>;
+/** Why nobody can say yes to this list any more, or null. The owner can think for minutes; the engine goes on. */
+function outdated(list: StopList, changed: boolean): string | null {
+  if (changed) return 'The requests changed since this list.';
+  return Date.now() - Date.parse(list.asOf) < MAX_AGE_MS ? null : 'This list is too old.';
 }
 
 function StopConfirm({
   list,
-  sending,
+  changed,
+  step,
   confirm,
   cancel,
+  renew,
 }: {
   list: StopList;
-  sending: boolean;
+  changed: boolean;
+  step: 'listing' | 'confirm' | 'sending';
   confirm: NamedAction;
   cancel: NamedAction;
+  renew: NamedAction;
 }) {
+  const sending = step === 'sending';
+  // Draws the age every second, and with it the moment at which the list gets too old.
+  const age = ageText(list.asOf, useNow()) ?? 'an unknown time';
+  const old = step === 'confirm' ? outdated(list, changed) : null;
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
 
+  // The safe answer has the focus, so a key that is still down cannot stop anything. A list that changes, or a
+  // new one, asks again from there; a read that only confirms the list leaves the focus alone.
+  useEffect(() => box.current?.querySelector<HTMLElement>('[data-safe]')?.focus(), [changed, step]);
+
   useEffect(() => {
-    // The safe answer has the focus, so a key that is still down cannot stop anything.
-    box.current?.querySelector<HTMLElement>('[data-safe]')?.focus();
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -118,6 +124,9 @@ function StopConfirm({
     return () => document.removeEventListener('keydown', onKey, true);
   }, [cancel, sending]);
 
+  // However it closes, the keys go back to the button that opened it.
+  useEffect(() => () => document.getElementById(HOLD_ID)?.focus(), []);
+
   return createPortal(
     <div className={styles.veil}>
       <div
@@ -134,14 +143,15 @@ function StopConfirm({
           Stop everything
         </h2>
         <p id={`${id}-facts`} className={styles.facts}>
+          This stops every started request in this workspace, including any that start before the engine acts.{' '}
           {list.rows.length
-            ? `This stops ${stopText(list)}.`
+            ? `The list has ${stopText(list)}.`
             : list.more
               ? 'The newest requests are all finished. Older ones were not read, and this stops those too.'
-              : 'The engine lists nothing unfinished. This still stops what starts before you press.'}
+              : 'The engine lists nothing unfinished.'}
         </p>
         {list.rows.length ? (
-          <ul className={styles.list} aria-label="What will stop" tabIndex={0}>
+          <ul className={styles.list} aria-label="What would stop now" tabIndex={0}>
             {list.rows.map((row) => (
               <li key={row.request_id} data-request={row.request_id}>
                 <span className={styles.goal}>{row.goal}</span>
@@ -153,7 +163,10 @@ function StopConfirm({
             ))}
           </ul>
         ) : null}
-        <ListAge asOf={list.asOf} />
+        <div className={styles.age}>
+          {old ? <StateChip role="status" tone="wait">{`${old} Read ${age} ago.`}</StateChip> : <Meta>{`List read ${age} ago.`}</Meta>}
+          {old ? <Btn action={renew}>Show the new list</Btn> : null}
+        </div>
         <Meta>
           A stopped request does not go on later. New requests can still start: only veta-stop, on the machine of the
           runner, blocks those too.
@@ -163,7 +176,7 @@ function StopConfirm({
             Keep running
           </Btn>
           <Btn variant="danger" className={styles.yes} action={confirm} data-testid="system-stop-yes">
-            {sending ? 'Stopping' : list.rows.length ? `Stop ${list.more ? 'all requests' : many(list.rows.length, 'request')}` : 'Stop anyway'}
+            {sending ? 'Stopping' : step === 'listing' ? 'Reading the list' : 'Stop all requests'}
           </Btn>
         </div>
       </div>
@@ -174,7 +187,8 @@ function StopConfirm({
 
 /** One guarded stop: hold for 1.2 seconds, read what will stop, then say yes. */
 export function StopEverything() {
-  const { source, blocked, linked, ahead, list, step, note, prepare, cancel, confirm, setNote, read } = useStopEverything();
+  const { source, blocked, linked, ahead, list, changed, step, note, prepare, cancel, confirm, setNote, read } =
+    useStopEverything();
   const awake = useAwake();
   const reason = blocked ?? (step === 'listing' ? 'Reading what would stop.' : null);
   const { holding, hold } = useHold(awake && reason === null && step === 'idle', () => void prepare());
@@ -192,18 +206,29 @@ export function StopEverything() {
     };
     const yes: NamedAction = {
       name: 'system.stopConfirm',
-      label: () => 'Stop every request in the list',
-      blocked: () => (step === 'confirm' ? null : step === 'sending' ? 'The stop is on its way.' : 'Hold Stop everything first.'),
+      label: () => 'Stop every started request in this workspace',
+      // Asked again at the press itself, so a list that got old since the last picture is refused too.
+      blocked: () =>
+        step === 'sending'
+          ? 'The stop is on its way.'
+          : !list
+            ? 'Hold Stop everything first.'
+            : step === 'confirm'
+              ? outdated(list, changed)
+              : 'Reading what would stop.',
       run: () => void confirm(),
     };
     const no: NamedAction = {
       name: 'system.stopCancel',
       label: () => 'Close the list and stop nothing',
-      blocked: () => (step === 'confirm' ? null : 'There is no list open.'),
-      run: () => {
-        cancel();
-        document.getElementById(HOLD_ID)?.focus();
-      },
+      blocked: () => (list && step !== 'sending' ? null : 'There is no list open.'),
+      run: cancel,
+    };
+    const renew: NamedAction = {
+      name: 'system.stopRenew',
+      label: () => 'Read again what would stop',
+      blocked: () => (list && step === 'confirm' ? null : 'There is no list open.'),
+      run: () => void prepare(),
     };
     const again: NamedAction = {
       name: 'system.readEngine',
@@ -211,8 +236,8 @@ export function StopEverything() {
       blocked: () => (linked ? null : 'This window has no link to an engine.'),
       run: () => void read(),
     };
-    return { show, yes, no, again };
-  }, [reason, step, linked, confirm, cancel, setNote, read]);
+    return { show, yes, no, renew, again };
+  }, [reason, step, list, changed, linked, prepare, confirm, cancel, setNote, read]);
   useEffect(() => registerActions(Object.values(named)), [named]);
 
   const hintId = useId();
@@ -238,17 +263,21 @@ export function StopEverything() {
           </Btn>
           <p id={hintId} className={styles.hint}>
             {reason
-              ? 'It works in the desktop app. Without an engine, run veta-stop on the machine of the runner.'
-              : `${ahead?.rows.length ? `Stops ${stopText(ahead)}.` : ahead?.more ? 'Nothing unfinished among the newest requests.' : 'Nothing is unfinished now.'} You see the list before anything stops.`}
+              ? `${linked ? '' : 'It works in the desktop app. '}Without an engine, run veta-stop on the machine of the runner.`
+              : `${ahead?.rows.length ? `Stops all requests: ${stopText(ahead, `${ahead.rows.length} now`)}.` : ahead?.more ? 'Nothing unfinished among the newest requests.' : 'Nothing is unfinished now.'} You see the list before anything stops.`}
           </p>
-          {linked && blocked ? <Btn action={named.again}>Read again</Btn> : null}
+          {linked && blocked ? (
+            <Btn className={styles.again} action={named.again}>
+              Read again
+            </Btn>
+          ) : null}
           <p role="status" className={styles.note}>
             {note}
           </p>
         </div>
       </Panel>
-      {list && (step === 'confirm' || step === 'sending') ? (
-        <StopConfirm list={list} sending={step === 'sending'} confirm={named.yes} cancel={named.no} />
+      {list && step !== 'idle' ? (
+        <StopConfirm list={list} changed={changed} step={step} confirm={named.yes} cancel={named.no} renew={named.renew} />
       ) : null}
     </>
   );

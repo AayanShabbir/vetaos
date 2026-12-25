@@ -489,7 +489,7 @@ describe('Stop everything', () => {
 
   it('lists what will stop after the hold, and stops only after the yes', async () => {
     await open();
-    expect(document.getElementById('system-stop')).toHaveTextContent('Stops 2 requests, 1 of them with runs.');
+    expect(document.getElementById('system-stop')).toHaveTextContent('Stops all requests: 2 now, 1 of them with runs.');
     list.mockImplementation(async (before: string | null) =>
       before ? live([row('req-0', 'checking', ['running'])]) : live([row('req-3', 'active', ['queued', 'running']), row('req-2', 'draft', [])], 'req-2'),
     );
@@ -497,7 +497,7 @@ describe('Stop everything', () => {
     const dialog = screen.getByRole('alertdialog', { name: 'Stop everything' });
     // Read again at that moment, page by page, and the draft is left out.
     expect([...dialog.querySelectorAll<HTMLElement>('[data-request]')].map((item) => item.dataset.request)).toEqual(['req-3', 'req-0']);
-    expect(dialog).toHaveTextContent('This stops 2 requests, 2 of them with runs.');
+    expect(dialog).toHaveTextContent('The list has 2 requests, 2 of them with runs.');
     expect(dialog).toHaveTextContent('claude · vetaos · runs: queued, running');
     expect(within(dialog).getByRole('button', { name: 'Keep running' })).toHaveFocus();
     expect(stopAll).not.toHaveBeenCalled();
@@ -518,16 +518,16 @@ describe('Stop everything', () => {
     expect(document.getElementById('system-limits')).not.toHaveTextContent('of 4');
     await hold(HOLD_MS);
     expect(document.getElementById('panel-system')!.ownerDocument.body.textContent).not.toMatch(/\d+ (unfinished )?runs? /);
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('This stops 1 request, 1 of them with runs.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('The list has 1 request, 1 of them with runs.');
   });
 
   it('says "at least" for both numbers while there are pages it did not read', async () => {
     let page = 0;
     list.mockImplementation(async () => live([row(`req-${(page += 1)}`, 'active', ['running'])], `req-${page}`));
     await open();
-    expect(document.getElementById('system-stop')).toHaveTextContent('Stops at least 1 request, at least 1 of them with runs.');
+    expect(document.getElementById('system-stop')).toHaveTextContent('Stops all requests: at least 1 now, at least 1 of them with runs.');
     await hold(HOLD_MS);
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('This stops at least 20 requests, at least 20 of them with runs.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('The list has at least 20 requests, at least 20 of them with runs.');
   });
 
   it('does not call the engine idle when only the newest pages are finished', async () => {
@@ -563,13 +563,109 @@ describe('Stop everything', () => {
     expect(button()).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('says how old the list is, and warns when it is old', async () => {
+  const yes = () => screen.getByTestId('system-stop-yes');
+  const named = () =>
+    [...screen.getByRole('alertdialog').querySelectorAll<HTMLElement>('[data-request]')].map((item) => item.dataset.request);
+
+  it('names its scope as everything, never as a count', async () => {
     await open();
     await hold(HOLD_MS);
-    const dialog = screen.getByRole('alertdialog');
-    expect(dialog).toHaveTextContent('List read 0s ago.');
+    expect(yes()).toHaveTextContent(/^Stop all requests$/);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'This stops every started request in this workspace, including any that start before the engine acts.',
+    );
+  });
+
+  it.each([
+    ['starts', [row('req-4', 'active', ['running']), row('req-3', 'active', ['running'])], ['req-4', 'req-3']],
+    ['ends', [row('req-3', 'stopped', [])], []],
+  ])('takes the yes back when a request %s, and gives it for the new list', async (_what, requests, after) => {
+    list.mockImplementation(async () => live([row('req-3', 'active', ['running'])]));
+    await open();
+    await hold(HOLD_MS);
+    expect(named()).toEqual(['req-3']);
+    list.mockImplementation(async () => live(requests));
+    act(() => yes().focus());
+    await wait(15_000);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('The requests changed since this list.');
+    expect(yes()).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Keep running' })).toHaveFocus();
+    fireEvent.click(yes());
+    expect(pressAction('system.stopConfirm')).toMatchObject({ ok: false });
+    expect(stopAll).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the new list' }));
+    await wait(10);
+    expect(named()).toEqual(after);
+    expect(screen.queryByRole('button', { name: 'Show the new list' })).toBeNull();
+    fireEvent.click(yes());
+    await wait(10);
+    expect(stopAll).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['access is denied', async () => ({ state: 'denied' }), 'Access denied.'],
+    ['the engine is lost', async () => ({ state: 'unreachable' }), 'Rig not reachable'],
+    ['the engine goes silent', () => new Promise(() => {}), 'The engine has not answered since then.'],
+  ])('closes the list when %s, and stops nothing', async (_what, answer, why) => {
+    await open();
+    await hold(HOLD_MS);
+    list.mockImplementation(answer);
+    await wait(31_000);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.getElementById('system-stop')).toHaveTextContent('The list was closed. Nothing was stopped.');
+    expect(document.getElementById('system-stop')).toHaveTextContent(why);
+    expect(button()).toHaveFocus();
+    expect(pressAction('system.stopConfirm')).toMatchObject({ ok: false });
+    // It does not come back by itself with the engine.
+    list.mockImplementation(async () => live([row('req-3', 'active', ['running'])]));
+    await wait(15_000);
+    expect(button()).not.toHaveAttribute('aria-disabled');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(stopAll).not.toHaveBeenCalled();
+  });
+
+  it('keeps the yes, the focus and a young list while the reads confirm it', async () => {
+    await open();
+    await hold(HOLD_MS);
+    act(() => yes().focus());
     await wait(125_000);
-    expect(dialog).toHaveTextContent('List read 2m ago. For a new one, keep running and hold again.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/List read (\d|1\d)s ago\./);
+    expect(yes()).not.toHaveAttribute('aria-disabled');
+    expect(yes()).toHaveFocus();
+  });
+
+  it('wants a new list after 30 seconds when the reads cannot confirm all of it', async () => {
+    const pages = async (before: string | null) =>
+      before ? live([row('req-1', 'active', ['running'])]) : live([row('req-3', 'active', ['running'])], 'req-3');
+    list.mockImplementation(pages);
+    await open();
+    await hold(HOLD_MS);
+    expect(yes()).not.toHaveAttribute('aria-disabled');
+    await wait(31_000);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/This list is too old\. Read 3\ds ago\./);
+    fireEvent.click(yes());
+    expect(stopAll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the new list' }));
+    await wait(10);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('List read 0s ago.');
+    expect(yes()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('stays closed when the owner leaves while the new list is on its way', async () => {
+    await open();
+    await hold(HOLD_MS);
+    list.mockImplementation(async () => live([row('req-9', 'active', ['running'])]));
+    await wait(15_000);
+    let answer: (reply: unknown) => void = () => {};
+    list.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the new list' }));
+    expect(yes()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    answer(live([row('req-9', 'active', ['running'])]));
+    await wait(10);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('reads, times and holds nothing while the tab is hidden, and reads at once after that', async () => {
