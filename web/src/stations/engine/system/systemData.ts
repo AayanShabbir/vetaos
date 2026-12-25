@@ -15,11 +15,21 @@ export const MACHINE_OPTIONS: readonly MachineOption[] = [
   { value: 'cloud', label: 'Cloud', id: 'system-machine-cloud' },
 ];
 
-export interface LimitFact {
+/**
+ * One limit with the code that sets it. `code` is a piece of that file, letter for letter: a test looks it up,
+ * so a limit that changes in the code cannot stay old here.
+ */
+export type LimitFact = {
   label: string;
-  value: string;
-  ref: string;
-}
+  file: string;
+  code: readonly string[];
+} & (
+  | { kind: 'fixed'; value: string }
+  /** The request brings the number; the engine refuses one outside the range. */
+  | { kind: 'range'; min: number; max: number; unit: string }
+  /** A number of places, of which some can be taken at this moment. */
+  | { kind: 'places'; max: number }
+);
 
 export interface KeyFact {
   name: string;
@@ -72,45 +82,57 @@ export function harnessOnMachine(id: string, machine: MachineId): boolean {
   return HARNESS_SAMPLE[id]?.machine === MACHINE_INFO[machine].label;
 }
 
+const DISPATCH = 'engine/veta_engine/dispatch.py';
+const fixed = (label: string, value: string, file: string, ...code: string[]): LimitFact => ({
+  kind: 'fixed',
+  label,
+  value,
+  file,
+  code,
+});
+
+export const MINUTES_CODE = '5 <= max_minutes <= 480';
+
 const ENGINE_LIMITS = {
-  maxRuns: {
-    label: 'Request max_runs · max_minutes',
-    value: '1–20 · 5–480',
-    ref: 'engine/veta_engine/dispatch.py:577-585',
-  },
-  minutes: { label: 'Task minutes', value: '1–480', ref: 'engine/veta_engine/dispatch.py:1873-1878' },
-  repair: { label: 'Repair rounds before owner', value: '2', ref: 'engine/veta_engine/dispatch.py:860' },
-  approval: { label: 'Approval lifetime default', value: '900 s', ref: 'engine/veta_engine/ledger.py:55' },
-  events: { label: 'Event · run events', value: '8 KiB · 20 MiB', ref: 'engine/veta_engine/dispatch.py:32-33' },
-  body: { label: 'Request body cap', value: '256 KiB', ref: 'engine/veta_engine/api.py:42' },
-  adapter: { label: 'Adapter timeout · output', value: '600 s · 64 KiB', ref: 'engine/veta_engine/executor.py:23-24' },
-} as const;
+  runs: { kind: 'range', label: 'Runs in one request', min: 1, max: 20, unit: 'runs', file: DISPATCH, code: ['1 <= max_runs <= 20'] },
+  minutes: { kind: 'range', label: 'Minutes in one request', min: 5, max: 480, unit: 'min', file: DISPATCH, code: [MINUTES_CODE] },
+  taskMinutes: { kind: 'range', label: 'Minutes in one task', min: 1, max: 480, unit: 'min', file: DISPATCH, code: ['1 <= minutes <= 480'] },
+  repair: fixed('Repair rounds before owner', '2', DISPATCH, 'req["repair_rounds"] >= 2'),
+  approval: fixed('Approval lifetime default', '900 s', 'engine/veta_engine/ledger.py', '"VETA_APPROVAL_TTL_S", "900"'),
+  body: fixed('Request body', '256 KiB', 'engine/veta_engine/api.py', 'MAX_BODY_BYTES = 262144'),
+  events: fixed('Event · all of a run', '8 KiB · 20 MiB', DISPATCH, 'MAX_EVENT_BYTES = 8192', 'MAX_RUN_EVENT_BYTES = 20 * 1024 * 1024'),
+  adapter: fixed('Adapter time · output', '600 s · 64 KiB', 'engine/veta_engine/executor.py', 'timeout_s: float = 600.0', 'output_max_bytes: int = 65_536'),
+} as const satisfies Record<string, LimitFact>;
 
 export const MACHINE_INFO: Record<MachineId, MachineInfo> = {
   mac: {
     id: 'mac',
     label: 'Mac',
     host: 'VetaOS desktop client · web/ + desktop/',
-    link: 'Desktop read services over loopback · desktop/src/ledgerReadService.mjs:5',
+    link: 'Desktop read services over loopback · desktop/src/ledgerReadService.mjs',
     healthEndpoint: 'Engine GET /health/ready (engine/README.md)',
     healthNote:
       'Nothing in engine/deploy/rig runs on the Mac (engine/deploy/rig/README.md:5).',
-    limitsIntro: 'Desktop limits under desktop/src. Engine limits are enforced on the Rig.',
+    limitsIntro: 'Desktop limits.',
     limits: [
-      { label: 'Ledger read limit', value: '200 runs', ref: 'desktop/src/ledgerReadService.mjs:4' },
-      { label: 'Ledger read cap · timeout', value: '4 MiB · 5 s', ref: 'desktop/src/ledgerReadService.mjs:5-6' },
-      { label: 'Command response · timeout', value: '64 KiB · 5 s', ref: 'desktop/src/engineCommandService.mjs:65,295' },
-      { label: 'Command code · evidence', value: '4000 chars · 4 KiB', ref: 'desktop/src/engineCommandService.mjs:66-67' },
-      { label: 'Local snapshot · draft', value: '4 MiB · 256 KiB', ref: 'desktop/src/localStoreService.mjs:9-10' },
-      { label: 'Draft history', value: '8 generations', ref: 'desktop/src/localStoreService.mjs:11' },
-      { label: 'Workspace read · timeout', value: '4 MiB · 5 s', ref: 'desktop/src/workspaceReadService.mjs:4-5' },
+      fixed('Runs in one ledger read', '200', 'desktop/src/ledgerReadService.mjs', 'MAX_LIST_LIMIT = 200'),
+      fixed('Ledger read', '4 MiB', 'desktop/src/ledgerReadService.mjs', 'MAX_READ_BYTES = 4_194_304'),
+      fixed('Ledger read time', '5 s', 'desktop/src/ledgerReadService.mjs', 'LEDGER_TIMEOUT_MS = 5000'),
+      fixed('Command response', '64 KiB', 'desktop/src/engineCommandService.mjs', 'MAX_RESPONSE_BYTES = 65536'),
+      fixed('Command length', '4000 chars', 'desktop/src/engineCommandService.mjs', 'MAX_COMMAND_CODE_POINTS = 4000'),
+      fixed('Command evidence', '4 KiB', 'desktop/src/engineCommandService.mjs', 'MAX_EVIDENCE_BYTES = 4096'),
+      fixed('Local snapshot', '4 MiB', 'desktop/src/localStoreService.mjs', 'MAX_SNAPSHOT_BYTES = 4_194_304'),
+      fixed('Local draft', '256 KiB', 'desktop/src/localStoreService.mjs', 'MAX_DRAFT_BYTES = 262_144'),
+      fixed('Kept drafts', '8', 'desktop/src/localStoreService.mjs', 'MAX_DRAFT_HISTORY = 8'),
+      fixed('Workspace read', '4 MiB', 'desktop/src/workspaceReadService.mjs', 'MAX_READ_BYTES = 4_194_304'),
+      fixed('Workspace read time', '5 s', 'desktop/src/workspaceReadService.mjs', 'UPSTREAM_TIMEOUT_MS = 5000'),
     ],
     keys: [
-      { name: 'VETAOS_ENGINE_URL', ref: 'desktop/src/main.mjs:976' },
-      { name: 'VETAOS_ENGINE_SESSION_TOKEN', ref: 'desktop/src/main.mjs:977' },
-      { name: 'VETAOS_ENGINE_WORKSPACE_ID', ref: 'desktop/src/main.mjs:978' },
+      { name: 'VETAOS_ENGINE_URL', ref: 'desktop/src/main.mjs' },
+      { name: 'VETAOS_ENGINE_SESSION_TOKEN', ref: 'desktop/src/main.mjs' },
+      { name: 'VETAOS_ENGINE_WORKSPACE_ID', ref: 'desktop/src/main.mjs' },
     ],
-    keysNote: 'Desktop env only. No reader is wired: every key is Not reported.',
+    keysNote: 'In the desktop environment. Values are never read.',
     integrations: [
       { label: 'In this repo', value: 'No MCP server or hook config is checked in.' },
       { label: 'Where MCP lives', value: 'Each harness own config on this machine (Claude, AGY in the sample roster).' },
@@ -123,37 +145,37 @@ export const MACHINE_INFO: Record<MachineId, MachineInfo> = {
     id: 'rig',
     label: 'Rig',
     host: 'Not checked',
-    link: 'compose.rig.yml · ~/veta-ops/engine.env (engine/deploy/rig/README.md:18)',
+    link: 'compose.rig.yml · engine.env (engine/deploy/rig/README.md:18)',
     healthEndpoint: 'GET /health/ready · 200/503 not_ready (engine/README.md)',
     healthNote:
       'Executor disabled; 503 executor_disabled (engine/deploy/rig/README.md:58).',
-    limitsIntro: 'Engine and runner limits checked in under engine/ and runner/.',
+    limitsIntro: 'Engine and runner limits.',
     limits: [
-      { label: 'Concurrent working runs', value: '4', ref: 'engine/veta_engine/dispatch.py:31' },
-      ENGINE_LIMITS.maxRuns,
+      { kind: 'places', label: 'Runs at the same time', max: 4, file: DISPATCH, code: ['MAX_WORKING = 4'] },
+      ENGINE_LIMITS.runs,
+      ENGINE_LIMITS.minutes,
       ENGINE_LIMITS.repair,
       ENGINE_LIMITS.approval,
+      fixed('Runner memory default', '1536 MiB', 'runner/veta_runner/config.py', 'DEFAULT_LIMIT_BYTES = 1536 * MIB'),
       ENGINE_LIMITS.body,
       ENGINE_LIMITS.events,
       ENGINE_LIMITS.adapter,
-      { label: 'Runner memory default', value: '1536 MiB', ref: 'runner/veta_runner/config.py:12' },
     ],
     keys: [
-      { name: 'VETA_ENGINE_DSN', ref: 'engine/deploy/rig/README.md:18' },
-      { name: 'VETA_ENGINE_PORT', ref: 'engine/deploy/rig/README.md:25' },
-      { name: 'VETA_ENGINE_SESSIONS', ref: 'engine/veta_engine/auth.py:34' },
-      { name: 'VETA_RUNNER_TOKEN', ref: 'engine/veta_engine/dispatch.py:360' },
-      { name: 'VETA_APPROVAL_TTL_S', ref: 'engine/veta_engine/ledger.py:55' },
+      { name: 'VETA_ENGINE_DSN', ref: 'engine/deploy/rig/README.md' },
+      { name: 'VETA_ENGINE_PORT', ref: 'engine/deploy/rig/README.md' },
+      { name: 'VETA_ENGINE_SESSIONS', ref: 'engine/veta_engine/auth.py' },
+      { name: 'VETA_RUNNER_TOKEN', ref: 'engine/veta_engine/dispatch.py' },
+      { name: 'VETA_APPROVAL_TTL_S', ref: 'engine/veta_engine/ledger.py' },
     ],
-    keysNote:
-      'Env file ~/veta-ops/engine.env is mode 600 and never printed. Keys: Not reported.',
+    keysNote: 'In engine.env on the Rig. Values are never read.',
     integrations: [
       { label: 'In this repo', value: 'No MCP server or hook config is checked in.' },
       { label: 'Where MCP lives', value: 'Each harness own config. The Engine reads no MCP settings.' },
       { label: 'Where hooks live', value: 'Each harness own config. The Engine runs no hooks.' },
       {
         label: 'Engine modules',
-        value: 'VETA_MODULES_DIR → roles.toml, vetaos.toml (dispatch.py:179)',
+        value: 'VETA_MODULES_DIR → roles.toml, vetaos.toml (engine/veta_engine/dispatch.py)',
       },
       { label: 'Runner modules', value: 'VETA_RUNNER_MODULES_DIR → <harness>/module.toml (runner/README.md)' },
     ],
@@ -166,21 +188,22 @@ export const MACHINE_INFO: Record<MachineId, MachineInfo> = {
     link: 'Provider harness APIs · no VetaOS endpoint in this repo',
     healthEndpoint: 'None in this repo',
     healthNote: 'Sample cloud harnesses: Perplexity and Grok. No reader is wired.',
-    limitsIntro: 'No deployment limits for Cloud. The Engine still caps every run it dispatches.',
+    limitsIntro: 'The Engine caps Cloud runs too.',
     limits: [
-      ENGINE_LIMITS.maxRuns,
+      ENGINE_LIMITS.runs,
       ENGINE_LIMITS.minutes,
+      ENGINE_LIMITS.taskMinutes,
       ENGINE_LIMITS.repair,
       ENGINE_LIMITS.approval,
-      ENGINE_LIMITS.events,
       ENGINE_LIMITS.body,
+      ENGINE_LIMITS.events,
       ENGINE_LIMITS.adapter,
     ],
     keys: [
       { name: 'VetaOS engine keys', ref: 'no Cloud deployment checked in' },
       { name: 'Harness provider keys', ref: 'outside this repo' },
     ],
-    keysNote: 'No key is read or shown. Provider credentials live outside VetaOS.',
+    keysNote: 'Provider keys live outside VetaOS.',
     integrations: [
       { label: 'In this repo', value: 'No MCP server or hook config is checked in.' },
       { label: 'Where MCP lives', value: 'Provider-side harness configuration; not in this repo.' },

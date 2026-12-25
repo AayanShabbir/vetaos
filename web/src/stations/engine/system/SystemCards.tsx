@@ -1,125 +1,108 @@
-import { useState } from 'react';
-import { Btn, KeyValue, Meta, Panel, Segments, StateChip } from '../../../components/kit/kit';
+import { useEffect, useMemo, useState } from 'react';
+import { registerActions, type NamedAction } from '../../../actions/namedActions';
+import { Panel, type Source } from '../../../components/deck';
+import { Btn, Meta, StateChip } from '../../../components/kit/kit';
 import { useOptics } from '../../../hooks/useOptics';
-import styles from './EngineSystemView.module.css';
 import {
+  harnessOnMachine,
   MACHINE_INFO,
   MCP_STATEMENT,
-  MINUTES_MAX,
-  MINUTES_MIN,
   REVIEW_ORDER,
   ROLES_SOURCE,
   ROLE_FACTS,
-  clearDefaults,
-  defaultRequest,
-  harnessLabel,
-  harnessOnMachine,
-  readDefaults,
-  writeDefaults,
   type MachineId,
-  type RequestDefaults,
 } from './systemData';
+import styles from './SystemCards.module.css';
 
-export function SystemMachineCard({ machine }: { machine: MachineId }) {
+/** What is bundled from the repository: true when this was built, and maybe not on the machine now. */
+export const fromCode = (reason: string): Source => ({ state: 'stale', asOf: null, reason });
+
+interface CardProps {
+  machine: MachineId;
+  hidden?: boolean;
+}
+
+export function SystemMachineCard({ machine, hidden }: CardProps) {
   const info = MACHINE_INFO[machine];
   return (
-    <Panel id="system-rig" className={styles.card} title="Engine link and health" meta="Read-only · No live reader">
-      <div id="system-rig-details" className={styles.stack}>
-        <KeyValue
-          rows={[
-            ['Host', info.host],
-            ['Link', info.link],
-            ['Health endpoint', info.healthEndpoint],
-            [
-              'Health',
-              <StateChip key="health" id="system-health-status" tone="idle">
-                Not checked
-              </StateChip>,
-            ],
-          ]}
-        />
-      </div>
+    <Panel
+      id="system-rig"
+      hidden={hidden}
+      title="Engine link and health"
+      source={{ state: 'unknown', asOf: null, reason: 'No live reader asks this machine.' }}
+    >
+      <dl id="system-rig-details" className={styles.facts}>
+        <dt>Health</dt>
+        <dd>
+          <StateChip id="system-health-status" tone="idle">
+            Not checked
+          </StateChip>
+        </dd>
+        <dt>Host</dt>
+        <dd>{info.host}</dd>
+        <dt>Link</dt>
+        <dd>{info.link}</dd>
+        <dt>Endpoint</dt>
+        <dd>{info.healthEndpoint}</dd>
+      </dl>
       <Meta>{info.healthNote}</Meta>
     </Panel>
   );
 }
 
-export function SystemHarnessRolesCard({ machine }: { machine: MachineId }) {
-  const machineLabel = MACHINE_INFO[machine].label;
+export function SystemHarnessRolesCard({ machine, hidden }: CardProps) {
   return (
     <Panel
       id="system-runtimes"
-      className={styles.card}
+      hidden={hidden}
       title="Harnesses and roles"
-      meta={`Checked-in copy of ${ROLES_SOURCE} · Read-only`}
+      source={fromCode(
+        `Read-only copy of ${ROLES_SOURCE}. Review order: ${REVIEW_ORDER.join(' → ')}. Machine column: sample.`,
+      )}
     >
       <div id="system-runtime-rows">
-        <table className={styles.rolesTable} aria-label="Harness roles">
+        <table className={styles.roles} aria-label="Harness roles">
           <thead>
             <tr>
               <th scope="col">Harness</th>
-              <th scope="col">Kinds · first is default</th>
-              <th scope="col">May dispatch</th>
-              <th scope="col">On {machineLabel}</th>
+              <th scope="col">Kinds, default first</th>
+              <th scope="col">Starts</th>
+              <th scope="col">On {MACHINE_INFO[machine].label}</th>
             </tr>
           </thead>
           <tbody>
-            {ROLE_FACTS.map((fact) => (
-              <tr key={fact.key}>
-                <td>
-                  <code className={styles.key}>{fact.key}</code>
-                </td>
-                <td>{fact.kinds.join(' · ')}</td>
-                <td>{fact.mayDispatch.join(', ')}</td>
-                <td className={harnessOnMachine(fact.key, machine) ? styles.on : styles.off}>
-                  {harnessOnMachine(fact.key, machine) ? 'Yes' : 'No'}
-                </td>
-              </tr>
-            ))}
+            {ROLE_FACTS.map((fact) => {
+              const here = harnessOnMachine(fact.key, machine);
+              return (
+                <tr key={fact.key} data-here={here}>
+                  <th scope="row">{fact.key}</th>
+                  <td>{fact.kinds.join(' · ')}</td>
+                  <td>{fact.mayDispatch.map((name) => (name === '*' ? 'all' : name === fact.key ? 'itself' : name)).join(', ')}</td>
+                  <td>{here ? '■ Yes' : 'No'}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
-      <div className={styles.rolesFoot}>
-        <Meta>Review order: {REVIEW_ORDER.join(' → ')} (roles.toml [review])</Meta>
-        <Meta>403 role_mismatch / role_forbidden in roles.toml. Machine column: sample.</Meta>
-      </div>
     </Panel>
   );
 }
 
-export function SystemLimitsCard({ machine }: { machine: MachineId }) {
-  const info = MACHINE_INFO[machine];
-  return (
-    <Panel id="system-limits" className={styles.card} title="Limits" meta="Read-only · File and line for each limit">
-      <Meta>{info.limitsIntro}</Meta>
-      <ul id="system-limits-list" className={styles.factList}>
-        {info.limits.map((item) => (
-          <li key={item.label} className={styles.factRow}>
-            <span className={styles.factLabel}>{item.label}</span>
-            <span className={styles.factValue}>{item.value}</span>
-            <code className={styles.ref}>{item.ref}</code>
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
-}
-
-export function SystemAccessCard({ machine }: { machine: MachineId }) {
+export function SystemAccessCard({ machine }: CardProps) {
   const info = MACHINE_INFO[machine];
   return (
     <Panel
       id="system-security-posture"
-      className={styles.card}
-      title="Access and keys"
-      meta="Read-only · Status only, never a value"
+      title="Keys"
+      source={{ state: 'unknown', asOf: null, reason: 'No reader says which keys are set. Read-only.' }}
     >
-      <ul id="system-access-keys" className={styles.factList}>
+      <ul id="system-access-keys" className={styles.keys}>
         {info.keys.map((item) => (
-          <li key={item.name} className={styles.factRow}>
-            <code className={`${styles.key} ${styles.factLabel}`}>{item.name}</code>
+          <li key={item.name} title={item.ref}>
+            <span className={styles.key}>{item.name}</span>
+            <span className={styles.ref}>{item.ref.split('/').pop()}</span>
             <StateChip tone="idle">Not reported</StateChip>
-            <code className={styles.ref}>{item.ref}</code>
           </li>
         ))}
       </ul>
@@ -128,142 +111,55 @@ export function SystemAccessCard({ machine }: { machine: MachineId }) {
   );
 }
 
-export function SystemIntegrationsCard({ machine }: { machine: MachineId }) {
-  const info = MACHINE_INFO[machine];
+export function SystemIntegrationsCard({ machine, hidden }: CardProps) {
   return (
-    <Panel id="system-mcp-hooks" className={styles.card} title="MCP and hooks" meta="Read-only">
-      <Meta>{MCP_STATEMENT}</Meta>
-      <KeyValue rows={info.integrations.map((row) => [row.label, row.value] as const)} />
+    <Panel id="system-mcp-hooks" hidden={hidden} title="MCP and hooks" source={fromCode(MCP_STATEMENT)}>
+      <dl className={styles.facts}>
+        {MACHINE_INFO[machine].integrations.map((row) => (
+          <div key={row.label} className={styles.pair}>
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
     </Panel>
   );
 }
 
-export function SystemDefaultsCard({ machine }: { machine: MachineId }) {
-  const info = MACHINE_INFO[machine];
-  const [stored, setStored] = useState<RequestDefaults>(() => readDefaults(machine));
-  const [draft, setDraft] = useState(() => String(stored.minutes));
-
-  const options = info.harnessIds.map((id) => ({
-    value: id,
-    label: harnessLabel(id),
-    id: `system-default-harness-${id}`,
-  }));
-
-  const save = (next: RequestDefaults) => {
-    setStored(next);
-    writeDefaults(machine, next);
-  };
-
-  const selectHarness = (harness: string) => save({ harness, minutes: stored.minutes });
-
-  const onMinutesChange = (raw: string) => {
-    setDraft(raw);
-    const parsed = Number.parseInt(raw, 10);
-    if (Number.isInteger(parsed) && parsed >= MINUTES_MIN && parsed <= MINUTES_MAX) {
-      save({ harness: stored.harness, minutes: parsed });
-    }
-  };
-
-  const commitMinutes = (raw: string) => {
-    const parsed = Number.parseInt(raw, 10);
-    const minutes = Number.isFinite(parsed)
-      ? Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, parsed))
-      : stored.minutes;
-    setDraft(String(minutes));
-    if (minutes !== stored.minutes) save({ harness: stored.harness, minutes });
-  };
-
-  const reset = () => {
-    clearDefaults(machine);
-    const next = defaultRequest(machine);
-    setStored(next);
-    setDraft(String(next.minutes));
-  };
-
-  return (
-    <Panel
-      id="system-request-defaults"
-      className={`${styles.card} ${styles.grow}`}
-      title="Request defaults"
-      meta={`For ${info.label} · 5–480 min (engine/veta_engine/dispatch.py:583)`}
-      actions={
-        <Btn id="system-defaults-reset" variant="quiet" onClick={reset}>
-          Reset
-        </Btn>
-      }
-    >
-      <Segments
-        label="Harness"
-        ariaLabel={`Preferred harness for ${info.label}`}
-        value={stored.harness}
-        onSelect={selectHarness}
-        options={options}
-      />
-      <div className={styles.budgetRow}>
-        <span className={styles.budgetLabel}>Minute budget</span>
-        <input
-          id="system-budget-minutes"
-          className={styles.budgetInput}
-          type="number"
-          min={MINUTES_MIN}
-          max={MINUTES_MAX}
-          step={5}
-          aria-label={`Minute budget for ${info.label}`}
-          value={draft}
-          onChange={(event) => onMinutesChange(event.target.value)}
-          onBlur={(event) => commitMinutes(event.target.value)}
-        />
-        <span className={styles.budgetRange}>5–480 min</span>
-      </div>
-      <div className={styles.defaultsFoot}>
-        <Meta>
-          <span id="system-defaults-note">Saved on this device only.</span> No backend exists to write engine config.
-        </Meta>
-      </div>
-    </Panel>
-  );
-}
-
-export function SystemAppearanceCard() {
+export function SystemAppearanceCard({ hidden }: { hidden?: boolean }) {
   const { optics, setReducedMotion, setHighContrast, setReduceTransparency } = useOptics();
+  const [readAt] = useState(() => new Date().toISOString());
   const switches = [
     {
       id: 'sys-switch-motion',
       label: 'Reduced motion',
       desc: 'Still frames that keep updating.',
       checked: optics.reducedMotion,
-      toggle: () => setReducedMotion(!optics.reducedMotion),
+      set: setReducedMotion,
     },
     {
       id: 'sys-switch-contrast',
       label: 'High contrast',
-      desc: 'Opaque plates & crisp focus rings.',
+      desc: 'Stronger ink and lines.',
       checked: optics.highContrast,
-      toggle: () => setHighContrast(!optics.highContrast),
+      set: setHighContrast,
     },
     {
       id: 'sys-switch-transparency',
       label: 'Reduce transparency',
       desc: 'Use opaque surfaces.',
       checked: optics.reduceTransparency,
-      toggle: () => setReduceTransparency(!optics.reduceTransparency),
+      set: setReduceTransparency,
     },
   ];
 
   return (
-    <Panel
-      id="system-optics-studio"
-      className={`${styles.card} ${styles.grow}`}
-      title="Appearance"
-      meta="This window · same on every machine"
-    >
+    <Panel id="system-optics-studio" hidden={hidden} title="Appearance" source={{ state: 'live', asOf: readAt }}>
       <div className={styles.switches}>
         {switches.map((item) => (
           <div key={item.id} className={styles.switchRow}>
-            <div>
-              <span>{item.label}</span>
-              <span className={styles.switchDesc}>{item.desc}</span>
-            </div>
+            <span>{item.label}</span>
+            <Meta>{item.desc}</Meta>
             <Btn
               id={item.id}
               variant={item.checked ? 'chosen' : 'outline'}
@@ -271,7 +167,7 @@ export function SystemAppearanceCard() {
               role="switch"
               aria-checked={item.checked}
               aria-label={`Toggle ${item.label}`}
-              onClick={item.toggle}
+              onClick={() => item.set(!item.checked)}
             >
               {item.checked ? 'On' : 'Off'}
             </Btn>
@@ -279,8 +175,31 @@ export function SystemAppearanceCard() {
         ))}
       </div>
       <Meta>
-        <span id="system-optics-readout">Theme {optics.theme}</span>
+        <span id="system-optics-readout">Theme {optics.theme}</span> · this window, the same on every machine
       </Meta>
     </Panel>
   );
+}
+
+export type ReferenceId = 'link' | 'roles' | 'hooks' | 'appearance' | 'files';
+export const REFERENCES: readonly { id: ReferenceId; label: string }[] = [
+  { id: 'link', label: 'Link and health' },
+  { id: 'roles', label: 'Roles' },
+  { id: 'hooks', label: 'MCP and hooks' },
+  { id: 'files', label: 'Config files' },
+  { id: 'appearance', label: 'Appearance' },
+];
+
+/** The same choice by name, for the command line and for Veta. */
+export function useShowReference(show: (id: ReferenceId) => void) {
+  const action = useMemo<NamedAction>(
+    () => ({
+      name: 'system.show',
+      label: (id) => `Show ${REFERENCES.find((item) => item.id === id)?.label ?? 'a part of System'}`,
+      blocked: (id) => (REFERENCES.some((item) => item.id === id) ? null : 'There is no such part on this screen.'),
+      run: (id) => show(id as ReferenceId),
+    }),
+    [show],
+  );
+  useEffect(() => registerActions([action]), [action]);
 }

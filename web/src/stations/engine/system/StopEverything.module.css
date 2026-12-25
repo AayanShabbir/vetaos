@@ -1,0 +1,186 @@
+.stop {
+  display: grid;
+  gap: 8px;
+}
+
+.stop p {
+  margin: 0;
+}
+
+.stop .hold {
+  position: relative;
+  justify-content: flex-start;
+  height: 40px;
+  padding: 0 16px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+/* The fill is the hold: it is full when the list opens. */
+.stop .hold::before {
+  position: absolute;
+  inset: 0;
+  border-right: 2px solid var(--hv-status-offline);
+  background: var(--apple-red-soft);
+  content: '';
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.stop .hold[data-holding]::before {
+  opacity: 1;
+  transform: scaleX(1);
+  transition: transform 1200ms linear;
+}
+
+.hold > * {
+  position: relative;
+}
+
+.stop .hold[data-holding] {
+  color: var(--text-primary);
+}
+
+.mark {
+  width: 12px;
+  height: 12px;
+  background: currentcolor;
+}
+
+.stop .hold[aria-disabled] .mark {
+  border: 1px solid currentcolor;
+  background: none;
+}
+
+.label {
+  font: 500 var(--type-body-size)/20px var(--font-mono);
+}
+
+.how {
+  margin-left: auto;
+}
+
+.hint {
+  color: var(--text-secondary);
+}
+
+.note {
+  color: var(--text-primary);
+}
+
+.note:empty {
+  display: none;
+}
+
+/* The confirm lies over the whole window, in the middle, so nothing else can be pressed. */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--bg-backdrop-modal);
+}
+
+.confirm {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  gap: 16px;
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  max-height: min(720px, 100%);
+  padding: 24px;
+  border: 1px solid var(--hv-status-offline);
+  background: var(--hv-surface);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.title > span {
+  width: 16px;
+  height: 16px;
+  background: var(--hv-status-offline);
+}
+
+.facts {
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+}
+
+.list {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: solid var(--hv-edge-dim);
+  border-width: 1px 0;
+  list-style: none;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.list:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+  padding: 8px 0;
+}
+
+.list li + li {
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.goal {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.who {
+  grid-column: 1 / -1;
+}
+
+.answers {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.answers > * {
+  height: 40px;
+  padding: 0 24px;
+}
+
+.confirm .yes:hover {
+  background: var(--hv-status-offline);
+  color: var(--hv-surface-obsidian);
+}
+
+/* Reduced motion: the same time in four steps, so the hold still shows how far it is. */
+@media (prefers-reduced-motion: reduce) {
+  .stop .hold[data-holding]::before {
+    transition-timing-function: steps(4);
+  }
+}
+
+:root[data-motion='reduced'] .stop .hold[data-holding]::before {
+  transition-timing-function: steps(4);
+}

@@ -1,0 +1,166 @@
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.pair {
+  display: contents;
+}
+
+.facts dt {
+  color: var(--text-secondary);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.roles {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.roles th,
+.roles td {
+  height: 20px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.roles :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.roles :is(th, td):last-child {
+  width: 64px;
+  padding-right: 0;
+}
+
+.roles thead th {
+  border-bottom-color: var(--border-hairline-strong);
+  color: var(--text-tertiary);
+}
+
+.roles [data-here='true'] > * {
+  color: var(--text-primary);
+}
+
+.roles tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.keys {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keys li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.key {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ref {
+  display: none;
+  flex: 1;
+  color: var(--text-tertiary);
+  text-align: right;
+}
+
+.switches {
+  display: grid;
+  gap: 8px;
+}
+
+.switchRow {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+}
+
+.switchRow .switch {
+  width: 56px;
+}
+
+.code {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  color: var(--text-secondary);
+  font: 400 var(--type-data-size)/18px var(--font-mono);
+  overflow-wrap: anywhere;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+  white-space: pre-wrap;
+}
+
+.code:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+/* On a small window the nine rows stand in two columns. The words over the first serve both. */
+@media (width < 2400px) {
+  .roles,
+  .roles thead {
+    display: block;
+  }
+
+  .roles tbody {
+    display: grid;
+    grid-template-rows: repeat(5, auto);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    column-gap: 32px;
+  }
+
+  .roles tr {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr) 54px 44px;
+    border-bottom: 1px solid var(--hv-edge-dim);
+  }
+
+  .roles thead tr {
+    width: calc(50% - 16px);
+    border-bottom: 0;
+  }
+
+  .roles tr > *,
+  .roles :is(th, td):last-child {
+    width: auto;
+    padding: 0;
+    border: 0;
+    line-height: 20px;
+  }
+}
+
+@media (width >= 2400px) {
+  .ref {
+    display: block;
+  }
+
+  .roles th,
+  .roles td {
+    height: 28px;
+  }
+}

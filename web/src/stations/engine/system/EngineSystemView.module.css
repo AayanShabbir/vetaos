@@ -1,243 +1,104 @@
-/* Two columns of settings cards, three on ultrawide, filling the Engine frame without page scroll. */
+/* The hero with its evidence on the left, what the owner can do about it on the right. */
 .body {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 392px;
   grid-template-rows: minmax(0, 1fr);
-  gap: 8px;
+  gap: 16px;
   min-height: 0;
-  font: var(--type-label-size)/16px var(--font-ui);
-  color: var(--hv-text-primary);
+  margin: 0 -4px -4px;
+  padding: 0 4px 4px;
+  overflow: auto;
+  background: var(--bg-void);
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
 }
 
+.main,
 .column {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
 }
 
-.card {
+.column > * {
   flex: none;
 }
 
-.grow {
-  flex: 1 1 auto;
+.column > :last-child {
+  flex: 1 0 auto;
 }
 
-.stack {
+.main > .hero {
+  flex: 1 0 560px;
+}
+
+.reference {
   display: flex;
   flex-direction: column;
+  flex: none;
   gap: 4px;
+  min-width: 0;
+  height: 240px;
+  padding-top: 8px;
 }
 
-.key {
-  font: var(--type-label-size)/16px var(--font-mono);
-  color: var(--hv-accent);
+.reference > section {
+  flex: 1;
 }
 
-.on {
-  color: var(--hv-accent);
+.reference > section[hidden] {
+  display: none;
 }
 
-.off {
-  color: var(--hv-text-secondary);
-}
-
-.rolesTable {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font: var(--type-label-size)/16px var(--font-ui);
-}
-
-.rolesTable th {
-  height: 24px;
-  padding: 0 6px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--hv-edge-dim);
-  color: var(--hv-text-secondary);
-  font: var(--type-label-size)/16px var(--font-mono);
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rolesTable td {
-  height: 26px;
-  padding: 0 6px;
-  overflow: hidden;
-  border-bottom: 1px solid color-mix(in srgb, var(--hv-text-primary) 10%, transparent);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rolesTable th:nth-child(1),
-.rolesTable td:nth-child(1) {
-  width: 88px;
-}
-
-.rolesTable th:nth-child(3),
-.rolesTable td:nth-child(3) {
-  width: 104px;
-}
-
-.rolesTable th:nth-child(4),
-.rolesTable td:nth-child(4) {
-  width: 64px;
-}
-
-.rolesFoot {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.factList {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.factRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  column-gap: 8px;
-  padding: 3px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--hv-text-primary) 10%, transparent);
-  line-height: 16px;
-}
-
-.factRow:last-child {
-  border-bottom: 0;
-}
-
-.factLabel {
-  flex: 1 1 auto;
-  color: var(--hv-text-secondary);
-}
-
-.factValue {
-  flex: none;
-  color: var(--hv-text-primary);
-  font-weight: 600;
-}
-
-.ref {
-  flex: none;
-  margin-left: auto;
-  overflow-wrap: anywhere;
-  color: var(--hv-text-secondary);
-  font: var(--type-label-size)/16px var(--font-mono);
-}
-
-.switches {
+.tabs {
   display: flex;
   flex: none;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.switchRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.switchDesc {
-  display: block;
-  color: var(--hv-text-secondary);
-}
-
-.switch {
-  width: 48px;
-}
-
-.budgetRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.budgetLabel {
-  color: var(--hv-text-secondary);
-  font: var(--type-label-size)/16px var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.budgetInput {
-  width: 72px;
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: color-mix(in srgb, var(--hv-surface) 66%, transparent);
-  color: var(--hv-text-primary);
-  font: var(--type-label-size)/16px var(--font-mono);
-}
-
-.budgetInput:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: -2px;
-}
-
-.budgetRange {
-  color: var(--hv-text-secondary);
-  font: var(--type-label-size)/16px var(--font-mono);
-}
-
-.defaultsFoot {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: auto;
-}
-
-.files {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  gap: 8px;
-  min-height: 0;
-}
-
-.file {
-  min-height: 0;
-}
-
-.code {
-  margin: 0;
-  overflow: auto;
-  color: var(--hv-text-primary);
-  font: var(--type-data-size)/18px var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.code:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: -2px;
+  gap: 16px;
 }
 
 @media (width >= 2400px) {
   .body {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) repeat(2, clamp(480px, 17.5vw, 640px));
+    gap: 24px;
   }
 
-  /* Ragged column ends close up: the last card takes the difference. */
-  .column > :last-child {
-    flex: 1 1 auto;
+  .main,
+  .column {
+    gap: 16px;
+  }
+
+  .column > .rest {
+    flex: 1 1 0;
+  }
+
+  .under {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    height: 232px;
+  }
+}
+
+/* Narrow, the answer takes more lines beside the dials. */
+@media (width < 1400px) {
+  .main > .hero {
+    flex-basis: 616px;
+  }
+}
+
+/* A small window gets one column that scrolls, never a cut panel. */
+@media (width < 1180px) {
+  .body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .main,
+  .column {
+    flex: none;
   }
 }
