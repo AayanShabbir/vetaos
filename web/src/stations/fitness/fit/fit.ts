@@ -1,7 +1,8 @@
 /**
  * The load model of rust/veta-fit in the browser, until its wasm build is part of the app. Same
  * formulas, same names, same JSON shape; the README there has them in plain words. No clock in here.
- * What is not known is null, with a reason. It is never 0.
+ * What is not known is null, with a reason. It is never 0. The crate also reads `weigh_ins` and own `lifts`;
+ * nothing on this screen writes them yet, so they are not in here.
  */
 import { findLift, shareOf, type Lift } from './lifts';
 import { forRegions, hoursOf, REGIONS, type RegionId } from './regions';
@@ -23,13 +24,15 @@ export interface FitLog {
   injuries: Partial<Record<RegionId, number>>;
 }
 
-export type Reason = 'short_history' | 'no_body_weight' | 'no_weight';
+/** `unknown_exercise` is only for all regions together: nobody can say which of them the lift trained. */
+export type Reason = 'short_history' | 'no_body_weight' | 'no_weight' | 'unknown_exercise';
 
 export interface Reading {
   load_7d: number | null;
   load_28d_weekly: number | null;
   strain: number | null;
   recovery: number | null;
+  /** A set without an effort counts as the hardest: `recovery` may be too low. */
   effort_missing: boolean;
   last_trained: string | null;
   reason: Reason | null;
@@ -113,13 +116,14 @@ function makeRow(set: FitSet, body: number | null): Row {
   const lift = findLift(set.exercise);
   const percent = lift?.body ?? 0;
   let moved: Maybe;
-  if (percent && body === null) moved = 'no_body_weight';
+  if (!lift) moved = 'unknown_exercise';
+  else if (percent && body === null) moved = 'no_body_weight';
   else if (set.weight_g === null) moved = 'no_weight';
-  else moved = Math.max(0, (body ?? 0) * percent + set.weight_g * 100);
+  else moved = Math.max(0, (body ?? 0) * percent + set.weight_g * lift.counts);
   return { set, at: Date.parse(set.time), lift, moved };
 }
 
-const shareIn = (row: Row, part: Part) => (!row.lift ? 0 : part === null ? 100 : shareOf(row.lift, part));
+const shareIn = (row: Row, part: Part) => (part === null ? 100 : row.lift ? shareOf(row.lift, part) : 0);
 
 /** Load of one set for a region, or for the whole lift, in kilogram x reps. */
 export function loadOf(row: Row, part: Part): Maybe {
@@ -128,8 +132,8 @@ export function loadOf(row: Row, part: Part): Maybe {
   return isReason(row.moved) ? row.moved : (row.moved * row.set.reps * share) / UNITS_PER_KG;
 }
 
-/** 1 up to effort 5, then in a straight line to 1.2 at effort 10. */
-export const effortFactor = (effort: number | null) => 1 + 0.2 * Math.max(0, ((effort ?? 5) - 5) / 5);
+/** 1 up to effort 5, then in a straight line to 1.2 at effort 10. Not known counts as 10. */
+export const effortFactor = (effort: number | null) => 1 + 0.2 * Math.max(0, ((effort ?? 10) - 5) / 5);
 
 function sum(rows: readonly Row[], part: Part): Maybe {
   // In whole units, so that adding is exact.
@@ -167,9 +171,21 @@ export class Ledger {
     this.rows = [...logged, ...planned.map(make)].sort((a, b) => a.at - b.at);
   }
 
+  /** How many rows are not later than `time`. Halves the list, so a long log costs no more. */
+  private countUntil(time: number) {
+    let low = 0;
+    let high = this.rows.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.rows[middle]!.at <= time) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
   /** The rows in the `length` up to and including `end`. */
   window(end: number, length: number): Row[] {
-    return this.rows.filter((row) => row.at > end - length && row.at <= end);
+    return this.rows.slice(this.countUntil(end - length), this.countUntil(end));
   }
 
   /** How long the log reaches back before `end`. Null without a log. */
@@ -242,7 +258,9 @@ export class Ledger {
       hours += hoursOf(region);
       return this.reading(region, end, recovery);
     });
-    const mean = total as Maybe;
+    // A set of an unknown lift could be felt anywhere.
+    const felt = sum(this.window(end, LONGEST_RECOVERY), null);
+    const mean = isReason(total as Maybe) || !isReason(felt) ? (total as Maybe) : felt;
     return {
       at,
       regions,

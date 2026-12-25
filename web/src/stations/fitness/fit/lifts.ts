@@ -103,6 +103,8 @@ export interface Lift {
   name: string;
   group: string;
   body: number;
+  /** Percent of the logged weight that counts. Below 100 on a slope. */
+  counts: number;
   shares: ReadonlyArray<readonly [RegionId, number]>;
 }
 
@@ -119,12 +121,16 @@ export function liftName(id: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** A sled on rails at 45 degrees: about 70 percent of its weight pushes back. */
+const SLEDS = ['hack_squat', 'leg_press'];
+
 export const LIFTS: readonly Lift[] = Object.entries(TABLE).flatMap(([group, rows]) =>
   rows.map(([id, body, shares]) => ({
     id,
     name: liftName(id),
     group,
     body,
+    counts: SLEDS.includes(id) ? 70 : 100,
     shares: shares.split(' ').map((part) => {
       const [region, percent] = part.split(':');
       return [region as RegionId, Number(percent)] as const;
@@ -140,3 +146,9 @@ export const findLift = (id: string) => BY_ID.get(id);
 /** Percent of a lift that a region carries. */
 export const shareOf = (lift: Lift, region: RegionId) =>
   lift.shares.find(([id]) => id === region)?.[1] ?? 0;
+
+/** The lifts that a region carries at least a fifth of, the largest share first. */
+export const liftsFor = (region: RegionId) =>
+  LIFTS.filter((lift) => shareOf(lift, region) >= 20)
+    .sort((a, b) => shareOf(b, region) - shareOf(a, region))
+    .slice(0, 8);

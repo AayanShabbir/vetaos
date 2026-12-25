@@ -14,6 +14,9 @@ export function sayWeight(grams: number, unit: WeightUnit): string {
   return `${value.toLocaleString('en-US').replace('-', '−')} ${unit}`;
 }
 
+/** The number alone, as it is typed. */
+export const bareWeight = (grams: number, unit: WeightUnit) => String(Math.round((grams / GRAMS[unit]) * 10) / 10);
+
 export const EMPTY_LOG: FitLog = { sets: [], body_weight_g: null, injuries: {} };
 
 export interface TypedLog {

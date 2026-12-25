@@ -3,10 +3,11 @@ import { ActionButton } from '../../../actions/ActionButton';
 import { Btn, Meta, Segments } from '../../../components/kit/kit';
 import { decimals, Panel, whole } from '../../../components/deck';
 import { REASON_WORDS, restOf } from '../fit/facts';
-import { findLift, LIFT_GROUPS, LIFTS, liftName, shareOf } from '../fit/lifts';
+import { findLift, LIFT_GROUPS, LIFTS, liftName, liftsFor, shareOf } from '../fit/lifts';
 import { REGION_NAMES, REGIONS, type RegionId } from '../fit/regions';
-import { sayWeight, type WeightUnit } from '../fit/typedLog';
+import { bareWeight, sayWeight, type WeightUnit } from '../fit/typedLog';
 import type { Draft, Fitness, PlannedLift } from '../useFitness';
+import { Shares } from './Shares';
 import styles from './Work.module.css';
 
 const UNITS = [
@@ -15,9 +16,6 @@ const UNITS = [
 ] as const;
 
 const percent = (value: number | null) => (value === null ? 'not known' : `${Math.round(value * 100)}%`);
-
-/** The number alone, as it is typed. */
-const bareWeight = (grams: number, unit: WeightUnit) => sayWeight(grams, unit).split(' ')[0]!.replace(',', '');
 
 /** "3 × 8 × 80 kg, effort 8", or "8, 8, 7 × 80 kg". A body-weight lift says what was added to the body. */
 export function sayLift(
@@ -53,13 +51,7 @@ function LiftChoice({ value, region, onChange }: {
   region: RegionId;
   onChange: (id: string) => void;
 }) {
-  const near = useMemo(
-    () =>
-      LIFTS.filter((lift) => shareOf(lift, region) >= 20)
-        .sort((a, b) => shareOf(b, region) - shareOf(a, region))
-        .slice(0, 8),
-    [region],
-  );
+  const near = useMemo(() => liftsFor(region), [region]);
   return (
     <select value={value} onChange={(event) => onChange(event.target.value)} data-testid="fitness-lift">
       <optgroup label={`Most for ${REGION_NAMES[region].toLowerCase()}`}>
@@ -158,7 +150,7 @@ function Effect({ fitness }: { fitness: Fitness }) {
 
 /** One set of fields for both jobs: see what a lift would do, or write down that it was done. */
 export function Bench({ fitness }: { fitness: Fitness }) {
-  const { actions, draft, lastWeight, plan, problem, region, said, removed, setDraft, source, choice, typed, unit } = fitness;
+  const { actions, day, draft, lastWeight, plan, problem, region, said, removed, setDraft, source, choice, typed, unit } = fitness;
   const set = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
   const lift = findLift(draft.exercise);
   // Escape in a field leaves the field, not the screen.
@@ -199,7 +191,7 @@ export function Bench({ fitness }: { fitness: Fitness }) {
             onChange={(id) => set({ exercise: id.replace(':', '') })}
           />
         </Field>
-        <Field label={lift?.body ? 'Added' : 'Weight'}>{number('weight', lift?.body ? '0' : lastWeight === null ? '' : `${bareWeight(lastWeight, unit)}`)}</Field>
+        <Field label={lift?.body ? 'Added' : 'Weight'}>{number('weight', lift?.body ? '0' : lastWeight === null ? '' : bareWeight(lastWeight, unit))}</Field>
         <Field label="Reps">{number('reps')}</Field>
         <Field label="Sets">{number('sets')}</Field>
         <Field label="Effort">{number('effort', '1–10')}</Field>
@@ -222,8 +214,8 @@ export function Bench({ fitness }: { fitness: Fitness }) {
         </div>
       </form>
       <p className={styles.said} role="status">
-        {said || (problem ? problem : `${lift?.name}: ${lift?.shares.map(([id, part]) => `${REGION_NAMES[id].toLowerCase()} ${part}%`).join(', ')}.`)}
-        {removed.length ? (
+        {said || problem}
+        {said && removed.length ? (
           <ActionButton action={actions.setRestore} className={styles.undo}>
             Undo
           </ActionButton>
@@ -235,7 +227,10 @@ export function Bench({ fitness }: { fitness: Fitness }) {
             {plan.map((line, index) => (
               <li key={index}>
                 <span>{liftName(line.exercise)}</span>
-                <Meta>{sayLift(line, Array<number>(line.sets).fill(line.reps), unit)}</Meta>
+                <Meta>
+                  {sayLift(line, Array<number>(line.sets).fill(line.reps), unit)}
+                  {line.own ? '' : ', as last time'}
+                </Meta>
                 <Btn
                   icon
                   variant="quiet"
@@ -254,18 +249,32 @@ export function Bench({ fitness }: { fitness: Fitness }) {
               Empty the plan
             </Btn>
           </div>
+          {plan.every((line) => line.own) ? null : (
+            <p className={styles.wrong}>◆ {actions.planLog.blocked()}</p>
+          )}
           <Effect fitness={fitness} />
         </>
       ) : (
-        <p className={styles.note}>
-          The plan is empty. Add a lift and the body shows what it hits and what is still tired.
-          {lastWeight === null ? '' : ' An empty weight means the one of last time.'}
-        </p>
+        <>
+          <Shares
+            label={`What ${lift?.name.toLowerCase()} hits`}
+            rows={(lift?.shares ?? []).map(([id, percent]) => ({
+              id,
+              name: REGION_NAMES[id],
+              percent,
+              tired: restOf(day.regions[id].recovery) === 'tired',
+            }))}
+          />
+          <p className={styles.note}>
+            Add it to the plan to see it on the body.
+            {lastWeight === null ? '' : ' An empty weight means the one of last time.'}
+          </p>
+        </>
       )}
       <div className={styles.kept}>
         {choice === 'typed' || typed.log.sets.length ? <BodyWeight fitness={fitness} /> : null}
         <p className={styles.note}>
-          Sets you log are kept in local storage of this browser for now.
+          Sets are kept in local storage of this browser for now.
           {choice === 'sample' ? ' The first one opens your own log.' : ''}
         </p>
       </div>

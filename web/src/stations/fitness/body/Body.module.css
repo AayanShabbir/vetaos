@@ -312,6 +312,10 @@
   content: '';
 }
 
+.key [data-mark='unknown']::before {
+  border-style: dashed;
+}
+
 .key [data-mark='resting']::before {
   background: color-mix(in srgb, var(--text-primary) 40%, var(--hv-surface-obsidian));
 }

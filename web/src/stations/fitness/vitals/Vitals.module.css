@@ -994,8 +994,8 @@
     grid-template:
       'ready rows view' minmax(320px, 1fr)
       'ready rows sleep' 160px
-      'ready rows work' 64px
-      'ready notes work' 168px / 344px minmax(0, 1.15fr) minmax(0, 1fr);
+      'ready rows work' 108px
+      'ready notes work' 124px / 344px minmax(0, 1.15fr) minmax(0, 1fr);
     height: 0;
     min-height: 780px;
   }

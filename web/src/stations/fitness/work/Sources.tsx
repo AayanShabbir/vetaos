@@ -27,21 +27,16 @@ function stateBody(state: StationDataState, noun: string): string {
   return `${SOURCE} is not connected in this build. Nothing on this screen comes from them.`;
 }
 
-function Open({ action, caption }: { action: NamedAction; caption: string }) {
-  return (
-    <div className={styles.open}>
-      <Btn action={action} data-testid="fitness-open-connections">
-        Open Connections
-      </Btn>
-      <p data-testid="fitness-scope-caption">{caption}</p>
-    </div>
-  );
-}
+const OpenConnections = ({ action }: { action: NamedAction }) => (
+  <Btn action={action} data-testid="fitness-open-connections">
+    Open Connections
+  </Btn>
+);
 
 const MARK: Record<StationDataState, string> = { denied: '⊘', empty: '○', unavailable: '◇' };
 const HEADING: Record<StationDataState, string> = { denied: 'Access denied', empty: 'Empty', unavailable: 'Unavailable' };
 
-/** One line about the apps that could feed this screen. It opens for the reason and the way there. */
+/** One line about the apps that could feed this screen, with the way there. It opens for the reason. */
 export function SourceLine({ state, pane, noun, action }: {
   state: StationDataState;
   pane: string;
@@ -56,40 +51,45 @@ export function SourceLine({ state, pane, noun, action }: {
     box.current.querySelector('summary')?.focus();
   };
   return (
-    <details
-      ref={box}
-      className={styles.line}
-      data-testid={`fitness-${pane}-state`}
-      data-state={state}
-      role={state === 'denied' ? 'alert' : undefined}
-      onKeyDown={onKeyDown}
-    >
-      <summary>
-        <span className={styles.mark} aria-hidden="true">
-          {MARK[state]}
-        </span>
-        <SourceLabel
-          source={SOURCE}
-          stateLabel={stationStateLabel(state)}
-          region={pane}
-          testId={`fitness-${pane}-source`}
-        />
-      </summary>
-      <div className={styles.more}>
-        <h3>{HEADING[state]}</h3>
-        <p>{stateBody(state, noun)}</p>
-        {state === 'denied' ? (
-          <p data-testid="fitness-denied-cleared">Access denied. No rows shown. No cached fallback.</p>
-        ) : null}
-        <p>
-          Route{' '}
-          <ActionButton action={action} className={styles.route} data-testid="fitness-route-connections">
-            Settings, Connections
-          </ActionButton>
-        </p>
-        {state === 'empty' ? null : <Open action={action} caption={state === 'denied' ? SCOPE.denied : SCOPE.look} />}
-      </div>
-    </details>
+    <div className={styles.source}>
+      <details
+        ref={box}
+        className={styles.line}
+        data-testid={`fitness-${pane}-state`}
+        data-state={state}
+        role={state === 'denied' ? 'alert' : undefined}
+        onKeyDown={onKeyDown}
+      >
+        <summary>
+          <span className={styles.mark} aria-hidden="true">
+            {MARK[state]}
+          </span>
+          <SourceLabel
+            source={SOURCE}
+            stateLabel={stationStateLabel(state)}
+            region={pane}
+            testId={`fitness-${pane}-source`}
+          />
+        </summary>
+        <div className={styles.more}>
+          <h3>{HEADING[state]}</h3>
+          <p>{stateBody(state, noun)}</p>
+          {state === 'denied' ? (
+            <p data-testid="fitness-denied-cleared">Access denied. No rows shown. No cached fallback.</p>
+          ) : null}
+          <p>
+            Route{' '}
+            <ActionButton action={action} className={styles.route} data-testid="fitness-route-connections">
+              Settings, Connections
+            </ActionButton>
+          </p>
+          {state === 'empty' ? null : (
+            <p data-testid="fitness-scope-caption">{state === 'denied' ? SCOPE.denied : SCOPE.look}</p>
+          )}
+        </div>
+      </details>
+      {state === 'empty' ? null : <OpenConnections action={action} />}
+    </div>
   );
 }
 
@@ -102,6 +102,7 @@ function Inspector({ tag, action, onClose }: { tag: string; action: NamedAction;
         rows={[
           ['State', '◇ Unverified'],
           ['Last sync', 'Not probed'],
+          ['Reason', 'Not probed'],
           ['Freshness cutoff', 'UNKNOWN'],
           [
             'Route',
@@ -186,7 +187,10 @@ export function Providers({ pane, action }: { pane: string; action: NamedAction 
             From these three: No training rings, targets, or readings are drawn until a read succeeds. The rest
             of this screen is a sample, or what you typed in.
           </p>
-          <Open action={action} caption={SCOPE.look} />
+          <div className={styles.open}>
+            <OpenConnections action={action} />
+            <p data-testid="fitness-scope-caption">{SCOPE.look}</p>
+          </div>
         </section>
         <div>
           <p className={styles.quiet} data-testid="fitness-sources-provenance">
