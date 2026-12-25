@@ -712,6 +712,26 @@ fn test_check_base_cache_round_trip_permissions_and_bad_files() {
 }
 
 #[test]
+fn test_check_base_names_are_sorted_on_save_and_on_load() {
+    let tmp = tempfile::tempdir().unwrap();
+    let names = ["z::1".to_string(), "a::1".to_string()];
+    save_check_base(tmp.path(), "r", "b", "c", &names).unwrap();
+    let dir = tmp.path().join(CHECK_BASE_DIR);
+    let file = fs::read_dir(dir).unwrap().next().unwrap().unwrap().path();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains(r#"["a::1","z::1"]"#), "{text}");
+    fs::write(
+        &file,
+        text.replace(r#"["a::1","z::1"]"#, r#"["z::1","a::1"]"#),
+    )
+    .unwrap();
+    assert_eq!(
+        load_check_base(tmp.path(), "r", "b", "c").unwrap(),
+        ["a::1", "z::1"]
+    );
+}
+
+#[test]
 fn test_command_times_script_and_untrusted_reader() {
     let tmp = tempfile::tempdir().unwrap();
     let results = tmp.path().join("results");
@@ -772,10 +792,24 @@ fn test_command_times_script_and_untrusted_reader() {
     assert_eq!(times[0].0, 1);
 
     // bad, oversized, symlinked and missing timing files never fail a read
-    assert_eq!(
-        parse_command_times(b"1 5\n2 7\nx 3\n3 -1\n4 9 extra\n9999 4\n5\n6 4.5\n"),
-        vec![(1, 5), (2, 7)]
-    );
+    assert_eq!(parse_command_times(b"1 5\n2 7\n"), vec![(1, 5), (2, 7)]);
+    assert_eq!(parse_command_times(b"1024 0"), vec![(1024, 0)]);
+    assert_eq!(parse_command_times(b""), Vec::new());
+    // one wrong line makes the file unusable, as in the Python runner
+    let too_long = format!("1 {}\n", "9".repeat(19));
+    for data in [
+        "1025 3\n",
+        "0 1\n1 2\n",
+        "1 5\n2 7\nx 3\n",
+        "1 5\n3 -1\n",
+        "1  2\n",
+        "1 2\n\n",
+        "1 5\r2 7\n",
+        "1 5\r\n",
+        &too_long,
+    ] {
+        assert_eq!(parse_command_times(data.as_bytes()), Vec::new(), "{data:?}");
+    }
     let bad_dir = tmp.path().join("bad");
     fs::create_dir(&bad_dir).unwrap();
     fs::write(bad_dir.join(COMMAND_TIMES_NAME), b"junk\n1 two\n").unwrap();

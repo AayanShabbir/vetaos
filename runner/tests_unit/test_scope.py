@@ -219,3 +219,14 @@ def test_harness_mounts_exclude_git_host_and_set_git_optional_locks(tmp_path, mo
     env = [harness[i + 1] for i, arg in enumerate(harness) if arg == "-e"]
     assert mounts and not any("git-host" in mount for mount in mounts)
     assert "GIT_OPTIONAL_LOCKS=0" in env
+
+
+def test_a_file_name_that_is_not_utf8_is_refused_as_in_the_rust_runner(tmp_path):
+    work = _make_repo(tmp_path)
+    before = snapshot_tree(work / ".git")
+    with open(os.fsencode(work / "src") + b"/bad\xff.txt", "w") as handle:
+        handle.write("x\n")
+    with pytest.raises(ScopeViolation, match="^file name is not UTF-8: src/bad\ufffd.txt$"):
+        check_scope(work, ["src/"], before)
+    with pytest.raises(ScopeViolation, match="not UTF-8"):
+        build_patch(work, tmp_path / "tmp.index")

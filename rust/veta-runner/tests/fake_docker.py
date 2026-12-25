@@ -85,6 +85,8 @@ def main():
             if results and index < len(junits) and junits[index] is not None:
                 Path(results).mkdir(parents=True, exist_ok=True)
                 (Path(results) / "junit.xml").write_text(junits[index])
+            if results and index in config.get("second_result_in", []):
+                (Path(results) / "b.xml").write_text(junits[index])
         if role == "harness":
             work = mount(ARGS, "/work")
             home = mount(ARGS, "/home/agent")
@@ -107,6 +109,11 @@ def main():
                         # to a runner that is not root: the same as another user's 0600 file
                         os.chmod(target, 0)
                         os.chmod(target.parent, 0)
+                for rel, target in (config.get("home_links") or {}).items():
+                    (Path(home) / rel).unlink()
+                    (Path(home) / rel).symlink_to(target)
+            for name, text in (config.get("out_files") or {}).items():
+                (Path(mount(ARGS, "/out")) / name).write_text(text)
             captured = {}
             if veta:
                 for name in ("task", "pass", "webgate_url", "webgate_pass", "patch"):

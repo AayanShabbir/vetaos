@@ -668,15 +668,32 @@ pub fn changed_file_over(
     Ok(None)
 }
 
+fn git_with_index(
+    args: &[&str],
+    work_dir: &Path,
+    index_path: &Path,
+    git_dir: Option<&Path>,
+) -> Result<Vec<u8>, ScopeError> {
+    let extra = [("GIT_INDEX_FILE", index_path.as_os_str())];
+    let (code, stdout, stderr) =
+        git_capture(args, Some(work_dir), git_dir, None, &extra, None, 120)
+            .map_err(|why| ScopeError::Git(format!("git {} failed: {why}", args.join(" "))))?;
+    if code != 0 {
+        return Err(ScopeError::Git(format!(
+            "git {} failed: {}",
+            args.join(" "),
+            detail(&stderr)
+        )));
+    }
+    Ok(stdout)
+}
+
 pub fn build_patch(
     work_dir: &Path,
     index_path: &Path,
     git_dir: Option<&Path>,
 ) -> Result<Vec<u8>, ScopeError> {
     precheck_tree(work_dir)?;
-    let git_tree = git_dir
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| work_dir.join(".git"));
     match fs::remove_file(index_path) {
         Ok(()) => {}
         Err(exc) if exc.kind() == ErrorKind::NotFound => {}
@@ -692,29 +709,42 @@ pub fn build_patch(
         &["add", "-A"],
         &["diff", "--cached", "--binary", "--full-index", "HEAD"],
     ];
-    let env = GitEnv::new()?;
     let mut result = Vec::new();
     for command_args in commands {
-        let command = git_safe_command(command_args, Some(work_dir), Some(&git_tree));
-        let (code, stdout, stderr) = run_captured(
-            &command,
-            &env,
-            None,
-            &[("GIT_INDEX_FILE", index_path.as_os_str())],
-            None,
-            120,
-        )
-        .map_err(|why| ScopeError::Git(format!("git {} failed: {why}", command_args.join(" "))))?;
-        if code != 0 {
-            return Err(ScopeError::Git(format!(
-                "git {} failed: {}",
-                command_args.join(" "),
-                detail(&stderr)
-            )));
-        }
-        if command_args[0] == "diff" {
-            result = stdout;
-        }
+        result = git_with_index(command_args, work_dir, index_path, git_dir)?;
     }
     Ok(result)
+}
+
+/// Whether a value is in the patch that build_patch just made at `index_path`, or in a file it changes.
+///
+/// A binary patch packs the bytes, so git also prints the old and the new side of each file, whole and as they are.
+pub fn change_holds_value(
+    work_dir: &Path,
+    index_path: &Path,
+    patch: &[u8],
+    values: &[String],
+    git_dir: Option<&Path>,
+) -> Result<bool, ScopeError> {
+    if patch.is_empty() || values.iter().all(String::is_empty) {
+        return Ok(false);
+    }
+    let sides = git_with_index(
+        &[
+            "diff",
+            "--cached",
+            "--text",
+            "--no-renames",
+            "--unified=1000000000",
+            "HEAD",
+        ],
+        work_dir,
+        index_path,
+        git_dir,
+    )?;
+    let holds = |data: &[u8], value: &str| data.windows(value.len()).any(|w| w == value.as_bytes());
+    Ok(values
+        .iter()
+        .filter(|value| !value.is_empty())
+        .any(|value| holds(patch, value) || holds(&sides, value)))
 }

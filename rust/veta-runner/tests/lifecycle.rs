@@ -1748,3 +1748,268 @@ async fn test_evidence_redacts_a_non_json_login_file() {
     let log = fs::read_to_string(world.state_dir.join("evidence/r-plain/container.log")).unwrap();
     assert!(!log.contains(&token) && log.contains("[secret]"), "{log}");
 }
+
+// ------------------------------------------------------------------ review of 7afeb51
+
+fn made_up(name: &str) -> String {
+    format!("{}-{}", [name, "login"].join("-"), "v".repeat(20))
+}
+
+/// A run folder with a clone, a login file in its home and one change that holds `token`.
+fn leaking_scratch(world: &World, run_id: &str, token: &str) -> PathBuf {
+    let scratch = world.state_dir.join("runs").join(run_id);
+    fs::create_dir_all(scratch.join("home/.fake")).unwrap();
+    let login = json!({"access_token": token}).to_string();
+    fs::write(scratch.join("home/.fake/creds.json"), login).unwrap();
+    clone_work(&scratch, &world.repo_base.join("fixture"));
+    fs::write(scratch.join("work/src/a.txt"), format!("leaked {token}\n")).unwrap();
+    world.config(json!({"log_lines": [format!("log {token}")]}));
+    scratch
+}
+
+fn saved(world: &World, run_id: &str, name: &str) -> String {
+    fs::read_to_string(world.state_dir.join("evidence").join(run_id).join(name)).unwrap()
+}
+
+fn assert_withheld(world: &World, run_id: &str) {
+    let reason = saved(world, run_id, "reason.txt");
+    assert!(reason.contains("login file not read"), "{reason}");
+    for name in ["container.log", "work.patch"] {
+        let text = saved(world, run_id, name);
+        assert!(text.starts_with(&format!("{name} not saved")), "{text}");
+    }
+}
+
+fn commit_all(world: &mut World) {
+    let repo = world.repo_base.join("fixture");
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .arg("-C")
+            .arg(&repo)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    };
+    git(&["add", "."]);
+    git(&["commit", "-qm", "more"]);
+    world.base_sha = git(&["rev-parse", "HEAD"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_login_in_a_folder_closed_to_the_runner_is_opened_once_or_counts_as_unreadable() {
+    let world = World::new();
+    let runner = world.runner(None);
+    let token = made_up("closed");
+    for (count, recorded) in [(1, false), (2, true)] {
+        let run_id = format!("closed-{recorded}");
+        let scratch = leaking_scratch(&world, &run_id, &token);
+        if recorded {
+            fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
+        }
+        let folder = scratch.join("home/.fake");
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+        runner
+            .save_evidence(&run_id, Some("cid"), Some(&scratch))
+            .await;
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(saved(&world, &run_id, "container.log"), "log [secret]\n");
+        assert!(saved(&world, &run_id, "work.patch").contains("contained a secret value"));
+        let helpers = world.calls();
+        let helpers = helpers
+            .iter()
+            .filter(|call| call.iter().any(|arg| arg == "/usr/bin/chmod"));
+        assert_eq!(helpers.count(), count, "one try for each evidence");
+    }
+    // an error that the helper cannot mend: the folder is a file now
+    let scratch = leaking_scratch(&world, "not-a-folder", &token);
+    fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
+    fs::remove_dir_all(scratch.join("home/.fake")).unwrap();
+    fs::write(scratch.join("home/.fake"), "").unwrap();
+    runner
+        .save_evidence("not-a-folder", Some("cid"), Some(&scratch))
+        .await;
+    assert_withheld(&world, "not-a-folder");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_login_value_inside_a_binary_file_is_refused() {
+    let token = made_up("binary");
+    let plain = [b"\0start\n".as_slice(), &b"x\n".repeat(50), b"end\n"].concat();
+    let secret = [&plain, token.as_bytes(), b"\n", &b"x\n".repeat(50)].concat();
+    let longer = [secret.as_slice(), b"more\n"].concat();
+    for (side, old, new, code) in [
+        ("new", &plain, &secret, json!("secret_in_patch")),
+        ("old", &secret, &plain, json!("secret_in_patch")),
+        ("unchanged-part", &secret, &longer, json!("secret_in_patch")),
+        (
+            "none",
+            &plain,
+            &[&plain[..], b"more\n"].concat(),
+            json!(null),
+        ),
+    ] {
+        let mut world = World::new();
+        fs::write(world.repo_base.join("fixture/src/b.bin"), old).unwrap();
+        commit_all(&mut world);
+        world.config(json!({
+            "home_files": {".fake/creds.json": json!({"access_token": token}).to_string()},
+            "harness_bytes": {"src/b.bin": base64_encode(new)},
+        }));
+        let runner = Arc::new(world.runner(None));
+        let payload = claim_and_wait(&runner, &world.engine, world.meta(side, json!({}))).await;
+        assert_eq!(payload["code"], code, "{side}: {payload}");
+        let patch = payload["patch"].as_str().unwrap_or("none");
+        assert_eq!(patch.contains("GIT binary patch"), side == "none", "{side}");
+
+        let scratch = leaking_scratch(&world, "binary", &token);
+        fs::write(scratch.join("work/src/a.txt"), "a\n").unwrap();
+        fs::write(scratch.join("work/src/b.bin"), new).unwrap();
+        fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
+        runner.save_evidence("binary", None, Some(&scratch)).await;
+        let patch = saved(&world, "binary", "work.patch");
+        assert_eq!(patch.contains("GIT binary patch"), side == "none", "{side}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_login_renewed_during_the_run_does_not_go_out_in_events_or_the_report() {
+    let world = World::new();
+    let (old, new) = (made_up("old"), made_up("new"));
+    let login =
+        |token: &str| json!({"account": "account@example.com", "access_token": token}).to_string();
+    fs::write(
+        world.state_dir.join("creds/fake/.fake/creds.json"),
+        login(&old),
+    )
+    .unwrap();
+    let text = format!("old={old} new={new}");
+    world.config(json!({
+        "home_files": {".fake/creds.json": login(&new)},
+        "log_lines": [text, format!("{}{new}", "x".repeat(8180))],
+        "out_files": {"report.json": json!({"text": text}).to_string()},
+    }));
+    let runner = Arc::new(world.runner(None));
+    let payload = claim_and_wait(&runner, &world.engine, world.meta("renewed", json!({}))).await;
+    assert_eq!(payload["outcome"], "succeeded", "{payload}");
+    let report = payload["report"].as_str().unwrap();
+    assert_eq!(report, r#"{"text":"old=[secret] new=[secret]"}"#);
+    let events = world.engine.events_text().replace("stdout ", "");
+    assert!(events.contains("old=[secret] new=[secret]"), "{events}");
+    assert!(events.contains("xxx[secret]"), "{events}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_login_unreadable_at_the_verdict_fails_the_run_without_patch_or_report() {
+    let token = made_up("hidden");
+    for changed in [true, false] {
+        let world = World::new();
+        let hidden = world.tmp.path().join("hidden");
+        fs::write(&hidden, json!({"access_token": token}).to_string()).unwrap();
+        let files = if changed {
+            json!({"src/a.txt": format!("leak {token}\n")})
+        } else {
+            json!({})
+        };
+        world.config(json!({
+            "home_links": {".fake/creds.json": hidden},
+            "harness_files": files,
+            "log_lines": [format!("one {token}"), "two"],
+            "out_files": {"report.json": json!({"text": token}).to_string()},
+        }));
+        let runner = Arc::new(world.runner(None));
+        let payload = claim_and_wait(&runner, &world.engine, world.meta("hidden", json!({}))).await;
+        assert_eq!(payload["outcome"], "failed", "{payload}");
+        assert_eq!(payload["code"], "login_unreadable");
+        assert!(payload["patch"].is_null() && payload["patch_sha256"].is_null());
+        assert!(payload.get("report").is_none());
+        // the live output is withheld too, and not with one helper container for each line
+        let events = world.engine.events_text();
+        let withheld = "stdout [output withheld: a login file could not be read]";
+        assert_eq!(events.matches(withheld).count(), 2, "{events}");
+        assert!(!events.contains(&token) && !events.contains("two"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_stored_login_that_cannot_be_read_fails_the_run_too() {
+    let world = World::new();
+    let stored = world.state_dir.join("creds/fake/.fake/creds.json");
+    fs::remove_file(&stored).unwrap();
+    fs::create_dir(&stored).unwrap();
+    world.config(json!({
+        "harness_files": {"src/new.txt": "inside\n"},
+        "out_files": {"report.json": json!({"text": "t"}).to_string()},
+    }));
+    let runner = Arc::new(world.runner(None));
+    let meta = world.meta("stored", json!({"account": "not verified"}));
+    let payload = claim_and_wait(&runner, &world.engine, meta).await;
+    assert_eq!(payload["code"], "login_unreadable", "{payload}");
+    assert!(payload["patch"].is_null() && payload.get("report").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_log_cut_at_the_limit_does_not_end_in_half_a_login_value() {
+    let world = World::new();
+    let runner = world.runner(None);
+    let token = made_up("cut");
+    let scratch = leaking_scratch(&world, "cut", &token);
+    let filler = "x".repeat(1024 * 1024 - "first\n".len() - 15);
+    world.config(json!({"log_lines": ["first", format!("{filler}{token}"), "last"]}));
+    runner
+        .save_evidence("cut", Some("cid"), Some(&scratch))
+        .await;
+    let log = saved(&world, "cut", "container.log");
+    let tail = log.get(log.len().saturating_sub(80)..).unwrap();
+    assert_eq!(tail, "first\n[log cut here: the rest is not saved]\n");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_recorded_login_path_that_is_not_utf8_counts_as_an_unreadable_login() {
+    let world = World::new();
+    let runner = world.runner(None);
+    let scratch = leaking_scratch(&world, "bad-path", &made_up("path"));
+    fs::remove_dir_all(scratch.join("home/.fake")).unwrap();
+    fs::write(scratch.join("credential_path"), b"\xff\xfe").unwrap();
+    runner
+        .save_evidence("bad-path", Some("cid"), Some(&scratch))
+        .await;
+    assert_withheld(&world, "bad-path");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_result_file_missing_in_pass_two_or_three_fails_the_check() {
+    for (lost_in, stage) in [(1, "old_tests"), (2, "delivered")] {
+        let mut world = World::new();
+        let config = world.repo_base.join("fixture/modules/repos/fixture.toml");
+        let text = fs::read_to_string(&config).unwrap();
+        let first = r#""/results/junit.xml""#;
+        fs::write(
+            &config,
+            text.replace(first, &format!(r#"{first}, "/results/b.xml""#)),
+        )
+        .unwrap();
+        commit_all(&mut world);
+        let patch = make_patch(
+            &world.repo_base,
+            world.tmp.path(),
+            &[("tests/test_new.py", "new\n")], // passes 2 and 3 run apart
+        );
+        let names = junit(&[("calc", "a", None)]);
+        let present: Vec<usize> = (0..3).filter(|index| *index != lost_in).collect();
+        world.config(json!({
+            "check_exits": [0, 0, 0],
+            "junit": [names, names, names],
+            "second_result_in": present,
+        }));
+        let runner = Arc::new(world.runner(None));
+        let meta = json!({"harness": "check", "account": null, "paths": [], "patch": patch});
+        let payload = claim_and_wait(&runner, &world.engine, world.meta("lost", meta)).await;
+        assert_eq!(payload["code"], "check_failed", "{payload}");
+        let report: Value = serde_json::from_str(payload["report"].as_str().unwrap()).unwrap();
+        assert_eq!(report["stage"], stage);
+        assert_eq!(report["failed"], json!(["/results/b.xml"]));
+    }
+}

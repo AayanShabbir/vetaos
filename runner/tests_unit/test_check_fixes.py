@@ -2,6 +2,7 @@
 import hashlib
 import json
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -79,29 +80,33 @@ def test_base_names_survive_a_runner_restart_and_file_is_private(tmp_path, monke
     assert _finished(restarted)["outcome"] == "succeeded"
 
 
-def _damage(kind, path):
+def _damage(kind, path, base_sha):
     path.parent.mkdir(parents=True, exist_ok=True)
-    valid = json.dumps({"repo": "fixture", "base_sha": "x", "config_sha": "y", "names": ["a"]})
+    # every other field is right, so that only the damage itself can make the file unusable
+    good = {"repo": "fixture", "base_sha": base_sha, "names": ["calc::a"],
+            "config_sha": hashlib.sha256(CHECK_TOML.encode()).hexdigest()}
     if kind == "bad_json":
         path.write_text("{not json")
     elif kind == "wrong_key":
-        path.write_text(json.dumps({"repo": "other", "base_sha": "x", "config_sha": "y", "names": ["a"]}))
+        path.write_text(json.dumps({**good, "repo": "other"}))
     elif kind == "empty_names":
-        path.write_text(json.dumps({"repo": "fixture", "base_sha": "x", "config_sha": "y", "names": []}))
+        path.write_text(json.dumps({**good, "names": []}))
+    elif kind == "empty_name":
+        path.write_text(json.dumps({**good, "names": [""]}))
     elif kind == "symlink":
         target = path.parent / "target.json"
-        target.write_text(valid)
+        target.write_text(json.dumps(good))
         path.symlink_to(target)
     elif kind == "oversize":
-        path.write_text(valid.replace("a", "a" * (1024 * 1024 + 1)))
+        path.write_text(json.dumps({**good, "names": ["a" * (1024 * 1024 + 1)]}))
 
 
-@pytest.mark.parametrize("kind", ["bad_json", "wrong_key", "empty_names", "symlink", "oversize"])
+@pytest.mark.parametrize("kind", ["bad_json", "wrong_key", "empty_names", "empty_name", "symlink", "oversize"])
 def test_a_damaged_or_wrong_base_names_file_counts_as_missing(tmp_path, monkeypatch, kind):
     _repo, base_sha = _make_repo(tmp_path / "repos", {
         "modules/repos/fixture.toml": CHECK_TOML, "src/calc.py": "base\n",
         "tests/run_tests.py": "x\n", "tests/test_old.py": "old\n"})
-    _damage(kind, _cache_path(tmp_path / "state", base_sha))
+    _damage(kind, _cache_path(tmp_path / "state", base_sha), base_sha)
     runner = _runner(tmp_path, base_sha)
     calls = []
     _run_check_with_fake_docker(tmp_path, monkeypatch, lambda _i, _a: (0, PASS), runner=runner, calls=calls)
@@ -177,3 +182,38 @@ def test_bad_or_oversized_command_times_never_fail_a_run(tmp_path, monkeypatch):
         command_times={1: "bad line\n", 2: "1 " + "9" * 5000 + "\n"})
     assert _finished(runner)["outcome"] == "succeeded"
     assert not any(": check pass " in line and " command " in line for line in logs)
+
+
+def test_one_wrong_line_makes_the_command_times_unusable_as_in_the_rust_runner(tmp_path):
+    def read(data):
+        (tmp_path / "veta-command-times").write_bytes(data)
+        return check.read_command_times(tmp_path)
+
+    assert read(b"1 5\n2 7\n") == [(1, 5), (2, 7)] and read(b"1024 0") == [(1024, 0)] and read(b"") == []
+    for data in (b"1025 3\n", b"0 1\n1 2\n", b"1 5\n2 7\nx 3\n", b"1 5\n3 -1\n", b"1  2\n", b"1 2\n\n",
+                 b"1 5\r2 7\n", b"1 5\r\n", b"1 " + b"9" * 19 + b"\n"):
+        assert read(data) == [], data
+
+
+# ------------------------------------------------------------------ 5 a result file that a pass did not write
+
+@pytest.mark.parametrize("lost_in", [2, 3])
+def test_a_result_file_missing_in_pass_two_or_three_fails_the_check(tmp_path, monkeypatch, lost_in):
+    files = {"modules/repos/fixture.toml": CHECK_TOML.replace('"/results/junit.xml"', '"/results/junit.xml", "/results/b.xml"'),
+             "src/calc.py": "base\n", "tests/run_tests.py": "x\n", "tests/test_old.py": "old\n"}
+    repo, base_sha = _make_repo(tmp_path / "repos", files)
+    patch = _make_patch(repo, tmp_path, {"tests/test_new.py": "new\n"})  # passes 2 and 3 run apart
+
+    def behave(index, args):
+        if index != lost_in:
+            mount = next(arg for arg in args if arg.endswith(":/results"))
+            Path(mount.removesuffix(":/results"), "b.xml").write_text(PASS)
+        return 0, PASS
+
+    runner, _calls, _exits, _meta = _run_check_with_fake_docker(
+        tmp_path, monkeypatch, behave, patch_text=patch, existing_repo=(repo, base_sha))
+    payload = _finished(runner)
+    assert (payload["outcome"], payload["code"]) == ("failed", "check_failed")
+    report = json.loads(payload["report"])
+    assert report["failed"] == ["/results/b.xml"]
+    assert report["stage"] == {2: "old_tests", 3: "delivered"}[lost_in]

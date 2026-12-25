@@ -140,6 +140,10 @@ def precheck_tree(work_dir) -> None:
         for name in names:
             path = os.path.join(directory, name)
             rel = os.path.relpath(path, root).replace(os.sep, "/")
+            # The same rule as in the Rust runner: paths are compared as text from here on.
+            text = os.fsencode(rel).decode("utf-8", "replace")
+            if text != rel:
+                raise ScopeViolation(f"file name is not UTF-8: {text}")
             try:
                 info = os.lstat(path)
             except OSError as exc:
@@ -283,11 +287,27 @@ def changed_file_over(work_dir, limit_bytes: int, git_dir=None):
     return None
 
 
+def _git_with_index(command, work_dir, index_path, git_dir) -> bytes:
+    with git_environment({"GIT_INDEX_FILE": str(index_path)}) as env:
+        try:
+            proc = subprocess.run(
+                git_safe_command(command, work_dir=work_dir, git_dir=git_dir),
+                capture_output=True,
+                env=env,
+                timeout=120,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ScopeError(f"git {' '.join(command)} timed out") from exc
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").strip()[:400]
+        raise ScopeError(f"git {' '.join(command)} failed: {detail}")
+    return proc.stdout
+
+
 def build_patch(work_dir, index_path, git_dir=None) -> bytes:
     work = Path(work_dir)
     index = Path(index_path)
     precheck_tree(work)
-    git_tree = Path(git_dir) if git_dir is not None else work / ".git"
     index.unlink(missing_ok=True)
     commands = (
         ("read-tree", "HEAD"),
@@ -295,17 +315,20 @@ def build_patch(work_dir, index_path, git_dir=None) -> bytes:
         ("diff", "--cached", "--binary", "--full-index", "HEAD"),
     )
     result = b""
-    with git_environment({"GIT_INDEX_FILE": str(index)}) as env:
-        for command in commands:
-            proc = subprocess.run(
-                git_safe_command(command, work_dir=work, git_dir=git_tree),
-                capture_output=True,
-                env=env,
-                timeout=120,
-            )
-            if proc.returncode != 0:
-                detail = proc.stderr.decode("utf-8", "replace").strip()[:400]
-                raise ScopeError(f"git {' '.join(command)} failed: {detail}")
-            if command[0] == "diff":
-                result = proc.stdout
+    for command in commands:
+        result = _git_with_index(command, work, index, git_dir)
     return result
+
+
+def change_holds_value(work_dir, index_path, patch: bytes, values, git_dir=None) -> bool:
+    """Whether a value is in the patch that build_patch just made at `index_path`, or in a file it changes.
+
+    A binary patch packs the bytes, so git also prints the old and the new side of each file, whole and as they are.
+    """
+    wanted = [value.encode("utf-8", "surrogatepass") for value in values if value]
+    if not patch or not wanted:
+        return False
+    sides = _git_with_index(
+        ("diff", "--cached", "--text", "--no-renames", "--unified=1000000000", "HEAD"), work_dir, index_path, git_dir
+    )
+    return any(value in patch or value in sides for value in wanted)
