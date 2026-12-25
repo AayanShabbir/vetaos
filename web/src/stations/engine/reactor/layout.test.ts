@@ -5,6 +5,7 @@ import {
   brightness,
   cellsFor,
   coreOf,
+  coreText,
   layoutArcs,
   percentText,
   rateText,
@@ -13,7 +14,7 @@ import {
   timeText,
 } from './layout';
 import { parseColor } from './palette';
-import { placeLabels } from './placeLabels';
+import { needsOneLine, placeLabels, placeMarks } from './placeLabels';
 import type { ReactorState, ReactorTool } from './types';
 
 const tool = (id: string, over: Partial<ReactorTool> = {}): ReactorTool => ({
@@ -146,35 +147,87 @@ describe('words and numbers', () => {
 
   it('reads token colours as linear light', () => {
     expect(parseColor('#fff')).toEqual([1, 1, 1]);
-    expect(parseColor(' #7fe3ff ')![2]).toBe(1);
+    const [red, green, blue] = parseColor(' #7fe3ff ')!;
+    // Not 0.498 and 0.890, which are the same numbers before they are light.
+    expect(red).toBeCloseTo(0.2122, 3);
+    expect(green).toBeCloseTo(0.7682, 3);
+    expect(blue).toBe(1);
     expect(parseColor('rgb(0 0 0 / 50%)')).toEqual([0, 0, 0]);
     expect(parseColor('var(--x)')).toBeNull();
   });
 });
 
-describe('placeLabels', () => {
-  const frame = { width: 800, height: 600 };
-  const ring = (n: number, r = 200) =>
-    Array.from({ length: n }, (_, i) => {
-      const a = (i / n) * TAU + 0.1;
-      return { x: 400 + Math.sin(a) * r, y: 300 - Math.cos(a) * r, width: 90, height: 32 };
-    });
+type Box = { left: number; top: number; width: number; height: number };
+const meet = (a: Box, b: Box) =>
+  a.left < b.left + b.width - 0.01 &&
+  b.left < a.left + a.width - 0.01 &&
+  a.top < b.top + b.height - 0.01 &&
+  b.top < a.top + a.height - 0.01;
+const distance = (box: Box, cx: number, cy: number) =>
+  Math.hypot(
+    Math.max(box.left, Math.min(cx, box.left + box.width)) - cx,
+    Math.max(box.top, Math.min(cy, box.top + box.height)) - cy,
+  );
+/** Twelve tools, from evenly shared work to no work at all, so that they stand close together. */
+const crowds = [12, 9, 6, 3, 1, 0].map((busy) =>
+  layoutArcs(
+    Array.from({ length: 12 }, (_, i) => tool(`t${i}`, { share: i < busy ? 1 / busy : 0 })),
+  ).slots.map((slot) => (slot.from + slot.to) / 2),
+);
+const around = (
+  angles: number[],
+  frame: { width: number; height: number },
+  r: number,
+  box: object,
+) =>
+  angles.map((a) => ({
+    x: frame.width / 2 + Math.sin(a) * r,
+    y: frame.height / 2 - Math.cos(a) * r,
+    ...(box as { width: number; height: number }),
+  }));
 
-  it.each([1, 3, 8, 12])('keeps %i labels off the ring and off each other', (n) => {
-    const boxes = ring(n);
-    const places = placeLabels(boxes, frame, 214);
-    places.forEach((a, i) => {
-      const { width, height } = boxes[i]!;
-      const nearX = Math.max(a.left, Math.min(400, a.left + width));
-      const nearY = Math.max(a.top, Math.min(300, a.top + height));
-      expect(Math.hypot(nearX - 400, nearY - 300)).toBeGreaterThan(200);
-      expect(a.left).toBeGreaterThanOrEqual(0);
-      expect(a.top + height).toBeLessThanOrEqual(600);
-      places.slice(i + 1).forEach((b) => {
-        const apart = Math.abs(a.top - b.top) >= height || Math.abs(a.left - b.left) >= width;
-        expect(apart).toBe(true);
-      });
-    });
+describe('the names around the ring', () => {
+  it('never touch each other, the ring or the edge, with 12 tools in a panel of 900 px', () => {
+    for (let height = 400; height <= 1000; height += 20) {
+      const { beside, marks } = arrange(900, height);
+      expect(marks).toBe(false);
+      const frame = beside ? { width: 900 - 288, height } : { width: 900, height: height - 148 };
+      const ring = ringRadius(frame.width, frame.height);
+      for (const angles of crowds) {
+        // The style sheet's largest label: 118 px wide, and two lines of 16 px or one.
+        const label = { width: 118, height: needsOneLine(12, frame.height, 32) ? 16 : 32 };
+        const boxes = around(angles, frame, ring, label);
+        const places = placeLabels(boxes, frame, ring * 1.025 + 16).map((at) => ({
+          ...at,
+          ...label,
+        }));
+        places.forEach((a, i) => {
+          expect(distance(a, frame.width / 2, frame.height / 2)).toBeGreaterThan(ring);
+          expect(Math.min(a.left, a.top)).toBeGreaterThanOrEqual(0);
+          expect(a.left + a.width).toBeLessThanOrEqual(frame.width);
+          expect(a.top + a.height).toBeLessThanOrEqual(frame.height + 0.01);
+          for (const b of places.slice(i + 1)) expect(meet(a, b)).toBe(false);
+        });
+      }
+    }
+  });
+
+  it('become marks in a small panel, and those do not touch either', () => {
+    for (const size of [200, 240, 360, 560]) {
+      const frame = { width: size, height: size - 28 };
+      const ring = ringRadius(frame.width, frame.height, true);
+      const label = { width: 12, height: 12 };
+      for (const angles of crowds) {
+        const places = placeMarks(around(angles, frame, ring, label), frame, ring * 1.025 + 10).map(
+          (at) => ({ ...at, ...label }),
+        );
+        places.forEach((a, i) => {
+          expect(distance(a, frame.width / 2, frame.height / 2)).toBeGreaterThan(ring);
+          expect(Math.min(a.left, a.top)).toBeGreaterThanOrEqual(0);
+          for (const b of places.slice(i + 1)) expect(meet(a, b)).toBe(false);
+        });
+      }
+    }
   });
 });
 
@@ -184,9 +237,35 @@ describe('arrange', () => {
     expect(arrange(345, 460).beside).toBe(false);
   });
 
-  it('opens the table by itself only when the ring stays as large', () => {
-    expect(arrange(3400, 1370)).toEqual({ beside: true, table: true });
+  it('opens the table by itself only when the ring stays as large and keeps its names', () => {
+    expect(arrange(3400, 1370)).toMatchObject({ beside: true, table: true, stacked: false });
     expect(arrange(1530, 1300).table).toBe(false);
-    expect(ringRadius(2400, 1370)).toBe(ringRadius(1800, 1370));
+    expect(arrange(1400, 500)).toMatchObject({ beside: true, table: false, marks: false });
+    for (let width = 300; width < 3500; width += 7)
+      for (const height of [300, 500, 800, 1300]) {
+        const own = arrange(width, height);
+        if (own.table) expect(own).toMatchObject({ stacked: false, marks: false });
+      }
+  });
+
+  it('puts the table under the machine when the owner opens it in a panel with no room beside', () => {
+    expect(arrange(1400, 500, true)).toMatchObject({ table: true, stacked: true, marks: false });
+    expect(arrange(2400, 900, true)).toMatchObject({ table: true, stacked: false });
+  });
+
+  it('leaves only the machine in `compact`', () => {
+    expect(arrange(560, 400, true, true)).toMatchObject({ table: false, marks: true });
+  });
+});
+
+describe('coreText', () => {
+  it('keeps 12 px: the mark and the word, then the word, then the mark', () => {
+    expect(coreText('Failed', 300).text).toBe('both');
+    expect(coreText('Failed', 60).text).toBe('mark');
+    for (const radius of [40, 80, 120, 200, 400]) {
+      const { letter, text } = coreText('Running', radius);
+      expect((letter / 2048) * radius).toBeGreaterThanOrEqual(12);
+      if (text !== 'mark') expect(7 * letter * 0.6).toBeLessThan(940);
+    }
   });
 });

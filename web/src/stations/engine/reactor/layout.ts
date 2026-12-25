@@ -121,6 +121,20 @@ export interface Core {
   mark: Mark;
 }
 
+/** Pixels of the core's picture for one outer radius. */
+const FACE_UNIT = 2048;
+
+/**
+ * What the core has room for, at 12 px or more: the mark and the word, the word, or on a very small machine
+ * only the mark. The word is then written beside the source. A letter of Geist Mono is 0.6 of its size wide.
+ */
+export function coreText(word: string, radius: number) {
+  const letter = Math.max(104, (12.2 / Math.max(1, radius)) * FACE_UNIT);
+  const width = word.length * letter * 0.6;
+  const text = width + letter < 940 ? 'both' : width < 860 ? 'word' : 'mark';
+  return { letter, text } as const;
+}
+
 /** The worst state on the machine, from the tools and from the counts that no tool explains. */
 export function coreOf({ tools, stages, alive }: ReactorState): Core {
   const present = new Set<ReactorToolState>(tools.map((tool) => tool.state));
@@ -185,29 +199,51 @@ export function answerOf(state: ReactorState): { work: string; wrong: Fault[] } 
 
 /** The words need this much beside the machine, or above it. */
 const WORDS = { width: 288, height: 148 } as const;
+/** The table with the space before it. */
 const TABLE_WIDTH = 664;
-/** Under this width there is no room for names beside the ring. */
-export const COMPACT = 520;
-const NAMES = { side: 134, top: 38 } as const;
+/** Under this width there is no room for names beside the ring, only for their marks. */
+export const NARROW = 520;
+const ROOM = { names: { side: 134, top: 38 }, marks: { side: 26, top: 26 } } as const;
 
 /** The ring's outer radius on a stage of this size, in CSS pixels. */
-export function ringRadius(width: number, height: number): number {
-  const small = width < COMPACT;
-  return Math.max(
-    72,
-    Math.min(width / 2 - (small ? 10 : NAMES.side), height / 2 - (small ? 8 : NAMES.top)),
-  );
+export function ringRadius(width: number, height: number, marks = width < NARROW): number {
+  const { side, top } = marks ? ROOM.marks : ROOM.names;
+  return Math.max(marks ? 40 : 72, Math.min(width / 2 - side, height / 2 - top));
 }
 
-/** Puts the words where the machine stays largest, and opens the table by itself only when that costs nothing. */
-export function arrange(width: number, height: number): { beside: boolean; table: boolean } {
-  const beside = ringRadius(width - WORDS.width, height);
-  const above = ringRadius(width, height - WORDS.height);
-  const left = beside >= above ? [width - WORDS.width, height] : [width, height - WORDS.height];
-  return {
-    beside: beside >= above,
-    table: ringRadius(left[0]! - TABLE_WIDTH, left[1]!) >= Math.max(beside, above) - 1,
-  };
+export interface Arrangement {
+  /** The words stand beside the machine, not above it. */
+  beside: boolean;
+  /** The table is open. */
+  table: boolean;
+  /** The table stands under the machine, because beside it there is no room. */
+  stacked: boolean;
+  /** Only marks around the ring, no names. */
+  marks: boolean;
+}
+
+/**
+ * Everything about the layout, from the panel's size and the owner's wish alone. It never reads a width that
+ * it changes itself, so it cannot swing back and forth. The words go where the machine stays largest, and the
+ * table opens by itself only when that costs nothing.
+ */
+export function arrange(
+  width: number,
+  height: number,
+  wanted: boolean | null = null,
+  compact = false,
+): Arrangement {
+  if (compact) return { beside: false, table: false, stacked: true, marks: true };
+  const besideRing = ringRadius(width - WORDS.width, height);
+  const aboveRing = ringRadius(width, height - WORDS.height);
+  const beside = besideRing >= aboveRing;
+  const room = beside ? width - WORDS.width : width;
+  const tall = beside ? height : height - WORDS.height;
+  const left = room - TABLE_WIDTH;
+  const free = left >= NARROW && ringRadius(left, tall) >= Math.max(besideRing, aboveRing) - 1;
+  const table = wanted ?? free;
+  const stacked = left < NARROW;
+  return { beside, table, stacked, marks: (table && !stacked ? left : room) < NARROW };
 }
 
 export const NOT_KNOWN = 'Not known';

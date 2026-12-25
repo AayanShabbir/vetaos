@@ -23,6 +23,14 @@ const KINDS: { value: ReactorPulseKind; label: string }[] = [
   { value: 'waiting', label: 'Needs you' },
   { value: 'failed', label: 'Failed' },
 ];
+/** Panels of the size `compact` is made for, and one that is as large as the page. */
+const PANELS = [
+  { value: 'full', label: 'Full' },
+  { value: '560', label: '560' },
+  { value: '360', label: '360' },
+  { value: '240', label: '240' },
+] as const;
+type Size = (typeof PANELS)[number]['value'];
 const noWebgl = () => Promise.reject(new Error('Switched off on this page'));
 const query = new URLSearchParams(window.location.search);
 
@@ -34,6 +42,9 @@ export default function ReactorLab() {
   const [reduced, setReduced] = useState(() => query.has('reduced'));
   const [events, setEvents] = useState(() => !query.has('quiet'));
   const [flat, setFlat] = useState(() => query.has('flat'));
+  const [panel, setPanel] = useState<Size>(
+    () => PANELS.find((item) => item.value === query.get('compact'))?.value ?? 'full',
+  );
   const [opened, setOpened] = useState('None');
   const [cost, setCost] = useState('');
   const reactor = useRef<ReactorHandle>(null);
@@ -83,6 +94,12 @@ export default function ReactorLab() {
       <header className={styles.bar}>
         <h1>Reactor</h1>
         <Segments<Name> ariaLabel="State" value={name} onSelect={setName} options={NAMES} />
+        <Segments<Size>
+          ariaLabel="Compact panel"
+          value={panel}
+          onSelect={setPanel}
+          options={PANELS}
+        />
         <Btn
           aria-pressed={reduced}
           variant={reduced ? 'chosen' : 'outline'}
@@ -119,6 +136,8 @@ export default function ReactorLab() {
         state={state}
         reduced={reduced}
         onSelect={setOpened}
+        compact={panel !== 'full'}
+        className={panel === 'full' ? '' : styles[`panel${panel}`]!}
         {...(flat ? { loadThree: noWebgl } : {})}
       />
     </main>

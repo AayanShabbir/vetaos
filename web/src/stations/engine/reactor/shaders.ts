@@ -146,12 +146,14 @@ export const BODY_FRAG = /* glsl */ `
 ${HEAD}
 ${METAL}
 uniform sampler2D uPlate;
-uniform float uText;
+uniform vec2 uText; // are the letters large enough to read: the scale, the stages
 uniform float uScale;
 uniform float uAlive;
 uniform vec4 uStage[5];
 uniform vec3 uStageCol[5];
 uniform float uKnown;
+uniform vec4 uHit[4];    // events that just reached the core: angle, age 0..1, strength
+uniform vec3 uHitCol[4];
 in vec3 vP;
 in vec3 vN;
 in vec2 vHor;
@@ -217,8 +219,8 @@ void main() {
       lip = max(lip, line(abs(d + light.x * 0.0022), w) * ends * (1.0 - cut));
     }
     if (uScale > 0.0) {
-      float t = words(vP.xy, 0.0, ${f(R.scaleText)}, 0.05) * uText;
-      float t2 = words(vP.xy + (KEY * uRot).xy * 0.0016, 0.0, ${f(R.scaleText)}, 0.05) * uText;
+      float t = words(vP.xy, 0.0, ${f(R.scaleText)}, 0.05) * uText.x;
+      float t2 = words(vP.xy + (KEY * uRot).xy * 0.0016, 0.0, ${f(R.scaleText)}, 0.05) * uText.x;
       glow += uSteel * (t * 1.4 + cut * 0.4);
       cut = max(cut, t);
       lip = max(lip, t2 * (1.0 - t));
@@ -291,7 +293,7 @@ void main() {
       lip = max(lip, insideBox(p + light * 0.0030, size) * (1.0 - in0) * (on || empty > 0.5 ? 0.9 : 0.0));
       if (on) glow += col * (mask * fall * st.w + (in0 - in1) * st.w * 0.22 + in1 * (1.0 - mask) * 0.05);
     }
-    float t = words(vP.xy, 1.0, ${f(R.stageText)}, 0.062) * uText;
+    float t = words(vP.xy, 1.0, ${f(R.stageText)}, 0.062) * uText.y;
     vec4 st = uStage[which];
     float strong = (st.x + st.y) > 0.0 ? 1.0 : 0.70;
     cut = max(cut, t);
@@ -326,6 +328,17 @@ void main() {
     glow += mix(uIce, uHot, 0.55) * band * open1 * any * uCore * 2.6;
     float wash = exp(-max(0.262 - r, 0.0) / 0.036) * smoothstep(0.2705, 0.258, r);
     glow += uIce * (0.35 + 0.65 * open1) * wash * uCore * 0.048 * (0.8 + 0.4 * noise(r * 300.0));
+    // An event lands: the lamps flare where it came in, and a swell runs inward and round the well.
+    for (int h = 0; h < 4; h++) {
+      float age = uHit[h].y;
+      float force = uHit[h].z * (1.0 - age) * (1.0 - age);
+      if (force <= 0.0) continue;
+      float da = abs(mod(a - uHit[h].x + TAU * 0.5, TAU) - TAU * 0.5);
+      float wide = mix(0.22, 2.4, age);
+      float near = exp(-da * da / (wide * wide));
+      float swell = (r - mix(0.262, 0.150, age)) / mix(0.010, 0.026, age);
+      glow += uHitCol[h] * near * force * (band * mix(0.35, 1.0, open1) * 3.2 + wash * 0.62 + exp(-swell * swell) * 0.46 * smoothstep(0.13, 0.20, r));
+    }
     float n = floor(a / TAU * 60.0 + 0.5);
     float d = (a - n * TAU / 60.0) * r;
     float big = mod(n, 5.0) < 0.5 ? 1.0 : 0.0;
@@ -645,6 +658,15 @@ void main() {
   c += bright((at(2.0, 2.0) + at(2.0, 0.0) + at(0.0, 2.0) + m) * 0.25) * 0.125;
   outColor = vec4(c, 1.0);
 }
+`;
+
+/** Puts a finished tile in its place, pixel for pixel. */
+export const COPY_FRAG = /* glsl */ `
+${HEAD}
+uniform sampler2D uFrom;
+in vec2 vUv;
+out vec4 outColor;
+void main() { outColor = texture(uFrom, vUv); }
 `;
 
 export const UP_FRAG = /* glsl */ `

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
 import type { LedgerReadResult, LedgerRunState } from '../../../ledger/ledgerContract';
 import { buildAgents } from '../map/mapModel';
-import { reactorStateFrom, type ReactorInputs } from './reactorStateFrom';
+import { dayStartOf, reactorStateFrom, type ReactorInputs } from './reactorStateFrom';
 
 const AS_OF = '2026-11-26T00:00:00Z';
 const DAY = Date.parse('2026-11-25T00:00:00Z');
@@ -69,6 +69,40 @@ describe('reactorStateFrom, sample tasks', () => {
       doneToday: 1,
     });
     expect(state.alive).toBe(2);
+  });
+
+  it('reads every spelling of a status that the rest of the app reads', () => {
+    const verified = { gateState: 'VERIFIED' };
+    const state = from({
+      tasks: [
+        task({ status: 'completed', ...verified }),
+        task({ status: 'closed', ...verified }),
+        task({ status: 'in_progress' }),
+        task({ status: 'Running' }),
+        task({ status: 'Ready' }),
+      ],
+    });
+    expect(state.stages).toEqual({
+      waiting: 1,
+      running: 2,
+      checking: 0,
+      needsYou: 0,
+      doneToday: 2,
+    });
+    expect(state.alive).toBe(2);
+    expect(tool(state, 'claude')).toMatchObject({ state: 'running', active: 2 });
+    expect(tool(from({ tasks: [task({ status: 'on-hold' })] }), 'claude').state).toBe('failed');
+  });
+
+  it('counts "today" from midnight where the owner is, not over the last 24 hours', () => {
+    const read = new Date(2026, 10, 25, 19, 30);
+    const at = (...hour: [day: number, hour: number]) => new Date(2026, 10, ...hour).toISOString();
+    const dayStart = dayStartOf(read.toISOString());
+    expect(dayStart).toBe(new Date(2026, 10, 25).getTime());
+    const done = (updated_at: string) =>
+      task({ status: 'done', gateState: 'VERIFIED', updated_at });
+    const tasks = [done(at(24, 22)), done(at(25, 1)), done(at(25, 18))];
+    expect(from({ tasks, dayStart }).stages!.doneToday).toBe(2);
   });
 
   it('gives each tool its worst state', () => {

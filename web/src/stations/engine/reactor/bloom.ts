@@ -1,11 +1,35 @@
-import { DOWN_FRAG, FINAL_FRAG, SCREEN_VERT, UP_FRAG } from './shaders';
+import { COPY_FRAG, DOWN_FRAG, FINAL_FRAG, SCREEN_VERT, UP_FRAG } from './shaders';
 import { plateGeometry } from './geometry';
-import type { Material, Object3D, ReactorThree, Renderer, Target } from './three';
+import type { Camera, Material, Object3D, ReactorThree, Renderer, Target } from './three';
 
 const LEVELS = 5;
+/** Bytes for one pixel: half-float colour, and depth. */
+const COLOR = 8;
+const DEPTH = 4;
+const SAMPLES = 4;
+
+/**
+ * The smooth picture needs 48 bytes a pixel while it is drawn, and 8 after. So a large one is drawn in
+ * tiles, one after another, through one small target. Same pixels, a third of the memory, more draw calls.
+ */
+export function tilesFor(side: number): readonly [across: number, down: number] {
+  if (side <= 900) return [1, 1];
+  return side <= 1440 ? [2, 2] : [2, 3];
+}
+
+/** GPU memory of the render targets for a picture of this size, without the canvas's own buffers. */
+export function targetBytes(width: number, height: number): number {
+  const [across, down] = tilesFor(Math.max(width, height));
+  const tile = Math.ceil(width / across) * Math.ceil(height / down);
+  let sum = tile * (SAMPLES * (COLOR + DEPTH) + COLOR);
+  if (across * down > 1) sum += width * height * COLOR;
+  for (let level = 1; level <= LEVELS; level += 1)
+    sum += Math.max(1, width >> level) * Math.max(1, height >> level) * COLOR;
+  return sum;
+}
 
 export interface Bloom {
-  render(scene: Object3D, camera: Object3D): void;
+  render(scene: Object3D, camera: Camera): void;
   setSize(width: number, height: number): void;
   setGround(rgb: readonly number[]): void;
   /** Bytes held by the render targets. */
@@ -13,7 +37,7 @@ export interface Bloom {
   dispose(): void;
 }
 
-/** Scene in half float with 4x edge smoothing, then five halvings, then back up, then to the screen. 11 draws. */
+/** Scene in half float with 4x edge smoothing, then five halvings, then back up, then to the screen. */
 export function createBloom(three: ReactorThree, renderer: Renderer): Bloom {
   const options = {
     type: three.HalfFloatType,
@@ -23,7 +47,12 @@ export function createBloom(three: ReactorThree, renderer: Renderer): Bloom {
     stencilBuffer: false,
     generateMipmaps: false,
   };
-  const picture = new three.WebGLRenderTarget(4, 4, { ...options, depthBuffer: true, samples: 4 });
+  const picture = new three.WebGLRenderTarget(4, 4, {
+    ...options,
+    depthBuffer: true,
+    samples: SAMPLES,
+  });
+  const whole = new three.WebGLRenderTarget(4, 4, { ...options, depthBuffer: false });
   const steps: { target: Target; width: number; height: number }[] = Array.from(
     { length: LEVELS },
     () => ({
@@ -54,6 +83,7 @@ export function createBloom(three: ReactorThree, renderer: Renderer): Bloom {
         ? { blendSrc: three.OneFactor, blendDst: three.OneFactor, blendEquation: three.AddEquation }
         : {}),
     });
+  const copy = material(COPY_FRAG, { uFrom: null });
   const down = material(DOWN_FRAG, { uFrom: null, uTexel: [0, 0], uFirst: 1 });
   const up = material(UP_FRAG, { uFrom: null, uTexel: [0, 0], uGain: 1 }, true);
   const final = material(FINAL_FRAG, {
@@ -85,10 +115,25 @@ export function createBloom(three: ReactorThree, renderer: Renderer): Bloom {
 
   return {
     render(scene, view) {
-      renderer.setRenderTarget(picture);
-      renderer.clear();
-      renderer.render(scene, view);
-      let from: Target = picture;
+      const [across, rows] = tilesFor(Math.max(width, height));
+      const tiled = across * rows > 1;
+      const w = Math.ceil(width / across);
+      const h = Math.ceil(height / rows);
+      for (let tile = 0; tile < across * rows; tile += 1) {
+        const x = (tile % across) * w;
+        const y = Math.floor(tile / across) * h;
+        // The camera counts from the top, the target from the bottom.
+        if (tiled) view.setViewOffset(width, height, x, height - y - h, w, h);
+        else view.clearViewOffset();
+        renderer.setRenderTarget(picture);
+        renderer.clear();
+        renderer.render(scene, view);
+        if (!tiled) break;
+        whole.viewport.set(x, y, w, h);
+        draw(whole, copy, picture, [w, h]);
+      }
+      const full = tiled ? whole : picture;
+      let from: Target = full;
       let size: [number, number] = [width, height];
       steps.forEach((step, level) => {
         down.uniforms.uFirst!.value = level === 0 ? 1 : 0;
@@ -102,12 +147,15 @@ export function createBloom(three: ReactorThree, renderer: Renderer): Bloom {
         draw(steps[level - 1]!.target, up, small.target, [small.width, small.height]);
       }
       final.uniforms.uBloom!.value = steps[0]!.target.texture;
-      draw(null, final, picture, size);
+      draw(null, final, full, size);
     },
     setSize(nextWidth, nextHeight) {
       width = nextWidth;
       height = nextHeight;
-      picture.setSize(width, height);
+      const [across, rows] = tilesFor(Math.max(width, height));
+      picture.setSize(Math.ceil(width / across), Math.ceil(height / rows));
+      if (across * rows > 1) whole.setSize(width, height);
+      else whole.setSize(4, 4);
       steps.forEach((step, level) => {
         step.width = Math.max(1, width >> (level + 1));
         step.height = Math.max(1, height >> (level + 1));
@@ -117,14 +165,12 @@ export function createBloom(three: ReactorThree, renderer: Renderer): Bloom {
     setGround(rgb) {
       final.uniforms.uGround!.value = rgb;
     },
-    bytes: () =>
-      // 4 samples of colour (8 bytes) and depth (4), and the flat copy.
-      width * height * (4 * 12 + 8) +
-      steps.reduce((sum, step) => sum + step.width * step.height * 8, 0),
+    bytes: () => targetBytes(width, height),
     dispose() {
       picture.dispose();
+      whole.dispose();
       for (const step of steps) step.target.dispose();
-      for (const item of [down, up, final, quad]) item.dispose();
+      for (const item of [copy, down, up, final, quad]) item.dispose();
     },
   };
 }

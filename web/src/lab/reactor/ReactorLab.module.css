@@ -28,3 +28,28 @@
 .cost {
   margin-left: auto;
 }
+
+.panel560,
+.panel360,
+.panel240 {
+  flex: none;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--border-hairline);
+  background: var(--hv-panel-solid);
+}
+
+.panel560 {
+  width: 560px;
+  height: 560px;
+}
+
+.panel360 {
+  width: 360px;
+  height: 360px;
+}
+
+.panel240 {
+  width: 240px;
+  height: 240px;
+}

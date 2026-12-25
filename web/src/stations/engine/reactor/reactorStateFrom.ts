@@ -1,4 +1,4 @@
-import type { SavantTask } from '../../../data/savant';
+import { mapTaskStage, type SavantTask } from '../../../data/savant';
 import type { LedgerReadResult } from '../../../ledger/ledgerContract';
 import type { AgentView } from '../map/mapModel';
 import { harnessIdOf } from '../map/mapModel';
@@ -19,15 +19,24 @@ export interface ReactorInputs {
   ledger: LedgerReadResult | null;
 }
 
-const isOpen = (task: SavantTask) => task.status !== 'done';
+/** The first moment of the owner's day in which a reading was made. */
+export function dayStartOf(iso: string): number {
+  const day = new Date(iso);
+  return day.setHours(0, 0, 0, 0);
+}
+
+/** The app's own reading of a task's status, whatever its spelling. */
+const isOpen = (task: SavantTask) => mapTaskStage(task.status) !== 'done';
+const isBlocked = (task: SavantTask) => mapTaskStage(task.status) === 'blocked';
+/** The app counts a ready task as active. No tool works on it yet, so for a machine it is still waiting. */
+const isActive = (task: SavantTask) =>
+  mapTaskStage(task.status) === 'active' && task.status.trim().toLowerCase() !== 'ready';
 const needsOwner = (task: SavantTask) => isOpen(task) && task.gateState === 'AWAITING APPROVAL';
-const isRunning = (task: SavantTask) => task.status === 'in-progress' && !needsOwner(task);
+const isRunning = (task: SavantTask) => isActive(task) && !needsOwner(task);
 
 function stateOf(agent: AgentView, own: readonly SavantTask[]): ReactorToolState {
   if (!agent.signedIn) return 'signed-out';
-  if (
-    own.some((task) => task.status === 'blocked' || (isOpen(task) && task.gateState === 'BLOCKED'))
-  )
+  if (own.some((task) => isBlocked(task) || (isOpen(task) && task.gateState === 'BLOCKED')))
     return 'failed';
   if (own.some(needsOwner)) return 'waiting';
   return own.some(isRunning) ? 'running' : 'idle';
@@ -48,7 +57,7 @@ function stagesOf(tasks: readonly SavantTask[], dayStart: number): ReactorStages
   const stages: ReactorStages = { waiting: 0, running: 0, checking: 0, needsYou: 0, doneToday: 0 };
   for (const task of tasks) {
     if (needsOwner(task)) stages.needsYou += 1;
-    else if (task.status === 'in-progress') stages.running += 1;
+    else if (isActive(task)) stages.running += 1;
     else if (isOpen(task)) stages.waiting += 1;
     else if (task.gateState !== 'VERIFIED') stages.checking += 1;
     else if (Date.parse(task.updated_at) >= dayStart) stages.doneToday += 1;
@@ -125,7 +134,7 @@ export function reactorStateFrom({
         id: agent.id,
         name: agent.name,
         share: complete ? work[index]! / total : null,
-        active: own.filter((task) => task.status === 'in-progress').length,
+        active: own.filter(isActive).length,
         // No store counts events yet.
         eventsPerSecond: Number.NaN,
         state: stateOf(agent, own),
@@ -137,6 +146,6 @@ export function reactorStateFrom({
       };
     }),
     stages: stagesOf(tasks, dayStart),
-    alive: tasks.filter((task) => task.status === 'in-progress').length,
+    alive: tasks.filter(isActive).length,
   };
 }

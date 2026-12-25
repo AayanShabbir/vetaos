@@ -1,7 +1,7 @@
 import { DEMO_SNAPSHOT } from '../../data/savant';
 import { buildAgents } from '../../stations/engine/map/mapModel';
 import { tokensFor } from '../../stations/engine/overview/overviewSample';
-import { reactorStateFrom } from '../../stations/engine/reactor/reactorStateFrom';
+import { dayStartOf, reactorStateFrom } from '../../stations/engine/reactor/reactorStateFrom';
 import type {
   ReactorState,
   ReactorTool,
@@ -144,6 +144,6 @@ export const fromStores = (): ReactorState =>
     tasks: DEMO_SNAPSHOT.tasks,
     tasksAsOf: DEMO_SNAPSHOT.fetched_at,
     workToday: (id) => tokensFor(id).at(-1) ?? null,
-    dayStart: Date.parse(DEMO_SNAPSHOT.fetched_at) - 86_400_000,
+    dayStart: dayStartOf(DEMO_SNAPSHOT.fetched_at),
     ledger: null,
   });

@@ -207,10 +207,61 @@
   visibility: hidden;
 }
 
-.reactor[data-compact] .lines,
-.reactor[data-compact] .label {
-  opacity: 0;
-  pointer-events: none;
+/* Without room for names, each tool keeps its mark. */
+.reactor[data-marks] .lines {
+  display: none;
+}
+
+.mark {
+  display: block;
+  overflow: visible;
+  width: 12px;
+  height: 12px;
+  color: var(--hv-status-working);
+  fill: currentcolor;
+}
+
+.mark[data-state='running'] {
+  color: var(--text-primary);
+}
+
+.mark[data-state='waiting'] {
+  color: var(--hv-status-attention);
+}
+
+.mark[data-state='failed'] {
+  color: var(--hv-status-offline);
+}
+
+.mark text {
+  font-size: var(--type-label-size);
+  font-weight: 500;
+}
+
+.open {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+
+.label[aria-selected='true'] .mark {
+  outline: 1px solid var(--hv-accent);
+  outline-offset: 2px;
+}
+
+/* Too many tools for two lines each: the mark and the name share one. */
+.stage[data-one] .label {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 6px;
+}
+
+.stage[data-one] .label[data-side='left'] {
+  flex-direction: row;
+}
+
+.stage[data-one] .word {
+  display: none;
 }
 
 .table {
@@ -288,48 +339,72 @@
   gap: 4px;
 }
 
-/* A small panel: the chosen tool's facts take the place of the stage counts, so the machine does not move. */
-.reactor[data-compact] .head {
+.reactor[data-stacked] .main {
+  flex-direction: column;
+}
+
+.reactor[data-stacked] .table {
+  flex: 0 1 auto;
+  max-height: 60%;
+}
+
+/* `compact`: one line with the source and the chosen tool, and the machine. */
+.line {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.reactor[data-compact] .source {
+  max-width: none;
+  line-height: var(--type-data-line);
+}
+
+.short {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+}
+
+.reactor[data-compact] .short b {
+  color: var(--hv-accent);
+}
+
+/* A narrow panel: the chosen tool's facts take the place of the stage counts, so the machine does not move. */
+.reactor[data-marks]:not([data-beside]) .head {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 16px;
 }
 
-.reactor[data-compact] .answer {
+.reactor[data-marks]:not([data-beside]) .answer {
   flex: 1 0 100%;
 }
 
-.reactor[data-compact] .source {
+.reactor[data-marks]:not([data-beside]) .source {
   flex: 1;
   max-width: none;
   text-align: left;
 }
 
-.reactor[data-compact] .stages,
-.reactor[data-compact] .key {
+.reactor[data-marks]:not([data-beside]) .stages,
+.reactor[data-marks]:not([data-beside]) .key {
   gap: 0 16px;
 }
 
-.reactor[data-compact]:not([data-beside]) .info {
+.reactor[data-marks]:not([data-beside]) .info {
   display: grid;
   gap: 4px;
 }
 
-.reactor[data-compact]:not([data-beside]) .stages,
-.reactor[data-compact]:not([data-beside]) .facts {
+.reactor[data-marks]:not([data-beside]) .stages,
+.reactor[data-marks]:not([data-beside]) .facts {
   grid-area: 2 / 1;
 }
 
-.reactor[data-compact]:not([data-chosen]) .facts,
-.reactor[data-compact][data-chosen]:not([data-beside]) .stages {
+.reactor[data-marks]:not([data-chosen], [data-beside]) .facts,
+.reactor[data-marks][data-chosen]:not([data-beside]) .stages {
   visibility: hidden;
-}
-
-.reactor[data-compact] .main {
-  flex-direction: column;
-}
-
-.reactor[data-compact] .table {
-  flex: 0 1 auto;
-  max-height: 60%;
 }

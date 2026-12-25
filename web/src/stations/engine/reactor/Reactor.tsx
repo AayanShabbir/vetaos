@@ -12,8 +12,8 @@ import { Btn, DataTable, StateChip, type Tone } from '../../../components/kit/ki
 import {
   answerOf,
   arrange,
-  COMPACT,
   coreOf,
+  coreText,
   countText,
   MAX_TOOLS,
   NOT_KNOWN,
@@ -25,7 +25,7 @@ import {
   timeText,
 } from './layout';
 import { readPalette } from './palette';
-import { placeLabels } from './placeLabels';
+import { needsOneLine, placeLabels, placeMarks } from './placeLabels';
 import {
   createReactorScene,
   type Anchor,
@@ -47,7 +47,12 @@ const loadVendoredThree = (): Promise<unknown> => import(/* @vite-ignore */ THRE
 
 /** The ring's outer edge is this part of the canvas's half size; the rest is room for its glow. */
 const RING_PART = 1 / 1.09;
+/** The one line of words in `compact`, with its space. */
+const LINE = 28;
 const LABEL_GAP = 16;
+const MARK_GAP = 10;
+/** A name and a state on two lines, as in the style sheet. */
+const LABEL_HEIGHT = 32;
 
 const TONE: Record<ReactorToolState, Tone> = {
   running: 'ok',
@@ -75,6 +80,8 @@ export interface ReactorProps {
   state: ReactorState;
   reduced: boolean;
   onSelect: (toolId: string) => void;
+  /** For a panel under 600 px: the rings, the core and a mark for each tool. The words are read out, not shown. */
+  compact?: boolean;
   className?: string;
   ref?: Ref<ReactorHandle>;
   loadThree?: () => Promise<unknown>;
@@ -85,6 +92,7 @@ export function Reactor({
   state,
   reduced,
   onSelect,
+  compact = false,
   className,
   ref,
   loadThree = loadVendoredThree,
@@ -92,14 +100,15 @@ export function Reactor({
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed' | 'lost'>('loading');
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
-  const [place, setPlace] = useState({ beside: false, table: false });
-  const [compact, setCompact] = useState(false);
+  const [space, setSpace] = useState({ width: 0, height: 0 });
   const [wanted, setWanted] = useState<boolean | null>(null);
-  const root = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const scene = useRef<ReactorScene | null>(null);
-  const live = useRef({ state, reduced, picked });
+  /** Measures again. Set while a picture is there. */
+  const refit = useRef<(() => void) | null>(null);
+  const live = useRef({ state, reduced, picked, marks: false });
   const id = useId();
 
   const { tools, stages, source } = state;
@@ -107,7 +116,9 @@ export function Reactor({
   const chosen = tools.find((tool) => tool.id === picked) ?? null;
   const chosenId = chosen?.id ?? null;
   const broken = phase === 'failed' || phase === 'lost';
-  const table = broken || (wanted ?? place.table);
+  const place = arrange(space.width, space.height, wanted, compact);
+  const { marks } = place;
+  const table = broken || place.table;
   const answer = answerOf(state);
   const core = coreOf(state);
 
@@ -121,8 +132,10 @@ export function Reactor({
   );
 
   useEffect(() => {
-    live.current = { state, reduced, picked: chosenId };
+    live.current = { state, reduced, picked: chosenId, marks };
   });
+  // Marks need less room than names, so the ring changes even when the stage does not.
+  useEffect(() => refit.current?.(), [marks]);
   useEffect(() => scene.current?.setReducedMotion(reduced), [reduced]);
   useEffect(() => scene.current?.update(state), [state]);
   useEffect(() => scene.current?.choose(chosenId), [chosenId]);
@@ -130,7 +143,7 @@ export function Reactor({
   useEffect(() => {
     const box = stage.current;
     const holder = slot.current;
-    const outer = root.current;
+    const outer = frame.current;
     if (!box || !holder || !outer) return;
     let gone = false;
     let made: ReactorScene | null = null;
@@ -144,20 +157,19 @@ export function Reactor({
       else made?.pause();
     };
     const fit = () => {
-      // Decided by the whole panel, not by the stage, so the answer cannot swing back and forth.
-      if (!outer.clientWidth || !outer.clientHeight) return;
-      const next = arrange(outer.clientWidth, outer.clientHeight);
-      setPlace((now) => (now.beside === next.beside && now.table === next.table ? now : next));
+      const next = { width: outer.clientWidth, height: outer.clientHeight };
+      setSpace((now) => (now.width === next.width && now.height === next.height ? now : next));
       const width = box.clientWidth;
       const height = box.clientHeight;
       if (!width || !height) return;
-      setCompact(width < COMPACT);
-      const radius = ringRadius(width, height);
+      const radius = ringRadius(width, height, live.current.marks);
       const size = Math.round((2 * radius) / RING_PART);
       canvas.style.width = canvas.style.height = `${size}px`;
       made?.resize(size, size, window.devicePixelRatio);
     };
-    const onAnchors = (anchors: readonly Anchor[]) => seat(box, canvas, anchors);
+    const onAnchors = (anchors: readonly Anchor[]) =>
+      seat(box, canvas, anchors, live.current.marks);
+    refit.current = fit;
 
     const lost = (event: Event) => {
       // Without this the browser never gives the context back.
@@ -213,11 +225,14 @@ export function Reactor({
       .catch((error: unknown) => {
         if (gone) return;
         console.warn('The reactor picture could not start.', error);
+        made?.dispose();
+        made = scene.current = null;
         setPhase('failed');
       });
 
     return () => {
       gone = true;
+      refit.current = null;
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
       document.removeEventListener('visibilitychange', wake);
@@ -271,63 +286,86 @@ export function Reactor({
     setPicked(null);
   };
 
+  const words = (
+    <>
+      <p className={styles.work}>{answer.work}</p>
+      <p className={styles.wrong}>
+        {answer.wrong.length ? (
+          answer.wrong.map((fault) => (
+            <StateChip key={fault.state} tone={TONE[fault.state]}>
+              {fault.text}
+            </StateChip>
+          ))
+        ) : (
+          <StateChip tone={TONE[core.state]}>
+            {source.state === 'stale' ? 'Nothing was wrong then' : 'Nothing is wrong'}
+          </StateChip>
+        )}
+      </p>
+    </>
+  );
+  const counts = (
+    <dl className={styles.stages} aria-label="Requests by stage">
+      {STAGES.map(({ key, label }) => (
+        <div key={key} data-stage={key} data-some={stages && stages[key] > 0 ? '' : undefined}>
+          <dt>{key === 'doneToday' ? 'Done today' : label}</dt>
+          <dd>{stages ? stages[key] : NOT_KNOWN}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+
   return (
     <div
-      ref={root}
       className={`${styles.reactor} ${className ?? ''}`}
       data-phase={phase}
       data-beside={place.beside ? '' : undefined}
       data-compact={compact ? '' : undefined}
+      data-stacked={place.stacked ? '' : undefined}
+      data-marks={marks ? '' : undefined}
       data-chosen={chosen ? '' : undefined}
       data-testid="reactor"
     >
-      <div className={styles.frame}>
-        <div className={styles.info}>
-          <div className={styles.head}>
-            <div className={styles.answer}>
-              <p className={styles.work}>{answer.work}</p>
-              <p className={styles.wrong}>
-                {answer.wrong.length ? (
-                  answer.wrong.map((fault) => (
-                    <StateChip key={fault.state} tone={TONE[fault.state]}>
-                      {fault.text}
-                    </StateChip>
-                  ))
-                ) : (
-                  <StateChip tone={TONE[core.state]}>
-                    {source.state === 'stale' ? 'Nothing was wrong then' : 'Nothing is wrong'}
-                  </StateChip>
-                )}
+      <div ref={frame} className={styles.frame}>
+        {compact ? (
+          <div className={styles.line}>
+            <SourceMark source={source} short />
+            {chosen ? (
+              <ShortFacts tool={chosen} />
+            ) : coreText(core.word, ringRadius(space.width, space.height - LINE, true)).text ===
+              'mark' ? (
+              <StateChip tone={TONE[core.state]} aria-hidden="true">
+                {core.word}
+              </StateChip>
+            ) : null}
+            <div className="sr-only">
+              {words}
+              {counts}
+              <p id={`${id}-facts`} aria-live="polite">
+                {chosen ? <Facts tool={chosen} asOf={source.asOf} /> : null}
               </p>
             </div>
-            <SourceMark source={source} />
-            <Btn
-              aria-expanded={table}
-              aria-controls={`${id}-table`}
-              disabled={broken}
-              onClick={() => setWanted(!table)}
-            >
-              Table
-            </Btn>
           </div>
-
-          <dl className={styles.stages} aria-label="Requests by stage">
-            {STAGES.map(({ key, label }) => (
-              <div
-                key={key}
-                data-stage={key}
-                data-some={stages && stages[key] > 0 ? '' : undefined}
+        ) : (
+          <div className={styles.info}>
+            <div className={styles.head}>
+              <div className={styles.answer}>{words}</div>
+              <SourceMark source={source} />
+              <Btn
+                aria-expanded={table}
+                aria-controls={`${id}-table`}
+                disabled={broken}
+                onClick={() => setWanted(!table)}
               >
-                <dt>{key === 'doneToday' ? 'Done today' : label}</dt>
-                <dd>{stages ? stages[key] : NOT_KNOWN}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <p className={styles.facts} id={`${id}-facts`} aria-live="polite">
-            {chosen ? <Facts tool={chosen} asOf={source.asOf} /> : <Key />}
-          </p>
-        </div>
+                Table
+              </Btn>
+            </div>
+            {counts}
+            <p className={styles.facts} id={`${id}-facts`} aria-live="polite">
+              {chosen ? <Facts tool={chosen} asOf={source.asOf} /> : <Key />}
+            </p>
+          </div>
+        )}
 
         <div className={styles.main}>
           <div
@@ -370,8 +408,16 @@ export function Reactor({
                 className={styles.label}
                 data-tool={tool.id}
               >
-                <b>{tool.name}</b>
-                <StateChip tone={TONE[tool.state]}>{STATE_WORD[tool.state]}</StateChip>
+                {marks ? (
+                  <StateMark state={tool.state} />
+                ) : (
+                  <>
+                    <b>{tool.name}</b>
+                    <StateChip tone={TONE[tool.state]}>
+                      <span className={styles.word}>{STATE_WORD[tool.state]}</span>
+                    </StateChip>
+                  </>
+                )}
               </div>
             ))}
           </div>
@@ -453,13 +499,49 @@ const cell = (text: string) =>
     text
   );
 
-function SourceMark({ source }: { source: Source }) {
+/** The state as a shape alone, close to those in the core and on the ring. For a ring without names. */
+function StateMark({ state }: { state: ReactorToolState }) {
+  return (
+    <svg className={styles.mark} data-state={state} viewBox="-6 -6 12 12" aria-hidden="true">
+      {state === 'failed' ? <path d="M0 -5 5.4 4.5H-5.4Z" /> : null}
+      {state === 'waiting' ? <path d="M0 -5.5 5.5 0 0 5.5 -5.5 0Z" /> : null}
+      {state === 'running' ? <circle r="3.6" /> : null}
+      {state === 'idle' ? <circle className={styles.open} r="3.4" /> : null}
+      {state === 'signed-out' ? (
+        <rect
+          className={styles.open}
+          x="-4"
+          y="-4"
+          width="8"
+          height="8"
+          strokeDasharray="2.4 1.6"
+        />
+      ) : null}
+      {state === 'unknown' ? (
+        <text textAnchor="middle" y="4.2">
+          ?
+        </text>
+      ) : null}
+    </svg>
+  );
+}
+
+const ShortFacts = ({ tool }: { tool: ReactorTool }) => (
+  <span className={styles.short} aria-hidden="true">
+    <b>{tool.name}</b> {STATE_WORD[tool.state]} ·{' '}
+    {Number.isFinite(tool.active)
+      ? `${tool.active} ${tool.active === 1 ? 'run' : 'runs'}`
+      : 'runs not known'}
+  </span>
+);
+
+function SourceMark({ source, short }: { source: Source; short?: boolean }) {
   return (
     <p className={styles.source} data-source={source.state} title={source.reason}>
       <span aria-hidden="true">{SOURCE_MARK[source.state]}</span>{' '}
       <b>{source.state.toUpperCase()}</b>
-      {source.asOf ? <span> · as of {timeText(source.asOf, null)}</span> : null}
-      {source.reason ? <span className={styles.reason}>{source.reason}</span> : null}
+      {source.asOf && !short ? <span> · as of {timeText(source.asOf, null)}</span> : null}
+      {source.reason && !short ? <span className={styles.reason}>{source.reason}</span> : null}
     </p>
   );
 }
@@ -497,13 +579,20 @@ const sentence = (tool: ReactorTool, asOf: string | null) =>
   ].join(', ');
 
 /** Writes the labels' places straight to the page, so React does not run while the machine leans. */
-function seat(stage: HTMLElement, canvas: HTMLCanvasElement, anchors: readonly Anchor[]) {
+function seat(
+  stage: HTMLElement,
+  canvas: HTMLCanvasElement,
+  anchors: readonly Anchor[],
+  marks: boolean,
+) {
   const frame = { width: stage.clientWidth, height: stage.clientHeight };
   const size = canvas.clientWidth;
   const dx = (frame.width - size) / 2;
   const dy = (frame.height - size) / 2;
   const find = (kind: string, id: string) =>
     stage.querySelector<HTMLElement>(`[data-${kind}="${CSS.escape(id)}"]`);
+  const oneLine = !marks && needsOneLine(anchors.length, frame.height, LABEL_HEIGHT);
+  if (stage.hasAttribute('data-one') !== oneLine) stage.toggleAttribute('data-one', oneLine);
   const items = anchors.flatMap(({ id, x, y }) => {
     const label = find('tool', id);
     return label
@@ -511,8 +600,11 @@ function seat(stage: HTMLElement, canvas: HTMLCanvasElement, anchors: readonly A
       : [];
   });
   // The side that leans to the viewer is a little larger than the ring at rest.
-  const radius = (size / 2) * RING_PART * 1.025 + LABEL_GAP;
-  placeLabels(items, frame, radius).forEach(({ left, top }, i) => {
+  const edge = (size / 2) * RING_PART * 1.025;
+  const places = marks
+    ? placeMarks(items, frame, edge + MARK_GAP)
+    : placeLabels(items, frame, edge + LABEL_GAP);
+  places.forEach(({ left, top }, i) => {
     const { id, label, x, y, width, height } = items[i]!;
     label.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
     const line = find('line', id);
