@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ColdStart, type BootCheck, type BootOutcome, type ColdStartProps } from '.';
+import { ColdStart, type BootCheck, type BootOutcome, type BootResult, type ColdStartProps } from '.';
+import { setCalmMotion } from '../../motion';
 import { dayGreeting, greet, saveOwnerName } from './bootPlan';
 
 const EVENING = new Date(2026, 0, 15, 20, 10);
@@ -12,6 +14,7 @@ let reduced = false;
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  setCalmMotion(false);
   reduced = false;
   vi.stubGlobal('matchMedia', () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} }));
 });
@@ -128,6 +131,45 @@ describe('ColdStart', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('App button'));
     expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['auto', 'full', 'short'] as const)('is short and marked for fades when calm, with mode %s', async (mode) => {
+    setCalmMotion(true);
+    const { onDone } = show({ mode });
+    expect(boot()).toHaveAttribute('data-plan', 'short');
+    expect(boot()).toHaveAttribute('data-calm');
+    await wait(600);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('has a fade for every part that travels, for calm', () => {
+    const css = readFileSync('src/shell/boot/ColdStart.module.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const frames = [...css.matchAll(/@keyframes (\w+) \{([\s\S]*?)\n\}/g)];
+    const travel = frames.filter(([, , body]) => /transform|clip-path/.test(body!)).map(([, name]) => name!);
+    expect(travel).toEqual(expect.arrayContaining(['strike', 'up', 'down', 'open']));
+    const moving = new RegExp(`animation[^;]*\\b(${travel.join('|')})\\b`);
+    const rules = [...css.matchAll(/^(\.[^{@]+)\{([^}]*)\}/gm)].map(([, selector, body]) => ({ selector: selector!.trim(), body: body! }));
+    const calm = rules.filter(({ selector, body }) => selector.includes('[data-calm]') && /animation/.test(body));
+    for (const { body } of calm) expect(body).not.toMatch(moving);
+    // `.down` is the second half of `.line` and carries that class too.
+    const parts = rules.filter(({ body }) => moving.test(body)).map(({ selector }) => (selector === '.down' ? '.line' : selector));
+    expect(parts.length).toBeGreaterThan(3);
+    for (const part of parts) expect(calm.some(({ selector }) => selector.includes(`[data-calm] ${part}`)), part).toBe(true);
+    expect(calm.find(({ selector }) => selector.endsWith('.check'))?.body).not.toContain('--row');
+  });
+
+  it('hands a late answer to the shell, also after it has left the page', async () => {
+    const onLate = vi.fn<(result: BootResult) => void>();
+    const slow = () => new Promise<'ok'>((resolve) => setTimeout(() => resolve('ok'), 5000));
+    const { onDone, unmount } = show({ checks: [check('a'), check('slow', slow)], onLate });
+    await wait(2600);
+    expect(onDone.mock.calls[0]![0].checks[1]!.state).toBe('pending');
+    unmount();
+    expect(onLate).not.toHaveBeenCalled();
+    await wait(3000);
+    expect(onLate).toHaveBeenCalledTimes(1);
+    expect(onLate.mock.calls[0]![0]).toMatchObject({ id: 'slow', label: 'Check slow', state: 'ok' });
+    expect(onLate.mock.calls[0]![0].ms).toBeGreaterThan(4000);
   });
 
   it('is one quiet line over a usable app with reduced motion', async () => {

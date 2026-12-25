@@ -23,6 +23,10 @@
     opacity var(--move-settle) var(--ease-settle);
 }
 
+.fade {
+  transition: opacity var(--move-settle) linear;
+}
+
 .cut {
   display: inline-block;
   animation: cut var(--move-cut) steps(1, end) 1;

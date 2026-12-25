@@ -46,8 +46,10 @@ function write(key: string, value: string): void {
 
 export function planBoot(mode: BootMode, level: MotionLevel, now: Date): BootPlan {
   if (level === 'still') return 'line';
+  // Calm is a setting of the owner, so it also wins over a mode that asks for the full start.
+  if (level === 'calm') return 'short';
   if (mode !== 'auto') return mode;
-  return level === 'calm' || read(LAST_FULL_KEY) === localDay(now) ? 'short' : 'full';
+  return read(LAST_FULL_KEY) === localDay(now) ? 'short' : 'full';
 }
 
 export const markFullBoot = (now: Date) => write(LAST_FULL_KEY, localDay(now));

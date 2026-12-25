@@ -12,6 +12,7 @@ import { useMotionLevel } from '../../motion';
 import { BOOT_TIMES, greet, markFullBoot, planBoot, readOwnerName, type BootMode } from './bootPlan';
 import styles from './ColdStart.module.css';
 import { focusPageHeading } from './focusHeading';
+import { QuietLine } from './QuietLine';
 import { Room, type BayState } from './Room';
 
 export interface BootCheck {
@@ -23,7 +24,7 @@ export interface BootCheck {
 export interface BootResult {
   id: string;
   label: string;
-  /** `pending` had not answered when the start ended: show it as "still checking", not as a fault. */
+  /** `pending` had not answered when the start ended: show it as "still checking". `onLate` brings the answer. */
   state: 'ok' | 'off' | 'pending';
   /** Measured time to the answer, or null while there is none. */
   ms: number | null;
@@ -41,6 +42,8 @@ export interface ColdStartProps {
   name?: string | null;
   now?: Date;
   onDone?: (outcome: BootOutcome) => void;
+  /** Called for each check that answers after `onDone`, also when the cold start is no longer on the page. */
+  onLate?: (result: BootResult) => void;
   /** auto: full once a day, short after that. */
   mode?: BootMode;
   renderFace?: () => ReactNode;
@@ -64,13 +67,13 @@ function useWindowSize(): { width: number; height: number } {
  * The start of the app: a line of light opens a dark machine room, one bay for each check, and each bay comes on
  * when its check answers. It covers the app while the app loads and always ends on time.
  */
-export function ColdStart({ checks, name, now, onDone, mode = 'auto', renderFace, holdAt }: ColdStartProps) {
+export function ColdStart({ checks, name, now, onDone, onLate, mode = 'auto', renderFace, holdAt }: ColdStartProps) {
   const level = useMotionLevel();
   const { width, height } = useWindowSize();
   // Everything about this start is decided once, at its first frame.
   const [start] = useState(() => {
     const at = now ?? new Date();
-    return { at, checks, plan: planBoot(mode, level, at), name: (name === undefined ? readOwnerName() : name)?.trim() || 'operator' };
+    return { at, checks, calm: level === 'calm', plan: planBoot(mode, level, at), name: (name === undefined ? readOwnerName() : name)?.trim() || 'operator' };
   });
   const [results, setResults] = useState<readonly BootResult[]>(() =>
     start.checks.map(({ id, label }) => ({ id, label, state: 'pending', ms: null })),
@@ -79,6 +82,7 @@ export function ColdStart({ checks, name, now, onDone, mode = 'auto', renderFace
   const [done, setDone] = useState(false);
   const asked = useRef(false);
   const ended = useRef(false);
+  const late = useRef(onLate);
 
   const { plan } = start;
   const times = BOOT_TIMES[plan];
@@ -94,6 +98,10 @@ export function ColdStart({ checks, name, now, onDone, mode = 'auto', renderFace
   });
 
   useEffect(() => {
+    late.current = onLate;
+  }, [onLate]);
+
+  useEffect(() => {
     if (asked.current) return;
     asked.current = true;
     if (plan === 'full' && mode === 'auto') markFullBoot(start.at);
@@ -102,13 +110,17 @@ export function ColdStart({ checks, name, now, onDone, mode = 'auto', renderFace
       const sent = performance.now();
       const answer = (state: 'ok' | 'off') => {
         const ms = performance.now() - sent;
-        setResults((all) => all.map((row, i) => (i === index ? { ...row, state, ms } : row)));
+        if (ended.current) late.current?.({ id: check.id, label: check.label, state, ms });
+        else setResults((all) => all.map((row, i) => (i === index ? { ...row, state, ms } : row)));
       };
       // The extra step turns an error thrown before the promise into a fault too.
       Promise.resolve()
         .then(check.run)
-        .then((state) => answer(state === 'ok' ? 'ok' : 'off'))
-        .catch(() => answer('off'));
+        .then(
+          (state) => (state === 'ok' ? 'ok' : 'off'),
+          () => 'off' as const,
+        )
+        .then(answer);
     }
   }, [start, plan, mode]);
 
@@ -161,13 +173,7 @@ export function ColdStart({ checks, name, now, onDone, mode = 'auto', renderFace
     </>
   ) : null;
 
-  if (quiet) {
-    return (
-      <p className={styles.quiet} role="status" data-testid="cold-start" data-plan={plan} data-empty={!speaking || undefined}>
-        {greeting}
-      </p>
-    );
-  }
+  if (quiet) return <QuietLine>{greeting}</QuietLine>;
 
   const columns = results.length > 6 && width >= 1000 ? 2 : 1;
   const face = renderFace?.();
@@ -195,6 +201,7 @@ export function ColdStart({ checks, name, now, onDone, mode = 'auto', renderFace
       aria-label="Starting"
       data-testid="cold-start"
       data-plan={plan}
+      data-calm={start.calm || undefined}
       data-held={holdAt === undefined ? undefined : ''}
     >
       <div className={styles.room}>
