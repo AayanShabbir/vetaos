@@ -11,13 +11,13 @@ const css = readFileSync(
 );
 
 describe('StationReadout shipped station frame CSS guards', () => {
-  it('uses a solid square station surface and state card with 1px lines', () => {
-    for (const cls of ['station', 'stateCard']) {
-      const rule = new RegExp(`\\.${cls} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
-      expect(rule).toMatch(/background:\s*var\(--hv-panel-solid\);/);
-      expect(rule).toMatch(/border:\s*1px solid var\(--hv-card-border\);/);
-    }
-    expect(css).toMatch(/\.station\s*\{[^}]*border-radius:\s*0;/s);
+  it('uses a solid station surface with a 1px line, and a state card that is a rounded plane without one', () => {
+    const ruleOf = (cls: string) => new RegExp(`\\.${cls} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    for (const cls of ['station', 'stateCard']) expect(ruleOf(cls)).toMatch(/background:\s*var\(--hv-panel-solid\);/);
+    expect(ruleOf('station')).toMatch(/border:\s*1px solid var\(--hv-card-border\);/);
+    expect(ruleOf('station')).toMatch(/border-radius:\s*0;/);
+    expect(ruleOf('stateCard')).toMatch(/border-radius:\s*var\(--radius-panel\);/);
+    expect(ruleOf('stateCard')).not.toMatch(/border:/);
     expect(css).not.toMatch(/corner-shape|backdrop-filter|box-shadow|gradient/);
   });
 
