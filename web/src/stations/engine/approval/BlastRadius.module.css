@@ -129,7 +129,7 @@
 
 @container (width >= 560px) {
   .blast {
-    grid-template-columns: 376px minmax(0, 1fr);
+    grid-template-columns: 440px minmax(0, 1fr);
     gap: 32px;
   }
 

@@ -4,6 +4,7 @@ import { Panel, type Source } from '../../../components/deck';
 import { Verdict } from '../../../components/deck/Frame';
 import { Btn, GateLadder, KeyValue, Meta, type Tone } from '../../../components/kit/kit';
 import type { LedgerRun } from '../../../ledger/ledgerContract';
+import { barOf, lengthOf, MOST, scaleOf } from './runTime';
 import { runNotice, runStateView, runSteps, runTone } from './runState';
 import { useNamedActions } from './useNamedActions';
 import { formatAge, formatClockMinutes, formatUtcMinutes } from './when';
@@ -28,41 +29,35 @@ function stopResultText(result: unknown): { text: string; tone: Tone } {
   return { text: 'Stop was not accepted. Check the run ledger before trying again.', tone: 'fail' };
 }
 
-const MOST = 24;
-
 /** The runs of the ledger on one line of time. A run without an end runs off the edge, with an arrow. */
 function RunTrace({ runs, chosen }: { runs: readonly LedgerRun[]; chosen: LedgerRun }) {
-  const at = Math.max(0, Math.min(runs.indexOf(chosen) - MOST / 2, runs.length - MOST));
-  const shown = runs.slice(at, at + MOST);
-  const starts = shown.map((run) => Date.parse(run.started_at));
-  const ends = shown.map((run) => (run.ended_at ? Date.parse(run.ended_at) : NaN));
-  const from = Math.min(...starts);
-  const last = Math.max(...starts, ...ends.filter(Number.isFinite));
-  // A little room after the last known moment, where the open runs go on.
-  const to = last + Math.max(1000, (last - from) * 0.12);
-  const place = (ms: number) => ((ms - from) / (to - from)) * 100;
+  const first = Math.max(0, Math.min(runs.indexOf(chosen) - MOST / 2, runs.length - MOST));
+  const shown = runs.slice(first, first + MOST);
+  const scale = scaleOf(shown);
+  if (!scale) return null;
   return (
     <div className={styles.trace}>
       <div className={styles.axis} aria-hidden="true">
         <span />
         <div>
-          <span>{`${formatClockMinutes(new Date(from).toISOString())} UTC`}</span>
-          <span>{formatClockMinutes(new Date(last).toISOString())}</span>
+          <span>{`${formatClockMinutes(new Date(scale.from).toISOString())} UTC`}</span>
+          <span style={{ marginRight: `${100 - scale.at(scale.last)}%` }}>{formatClockMinutes(new Date(scale.last).toISOString())}</span>
         </div>
         <span />
       </div>
       <ol className={styles.lanes} aria-label="Runs by time">
-        {shown.map((run, index) => {
-          const end = ends[index]!;
-          const open = !Number.isFinite(end);
+        {shown.map((run) => {
+          const { start, end, open } = barOf(run, scale);
           return (
             <li key={run.run_id} data-here={run === chosen || undefined} data-tone={runTone(run)}>
-              <span className={styles.run}>{run.run_id}</span>
-              <div className={styles.lane} aria-hidden="true">
-                <i
-                  data-open={open || undefined}
-                  style={{ left: `${place(starts[index]!)}%`, right: open ? 0 : `${100 - place(end)}%` }}
-                />
+              <span className={styles.run}>
+                {run.run_id}
+                <Meta>{`from ${formatClockMinutes(run.started_at)}`}</Meta>
+              </span>
+              <div className={styles.lane}>
+                <i data-open={open || undefined} style={{ left: `${start}%`, right: `${100 - end}%` }} aria-hidden="true" />
+                {/* The length stands on the side of the bar that has room. */}
+                <span style={start > 50 ? { right: `${100 - start}%` } : { left: `${end}%` }}>{lengthOf(run)}</span>
               </div>
               <Verdict signal={{ tone: runTone(run), word: runStateView(run).word }} />
             </li>
@@ -109,7 +104,7 @@ export function RunRecord({
     try {
       setStopStatus(stopResultText(await engineCancel(run.command_id)));
     } catch {
-      setStopStatus({ text: 'Stop failed. Check the run ledger before trying again.', tone: 'fail' });
+      setStopStatus({ text: 'Nobody knows if the stop arrived. Check the run ledger before trying again.', tone: 'wait' });
     }
     setBusy(false);
   };
@@ -142,27 +137,12 @@ export function RunRecord({
           </p>
         ) : null}
         <RunTrace runs={runs} chosen={run} />
-        <section className={styles.facts} aria-label="Risk and history">
-          <h3>History</h3>
-          <GateLadder label="Run history" steps={runSteps(run, state)} />
-        </section>
       </Panel>
       <div className={view.side}>
-        <Panel title="Record" source={source} className={view.fit}>
-          <KeyValue
-            rows={[
-              ['Run', run.run_id],
-              ['Command', run.command_id],
-              ['Started', formatUtcMinutes(run.started_at)],
-              ['Ended', run.ended_at ? formatUtcMinutes(run.ended_at) : 'Not recorded'],
-              ['Receipt', run.receipt_ref ?? 'None'],
-            ]}
-          />
-          <Meta>Harness and machine not recorded by the ledger.</Meta>
-        </Panel>
         <Panel title="Stop" source={source} className={view.fit}>
           <Btn
-            variant="danger"
+            // Red is for a stop that can be pressed.
+            variant={stopReason ? 'outline' : 'danger'}
             className={view.bigBtn}
             data-testid="g03-stop"
             disabled={busy || stopReason !== null}
@@ -182,8 +162,6 @@ export function RunRecord({
               {stopStatus.text}
             </p>
           ) : null}
-        </Panel>
-        <Panel title="Approve" source={source} className={view.fit}>
           <Btn className={view.bigBtn} data-testid="g03-approve" disabled aria-describedby="g03-approve-reason">
             Approve
           </Btn>
@@ -193,12 +171,22 @@ export function RunRecord({
             </span>
           </Meta>
         </Panel>
-        <Panel
-          title="Evidence"
-          data-testid="g03-evidence"
-          className={view.fit}
-          source={{ state: 'unknown', asOf: null, reason: 'Run records have no files, checks or verdict.' }}
-        />
+        <Panel title="Record" source={source} className={view.fit}>
+          <KeyValue
+            rows={[
+              ['Run', run.run_id],
+              ['Command', run.command_id],
+              ['Length', lengthOf(run)],
+            ]}
+          />
+          <h3>History</h3>
+          <GateLadder label="Run history" steps={runSteps(run, state)} />
+          <Meta>
+            <span data-testid="g03-evidence">
+              Not in the ledger: harness, machine, files, checks and verdict.
+            </span>
+          </Meta>
+        </Panel>
       </div>
     </>
   );

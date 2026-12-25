@@ -42,6 +42,14 @@ describe('diff view', () => {
     expect(splitPatch(short).map((f) => [f.path, f.additions])).toEqual([['good.py', 1]]);
   });
 
+  it('has a scale of counts, not of lines, when the text is not known', () => {
+    const file = { path: 'src/a.ts', additions: 9, deletions: 3, lines: null };
+    const view = render(<DiffView label="Files" files={[file]} />);
+    expect(view.container).toHaveTextContent('by count');
+    expect(view.container).toHaveTextContent('12 lines');
+    expect(view.container).not.toHaveTextContent(/line 1(?!\d)|\b0 lines/);
+  });
+
   it('keeps the whole report beside its claims', () => {
     render(<ReportView report={'{"claims":[{"claim":"Safe","source":"s","notes":"not safe"}]}'} />);
     expect(screen.getByLabelText('Claims and sources')).toHaveTextContent('Safe');

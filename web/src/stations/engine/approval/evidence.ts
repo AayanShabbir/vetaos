@@ -29,6 +29,8 @@ export interface Caller {
 
 /** Everything the screen knows about one change. A part with no source is null, never empty. */
 export interface Evidence {
+  /** The change itself is an example, like the gate it belongs to. */
+  sample: boolean;
   files: readonly DiffFile[];
   /** Changed lines whose text is here, of all the lines the change has. */
   drawn: number;
@@ -47,7 +49,7 @@ export function evidenceOf(pull: Pull, sample: boolean): Evidence {
     .flatMap((file) => (file.lines ? readLines(file.lines) : []))
     .filter(({ kind }) => kind === 'add' || kind === 'del').length;
   const extra = sample ? SAMPLE_EVIDENCE[pull.number] : undefined;
-  if (!extra) return { files, drawn, reviews: null, untested: null, callers: null };
+  if (!extra) return { sample, files, drawn, reviews: null, untested: null, callers: null };
   const linesOf = (path: string) => files.find((file) => file.path === path)?.lines ?? null;
   const placeOf = (at: { path: string; text: string } | null): Place | null => {
     const line = at ? findLine(linesOf(at.path), at.text) : null;
@@ -65,6 +67,7 @@ export function evidenceOf(pull: Pull, sample: boolean): Evidence {
     }
   }
   return {
+    sample,
     files,
     drawn,
     reviews: extra.reviews.map((review) => ({ ...review, at: placeOf(review.at) })),

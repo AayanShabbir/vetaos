@@ -103,6 +103,18 @@
   display: none;
 }
 
+.rules {
+  margin: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  list-style: none;
+}
+
+.rules li {
+  padding: 3px 0 4px;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
 /* In a narrow panel the rule is the tip of its line. A screen reader still reads it. */
 .reasons .rule {
   position: absolute;

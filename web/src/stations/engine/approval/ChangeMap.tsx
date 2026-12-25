@@ -4,7 +4,7 @@ import { useWidth } from '../../../components/deck/hooks';
 import { Btn } from '../../../components/kit/kit';
 import { isTestFile } from '../github/pullStatus';
 import type { Review } from './evidence';
-import { drawLines, LARGE, lineX, SMALL, type CodeLine, type MapSize } from './lineMap';
+import { drawLines, LARGE, lineX, ROOMY, SMALL, type CodeLine, type MapSize } from './lineMap';
 import { visible, type DiffFile } from './resultText';
 import { STANCE } from './stance';
 import styles from './ChangeMap.module.css';
@@ -42,8 +42,8 @@ const Wave = memo(function Wave({
     const del = lineX(file.deletions, scale, room);
     return (
       <>
-        <path className={styles.count} d={`M0.5 ${size.middle - 0.5}v-9h${add}v9z`} />
-        <path className={styles.countDel} d={`M${add + 2.5} ${size.middle + 0.5}v7h${del}v-7z`} />
+        <path className={styles.count} d={`M0.5 ${size.middle - 0.5}v${-Math.round(size.up * 0.6)}h${add}V${size.middle - 0.5}z`} />
+        <path className={styles.countDel} d={`M${add + 2.5} ${size.middle + 0.5}v${Math.round(size.down * 0.9)}h${del}V${size.middle + 0.5}z`} />
         <path className={styles.gap} d={`M0 ${size.lane + 0.5}H${add + del + 2}`} />
       </>
     );
@@ -89,19 +89,21 @@ export function ChangeMap({
   onPlace: (file: number, line: number) => void;
 }) {
   const [axis, room] = useWidth<HTMLDivElement>(320);
-  const lengths = files.map((file, index) => code[index]?.length ?? file.additions + file.deletions + 4);
+  const drawn = code.some(Boolean);
+  const lengths = files.map((file, index) => code[index]?.length ?? file.additions + file.deletions);
   const scale = Math.max(1, ...lengths);
-  const size = room > 800 ? LARGE : SMALL;
+  const size = room <= 800 ? SMALL : drawn || files.length > 8 ? LARGE : ROOMY;
   const most = Math.max(1, ...files.map((file) => file.additions + file.deletions));
 
   return (
-    <div className={styles.map} data-large={size === LARGE || undefined}>
+    <div className={styles.map} data-size={size.height}>
       <div className={styles.head} aria-hidden="true">
         <span>File</span>
         <div ref={axis} className={styles.axis}>
-          <span>{code.some(Boolean) ? 'line 1' : '0 lines'}</span>
+          {/* Without the text there is no line to point at: the scale is a number of changed lines. */}
+          <span>{drawn ? 'line 1' : 'by count'}</span>
           <span>{Math.round(scale / 2)}</span>
-          <span>{scale}</span>
+          <span>{drawn ? scale : `${scale} lines`}</span>
         </div>
         <span>Changed</span>
         <span>Tests</span>

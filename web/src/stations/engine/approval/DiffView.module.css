@@ -40,7 +40,7 @@
   flex: 0 0 100%;
 }
 
-.lower[data-empty] > :nth-child(2) {
+.lower[data-empty] > :last-child:not(.body) {
   flex: 1 1 100%;
 }
 
@@ -59,7 +59,20 @@
   white-space: nowrap;
 }
 
+/* The last line is cut by the edge of the field, so it fades: there is more below. */
+.text::after {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  left: 1px;
+  height: 20px;
+  background: linear-gradient(to top, var(--bg-void), transparent);
+  content: '';
+  pointer-events: none;
+}
+
 .text {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -91,6 +104,10 @@
   overflow-wrap: anywhere;
   scrollbar-color: var(--border-hairline-strong) transparent;
   scrollbar-width: thin;
+}
+
+.code {
+  padding-bottom: 20px;
 }
 
 .report {
@@ -254,16 +271,5 @@
   .code,
   .report {
     font-size: var(--type-body-size);
-  }
-}
-
-@media (width >= 2400px) {
-  .lower[data-empty] > :nth-child(2) {
-    flex-direction: row;
-    gap: 48px;
-  }
-
-  .lower[data-empty] > :nth-child(2) > * {
-    flex: 1 1 0;
   }
 }

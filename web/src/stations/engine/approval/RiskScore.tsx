@@ -1,15 +1,16 @@
 import type { NamedAction } from '../../../actions/namedActions';
-import { Panel, Tick, type Source } from '../../../components/deck';
+import { Tick, type Source } from '../../../components/deck';
 import { Btn, Meta, StateChip } from '../../../components/kit/kit';
 import type { Place } from './evidence';
-import { BANDS, type Risk } from './risk';
+import { FreshPanel } from './FreshPanel';
+import { BANDS, RULES, type Risk } from './risk';
 import styles from './RiskScore.module.css';
 
 /** The sum as one bar with a piece for each reason, and every reason with its rule. */
 export function RiskScore({ risk, source, onPlace }: { risk: Risk | null; source: Source; onPlace: NamedAction }) {
   const end = Math.max(100, risk?.score ?? 0);
   return (
-    <Panel title="Risk score" source={source} data-testid="g03-risk">
+    <FreshPanel title="Risk score" source={source} data-testid="g03-risk">
       {risk ? (
         <>
           <div className={styles.sum}>
@@ -46,17 +47,26 @@ export function RiskScore({ risk, source, onPlace }: { risk: Risk | null; source
             ))}
           </ul>
           <Meta>
-            {`${risk.reasons.length} reasons add up to ${risk.score}`}
+            {`${risk.reasons.length} ${risk.reasons.length === 1 ? 'reason adds' : 'reasons add'} up to ${risk.score}`}
             <span className={styles.wide}>
               {BANDS.slice(1)
                 .map((band) => `. From ${band.from}: ${band.word.toLowerCase()}`)
                 .join('')}
             </span>
           </Meta>
-          {risk.gaps.length ? <Meta>{`Not counted: ${risk.gaps.join('; ')}.`}</Meta> : null}
+          {risk.gaps.length ? <Meta>{`Not counted: ${risk.gaps.map(({ what, why }) => `${what}, ${why}`).join('; ')}.`}</Meta> : null}
         </>
-      ) : null}
-    </Panel>
+      ) : (
+        <>
+          <p>What would count, once there is a change:</p>
+          <ul className={styles.rules}>
+            {RULES.map((rule) => (
+              <li key={rule}>{rule}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </FreshPanel>
   );
 }
 

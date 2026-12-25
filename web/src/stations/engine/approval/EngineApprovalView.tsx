@@ -4,7 +4,7 @@ import { Panel, type Source } from '../../../components/deck';
 import { Btn, Empty, Meta, Row, RowList, StateChip } from '../../../components/kit/kit';
 import { useEngine } from '../../../data/engineStore';
 import type { SavantTask } from '../../../data/savant';
-import { LEDGER_UNAVAILABLE_LABEL } from '../../../ledger/ledgerContract';
+import { LEDGER_UNAVAILABLE_LABEL, type LedgerRun } from '../../../ledger/ledgerContract';
 import { useLedger } from '../../../ledger/ledgerStore';
 import type { Pull } from '../github/githubContract';
 import { useGitHub } from '../github/useGitHub';
@@ -17,7 +17,8 @@ import { AWAITING, linkedPullOf, machineOf } from './gates';
 import { AskPane, RequestPane, RequestQueue, useRequests } from './Requests';
 import { riskOf } from './risk';
 import { RunRecord, type EngineCancel } from './RunRecord';
-import { runStateView } from './runState';
+import { runStateView, runTone } from './runState';
+import { barOf, lengthOf, MOST, scaleOf } from './runTime';
 import { useNamedActions } from './useNamedActions';
 import { formatAge, formatClockMinutes, formatUtcMinutes } from './when';
 import styles from './EngineApprovalView.module.css';
@@ -35,7 +36,14 @@ function desktopEngineCancel(): EngineCancel | null {
 function RiskMark({ task, pull, sample }: { task: SavantTask; pull: Pull | undefined; sample: boolean }) {
   if (!pull) return <StateChip tone="idle">risk not known</StateChip>;
   const risk = riskOf(task, pull, evidenceOf(pull, sample));
-  return <StateChip tone={risk.tone}>{`risk ${risk.score}`}</StateChip>;
+  // What was not read can only add points.
+  return <StateChip tone={risk.tone}>{`risk ${risk.score}${risk.gaps.length ? ' or more' : ''}`}</StateChip>;
+}
+
+/** The first words of the note when they fit in a row, else how long the run took. The tip has it all. */
+function briefly(run: LedgerRun, note: string): string {
+  const first = note.split('. ')[0]!.replace(/\.$/, '');
+  return first.length <= 20 ? first : lengthOf(run);
 }
 
 export function EngineApprovalView() {
@@ -77,6 +85,8 @@ export function EngineApprovalView() {
           : 'unavailable';
 
   const runs = snapshot ? snapshot.runs : [];
+  const timed = runs.slice(0, MOST);
+  const scale = scaleOf(timed);
   const tasks = status === 'denied' ? [] : allWorkspaceTasks;
   const waiting = tasks.filter((t) => t.gateState === AWAITING);
   // The decision stays readable without a ledger; its buttons need a read.
@@ -140,11 +150,17 @@ export function EngineApprovalView() {
 
   // A commit can move while the owner is in another window, and a moved commit locks the approval.
   const { bridge, refresh } = github;
+  const { example, reread } = requests;
   useEffect(() => {
     if (!bridge) return;
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   }, [bridge, refresh]);
+  useEffect(() => {
+    if (example) return;
+    window.addEventListener('focus', reread);
+    return () => window.removeEventListener('focus', reread);
+  }, [example, reread]);
 
   const checkLedger: NamedAction = {
     name: 'approval.checkLedger',
@@ -178,7 +194,7 @@ export function EngineApprovalView() {
     <>
       <ApprovalHeading
         title="Approval"
-        facts={`${waiting.length} ${waiting.length === 1 ? 'gate' : 'gates'} awaiting approval · ${activeWorkspace?.name ?? 'No workspace'} · Example data`}
+        facts={`${status === 'denied' ? 'Gates not known' : `${waiting.length} ${waiting.length === 1 ? 'gate' : 'gates'} awaiting approval`} · ${activeWorkspace?.name ?? 'No workspace'} · Example data`}
         sources={[
           {
             id: 'gates',
@@ -271,30 +287,53 @@ export function EngineApprovalView() {
                 <p>{ledgerState}</p>
               </Empty>
             ) : (
-              <RowList>
-                {runs.map((run, index) => {
-                  const view = runStateView(run);
-                  const isSelected = effectiveRun?.run_id === run.run_id;
-                  return (
-                    <li key={run.run_id}>
-                      <Row
-                        ref={(el: HTMLButtonElement | null) => {
-                          rowRefs.current[run.run_id] = el;
-                        }}
-                        title={run.run_id}
-                        trailing={<StateChip tone={view.tone}>{view.word}</StateChip>}
-                        meta={`${run.command_id} · ${view.note}`}
-                        selected={isSelected}
-                        data-testid={`g03-run-${run.run_id}`}
-                        aria-current={isSelected ? 'true' : undefined}
-                        tabIndex={run.run_id === tabStop ? 0 : -1}
-                        onClick={() => setSelected({ kind: 'run', id: run.run_id })}
-                        onKeyDown={(event) => onRowKeyDown(event, index)}
-                      />
-                    </li>
-                  );
-                })}
-              </RowList>
+              <>
+                {scale ? (
+                  <p className={styles.hours} aria-hidden="true">
+                    <span>{formatClockMinutes(new Date(scale.from).toISOString())}</span>
+                    <span style={{ marginRight: `${100 - scale.at(scale.last)}%` }}>{`${formatClockMinutes(new Date(scale.last).toISOString())} UTC`}</span>
+                  </p>
+                ) : null}
+                <RowList>
+                  {runs.map((run, index) => {
+                    const view = runStateView(run);
+                    const bar = scale && index < MOST ? barOf(run, scale) : null;
+                    const isSelected = effectiveRun?.run_id === run.run_id;
+                    return (
+                      <li key={run.run_id}>
+                        <Row
+                          ref={(el: HTMLButtonElement | null) => {
+                            rowRefs.current[run.run_id] = el;
+                          }}
+                          title={run.run_id}
+                          trailing={<StateChip tone={view.tone}>{view.word}</StateChip>}
+                          className={styles.runRow}
+                          meta={
+                            <>
+                              <span title={view.note}>{`${run.command_id} · ${briefly(run, view.note)}`}</span>
+                              {bar ? (
+                                <i className={styles.when} title={lengthOf(run)}>
+                                  <i
+                                    data-tone={runTone(run)}
+                                    data-open={bar.open || undefined}
+                                    style={{ left: `${bar.start}%`, right: `${100 - bar.end}%` }}
+                                  />
+                                </i>
+                              ) : null}
+                            </>
+                          }
+                          selected={isSelected}
+                          data-testid={`g03-run-${run.run_id}`}
+                          aria-current={isSelected ? 'true' : undefined}
+                          tabIndex={run.run_id === tabStop ? 0 : -1}
+                          onClick={() => setSelected({ kind: 'run', id: run.run_id })}
+                          onKeyDown={(event) => onRowKeyDown(event, index)}
+                        />
+                      </li>
+                    );
+                  })}
+                </RowList>
+              </>
             )}
           </Panel>
         </div>

@@ -75,8 +75,79 @@
   white-space: normal;
 }
 
+/* A goal is what the owner knows a request by, so it is never cut. */
+.gateRow > span:first-child {
+  white-space: normal;
+}
+
 .gateRow[class] {
   padding-block: 8px;
+}
+
+/* The runs share the height of the panel, each with its place in time under its name. */
+.timeline ul {
+  flex: 1 0 auto;
+}
+
+.timeline li {
+  flex: 1 0 auto;
+  max-height: 72px;
+}
+
+.runRow[class] {
+  align-content: center;
+  height: 100%;
+}
+
+.runRow > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  white-space: normal;
+}
+
+.when {
+  position: relative;
+  height: 4px;
+  background: var(--hv-panel-elevated);
+}
+
+.when i {
+  --ink: var(--hv-status-working);
+
+  position: absolute;
+  inset-block: 0;
+  min-width: 2px;
+  background: var(--ink);
+}
+
+.when [data-tone='run'] {
+  --ink: var(--apple-blue-label);
+}
+
+.when [data-tone='wait'] {
+  --ink: var(--hv-status-attention);
+}
+
+.when [data-tone='fail'] {
+  --ink: var(--hv-status-offline);
+}
+
+.when [data-tone='idle'] {
+  --ink: var(--text-tertiary);
+}
+
+/* No end is recorded: broken, not solid. */
+.when [data-open] {
+  background: repeating-linear-gradient(to right, var(--ink) 0 4px, transparent 4px 6px);
+}
+
+.hours {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  padding: 0 8px;
+  color: var(--text-secondary);
 }
 
 /* The answer */
@@ -136,6 +207,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mixed {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
 .decide {
@@ -267,8 +344,20 @@
   border-top: 1px solid var(--hv-edge-dim);
 }
 
-.facts > :last-child:not(:first-child) {
+.facts > :nth-child(2):not(:last-child) {
   margin-left: auto;
+}
+
+.checker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+
+/* With the tabs beside the checks there is no room left on the first line. */
+.facts > :nth-child(3) {
+  flex: 1 0 100%;
 }
 
 .checks {
@@ -306,6 +395,29 @@
   flex: 1;
   flex-direction: column;
   gap: 16px;
+  min-height: 0;
+}
+
+/* The place of the map stays, and what is known keeps its place under it. */
+.nothing .beside {
+  flex: none;
+}
+
+@container (width >= 840px) {
+  .beside[data-room] {
+    flex-direction: row;
+    gap: 48px;
+  }
+
+  .beside[data-room] > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* Both headings on one line: as high as the button beside one of them. */
+  .beside[data-room] > * > :first-child {
+    min-height: 28px;
+  }
 }
 
 /* Nothing was read: dotted lines, the same mark the parts use for a gap. */
@@ -340,6 +452,18 @@
   .what > * {
     font-size: var(--type-body-size);
     line-height: 20px;
+  }
+
+  .facts > :last-child {
+    margin-left: auto;
+  }
+
+  .timeline li {
+    max-height: 144px;
+  }
+
+  .when {
+    height: 8px;
   }
 
   .decide {
