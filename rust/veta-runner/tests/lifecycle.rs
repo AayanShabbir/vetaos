@@ -744,7 +744,7 @@ async fn test_check_run_succeeds_with_three_stages() {
                 && call.iter().any(|arg| arg == "vetaos.role=check")
         })
         .collect();
-    assert_eq!(check_runs.len(), 3);
+    assert_eq!(check_runs.len(), 2, "unchanged tests run one shared pass");
     for call in &check_runs {
         assert!(call.contains(&"none".to_string()));
         assert!(call.contains(&"ALL".to_string()));
@@ -752,16 +752,16 @@ async fn test_check_run_succeeds_with_three_stages() {
         assert!(call.contains(&"10001:10001".to_string()));
         assert!(call.contains(&"timeout".to_string()));
         assert!(!call.iter().any(|arg| arg == "vetaos.role=harness"));
-        assert_eq!(
-            call[call.len() - 3..],
-            ["sh", "-c", "python tests/run_tests.py"]
-        );
+        assert_eq!(call[call.len() - 3..call.len() - 1], ["sh", "-c"]);
+        let script = &call[call.len() - 1];
+        assert!(script.contains("python tests/run_tests.py"));
+        assert!(script.contains("/results/veta-command-times"));
     }
     let removed = calls
         .iter()
         .filter(|call| call.starts_with(&["rm".to_string(), "-f".to_string()]))
         .count();
-    assert_eq!(removed, 3);
+    assert_eq!(removed, 2);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -798,6 +798,15 @@ async fn test_check_run_tests_changed() {
     assert_eq!(report["stage"], "old_tests");
     assert_eq!(report["failed"], json!(["calc::b"]));
     assert_eq!(report["changed_test_files"], json!(["tests/test_old.py"]));
+    let runs = world
+        .calls()
+        .iter()
+        .filter(|call| {
+            call.first().map(String::as_str) == Some("run")
+                && call.iter().any(|arg| arg == "vetaos.role=check")
+        })
+        .count();
+    assert_eq!(runs, 3, "changed tests need separate old and new passes");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1198,6 +1207,168 @@ async fn test_check_failed_old_tests_and_node_modules_refusal() {
         .filter(|call| call.first().map(String::as_str) == Some("run"))
         .count();
     assert_eq!(runs, 1, "only the base run may start");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_check_deadline_kill_in_any_pass_is_deadline_exceeded() {
+    let changed_tests = |world: &World| {
+        make_patch(
+            &world.repo_base,
+            world.tmp.path(),
+            &[("tests/test_old.py", "changed\n")],
+        )
+    };
+    let run_check = |world: &World, run_id: &str, patch: String, deadline: &str| {
+        json!({
+            "run_id": run_id, "harness": "check", "repo": "fixture",
+            "base_sha": world.base_sha, "deadline_at": deadline, "paths": [],
+            "task": "t", "pass": "p", "account": null, "patch": patch,
+        })
+    };
+    let names = junit(&[("calc", "a", None), ("calc", "b", None)]);
+
+    // pass 3 (the delivered pass) killed at the deadline
+    let world = World::new();
+    let patch = changed_tests(&world);
+    world.config(json!({
+        "check_exits": [0, 0, 137],
+        "junit": [names.clone(), names.clone(), names.clone()],
+    }));
+    let runner = Arc::new(world.runner(None));
+    let payload = claim_and_wait(
+        &runner,
+        &world.engine,
+        run_check(&world, "deadline-3", patch, "2000-01-01T00:00:00Z"),
+    )
+    .await;
+    assert_eq!(payload["outcome"], "failed", "{payload}");
+    assert_eq!(payload["code"], "deadline_exceeded");
+    assert_eq!(payload["exit_code"], 137);
+
+    // pass 2 killed at the deadline
+    let world = World::new();
+    let patch = changed_tests(&world);
+    world.config(json!({
+        "check_exits": [0, 137, 0],
+        "junit": [names.clone(), names.clone(), names.clone()],
+    }));
+    let runner = Arc::new(world.runner(None));
+    let payload = claim_and_wait(
+        &runner,
+        &world.engine,
+        run_check(&world, "deadline-2", patch, "2000-01-01T00:00:00Z"),
+    )
+    .await;
+    assert_eq!(payload["outcome"], "failed", "{payload}");
+    assert_eq!(payload["code"], "deadline_exceeded");
+    let runs = world
+        .calls()
+        .iter()
+        .filter(|call| {
+            call.first().map(String::as_str) == Some("run")
+                && call.iter().any(|arg| arg == "vetaos.role=check")
+        })
+        .count();
+    assert_eq!(runs, 2, "the third pass must not start");
+
+    // pass 1 killed at the deadline: no base names are cached
+    let world = World::new();
+    let patch = changed_tests(&world);
+    world.config(json!({
+        "check_exits": [137, 0, 0],
+        "junit": [names.clone(), names.clone(), names.clone()],
+    }));
+    let runner = Arc::new(world.runner(None));
+    let payload = claim_and_wait(
+        &runner,
+        &world.engine,
+        run_check(&world, "deadline-1", patch, "2000-01-01T00:00:00Z"),
+    )
+    .await;
+    assert_eq!(payload["outcome"], "failed", "{payload}");
+    assert_eq!(payload["code"], "deadline_exceeded");
+    assert!(
+        fs::read_dir(world.state_dir.join("check-base")).is_err(),
+        "a killed base pass must not write a base cache"
+    );
+
+    // exit 137 before the deadline is still a normal check failure
+    let world = World::new();
+    let patch = changed_tests(&world);
+    world.config(json!({
+        "check_exits": [0, 0, 137],
+        "junit": [names.clone(), names.clone(), names.clone()],
+    }));
+    let runner = Arc::new(world.runner(None));
+    let payload = claim_and_wait(
+        &runner,
+        &world.engine,
+        run_check(&world, "deadline-future", patch, "2099-01-01T00:00:00Z"),
+    )
+    .await;
+    assert_eq!(payload["outcome"], "failed", "{payload}");
+    assert_eq!(payload["code"], "check_failed");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_check_base_names_survive_a_restart() {
+    let world = World::new();
+    let patch = make_patch(
+        &world.repo_base,
+        world.tmp.path(),
+        &[("tests/test_old.py", "changed\n")],
+    );
+    let names = junit(&[("calc", "a", None), ("calc", "b", None)]);
+    world.config(json!({
+        "check_exits": [0, 0, 0, 0, 0],
+        "junit": [names.clone(), names.clone(), names.clone(), names.clone(), names.clone()],
+    }));
+    let meta = |run_id: &str| {
+        json!({
+            "run_id": run_id, "harness": "check", "repo": "fixture",
+            "base_sha": world.base_sha, "deadline_at": "2099-01-01T00:00:00Z",
+            "paths": [], "task": "t", "pass": "p", "account": null, "patch": patch,
+        })
+    };
+    let check_runs = || {
+        world
+            .calls()
+            .iter()
+            .filter(|call| {
+                call.first().map(String::as_str) == Some("run")
+                    && call.iter().any(|arg| arg == "vetaos.role=check")
+            })
+            .count()
+    };
+    let runner = Arc::new(world.runner(None));
+    let payload = claim_and_wait(&runner, &world.engine, meta("check-restart-1")).await;
+    assert_eq!(payload["outcome"], "succeeded", "{payload}");
+    assert_eq!(check_runs(), 3);
+    let dir = world.state_dir.join("check-base");
+    let dir_mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+    assert_eq!(dir_mode, 0o700, "check-base folder must be private");
+    let files: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .collect();
+    assert_eq!(files.len(), 1);
+    let file_mode = files[0].metadata().unwrap().permissions().mode() & 0o777;
+    assert_eq!(file_mode, 0o600, "check-base file must be private");
+
+    let runner = Arc::new(world.runner(None));
+    world.engine.push_claim(meta("check-restart-2"));
+    runner.maybe_claim().await.unwrap();
+    wait_until("second finish", 20.0, || {
+        world.engine.finish_payloads().len() >= 2
+    })
+    .await;
+    let payload = world.engine.finish_payloads()[1].clone();
+    assert_eq!(payload["outcome"], "succeeded", "{payload}");
+    assert_eq!(
+        check_runs(),
+        5,
+        "the restarted runner must skip the base pass"
+    );
 }
 
 #[test]

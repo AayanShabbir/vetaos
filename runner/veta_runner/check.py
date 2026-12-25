@@ -20,6 +20,10 @@ from veta_runner.safefs import UnsafeFileError, read_regular_file
 from veta_runner.scope import git_environment, git_safe_command
 
 MAX_JUNIT_BYTES = 1024 * 1024
+MAX_BASE_NAMES_BYTES = 1024 * 1024
+MAX_COMMAND_TIMES_BYTES = 4096
+BASE_NAMES_DIR = "check-base"
+COMMAND_TIMES_NAME = "veta-command-times"
 MAX_REPORT_BYTES = 262144
 REPORT_NAME = "report.json"
 USAGE_NAME = "usage.json"
@@ -119,15 +123,106 @@ def parse_check_config(raw: bytes) -> CheckConfig:
 
 
 def join_commands(commands: List[str]) -> str:
-    """One `sh -c` text: every command runs, each from /work, and one failure fails the check.
+    """One `sh -c` text: every command runs, each from /work, one failure fails the check, and each duration
+    is appended to /results/veta-command-times for the runner log.
 
     With `&&` a failing first suite would hide the names of all later suites, also in the first run,
     and then the old tests of those suites would guard nothing.
     """
-    if len(commands) == 1:
-        return commands[0]
-    runs = "".join(f"(\n{command}\n) || rc=1\n" for command in commands)
-    return f"rc=0\n{runs}exit $rc"
+    blocks = ["rc=0"]
+    for index, command in enumerate(commands, 1):
+        blocks.append(
+            "start=$(date +%s)\n"
+            f"(\n{command}\n) || rc=1\n"
+            "end=$(date +%s)\n"
+            f"{{ printf '%s %s\\n' {index} $((end-start)) >> /results/{COMMAND_TIMES_NAME}; }} 2>/dev/null || :"
+        )
+    blocks.append("exit $rc")
+    return "\n".join(blocks)
+
+
+def base_names_key(repo: str, base_sha: str, config_sha: str) -> str:
+    return hashlib.sha256(f"{repo}\0{base_sha}\0{config_sha}".encode("utf-8")).hexdigest()
+
+
+def base_names_path(state_dir, repo: str, base_sha: str, config_sha: str) -> Path:
+    return Path(state_dir) / BASE_NAMES_DIR / f"{base_names_key(repo, base_sha, config_sha)}.json"
+
+
+def read_base_names(state_dir, repo: str, base_sha: str, config_sha: str) -> Optional[List[str]]:
+    """Saved base pass names for this repo, base and config, or None when absent, unreadable or wrong."""
+    relative = Path(BASE_NAMES_DIR) / f"{base_names_key(repo, base_sha, config_sha)}.json"
+    if not os.path.lexists(Path(state_dir) / relative):
+        return None
+    try:
+        data = read_regular_file(state_dir, relative, MAX_BASE_NAMES_BYTES)
+        parsed = json.loads(data)
+    except (UnsafeFileError, ValueError, RecursionError) as exc:
+        log(f"base names not used: {exc}")
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    if (
+        parsed.get("repo") != repo
+        or parsed.get("base_sha") != base_sha
+        or parsed.get("config_sha") != config_sha
+    ):
+        return None
+    names = parsed.get("names")
+    if not isinstance(names, list) or not names or not all(isinstance(name, str) and name for name in names):
+        return None
+    return sorted(names)
+
+
+def save_base_names(state_dir, repo: str, base_sha: str, config_sha: str, names: List[str]) -> None:
+    """Save base pass names atomically. A failed save only logs; the run goes on."""
+    folder = Path(state_dir) / BASE_NAMES_DIR
+    temp_name = None
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        os.chmod(folder, 0o700)
+        payload = json.dumps(
+            {"repo": repo, "base_sha": base_sha, "config_sha": config_sha, "names": sorted(names)}
+        ).encode("utf-8")
+        fd, temp_path = tempfile.mkstemp(prefix=".base-names.", dir=str(folder))
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_path, base_names_path(state_dir, repo, base_sha, config_sha))
+            temp_path = None
+        finally:
+            if temp_path is not None:
+                try:
+                    os.unlink(temp_path)
+                except OSError:
+                    pass
+    except OSError as exc:
+        log(f"base names not saved: {exc}")
+
+
+def read_command_times(results_dir) -> List[tuple]:
+    """(index, seconds) pairs from /results/veta-command-times. Missing or bad gives none; never fails a run."""
+    if not os.path.lexists(os.path.join(results_dir, COMMAND_TIMES_NAME)):
+        return []
+    try:
+        data = read_regular_file(results_dir, COMMAND_TIMES_NAME, MAX_COMMAND_TIMES_BYTES)
+        text = data.decode("utf-8")
+    except (UnsafeFileError, UnicodeDecodeError) as exc:
+        log(f"command times not read: {exc}")
+        return []
+    times = []
+    for line in text.splitlines():
+        if not re.fullmatch(r"[0-9]+ [0-9]+", line):
+            log("command times not read: malformed line")
+            return []
+        index, seconds = line.split(" ")
+        if int(index) < 1:
+            return []
+        times.append((int(index), int(seconds)))
+    return times
 
 
 def read_base_config(repo: str, base_sha: str, git_host, work_dir):

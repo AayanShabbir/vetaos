@@ -773,6 +773,7 @@ class Runner:
             log(f"scratch {scratch}: helper container could not remove it")
             try:
                 shutil.rmtree(scratch)
+                log(f"scratch {scratch}: removed by the host's second try")
             except OSError as exc:
                 log(f"scratch {scratch}: still present: {exc}")
 
@@ -1150,18 +1151,39 @@ class Runner:
         run.events_q.put(("container_exited", str(exit_code)))
         return exit_code
 
+    def _check_pass(self, run: Run, config: check.CheckConfig, work: Path, results: Path,
+                    home: Path, label: str):
+        log(f"run {run.run_id}: check pass {label} start")
+        started = time.time()
+        exit_code, junit = self._run_check_container(run, config, work, results, home)
+        if exit_code is not None:
+            log(f"run {run.run_id}: check pass {label} end exit {exit_code} seconds {time.time() - started:.1f}")
+            for index, seconds in check.read_command_times(results):
+                log(f"run {run.run_id}: check pass {label} command {index} seconds {seconds}")
+        return exit_code, junit
+
     def _run_check_stages(self, run: Run, config: check.CheckConfig, config_sha: str,
                           git_host: Path, patch_text: str):
         key = (run.repo, run.base_sha, config_sha)
         base_names = self.check_cache.get(key)
+        if base_names is None:
+            base_names = check.read_base_names(self.state_dir, run.repo, run.base_sha, config_sha)
+            if base_names is not None:
+                self.check_cache[key] = base_names
         pristine = Path(run.scratch) / "pristine"
+
+        def deadline_killed(exit_code):
+            return exit_code == 137 and time.time() >= run.deadline - 2
+
         if base_names is None:
             work1, results1, home1 = self._prepare_check_workspace(run, 1, None)
             shutil.copytree(work1, pristine, symlinks=True)
             self._open_check_workspace(work1, results1, home1)
-            exit1, junit1 = self._run_check_container(run, config, work1, results1, home1)
+            exit1, junit1 = self._check_pass(run, config, work1, results1, home1, "1")
             if exit1 is None or run.terminal_handled:
                 return None
+            if deadline_killed(exit1):
+                return "failed", "deadline_exceeded", exit1, None
             if not junit1.passing:
                 log(f"run {run.run_id}: base SHA gives no passing test name")
                 return "failed", "runner_error", None, None
@@ -1171,6 +1193,7 @@ class Runner:
                 return "failed", "runner_error", None, None
             base_names = sorted(junit1.passing)
             self.check_cache[key] = base_names
+            check.save_base_names(self.state_dir, run.repo, run.base_sha, config_sha, base_names)
         else:
             self._clone_checkout(run.repo, run.base_sha, pristine)
             shutil.rmtree(pristine / ".git")
@@ -1188,15 +1211,29 @@ class Runner:
             return "failed", "untested_code", None, check.build_report("untested", untested, changed, changed_tests)
         restored = check.restore_tests(work2, git_host, run.base_sha, config.tests)
         tests_changed = bool(restored["modified"] or restored["deleted"])
-        self._open_check_workspace(work2, results2, home2)
-        exit2, junit2 = self._run_check_container(run, config, work2, results2, home2)
-        if exit2 is None or run.terminal_handled:
-            return None
         work3, results3, home3 = self._prepare_check_workspace(run, 3, patch_text)
-        self._open_check_workspace(work3, results3, home3)
-        exit3, junit3 = self._run_check_container(run, config, work3, results3, home3)
-        if exit3 is None or run.terminal_handled:
-            return None
+        # Passes 2 and 3 share one run only when the two trees are proven equal, before either has run.
+        same_tree = not changed_tests and not any(restored.values()) and not check.changed_files(work2, work3)
+        self._open_check_workspace(work2, results2, home2)
+        if same_tree:
+            exit2, junit2 = self._check_pass(run, config, work2, results2, home2, "2+3")
+            if exit2 is None or run.terminal_handled:
+                return None
+            if deadline_killed(exit2):
+                return "failed", "deadline_exceeded", exit2, None
+            exit3, junit3 = exit2, junit2
+        else:
+            exit2, junit2 = self._check_pass(run, config, work2, results2, home2, "2")
+            if exit2 is None or run.terminal_handled:
+                return None
+            if deadline_killed(exit2):
+                return "failed", "deadline_exceeded", exit2, None
+            self._open_check_workspace(work3, results3, home3)
+            exit3, junit3 = self._check_pass(run, config, work3, results3, home3, "3")
+            if exit3 is None or run.terminal_handled:
+                return None
+            if deadline_killed(exit3):
+                return "failed", "deadline_exceeded", exit3, None
         outcome, code, report = check.outcome_for(
             base_names,
             junit2.passing,

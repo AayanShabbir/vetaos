@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::CString;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -23,6 +23,11 @@ pub const MAX_REPORT_BYTES: usize = 262144;
 pub const REPORT_NAME: &str = "report.json";
 pub const USAGE_NAME: &str = "usage.json";
 pub const MAX_USAGE_BYTES: usize = 4096;
+pub const CHECK_BASE_DIR: &str = "check-base";
+pub const MAX_CHECK_BASE_BYTES: usize = 1024 * 1024;
+pub const COMMAND_TIMES_NAME: &str = "veta-command-times";
+pub const MAX_COMMAND_TIMES_BYTES: usize = 4096;
+const MAX_COMMAND_TIMES: usize = 1024;
 pub const MAX_REPORT_NAMES: usize = 200;
 pub const MAX_REPORT_NAME_CHARS: usize = 300;
 pub const COMPARE_CHUNK: usize = 65536;
@@ -213,14 +218,52 @@ pub fn parse_check_config(raw: &[u8]) -> Result<CheckConfig, CheckError> {
 }
 
 pub fn join_commands(commands: &[String]) -> String {
-    if commands.len() == 1 {
-        return commands[0].clone();
+    let mut script = String::from("rc=0\n");
+    for (index, command) in commands.iter().enumerate() {
+        script.push_str(&format!(
+            "start=$(date +%s)\n(\n{command}\n) || rc=1\nend=$(date +%s)\n\
+             {{ printf '%s %s\\n' {} $((end-start)) >> /results/{COMMAND_TIMES_NAME}; }} 2>/dev/null || :\n",
+            index + 1
+        ));
     }
-    let runs: String = commands
-        .iter()
-        .map(|command| format!("(\n{command}\n) || rc=1\n"))
-        .collect();
-    format!("rc=0\n{runs}exit $rc")
+    script.push_str("exit $rc");
+    script
+}
+
+/// Command seconds written by the untrusted check shell: one `index seconds` line per finished command.
+pub fn parse_command_times(data: &[u8]) -> Vec<(usize, i64)> {
+    let Ok(text) = std::str::from_utf8(data) else {
+        return Vec::new();
+    };
+    let mut times = Vec::new();
+    for line in text.lines().take(MAX_COMMAND_TIMES) {
+        if line.len() > 64 {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let (Some(index), Some(seconds), None) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        if !index.bytes().all(|byte| byte.is_ascii_digit())
+            || !seconds.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            continue;
+        }
+        let (Ok(index), Ok(seconds)) = (index.parse::<usize>(), seconds.parse::<i64>()) else {
+            continue;
+        };
+        if (1..=MAX_COMMAND_TIMES).contains(&index) {
+            times.push((index, seconds));
+        }
+    }
+    times
+}
+
+pub fn read_command_times(results_dir: &Path) -> Vec<(usize, i64)> {
+    match read_regular_file(results_dir, COMMAND_TIMES_NAME, MAX_COMMAND_TIMES_BYTES) {
+        Ok(data) => parse_command_times(&data),
+        Err(_) => Vec::new(),
+    }
 }
 
 pub fn read_base_config(
@@ -822,6 +865,81 @@ pub fn restore_tests(
     })
 }
 
+// ------------------------------------------------------------------ base names cache
+
+fn check_base_relative(repo: &str, base_sha: &str, config_sha: &str) -> String {
+    let key = format!("{repo}\0{base_sha}\0{config_sha}");
+    let name = sha256_hex(key.as_bytes());
+    format!("{CHECK_BASE_DIR}/{name}.json")
+}
+
+/// The passing test names of the base pass, kept in the runner state folder across restarts.
+pub fn load_check_base(
+    state_dir: &Path,
+    repo: &str,
+    base_sha: &str,
+    config_sha: &str,
+) -> Option<Vec<String>> {
+    let relative = check_base_relative(repo, base_sha, config_sha);
+    let data = read_regular_file(state_dir, &relative, MAX_CHECK_BASE_BYTES).ok()?;
+    let value: Value = serde_json::from_slice(&data).ok()?;
+    let object = value.as_object()?;
+    for (field, expected) in [
+        ("repo", repo),
+        ("base_sha", base_sha),
+        ("config_sha", config_sha),
+    ] {
+        if object.get(field)?.as_str()? != expected {
+            return None;
+        }
+    }
+    let items = object.get("names")?.as_array()?;
+    if items.is_empty() {
+        return None;
+    }
+    let mut names = Vec::with_capacity(items.len());
+    for item in items {
+        names.push(item.as_str()?.to_string());
+    }
+    Some(names)
+}
+
+pub fn save_check_base(
+    state_dir: &Path,
+    repo: &str,
+    base_sha: &str,
+    config_sha: &str,
+    names: &[String],
+) -> Result<(), CheckError> {
+    let dir = state_dir.join(CHECK_BASE_DIR);
+    fs::create_dir_all(&dir)
+        .map_err(|exc| CheckError(format!("cannot create {:?}: {exc}", CHECK_BASE_DIR)))?;
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
+        .map_err(|exc| CheckError(format!("cannot set mode on {:?}: {exc}", CHECK_BASE_DIR)))?;
+    let relative = check_base_relative(repo, base_sha, config_sha);
+    let file_name = relative.rsplit('/').next().unwrap_or_default();
+    let body = serde_json::json!({
+        "repo": repo,
+        "base_sha": base_sha,
+        "config_sha": config_sha,
+        "names": names,
+    })
+    .to_string();
+    let mut temp = tempfile::Builder::new()
+        .prefix(".tmp-")
+        .tempfile_in(&dir)
+        .map_err(|exc| CheckError(format!("cannot make temp file: {exc}")))?;
+    temp.as_file()
+        .set_permissions(fs::Permissions::from_mode(0o600))
+        .map_err(|exc| CheckError(format!("cannot set temp file mode: {exc}")))?;
+    temp.write_all(body.as_bytes())
+        .and_then(|()| temp.as_file().sync_all())
+        .map_err(|exc| CheckError(format!("cannot write base names: {exc}")))?;
+    temp.persist(dir.join(file_name))
+        .map_err(|exc| CheckError(format!("cannot save base names: {}", exc.error)))?;
+    Ok(())
+}
+
 // ------------------------------------------------------------------ results
 
 fn relative_parts(relative: &str) -> Result<Vec<&str>, UnsafeFileError> {
@@ -1401,6 +1519,11 @@ pub fn build_report(
         py_json_list(&test_capped),
         test_total
     )
+}
+
+/// A container the deadline timer killed (SIGKILL, exit 137) close to the run deadline.
+pub fn killed_at_deadline(exit_code: i64, ended_at: f64, deadline: f64) -> bool {
+    exit_code == 137 && ended_at >= deadline - 2.0
 }
 
 #[allow(clippy::too_many_arguments)]

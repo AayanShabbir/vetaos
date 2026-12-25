@@ -1,16 +1,17 @@
 use std::collections::BTreeSet;
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use veta_runner::check::{
-    MAX_JUNIT_BYTES, MAX_REPORT_BYTES, RestoreDiff, apply_patch, build_report, fingerprint,
-    installed_package_paths, join_commands, matches_tests, outcome_for, parse_check_config,
-    parse_junit_document, read_base_config, read_junit_results, read_report_text, read_usage,
-    restore_tests,
+    CHECK_BASE_DIR, COMMAND_TIMES_NAME, MAX_COMMAND_TIMES_BYTES, MAX_JUNIT_BYTES, MAX_REPORT_BYTES,
+    RestoreDiff, apply_patch, build_report, fingerprint, installed_package_paths, join_commands,
+    killed_at_deadline, load_check_base, matches_tests, outcome_for, parse_check_config,
+    parse_command_times, parse_junit_document, read_base_config, read_command_times,
+    read_junit_results, read_report_text, read_usage, restore_tests, save_check_base,
 };
 
 fn digest() -> String {
@@ -637,6 +638,163 @@ fn test_e1_node_modules_paths_are_installed_package_paths() {
         installed_package_paths(&["src/a.ts".to_string(), "mynode_modules/x.js".to_string()])
             .is_empty()
     );
+}
+
+#[test]
+fn test_check_base_cache_round_trip_permissions_and_bad_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let state = tmp.path();
+    let names = vec!["calc::a".to_string(), "calc::b".to_string()];
+    assert_eq!(load_check_base(state, "repo", "base", "cfg"), None);
+    save_check_base(state, "repo", "base", "cfg", &names).unwrap();
+    assert_eq!(
+        load_check_base(state, "repo", "base", "cfg"),
+        Some(names.clone())
+    );
+
+    let dir = state.join(CHECK_BASE_DIR);
+    assert_eq!(
+        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    let files: Vec<PathBuf> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(files.len(), 1);
+    assert_eq!(
+        fs::metadata(&files[0]).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    // overwrite is atomic: still one file, no temp leftovers
+    save_check_base(state, "repo", "base", "cfg", &["calc::a".into()]).unwrap();
+    let after: Vec<PathBuf> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(after.len(), 1);
+    assert_eq!(
+        load_check_base(state, "repo", "base", "cfg"),
+        Some(vec!["calc::a".to_string()])
+    );
+
+    // wrong key: other repo, base or config SHA is a miss
+    assert_eq!(load_check_base(state, "other", "base", "cfg"), None);
+    assert_eq!(load_check_base(state, "repo", "other", "cfg"), None);
+    assert_eq!(load_check_base(state, "repo", "base", "other"), None);
+    // damaged file
+    fs::write(&files[0], b"{not json").unwrap();
+    assert_eq!(load_check_base(state, "repo", "base", "cfg"), None);
+    // wrong-key content inside the right file name
+    let wrong = serde_json::json!({
+        "repo": "other", "base_sha": "base", "config_sha": "cfg", "names": ["calc::a"],
+    })
+    .to_string();
+    fs::write(&files[0], wrong).unwrap();
+    assert_eq!(load_check_base(state, "repo", "base", "cfg"), None);
+    // symlink is not read
+    let real = tmp.path().join("real.json");
+    fs::write(
+        &real,
+        r#"{"repo":"repo","base_sha":"base","config_sha":"cfg","names":["x"]}"#,
+    )
+    .unwrap();
+    fs::remove_file(&files[0]).unwrap();
+    symlink(&real, &files[0]).unwrap();
+    assert_eq!(load_check_base(state, "repo", "base", "cfg"), None);
+}
+
+#[test]
+fn test_command_times_script_and_untrusted_reader() {
+    let tmp = tempfile::tempdir().unwrap();
+    let results = tmp.path().join("results");
+    fs::create_dir(&results).unwrap();
+    let commands: Vec<String> = ["echo a >> log", "false", "echo c >> log"]
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    let joined = join_commands(&commands).replace("/results/", &format!("{}/", results.display()));
+    let status = Command::new("sh")
+        .arg("-c")
+        .arg(&joined)
+        .current_dir(tmp.path())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(1));
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("log")).unwrap(),
+        "a\nc\n"
+    );
+    let times = read_command_times(&results);
+    assert_eq!(
+        times.iter().map(|(index, _)| *index).collect::<Vec<_>>(),
+        vec![1, 2, 3]
+    );
+    assert!(times.iter().all(|(_, seconds)| *seconds >= 0));
+
+    // finished commands survive a kill: the second command never returns
+    let results = tmp.path().join("killed-results");
+    fs::create_dir(&results).unwrap();
+    let commands: Vec<String> = ["echo a >> log2", "sleep 30"]
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    let joined = join_commands(&commands).replace("/results/", &format!("{}/", results.display()));
+    let mut child = Command::new("perl")
+        .args(["-e", "setpgrp(0,0); exec @ARGV", "sh", "-c", &joined])
+        .current_dir(tmp.path())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if !read_command_times(&results).is_empty() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "first command time missing"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let _ = Command::new("kill")
+        .args(["-9", &format!("-{}", child.id())])
+        .status();
+    let _ = child.wait();
+    let times = read_command_times(&results);
+    assert_eq!(times.len(), 1);
+    assert_eq!(times[0].0, 1);
+
+    // bad, oversized, symlinked and missing timing files never fail a read
+    assert_eq!(
+        parse_command_times(b"1 5\n2 7\nx 3\n3 -1\n4 9 extra\n9999 4\n5\n6 4.5\n"),
+        vec![(1, 5), (2, 7)]
+    );
+    let bad_dir = tmp.path().join("bad");
+    fs::create_dir(&bad_dir).unwrap();
+    fs::write(bad_dir.join(COMMAND_TIMES_NAME), b"junk\n1 two\n").unwrap();
+    assert_eq!(read_command_times(&bad_dir), Vec::new());
+    fs::write(
+        bad_dir.join(COMMAND_TIMES_NAME),
+        vec![b'1'; MAX_COMMAND_TIMES_BYTES + 1],
+    )
+    .unwrap();
+    assert_eq!(read_command_times(&bad_dir), Vec::new());
+    fs::remove_file(bad_dir.join(COMMAND_TIMES_NAME)).unwrap();
+    symlink(
+        tmp.path().join("real.json"),
+        bad_dir.join(COMMAND_TIMES_NAME),
+    )
+    .unwrap();
+    assert_eq!(read_command_times(&bad_dir), Vec::new());
+    assert_eq!(read_command_times(&tmp.path().join("missing")), Vec::new());
+}
+
+#[test]
+fn test_killed_at_deadline_rule() {
+    assert!(killed_at_deadline(137, 100.0, 102.0));
+    assert!(killed_at_deadline(137, 102.0, 102.0));
+    assert!(!killed_at_deadline(137, 99.9, 102.0));
+    assert!(!killed_at_deadline(143, 102.0, 102.0));
 }
 
 #[test]

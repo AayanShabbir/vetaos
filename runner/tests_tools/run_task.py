@@ -1,12 +1,16 @@
 """Run one task end to end on this host with temporary parts only: database, Engine, runner. By hand.
 
-  cd runner && VETA_TOOL_CREDS=<folder> python tests_tools/run_task.py <task.json> <out folder> [--approve]
+  cd runner && VETA_TOOL_CREDS=<folder> python tests_tools/run_task.py <task.json> <out folder> [--approve] [--replay <patch>]
 
 Without --approve it makes the draft, prints its terms and stops: no model runs and no sign-in is read.
 --approve approves exactly that draft, so it is only for a task file the owner said yes to.
+--replay (with --approve) replaces the lead with a fake tool that only applies that patch: no Claude, no login,
+no image pull. Everything else (Engine, runner, check) is the real path.
 Needs Docker, the images of the module and of the repository's check, and veta-proxy:local.
 VETA_TEST_PG_IMAGE names a Postgres image that is already there.
 """
+import argparse
+import base64
 import json
 import os
 import secrets
@@ -15,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import uuid
 from pathlib import Path
 
@@ -39,16 +44,60 @@ d2.SESSION["X-Session-Token"] = d2.SESSION_TOKEN
 bridge.published_hosts = lambda: ["127.0.0.1"]
 
 
-class TaskStack(bridge.RigStack):
-    """The Rig stack of the tests, with the real tool module and a copy of this repository."""
+def check_image_at_base(repo: str, base_sha: str, repo_root: Path = REPO) -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(repo_root), "show", f"{base_sha}:modules/repos/{repo}.toml"],
+        check=True, capture_output=True, text=True,
+    )
+    return tomllib.loads(proc.stdout)["check"]["image"]
 
-    def __init__(self, task, tmp_path, dsn, port, network):
+
+def replay_module_toml(image: str, patch_text: str) -> str:
+    """module.toml of the fake tool: its image is the check image, it only applies the base64 patch in /work."""
+    encoded = base64.b64encode(patch_text.encode("utf-8")).decode("ascii")
+    script = (
+        f"echo {encoded} | base64 -d > /tmp/veta-replay.patch && "
+        "cd /work && git -c safe.directory=/work apply /tmp/veta-replay.patch"
+    )
+    return "\n".join([
+        'version = "replay-1"',
+        'vendor = "replay"',
+        "enabled = true",
+        f"image = {json.dumps(image)}",
+        f"command = {json.dumps(['sh', '-c', script])}",
+        "external_write = false",
+        "",
+        "[limits]",
+        'memory = "256m"',
+        "",
+        "[login]",
+        'command = ["fake", "login"]',
+        'credential_file = ".fake/creds.json"',
+        'account_field = "account"',
+        "",
+        "[network]",
+        'hosts = ["registry.example.test"]',  # as in the tests: a proxy wants one host, none is called
+        "",
+    ])
+
+
+class TaskStack(bridge.RigStack):
+    """The Rig stack of the tests, with the real tool module (or the replay fake) and a copy of this repository."""
+
+    def __init__(self, task, tmp_path, dsn, port, network, patch=None):
         self.task = task
+        self.patch = patch
         super().__init__(tmp_path, dsn, "", port, network)
 
     def write_module(self, image=None, account_field=None):
-        (self.modules / "fake").rmdir()
-        shutil.copytree(REPO / "modules" / "harnesses" / TOOL, self.modules / TOOL)
+        if self.patch is None:
+            (self.modules / "fake").rmdir()
+            shutil.copytree(REPO / "modules" / "harnesses" / TOOL, self.modules / TOOL)
+            return
+        # As in the tests, the fake stands in for Claude under its name: the task and its terms stay as they are.
+        text = replay_module_toml(check_image_at_base(self.task["repo"], self.task["base_sha"]), self.patch)
+        (self.modules / "fake" / "module.toml").write_text(text)
+        (self.modules / "fake").rename(self.modules / TOOL)
 
     def _make_repo(self):
         repo = self.repo_base / self.task["repo"]
@@ -114,12 +163,21 @@ def run(stack, task, out, approve):
 
 
 def main():
-    task = json.loads(Path(sys.argv[1]).read_text())
-    out = Path(sys.argv[2]).resolve()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("task")
+    parser.add_argument("out")
+    parser.add_argument("--approve", action="store_true")
+    parser.add_argument("--replay")
+    args = parser.parse_args()
+    assert args.approve or args.replay is None, "--replay needs --approve"
+    task = json.loads(Path(args.task).read_text())
+    out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    approve = sys.argv[3:] == ["--approve"]
-    assert approve or not sys.argv[3:], "the only option is --approve"
-    login = Path(os.environ["VETA_TOOL_CREDS"]) / TOOL / LOGIN if approve else None
+    approve = args.approve
+    patch = None
+    if args.replay is not None:
+        patch = Path(args.replay).read_text(encoding="utf-8")
+    login = Path(os.environ["VETA_TOOL_CREDS"]) / TOOL / LOGIN if approve and patch is None else None
     assert login is None or (login.is_file() and not login.is_symlink()), "the runner has no sign-in of its own"
 
     subprocess.run(["docker", "build", "-q", "-f", str(REPO / "engine" / "Dockerfile"), "-t", bridge.ENGINE_TAG,
@@ -135,7 +193,8 @@ def main():
         wait_for(lambda: _docker("exec", f"{name}-pg", "pg_isready", "-h", "127.0.0.1", "-U",
                                  "postgres").returncode == 0, "postgres ready", timeout=90)
         pg_port = _docker("port", f"{name}-pg", "5432/tcp", check=True).stdout.split()[0].rsplit(":", 1)[1]
-        stack = TaskStack(task, tmp, f"postgresql://postgres@127.0.0.1:{pg_port}/veta", _free_port(), name)
+        stack = TaskStack(task, tmp, f"postgresql://postgres@127.0.0.1:{pg_port}/veta", _free_port(), name,
+                          patch=patch)
         stack.dsn_in_network = f"postgresql://postgres@{name}-pg:5432/veta"
         stack.start_engine()
         if login:

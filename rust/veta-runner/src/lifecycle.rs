@@ -1608,11 +1608,15 @@ impl Runner {
                 "scratch {}: helper container could not remove it",
                 scratch.display()
             ));
-            if let Err(exc) = fs::remove_dir_all(scratch) {
-                log(&format!(
+            match fs::remove_dir_all(scratch) {
+                Ok(()) => log(&format!(
+                    "scratch {}: removed by the host's second try",
+                    scratch.display()
+                )),
+                Err(exc) => log(&format!(
                     "scratch {}: still present: {exc}",
                     scratch.display()
-                ));
+                )),
             }
         }
     }
@@ -3786,11 +3790,16 @@ impl Runner {
         self: &Arc<Self>,
         run: &Arc<Run>,
         config: &CheckConfig,
+        pass_label: &str,
         work: &Path,
         results: &Path,
         home: &Path,
-    ) -> Result<(Option<i64>, Option<check::JUnitSummary>), RunnerError> {
+    ) -> Result<Option<(i64, check::JUnitSummary, bool)>, RunnerError> {
         self.refuse_when_stopped(None).await?;
+        log(&format!(
+            "run {}: check pass {pass_label} start",
+            run.run_id
+        ));
         let seconds = (run.deadline - now_epoch()).ceil().max(1.0) as i64;
         let name = format!("veta-check-{}", random_hex(10));
         let args: Vec<String> = vec![
@@ -3843,17 +3852,18 @@ impl Runner {
             check::join_commands(&config.commands),
         ];
         let cid = last_line(&self.docker_ok(&args, 120.0, false).await?).to_string();
+        let started_at = now_epoch();
         {
             let mut fields = run.fields.lock().await;
             fields.container_id = Some(cid.clone());
             fields.container_state = "running".into();
-            fields.container_started_at = Some(now_epoch());
+            fields.container_started_at = Some(started_at);
             fields.check_containers.push(cid.clone());
         }
         if run.terminal_handled.load(Ordering::SeqCst) {
             let rm_args = vec!["rm".into(), "-f".into(), cid];
             let _ = self.docker(&rm_args, 60.0, true).await;
-            return Ok((None, None));
+            return Ok(None);
         }
         self.refuse_when_stopped(Some(&cid)).await?;
         let _ = run
@@ -3861,12 +3871,24 @@ impl Runner {
             .send(EventMsg::Data("container_started".into(), cid.clone()));
         self.start_logs(run, &cid).await?;
         let Some(exit_code) = self.wait_check_container(run, &cid).await? else {
-            return Ok((None, None));
+            return Ok(None);
         };
+        let ended_at = now_epoch();
         if run.terminal_handled.load(Ordering::SeqCst) {
-            return Ok((None, None));
+            return Ok(None);
         }
         self.refuse_when_stopped(None).await?;
+        log(&format!(
+            "run {}: check pass {pass_label} end exit {exit_code} seconds {:.1}",
+            run.run_id,
+            (ended_at - started_at).max(0.0)
+        ));
+        for (index, seconds) in check::read_command_times(results) {
+            log(&format!(
+                "run {}: check pass {pass_label} command {index} seconds {seconds}",
+                run.run_id
+            ));
+        }
         let results_dir = results.to_path_buf();
         let result_paths = config.results.clone();
         let summary = tokio::task::spawn_blocking(move || {
@@ -3874,7 +3896,8 @@ impl Runner {
         })
         .await
         .map_err(|exc| RunnerError::Other(exc.to_string()))?;
-        Ok((Some(exit_code), Some(summary)))
+        let deadline_killed = check::killed_at_deadline(exit_code, ended_at, run.deadline);
+        Ok(Some((exit_code, summary, deadline_killed)))
     }
 
     async fn wait_check_container(
@@ -3922,7 +3945,10 @@ impl Runner {
             run.base_sha.clone(),
             config_sha.to_string(),
         );
-        let cached = self.check_cache.lock().await.get(&key).cloned();
+        let cached = match self.check_cache.lock().await.get(&key).cloned() {
+            Some(names) => Some(names),
+            None => check::load_check_base(&self.state_dir, &run.repo, &run.base_sha, config_sha),
+        };
         let scratch = run
             .fields
             .lock()
@@ -3935,16 +3961,23 @@ impl Runner {
             let (work1, results1, home1) = self.prepare_check_workspace(run, 1, None).await?;
             copy_dir(&work1, &pristine)?;
             Self::open_check_workspace(&work1, &results1, &home1);
-            let (exit1, junit1) = self
-                .run_check_container(run, config, &work1, &results1, &home1)
-                .await?;
-            let Some(exit1) = exit1 else {
+            let Some((exit1, junit1, killed1)) = self
+                .run_check_container(run, config, "1", &work1, &results1, &home1)
+                .await?
+            else {
                 return Ok(None);
             };
             if run.terminal_handled.load(Ordering::SeqCst) {
                 return Ok(None);
             }
-            let junit1 = junit1.unwrap_or_default();
+            if killed1 {
+                return Ok(Some((
+                    "failed".into(),
+                    Some("deadline_exceeded".into()),
+                    Some(exit1),
+                    None,
+                )));
+            }
             if junit1.passing.is_empty() {
                 log(&format!(
                     "run {}: base SHA gives no passing test name",
@@ -3970,13 +4003,27 @@ impl Runner {
                 )));
             }
             let names: Vec<String> = junit1.passing.into_iter().collect();
+            if let Err(exc) = check::save_check_base(
+                &self.state_dir,
+                &run.repo,
+                &run.base_sha,
+                config_sha,
+                &names,
+            ) {
+                log(&format!(
+                    "run {}: cannot save base names: {exc}",
+                    run.run_id
+                ));
+            }
             self.check_cache.lock().await.insert(key, names.clone());
             names
         } else {
             self.clone_checkout(&run.repo, &run.base_sha, &pristine)
                 .await?;
             fs::remove_dir_all(pristine.join(".git"))?;
-            cached.unwrap_or_default()
+            let names = cached.unwrap_or_default();
+            self.check_cache.lock().await.insert(key, names.clone());
+            names
         };
         if run.terminal_handled.load(Ordering::SeqCst) {
             return Ok(None);
@@ -4035,28 +4082,73 @@ impl Runner {
         .await
         .map_err(|exc| RunnerError::Other(exc.to_string()))??;
         let tests_changed = !restored.modified.is_empty() || !restored.deleted.is_empty();
-        Self::open_check_workspace(&work2, &results2, &home2);
-        let (exit2, junit2) = self
-            .run_check_container(run, config, &work2, &results2, &home2)
-            .await?;
-        if exit2.is_none() || run.terminal_handled.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        let junit2 = junit2.unwrap_or_default();
         let (work3, results3, home3) = self
             .prepare_check_workspace(run, 3, Some(patch_text))
             .await?;
-        Self::open_check_workspace(&work3, &results3, &home3);
-        let (exit3, junit3) = self
-            .run_check_container(run, config, &work3, &results3, &home3)
-            .await?;
-        let Some(exit3) = exit3 else {
+        // Passes 2 and 3 share one run only when the two trees are proven equal, before either has run.
+        let same_tree = changed_tests.is_empty()
+            && restored.added.is_empty()
+            && restored.modified.is_empty()
+            && restored.deleted.is_empty()
+            && {
+                let (left, right) = (work2.clone(), work3.clone());
+                tokio::task::spawn_blocking(move || check::changed_files(&left, &right))
+                    .await
+                    .map_err(|exc| RunnerError::Other(exc.to_string()))??
+                    .is_empty()
+            };
+        Self::open_check_workspace(&work2, &results2, &home2);
+        let Some((exit2, junit2, killed2)) = self
+            .run_check_container(
+                run,
+                config,
+                if same_tree { "2+3" } else { "2" },
+                &work2,
+                &results2,
+                &home2,
+            )
+            .await?
+        else {
             return Ok(None);
         };
         if run.terminal_handled.load(Ordering::SeqCst) {
             return Ok(None);
         }
-        let junit3 = junit3.unwrap_or_default();
+        if killed2 {
+            return Ok(Some((
+                "failed".into(),
+                Some("deadline_exceeded".into()),
+                Some(exit2),
+                None,
+            )));
+        }
+        let (exit3, junit3) = if same_tree {
+            log(&format!(
+                "run {}: check pass 3 shares the pass 2 tree, not run again",
+                run.run_id
+            ));
+            (exit2, junit2.clone())
+        } else {
+            Self::open_check_workspace(&work3, &results3, &home3);
+            let Some((exit3, junit3, killed3)) = self
+                .run_check_container(run, config, "3", &work3, &results3, &home3)
+                .await?
+            else {
+                return Ok(None);
+            };
+            if run.terminal_handled.load(Ordering::SeqCst) {
+                return Ok(None);
+            }
+            if killed3 {
+                return Ok(Some((
+                    "failed".into(),
+                    Some("deadline_exceeded".into()),
+                    Some(exit3),
+                    None,
+                )));
+            }
+            (exit3, junit3)
+        };
         let (outcome, code, report) = check::outcome_for(
             &base_names,
             &junit2.passing,
