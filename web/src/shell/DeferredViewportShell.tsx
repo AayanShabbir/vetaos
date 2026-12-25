@@ -3,12 +3,13 @@ import { DeferredSolarStage, type SolarStageLoader } from './DeferredSolarStage'
 import { firstPaintReady } from './solar/firstPaint';
 import { ViewportShellCore } from './ViewportShellCore';
 import type { SolarScheduler } from './solar/solarScene';
+import type { RenderVetaAvatar } from './veta/VetaPanel';
 
 export interface DeferredViewportShellProps {
   scheduler?: SolarScheduler;
   loadThree?: () => Promise<unknown>;
-  loadEarthEngine?: () => Promise<unknown>;
   loadSolarStage?: SolarStageLoader;
+  renderAvatar?: RenderVetaAvatar;
 }
 
 function createPaintGatedScheduler(base: SolarScheduler): SolarScheduler {

@@ -29,7 +29,7 @@ function normalizeTheme(val: string | null): ThemeMode {
   return val === 'light' ? 'light' : 'dark';
 }
 
-function systemPrefersReducedMotion(): boolean {
+export function systemPrefersReducedMotion(): boolean {
   return (
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -69,8 +69,13 @@ export function applyOpticsToRoot(state: OpticsState): void {
   }
 }
 
-/** Glass has one solid skin now. This stays only until the command palette drops its three Glass lines. */
-const retiredSetGlass: (glass: string) => void = () => {};
+/** The "Reduce motion" setting for code outside React. Every mounted useOptics() follows it. */
+export function saveReducedMotion(reduced: boolean): void {
+  writeStorage('vetaos.v3.reducedMotion', String(reduced));
+  const next = { ...readInitialOptics(), reducedMotion: reduced || systemPrefersReducedMotion() };
+  window.dispatchEvent(new CustomEvent('veta:optics-sync', { detail: next }));
+  window.dispatchEvent(new CustomEvent('veta:motion-change', { detail: { reduced: next.reducedMotion } }));
+}
 
 export function useOptics() {
   const [optics, setOptics] = useState<OpticsState>(() => readInitialOptics());
@@ -148,7 +153,6 @@ export function useOptics() {
   return {
     optics,
     setTheme,
-    setGlass: retiredSetGlass,
     setReducedMotion,
     setReduceTransparency,
     setHighContrast,

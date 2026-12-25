@@ -83,6 +83,8 @@ if (scenario) {
     const shell = document.getElementById('v4-viewport-shell');
     return (
       document.readyState === 'complete' &&
+      // The cold start takes every key while it covers the app.
+      !document.querySelector('[data-testid="cold-start"]') &&
       !!document.getElementById('panel-life') &&
       !!document.querySelector('[data-testid="life-open-earth"]') &&
       !!shell &&
@@ -103,6 +105,11 @@ if (scenario) {
   function activeTestIdFn() {
     const el = document.activeElement;
     return el && el.getAttribute ? el.getAttribute('data-testid') || null : null;
+  }
+
+  /** Many elements have no test id, so "did the focus move" needs the element itself: its place in the page. */
+  function activePlaceFn() {
+    return [...document.querySelectorAll('*')].indexOf(document.activeElement);
   }
 
   function stateSnapshot() {
@@ -191,15 +198,17 @@ if (scenario) {
     for (let i = 0; i < maxTabs; i += 1) {
       const current = await activeTestId(win);
       if (current === testId) return seen.length;
+      const from = await evalIn(win, activePlaceFn);
       await pressKey(win, 'Tab', backward ? ['shift'] : undefined);
-      let next = await activeTestId(win);
-      if (next === current) {
+      let place = await evalIn(win, activePlaceFn);
+      if (place === from) {
         await sleep(140);
-        next = await activeTestId(win);
+        place = await evalIn(win, activePlaceFn);
       }
+      const next = await activeTestId(win);
       seen.push(next || '(none)');
       if (next === testId) return seen.length;
-      if (next === current) {
+      if (place === from) {
         throw new Error(
           `Tab did not move focus while seeking ${testId}; stuck on ${current || '(none)'}`,
         );
@@ -301,7 +310,7 @@ if (scenario) {
         engineBackLabel: backBtn ? backBtn.getAttribute('aria-label') : null,
         harnessDock: !!document.getElementById('harness-dock'),
         harnessInspector: !!document.getElementById('harness-inspector'),
-        mapTimeline: !!document.getElementById('map-timeline'),
+        mapTools: document.querySelectorAll('#harness-dock-list [data-harness-id]').length,
       };
     });
     assert(surface.shellDomain === 'engine', `Earth domain must be engine, got ${surface.shellDomain}`);
@@ -313,8 +322,8 @@ if (scenario) {
       `engine-back label must be "Back to Life", got ${surface.engineBackLabel}`,
     );
     assert(
-      surface.harnessDock && surface.harnessInspector && surface.mapTimeline,
-      'Earth tool list, details and timeline must be present',
+      surface.harnessDock && surface.harnessInspector && surface.mapTools === 8,
+      `Map places, all 8 tools and details must be present, got ${surface.mapTools} tools`,
     );
 
     await waitFor(win, 'live ledger on Earth', ledgerLive, [], 12000);
@@ -362,7 +371,8 @@ if (scenario) {
         return true;
       });
     }
-    await tabTo(win, 'life-open-earth');
+    // The start leaves the focus on the page heading, and the rail stands just before it.
+    await tabTo(win, 'life-open-earth', { backward: true });
     await pressKey(win, 'Enter');
     await waitFor(win, 'Earth panel after Life -> Earth', earthReady, [], 10000);
     if (REDUCED) {

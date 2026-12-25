@@ -3,6 +3,7 @@ import { pressAction } from '../actions/namedActions';
 import { DOMAIN_ORDER, ENGINE_TAB_ORDER } from '../data/shell';
 import { escapeInside, getMode, setMode } from '../shell/command/mode';
 import { useStation } from '../shell/useStation';
+import { toggleMute } from '../sound';
 
 /** Single keys that press a named action. `.` is kept for the radial menu and does nothing yet. */
 const SINGLE_KEYS: Record<string, string> = {
@@ -23,7 +24,8 @@ function isTaken(event: KeyboardEvent): boolean {
   );
 }
 
-export function useKeyboardShortcuts(): void {
+/** `leaveVeta` is given while the /veta page is open: Escape then goes back to the screen it was opened from. */
+export function useKeyboardShortcuts(leaveVeta?: () => void): void {
   const station = useStation();
   const now = useRef(station);
   useEffect(() => {
@@ -48,17 +50,21 @@ export function useKeyboardShortcuts(): void {
     leaveEngine,
   } = station;
 
-  // The palette and Ask Veta lie over every panel, and panels take Escape in the capture phase.
+  // The palette, Ask Veta and the drawer lie over every panel, and panels take Escape in the capture phase.
   // This one listener is there from the start, before any panel opens, so the top layer hears it first.
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return;
       const layer = now.current;
-      if (!layer.commandPaletteOpen && !layer.spotlightOpen) return;
+      // The drawer stands beside the page. It is the top layer only while the owner is in it.
+      const inDrawer = layer.athenaOpen && document.activeElement?.closest('#veta-ai-drawer');
+      if (!layer.commandPaletteOpen && !layer.spotlightOpen && !inDrawer) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!layer.commandPaletteOpen) layer.closeSpotlight();
-      else if (!escapeInside()) layer.closeCommandPalette();
+      if (layer.commandPaletteOpen) {
+        if (!escapeInside()) layer.closeCommandPalette();
+      } else if (layer.spotlightOpen) layer.closeSpotlight();
+      else layer.closeAthena();
     };
     window.addEventListener('keydown', onEscape, true);
     return () => window.removeEventListener('keydown', onEscape, true);
@@ -102,12 +108,17 @@ export function useKeyboardShortcuts(): void {
         }
       }
 
-      // Escape, once no panel took it: Veta -> leave Engine or the station
+      // Escape, once no panel took it: Veta -> leave the /veta page, Engine or the station
       if (event.key === 'Escape') {
         if (event.defaultPrevented || event.isComposing) return;
         if (athenaOpen) {
           event.preventDefault();
           closeAthena();
+          return;
+        }
+        if (leaveVeta) {
+          event.preventDefault();
+          leaveVeta();
           return;
         }
         if (activeDomain === 'engine' && subView === 'workspace') {
@@ -136,6 +147,12 @@ export function useKeyboardShortcuts(): void {
       // Single keys: never while typing, under an open layer, or from a key that is held down.
       if (mod || event.altKey || event.isComposing || event.defaultPrevented || event.repeat) return;
       if (commandPaletteOpen || spotlightOpen || isTaken(event)) return;
+
+      if (event.key === 'm') {
+        event.preventDefault();
+        toggleMute();
+        return;
+      }
 
       // Bare 1..9 -> the Engine tab with that place, if there is one
       if (/^[1-9]$/.test(event.key)) {
@@ -172,5 +189,6 @@ export function useKeyboardShortcuts(): void {
     leaveWorkspaceToEarth,
     leaveStation,
     leaveEngine,
+    leaveVeta,
   ]);
 }

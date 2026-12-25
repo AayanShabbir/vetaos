@@ -438,6 +438,11 @@
   color: var(--hv-status-working);
 }
 
+/* White-hot: it runs right now. */
+.run {
+  color: var(--apple-blue-label);
+}
+
 .wait {
   color: var(--hv-status-idle);
 }

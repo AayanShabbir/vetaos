@@ -250,7 +250,7 @@ function assertSingleLoop(sampleStart, sampleEnd, label) {
 }
 
 test(
-  'real Electron hidden boot keeps frames and glass animations paused until restore',
+  'real Electron hidden boot keeps frames and CSS animations paused until restore',
   { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 90000 },
   async () => {
     await withUpstream(async ({ port }) => {
@@ -270,12 +270,12 @@ test(
           result.hiddenStart.renderer.cssAnimation.currentTime;
         assert.ok(
           Math.abs(cssTimeDelta) <= 1,
-          `hidden frames continue: hidden glass CSS animation advanced by ${cssTimeDelta}ms`,
+          `hidden frames continue: hidden CSS animation advanced by ${cssTimeDelta}ms`,
         );
         assert.equal(
           result.hiddenEnd.renderer.cssAnimation.transform,
           result.hiddenStart.renderer.cssAnimation.transform,
-          'hidden frames continue: hidden glass CSS transform advanced',
+          'hidden frames continue: hidden CSS transform advanced',
         );
       }
       const hiddenRafDelta =
@@ -314,7 +314,7 @@ test(
 );
 
 test(
-  'real Electron lifecycle pauses hidden Solar and glass animations then restores one loop over two cycles',
+  'real Electron lifecycle pauses hidden Solar and CSS animations then restores one loop over two cycles',
   { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 90000 },
   async () => {
     await withUpstream(async ({ port }) => {
@@ -354,17 +354,20 @@ test(
           0,
           `${label}: hidden rAF ticks should stop`,
         );
-        assert.ok(hiddenStart.renderer.cssAnimation, `${label}: expected the glass ambient CSS animation`);
-        const cssTimeDelta = hiddenEnd.renderer.cssAnimation.currentTime - hiddenStart.renderer.cssAnimation.currentTime;
-        assert.ok(
-          Math.abs(cssTimeDelta) <= 1,
-          `${label}: hidden glass CSS animation advanced by ${cssTimeDelta}ms`,
-        );
-        assert.equal(
-          hiddenEnd.renderer.cssAnimation.transform,
-          hiddenStart.renderer.cssAnimation.transform,
-          `${label}: hidden glass CSS transform advanced`,
-        );
+        // The glass field is gone. An endless CSS animation anywhere on the page must still rest while hidden.
+        assert.equal(hiddenEnd.renderer.cssAnimationCount, hiddenStart.renderer.cssAnimationCount);
+        if (hiddenStart.renderer.cssAnimation) {
+          const cssTimeDelta = hiddenEnd.renderer.cssAnimation.currentTime - hiddenStart.renderer.cssAnimation.currentTime;
+          assert.ok(
+            Math.abs(cssTimeDelta) <= 1,
+            `${label}: hidden CSS animation advanced by ${cssTimeDelta}ms`,
+          );
+          assert.equal(
+            hiddenEnd.renderer.cssAnimation.transform,
+            hiddenStart.renderer.cssAnimation.transform,
+            `${label}: hidden CSS transform advanced`,
+          );
+        }
         assert.deepEqual(hiddenEnd.renderer.errors, [], `${label}: hidden errors`);
 
         assert.equal(visibleEnd.window.visible, true, `${label}: window should be restored`);

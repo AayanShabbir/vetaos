@@ -10,7 +10,6 @@ from html.parser import HTMLParser
 REPO = pathlib.Path(__file__).resolve().parent.parent
 WEB_INDEX = REPO / "web" / "index.html"
 WEB_MAIN = REPO / "web" / "src" / "main.tsx"
-EARTH_STAGE = REPO / "web" / "src" / "shell" / "EarthStage.tsx"
 PUBLIC_EARTH_JS = REPO / "web" / "public" / "js" / "earth.js"
 
 DELETED_LEGACY_REFS = (
@@ -35,7 +34,7 @@ DELETED_LEGACY_REFS = (
 
 
 class GlassShellTests(unittest.TestCase):
-    """Verifies the R6 React shell entry, local vendor links, and Earth bridge parity."""
+    """Verifies the R6 React shell entry, local vendor links, and the kept Earth script."""
 
     def test_web_index_mounts_root_and_uses_local_assets_only(self) -> None:
         html = WEB_INDEX.read_text(encoding="utf-8")
@@ -115,10 +114,7 @@ class GlassShellTests(unittest.TestCase):
         self.assertIn("createRoot", main_src)
         self.assertIn("<App />", main_src)
 
-    def test_earth_stage_loads_public_earth_js(self) -> None:
-        stage_src = EARTH_STAGE.read_text(encoding="utf-8")
-        self.assertRegex(stage_src, r"/js/earth\.js")
-        self.assertRegex(stage_src, r"import\s*\(")
+    def test_protected_earth_js_is_kept(self) -> None:
         self.assertTrue(PUBLIC_EARTH_JS.exists(), "web/public/js/earth.js must exist")
 
     def test_web_index_has_no_external_urls(self) -> None:
