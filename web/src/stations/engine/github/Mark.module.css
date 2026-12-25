@@ -1,0 +1,40 @@
+.mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
+}
+
+.shape {
+  color: var(--text-tertiary);
+  fill: currentcolor;
+}
+
+.shape[data-line] {
+  fill: var(--hv-surface);
+  stroke: currentcolor;
+}
+
+.shape[data-state='pass'] {
+  color: var(--hv-status-working);
+}
+
+.shape[data-state='fail'] {
+  color: var(--hv-status-offline);
+}
+
+.shape[data-state='running'] {
+  color: var(--apple-blue-label);
+}
+
+.shape[data-state='wait'] {
+  color: var(--hv-status-attention);
+}
+
+.shape[data-state='ready'] {
+  color: var(--hv-accent);
+}
+
+.shape[data-state='open'] {
+  color: var(--border-hairline-strong);
+}

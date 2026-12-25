@@ -1,20 +1,54 @@
-import { useState } from 'react';
-import { Meta, Panel, Row, RowList, StateChip } from '../../../components/kit/kit';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Panel, Spark } from '../../../components/deck';
+import { Btn, Meta, Row, RowList } from '../../../components/kit/kit';
 import { CheckDots } from './CheckDots';
+import { fromBridge, verdictOf } from './deckModel';
 import styles from './github.module.css';
+import { GitHubDeck } from './GitHubDeck';
+import { Verdicts } from './MergeLine';
 import { PullSlide } from './PullSlide';
-import { listedPulls, pullKey, pullPick, pullStatus } from './pullStatus';
+import { listedPulls, pullKey, pullPick } from './pullStatus';
 import { useGitHub } from './useGitHub';
+import { sourceOf } from './useGitHubDeck';
 
 const SHOWN = 4;
 
-/** Open pull requests with their checks, and the last two weeks of commits. */
+/** The whole GitHub screen over the current one. Escape or Close puts it away, and the sidebar stays in reach. */
+function DeckOver({ onClose }: { onClose: () => void }) {
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const before = document.activeElement;
+    frame.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement) before.focus();
+    };
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div ref={frame} className={styles.over} role="dialog" aria-label="GitHub" tabIndex={-1} data-space="engine">
+      <GitHubDeck onClose={onClose} />
+    </div>,
+    document.body,
+  );
+}
+
+/** The small version for other screens: open pull requests with their checks, and the last days of commits. */
 export function GitHubPanel({ className }: { className?: string }) {
   const github = useGitHub();
   const [chosenKey, setChosenKey] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
   const { open, list } = listedPulls(github.pulls);
-  const top = Math.max(1, ...github.commitsPerDay);
-  const failed = github.source === 'denied' || github.source === 'unavailable';
+  const days = github.commitsPerDay;
 
   return (
     <>
@@ -22,52 +56,39 @@ export function GitHubPanel({ className }: { className?: string }) {
         className={className}
         aria-label="GitHub"
         title="GitHub"
-        meta={
-          failed
-            ? github.reason
-            : `${open ? `${list.length} open pull requests` : 'No open pull requests'}${github.source === 'sample' ? '' : ` · ${github.source}`}`
-        }
+        source={sourceOf(github)}
       >
+        <div className={styles.top}>
+          <Meta>{github.pulls.length ? `${open ? `${list.length} open` : 'None open · recent'}` : 'No pull request is shown.'}</Meta>
+          <Btn data-testid="github-open" onClick={() => setWhole(true)}>
+            Open GitHub
+          </Btn>
+        </div>
         <RowList aria-label="Pull requests">
-          {list.slice(0, SHOWN).map((pull) => {
-            const status = pullStatus(pull);
-            return (
-              <li key={pullKey(pull)}>
-                <Row
-                  title={`#${pull.number} ${pull.title}`}
-                  meta={
-                    <span className={styles.meta}>
-                      <CheckDots checks={pull.checks} />
-                      {pull.behind ? `${pull.behind} behind` : pull.branch}
-                    </span>
-                  }
-                  trailing={<StateChip tone={status.tone}>{status.label}</StateChip>}
-                  onClick={() => {
-                    pullPick.key = pullKey(pull);
-                    setChosenKey(pullKey(pull));
-                  }}
-                />
-              </li>
-            );
-          })}
+          {list.slice(0, SHOWN).map((pull) => (
+            <li key={pullKey(pull)}>
+              <Row
+                title={`#${pull.number} ${pull.title}`}
+                meta={
+                  <span className={styles.meta}>
+                    <CheckDots checks={pull.checks} />
+                    {pull.behind ? `${pull.behind} behind` : pull.branch}
+                  </span>
+                }
+                trailing={<Verdicts verdict={verdictOf(fromBridge(pull))} />}
+                onClick={() => {
+                  pullPick.key = pullKey(pull);
+                  setChosenKey(pullKey(pull));
+                }}
+              />
+            </li>
+          ))}
         </RowList>
-        {list.length > SHOWN ? <Meta>{`${list.length - SHOWN} more on Overview`}</Meta> : null}
-        {github.commitsPerDay.length ? (
-          <>
-            <div
-              className={styles.commits}
-              role="img"
-              aria-label={`Commits per day, last ${github.commitsPerDay.length} days: ${github.commitsPerDay.join(', ')}`}
-            >
-              {github.commitsPerDay.map((count, i) => (
-                <span key={i} style={{ height: `${(count / top) * 100}%` }} title={`${count} commits`} />
-              ))}
-            </div>
-            <Meta>{`Commits, last ${github.commitsPerDay.length} days`}</Meta>
-          </>
-        ) : null}
+        {list.length > SHOWN ? <Meta>{`${list.length - SHOWN} more in GitHub`}</Meta> : null}
+        {days.length ? <Spark label="Commits by day" values={days} over={`${days.length} days`} /> : null}
       </Panel>
       <PullSlide chosenKey={chosenKey} onClose={() => setChosenKey(null)} />
+      {whole ? <DeckOver onClose={() => setWhole(false)} /> : null}
     </>
   );
 }

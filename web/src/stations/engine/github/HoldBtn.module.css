@@ -1,0 +1,38 @@
+.hold.hold {
+  position: relative;
+  min-width: 136px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.hold > span {
+  position: relative;
+}
+
+/* The bar fills while the button is held, and only then. */
+.hold::before {
+  position: absolute;
+  inset: 0;
+  background: var(--hv-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  content: '';
+}
+
+.hold[data-holding]::before {
+  transform: scaleX(1);
+  transition: transform var(--hold) linear;
+}
+
+/* Without motion the bar stands still, and the words say what to do. */
+@media (prefers-reduced-motion: reduce) {
+  .hold[data-holding]::before {
+    transform: scaleX(1);
+    transition: none;
+  }
+}
+
+:root[data-motion='reduced'] .hold[data-holding]::before {
+  transition: none;
+}

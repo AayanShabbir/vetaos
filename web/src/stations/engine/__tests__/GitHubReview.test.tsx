@@ -77,7 +77,8 @@ describe('GitHub review', () => {
     };
     host.vetaosDesktop = { github: bridge([merged]) };
     render(<PullReview />);
-    expect(await screen.findByText('None open · recent · live')).toBeInTheDocument();
+    expect(await screen.findByText('None open · recent')).toBeInTheDocument();
+    expect(screen.getByText('LIVE')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'unit fail' })).toBeInTheDocument();
     expect(screen.queryByText(/behind/)).toBeNull();
     expect(screen.getByTestId('pull-merge')).toBeDisabled();

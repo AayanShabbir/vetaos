@@ -1,0 +1,423 @@
+{
+ "actions": {
+  "flaky_tests": [
+   {
+    "failed_at": "2026-12-24T10:01:00Z",
+    "failed_run_id": 102,
+    "failed_steps": [
+     "Run tests"
+    ],
+    "failed_tests": [
+     {
+      "line": 9,
+      "path": "tests/a.py",
+      "text": "test_a"
+     }
+    ],
+    "failures": 1,
+    "job": "unit",
+    "passed_at": "2026-12-24T10:04:00Z",
+    "passed_run_id": 102,
+    "repo": "o/n",
+    "sha": "0000000000000000000000000000000000000002",
+    "workflow": "CI"
+   }
+  ],
+  "matrix": [
+   {
+    "columns": [
+     {
+      "branch": "main",
+      "created_at": "2026-12-24T10:00:00Z",
+      "sha": "0000000000000000000000000000000000000003"
+     },
+     {
+      "branch": "main",
+      "created_at": "2026-12-24T10:00:00Z",
+      "sha": "0000000000000000000000000000000000000002"
+     },
+     {
+      "branch": "main",
+      "created_at": "2026-12-24T10:00:00Z",
+      "sha": "0000000000000000000000000000000000000001"
+     }
+    ],
+    "repo": "o/n",
+    "rows": [
+     {
+      "cells": [
+       {
+        "attempt": 1,
+        "run_id": 103,
+        "seconds": null,
+        "state": "running"
+       },
+       {
+        "attempt": 2,
+        "run_id": 102,
+        "seconds": 300,
+        "state": "pass"
+       },
+       {
+        "attempt": 1,
+        "run_id": 101,
+        "seconds": 300,
+        "state": "fail"
+       }
+      ],
+      "event": "push",
+      "workflow": "CI"
+     }
+    ],
+    "runs_read": 3,
+    "runs_with_jobs": 2
+   }
+  ],
+  "repos": [
+   {
+    "repo": "o/n",
+    "source": {
+     "as_of": "2026-12-25T12:00:00Z",
+     "state": "live"
+    },
+    "truncated": false
+   }
+  ],
+  "slowest_jobs": [
+   {
+    "job": "unit",
+    "max_seconds": 180,
+    "median_seconds": 120,
+    "repo": "o/n",
+    "samples": 3,
+    "slowest_run_id": 101,
+    "workflow": "CI"
+   },
+   {
+    "job": "lint",
+    "max_seconds": 10,
+    "median_seconds": 10,
+    "repo": "o/n",
+    "samples": 1,
+    "slowest_run_id": 102,
+    "workflow": "CI"
+   }
+  ],
+  "source": {
+   "as_of": "2026-12-25T12:00:00Z",
+   "state": "live"
+  }
+ },
+ "cache": {
+  "on": false,
+  "reason": "no cache folder is set"
+ },
+ "commits": {
+  "by_repo": [
+   {
+    "agent": 1,
+    "days": [
+     {
+      "agent": 0,
+      "date": "2026-12-22",
+      "person": 0,
+      "total": 0
+     },
+     {
+      "agent": 0,
+      "date": "2026-12-23",
+      "person": 0,
+      "total": 0
+     },
+     {
+      "agent": 0,
+      "date": "2026-12-24",
+      "person": 0,
+      "total": 0
+     },
+     {
+      "agent": 1,
+      "date": "2026-12-25",
+      "person": 1,
+      "total": 2
+     }
+    ],
+    "person": 2,
+    "repo": "o/n",
+    "total": 3
+   }
+  ],
+  "days": [
+   {
+    "agent": 0,
+    "date": "2026-12-22",
+    "person": 0,
+    "total": 0
+   },
+   {
+    "agent": 0,
+    "date": "2026-12-23",
+    "person": 0,
+    "total": 0
+   },
+   {
+    "agent": 0,
+    "date": "2026-12-24",
+    "person": 0,
+    "total": 0
+   },
+   {
+    "agent": 1,
+    "date": "2026-12-25",
+    "person": 1,
+    "total": 2
+   }
+  ],
+  "repos": [
+   {
+    "repo": "o/n",
+    "source": {
+     "as_of": "2026-12-25T12:00:00Z",
+     "state": "live"
+    },
+    "truncated": false
+   }
+  ],
+  "source": {
+   "as_of": "2026-12-25T12:00:00Z",
+   "state": "live"
+  },
+  "time_zone": "UTC"
+ },
+ "generated_at": "2026-12-25T12:00:00Z",
+ "issues": {
+  "items": [
+   {
+    "age_days": 24,
+    "author": "a",
+    "created_at": "2026-12-01T12:00:00Z",
+    "idle_days": 1,
+    "labels": [
+     "bug"
+    ],
+    "number": 5,
+    "repo": "o/n",
+    "stale": false,
+    "title": "Fresh",
+    "updated_at": "2026-12-24T12:00:00Z"
+   },
+   {
+    "age_days": 24,
+    "author": null,
+    "created_at": "2026-12-01T12:00:00Z",
+    "idle_days": 1,
+    "labels": [
+     "Stale"
+    ],
+    "number": 4,
+    "repo": "o/n",
+    "stale": true,
+    "title": "Marked",
+    "updated_at": "2026-12-24T12:00:00Z"
+   },
+   {
+    "age_days": 358,
+    "author": null,
+    "created_at": "2026-01-01T12:00:00Z",
+    "idle_days": 30,
+    "labels": [],
+    "number": 3,
+    "repo": "o/n",
+    "stale": true,
+    "title": "Quiet",
+    "updated_at": "2026-11-25T12:00:00Z"
+   },
+   {
+    "age_days": null,
+    "author": null,
+    "created_at": null,
+    "idle_days": null,
+    "labels": [],
+    "number": 2,
+    "repo": "o/n",
+    "stale": null,
+    "title": "No dates",
+    "updated_at": null
+   }
+  ],
+  "open": 4,
+  "repos": [
+   {
+    "repo": "o/n",
+    "source": {
+     "as_of": "2026-12-25T12:00:00Z",
+     "state": "live"
+    },
+    "truncated": false
+   }
+  ],
+  "source": {
+   "as_of": "2026-12-25T12:00:00Z",
+   "state": "live"
+  },
+  "stale_after_days": 30
+ },
+ "pulls": {
+  "items": [
+   {
+    "age_days": 5,
+    "author": "someone",
+    "base": "main",
+    "branch": "work/12",
+    "checks": [
+     {
+      "name": "unit",
+      "state": "fail"
+     },
+     {
+      "name": "lint",
+      "state": null
+     },
+     {
+      "name": "deploy",
+      "state": "running"
+     }
+    ],
+    "checks_state": "fail",
+    "conflicts": true,
+    "created_at": "2026-12-20T12:00:00Z",
+    "head_sha": "000000000000000000000000000000000000000c",
+    "number": 12,
+    "repo": "o/n",
+    "review": "approved",
+    "state": "open",
+    "title": "Fix txt.exe[31m now",
+    "updated_at": "2026-12-24T12:00:00Z"
+   },
+   {
+    "age_days": 5,
+    "author": "someone",
+    "base": "main",
+    "branch": "work/11",
+    "checks": [],
+    "checks_state": "none",
+    "conflicts": null,
+    "created_at": "2026-12-20T12:00:00Z",
+    "head_sha": "000000000000000000000000000000000000000b",
+    "number": 11,
+    "repo": "o/n",
+    "review": "none",
+    "state": "draft",
+    "title": "Try",
+    "updated_at": "2026-12-24T12:00:00Z"
+   },
+   {
+    "age_days": 5,
+    "author": "someone",
+    "base": "main",
+    "branch": "work/1",
+    "checks": null,
+    "checks_state": null,
+    "conflicts": null,
+    "created_at": "2026-12-20T12:00:00Z",
+    "head_sha": "0000000000000000000000000000000000000001",
+    "number": 1,
+    "repo": "o/n",
+    "review": null,
+    "state": "merged",
+    "title": "Old",
+    "updated_at": "2026-12-24T12:00:00Z"
+   },
+   {
+    "age_days": 5,
+    "author": "someone",
+    "base": "main",
+    "branch": "work/2",
+    "checks": null,
+    "checks_state": null,
+    "conflicts": null,
+    "created_at": "2026-12-20T12:00:00Z",
+    "head_sha": "0000000000000000000000000000000000000002",
+    "number": 2,
+    "repo": "o/n",
+    "review": null,
+    "state": "closed",
+    "title": "Dropped",
+    "updated_at": "2026-12-24T12:00:00Z"
+   }
+  ],
+  "open": 2,
+  "repos": [
+   {
+    "repo": "o/n",
+    "source": {
+     "as_of": "2026-12-25T12:00:00Z",
+     "state": "live"
+    },
+    "truncated": false
+   }
+  ],
+  "source": {
+   "as_of": "2026-12-25T12:00:00Z",
+   "state": "live"
+  }
+ },
+ "rate": {
+  "blocked_until": null,
+  "calls_made": 20,
+  "left": null,
+  "limit": null,
+  "resets_at": null,
+  "source": {
+   "as_of": null,
+   "reason": "GitHub has not said it yet",
+   "state": "unknown"
+  }
+ },
+ "transport": "public",
+ "unreleased": {
+  "items": [
+   {
+    "branch": "main",
+    "commits": [
+     {
+      "author": "someone",
+      "committed_at": "2026-12-25T01:00:00Z",
+      "kind": "agent",
+      "sha": "0000000000000000000000000000000000000003",
+      "title": "Three"
+     },
+     {
+      "author": "someone",
+      "committed_at": "2026-12-24T12:00:00Z",
+      "kind": "person",
+      "sha": "0000000000000000000000000000000000000002",
+      "title": "Two"
+     }
+    ],
+    "count": 2,
+    "has_release": true,
+    "release": {
+     "published_at": "2026-12-01T12:00:00Z",
+     "tag": "v1/a"
+    },
+    "repo": "o/n"
+   }
+  ],
+  "repos": [
+   {
+    "repo": "o/n",
+    "source": {
+     "as_of": "2026-12-25T12:00:00Z",
+     "state": "live"
+    },
+    "truncated": false
+   }
+  ],
+  "source": {
+   "as_of": "2026-12-25T12:00:00Z",
+   "state": "live"
+  }
+ },
+ "version": 1
+}
