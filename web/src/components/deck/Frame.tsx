@@ -35,7 +35,7 @@ export function Frame({
         </figcaption>
       ) : null}
       {children}
-      {text ? <div className="sr-only">{text}</div> : null}
+      {text ? <div className={`sr-only ${styles.text}`}>{text}</div> : null}
     </figure>
   );
 }

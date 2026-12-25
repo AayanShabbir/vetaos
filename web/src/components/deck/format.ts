@@ -32,6 +32,26 @@ export function say(value: Reading | undefined, unit = '', format: Format = whol
   return `${format(value)}${unit === '%' ? '%' : unit ? ` ${unit}` : ''}`;
 }
 
+const exact = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 8 });
+
+/**
+ * A number on a scale. It stands at an exact place, so it is not rounded: when `format` would round
+ * it, all its digits are written. A format that adds words of its own is left as it is.
+ */
+export function scaleText(value: number, format: Format): string {
+  const text = format(value);
+  if (!/^−?[\d,]+(\.\d+)?$/.test(text)) return text;
+  const read = Number(text.replace('−', '-').replaceAll(',', ''));
+  return Math.abs(read - value) <= Math.abs(value) * 1e-7
+    ? text
+    : exact.format(value).replace('-', '−');
+}
+
+/** The end of a scale with its unit. */
+export function sayScale(value: number, unit: string, format: Format): string {
+  return say(value, unit, (number) => scaleText(number, format));
+}
+
 /** The age of a reading: "4s", "3m", "2h", "5d", short enough for a title line. Null when the time is missing or in the future. */
 export function ageText(asOf: string | null, now: number): string | null {
   const then = asOf === null ? NaN : Date.parse(asOf);

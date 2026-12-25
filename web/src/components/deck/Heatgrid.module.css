@@ -22,7 +22,8 @@
 }
 
 .scroller {
-  flex: 1;
+  flex: none;
+  max-width: 100%;
   min-width: 0;
   overflow: auto hidden;
   scrollbar-color: var(--border-hairline-strong) transparent;

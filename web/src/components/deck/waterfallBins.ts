@@ -35,7 +35,7 @@ export interface Bins {
   top: number;
 }
 
-const NONE: Bins = { columns: 0, steps: 1, slots: 0, lanes: [], top: 0 };
+export const NO_BINS: Bins = { columns: 0, steps: 1, slots: 0, lanes: [], top: 0 };
 
 /** Puts every reading in a cell that is a whole number of steps, so that no gap comes from rounding. */
 export function binLanes(
@@ -46,7 +46,7 @@ export function binLanes(
   room: number,
 ): Bins {
   const slots = Math.ceil((to - from) / step);
-  if (!(step > 0) || !(slots > 0) || !Number.isFinite(slots) || room < 1) return NONE;
+  if (!(step > 0) || !(slots > 0) || !Number.isFinite(slots) || room < 1) return NO_BINS;
   const steps = Math.ceil(slots / Math.floor(room));
   const columns = Math.ceil(slots / steps);
   let top = 0;

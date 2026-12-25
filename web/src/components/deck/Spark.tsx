@@ -71,9 +71,9 @@ export function Spark({
   return (
     <Frame
       label={label}
-      value={<Tick value={last} unit={unit} format={format} />}
+      value={<Tick label="last" value={last} unit={unit} format={format} />}
       text={[
-        `last ${say(last, unit, format)}`,
+        any ? null : 'no readings',
         ...facts,
         usual ? `usual ${format(usual[0])} to ${say(usual[1], unit, format)}` : null,
         over ? `over ${over}` : null,

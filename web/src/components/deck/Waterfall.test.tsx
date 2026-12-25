@@ -135,18 +135,28 @@ describe('Waterfall', () => {
     expect(figure).not.toHaveTextContent('0 calls');
   });
 
-  it('puts 50,000 readings in cells well inside one long task', () => {
-    const many = Array.from({ length: 8 }, (_, index) =>
-      lane(
-        Array.from({ length: 6250 }, (_v, t) => (t * 7 + index) % 50),
-        String(index),
-      ),
-    );
-    binLanes(many, 0, 6250, 1, 800);
-    const start = performance.now();
-    const bins = binLanes(many, 0, 6250, 1, 1600);
-    // Measured at a few milliseconds; 50 ms is where a browser starts to call it a long task.
-    expect(performance.now() - start).toBeLessThan(50);
-    expect(bins.lanes.reduce((sum, item) => sum + item.readings, 0)).toBe(50_000);
+  it('reads each of 50,000 readings once, whatever the width', () => {
+    // Counts work, not time, so a busy machine cannot make it fail.
+    let reads = 0;
+    const many = Array.from({ length: 8 }, (_, index) => ({
+      id: String(index),
+      label: String(index),
+      readings: Array.from({ length: 6250 }, (_v, t) => ({
+        get t() {
+          return t;
+        },
+        get value() {
+          reads += 1;
+          return (t * 7 + index) % 50;
+        },
+      })),
+    }));
+    for (const room of [60, 1600, 6250]) {
+      reads = 0;
+      const bins = binLanes(many, 0, 6250, 1, room);
+      expect(reads).toBe(50_000);
+      expect(bins.columns).toBeLessThanOrEqual(room);
+      expect(bins.lanes.reduce((sum, item) => sum + item.readings, 0)).toBe(50_000);
+    }
   });
 });

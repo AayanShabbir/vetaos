@@ -19,6 +19,7 @@ import {
 import { Btn, Meta, Segments } from '../../components/kit/kit';
 import { useWide } from '../../stations/engine/shared/useWide';
 import {
+  crew,
   END,
   makeSamples,
   makeSets,
@@ -164,6 +165,10 @@ export default function PartsPage() {
   const rows: Array<{ name: string; source?: Source; part: (index: number) => ReactNode }> = [
     { name: 'Waterfall', part: () => waterfall() },
     { name: 'Wire', part: () => wire },
+    {
+      name: 'Wire, 16 nodes',
+      part: () => <Wire label="A larger crew" nodes={crew.nodes} edges={crew.edges} />,
+    },
     { name: 'Heatgrid, calendar', part: () => calendar },
     { name: 'Heatgrid, matrix', part: () => matrix },
     { name: 'Ladder', part: () => ladder },

@@ -4,7 +4,7 @@ import { prepare, useCanvas, type Draw, type Ink } from './canvas';
 import { Frame, Verdict } from './Frame';
 import { useStill, useWidth } from './hooks';
 import type { DeckTone, Signal } from './types';
-import { layoutWire, pathLength, pointAt, type Point } from './wireLayout';
+import { layoutWire, markPoint, pathLength, pointAt, type Point } from './wireLayout';
 import styles from './Wire.module.css';
 
 export interface WireNode {
@@ -84,17 +84,18 @@ export function Wire({
   picked?: string | null;
   ref?: Ref<WireHandle>;
 }) {
-  const [box, width] = useWidth<HTMLDivElement>(480);
+  const [box, width, measured] = useWidth<HTMLDivElement>(480);
   const still = useStill();
   const layout = useMemo(
     () =>
       layoutWire(
-        nodes.map((node) => node.id),
+        // The first render is never painted, so the nodes wait for the true width.
+        measured ? nodes.map((node) => node.id) : [],
         edges,
         width,
         roomFor(nodes),
       ),
-    [nodes, edges, width],
+    [nodes, edges, width, measured],
   );
   const height = Math.max(1, layout.height);
 
@@ -116,14 +117,24 @@ export function Wire({
         trace(context, path);
         context.setLineDash([]);
         const end = path[path.length - 1]!;
-        const y = Math.floor(end.y) + 0.5;
+        const before = path[path.length - 2]!;
         context.beginPath();
-        context.moveTo(end.x, y);
-        context.lineTo(end.x - 6, y - 3);
-        context.lineTo(end.x - 6, y + 3);
+        if (before.x === end.x) {
+          const x = Math.floor(end.x) + 0.5;
+          context.moveTo(x, end.y);
+          context.lineTo(x - 3, end.y - 6);
+          context.lineTo(x + 3, end.y - 6);
+        } else {
+          const y = Math.floor(end.y) + 0.5;
+          context.moveTo(end.x, y);
+          context.lineTo(end.x - 6, y - 3);
+          context.lineTo(end.x - 6, y + 3);
+        }
         context.fill();
         if (tone(edge) === 'fail') {
-          const { x, y: middle } = pointAt(path, pathLength(path) / 2);
+          const mark = markPoint(path);
+          const x = Math.floor(mark.x) + 0.5;
+          const middle = Math.floor(mark.y) + 0.5;
           context.clearRect(x - 5, middle - 5, 10, 10);
           context.beginPath();
           context.moveTo(x - 4, middle - 4);
@@ -224,7 +235,8 @@ export function Wire({
           aria-hidden="true"
         />
         {nodes.map((node) => {
-          const at = layout.boxes.get(node.id)!;
+          const at = layout.boxes.get(node.id);
+          if (!at) return null;
           const shared = {
             className: styles.node,
             style: { left: at.x, top: at.y, width: at.w, height: at.h },

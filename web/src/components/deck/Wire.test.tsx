@@ -2,7 +2,8 @@ import { createRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Wire, type WireHandle } from './Wire';
-import { layoutWire, pathLength, pointAt, rankNodes } from './wireLayout';
+import { crew } from '../../lab/parts/samples';
+import { layoutWire, markPoint, pathLength, pointAt, rankNodes } from './wireLayout';
 
 const link = (from: string, to: string) => ({ id: `${from}-${to}`, from, to });
 const ids = ['a', 'b', 'c', 'd'];
@@ -44,9 +45,45 @@ describe('wire layout', () => {
     }
   });
 
-  it('turns to one node on each line when the ranks do not fit', () => {
-    expect(layoutWire(ids, links, 360).mode).toBe('rail');
-    expect(layoutWire(ids, links, 900).mode).toBe('flow');
+  it('goes from ranks beside each other to ranks below each other to one node on each line', () => {
+    expect([900, 360, 140].map((width) => layoutWire(ids, links, width).mode)).toEqual([
+      'flow',
+      'stack',
+      'rail',
+    ]);
+  });
+
+  it('never leads a wire through a node or with a kink, also in a dense graph', () => {
+    const names = crew.nodes.map((node) => node.id);
+    for (let width = 320; width < 3400; width += 40) {
+      const { boxes, paths, mode } = layoutWire(names, crew.edges, width, 112);
+      if (mode === 'rail') continue;
+      for (const [edge, path] of paths) {
+        for (let i = 1; i < path.length; i += 1) {
+          const [a, b] = [path[i - 1]!, path[i]!];
+          expect(pathLength([a, b]), `kink in ${edge} at ${width}px`).toBeGreaterThan(1);
+          for (const [id, box] of boxes) {
+            const inside =
+              Math.max(a.x, b.x) > box.x &&
+              Math.min(a.x, b.x) < box.x + box.w &&
+              Math.max(a.y, b.y) > box.y &&
+              Math.min(a.y, b.y) < box.y + box.h;
+            expect(inside, `${edge} through ${id} at ${width}px`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('puts the mark of a broken wire on its longest piece', () => {
+    expect(
+      markPoint([
+        { x: 0, y: 0 },
+        { x: 6, y: 0 },
+        { x: 6, y: 40 },
+        { x: 12, y: 40 },
+      ]),
+    ).toEqual({ x: 6, y: 20 });
   });
 
   it('leaves out links to nodes that are not there', () => {

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { BigNumber } from './BigNumber';
-import { Panel } from './Panel';
+import { Panel, type PanelProps } from './Panel';
 
 const live = { state: 'live', asOf: null } as const;
 
@@ -34,10 +35,25 @@ describe('Panel', () => {
     expect(screen.getByText(/Veta points here/)).toBeInTheDocument();
   });
 
-  it('keeps the brackets hidden outside those cases', () => {
-    // The test runner empties CSS modules, so the rule is read from disk.
-    const css = readFileSync('src/components/deck/Panel.module.css', 'utf8');
-    expect(/\.brackets \{[^}]*display: none/.test(css)).toBe(true);
+  it('shows the brackets for a hero, focus and pointing, and at no other time', () => {
+    // The test runner does not apply CSS modules, so the real file is put on the page as it is.
+    const style = document.head.appendChild(document.createElement('style'));
+    style.textContent = readFileSync(join(import.meta.dirname, 'Panel.module.css'), 'utf8');
+    const shown = (props: Partial<PanelProps>) => {
+      const { container, unmount } = render(<Panel title="Queue" source={live} {...props} />);
+      container.querySelector('section')!.className = 'panel';
+      const brackets = container.querySelector('[data-part="brackets"]')!;
+      brackets.className = 'brackets';
+      const { display } = getComputedStyle(brackets);
+      unmount();
+      return display;
+    };
+    expect(shown({})).toBe('none');
+    expect(shown({ source: { state: 'stale', asOf: null } })).toBe('none');
+    expect(shown({ hero: true })).toBe('block');
+    expect(shown({ pointed: true })).toBe('block');
+    expect(shown({ focused: true })).toBe('block');
+    style.remove();
   });
 
   it('does not write the name of a part twice', () => {

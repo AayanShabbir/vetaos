@@ -31,3 +31,8 @@
 .run {
   --hv-status-working: var(--apple-blue-label);
 }
+
+/* A long table that nobody sees costs no layout. It stays in the accessibility tree. */
+.text {
+  content-visibility: auto;
+}

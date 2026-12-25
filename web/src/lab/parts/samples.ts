@@ -117,6 +117,61 @@ const LINKS = [
   ['planner', 'release gate'],
 ] as const;
 
+const CREW = [
+  'intake',
+  'planner',
+  'librarian',
+  'web reader',
+  'file reader',
+  'architect',
+  'builder a',
+  'builder b',
+  'builder c',
+  'tester',
+  'linter',
+  'reviewer',
+  'fixer',
+  'writer',
+  'packager',
+  'release gate',
+];
+const CREW_LINKS = [
+  [0, 1],
+  [1, 2],
+  [1, 3],
+  [1, 4],
+  [2, 5],
+  [3, 5],
+  [4, 5],
+  [5, 6],
+  [5, 7],
+  [5, 8],
+  [6, 9],
+  [7, 9],
+  [8, 9],
+  [6, 10],
+  [7, 10],
+  [8, 10],
+  [9, 11],
+  [10, 11],
+  [11, 12],
+  [12, 9],
+  [11, 13],
+  [11, 14],
+  [13, 14],
+  [14, 15],
+  [1, 13],
+] as const;
+
+/** A graph as dense as a real screen gets: sixteen nodes, twenty-five links and one loop. */
+export const crew = {
+  nodes: CREW.map((id): WireNode => ({ id, label: id, note: 'idle' })),
+  edges: CREW_LINKS.map(([a, b]): WireEdge => {
+    const [from, to] = [CREW[a]!, CREW[b]!];
+    return { id: `${from}-${to}`, from, to };
+  }),
+};
+
 export interface Samples {
   spend: { value: Reading; change: Change };
   queue: { value: Reading; change: Change; signal?: Signal };
