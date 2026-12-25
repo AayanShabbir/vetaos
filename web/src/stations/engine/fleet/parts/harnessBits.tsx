@@ -1,3 +1,4 @@
+import type { Source } from '../../../../components/deck';
 import { type Tone } from '../../../../components/kit/kit';
 import { HarnessOrb } from '../../../../components/HarnessOrb';
 import { type HarnessProvenance } from '../../../../data/engineProvenance';
@@ -14,5 +15,9 @@ export function statusTone(h: HarnessProvenance): Tone {
   return h.holoStatus === 'working' ? 'ok' : h.holoStatus === 'attention' ? 'wait' : 'idle';
 }
 
-const GATE_TONES: Record<string, Tone> = { 'is-green': 'ok', 'is-amber': 'wait', 'is-red': 'fail' };
+/** A blocked gate waits for the owner. It is not a failure, so it is never red. */
+const GATE_TONES: Record<string, Tone> = { 'is-green': 'ok', 'is-amber': 'wait', 'is-red': 'wait' };
 export const gateTone = (cls: string): Tone => GATE_TONES[cls] ?? 'idle';
+
+export const sample = (reason?: string): Source => ({ state: 'sample', asOf: null, reason });
+export const unknown = (reason: string): Source => ({ state: 'unknown', asOf: null, reason });

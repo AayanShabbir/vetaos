@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listActions, pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
 import { HARNESS_TOTAL_COUNT } from '../../../data/engineProvenance';
 
@@ -37,7 +38,7 @@ describe('Engine Fleet overview', () => {
     window.history.replaceState({}, '', '/');
   });
 
-  it('lays out machines, harnesses, services, runs, sample load and knowledge on one screen', async () => {
+  it('lays out the rack, machines, services, runs, load and knowledge on one screen', async () => {
     const { container } = renderFleet();
     expect(screen.getByTestId('g09-provenance')).toHaveTextContent('Example data · Not live / Not probed');
     expect(document.body.textContent?.match(/Example data/g)).toHaveLength(1);
@@ -60,16 +61,30 @@ describe('Engine Fleet overview', () => {
 
     expect(document.querySelectorAll('#fleet-table-wrap tbody tr[data-fleet-harness]')).toHaveLength(8);
     const headers = [...document.querySelectorAll('#fleet-table-wrap th')].map((th) => th.textContent);
-    expect(headers).toEqual(['Harness', 'Machine', 'Login', 'Limit use', 'Current task', 'State']);
+    expect(headers).toEqual([
+      'Tool',
+      'Runs, 10 to 23 Dec',
+      'Accepted',
+      'Limit burn',
+      'Median',
+      'Cost',
+      'Last error',
+      'Queue',
+      'A / B',
+    ]);
     const claudeRow = document.querySelector('#fleet-table-wrap tr[data-harness="claude"]')!;
     expect(claudeRow).toHaveTextContent('Mac');
-    expect(claudeRow).toHaveTextContent('Signed in');
     expect(claudeRow).toHaveTextContent('148 / 200');
-    expect(claudeRow).toHaveTextContent('Engineer: worker core');
-    expect(within(claudeRow as HTMLElement).getByRole('meter', { name: 'Claude plan limit used' })).toBeInTheDocument();
+    expect(within(claudeRow as HTMLElement).getByRole('meter', { name: 'Claude plan limit used' })).toHaveAttribute(
+      'aria-valuenow',
+      '74',
+    );
+    expect(within(claudeRow as HTMLElement).getByRole('img', { name: /^Claude, 14 days: 107 of 116 runs accepted/ })).toBeInTheDocument();
     const opencodeRow = document.querySelector('#fleet-table-wrap tr[data-harness="opencode"]')!;
     expect(opencodeRow).toHaveTextContent('Signed out');
     expect(opencodeRow).toHaveTextContent('Not reported');
+    expect(opencodeRow).toHaveTextContent('no runs in 14 days');
+    expect(opencodeRow).not.toHaveTextContent(/0%|\$0/);
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('AGY');
 
     const services = [...container.querySelectorAll('[data-service]')].map((el) => [
@@ -102,12 +117,13 @@ describe('Engine Fleet overview', () => {
 
     expect(screen.queryByTestId('fleet-dorm')).toBeNull();
     const sample = document.getElementById('fleet-sample')!;
-    expect(sample).toHaveTextContent('Sample · not a live read');
+    expect(sample).toHaveTextContent('SAMPLE');
     expect(sample).toHaveTextContent('Load 68%');
     expect(sample).toHaveTextContent('Latency 14 ms');
-    expect(sample).toHaveTextContent('Queue 2');
     expect(sample).toHaveTextContent('read_file');
-    expect(sample).toHaveTextContent('11:04:12 Verified tokens.json 1:1 sync');
+    expect(sample.querySelector('[data-harness="opencode"]')).toHaveTextContent('Load not known');
+    expect(document.querySelector('#fleet-table-wrap tr[data-harness="claude"] td:nth-child(8)')).toHaveTextContent('2');
+    expect(document.getElementById('fleet-inspector')).toHaveTextContent('11:04:02 Dispatched the shell polish task');
 
     for (const removed of [
       'fleet-posture-strip',
@@ -132,6 +148,7 @@ describe('Engine Fleet overview', () => {
     expect(document.getElementById('fleet-insp-gate-badge')).toHaveTextContent('AWAITING APPROVAL');
     const inspector = document.getElementById('fleet-inspector')!;
     expect(inspector).toHaveTextContent('Claude Opus');
+    expect(inspector).toHaveTextContent('Engineer: worker core');
     expect(inspector).toHaveTextContent('Signed in · 148 of 200 used');
     expect(inspector).toHaveTextContent('42%');
     expect(inspector).toHaveTextContent('11:04:12 Verified tokens.json 1:1 sync');
@@ -146,6 +163,101 @@ describe('Engine Fleet overview', () => {
       expect(button.textContent ?? '').not.toMatch(/\b(approve|reject|pause|dispatch|install|rollback)\b/i);
     }
     expect(panel.querySelector('[data-sim-action]')).toBeNull();
+  });
+
+  const order = () =>
+    [...document.querySelectorAll('#fleet-table-wrap tbody tr')].map((row) => row.getAttribute('data-harness'));
+  const press = (name: string, arg?: string) => {
+    let result: ReturnType<typeof pressAction>;
+    act(() => {
+      result = pressAction(name, arg);
+    });
+    return result!;
+  };
+
+  it('answers with the best tool that can take work, and ranks again on request', () => {
+    renderFleet();
+    const answer = screen.getByTestId('fleet-answer');
+    expect(answer).toHaveAttribute('data-best', 'codex');
+    expect(answer).toHaveTextContent('Best pick by most changes accepted. Next best: Claude.');
+    // DeepSeek waits for the owner and OpenCode is signed out: always last, whatever the measure.
+    expect(order().slice(-2)).toEqual(['deepseek', 'opencode']);
+
+    fireEvent.click(screen.getByTestId('fleet-rank-cost'));
+    expect(screen.getByTestId('fleet-rank-cost')).toHaveAttribute('aria-pressed', 'true');
+    expect(answer).toHaveAttribute('data-best', 'antigravity');
+    // Grok's cost is not known, so it comes after every tool with a price.
+    expect(order()).toEqual(['antigravity', 'perplexity', 'hermes', 'codex', 'claude', 'grok', 'deepseek', 'opencode']);
+
+    expect(press('fleet.rankBy', 'speed')).toEqual({ ok: true });
+    expect(answer).toHaveAttribute('data-best', 'perplexity');
+    expect(press('fleet.rankBy', 'luck')).toMatchObject({ ok: false });
+  });
+
+  it('compares any two tools: the row is A, its vs button is B', () => {
+    renderFleet();
+    const compare = document.getElementById('fleet-compare')!;
+    expect(compare).toHaveTextContent('AGY against Codex');
+    expect(screen.getByTestId('fleet-verdict')).toHaveTextContent('AGY is better on 3 of 5');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Compare AGY with Claude' }));
+    expect(compare).toHaveTextContent('AGY against Claude');
+    // The button sits in the row, but it must not choose the row.
+    expect(document.getElementById('fleet-insp-name')).toHaveTextContent('AGY');
+    expect(screen.getByRole('button', { name: 'Compare AGY with Claude' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Swap AGY and Claude' }));
+    expect(compare).toHaveTextContent('Claude against AGY');
+    expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Claude');
+
+    // Choosing the tool in place B for place A brings the best other tool into B.
+    fireEvent.click(document.querySelector('#fleet-table-wrap tr[data-harness="antigravity"]')!);
+    expect(compare).toHaveTextContent('AGY against Codex');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Compare AGY with OpenCode' }));
+    expect(screen.getByTestId('fleet-verdict')).toHaveTextContent('Too little is known: 1 of 5 measures');
+    expect(compare).toHaveTextContent('Signed out');
+    expect(compare.querySelector('[data-measure="accepted"]')).toHaveAttribute('data-lead', 'unknown');
+    expect(compare.querySelector('[data-measure="accepted"]')).toHaveTextContent('not known');
+  });
+
+  it('gives every new button a name, says why one is blocked, and takes the names away again', () => {
+    const names = ['choose', 'compareWith', 'rankBy', 'readKnowledge', 'readServices', 'show', 'swap'].map(
+      (name) => `fleet.${name}`,
+    );
+    const view = renderFleet();
+    expect(listActions().filter((name) => name.startsWith('fleet.'))).toEqual(names);
+    expect(press('fleet.choose', 'grok')).toEqual({ ok: true });
+    expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Grok');
+    expect(press('fleet.compareWith', 'grok')).toEqual({ ok: false, reason: 'Grok is already in place A' });
+    expect(press('fleet.choose', 'cursor')).toEqual({ ok: false, reason: '"cursor" is not in the rack' });
+    expect(press('fleet.show', 'rig')).toMatchObject({ ok: false });
+    view.unmount();
+    expect(listActions().filter((name) => name.startsWith('fleet.'))).toEqual([]);
+
+    window.history.replaceState({}, '', '/engine/fleet?readState=denied');
+    renderFleet();
+    expect(listActions().filter((name) => name.startsWith('fleet.'))).toEqual([]);
+  });
+
+  it('opens one panel at a time under the rack, with the keyboard too', () => {
+    const { container } = renderFleet();
+    const open = () => [...container.querySelectorAll('[data-slot]:not([hidden])')].map((el) => el.getAttribute('data-slot'));
+    expect(open()).toEqual(['runs']);
+    fireEvent.click(screen.getByTestId('fleet-show-machines'));
+    expect(open()).toEqual(['machines']);
+    fireEvent.keyDown(screen.getByTestId('fleet-show-machines'), { key: 'ArrowRight' });
+    expect(open()).toEqual(['services']);
+    expect(screen.getByTestId('fleet-show-services')).toHaveFocus();
+  });
+
+  it('puts its state on every panel, and never LIVE without a read', () => {
+    renderFleet();
+    const states = [...document.querySelectorAll('#panel-fleet [data-part="truth"]')].map((el) => el.getAttribute('data-state'));
+    expect(states.length).toBeGreaterThanOrEqual(8);
+    expect(states).not.toContain('live');
+    expect(document.querySelector('#fleet-roster [data-part="truth"]')).toHaveAttribute('data-state', 'sample');
+    expect(document.querySelector('#fleet-machines [data-part="truth"]')).toHaveAttribute('data-state', 'unknown');
   });
 
   it('reads existing desktop readers for services, knowledge card and recent runs', async () => {
@@ -203,6 +315,10 @@ describe('Engine Fleet overview', () => {
 
     const knowledge = document.getElementById('fleet-knowledge')!;
     expect(knowledge).toHaveTextContent('Live');
+    expect(knowledge.querySelector('[data-part="truth"]')).toHaveAttribute('data-state', 'live');
+    expect(document.querySelector('#fleet-runs [data-part="truth"]')).toHaveAttribute('data-state', 'live');
+    // The rack has no reader yet, so a live ledger must not lend it its badge.
+    expect(document.querySelector('#fleet-roster [data-part="truth"]')).toHaveAttribute('data-state', 'sample');
     expect(knowledge).toHaveTextContent(/UTC/);
     expect(knowledge).toHaveTextContent('3 total · 2 open');
     expect(knowledge).toHaveTextContent('Not in the live read');

@@ -9,6 +9,88 @@ import {
   ledgerRunRows,
   ledgerServiceReading,
 } from '../fleet/fleetOverview';
+import {
+  bestOf,
+  burnOf,
+  leadOf,
+  measure,
+  rackUnit,
+  rankUnits,
+  rivalOf,
+  sayTime,
+  verdictOf,
+  type RackUnit,
+} from '../fleet/fleetRack';
+import { MOST_RUNS_A_DAY, RACK_DAYS, RACK_DAYS_LABEL, RACK_SAMPLE, rackDay } from '../fleet/fleetRackSample';
+import { HARNESS_PROVENANCE, unavailableHarnessRecord } from '../../../data/engineProvenance';
+import { HARNESS_SPECS } from '../../../data/harnesses';
+
+const unit = (id: string, over: Partial<RackUnit> = {}): RackUnit => ({
+  ...rackUnit(HARNESS_PROVENANCE.find((h) => h.id === id)!),
+  ...over,
+});
+
+describe('Rack model', () => {
+  it('has fourteen days for every tool of the roster, and never more runs than the strip can show', () => {
+    expect(Object.keys(RACK_SAMPLE).sort()).toEqual(HARNESS_SPECS.map((spec) => spec.id).sort());
+    for (const { days } of Object.values(RACK_SAMPLE)) {
+      expect(days).toHaveLength(RACK_DAYS);
+      for (const day of days) expect((day?.accepted ?? 0) + (day?.returned ?? 0)).toBeLessThanOrEqual(MOST_RUNS_A_DAY);
+    }
+    expect(`${rackDay(0)} to ${rackDay(RACK_DAYS - 1)}`).toBe('10 Dec to 23 Dec');
+    expect(RACK_DAYS_LABEL).toBe('10 to 23 Dec');
+  });
+
+  it('says when a limit runs out before it starts again', () => {
+    // Half of the limit in two of seven days: the rest lasts two more, three days too few.
+    expect(burnOf(50, 100, 2)).toMatchObject({ usedPart: 0.5, shortDays: 3 });
+    expect(burnOf(20, 100, 3.5)).toMatchObject({ pacePart: 0.5, shortDays: null });
+    expect(burnOf(0, 100, 3)?.shortDays).toBeNull();
+    expect(burnOf(50, 100, null)).toMatchObject({ pacePart: null, shortDays: null });
+    expect(burnOf(null, 100, 3)).toBeNull();
+  });
+
+  it('keeps a missing reading missing, and out of first place', () => {
+    const opencode = unit('opencode');
+    expect(opencode).toMatchObject({ acceptedPct: null, medianSeconds: null, cost: null, limitLeftPct: null, hold: 'Signed out' });
+    const grok = unit('grok');
+    const claude = unit('claude');
+    expect(rankUnits([grok, claude], 'cost').map((item) => item.id)).toEqual(['claude', 'grok']);
+    expect(bestOf(rankUnits([grok], 'cost'), 'cost')).toBeNull();
+    expect(bestOf(rankUnits([opencode], 'accepted'), 'accepted')).toBeNull();
+    expect(bestOf([], 'accepted')).toBeNull();
+  });
+
+  it('puts a tool that cannot take work below every tool that can', () => {
+    const cheap = unit('deepseek');
+    expect(cheap.hold).toBe('Waits for you');
+    expect(rankUnits([cheap, unit('claude')], 'cost').map((item) => item.id)).toEqual(['claude', 'deepseek']);
+    expect(rackUnit(unavailableHarnessRecord('Cursor'))).toMatchObject({ hold: 'Not in the roster', queue: null });
+  });
+
+  it('calls equal words even, and gives no verdict on too little', () => {
+    const a = unit('claude', { acceptedPct: 91.6 });
+    const b = unit('codex', { acceptedPct: 92.4 });
+    expect(leadOf(measure('accepted'), a, b)).toBe('even');
+    expect(leadOf(measure('speed'), a, b)).toBe('a');
+    expect(leadOf(measure('cost'), a, unit('grok'))).toBe('unknown');
+    expect(verdictOf(a, unit('opencode'))).toBe('Too little is known: 1 of 5 measures');
+    expect(verdictOf(a, { ...a, id: 'twin' })).toBe('Level: 0 each of 5');
+  });
+
+  it('finds a tool for place B that is not in place A', () => {
+    const ranked = rankUnits(HARNESS_PROVENANCE.map(rackUnit), 'accepted');
+    expect(rivalOf(ranked, 'claude', null)?.id).toBe('codex');
+    expect(rivalOf(ranked, 'codex', null)?.id).toBe('claude');
+    expect(rivalOf(ranked, 'codex', 'codex')?.id).toBe('claude');
+    expect(rivalOf(ranked, 'codex', 'grok')?.id).toBe('grok');
+    expect(rivalOf([ranked[0]!], ranked[0]!.id, null)).toBeNull();
+  });
+
+  it('writes times the way the rack reads them', () => {
+    expect([sayTime(48), sayTime(80), sayTime(660), sayTime(185)]).toEqual(['48s', '1m 20s', '11m', '3m 05s']);
+  });
+});
 
 describe('Fleet overview model', () => {
   it('formats UTC stamps and durations honestly', () => {

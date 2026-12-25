@@ -1,0 +1,103 @@
+/* The lamps of the rack. Sizes come from the screen: --day is one day wide, --lamp is one run high. */
+.strip {
+  display: block;
+  width: calc(var(--day) * 14);
+  height: calc(var(--lamp) * 12.3334);
+  background-image: var(--deck-scan, none);
+  shape-rendering: crispedges;
+}
+
+.taken {
+  fill: var(--hv-status-working);
+}
+
+.back {
+  fill: var(--border-hairline-strong);
+}
+
+.none {
+  fill: var(--hv-edge-dim);
+}
+
+.running {
+  fill: var(--apple-blue-label);
+}
+
+.hit {
+  fill: transparent;
+}
+
+.hit:hover {
+  fill: color-mix(in srgb, var(--hv-accent) 16%, transparent);
+}
+
+.unknown,
+.noRuns {
+  color: var(--rack-low, var(--text-tertiary));
+}
+
+.noRuns {
+  display: block;
+  width: calc(var(--day) * 14);
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--border-hairline-strong);
+}
+
+.burn {
+  display: block;
+  width: 100%;
+  height: 10px;
+  overflow: visible;
+  shape-rendering: crispedges;
+}
+
+.empty {
+  fill: var(--rack-track, var(--hv-edge-dim));
+}
+
+.ahead {
+  fill: var(--hv-status-attention);
+}
+
+.pace {
+  stroke: var(--text-primary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.figure {
+  display: grid;
+  gap: 6px;
+}
+
+.bar {
+  height: 2px;
+  background: var(--rack-track, var(--hv-edge-dim));
+}
+
+.bar[data-known='false'] {
+  background: repeating-linear-gradient(to right, var(--border-hairline-strong) 0 2px, transparent 2px 5px);
+}
+
+.bar > span {
+  display: block;
+  height: 2px;
+  background: var(--text-secondary);
+}
+
+.queue {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.queue > span {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.queue i {
+  width: 4px;
+  height: 10px;
+  background: var(--hv-status-working);
+}

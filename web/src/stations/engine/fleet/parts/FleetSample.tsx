@@ -1,50 +1,40 @@
-import { Meta, Meter, Panel } from '../../../../components/kit/kit';
+import { Panel } from '../../../../components/deck';
+import { Meta, Meter } from '../../../../components/kit/kit';
 import { type HarnessProvenance } from '../../../../data/engineProvenance';
 import { canonicalHarnessName } from '../../../../data/harnesses';
 import styles from '../EngineFleetView.module.css';
-import { HarnessMark } from './harnessBits';
+import { loadOf } from '../fleetRack';
+import { HarnessMark, sample } from './harnessBits';
+import { Unknown } from './rackCells';
 
-/** Sample per-harness load, latency, queue, tools and trace from the checked-in harness records. */
+/** Load, latency, queue and tools from the checked-in harness records, one line for each tool. */
 export function FleetSample({ harnesses }: { harnesses: readonly HarnessProvenance[] }) {
   return (
-    <Panel
-      className={styles.samplePanel}
-      id="fleet-sample"
-      title="Harness load"
-      meta="Sample · not a live read"
-    >
-      <ul className={styles.sampleList} aria-label="Harness sample load">
-        {harnesses.map((h) => (
-          <li key={h.id} className={styles.sampleRow} data-harness={h.id}>
-            <div className={styles.sampleHead}>
-              <span className={styles.sampleWho}>
+    <Panel id="fleet-sample" title="Load and tools" source={sample()}>
+      <ul className={styles.load} aria-label="Harness sample load">
+        {harnesses
+          .filter((h) => h.cluster !== 'unavailable')
+          .map((h) => (
+            <li key={h.id} data-harness={h.id}>
+              <span className={styles.who}>
                 <HarnessMark harness={h} />
                 {canonicalHarnessName(h.name)}
               </span>
-              <span className={styles.sampleMetrics}>
-                Latency {h.sampleLatency} · Queue {h.sampleQueue}
+              <span className={styles.loadMeter}>
+                {loadOf(h).load === null ? (
+                  <Unknown>Load not known</Unknown>
+                ) : (
+                  <>
+                    <Meter label={`${h.name} sample load`} value={h.sampleLoadPct} />
+                    <span>Load {h.sampleLoadPct}%</span>
+                  </>
+                )}
               </span>
-            </div>
-            <div className={styles.sampleMeters}>
-              <span>
-                <Meta>Load {h.sampleLoadPct}%</Meta>
-                <Meter label={`${h.name} sample load`} value={h.sampleLoadPct} />
-              </span>
-              <span>
-                <Meta>Context {h.sampleContextPct}</Meta>
-                <Meter label={`${h.name} sample context used`} value={Number.parseInt(h.sampleContextPct, 10) || 0} />
-              </span>
-            </div>
-            <Meta className={styles.sampleTools}>Tools: {h.sampleTools}</Meta>
-            <ul className={styles.sampleTrail} aria-label={`${h.name} sample trace`}>
-              {h.sampleTrace.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </li>
-        ))}
+              <span>Latency {h.sampleLatency === '—' ? 'not known' : h.sampleLatency}</span>
+              <Meta className={styles.loadTools}>{h.sampleTools}</Meta>
+            </li>
+          ))}
       </ul>
-      <Meta>Per-harness numbers and trace come from the checked-in harness records. Sample, not live.</Meta>
     </Panel>
   );
 }
