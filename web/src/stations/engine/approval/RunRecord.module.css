@@ -59,7 +59,7 @@
 }
 
 .lanes li[data-here] .run {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
   font-weight: 500;
 }
 

@@ -44,7 +44,7 @@
 }
 
 .log li[data-own] .who {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
 }
 
 .log li[data-tone='approval'] .what {

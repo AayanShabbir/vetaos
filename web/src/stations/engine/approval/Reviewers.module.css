@@ -63,7 +63,7 @@
 }
 
 .at.at:hover {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
 }
 
 @container (width >= 560px) {

@@ -651,7 +651,7 @@ export function PipelineCanvas({
           {path.ids.length > 1 ? (
             <span className={styles.keyPath}>
               <svg viewBox="0 0 24 8" aria-hidden="true">
-                <path d="M0 2.5h24M0 5.5h24" />
+                <path d="M0 4h24" />
               </svg>
               <span>
                 <strong className={styles.keyName}>Critical path</strong>

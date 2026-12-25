@@ -1,93 +1,12 @@
-.blast {
-  display: grid;
-  grid-template-columns: 136px minmax(0, 1fr);
-  gap: 16px;
-  align-items: center;
-}
-
-.graph {
-  display: block;
-  width: 100%;
-  fill: none;
-}
-
-.graph path,
-.graph circle,
-.graph rect {
-  vector-effect: non-scaling-stroke;
-}
-
-.ticks,
-.cross {
-  stroke: var(--border-hairline-strong);
-}
-
-.ring {
-  stroke: var(--hv-edge-dim);
-}
-
-.ring[data-unknown],
-.core[data-unknown] {
-  stroke: var(--border-hairline-strong);
-  stroke-dasharray: 2 4;
-}
-
-.core {
-  fill: var(--hv-panel-elevated);
-  stroke: var(--text-primary);
-}
-
-.graph .file {
-  stroke: var(--hv-status-working);
-  stroke-width: 7;
-}
-
-.graph .file[data-test] {
-  stroke: var(--border-hairline-strong);
-}
-
-.graph .file[data-here] {
-  stroke: var(--hv-accent);
-}
-
-.link {
-  stroke: var(--border-hairline-strong);
-}
-
-.link[data-here] {
-  stroke: var(--hv-accent);
-}
-
-.caller {
-  fill: var(--hv-surface);
-  stroke: var(--text-primary);
-}
-
-.caller[data-here] {
-  stroke: var(--hv-accent);
-}
-
-.wait {
-  stroke: var(--hv-status-attention);
-  stroke-dasharray: 2 4;
-}
-
-.task {
-  fill: var(--hv-status-attention);
-}
-
 .list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
   margin: 0;
 }
 
 .list dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   color: var(--text-secondary);
 }
 
@@ -97,45 +16,48 @@
 }
 
 .list dd[data-here] {
-  color: var(--hv-accent);
+  color: var(--text-primary);
+  font-weight: 500;
 }
 
-.list i {
-  flex: none;
-  width: 8px;
-  height: 8px;
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.list [data-mark='file'] {
-  height: 4px;
-  background: var(--hv-status-working);
+.files li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 8px;
+  align-items: center;
+  font: 400 var(--type-data-size)/16px var(--font-mono);
 }
 
-.list [data-mark='caller'] {
-  border: 1px solid var(--text-primary);
+.files li[data-here] {
+  background: var(--surface-node-selected);
 }
 
-.list [data-mark='task'] {
-  background: var(--hv-status-attention);
-  transform: rotate(45deg) scale(0.8);
+.files span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-@container (width >= 400px) {
-  .blast {
-    grid-template-columns: 200px minmax(0, 1fr);
-    gap: 24px;
-  }
+/* One solid 3px line on a quiet track: its length is the file's share of the lines changed. */
+.track {
+  position: relative;
+  display: block;
+  height: 3px;
+  background: var(--hv-card-border);
 }
 
-@container (width >= 560px) {
-  .blast {
-    grid-template-columns: 440px minmax(0, 1fr);
-    gap: 32px;
-  }
-
-  .list {
-    gap: 24px;
-    font-size: var(--type-body-size);
-    line-height: 20px;
-  }
+.track b {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 1px;
+  background: var(--text-secondary);
 }

@@ -51,7 +51,7 @@ button.node:hover {
 }
 
 button.node[aria-pressed='true'] {
-  border-color: var(--hv-accent);
+  border-color: var(--hv-text-primary);
   background: var(--surface-node-selected);
 }
 

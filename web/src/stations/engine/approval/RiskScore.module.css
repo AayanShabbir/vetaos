@@ -22,15 +22,16 @@
 }
 
 .bar {
-  display: flex;
-  gap: 1px;
-  height: 8px;
-  background: var(--hv-panel-elevated);
+  position: relative;
+  height: 3px;
+  background: var(--hv-card-border);
 }
 
 .bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
   min-width: 1px;
-  background: var(--border-hairline-strong);
+  background: var(--text-secondary);
 }
 
 .bar i[data-tone='wait'] {
@@ -94,7 +95,7 @@
 }
 
 .go.go:hover {
-  color: var(--hv-accent);
+  color: var(--hv-text-primary);
   text-decoration-color: currentcolor;
 }
 

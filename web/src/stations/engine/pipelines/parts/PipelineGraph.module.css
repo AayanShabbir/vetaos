@@ -188,10 +188,6 @@
   --ink: var(--text-primary);
 }
 
-.edge[data-touched] {
-  --ink: var(--hv-accent);
-}
-
 .edge[data-handover='held'] {
   --ink: var(--hv-status-attention);
 }
@@ -209,28 +205,13 @@
   shape-rendering: crispedges;
 }
 
-/* A double line: a wide one with the ground drawn into it. */
+/* One line per link. The critical path is white and 2px; nothing is doubled. */
 .edge[data-critical] .line {
-  stroke-width: 5;
-}
-
-.core {
-  stroke: var(--hv-surface);
-  stroke-width: 3;
-  shape-rendering: crispedges;
-}
-
-/* The way of a cause: a solid band where the critical path is a double line. */
-.edge[data-cause] .core {
-  stroke: var(--ink);
+  stroke-width: 2;
 }
 
 .edge:is([data-handover='idle'], [data-handover='held'], [data-handover='broken']) .line {
   stroke-dasharray: 4 4;
-}
-
-.edge[data-critical][data-cause] .line {
-  stroke-width: 3;
 }
 
 .arrow {
@@ -243,7 +224,6 @@
 
 .broken {
   stroke: var(--hv-status-offline);
-  stroke-width: 2;
 }
 
 .waited {
@@ -276,8 +256,7 @@
 }
 
 .card {
-  --edge: var(--border-hairline-strong);
-  --strip: var(--hv-status-working);
+  --strip: transparent;
 
   position: relative;
   display: flex;
@@ -285,7 +264,7 @@
   box-sizing: border-box;
   height: 100%;
   padding: 7px 8px 7px 13px;
-  border: 1px solid var(--edge);
+  border-radius: var(--radius-row);
   background: var(--hv-panel-elevated);
   color: var(--text-primary);
   font: 400 calc(var(--type-label-size) * var(--grow, 1)) / calc(16px * var(--grow, 1))
@@ -293,10 +272,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Only the two states that need a person or failed get a mark: a 2px left edge. */
 .card::before {
   position: absolute;
-  inset: -1px auto -1px -1px;
-  width: 5px;
+  inset: 0 auto 0 0;
+  width: 2px;
   background: var(--strip);
   content: '';
 }
@@ -305,50 +285,24 @@
   background: var(--surface-control-hover);
 }
 
-.node[data-phase='running'] .card {
-  --edge: var(--apple-blue-border);
-  --strip: var(--apple-blue);
-}
-
 .node[data-phase='approval'] .card {
-  --edge: var(--hv-status-attention);
   --strip: var(--hv-status-attention);
 }
 
 .node[data-phase='failed'] .card {
-  --edge: var(--hv-status-offline);
   --strip: var(--hv-status-offline);
 
   animation: broke 180ms steps(1) 1;
 }
 
-.node:is(
-    [data-phase='waiting'],
-    [data-phase='queued'],
-    [data-phase='blocked'],
-    [data-phase='unknown']
-  )
-  .card {
-  --strip: transparent;
-
-  border-style: dashed;
-  background: var(--hv-surface);
-}
-
-.node[data-phase='ready'] .card {
-  --strip: repeating-linear-gradient(var(--hv-status-working) 0 2px, transparent 2px 4px);
-}
-
-/* These tasks led to the failure and did not fail, so they are bright and not red. */
-.node:is([data-chain='first'], [data-chain='link']) .card {
-  --edge: var(--text-primary);
+/* Unknown keeps its dotted line; every other state is a plain fill with its word. */
+.node[data-phase='unknown'] .card {
+  outline: 1px dotted var(--border-hairline-strong);
+  outline-offset: -1px;
 }
 
 .node[data-selected] .card {
-  border-color: var(--hv-accent);
-  border-style: solid;
   background: var(--surface-node-selected);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--hv-accent) 40%, transparent);
 }
 
 .node:focus-visible .card {
@@ -714,8 +668,9 @@
   gap: 8px;
   min-height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--border-hairline-strong);
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--text-primary);
   font: inherit;
   cursor: pointer;
@@ -727,7 +682,6 @@
 
 .unlinkedToggle:hover,
 .unlinkedChip:hover {
-  border-color: var(--hv-accent);
   background: var(--surface-control-hover);
 }
 
@@ -738,7 +692,6 @@
 }
 
 .unlinkedChip[aria-pressed='true'] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
 }
 
