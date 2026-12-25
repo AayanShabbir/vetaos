@@ -38,7 +38,9 @@ function publicBase(): Plugin {
     },
     transform(code, id) {
       if (base === '/' || id.includes('/node_modules/') || !/\/src\/.*\.tsx?$/.test(id)) return null;
-      const next = code.replace(/(["'`])\/(assets|js|vendor|LICENSES)\//g, `$1${base}$2/`);
+      let next = code.replace(/(["'`])\/(assets|js|vendor|LICENSES)\//g, `$1${base}$2/`);
+      // The notice path in Settings is made of pieces: `/${href.slice(2)}`. publicUrl(`/${...}`) stays as it is.
+      if (id.endsWith('/src/settingsMetadata.ts')) next = next.replace(/return `\/\$\{/g, `return \`${base}\${`);
       return next === code ? null : { code: next, map: null };
     },
     transformIndexHtml(html) {
