@@ -153,30 +153,32 @@ export function VetaPanel({
 
       <form id={`${id}-form`} className={styles.form} autoComplete="off" onSubmit={onSubmit}>
         <div className={styles.line}>
-          <input
-            ref={inputRef}
-            id={`${id}-input`}
-            className={styles.input}
-            type="text"
-            placeholder="Ask about this station"
-            aria-label="Message Veta"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value, e.target.selectionStart ?? e.target.value.length)}
-          />
-          {busy ? (
-            <Btn key="stop" id={`${id}-stop`} variant="danger" onClick={onStop}>
-              ■ Stop
-            </Btn>
-          ) : (
-            <Btn key="send" id={`${id}-send`} variant="chosen" type="submit">
-              Send
-            </Btn>
-          )}
-        </div>
-        <div className={styles.line}>
+          <div className={styles.field}>
+            <input
+              ref={inputRef}
+              id={`${id}-input`}
+              className={styles.input}
+              type="text"
+              placeholder="Ask about this station"
+              aria-label="Message Veta"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+            />
+            {busy ? (
+              <Btn key="stop" id={`${id}-stop`} className={styles.send} variant="danger" onClick={onStop}>
+                ■ Stop
+              </Btn>
+            ) : (
+              <Btn key="send" id={`${id}-send`} className={styles.send} variant="chosen" type="submit">
+                Send
+              </Btn>
+            )}
+          </div>
           <Btn id={`${id}-talk`} aria-disabled="true" aria-describedby={`${id}-talk-reason`}>
             Hold to talk
           </Btn>
+        </div>
+        <div className={styles.line}>
           <span id={`${id}-talk-reason`} className={styles.label}>
             No voice yet
           </span>

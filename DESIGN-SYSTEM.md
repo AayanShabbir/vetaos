@@ -161,7 +161,7 @@ A named action that sets `outside: false` changes only this window and runs on o
 
 Life, School, Fitness, Money, Knowledge and Settings wear the same skin as Engine. Engine is the only full space: it takes the viewport, and a back control returns to the previous station. Knowledge stays a station, not a backend call; no component calls a private service from the browser.
 
-`/veta` is Veta over the whole station area, with the rail and the status bar around it. It is a place of its own with its own name in both, and it replaces the drawer, so there is one avatar at a time. The screen it was opened from stays alive below it, hidden and inert: it is not drawn and hears no key, but a camera or a chosen task is still there. Veta is told that screen, not her own page, and she says when a camera runs there. Escape goes back to it. While the chat is empty her picture takes 60% of the height; with messages it settles to 38%.
+`/veta` is Veta over the whole station area, with the rail and the status bar around it. It is a place of its own with its own name in both, and it replaces the drawer, so there is one avatar at a time. The screen it was opened from stays alive below it, hidden and inert: it is not drawn and hears no key, but a camera or a chosen task is still there. Veta is told that screen, not her own page, and she says when a camera runs there. Escape goes back to it. While the chat is empty her picture takes at most 45% of the height; with messages it settles to 38%.
 
 `/brief` and `/inbox` are stations of one screen each, first and second in the dock. Their keys are `b` and `i`; Ctrl or Cmd with 1 to 7 stay with the other stations.
 

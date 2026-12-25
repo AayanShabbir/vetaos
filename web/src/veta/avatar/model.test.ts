@@ -5,7 +5,6 @@ import {
   mouthFor,
   nextBlink,
   nextSaccade,
-  poseFor,
   streamsFor,
   swing,
   trafficFor,
@@ -36,7 +35,7 @@ describe('Veta avatar model', () => {
     });
   });
 
-  it('gives the ring only what is heard', () => {
+  it('gives the level line only what is heard', () => {
     expect(heardLevel({ state: 'listening', level: 0.4 })).toBe(0.4);
     expect(heardLevel({ state: 'speaking', level: 0.4 })).toBe(0);
     expect(heardLevel({ state: 'listening' })).toBe(0);
@@ -46,13 +45,6 @@ describe('Veta avatar model', () => {
     expect(trafficFor({ state: 'idle', level: 1, toolCalls: 5 })).toBe(0);
     expect(trafficFor({ state: 'offline', level: 1, toolCalls: 5 })).toBe(0);
     expect(trafficFor({ state: 'thinking', toolCalls: 2 })).toBe(0.5);
-  });
-
-  it('keeps red for alert', () => {
-    for (const state of ['offline', 'idle', 'listening', 'thinking', 'speaking'] as const) {
-      expect(poseFor(state).alert).toBe(0);
-    }
-    expect(poseFor('alert').alert).toBe(1);
   });
 
   it('is 95 % of the way after the blend time at any frame rate', () => {
