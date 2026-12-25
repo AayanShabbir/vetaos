@@ -86,7 +86,7 @@ export const LEVELS = { tray: 0, board: 50, lamp: 104 };
 
 /** Where the callout of a part touches it, at the board's own height. */
 export const ANCHORS: Record<string, Vec> = {
-  'part-r1': [38, 36, 20],
+  'part-r1': [25, 54, 5],
   'part-r3': [84, 16, 9],
   'part-c2': [90, 54, 25],
 };
@@ -223,7 +223,6 @@ export const GUIDES: ReadonlyArray<{ after: 'tray' | 'board'; d: string }> = [
 
 /** The room the exploded view takes, in its own units. */
 export const BOUNDS = { left: -70, right: 106, top: -90, bottom: 101 };
-
 
 const rect = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}z`;
 const circle = (x: number, y: number, r: number) =>

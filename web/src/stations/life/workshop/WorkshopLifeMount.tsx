@@ -90,7 +90,7 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
           setOpen(true);
         }}
       >
-        <span className={bay.pinKind}>Pinned project</span>
+        <span className="sr-only">Pinned project</span>
         <span className={bay.pinName}>Workshop</span>
         <span className={bay.pinStatus}>
           {blockedBy ? `Unavailable · ${blockedBy} open` : statusLabel(captureState)}

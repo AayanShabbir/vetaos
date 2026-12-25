@@ -1,24 +1,19 @@
 /* The frame the three pinned projects share: Cameras, Clipping, Workshop. */
 
-/* The button in Life that opens a bay. A host can set --life-pin-position: static to lay the pins out itself. */
+/* The button in the top line of Life that opens a bay: name and state on one line. Life gives it its place. */
 .pin {
-  position: var(--life-pin-position, fixed);
-  top: 64px;
-  left: calc(88px + var(--engine-roster, 280px) + 16px + var(--pin-slot, 0) * 216px);
-  z-index: 16;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 8px;
-  width: 208px;
-  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
   border: 1px solid var(--border-hairline-strong);
   border-radius: 0;
-  background: var(--hv-surface);
+  background: transparent;
   color: var(--text-primary);
   font: 400 var(--type-label-size)/16px var(--font-mono);
-  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
-  pointer-events: auto;
 }
 
 .pin:focus-visible {
@@ -40,18 +35,8 @@
   font-weight: 500;
 }
 
-.pinKind {
-  grid-row: 1;
-  grid-column: 2;
-  color: var(--text-tertiary);
-}
-
 .pinStatus {
-  grid-column: 1 / -1;
-  overflow: hidden;
   color: var(--text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pin:disabled .pinStatus {
@@ -199,7 +184,6 @@
   justify-content: space-between;
   gap: 8px;
   min-height: 128px;
-  max-height: 360px;
   padding: 8px;
   overflow: hidden;
   border: 1px solid var(--hv-edge-dim);
@@ -268,40 +252,39 @@
   min-height: 480px;
 }
 
+/* The path the data takes runs across the whole panel and breaks where it stops. */
 .dead {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  align-items: center;
   justify-content: center;
-  padding: 24px 16px;
+  padding: 24px 0;
   border: 1px solid var(--hv-edge-dim);
   background:
     radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px,
     var(--bg-void);
 }
 
-.stateText {
+.stateText,
+.chain {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: min(100%, 960px);
-  padding: 24px 24px 16px;
+  padding: 24px clamp(16px, 4cqw, 96px);
   background: var(--bg-void);
+}
+
+.stateText {
+  gap: 8px;
   color: var(--text-secondary);
 }
 
 .stateText > p {
-  max-width: 72ch;
+  max-width: 88ch;
 }
 
 .chain {
-  display: flex;
-  flex-direction: column;
   gap: 16px;
-  width: min(100%, 960px);
-  padding: 16px 24px 24px;
-  background: var(--bg-void);
+  padding-top: 0;
 }
 
 .stateHeading {
@@ -346,19 +329,4 @@
 .kv dd {
   margin: 0;
   text-align: right;
-}
-
-@media (width <= 1240px) {
-  .pin {
-    top: calc(64px + var(--pin-slot, 0) * 60px);
-    left: calc(88px + var(--engine-roster, 280px) + 16px);
-  }
-}
-
-@media (width <= 720px) {
-  .pin {
-    top: calc(24px + var(--pin-slot, 0) * 60px);
-    right: 16px;
-    left: auto;
-  }
 }

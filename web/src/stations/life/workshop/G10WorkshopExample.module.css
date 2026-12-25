@@ -26,11 +26,11 @@
 }
 
 .camera {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
 }
 
 .log {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
 }
 
 .under {
@@ -194,9 +194,6 @@
     grid-area: 2 / 1 / auto / span 2;
   }
 
-  .camera {
-    flex: 1 1 auto;
-  }
 }
 
 .detailHead {

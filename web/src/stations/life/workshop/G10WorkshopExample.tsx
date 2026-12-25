@@ -143,9 +143,11 @@ export function G10WorkshopExample({ readState, onOpenLive, onClose }: G10Worksh
       name: 'workshop.openFrame',
       label: () => 'Show the details of a saved example frame',
       blocked: (id) =>
-        dataState === null && EXAMPLE_FRAMES.some((frame) => frame.id === id)
-          ? null
-          : 'There is no such saved frame.',
+        dataState !== null
+          ? 'No saved frame is shown in this state.'
+          : EXAMPLE_FRAMES.some((frame) => frame.id === id)
+            ? null
+            : 'There is no such saved frame.',
       run: (id) => {
         setSelectedId(id);
         setInspectedId(id);

@@ -16,10 +16,10 @@
 
 .name {
   display: flex;
-  flex: 1 1 auto;
+  flex: none;
   align-items: center;
   gap: 16px;
-  min-width: 0;
+  width: min(100%, 312px);
   height: 24px;
   padding: 0 8px;
   overflow: hidden;
@@ -52,7 +52,64 @@
   white-space: pre;
 }
 
+/* 48 half hours; the lit ground is what the sheet shows. The name and the words beside it have fixed widths,
+   so an hour of one camera stands above the same hour of the other. */
+.day {
+  position: relative;
+  display: flex;
+  flex: 1 1 192px;
+  height: 24px;
+  border-bottom: 1px solid var(--border-hairline-strong);
+}
+
+.page {
+  position: absolute;
+  inset: 0 auto -1px 0;
+  border-bottom: 1px solid var(--text-primary);
+  background: var(--hv-panel-elevated);
+}
+
+.day > [data-slot] {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  padding-right: 1px;
+  cursor: pointer;
+}
+
+.day > [data-slot] > span {
+  width: 100%;
+  background: var(--border-hairline-strong);
+}
+
+.day > [data-gap] > span {
+  height: 1px;
+  border-bottom: 1px dotted var(--text-tertiary);
+  background: transparent;
+}
+
+.day > [data-slot]:hover > span {
+  background: var(--text-primary);
+}
+
+.camera[data-selected] .day > [data-slot]:not(:hover, [data-gap], [data-chosen]) > span {
+  background: var(--hv-status-working);
+}
+
+/* A frame with little or no movement is hardly a bar, so its whole column is lit. */
+.camera[data-selected] .day > [data-chosen] {
+  background: var(--surface-node-selected);
+  outline: 1px solid var(--hv-accent);
+}
+
+.camera[data-selected] .day > [data-chosen]:not([data-gap]) > span {
+  background: var(--hv-accent);
+}
+
 .peak {
+  min-width: 44ch;
+  text-align: right;
   color: var(--text-secondary);
 }
 
@@ -111,12 +168,12 @@
 
 .scene {
   fill: none;
-  stroke: var(--border-hairline);
+  stroke: color-mix(in srgb, var(--border-hairline-strong) 60%, var(--border-hairline));
   vector-effect: non-scaling-stroke;
 }
 
 .camera[data-selected] .scene {
-  stroke: color-mix(in srgb, var(--border-hairline-strong) 60%, var(--border-hairline));
+  stroke: var(--border-hairline-strong);
 }
 
 .low {

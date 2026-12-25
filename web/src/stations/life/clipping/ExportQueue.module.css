@@ -1,5 +1,7 @@
+/* The clips share the height of the panel, so the queue ends where its neighbours end. */
 .queue {
   display: flex;
+  flex: 1;
   flex-direction: column;
   margin: 0;
   padding: 0;
@@ -8,14 +10,12 @@
 
 .item {
   display: grid;
+  flex: 1 0 auto;
+  align-content: center;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 8px;
   padding: 8px 0;
   border-bottom: 1px solid var(--hv-edge-dim);
-}
-
-.item:first-child {
-  padding-top: 0;
 }
 
 .item:last-child {

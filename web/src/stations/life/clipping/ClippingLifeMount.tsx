@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   closeLifeOverlay,
   LIFE_OVERLAY_NAMES,
@@ -7,9 +7,9 @@ import {
 } from '../lifeOverlay';
 import { G11ClippingExample } from './G11ClippingExample';
 import bay from '../workshop/bay/Bay.module.css';
-import styles from './Clipping.module.css';
 
-export function ClippingLifeMount() {
+/** Life renders each second for its clock. This part has nothing to do with it and stays as it is. */
+export const ClippingLifeMount = memo(function ClippingLifeMount() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -110,7 +110,7 @@ export function ClippingLifeMount() {
       <button
         ref={triggerRef}
         type="button"
-        className={`${bay.pin} ${styles.slot}`}
+        className={bay.pin}
         data-testid="clipping-pinned-project"
         aria-expanded={open}
         disabled={blocked}
@@ -120,7 +120,7 @@ export function ClippingLifeMount() {
           setOpen(true);
         }}
       >
-        <span className={bay.pinKind}>Pinned project</span>
+        <span className="sr-only">Pinned project</span>
         <span className={bay.pinName}>Clipping</span>
         <span className={bay.pinStatus}>
           {blockedBy ? `Unavailable · ${blockedBy} open` : 'Example · Read-only'}
@@ -142,4 +142,4 @@ export function ClippingLifeMount() {
       ) : null}
     </>
   );
-}
+});
