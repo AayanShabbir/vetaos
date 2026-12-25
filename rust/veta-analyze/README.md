@@ -6,11 +6,11 @@ Turns run data into answers with plain rules. No model, no network, no clock, no
 
 | Command | Input |
 |---|---|
-| `autopsy` | `{run, events}`: a `RequestRun` and `RequestEvent`s of `web/src/requests/requestContract.ts`. `run.request_state` is optional and tells a stop by the owner from one by the engine |
+| `autopsy` | `{run, events}`: a `RequestRun` and `RequestEvent`s of `web/src/requests/requestContract.ts`. `run.request_state` is optional and helps to say who stopped a run |
 | `fingerprint` | the answer of `autopsy` |
-| `critical-path` | `{tasks: [{task_key, predecessors, minutes}]}` |
+| `critical-path` | `{tasks: [{task_key, predecessors, minutes}]}`. `cycles` has one circle for each group of tasks that wait for each other, `cycle_groups` all their tasks |
 | `forecast` | `{samples: [{at, used}], limit, reset}`: `used` counts up since the last reset |
-| `cost-per-accepted` | `{requests}` as the engine gives them, or `{runs: [{request_id, accepted, run}]}` |
+| `cost-per-accepted` | `{requests}` as the engine gives them, with `usage`, or `{runs: [{request_id, accepted, started, run}]}`. `started` is false when no runner took the run |
 | `since` | `{last_seen, events, requests}`: a time, the `after` of a stream or null; `requests` is optional |
 | `risk` | `{changed_files, protected, changed_lines, reviews: [{reviewer, verdict}], new_dependencies, test_touched}` |
 | `blast` | `{edges: [{caller, callee, caller_is_test}], changed}` |

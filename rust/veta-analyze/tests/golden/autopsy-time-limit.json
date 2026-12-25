@@ -77,6 +77,7 @@
   "kind": "lead",
   "state": "failed",
   "cause": "time_limit",
+  "stopped": false,
   "certainty": "proven",
   "code": "deadline_exceeded",
   "exit_code": 137,

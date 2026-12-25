@@ -77,12 +77,11 @@ pub fn answer(command: &str, input: &str) -> Result<String, Error> {
         }
         "cost-per-accepted" => {
             let given: CostInput = read(input)?;
-            if given.runs.is_none() && given.requests.is_none() {
-                return Err(Error::BadInput("runs or requests must be given"));
-            }
-            let mut runs = given.runs.unwrap_or_default();
-            runs.extend(given.requests.iter().flatten().flat_map(Request::cost_runs));
-            write(&cost_per_accepted(&runs))
+            write(&match (given.runs, given.requests) {
+                (Some(runs), None) => cost_per_accepted(&runs),
+                (None, Some(requests)) => cost_per_accepted_of_requests(&requests),
+                _ => return Err(Error::BadInput("give either runs or requests")),
+            })
         }
         "since" => {
             let given: SinceInput = read(input)?;

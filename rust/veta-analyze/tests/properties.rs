@@ -53,7 +53,7 @@ const STATES: [RunState; 7] = [
 ];
 
 /// Words that a harness prints, good and bad. "zebra" stands for a secret.
-const LINES: [&str; 12] = [
+const LINES: [&str; 15] = [
     "working zebra",
     "",
     "usage limit reached zebra",
@@ -66,6 +66,9 @@ const LINES: [&str; 12] = [
     r#"{"type":"turn.failed","error":{"message":"401 unauthorized zebra"}}"#,
     r#"{"cut zebra"#,
     "Traceback (most recent call last): zebra",
+    "dsh: QUOTA: zebra",
+    r#"{"type":"assistant","error":"authentication_failed","message":{"text":"zebra"}}"#,
+    r#"{"type":"result","is_error":true,"api_error_status":529,"result":"zebra"}"#,
 ];
 const CODES: [Option<&str>; 12] = [
     None,
@@ -317,6 +320,17 @@ proptest! {
             .collect();
         prop_assert_eq!(found.cycles.len(), groups.len());
         prop_assert_eq!(found.minutes.is_none(), !groups.is_empty());
+        let members: BTreeSet<BTreeSet<String>> = groups
+            .iter()
+            .map(|i| {
+                let same = (0..count).filter(|j| reach[*i][*j] && reach[*j][*i]);
+                same.map(|j| format!("t{j}")).collect()
+            })
+            .collect();
+        let named: BTreeSet<BTreeSet<String>> =
+            found.cycle_groups.iter().map(|g| g.iter().cloned().collect()).collect();
+        prop_assert_eq!(found.cycle_groups.len(), groups.len());
+        prop_assert_eq!(named, members);
         for circle in &found.cycles {
             let ids: Vec<usize> = circle.iter().map(|key| key[1..].parse().unwrap()).collect();
             let next = ids.iter().cycle().skip(1);
@@ -377,7 +391,7 @@ proptest! {
             run.run_id = format!("run-{i}");
             // Quarters add up exactly.
             run.usage.cost_usd = cost.map(|quarters| f64::from(quarters) / 4.0);
-            CostRun { request_id: format!("req-{request}"), accepted: accepted[*request], run }
+            CostRun { request_id: format!("req-{request}"), accepted: accepted[*request], started: None, run }
         }).collect();
         let found = cost_per_accepted(&runs);
         let mut twice: Vec<CostRun> = runs.iter().rev().cloned().collect();

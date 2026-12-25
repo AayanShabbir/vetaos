@@ -38,6 +38,7 @@
   "kind": "lead",
   "state": "cancelled",
   "cause": "stopped_by_owner",
+  "stopped": true,
   "certainty": "proven",
   "code": "stopped",
   "exit_code": null,
@@ -53,7 +54,7 @@
      "type": "finished",
      "at": "2026-12-24T10:01:00Z"
     },
-    "why": "the owner stopped the request",
+    "why": "the run was stopped, and only the owner can stop this one",
     "proves": true
    }
   ],

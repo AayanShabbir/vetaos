@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::time::Instant;
 
 const MIN_SAMPLES: usize = 4;
+const MIN_BLOCKS: usize = 3;
 const HOUR: f64 = 3_600_000_000.0;
 /// A pace that needs longer than this never reaches the limit.
 const NEVER_HOURS: f64 = 24.0 * 365.0 * 10.0;
@@ -70,6 +71,7 @@ pub struct Forecast {
 /// `None` when the current window has fewer than four samples with a number.
 ///
 /// Usage is taken as a steady pace plus noise that grows with time. The range is the 80 % range of that.
+/// Work in bursts makes the noise of single steps look too small, so longer stretches are measured too.
 pub fn forecast(
     samples: &[UsageSample],
     limit: Option<f64>,
@@ -104,15 +106,7 @@ pub fn forecast(
     let span = hours(first, as_of);
     let pace = (used - start) / span;
     let steps = points.len() - 1;
-    let noise = points
-        .windows(2)
-        .map(|pair| {
-            let time = hours(pair[0].0, pair[1].0);
-            (pair[1].1 - pair[0].1 - pace * time).powi(2) / time
-        })
-        .sum::<f64>()
-        / (steps - 1) as f64;
-    let wide = T80[(steps - 2).min(T80.len() - 1)].powi(2) * noise;
+    let wide = noise(&points, pace);
     let margin = (wide / span).sqrt();
     let burn = Burn {
         low: (pace - margin).max(0.0),
@@ -163,6 +157,29 @@ pub fn forecast(
         samples: points.len(),
         span_minutes: span * 60.0,
     })
+}
+
+/// The squared 80 % range of the noise in one hour: the largest that steps of any length show.
+fn noise(points: &[(Instant, f64)], pace: f64) -> f64 {
+    let steps = points.len() - 1;
+    let lengths = std::iter::successors(Some(1), |length| Some(length * 2));
+    lengths
+        .map(|length| (length, steps / length))
+        .take_while(|(length, blocks)| *length == 1 || *blocks >= MIN_BLOCKS)
+        .map(|(length, blocks)| {
+            // The oldest steps are left out when the length does not fit.
+            let ends = points[steps - blocks * length..].iter().step_by(length);
+            let sum: f64 = ends
+                .clone()
+                .zip(ends.skip(1))
+                .map(|(from, to)| {
+                    let time = hours(from.0, to.0);
+                    (to.1 - from.1 - pace * time).powi(2) / time
+                })
+                .sum();
+            T80[(blocks - 2).min(T80.len() - 1)].powi(2) * sum / (blocks - 1) as f64
+        })
+        .fold(0.0, f64::max)
 }
 
 fn is_amount(value: f64) -> bool {

@@ -20,9 +20,14 @@ use std::fmt;
 pub use answer::{COMMANDS, answer};
 pub use autopsy::{Autopsy, Cause, Certainty, Link, autopsy, fingerprint};
 pub use blast::{Blast, Edge, Reached, TestReach, blast};
-pub use cost::{CostPerAccepted, CostRun, Request, cost_per_accepted};
+pub use cost::{
+    CostPerAccepted, CostRun, Request, cost_per_accepted, cost_per_accepted_of_requests,
+};
 pub use forecast::{Burn, Forecast, Outlook, RunsOut, Sure, UsageSample, forecast};
-pub use model::{Event, EventRef, Payload, RequestRow, RequestState, Run, RunState, RunUsage};
+pub use model::{
+    Event, EventRef, Payload, RequestRow, RequestState, RequestUsage, Run, RunState, RunUsage,
+    UsageTotal,
+};
 pub use path::{CriticalPath, Saving, Slack, Task, critical_path};
 pub use risk::{ChangeFacts, Reason, Review, Risk, Verdict, risk};
 pub use since::{Broke, LastSeen, NeedsOwner, Since, Waiting, since, since_with_requests};

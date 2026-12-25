@@ -38,6 +38,7 @@
   "kind": "lead",
   "state": "cancelled",
   "cause": "unknown",
+  "stopped": true,
   "certainty": null,
   "code": "stopped",
   "exit_code": null,

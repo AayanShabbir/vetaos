@@ -47,6 +47,7 @@
   "kind": "lead",
   "state": "failed",
   "cause": "sign_in",
+  "stopped": false,
   "certainty": "proven",
   "code": "account_changed",
   "exit_code": null,

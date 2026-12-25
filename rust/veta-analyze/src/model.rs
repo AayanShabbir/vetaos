@@ -43,6 +43,19 @@ pub struct RunUsage {
     pub cost_source: Option<String>,
 }
 
+/// A sum of the engine over the runs that used a model and said what they used.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UsageTotal {
+    pub known: Option<f64>,
+    pub unknown_runs: usize,
+}
+
+/// `RequestUsage`, as far as the cost needs it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RequestUsage {
+    pub cost_usd: UsageTotal,
+}
+
 /// `RequestRun`, plus the state of its request when the caller has it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Run {
@@ -54,7 +67,7 @@ pub struct Run {
     pub retry_of: Option<String>,
     #[serde(default)]
     pub usage: RunUsage,
-    /// The engine also stops runs by itself, and only this tells the two apart.
+    /// The engine also stops runs by itself, and this helps to tell the two apart.
     #[serde(default)]
     pub request_state: Option<RequestState>,
 }
