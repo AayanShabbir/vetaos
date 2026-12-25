@@ -11,7 +11,16 @@ import { layoutVault } from '../mapLayout';
 import type { Ink } from '../../../components/deck/canvas';
 import { TopicPanel } from '../parts/TopicPanel';
 import { ESTUARY_VAULT, SAMPLE_VAULT } from '../sampleVault';
-import { applyChanges, ageOf, ask, findStale, indexVault, type Note, type Vault } from '../vault';
+import {
+  applyChanges,
+  ageOf,
+  ask,
+  findStale,
+  indexVault,
+  type Change,
+  type Note,
+  type Vault,
+} from '../vault';
 
 type Props = ComponentProps<typeof KnowledgeStation>;
 
@@ -128,6 +137,136 @@ describe('the question before a write', () => {
     await act(async () => answer());
     await waitFor(() => expect(press('knowledge.markChecked', 'node-soil')).toEqual({ ok: true }));
     expect(onWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'the note is gone',
+      { kind: 'check' },
+      (vault: Vault) => ({
+        ...vault,
+        notes: vault.notes.filter((note) => note.id !== 'node-soil'),
+      }),
+      'No note with this name is in the vault.',
+    ],
+    [
+      'the note it leads to is gone',
+      { kind: 'link' },
+      (vault: Vault) => ({ ...vault, notes: vault.notes.filter((note) => note.id !== 'far') }),
+      'The note to link to is not in the vault.',
+    ],
+    [
+      'the link came in from elsewhere',
+      { kind: 'link' },
+      (vault: Vault) =>
+        applyChanges(vault, [{ kind: 'link', note: 'node-soil', to: 'far' } as const]),
+      'This link is there already.',
+    ],
+    [
+      'the day is over',
+      { kind: 'check' },
+      (vault: Vault) => ({ ...vault, today: '2026-12-02' }),
+      'The vault is at another day now.',
+    ],
+  ])('sends nothing when %s while the question stands', (_, { kind }, next, reason) => {
+    const far: Note = { ...LIVE.notes[0]!, id: 'far', title: 'Far note', links: [] };
+    const vault: Vault = { ...LIVE, notes: [...LIVE.notes, far] };
+    const onWrite = vi.fn(() => Promise.resolve());
+    const { rerender } = show({ ...OWN, vault, onWrite });
+    press('knowledge.open', 'node-soil');
+    const asked =
+      kind === 'check'
+        ? press('knowledge.markChecked', 'node-soil')
+        : press('knowledge.linkNote', 'node-soil>far');
+    expect(asked).toEqual({ ok: true });
+    expect(screen.getByTestId('knowledge-confirm-yes')).toBeInTheDocument();
+
+    rerender(tree({ ...OWN, vault: next(vault), onWrite }));
+    const question = screen.getByTestId('knowledge-confirm');
+    expect(question).toHaveTextContent(reason);
+    expect(question).toHaveTextContent(LIVE.notes.find(({ id }) => id === 'node-soil')!.title);
+    expect(screen.queryByTestId('knowledge-confirm-yes')).toBeNull();
+    expect(press('knowledge.confirmWrite')).toEqual({ ok: false, reason });
+    // The old question stays off when the vault is as it was: it has to be asked again.
+    rerender(tree({ ...OWN, vault, onWrite }));
+    expect(press('knowledge.confirmWrite')).toEqual({ ok: false, reason });
+    expect(onWrite).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('knowledge-confirm-no'));
+    expect(screen.queryByTestId('knowledge-confirm')).toBeNull();
+  });
+
+  it('sends nothing when the write port is gone while the question stands', () => {
+    const { rerender } = show({ ...OWN, onWrite: vi.fn() });
+    press('knowledge.markChecked', 'node-soil');
+    rerender(tree(OWN));
+    expect(press('knowledge.confirmWrite')).toEqual({
+      ok: false,
+      reason: 'The hub has no write port for notes in this build.',
+    });
+  });
+
+  describe('when the hub answers later', () => {
+    const loose: Vault = {
+      ...SAMPLE_VAULT,
+      id: 'live-loose',
+      source: { state: 'live', asOf: new Date().toISOString() },
+    };
+    const ask = () => {
+      let answer = () => {};
+      const onWrite = vi.fn<(change: Change) => Promise<void>>(
+        () => new Promise((done) => (answer = () => done())),
+      );
+      const { rerender } = show({ ...OWN, vault: loose, onWrite });
+      press('knowledge.open', 'orphan:loose-02');
+      const button = screen.getByTestId('knowledge-link-note');
+      button.focus();
+      fireEvent.click(button);
+      fireEvent.click(screen.getByTestId('knowledge-confirm-yes'));
+      expect(button).toHaveFocus();
+      const refresh = () =>
+        rerender(
+          tree({ ...OWN, vault: applyChanges(loose, [onWrite.mock.calls[0]![0]]), onWrite }),
+        );
+      return { answer: () => act(async () => answer()), refresh };
+    };
+
+    it('gives the focus to the reader when the link button went away', async () => {
+      const { answer } = ask();
+      await answer();
+      expect(screen.queryByTestId('knowledge-link-note')).toBeNull();
+      expect(screen.getByTestId('knowledge-reader-close')).toHaveFocus();
+    });
+
+    it('does the same when the new notes come before the answer', async () => {
+      const { answer, refresh } = ask();
+      refresh();
+      expect(screen.queryByTestId('knowledge-link-note')).toBeNull();
+      expect(screen.getByTestId('knowledge-reader-close')).toHaveFocus();
+      await answer();
+      expect(screen.getByTestId('knowledge-reader-close')).toHaveFocus();
+    });
+
+    it('leaves the focus where the owner put it', async () => {
+      const { answer } = ask();
+      screen.getByTestId('knowledge-search-input').focus();
+      await answer();
+      expect(screen.queryByTestId('knowledge-link-note')).toBeNull();
+      expect(screen.getByTestId('knowledge-search-input')).toHaveFocus();
+    });
+  });
+
+  it.each(['2099-01-01', 'not a day'])('repairs the wrong check date %s', async (wrong) => {
+    const vault = dated(wrong);
+    show({ ...OWN, vault, onWrite: () => Promise.resolve() });
+    press('knowledge.open', 'node-soil');
+    expect(screen.getByTestId('knowledge-reader')).toHaveTextContent('check date not known');
+    fireEvent.click(screen.getByTestId('knowledge-mark-checked'));
+    await act(async () => fireEvent.click(screen.getByTestId('knowledge-confirm-yes')));
+    expect(screen.getByTestId('knowledge-reader')).toHaveTextContent('checked 0 days ago');
+    expect(press('knowledge.markChecked', 'node-soil')).toEqual({
+      ok: false,
+      reason: 'It was checked today.',
+    });
   });
 
   it('asks for no link that is there already or goes nowhere', () => {

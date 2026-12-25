@@ -213,7 +213,7 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
       `⊘ Offline (${DOC_COLOR_LITERALS.offline}) = unavailable / halted.`,
     ]);
     expect(contrast?.sections[0]?.paragraphs[0]).toContain(
-      `sunlit Earth ${DOC_COLOR_LITERALS.sunlitEarth}, hv-surface ${DOC_COLOR_LITERALS.hvSurface}, and light midtone ${DOC_COLOR_LITERALS.lightMidtone}`,
+      `the panel ${DOC_COLOR_LITERALS.hvSurface} in dark, and the midtone ${DOC_COLOR_LITERALS.lightMidtone} in light`,
     );
     expect(contrast?.sections[0]?.bullets?.[2]).toContain(
       `Non-text borders and ${DOC_COLOR_LITERALS.focusRing} focus rings`,
@@ -308,6 +308,13 @@ describe('P6b Knowledge station live selection and motion contracts (review-07)'
 });
 
 describe('P6b Knowledge shipped data record contract (review-08)', () => {
+  it('tells nothing about the removed backdrops, and every link leads to a note', () => {
+    expect(JSON.stringify(KNOWLEDGE_DOCS)).not.toMatch(/hubble|earth|nebula|orbit|planet|galax/i);
+    const ids = new Set(KNOWLEDGE_DOCS.map(({ id }) => id));
+    expect(ids.size).toBe(KNOWLEDGE_DOCS.length);
+    expect(KNOWLEDGE_DOCS.flatMap(({ links }) => links).filter((id) => !ids.has(id))).toEqual([]);
+  });
+
   it('ships the vetaos-design-system knowledge doc record', () => {
     const doc = KNOWLEDGE_DOCS.find((d) => d.id === 'vetaos-design-system')!;
     expect(doc.id).toBe('vetaos-design-system');

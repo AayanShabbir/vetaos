@@ -55,6 +55,8 @@ const VIAS: ReadonlySet<string> = new Set<Via>([
   'list',
 ]);
 
+/** The question on the screen. `off` says why its change can no longer be made; then it stays off. */
+type Pending = { change: Change; title: string; off: string | null };
 type Outcome = { tone: 'ok' | 'wait' | 'fail'; text: string };
 
 /** "stale:kiln-tension" says where the owner came from. A bare id came from a list or a command. */
@@ -91,13 +93,14 @@ export function KnowledgeDeck({
   const [changes, setChanges] = useState<readonly Change[]>([]);
   const [question, setQuestion] = useState('');
   const [limit, setLimit] = useState(YEAR);
-  const [pending, setPending] = useState<Change | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
   const [outcome, setOutcome] = useState<(Outcome & { note: string }) | null>(null);
   const map = useRef<MapHandle>(null);
   const root = useRef<HTMLDivElement>(null);
   const confirmBox = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const asker = useRef<Element | null>(null);
+  const held = useRef<Element | null>(null);
   const sending = useSending();
 
   const sample = given.source.state === 'sample';
@@ -179,14 +182,32 @@ export function KnowledgeDeck({
     missing(id) ??
     noPort ??
     (sending.has(keyOf(id)) ? 'The hub has not answered the last change to this note yet.' : null);
+  /** Why this change cannot be made. Asked before the question, while it stands, and at the confirm. */
+  const cannotMake = (change: Change): string | null => {
+    const now = index.byId.get(change.note);
+    if (!now) return missing(change.note);
+    if (change.kind === 'link') {
+      if (missing(change.to)) return 'The note to link to is not in the vault.';
+      if (change.note === change.to) return 'A note cannot link to itself.';
+      if (now.links.includes(change.to)) return 'This link is there already.';
+    }
+    const reason = cannotWrite(change.note);
+    if (reason || change.kind === 'link') return reason;
+    if (ageOf(now, vault.today) === 0) return 'It was checked today.';
+    return change.on === vault.today ? null : 'The vault is at another day now.';
+  };
   const askFor = (change: Change) => {
     asker.current = document.activeElement;
-    setPending(change);
+    setPending({ change, title: title(change.note), off: null });
   };
+  // The hub can send other notes while the question stands. A question that lost its ground does not come
+  // back to life when the note does: the owner is asked again.
+  const off = pending && !pending.off ? cannotMake(pending.change) : null;
+  if (pending && off) setPending({ ...pending, off });
 
   const confirm = async () => {
-    const change = pending;
-    if (!change) return;
+    if (!pending || pending.off || cannotMake(pending.change)) return;
+    const { change } = pending;
     setPending(null);
     if (sample) {
       setChanges((old) => [...old, change]);
@@ -202,6 +223,7 @@ export function KnowledgeDeck({
     setOutcome({ note: change.note, tone: 'wait', text: 'Sent to the hub, no answer yet.' });
     try {
       await sent;
+      if (root.current?.contains(document.activeElement)) held.current = document.activeElement;
       setChanges((old) => [...old, change]);
       setOutcome({ note: change.note, tone: 'ok', text: 'Written. The hub confirmed it.' });
     } catch {
@@ -212,6 +234,13 @@ export function KnowledgeDeck({
       });
     }
   };
+
+  const focusReader = () =>
+    root.current
+      ?.querySelector<HTMLElement>(
+        '[data-testid="knowledge-reader-close"], [data-testid="knowledge-start"] button',
+      )
+      ?.focus();
 
   // The question takes the focus, the safe answer first. After it the focus goes back to what asked, or
   // to the reader when the change took that button away.
@@ -225,10 +254,22 @@ export function KnowledgeDeck({
     const back = asker.current;
     if (!back) return;
     asker.current = null;
-    if (back instanceof HTMLElement && back.isConnected && back !== document.body) back.focus();
-    else
-      root.current?.querySelector<HTMLElement>('[data-testid="knowledge-reader-close"]')?.focus();
+    if (back instanceof HTMLElement && back.isConnected && back !== document.body) {
+      back.focus();
+      held.current = back;
+    } else focusReader();
   }, [pending]);
+
+  // The hub answers later, and its answer or its next notes can take that button away. Focus that the
+  // owner put somewhere else in the meantime stays there.
+  useEffect(() => {
+    const had = held.current;
+    if (!had) return;
+    const lost = document.activeElement === document.body;
+    if (had.isConnected && (lost || document.activeElement === had)) return;
+    held.current = null;
+    if (lost) focusReader();
+  });
 
   const actions = {
     open: {
@@ -312,9 +353,7 @@ export function KnowledgeDeck({
     check: {
       name: 'knowledge.markChecked',
       label: (arg) => `Mark "${title(arg)}" as checked, after a confirm`,
-      blocked: (arg) =>
-        cannotWrite(arg) ??
-        (index.byId.get(arg)!.checked === vault.today ? 'It was checked today.' : null),
+      blocked: (arg) => cannotMake({ kind: 'check', note: arg, on: vault.today }),
       run: (arg) => askFor({ kind: 'check', note: arg, on: vault.today }),
     },
     link: {
@@ -322,13 +361,7 @@ export function KnowledgeDeck({
       label: (arg) => `Link ${arg.split('>').map(title).join(' to ')}, after a confirm`,
       blocked: (arg) => {
         const [from = '', to = ''] = arg.split('>');
-        return (
-          missing(from) ??
-          missing(to) ??
-          (from === to ? 'A note cannot link to itself.' : null) ??
-          (index.byId.get(from)!.links.includes(to) ? 'This link is there already.' : null) ??
-          cannotWrite(from)
-        );
+        return cannotMake({ kind: 'link', note: from, to });
       },
       run: (arg) => {
         const [from = '', to = ''] = arg.split('>');
@@ -338,7 +371,7 @@ export function KnowledgeDeck({
     confirm: {
       name: 'knowledge.confirmWrite',
       label: () => 'Confirm the change to the note',
-      blocked: () => (pending ? null : 'No change waits for a confirm.'),
+      blocked: () => (pending ? pending.off : 'No change waits for a confirm.'),
       run: () => void confirm(),
     },
     cancel: {
@@ -510,7 +543,8 @@ export function KnowledgeDeck({
     ),
   };
 
-  const pendingNote = pending ? index.byId.get(pending.note) : undefined;
+  const asks = pending?.off ? null : pending?.change;
+  const pendingNote = asks ? index.byId.get(asks.note) : undefined;
   return (
     <div ref={root} className={styles.frame}>
       <div
@@ -654,29 +688,46 @@ export function KnowledgeDeck({
           testId="knowledge-confirm"
           open={pending !== null}
           onClose={() => setPending(null)}
-          title={pending?.kind === 'link' ? 'Add this link?' : 'Mark this note as checked?'}
+          title={
+            pending?.off
+              ? 'This change is off'
+              : asks?.kind === 'link'
+                ? 'Add this link?'
+                : 'Mark this note as checked?'
+          }
           footer={
             <>
               <Btn action={actions.cancel} data-testid="knowledge-confirm-no">
-                Leave it
+                {pending?.off ? 'Close' : 'Leave it'}
               </Btn>
-              <Btn variant="chosen" action={actions.confirm} data-testid="knowledge-confirm-yes">
-                {sample ? 'Change the sample' : `Write to ${pendingNote?.origin ?? 'the vault'}`}
-              </Btn>
+              {pendingNote ? (
+                <Btn variant="chosen" action={actions.confirm} data-testid="knowledge-confirm-yes">
+                  {sample ? 'Change the sample' : `Write to ${pendingNote.origin}`}
+                </Btn>
+              ) : null}
             </>
           }
         >
-          {pending && pendingNote ? (
+          {pending?.off ? (
+            <div role="alert">
+              <KeyValue rows={[['Note', pending.title]]} />
+              <p className={styles.confirmNote}>
+                <StateChip tone="wait">{pending.off}</StateChip>
+              </p>
+              <p className={styles.confirmNote}>This changed just now. Nothing was sent.</p>
+            </div>
+          ) : null}
+          {asks && pendingNote ? (
             <>
               <KeyValue
                 rows={[
                   ['Note', pendingNote.title],
-                  ...(pending.kind === 'check'
+                  ...(asks.kind === 'check'
                     ? ([
                         ['Checked, now', pendingNote.checked ?? 'not known'],
-                        ['Checked, after', pending.on],
+                        ['Checked, after', asks.on],
                       ] as const)
-                    : ([['New link to', title(pending.to)]] as const)),
+                    : ([['New link to', title(asks.to)]] as const)),
                   [
                     'Goes to',
                     sample

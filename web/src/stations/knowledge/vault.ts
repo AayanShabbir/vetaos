@@ -123,10 +123,13 @@ export function applyChanges(vault: Vault, changes: readonly Change[]): Vault {
         .reduce<Note>(
           (now, change) =>
             change.kind === 'check'
-              ? // The hub may have read a later check since.
+              ? // The hub may have read a later check since. A date that cannot be right is no check.
                 {
                   ...now,
-                  checked: now.checked && now.checked > change.on ? now.checked : change.on,
+                  checked:
+                    ageOf(now, vault.today) !== null && now.checked! > change.on
+                      ? now.checked
+                      : change.on,
                 }
               : change.to === now.id || now.links.includes(change.to)
                 ? now

@@ -87,7 +87,7 @@ export const KNOWLEDGE_DOCS: readonly KnowledgeDoc[] = [
       {
         heading: 'Current design direction',
         paragraphs: [
-          'VetaOS uses a hybrid design. Engine is a holographic HUD cockpit with Geist typography, chamfered geometry and cyan interaction accents. The other stations use a native macOS dark appearance, liquid glass windows and a blurred nebula backdrop.',
+          'VetaOS uses a hybrid design. Engine is a holographic HUD cockpit with Geist typography, chamfered geometry and cyan interaction accents. The other stations use a native macOS dark appearance, liquid glass windows and a flat near-black ground.',
         ],
         bullets: [
           'Engine uses a dense cockpit layout with a left rail, right context rail and bottom status bar.',
@@ -107,7 +107,7 @@ export const KNOWLEDGE_DOCS: readonly KnowledgeDoc[] = [
       'vetaos-design-system',
       'zero-row-blur',
       'apple-hig-contrast',
-      'orbital-earth-disclosure',
+      'sample-workshop-disclosure',
     ],
     authority: 'Vetaos.pen Holographic Optics Notes',
     scope: 'Apple station vibrancy and Engine HUD glass rim',
@@ -181,7 +181,7 @@ export const KNOWLEDGE_DOCS: readonly KnowledgeDoc[] = [
     type: 'specs',
     typeLabel: 'Specs',
     tags: ['#security', '#provenance'],
-    links: ['orbital-earth-disclosure', 'vetaos-design-system'],
+    links: ['sample-workshop-disclosure', 'vetaos-design-system'],
     authority: 'server.py Security Invariants',
     scope: '127.0.0.1 / localhost / ::1 binding & GET/HEAD static allowlist',
     sections: [
@@ -231,40 +231,40 @@ export const KNOWLEDGE_DOCS: readonly KnowledgeDoc[] = [
     tags: ['#wcag-aa', '#liquid-glass'],
     links: ['liquid-glass-formula', 'machado-shape-color', 'geist-type-ramp'],
     authority: 'WCAG 2.x Contrast Verification',
-    scope: 'Composited glass luminance over Hubble backdrop & light daylight surfaces',
+    scope: 'Text and edges on the flat panels of both themes',
     sections: [
       {
-        heading: 'Worst-Case Atmospheric Scrim Floors',
+        heading: 'The Hardest Ground Comes First',
         paragraphs: [
-          `All text tokens are verified against worst-case composited backdrops (sunlit Earth ${DOC_COLOR_LITERALS.sunlitEarth}, hv-surface ${DOC_COLOR_LITERALS.hvSurface}, and light midtone ${DOC_COLOR_LITERALS.lightMidtone}) to maintain >= 4.5:1 AA contrast.`,
+          `Text is checked on the ground where it is hardest to read: the panel ${DOC_COLOR_LITERALS.hvSurface} in dark, and the midtone ${DOC_COLOR_LITERALS.lightMidtone} in light. It needs 4.5:1 or more on both.`,
         ],
         bullets: [
-          'Dark Crystal primary text: >= 4.5:1 WCAG AA pass.',
-          'Light theme primary text: 11.63:1 contrast ratio.',
+          'Small labels are checked on a chosen row too, not only on the empty panel.',
+          'A word or a mark stands beside every colour, so a grey print still reads.',
           `Non-text borders and ${DOC_COLOR_LITERALS.focusRing} focus rings exceed 3.0:1 across both themes.`,
         ],
       },
     ],
   },
   {
-    id: 'orbital-earth-disclosure',
-    title: 'Engine Earth Map Disclosure',
-    shortTitle: 'Engine Earth Map',
+    id: 'sample-workshop-disclosure',
+    title: 'Sample Workshop Disclosure',
+    shortTitle: 'Sample Workshop',
     type: 'notes',
     typeLabel: 'Notes',
-    tags: ['#orbital-earth', '#provenance'],
+    tags: ['#sample-data', '#provenance'],
     links: ['liquid-glass-formula', 'loopback-bridge-contract'],
-    authority: 'PROVENANCE.md & HARNESS_PROVENANCE',
-    scope: 'Illustrative city anchors, live SVG tethers & unmapped local operators',
+    authority: 'Made-up example note',
+    scope: 'Which notes on the map are made up, and how the screen says so',
     sections: [
       {
-        heading: 'Honest Geographic Grounding',
+        heading: 'A Workshop That Does Not Exist',
         paragraphs: [
-          'Cloud harnesses pin to illustrative corporate headquarters or public facility cities with living SVG energy tethers, while OpenCode and GrokBot remain intentionally unmapped local/private runtimes.',
+          'The kiln, the loom and the beehive on the map belong to nobody. They are there so that the map can be tried before a real source is connected.',
         ],
         bullets: [
-          'Arcs carry explicit disclosure: Illustrative orbital arc (anchor only — no live traffic).',
-          'The Earth map is one view within Engine, not a backdrop for every station.',
+          'Every panel with these notes says SAMPLE.',
+          'A change to one of them stays in the window and is gone after a reload.',
         ],
       },
     ],
