@@ -16,7 +16,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -27,6 +27,9 @@ use veta_core::secret::Secret;
 
 pub const ENGINE_TOKEN: &str = "fake-fake-fake-engine";
 pub const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+/// The run and its new state, if it has one.
+pub type RunEvent = (String, Option<String>);
 
 #[derive(Default)]
 pub struct Facts {
@@ -43,6 +46,11 @@ pub struct Facts {
     pub dies: Vec<String>,
     /// What `/engine/v1/requests/req-1/stream` sends, piece by piece.
     pub stream: Option<mpsc::Receiver<Result<Bytes, std::io::Error>>>,
+    /// The events of a request, as `(run, state)`, and whether the request has ended. The stream
+    /// gives what comes after the cursor and is then over, with or without the engine's own end.
+    pub events: BTreeMap<String, (Vec<RunEvent>, bool)>,
+    /// What `/health/ready` answers instead of its report.
+    pub ready_status: Option<u16>,
     pub seen: Vec<Seen>,
 }
 
@@ -165,7 +173,18 @@ async fn engine_answer(State(facts): State<Arc<Mutex<Facts>>>, request: Request)
     if let Some((status, body)) = facts.replies.get(&key).or(facts.replies.get(&path)) {
         return answer(*status, body);
     }
+    let events = path
+        .strip_prefix("/engine/v1/requests/")
+        .and_then(|rest| facts.events.get(rest.strip_suffix("/stream")?));
+    if let Some((events, ended)) = events {
+        let kind = [(header::CONTENT_TYPE, "text/event-stream")];
+        let text = event_text(events, *ended, parts.uri.query().unwrap_or_default());
+        return (kind, text).into_response();
+    }
     match path.as_str() {
+        "/health/ready" if facts.ready_status.is_some() => {
+            answer(facts.ready_status.unwrap(), &json!({"detail": "no"}))
+        }
         "/health/ready" => {
             let status = if facts.not_ready { 503 } else { 200 };
             answer(status, &json!({"status": "x", "fixture": facts.fixture}))
@@ -190,6 +209,38 @@ async fn engine_answer(State(facts): State<Arc<Mutex<Facts>>>, request: Request)
     }
 }
 
+/// As `_stream_read` of the engine writes it: each id is the last number of every run so far.
+fn event_text(events: &[RunEvent], ended: bool, query: &str) -> String {
+    let after: BTreeMap<&str, u64> = query
+        .strip_prefix("after=")
+        .into_iter()
+        .flat_map(|cursor| cursor.split(','))
+        .map(|item| item.split_once(':').unwrap())
+        .map(|(run, seq)| (run, seq.parse().unwrap()))
+        .collect();
+    let mut now = BTreeMap::new();
+    let mut text = String::from(": keepalive\n\n");
+    for (run, state) in events {
+        let seq = now.entry(run.as_str()).or_insert(0);
+        *seq += 1;
+        let data = json!({
+            "run_id": run, "seq": *seq, "type": "x", "state": state,
+            "at": "2026-01-02T03:04:05.678Z", "payload": {"output": "not passed on"},
+        });
+        if *seq > after.get(run.as_str()).copied().unwrap_or(0) {
+            let id: Vec<_> = now
+                .iter()
+                .map(|(run, seq)| format!("{run}:{seq}"))
+                .collect();
+            text += &format!("id: {}\nevent: event\ndata: {data}\n\n", id.join(","));
+        }
+    }
+    if ended {
+        text += "event: end\ndata: {}\n\n";
+    }
+    text
+}
+
 pub fn fresh_dir(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&dir);
@@ -206,6 +257,9 @@ pub struct Gateway {
     pub token: String,
     pub dir: PathBuf,
     pub http: reqwest::Client,
+    /// Sending on it stops the gateway, as SIGTERM does.
+    pub stop: Option<oneshot::Sender<()>>,
+    pub done: JoinHandle<std::io::Result<()>>,
 }
 
 pub async fn gateway(name: &str, engine: &FakeEngine) -> Gateway {
@@ -236,16 +290,19 @@ pub async fn gateway_with(
     change(&mut config);
     let secret = Secret::random().unwrap();
     let token = secret.expose().to_owned();
-    tokio::spawn(async move {
-        veta_core::run(listener, config, secret, std::future::pending())
-            .await
-            .unwrap();
-    });
+    let (stop, stopped) = oneshot::channel();
+    let done = tokio::spawn(veta_core::run(listener, config, secret, async {
+        if stopped.await.is_err() {
+            std::future::pending().await
+        }
+    }));
     Gateway {
         address,
         token,
         dir,
         http: reqwest::Client::builder().no_proxy().build().unwrap(),
+        stop: Some(stop),
+        done,
     }
 }
 

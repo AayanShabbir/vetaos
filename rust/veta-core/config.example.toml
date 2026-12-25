@@ -6,7 +6,7 @@ engine_url = "http://127.0.0.1:8000"
 # Mode 0600 or 0400, a regular file of the same user. It holds one session token of the engine.
 engine_token_file = "/etc/veta/engine.token"
 workspace_id = "main"
-# JSON lines, made with mode 0600. The gateway only ever adds to it.
+# JSON lines, made with mode 0600, in a folder that only this user can write. The gateway only ever adds to it.
 audit_file = "/var/lib/veta/actions.jsonl"
 # Browser pages that may call, for example "http://127.0.0.1:5173". The desktop's main process needs none.
 allowed_origins = []

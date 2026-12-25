@@ -76,7 +76,15 @@ export type Hello = { last: { [topic in Topic]?: number | null }, };
 
 export type ResyncWhy = "first" | "gone" | "slow";
 
-export type Body = { "op": "put", id: string, item: Item, } | { "op": "remove", id: string, } | { "op": "state" } & SourceState | { "op": "resync", why: ResyncWhy, };
+export type Body = { "op": "put", id: string, item: Item, } | { "op": "remove", id: string, } | { "op": "state" } & SourceState | { "op": "event", run_id: string,
+/**
+ * The engine's own count within the run.
+ */
+run_seq: number,
+/**
+ * For example `claimed` or `finished`.
+ */
+kind: string, state: RunState, at: string, } | { "op": "resync", why: ResyncWhy, };
 
 /**
  * `seq` grows by exactly 1 within a topic, except at a `resync`, which has the newest `seq`.

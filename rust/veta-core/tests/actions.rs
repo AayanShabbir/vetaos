@@ -284,9 +284,9 @@ async fn stopping_names_what_it_stops() {
     let row = |id: &str, state: &str| json!({"request_id": id, "state": state});
     let list = json!({"requests": [row("req-1", "active"), row("req-2", "done")], "next": null});
     engine.reply("/engine/v1/requests", 200, list).await;
-    let all = "/engine/v1/dispatch/stop-all";
+    let req_3 = json!({"state": "stopped", "stopped": [], "cancelled": ["run-3"]});
     engine
-        .reply(all, 200, json!({"stopped_requests": ["req-1"]}))
+        .reply("/engine/v1/requests/req-3/stop", 200, req_3)
         .await;
     let shown = prepared(&gateway, "stop_all", json!({})).await;
     assert_eq!(shown["target"], json!({"request_ids": ["req-1"]}));
@@ -294,20 +294,191 @@ async fn stopping_names_what_it_stops() {
     engine.reply("/engine/v1/requests", 200, more).await;
     assert_eq!(gateway.confirm(&shown).await.1["code"], "target_changed");
     let shown = prepared(&gateway, "stop_all", json!({})).await;
-    assert_eq!(gateway.confirm(&shown).await.0, 200);
+    let (status, done) = gateway.confirm(&shown).await;
+    let result = json!({"stopped_requests": ["req-1", "req-3"], "ended_before": []});
+    assert_eq!((status, &done["result"]), (200, &result));
 
-    let posts: Vec<_> = engine
-        .posts()
-        .await
-        .into_iter()
-        .map(|(uri, _)| uri)
-        .collect();
+    let mut posts = post_paths(&engine).await;
+    posts[2..].sort();
     let expected = [
         "/engine/v1/requests/req-1/stop",
         "/engine/v1/runs/run-2/stop-branch",
-        all,
+        "/engine/v1/requests/req-1/stop",
+        "/engine/v1/requests/req-3/stop",
     ];
     assert_eq!(posts, expected);
+}
+
+async fn post_paths(engine: &FakeEngine) -> Vec<String> {
+    let posts = engine.posts().await.into_iter();
+    posts.map(|(uri, _)| uri).collect()
+}
+
+async fn list(engine: &FakeEngine, rows: &[(&str, &str)]) {
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|(id, state)| json!({"request_id": id, "state": state, "run_states": []}))
+        .collect();
+    let page = json!({"requests": rows, "next": null});
+    engine.reply("/engine/v1/requests", 200, page).await;
+}
+
+async fn stop_answers(engine: &FakeEngine, id: &str, state: &str, runs: &[&str]) {
+    let body = json!({"state": state, "stopped": runs, "cancelled": []});
+    let path = format!("/engine/v1/requests/{id}/stop");
+    engine.reply(&path, 200, body).await;
+}
+
+#[tokio::test]
+async fn stop_all_stops_what_was_shown_and_nothing_else() {
+    let (engine, gateway) = world("stop-all").await;
+    list(
+        &engine,
+        &[
+            ("req-1", "active"),
+            ("req-2", "active"),
+            ("req-3", "active"),
+        ],
+    )
+    .await;
+    stop_answers(&engine, "req-1", "stopped", &["run-1"]).await;
+    stop_answers(&engine, "req-2", "stopped", &["run-2"]).await;
+    let shown = prepared(&gateway, "stop_all", json!({})).await;
+    let ids = json!({"request_ids": ["req-1", "req-2", "req-3"]});
+    assert_eq!(shown["target"], ids);
+
+    // One ended by itself before the second look, and one after it. Neither is in the way.
+    list(
+        &engine,
+        &[
+            ("req-1", "active"),
+            ("req-2", "checking"),
+            ("req-3", "done"),
+        ],
+    )
+    .await;
+    stop_answers(&engine, "req-2", "done", &[]).await;
+    let (status, done) = gateway.confirm(&shown).await;
+    let result = json!({"stopped_requests": ["req-1"], "ended_before": ["req-2"]});
+    assert_eq!((status, &done["result"]), (200, &result), "{done}");
+    // The engine's own stop-all would also stop a request that began after the second look.
+    let mut posts = post_paths(&engine).await;
+    posts.sort();
+    let expected = [
+        "/engine/v1/requests/req-1/stop",
+        "/engine/v1/requests/req-2/stop",
+    ];
+    assert_eq!(posts, expected);
+
+    // When one of them is unclear, that is said, with its name.
+    let shown = prepared(&gateway, "stop_all", json!({})).await;
+    let dies = "/engine/v1/requests/req-2/stop".into();
+    engine.facts.lock().await.dies.push(dies);
+    let (status, problem) = gateway.confirm(&shown).await;
+    assert_eq!((status, &problem["code"]), (502, &json!("partly_done")));
+    assert!(problem["say"].as_str().unwrap().contains("req-2"));
+    let entries = gateway.get("/v1/audit").await.1["entries"].take();
+    let entries = entries.as_array().unwrap();
+    let line = |entry: &Value| {
+        let text = |key: &str| entry[key].as_str().unwrap_or("-").to_owned();
+        [text("event"), text("target_id"), text("code")].join(" ")
+    };
+    let mut last: Vec<_> = entries[entries.len() - 3..].iter().map(line).collect();
+    last[..2].sort();
+    let expected = [
+        "done req-1 -",
+        "unknown req-2 outcome_unknown",
+        "unknown - partly_done",
+    ];
+    assert_eq!(last, expected);
+
+    list(&engine, &[("req-1", "stopped"), ("req-4", "draft")]).await;
+    let (status, problem) = gateway.prepare("stop_all", json!({})).await;
+    assert_eq!((status, &problem["code"]), (409, &json!("nothing_to_stop")));
+}
+
+#[tokio::test]
+async fn a_stop_that_came_too_late_is_not_called_done() {
+    let (engine, gateway) = world("late-stop").await;
+    let runs = json!([{"run_id": "run-1", "harness": "tester", "state": "running"}]);
+    engine.set_request("req-1", "active", "Fix it", runs).await;
+    // It ends between the second look and the stop. The engine answers 200 all the same.
+    stop_answers(&engine, "req-1", "done", &[]).await;
+    let nothing = json!({"stopped": [], "cancelled": []});
+    let branch = "/engine/v1/runs/run-1/stop-branch";
+    engine.reply(branch, 200, nothing).await;
+    for (name, input) in [
+        ("stop_request", json!({"request_id": "req-1"})),
+        (
+            "stop_branch",
+            json!({"request_id": "req-1", "run_id": "run-1"}),
+        ),
+    ] {
+        let shown = prepared(&gateway, name, input).await;
+        let (status, problem) = gateway.confirm(&shown).await;
+        assert_eq!((status, &problem["code"]), (409, &json!("nothing_stopped")));
+    }
+    // A request that waited for its owner has no runs, and is stopped all the same.
+    engine
+        .set_request("req-1", "needs_owner", "Fix it", json!([]))
+        .await;
+    stop_answers(&engine, "req-1", "stopped", &[]).await;
+    let shown = prepared(&gateway, "stop_request", json!({"request_id": "req-1"})).await;
+    assert_eq!(gateway.confirm(&shown).await.0, 200);
+}
+
+#[tokio::test]
+async fn the_list_names_no_preparation_that_got_no_place() {
+    let (_engine, gateway) = world("full").await;
+    let input = json!({"request_id": "req-1"});
+    for _ in 0..256 {
+        prepared(&gateway, "approve_request", input.clone()).await;
+    }
+    let (status, problem) = gateway.prepare("approve_request", input).await;
+    assert_eq!(
+        (status, &problem["code"]),
+        (429, &json!("too_many_waiting"))
+    );
+    assert_eq!(gateway.audit().await.len(), 256);
+}
+
+#[tokio::test]
+async fn the_audit_list_cannot_be_swapped() {
+    let (engine, gateway) = world("swap").await;
+    let input = json!({"request_id": "req-1"});
+    prepared(&gateway, "approve_request", input.clone()).await;
+    let file = gateway.dir.join("audit.jsonl");
+    std::fs::rename(&file, gateway.dir.join("moved")).unwrap();
+
+    let forged = gateway.dir.join("forged");
+    let line = r#"{"at":"x","event":"done","name":"forged","confirm_ref":"0","target_id":null,"code":null}"#;
+    std::fs::write(&forged, line).unwrap();
+    std::os::unix::fs::symlink(&forged, &file).unwrap();
+    assert_eq!(events(&gateway.audit().await), ["prepared"]);
+    std::fs::remove_file(&file).unwrap();
+    // A pipe that nobody writes to would hold up the reader for ever.
+    nix::unistd::mkfifo(&file, nix::sys::stat::Mode::S_IRWXU).unwrap();
+    let list = tokio::time::timeout(Duration::from_secs(5), gateway.audit()).await;
+    assert_eq!(events(&list.expect("no waiting")), ["prepared"]);
+
+    // Deleted: a line in it would be seen by nobody, so nothing is done any more.
+    let shown = prepared(&gateway, "approve_request", input.clone()).await;
+    std::fs::remove_file(gateway.dir.join("moved")).unwrap();
+    assert_eq!(gateway.confirm(&shown).await.1["code"], "audit_failed");
+    let (status, problem) = gateway.prepare("approve_request", input).await;
+    assert_eq!((status, &problem["code"]), (500, &json!("audit_failed")));
+    assert!(engine.posts().await.is_empty());
+
+    // Not begun at all where others could swap it.
+    let open = fresh_dir("swap-open");
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let mut gateway = gateway_with("swap-refused", &engine, |config| {
+        config.audit_file = open.join("audit.jsonl");
+    })
+    .await;
+    let ended = tokio::time::timeout(Duration::from_secs(5), &mut gateway.done).await;
+    let error = ended.expect("it does not start").unwrap().unwrap_err();
+    assert!(error.to_string().contains("bad audit file: its folder"));
 }
 
 #[tokio::test]

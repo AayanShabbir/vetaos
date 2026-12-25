@@ -28,7 +28,14 @@ pub struct Engine {
     token_file: PathBuf,
     workspace: HeaderValue,
     pub call_time: Duration,
-    source: Mutex<Source>,
+    /// What has no topic of its own: the engine itself, and its list of requests.
+    sources: [Mutex<Source>; 2],
+}
+
+#[derive(Clone, Copy)]
+pub enum Part {
+    Itself,
+    Requests,
 }
 
 /// Why there is no answer. None of these carries an address, a path or a token.
@@ -208,7 +215,7 @@ impl Engine {
             token_file: config.engine_token_file.clone(),
             workspace: HeaderValue::from_str(&config.workspace_id).map_err(io::Error::other)?,
             call_time: config.call_time,
-            source: Mutex::new(Source::new()),
+            sources: [Mutex::new(Source::new()), Mutex::new(Source::new())],
         })
     }
 
@@ -271,17 +278,25 @@ impl Engine {
         (answer, last)
     }
 
-    pub fn note(&self, answer: Option<LastAnswer>, change: impl FnOnce(&mut Source)) {
-        let mut source = self.source.lock().unwrap_or_else(PoisonError::into_inner);
+    pub fn note(&self, part: Part, answer: Option<LastAnswer>, change: impl FnOnce(&mut Source)) {
+        let source = &self.sources[part as usize];
+        let mut source = source.lock().unwrap_or_else(PoisonError::into_inner);
         if answer.is_some() {
             source.last_answer = answer;
         }
         change(&mut source);
     }
 
-    pub fn health(&self) -> SourceHealth {
-        let source = self.source.lock().unwrap_or_else(PoisonError::into_inner);
-        source.health("engine")
+    pub fn health(&self) -> [SourceHealth; 2] {
+        [
+            (Part::Itself, "engine"),
+            (Part::Requests, "engine_requests"),
+        ]
+        .map(|(part, name)| {
+            let source = &self.sources[part as usize];
+            let source = source.lock().unwrap_or_else(PoisonError::into_inner);
+            source.health(name)
+        })
     }
 }
 
@@ -309,7 +324,7 @@ pub async fn read(mut response: reqwest::Response, token: &Secret) -> Result<Ans
     })
 }
 
-fn contains(body: &[u8], token: &[u8]) -> bool {
+pub fn contains(body: &[u8], token: &[u8]) -> bool {
     body.windows(token.len()).any(|window| window == token)
 }
 

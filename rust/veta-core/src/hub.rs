@@ -204,6 +204,12 @@ impl Hub {
         }
     }
 
+    /// Something that happened. The items stay as they are.
+    pub fn tell(&self, topic: Topic, body: Body) {
+        let channel = self.channel(topic);
+        channel.push(&mut channel.lock(), self.ring, body);
+    }
+
     pub fn snapshot(&self, topic: Topic) -> Snapshot {
         let inner = self.channel(topic).lock();
         Snapshot {

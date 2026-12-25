@@ -2,14 +2,14 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::fd::RawFd;
-use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use nix::errno::Errno;
 use nix::sys::socket::{MsgFlags, send};
 use serde::Deserialize;
 
-use crate::secret::Secret;
+use crate::secret::{Secret, check_folder};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -74,14 +74,7 @@ fn write_fd(fd: RawFd, line: &[u8]) -> Result<(), ()> {
 }
 
 fn write_file(path: &Path, line: &[u8]) -> Result<(), &'static str> {
-    let folder = match path.parent() {
-        Some(folder) if !folder.as_os_str().is_empty() => folder,
-        _ => return Err("write the full path"),
-    };
-    let info = fs::symlink_metadata(folder).map_err(|_| "its folder cannot be read")?;
-    if !info.is_dir() || info.uid() != nix::unistd::geteuid().as_raw() || info.mode() & 0o022 != 0 {
-        return Err("its folder must belong to this user, and no other may write to it");
-    }
+    check_folder(path)?;
     let mut temp = path.as_os_str().to_owned();
     temp.push(".new");
     // What a crash left behind.

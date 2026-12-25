@@ -269,23 +269,41 @@ async fn a_slow_client_gets_a_resync_and_blocks_nobody() {
         }
     }
 
-    // The slow one reads at last: some frames in order, then a resync to the newest, then new ones.
-    let mut before = None;
-    let resync = loop {
-        let frame = slow.next().await;
-        if frame["body"]["op"] == "resync" {
-            break frame;
-        }
-        assert!(before.is_none_or(|b| seq(&frame) == b + 1));
-        before = Some(seq(&frame));
-    };
-    assert_eq!(resync["body"]["why"], "slow");
-    assert!(seq(&resync) > before.unwrap() + 1000);
     engine.set_run("run-last", "queued").await;
     let end = seq(&quick.next().await);
-    let rest = slow.until(end).await;
-    assert_eq!(rest.last().unwrap()["body"]["id"], "run-last");
-    assert_eq!(rest.len() as u64, end - seq(&resync));
+    assert_eq!(end, last + 1);
+
+    // The slow one reads at last. Its sockets may have drained a little meanwhile, so there can be more
+    // than one resync. But no frame is ever missing without one, and after it the count goes on.
+    let mut before = None;
+    let mut resyncs = 0;
+    let frame = loop {
+        let frame = slow.next().await;
+        let now = seq(&frame);
+        if frame["body"]["op"] == "resync" {
+            assert_eq!(frame["body"]["why"], "slow");
+            assert!(now > before.unwrap() + 1000, "it was that far behind");
+            resyncs += 1;
+        } else {
+            assert!(before.is_none_or(|b| now == b + 1), "a silent hole");
+        }
+        before = Some(now);
+        if now == end {
+            break frame;
+        }
+    };
+    assert!(resyncs >= 1);
+    // The last one is either there itself, or covered by the resync that names its number.
+    if frame["body"]["op"] == "put" {
+        assert_eq!(frame["body"]["id"], "run-last");
+    }
+    // From here on it is as good as the others.
+    engine.set_run("run-later", "queued").await;
+    let frame = slow.next().await;
+    assert_eq!(
+        (seq(&frame), &frame["body"]["id"]),
+        (end + 1, &json!("run-later"))
+    );
 }
 
 #[tokio::test]
@@ -326,4 +344,148 @@ async fn a_bad_hello_or_query_is_refused() {
     let mut client = gateway.stream("runs", json!({})).await;
     client.0.send(Message::text("{}")).await.unwrap();
     assert_eq!(closed(&mut client).await, "one_hello_only");
+}
+
+#[tokio::test]
+async fn a_refused_sign_in_is_seen_at_the_first_question_too() {
+    let engine = FakeEngine::start().await;
+    engine.set_run("run-1", "running").await;
+    let gateway = gateway("ready-denied", &engine).await;
+    gateway.snapshot_when("runs", has_state("live")).await;
+    for status in [401, 403] {
+        engine.facts.lock().await.ready_status = Some(status);
+        let denied = gateway
+            .snapshot_when("runs", |s| s["reason"] == "engine_denied")
+            .await;
+        assert_eq!(
+            (&denied["state"], &denied["items"], &denied["as_of"]),
+            (&json!("unknown"), &Value::Null, &Value::Null)
+        );
+        assert_eq!(gateway.source("engine").await["reason"], "engine_denied");
+        engine.facts.lock().await.ready_status = None;
+        gateway.snapshot_when("runs", has_state("live")).await;
+    }
+}
+
+/// `(run, number, state)` of the next `count` events. Other frames are passed over.
+async fn next_events(client: &mut Client, count: usize) -> Vec<(String, u64, String)> {
+    let mut events = Vec::new();
+    while events.len() < count {
+        let body = client.next().await["body"].take();
+        if body["op"] == "event" {
+            assert!(!body.to_string().contains("not passed on"));
+            events.push((
+                body["run_id"].as_str().unwrap().into(),
+                body["run_seq"].as_u64().unwrap(),
+                body["state"].as_str().unwrap().into(),
+            ));
+        }
+    }
+    events
+}
+
+async fn set_requests(engine: &FakeEngine, rows: &[(&str, &str)]) {
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|(id, state)| json!({"request_id": id, "state": state}))
+        .collect();
+    let page = json!({"requests": rows, "next": null});
+    engine.reply("/engine/v1/requests", 200, page).await;
+}
+
+async fn set_events(engine: &FakeEngine, id: &str, events: &[(&str, &str)], ended: bool) {
+    let event = |(run, state): &(&str, &str)| {
+        let state = (*state != "-").then(|| (*state).to_owned());
+        ((*run).to_owned(), state)
+    };
+    let events = events.iter().map(event).collect();
+    let mut facts = engine.facts.lock().await;
+    facts.events.insert(id.into(), (events, ended));
+}
+
+#[tokio::test]
+async fn every_change_of_a_run_arrives_once_also_between_two_looks() {
+    let mut engine = FakeEngine::start().await;
+    let old = [("run-old", "running"), ("run-old", "succeeded")];
+    set_events(&engine, "req-old", &old, true).await;
+    // As in the engine: the newest comes first, and none leaves the list to come back later.
+    let mut list = vec![("req-old", "done")];
+    set_requests(&engine, &list).await;
+    let gateway = gateway("events", &engine).await;
+    gateway.snapshot_when("runs", has_state("live")).await;
+    let listed = async || gateway.source("engine_requests").await["state"] == "live";
+    while !listed().await {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let mut client = gateway.stream("runs", json!({})).await;
+    let mut other = gateway.stream("runs", json!({})).await;
+
+    // From its first run to its end between two looks: the lists only ever show the end.
+    engine.set_run("run-1", "failed").await;
+    let short = [("run-1", "running"), ("run-1", "-"), ("run-1", "failed")];
+    set_events(&engine, "req-short", &short, true).await;
+    list.insert(0, ("req-short", "stopped"));
+    set_requests(&engine, &list).await;
+    let short = [
+        ("run-1".into(), 1, "running".into()),
+        ("run-1".into(), 3, "failed".into()),
+    ];
+    assert_eq!(next_events(&mut client, 2).await, short);
+    // The request that had ended before this start is history: nobody even asked for its events.
+    let facts = engine.facts.lock().await;
+    let asked = |id: &str| facts.seen.iter().any(|seen| seen.uri.contains(id));
+    assert!(asked("req-short") && !asked("req-old"));
+    drop(facts);
+
+    // At work: it is followed on, also over an outage of the engine, without a hole or a repeat.
+    let mut events = vec![("run-2", "running")];
+    set_events(&engine, "req-long", &events, false).await;
+    list.insert(0, ("req-long", "active"));
+    set_requests(&engine, &list).await;
+    let mut long = next_events(&mut client, 1).await;
+    engine.down().await;
+    events.extend([("run-3", "running"), ("run-2", "succeeded")]);
+    set_events(&engine, "req-long", &events, false).await;
+    engine.up().await;
+    long.extend(next_events(&mut client, 2).await);
+    events.push(("run-3", "a-state-from-the-future"));
+    set_events(&engine, "req-long", &events, true).await;
+    list[0] = ("req-long", "done");
+    set_requests(&engine, &list).await;
+    long.extend(next_events(&mut client, 1).await);
+    let expected = [
+        ("run-2".into(), 1, "running".into()),
+        ("run-3".into(), 1, "running".into()),
+        ("run-2".into(), 2, "succeeded".into()),
+        ("run-3".into(), 2, "unknown".into()),
+    ];
+    assert_eq!(long, expected);
+
+    // The stream broke before the engine called it complete, and the list says the same as before.
+    set_events(&engine, "req-cut", &[("run-5", "running")], false).await;
+    list.insert(0, ("req-cut", "done"));
+    set_requests(&engine, &list).await;
+    let mut cut = next_events(&mut client, 1).await;
+    let rest = [("run-5", "running"), ("run-5", "failed")];
+    set_events(&engine, "req-cut", &rest, true).await;
+    cut.extend(next_events(&mut client, 1).await);
+    let rest = [
+        ("run-5".into(), 1, "running".into()),
+        ("run-5".into(), 2, "failed".into()),
+    ];
+    assert_eq!(cut, rest);
+
+    // Many looks later nothing came twice, and a second client saw the same.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let last = [("run-4", "running")];
+    set_events(&engine, "req-last", &last, false).await;
+    list.insert(0, ("req-last", "active"));
+    set_requests(&engine, &list).await;
+
+    assert_eq!(next_events(&mut client, 1).await[0].0, "run-4");
+    let all = next_events(&mut other, 9).await;
+    assert_eq!(all[..2], short);
+    assert_eq!(all[2..6], expected);
+    assert_eq!(all[6..8], rest);
+    assert_eq!(all[8].0, "run-4");
 }

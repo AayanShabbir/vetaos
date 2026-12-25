@@ -2,12 +2,14 @@
 //! `confirm` looks at the target again and does it once.
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use axum::Json;
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
+use futures_util::StreamExt;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -36,11 +38,14 @@ const MAX_COMMAND_CHARS: usize = 4000;
 const MAX_EVIDENCE_BYTES: usize = 4096;
 /// Requests that `stop` ends. A draft has not begun, and the others have ended.
 const UNFINISHED: [&str; 3] = ["active", "checking", "needs_owner"];
+/// How many requests `stop_all` stops at the same time.
+const STOPS_AT_ONCE: usize = 8;
 const ALIVE_RUNS: [&str; 3] = ["queued", "running", "stopping"];
 
 pub struct Actions {
     waiting: Mutex<HashMap<String, Waiting>>,
     running: Arc<Semaphore>,
+    closed: AtomicBool,
 }
 
 impl Default for Actions {
@@ -48,14 +53,24 @@ impl Default for Actions {
         Self {
             waiting: Mutex::default(),
             running: Arc::new(Semaphore::new(MAX_RUNNING as usize)),
+            closed: AtomicBool::new(false),
         }
     }
 }
 
 struct Waiting {
     until: Instant,
+    /// The moment that was shown. The clock above stands still while a laptop sleeps, this one
+    /// can be set by hand, so the first of the two counts.
+    shown: SystemTime,
     /// Taken by the first confirm.
     ready: Option<Ready>,
+}
+
+impl Waiting {
+    fn is_over(&self) -> bool {
+        self.until <= Instant::now() || self.shown <= SystemTime::now()
+    }
 }
 
 struct Ready {
@@ -64,16 +79,37 @@ struct Ready {
     subject: Subject,
 }
 
-/// One engine call and what it was decided on. If either differs at `confirm`, the target changed.
-#[derive(Debug, PartialEq)]
-struct Plan {
+/// One engine call.
+#[derive(Clone, Debug, PartialEq)]
+struct Step {
     path: String,
     body: Option<Value>,
+    target_id: Option<String>,
+}
+
+/// The engine calls and what they were decided on. If either differs at `confirm`, the target changed.
+#[derive(Debug)]
+struct Plan {
+    steps: Vec<Step>,
     seen: Value,
+    /// True for a list of targets that were all shown: those that ended by themselves may be missing
+    /// at `confirm`, but no new one may be there.
+    may_shrink: bool,
     /// These two are for people and may change without harm, for example a counter.
     will: String,
     target: Value,
     target_id: Option<String>,
+}
+
+impl Plan {
+    /// Whether `new`, made at `confirm`, does nothing that this one did not show.
+    fn covers(&self, new: &Self) -> bool {
+        if self.may_shrink {
+            new.steps.iter().all(|step| self.steps.contains(step))
+        } else {
+            self.steps == new.steps && self.seen == new.seen
+        }
+    }
 }
 
 impl Actions {
@@ -82,13 +118,14 @@ impl Actions {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn keep(&self, id: String, life: Duration, ready: Ready) -> Result<(), Refusal> {
+    /// Returns the moment when it expires.
+    fn keep(&self, id: String, life: Duration, ready: Ready) -> Result<SystemTime, Refusal> {
         let mut waiting = self.lock();
-        let now = Instant::now();
+        let (now, shown) = (Instant::now(), SystemTime::now() + life);
         waiting.retain(|_, w| w.until + REMEMBER > now);
         let open = waiting
             .values()
-            .filter(|w| w.ready.is_some() && w.until > now);
+            .filter(|w| w.ready.is_some() && !w.is_over());
         if open.count() >= MAX_WAITING {
             return Err(Refusal::new(
                 StatusCode::TOO_MANY_REQUESTS,
@@ -99,8 +136,24 @@ impl Actions {
         }
         let until = now + life;
         let ready = Some(ready);
-        waiting.insert(id, Waiting { until, ready });
-        Ok(())
+        waiting.insert(
+            id,
+            Waiting {
+                until,
+                shown,
+                ready,
+            },
+        );
+        Ok(shown)
+    }
+
+    #[cfg(test)]
+    pub fn pass_shown_end(&self, id: &str) {
+        self.lock().get_mut(id).unwrap().shown = SystemTime::now();
+    }
+
+    fn forget(&self, id: &str) {
+        self.lock().remove(id);
     }
 
     /// Gives each id away once, whatever happens to it then.
@@ -120,7 +173,7 @@ impl Actions {
                 "This was confirmed before and is not done twice. The audit list says how it ended.",
             ));
         };
-        if found.until <= Instant::now() {
+        if found.is_over() {
             found.ready = Some(ready);
             return Err(Refusal::new(
                 StatusCode::GONE,
@@ -129,6 +182,11 @@ impl Actions {
             ));
         }
         Ok(ready)
+    }
+
+    /// From now on no action begins.
+    pub fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
     }
 
     /// Waits until no action is under way. False when that took too long.
@@ -162,23 +220,27 @@ pub async fn prepare(
         confirm_ref: confirm_id[..8].into(),
         target_id: plan.target_id.clone(),
     };
-    let expires_at = SystemTime::now() + app.config.confirm_life;
-    let prepared = Prepared {
-        confirm_id: confirm_id.clone(),
-        expires_at: humantime::format_rfc3339_millis(expires_at).to_string(),
-        name,
-        will: plan.will.clone(),
-        target: plan.target.clone(),
-    };
-    app.audit.add(AuditEvent::Prepared, &subject, None).await?;
+    let (will, target) = (plan.will.clone(), plan.target.clone());
     let ready = Ready {
         input,
         plan,
-        subject,
+        subject: subject.clone(),
     };
-    app.actions
-        .keep(confirm_id, app.config.confirm_life, ready)?;
-    Ok(Json(prepared))
+    // Kept first, so that the list never names a preparation that did not get a place. Nobody knows
+    // the id before the answer.
+    let life = app.config.confirm_life;
+    let expires_at = app.actions.keep(confirm_id.clone(), life, ready)?;
+    if let Err(refusal) = app.audit.add(AuditEvent::Prepared, &subject, None).await {
+        app.actions.forget(&confirm_id);
+        return Err(refusal);
+    }
+    Ok(Json(Prepared {
+        confirm_id,
+        expires_at: humantime::format_rfc3339_millis(expires_at).to_string(),
+        name,
+        will,
+        target,
+    }))
 }
 
 pub async fn confirm(
@@ -195,6 +257,14 @@ pub async fn confirm(
     };
     let place = app.actions.running.clone();
     let place = place.try_acquire_owned().map_err(|_| busy())?;
+    // Looked at with the place in hand: `finish` waits for this one, or this one sees the end.
+    if app.actions.closed.load(Ordering::SeqCst) {
+        return Err(Refusal::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "gateway_stopping",
+            "The gateway is stopping. Nothing was done.",
+        ));
+    }
     let ready = app.actions.take(&id)?;
     // A task of its own: a client that hangs up now must not cut the action in half.
     let work = tokio::spawn(async move {
@@ -227,25 +297,35 @@ async fn carry_out(app: &App, confirm_id: String, ready: Ready) -> Result<Done, 
 
 async fn attempt(app: &App, ready: &Ready) -> (AuditEvent, Result<Value, Refusal>) {
     let refused = |refusal| (AuditEvent::Refused, Err(refusal));
-    let old = &ready.plan;
-    match plan(&app.engine, &ready.subject.name, &ready.input).await {
-        Ok(new) if (&new.path, &new.body, &new.seen) == (&old.path, &old.body, &old.seen) => {}
+    let new = match plan(&app.engine, &ready.subject.name, &ready.input).await {
+        Ok(new) if ready.plan.covers(&new) => new,
         // Also when the action is no longer possible at all: the target is not what was shown.
         Ok(_) => return refused(changed()),
         Err(refusal) if refusal.0.is_client_error() => return refused(changed()),
         Err(refusal) => return refused(refusal),
-    }
+    };
     // Written first: nothing happens that is not in the list.
     let confirmed = AuditEvent::Confirmed;
     if let Err(refusal) = app.audit.add(confirmed, &ready.subject, None).await {
         return refused(refusal);
     }
-    match app
-        .engine
-        .call(Call::post(&old.path, old.body.as_ref()))
+    match &new.steps[..] {
+        [step] if !new.may_shrink => act(&app.engine, step).await,
+        steps => act_on_each(app, &ready.subject, steps).await,
+    }
+}
+
+async fn act(engine: &Engine, step: &Step) -> (AuditEvent, Result<Value, Refusal>) {
+    let refused = |refusal| (AuditEvent::Refused, Err(refusal));
+    match engine
+        .call(Call::post(&step.path, step.body.as_ref()))
         .await
     {
         Ok(answer) if answer.status.is_success() => match answer.json() {
+            Some(result) if stopped_nothing(&result) => refused(conflict(
+                "nothing_stopped",
+                "Nothing was left to stop: it had ended, or was stopping already.",
+            )),
             Some(result) => (AuditEvent::Done, Ok(result)),
             None => (AuditEvent::Unknown, Err(unknown())),
         },
@@ -259,6 +339,56 @@ async fn attempt(app: &App, ready: &Ready) -> (AuditEvent, Result<Value, Refusal
         Err(trouble) if trouble.is_unsent() => refused(trouble.into()),
         Ok(_) | Err(_) => (AuditEvent::Unknown, Err(unknown())),
     }
+}
+
+/// The engine answers a stop with 200 also when the target ended a moment before. Only the two stop
+/// routes list `stopped` and `cancelled` runs.
+fn stopped_nothing(result: &Value) -> bool {
+    let is_empty = |key: &str| {
+        let runs = result.get(key).and_then(Value::as_array);
+        runs.is_some_and(Vec::is_empty)
+    };
+    is_empty("stopped") && is_empty("cancelled") && result.get("state") != Some(&json!("stopped"))
+}
+
+/// One call for each target, so that nothing else is touched, and one line in the list for each.
+async fn act_on_each(
+    app: &App,
+    subject: &Subject,
+    steps: &[Step],
+) -> (AuditEvent, Result<Value, Refusal>) {
+    let all = futures_util::stream::iter(steps.to_vec()).map(|step| async move {
+        let (event, result) = act(&app.engine, &step).await;
+        let code = result.err().map(|refusal| refusal.1.code);
+        let subject = Subject {
+            target_id: step.target_id.clone(),
+            ..subject.clone()
+        };
+        let _ = app.audit.add(event, &subject, code.as_deref()).await;
+        (step.target_id.clone().unwrap_or_default(), event, code)
+    });
+    let mut all: Vec<_> = all.buffer_unordered(STOPS_AT_ONCE).collect().await;
+    all.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    let (mut stopped, mut ended, mut open) = (Vec::new(), Vec::new(), Vec::new());
+    for (id, event, code) in all {
+        match (event, code.as_deref()) {
+            (AuditEvent::Done, _) => stopped.push(id),
+            (_, Some("nothing_stopped")) => ended.push(id),
+            _ => open.push(id),
+        }
+    }
+    if open.is_empty() {
+        let result = json!({ "stopped_requests": stopped, "ended_before": ended });
+        return (AuditEvent::Done, Ok(result));
+    }
+    let say = format!(
+        "{} requests were stopped, but {} may still run: {}. Prepare it again.",
+        stopped.len(),
+        open.len(),
+        open[..open.len().min(10)].join(", ")
+    );
+    let refusal = Refusal::new(StatusCode::BAD_GATEWAY, "partly_done", &say);
+    (AuditEvent::Unknown, Err(refusal))
 }
 
 fn changed() -> Refusal {
@@ -363,6 +493,15 @@ struct Page {
 struct Row {
     request_id: String,
     state: String,
+    run_states: Option<Vec<String>>,
+}
+
+impl Row {
+    /// Also an ended request whose runs still live.
+    fn can_be_stopped(&self) -> bool {
+        let mut runs = self.run_states.iter().flatten();
+        UNFINISHED.contains(&self.state.as_str()) || runs.any(|r| r == "queued" || r == "running")
+    }
 }
 
 #[derive(Deserialize)]
@@ -453,8 +592,12 @@ async fn approve_request(engine: &Engine, input: RequestTarget) -> Result<Plan, 
     }
     let terms = Terms::deserialize(&view.terms).map_err(|_| malformed())?;
     Ok(Plan {
-        path: format!("/engine/v1/requests/{id}/approve"),
-        body: Some(json!({ "digest": view.digest })),
+        steps: vec![Step {
+            path: format!("/engine/v1/requests/{id}/approve"),
+            body: Some(json!({ "digest": view.digest })),
+            target_id: Some(id.clone()),
+        }],
+        may_shrink: false,
         seen: json!([view.state, view.digest]),
         will: format!(
             "Starts request {id}: {} works on {}, with at most {} runs and {} minutes.",
@@ -463,6 +606,14 @@ async fn approve_request(engine: &Engine, input: RequestTarget) -> Result<Plan, 
         target: json!({ "request_id": id, "digest": view.digest, "terms": view.terms }),
         target_id: Some(id),
     })
+}
+
+fn stop_step(id: &str) -> Step {
+    Step {
+        path: format!("/engine/v1/requests/{id}/stop"),
+        body: None,
+        target_id: Some(id.into()),
+    }
 }
 
 async fn stop_request(engine: &Engine, input: RequestTarget) -> Result<Plan, Refusal> {
@@ -481,8 +632,8 @@ async fn stop_request(engine: &Engine, input: RequestTarget) -> Result<Plan, Ref
         ));
     }
     Ok(Plan {
-        path: format!("/engine/v1/requests/{id}/stop"),
-        body: None,
+        steps: vec![stop_step(&id)],
+        may_shrink: false,
         // Not its runs: they come and go while it works, and all of them are to stop anyway.
         seen: json!([view.state, view.digest]),
         will: format!(
@@ -507,8 +658,12 @@ async fn stop_branch(engine: &Engine, input: BranchTarget) -> Result<Plan, Refus
         ));
     };
     Ok(Plan {
-        path: format!("/engine/v1/runs/{run_id}/stop-branch"),
-        body: None,
+        steps: vec![Step {
+            path: format!("/engine/v1/runs/{run_id}/stop-branch"),
+            body: None,
+            target_id: Some(run_id.clone()),
+        }],
+        may_shrink: false,
         seen: json!([request_id, run.state]),
         will: format!(
             "Stops run {run_id} of {}, now {}, and every run it started.",
@@ -531,10 +686,7 @@ async fn stop_all(engine: &Engine, EverythingTarget {}: EverythingTarget) -> Res
     for _ in 0..MAX_PAGES {
         let page: Page = get(engine, &format!("/engine/v1/requests?limit=100{before}")).await?;
         let rows = page.requests.into_iter();
-        found.extend(
-            rows.filter(|row| UNFINISHED.contains(&row.state.as_str()))
-                .map(|row| row.request_id),
-        );
+        found.extend(rows.filter(Row::can_be_stopped).map(|row| row.request_id));
         match page.next {
             Some(next) if is_id(&next) => before = format!("&before={next}"),
             Some(_) => return Err(malformed()),
@@ -554,9 +706,19 @@ async fn stop_all(engine: &Engine, EverythingTarget {}: EverythingTarget) -> Res
     // A page can move while the next one is read.
     found.sort_unstable();
     found.dedup();
+    if !found.iter().all(|id| is_id(id)) {
+        return Err(malformed());
+    }
+    if found.is_empty() {
+        return Err(conflict(
+            "nothing_to_stop",
+            "No request of this workspace is unfinished.",
+        ));
+    }
     Ok(Plan {
-        path: "/engine/v1/dispatch/stop-all".into(),
-        body: None,
+        // Not the engine's own stop-all: it takes no list, so it would also stop what began after this.
+        steps: found.iter().map(|id| stop_step(id)).collect(),
+        may_shrink: true,
         seen: json!(found),
         will: format!(
             "Stops every unfinished request of this workspace, now {}.",
@@ -602,8 +764,12 @@ async fn approve_command(engine: &Engine, input: CommandApproval) -> Result<Plan
         "protocol_digest": input.protocol_digest,
     }));
     Ok(Plan {
-        path: format!("/engine/v1/commands/{id}/approval"),
-        body: Some(json!({ "approved_digest": digest })),
+        steps: vec![Step {
+            path: format!("/engine/v1/commands/{id}/approval"),
+            body: Some(json!({ "approved_digest": digest })),
+            target_id: Some(id.clone()),
+        }],
+        may_shrink: false,
         seen: json!([protocol.state]),
         will: format!(
             "Lets command {id} run once, for task {} of protocol {}.",
@@ -636,8 +802,12 @@ async fn cancel_command(engine: &Engine, input: CommandTarget) -> Result<Plan, R
         ));
     }
     Ok(Plan {
-        path: format!("/engine/v1/commands/{id}/cancel"),
-        body: None,
+        steps: vec![Step {
+            path: format!("/engine/v1/commands/{id}/cancel"),
+            body: None,
+            target_id: Some(id.clone()),
+        }],
+        may_shrink: false,
         seen: json!([run.run_id, run.state]),
         will: format!("Cancels command {id}, now {}.", run.state),
         target: command_target(&run),
@@ -665,12 +835,16 @@ async fn reconcile_command(engine: &Engine, input: Reconcile) -> Result<Plan, Re
     target["verdict"] = verdict.into();
     target["evidence"] = evidence.as_str().into();
     Ok(Plan {
-        path: format!("/engine/v1/commands/{id}/reconcile"),
-        body: Some(json!({
-            "verdict": verdict,
-            "evidence": evidence,
-            "expected_run_id": run.run_id,
-        })),
+        steps: vec![Step {
+            path: format!("/engine/v1/commands/{id}/reconcile"),
+            body: Some(json!({
+                "verdict": verdict,
+                "evidence": evidence,
+                "expected_run_id": run.run_id,
+            })),
+            target_id: Some(id.clone()),
+        }],
+        may_shrink: false,
         seen: json!([run.run_id, run.state]),
         will: format!(
             "Records the run of command {id}, now {}, as {verdict}.",

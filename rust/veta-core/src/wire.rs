@@ -204,6 +204,18 @@ pub enum Body {
     Remove { id: String },
     /// Comes after the items it speaks of.
     State(SourceState),
+    /// A run changed its state. These come in order and complete for the runs of requests, also when
+    /// `put` only shows where it ended. They do not change the items.
+    Event {
+        run_id: String,
+        /// The engine's own count within the run.
+        #[cfg_attr(test, ts(type = "number"))]
+        run_seq: u64,
+        /// For example `claimed` or `finished`.
+        kind: String,
+        state: RunState,
+        at: String,
+    },
     /// Frames are missing. Read the snapshot, then drop every frame with a `seq` up to the snapshot's.
     Resync { why: ResyncWhy },
 }

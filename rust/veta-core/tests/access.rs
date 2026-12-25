@@ -160,7 +160,9 @@ async fn engine_routes_are_passed_on() {
         let mut passed = facts
             .seen
             .iter()
-            .filter(|s| s.uri.starts_with("/engine/v1/requests"));
+            .filter(|s| s.uri.starts_with("/engine/v1/requests"))
+            // The gateway's own look at the list.
+            .filter(|s| s.uri != "/engine/v1/requests?limit=100" || s.method != "GET");
         let first = passed.next().unwrap();
         assert_eq!(first.uri, "/engine/v1/requests?limit=5&before=req-1");
         assert!(!first.headers.contains(&gateway.token), "ours stays here");
