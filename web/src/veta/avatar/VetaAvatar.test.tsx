@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { VetaAvatar } from './VetaAvatar';
 import { VetaMark } from './VetaMark';
 
@@ -36,6 +36,34 @@ describe('VetaAvatar without WebGL2', () => {
     expect(facts).toHaveTextContent('Tool calls2');
     expect(facts).toHaveTextContent('ReadsNothing');
     expect(facts).toHaveTextContent('Her voiceUnknown');
+  });
+
+  it('says how old stale data is, and says so when the age is not known', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-01-03T02:00:00Z') });
+    try {
+      const { rerender } = render(<VetaAvatar state="idle" freshness="STALE" asOf="2026-01-02T00:00:00Z" />);
+      const facts = screen.getByLabelText('What Veta is doing');
+      expect(facts).toHaveTextContent('DataSTALE · 1d');
+      rerender(<VetaAvatar state="idle" freshness="STALE" asOf="2026-01-03T01:59:00Z" />);
+      expect(facts).toHaveTextContent('DataSTALE · 1m');
+      // It goes on counting while nothing else changes.
+      act(() => void vi.advanceTimersByTime(120_000));
+      expect(facts).toHaveTextContent('DataSTALE · 3m');
+      rerender(<VetaAvatar state="idle" freshness="STALE" />);
+      expect(facts).toHaveTextContent('DataSTALE · age not known');
+      rerender(<VetaAvatar state="idle" freshness="SAMPLE" asOf="2026-01-02T00:00:00Z" />);
+      expect(facts).toHaveTextContent(/DataSAMPLE$/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves her words out when the page says them itself, with no empty tab stop', () => {
+    const { container } = render(<VetaAvatar state="thinking" caption={false} />);
+    expect(container.querySelector('figcaption')).toBeNull();
+    expect(container.querySelector('[tabindex]')).toBeNull();
+    expect(screen.getByRole('figure', { name: 'Veta, Thinking' })).toBeInTheDocument();
+    expect(screen.getByText('3D is off here.')).toBeInTheDocument();
   });
 
   it('uses the label of the caller and removes its canvas on unmount', () => {

@@ -119,16 +119,44 @@ describe('VetaAvatar with WebGL2', () => {
     expect(createVetaScene).not.toHaveBeenCalled();
   });
 
-  it('follows an explicit motion setting against the system, in both directions', async () => {
+  it('stands still when the system asks for it, whatever the caller says, and also when that changes later', async () => {
     browser(FLOATS);
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    let change = () => {};
+    const query = { matches: true, addEventListener: (_: string, next: () => void) => (change = next), removeEventListener: vi.fn() };
+    vi.stubGlobal('matchMedia', () => query);
     const { rerender } = render(avatar({ reducedMotion: false }));
     await waitFor(() => expect(scenes).toHaveLength(1));
-    expect(scenes[0]!.setReducedMotion).toHaveBeenLastCalledWith(false);
+    const last = () => scenes[0]!.setReducedMotion.mock.lastCall![0] as boolean;
+    expect(last()).toBe(true);
+    act(() => {
+      query.matches = false;
+      change();
+    });
+    expect(last()).toBe(false);
     rerender(avatar({ reducedMotion: true }));
-    expect(scenes[0]!.setReducedMotion).toHaveBeenLastCalledWith(true);
-    rerender(avatar());
-    expect(scenes[0]!.setReducedMotion).toHaveBeenLastCalledWith(true);
+    expect(last()).toBe(true);
+    rerender(avatar({ reducedMotion: false }));
+    act(() => {
+      query.matches = true;
+      change();
+    });
+    expect(last()).toBe(true);
+  });
+
+  it('drops a restored context before anything else, also when no scene was made on it', async () => {
+    browser(FLOATS);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(createVetaScene).mockImplementationOnce((_three, canvas) => {
+      canvas.getContext('webgl2');
+      throw new Error('the driver gave up halfway');
+    });
+    const { container } = render(avatar());
+    await waitFor(() => expect(screen.getByText(/3D is off here/)).toBeInTheDocument());
+    const first = canvasOf(container);
+    act(() => void first.dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+    act(() => void first.dispatchEvent(new Event('webglcontextrestored')));
+    expect(contexts.get(first)!.loseContext).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(scenes).toHaveLength(1));
   });
 });
 
