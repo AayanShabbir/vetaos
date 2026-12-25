@@ -1,0 +1,125 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-j1",
+   "parent_run_id": null,
+   "harness": "claude",
+   "kind": "lead",
+   "state": "failed",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-j1",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-j1",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-j1",
+    "seq": 3,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"is_error\": true, \"content\": \"401 unauthorized: rate limit, 3 failed\"}]}}"
+    }
+   },
+   {
+    "run_id": "run-j1",
+    "seq": 4,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "data": "{\"type\": \"item.completed\", \"item\": {\"type\": \"error\", \"severity\": \"warning\", \"message\": \"rate limit is near\"}}"
+    }
+   },
+   {
+    "run_id": "run-j1",
+    "seq": 5,
+    "type": "container_exited",
+    "state": null,
+    "at": "2026-12-24T10:05:00.000Z",
+    "payload": {
+     "data": "1"
+    }
+   },
+   {
+    "run_id": "run-j1",
+    "seq": 6,
+    "type": "finished",
+    "state": "failed",
+    "at": "2026-12-24T10:06:00.000Z",
+    "payload": {
+     "outcome": "failed",
+     "code": "harness_exit",
+     "exit_code": 1
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-j1",
+  "harness": "claude",
+  "kind": "lead",
+  "state": "failed",
+  "cause": "tool_crash",
+  "certainty": "likely",
+  "code": "harness_exit",
+  "exit_code": 1,
+  "first_bad": {
+   "seq": 5,
+   "type": "container_exited",
+   "at": "2026-12-24T10:05:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 6,
+     "type": "finished",
+     "at": "2026-12-24T10:06:00Z"
+    },
+    "why": "the tool gave up",
+    "proves": true
+   },
+   {
+    "event": {
+     "seq": 5,
+     "type": "container_exited",
+     "at": "2026-12-24T10:05:00Z"
+    },
+    "why": "the tool ended with an error code",
+    "proves": true
+   }
+  ],
+  "last_good": {
+   "seq": 4,
+   "type": "stdout",
+   "at": "2026-12-24T10:04:00Z"
+  },
+  "shape": null
+ }
+}

@@ -1,0 +1,115 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-e6",
+   "parent_run_id": null,
+   "harness": "claude",
+   "kind": "lead",
+   "state": "failed",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-e6",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-e6",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-e6",
+    "seq": 3,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "reading files"
+    }
+   },
+   {
+    "run_id": "run-e6",
+    "seq": 4,
+    "type": "container_exited",
+    "state": null,
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "data": "139"
+    }
+   },
+   {
+    "run_id": "run-e6",
+    "seq": 5,
+    "type": "finished",
+    "state": "failed",
+    "at": "2026-12-24T10:05:00.000Z",
+    "payload": {
+     "outcome": "failed",
+     "code": "harness_exit",
+     "exit_code": 139
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-e6",
+  "harness": "claude",
+  "kind": "lead",
+  "state": "failed",
+  "cause": "tool_crash",
+  "certainty": "proven",
+  "code": "harness_exit",
+  "exit_code": 139,
+  "first_bad": {
+   "seq": 4,
+   "type": "container_exited",
+   "at": "2026-12-24T10:04:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 5,
+     "type": "finished",
+     "at": "2026-12-24T10:05:00Z"
+    },
+    "why": "the tool gave up",
+    "proves": true
+   },
+   {
+    "event": {
+     "seq": 4,
+     "type": "container_exited",
+     "at": "2026-12-24T10:04:00Z"
+    },
+    "why": "the tool was ended by a signal",
+    "proves": true
+   }
+  ],
+  "last_good": {
+   "seq": 3,
+   "type": "stdout",
+   "at": "2026-12-24T10:03:00Z"
+  },
+  "shape": null
+ }
+}

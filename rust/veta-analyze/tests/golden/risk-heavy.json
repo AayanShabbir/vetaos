@@ -1,0 +1,96 @@
+{
+ "command": "risk",
+ "input": {
+  "changed_files": [
+   ".github/workflows/ci.yml",
+   "web/src/AuthGate.tsx",
+   "modules/repos/vetaos.toml",
+   "web/package.json"
+  ],
+  "protected": [
+   "modules/repos/"
+  ],
+  "changed_lines": 1500,
+  "reviews": [
+   {
+    "reviewer": "codex",
+    "verdict": "PASS"
+   },
+   {
+    "reviewer": "claude",
+    "verdict": "FAIL"
+   }
+  ],
+  "new_dependencies": [
+   "left-pad"
+  ]
+ },
+ "output": {
+  "score": 100,
+  "at_least": 100,
+  "at_most": 100,
+  "reasons": [
+   {
+    "name": "protected_path",
+    "weight": 20,
+    "why": "it changes a protected path",
+    "proof": [
+     "modules/repos/vetaos.toml"
+    ]
+   },
+   {
+    "name": "auth_file",
+    "weight": 20,
+    "why": "it changes a sign-in, session or secret file",
+    "proof": [
+     "web/src/AuthGate.tsx"
+    ]
+   },
+   {
+    "name": "workflow_file",
+    "weight": 15,
+    "why": "it changes what CI runs",
+    "proof": [
+     ".github/workflows/ci.yml"
+    ]
+   },
+   {
+    "name": "reviewers_disagree",
+    "weight": 15,
+    "why": "the reviewers do not agree",
+    "proof": [
+     "codex",
+     "claude"
+    ]
+   },
+   {
+    "name": "no_test_touched",
+    "weight": 10,
+    "why": "it changes code and no test",
+    "proof": [
+     ".github/workflows/ci.yml",
+     "web/src/AuthGate.tsx",
+     "modules/repos/vetaos.toml",
+     "web/package.json"
+    ]
+   },
+   {
+    "name": "new_dependency",
+    "weight": 10,
+    "why": "it adds a dependency",
+    "proof": [
+     "left-pad"
+    ]
+   },
+   {
+    "name": "size",
+    "weight": 10,
+    "why": "it changes many lines",
+    "proof": [
+     "1500 lines"
+    ]
+   }
+  ],
+  "unknown": []
+ }
+}

@@ -1,0 +1,32 @@
+{
+ "command": "risk",
+ "input": {
+  "changed_files": [
+   "engine/a.py",
+   "engine/pyproject.toml"
+  ],
+  "changed_lines": null
+ },
+ "output": {
+  "score": null,
+  "at_least": 10,
+  "at_most": 65,
+  "reasons": [
+   {
+    "name": "no_test_touched",
+    "weight": 10,
+    "why": "it changes code and no test",
+    "proof": [
+     "engine/a.py",
+     "engine/pyproject.toml"
+    ]
+   }
+  ],
+  "unknown": [
+   "protected_path",
+   "reviewers_disagree",
+   "new_dependency",
+   "size"
+  ]
+ }
+}

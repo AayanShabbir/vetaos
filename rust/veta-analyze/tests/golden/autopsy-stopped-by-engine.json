@@ -1,0 +1,63 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-f8",
+   "parent_run_id": null,
+   "harness": "claude",
+   "kind": "lead",
+   "state": "cancelled",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   },
+   "request_state": "done"
+  },
+  "events": [
+   {
+    "run_id": "run-f8",
+    "seq": 1,
+    "type": "finished",
+    "state": "cancelled",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "outcome": "cancelled",
+     "code": "stopped",
+     "exit_code": null
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-f8",
+  "harness": "claude",
+  "kind": "lead",
+  "state": "cancelled",
+  "cause": "unknown",
+  "certainty": null,
+  "code": "stopped",
+  "exit_code": null,
+  "first_bad": {
+   "seq": 1,
+   "type": "finished",
+   "at": "2026-12-24T10:01:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 1,
+     "type": "finished",
+     "at": "2026-12-24T10:01:00Z"
+    },
+    "why": "the run was stopped, by the owner or because its request ended",
+    "proves": false
+   }
+  ],
+  "last_good": null,
+  "shape": null
+ }
+}
