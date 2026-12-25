@@ -41,6 +41,8 @@ pub struct Options {
     /// Where answers are kept. `None` keeps nothing, and then GitHub's wish to wait is forgotten too.
     pub cache: Option<PathBuf>,
     pub stale_after_days: i64,
+    /// More names or mail addresses that agents commit with, for those the crate does not know.
+    pub agents: Vec<String>,
     /// No call starts after this, and a running one ends.
     pub time_limit: Duration,
 }
@@ -53,6 +55,7 @@ impl Options {
                 .unwrap_or_else(|_| OffsetDateTime::now_utc()),
             cache,
             stale_after_days: 30,
+            agents: Vec::new(),
             time_limit: Duration::from_secs(60),
         }
     }
@@ -166,13 +169,12 @@ impl Calls {
             return Self {
                 pulls: 130,
                 issues: 10,
-                actions: 45,
-                commits: 30,
+                actions: 60,
+                commits: 150,
                 unreleased: 5,
                 depth: actions::Depth {
                     run_pages: 2,
-                    job_lists: 30,
-                    annotation_lists: 5,
+                    name_calls: 10,
                 },
             };
         }
@@ -185,8 +187,7 @@ impl Calls {
             unreleased: share(5, 4),
             depth: actions::Depth {
                 run_pages: 1,
-                job_lists: 7,
-                annotation_lists: 2,
+                name_calls: 2,
             },
         }
     }
@@ -239,9 +240,10 @@ impl<D> Part<D> {
 }
 
 impl<D> Part<Vec<D>> {
-    /// The number of entries that count, if every list is whole.
+    /// The number of entries that count, if there is a list and every one is whole.
     fn count(&self, counts: impl Fn(&D) -> bool) -> Option<usize> {
         let whole = self.repos.iter().all(|r| r.truncated == Some(false));
+        let whole = whole && !self.repos.is_empty();
         whole.then(|| self.found.iter().flatten().filter(|d| counts(d)).count())
     }
 
@@ -270,6 +272,11 @@ pub async fn deck<T: Transport>(
         return Err(TooManyRepos);
     }
     let (repos, now) = (&unique, options.now);
+    let agents = options
+        .agents
+        .iter()
+        .map(|agent| agent.to_ascii_lowercase());
+    let agents = &agents.collect::<Vec<String>>();
     let calls = Calls::of(T::SIGNED_IN, repos.len());
     let (client, cache_reason) = Client::new(transport, options).await;
     let client = &client;
@@ -310,14 +317,14 @@ pub async fn deck<T: Transport>(
         },
         async {
             let read = readers(calls.commits).map(|r| async move {
-                let got = commits::read(&r, now).await;
+                let got = commits::read(&r, now, agents).await;
                 (r, got)
             });
             Part::finish(join_all(read).await).await
         },
         async {
             let read = readers(calls.unreleased).map(|r| async move {
-                let got = unreleased::read(&r).await.map(split);
+                let got = unreleased::read(&r, agents).await.map(split);
                 (r, got)
             });
             Part::finish(join_all(read).await).await

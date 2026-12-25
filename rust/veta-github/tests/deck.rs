@@ -3,6 +3,7 @@ use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -11,9 +12,12 @@ use time::OffsetDateTime;
 use time::macros::datetime;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use veta_github::{Gh, MAX_BODY, Options, Public, Repo, deck};
+use tokio::sync::Semaphore;
+use veta_github::{Error, Gh, MAX_BODY, Options, Public, Repo, Response, Transport, deck};
 
 const NOW: OffsetDateTime = datetime!(2026-12-25 12:00 UTC);
+/// Without sign-in a kept answer is used this long before GitHub is asked again.
+const PAUSE: Duration = Duration::from_secs(30 * 60 + 60);
 const PARTS: [&str; 5] = ["pulls", "issues", "actions", "commits", "unreleased"];
 const GITHUB: &str = "https://api.github.com/";
 
@@ -72,9 +76,23 @@ fn run(id: u32, n: u32, attempt: u32, status: &str, conclusion: Value) -> Value 
 fn job(id: u32, name: &str, conclusion: &str, from: &str, to: &str) -> Value {
     let step = json!({"name": "Run tests", "conclusion": conclusion});
     json!({
-        "id": id, "name": name, "conclusion": conclusion, "steps": [step],
+        "id": id, "name": name, "conclusion": conclusion, "steps": [step], "runner_name": "some-runner",
         "started_at": format!("2026-12-24T10:{from}Z"), "completed_at": format!("2026-12-24T10:{to}Z"),
     })
+}
+
+fn three() -> Value {
+    let message = "Three\n\nCo-Authored-By: Claude <noreply@anthropic.com>";
+    commit(3, "2026-12-25T01:00:00Z", message)
+}
+
+fn two() -> Value {
+    let message = "Two\n\nCo-authored-by: A Friend <friend@example.org>";
+    commit(2, "2026-12-24T23:30:00-05:00", message)
+}
+
+fn one() -> Value {
+    commit(1, "2025-12-26T00:00:00Z", "One")
 }
 
 /// One healthy repository `o/n`, as GitHub would describe it.
@@ -142,35 +160,24 @@ fn world(path: &str, base: &str) -> Answer {
             {"path": "tests/a.py", "start_line": 9, "annotation_level": "failure", "title": "test_a"},
             {"path": "tests/a.py", "start_line": 1, "annotation_level": "warning", "title": "old"},
         ])),
+        // Signed in, a list with more than one page is asked for month by month.
+        "/commits" if query.contains("until=2026-12-31") => ok(json!([three(), two()])),
+        "/commits" if query.contains("until=2025-12-31") => ok(json!([one()])),
+        "/commits" if query.contains("until=") => ok(json!([])),
         "/commits" if query.contains("since=") && !query.contains("page=2") => {
             let next =
                 format!("<{base}{path}&page=2>; rel=\"next\", <{base}{path}&page=2>; rel=\"last\"");
-            let list = json!([
-                commit(
-                    3,
-                    "2026-12-25T01:00:00Z",
-                    "Three\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
-                ),
-                commit(
-                    2,
-                    "2026-12-24T23:30:00-05:00",
-                    "Two\n\nCo-authored-by: A Friend <friend@example.org>"
-                ),
-            ]);
+            let list = json!([three(), two()]);
             answer(200, &[("Link", &next)], list)
         }
         // A commit pushed between the two pages moves one onto both.
-        "/commits" => ok(json!([
-            commit(2, "2026-12-24T23:30:00-05:00", "Two"),
-            commit(1, "2025-12-26T00:00:00Z", "One"),
-        ])),
+        "/commits" => ok(json!([two(), one()])),
         "/releases/latest" => {
             ok(json!({"tag_name": "v1/a", "published_at": "2026-12-01T12:00:00Z"}))
         }
-        "/compare/v1%2Fa...main" => ok(json!({"total_commits": 2, "files": [], "commits": [
-            commit(2, "2026-12-24T12:00:00Z", "Two"),
-            commit(3, "2026-12-25T01:00:00Z", "Three\n\nCo-Authored-By: Claude <noreply@anthropic.com>"),
-        ]})),
+        "/compare/v1%2Fa...main" => {
+            ok(json!({"total_commits": 2, "files": [], "commits": [two(), three()]}))
+        }
         _ => answer(404, &[], json!({"message": "Not Found"})),
     }
 }
@@ -469,7 +476,20 @@ async fn a_missing_detail_is_null_and_named() {
         reason(&deck, "pulls")
             .contains("unknown for 2: review state (GitHub answered with status 502)")
     );
-    assert!(deck["actions"]["matrix"][0]["rows"][0].is_object());
+    // The matrix comes from the runs alone, so it is the same as with the jobs.
+    let matrix = &deck["actions"]["matrix"][0];
+    let cells = matrix["rows"][0]["cells"].as_array().unwrap();
+    let cells: Vec<_> = cells
+        .iter()
+        .map(|c| (&c["run_id"], &c["state"], &c["seconds"]))
+        .collect();
+    let want = json!([
+        [103, "running", null],
+        [102, "pass", 300],
+        [101, "fail", 300]
+    ]);
+    assert_eq!(json!(cells), want);
+    assert_eq!(matrix["runs_with_jobs"], 0);
     assert_eq!(deck["actions"]["slowest_jobs"], Value::Null);
     assert_eq!(deck["actions"]["flaky_tests"], Value::Null);
 }
@@ -491,9 +511,7 @@ async fn unchanged_answers_are_asked_with_their_etag() {
     assert_eq!(soon["pulls"], first["pulls"]);
     assert_eq!(soon["rate"]["calls_made"], 0);
 
-    let later = fake
-        .deck(Some(&cache), NOW + Duration::from_secs(120))
-        .await;
+    let later = fake.deck(Some(&cache), NOW + PAUSE).await;
     let requests = fake.requests();
     assert!(
         requests
@@ -516,7 +534,42 @@ async fn unchanged_answers_are_asked_with_their_etag() {
         "the 304 kept the next page"
     );
     let as_of = later["pulls"]["source"]["as_of"].as_str().unwrap();
-    assert!(as_of.starts_with("2026-12-25T12:02:"), "{as_of}");
+    assert!(as_of.starts_with("2026-12-25T12:31:"), "{as_of}");
+    // Of the jobs only what is used is kept.
+    for file in fs::read_dir(cache.join("public")).unwrap() {
+        let text = fs::read_to_string(file.unwrap().path()).unwrap();
+        assert!(!text.contains("some-runner"));
+    }
+}
+
+#[tokio::test]
+async fn without_sign_in_calls_are_saved_and_the_deck_says_so() {
+    let fake = Fake::start().await;
+    let cache = folder("saving");
+    fake.rule(|path| path.contains("/issues?").then(|| answer(500, &[], "")));
+    let first = fake.deck(Some(&cache), NOW).await;
+    fake.rule(|_| None);
+    fake.requests();
+    let later = fake
+        .deck(Some(&cache), NOW + Duration::from_secs(600))
+        .await;
+    let requests = fake.requests();
+    assert_eq!(
+        requests.len(),
+        1,
+        "only what is not there yet: {requests:?}"
+    );
+    assert!(requests[0].contains("/issues?"));
+    assert_eq!(states(&later), ["stale", "live", "stale", "stale", "stale"]);
+    assert_eq!(
+        later["pulls"]["source"]["as_of"],
+        first["pulls"]["source"]["as_of"]
+    );
+    assert_eq!(later["pulls"]["items"], first["pulls"]["items"]);
+    assert_eq!(
+        reason(&later, "pulls"),
+        "a kept copy is shown: without sign-in GitHub is asked again after 30 minutes"
+    );
 }
 
 #[tokio::test]
@@ -545,7 +598,7 @@ async fn retry_after_also_holds_for_the_next_run() {
     fake.deck(Some(&cache), NOW).await;
     fake.requests();
     fake.rule(|_| Some(answer(429, &[("Retry-After", "600")], "")));
-    let limited = NOW + Duration::from_secs(120);
+    let limited = NOW + PAUSE;
     let deck = fake.deck(Some(&cache), limited).await;
     assert_eq!(states(&deck), ["stale"; 5]);
     let asked = fake.requests().len();
@@ -554,7 +607,7 @@ async fn retry_after_also_holds_for_the_next_run() {
         "only calls that were already under way: {asked}"
     );
     let until = deck["rate"]["blocked_until"].as_str().unwrap();
-    assert!(until.starts_with("2026-12-25T12:12:0"), "{until}");
+    assert!(until.starts_with("2026-12-25T12:41:0"), "{until}");
 
     // GitHub is fine again, but the time is not over. Another process must know that too.
     fake.rule(|_| None);
@@ -563,7 +616,7 @@ async fn retry_after_also_holds_for_the_next_run() {
         .await;
     assert_eq!(fake.requests().len(), 0);
     assert_eq!(states(&deck), ["stale"; 5]);
-    assert!(reason(&deck, "issues").contains("no calls to GitHub before 2026-12-25T12:12:0"));
+    assert!(reason(&deck, "issues").contains("no calls to GitHub before 2026-12-25T12:41:0"));
     let deck = fake
         .deck(Some(&cache), limited + Duration::from_secs(700))
         .await;
@@ -634,13 +687,158 @@ async fn without_a_call_left_the_next_run_asks_nothing_until_the_reset() {
     assert_eq!(states(&after), ["live"; 5]);
 }
 
+/// A GitHub without a network, whose answers wait until the test lets them go.
+#[derive(Clone)]
+struct Held<const SIGNED_IN: bool> {
+    answer: fn(&str) -> Answer,
+    calls: Arc<AtomicUsize>,
+    go: Arc<Semaphore>,
+}
+
+impl<const SIGNED_IN: bool> Held<SIGNED_IN> {
+    fn new(answer: fn(&str) -> Answer, go: usize) -> Self {
+        Self {
+            answer,
+            calls: Arc::default(),
+            go: Arc::new(Semaphore::new(go)),
+        }
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+
+    async fn deck(self, cache: PathBuf, now: OffsetDateTime) -> Value {
+        let mut options = Options::new(Some(cache));
+        options.now = now;
+        let deck = deck(self, &[Repo::parse("o/n").unwrap()], &options).await;
+        serde_json::to_value(deck.unwrap()).unwrap()
+    }
+}
+
+impl<const SIGNED_IN: bool> Transport for Held<SIGNED_IN> {
+    const NAME: &'static str = if SIGNED_IN { "gh" } else { "public" };
+    const SIGNED_IN: bool = SIGNED_IN;
+
+    fn base(&self) -> &str {
+        GITHUB
+    }
+
+    async fn get(&self, path: &str, _: Option<&str>) -> Result<Response, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let _go = self.go.acquire().await.unwrap();
+        let answer = (self.answer)(path);
+        let lower = |(key, value): (String, String)| (key.to_ascii_lowercase(), value);
+        Ok(Response {
+            status: answer.status,
+            headers: answer.headers.into_iter().map(lower).collect(),
+            body: answer.body.into(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn two_decks_at_once_share_what_github_said_about_calls() {
+    let cache = folder("overlap");
+    // This one starts first, with nothing known, and its answers are slow and good.
+    let slow = Held::<false>::new(|path| counted(path, GITHUB, 40), 0);
+    let first = tokio::spawn(slow.clone().deck(cache.clone(), NOW));
+    while slow.calls() < 4 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // Meanwhile another one is told to wait, and that fewer calls are left.
+    let limited = Held::<false>::new(
+        |path| {
+            let mut answer = counted(path, GITHUB, 3);
+            answer.status = 429;
+            answer.headers.push(("Retry-After".into(), "600".into()));
+            answer
+        },
+        99,
+    );
+    limited.clone().deck(cache.clone(), NOW).await;
+    slow.go.add_permits(99);
+    let first = first.await.unwrap();
+    assert_eq!(
+        slow.calls(),
+        4,
+        "it learns of the pause before its next call"
+    );
+    assert_eq!(
+        first["rate"]["left"], 3,
+        "within one hour the lower number is newer"
+    );
+
+    let next = Held::<false>::new(|path| counted(path, GITHUB, 40), 99);
+    let deck = next
+        .clone()
+        .deck(cache, NOW + Duration::from_secs(300))
+        .await;
+    assert_eq!(next.calls(), 0, "the slow deck did not wipe out the pause");
+    assert_eq!(deck["rate"]["left"], 3);
+    let until = deck["rate"]["blocked_until"].as_str().unwrap();
+    assert!(until.starts_with("2026-12-25T12:10:0"), "{until}");
+}
+
+#[tokio::test]
+async fn without_a_repository_nothing_is_known() {
+    let fake = Fake::start().await;
+    let deck = fake.deck_of(&[], None, NOW).await;
+    assert_eq!(fake.requests().len(), 0);
+    assert_eq!(states(&deck), ["unknown"; 5]);
+    for part in PARTS {
+        assert_eq!(reason(&deck, part), "no repository was asked for");
+        for list in [
+            "open",
+            "items",
+            "matrix",
+            "slowest_jobs",
+            "flaky_tests",
+            "days",
+            "by_repo",
+        ] {
+            assert!(
+                deck[part].get(list).is_none_or(Value::is_null),
+                "{part} {list}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn checks_that_were_not_read_to_the_end_are_named() {
+    let fake = Fake::start().await;
+    let base = fake.base.clone();
+    fake.rule(move |path| {
+        let next = format!("<{base}{path}&page=2>; rel=\"next\"");
+        let list = json!({"check_runs": [
+            {"name": "unit", "status": "completed", "conclusion": "success"},
+        ]});
+        let endless = path.contains(&sha(11)) && path.contains("/check-runs");
+        endless.then(|| answer(200, &[("Link", &next)], list))
+    });
+    let deck = fake.deck(None, NOW).await;
+    let pull = &deck["pulls"]["items"][1];
+    assert_eq!(pull["number"], 11);
+    assert_eq!(
+        pull["checks_state"],
+        Value::Null,
+        "a later one may have failed"
+    );
+    assert_eq!(pull["checks"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        reason(&deck, "pulls"),
+        "unknown for 1: checks (only the first 5 were read)"
+    );
+}
+
 #[tokio::test]
 async fn what_may_no_longer_be_seen_is_not_shown_from_the_cache() {
     let fake = Fake::start().await;
     let cache = folder("gone");
     fake.deck(Some(&cache), NOW).await;
     fake.rule(|_| Some(answer(404, &[], "{}")));
-    let later = NOW + Duration::from_secs(120);
+    let later = NOW + PAUSE;
     let deck = fake.deck(Some(&cache), later).await;
     assert_eq!(states(&deck), ["unknown"; 5]);
     // It was removed, so it does not come back when GitHub is away either.
@@ -686,6 +884,113 @@ async fn long_histories_stop_and_leave_the_rest_unknown() {
     assert_eq!(days[364 - 12]["total"], Value::Null);
     assert_eq!(days[0]["agent"], Value::Null);
     assert_eq!(commits["by_repo"][0]["total"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_long_history_is_read_by_month_and_a_gap_stays_in_its_month() {
+    fn busy(path: &str) -> Answer {
+        let Some((_, query)) = path.split_once("/commits?since=") else {
+            return world(path, GITHUB);
+        };
+        let next = format!("<{GITHUB}{path}&page=2>; rel=\"next\"");
+        let page: u32 = query
+            .split_once("&page=")
+            .map_or(1, |(_, n)| n.parse().unwrap());
+        let list = |from: u32, date: &str| {
+            let list: Vec<Value> = (from..from + 100).map(|n| commit(n, date, "x")).collect();
+            json!(list)
+        };
+        match query.split_once("until=").map(|(_, until)| &until[..7]) {
+            // Never ends, so the 10th and what is before it stays unknown.
+            Some("2026-06") => {
+                let first = path.split("&page=").next().unwrap();
+                let next = format!("<{GITHUB}{first}&page={}>; rel=\"next\"", page + 1);
+                let date = if page < 30 {
+                    "2026-06-20T12:00:00Z"
+                } else {
+                    "2026-06-10T12:00:00Z"
+                };
+                answer(200, &[("Link", &next)], list(page * 1000, date))
+            }
+            Some("2026-08") => answer(502, &[], ""),
+            Some("2026-03") if page == 1 => answer(
+                200,
+                &[("Link", &next)],
+                list(100_000, "2026-03-31T23:59:59Z"),
+            ),
+            Some("2026-03") => answer(200, &[], list(200_000, "2026-03-01T00:00:00Z")),
+            Some(_) => answer(200, &[], "[]"),
+            None => answer(200, &[("Link", &next)], list(1, "2026-12-25T01:00:00Z")),
+        }
+    }
+    let deck = Held::<true>::new(busy, 99)
+        .deck(folder("months"), NOW)
+        .await;
+    let commits = &deck["commits"];
+    assert_eq!(commits["source"]["state"], "live");
+    assert_eq!(
+        reason(&deck, "commits"),
+        "unknown for 1: a month of commits (GitHub answered with status 502); \
+         2 months were not read to the end"
+    );
+    assert_eq!(commits["repos"][0]["truncated"], true);
+    let day = |date: &str| {
+        let days = commits["by_repo"][0]["days"].as_array().unwrap();
+        days.iter().find(|d| d["date"] == date).unwrap()["total"].clone()
+    };
+    assert_eq!(
+        (day("2026-03-01"), day("2026-03-31")),
+        (json!(100), json!(100))
+    );
+    assert_eq!((day("2026-02-28"), day("2025-12-26")), (json!(0), json!(0)));
+    assert_eq!(
+        (day("2026-06-20"), day("2026-06-11")),
+        (json!(2900), json!(0))
+    );
+    assert_eq!(
+        (day("2026-06-10"), day("2026-06-01")),
+        (Value::Null, Value::Null)
+    );
+    assert_eq!(
+        (day("2026-08-01"), day("2026-08-31")),
+        (Value::Null, Value::Null)
+    );
+    assert_eq!((day("2026-07-31"), day("2026-09-01")), (json!(0), json!(0)));
+    assert_eq!(commits["by_repo"][0]["total"], Value::Null);
+}
+
+#[tokio::test]
+async fn every_deck_gets_further_back_in_the_finished_runs() {
+    let fake = Fake::start().await;
+    fake.rule(|path| {
+        if path.contains("/actions/runs?") {
+            let runs = (1..=20).map(|n| run(n, n, 1, "completed", json!("success")));
+            return Some(answer(
+                200,
+                &[],
+                json!({"workflow_runs": runs.collect::<Vec<_>>()}),
+            ));
+        }
+        let list = json!({"jobs": [job(1, "unit", "success", "00:00", "01:00")]});
+        path.contains("/jobs?").then(|| answer(200, &[], list))
+    });
+    let cache = folder("further");
+    let mut asked = Vec::new();
+    let mut known = Vec::new();
+    for n in 0..4 {
+        let deck = fake.deck(Some(&cache), NOW + PAUSE * n).await;
+        let matrix = &deck["actions"]["matrix"][0];
+        assert_eq!(matrix["runs_finished"], 20);
+        known.push(matrix["runs_with_jobs"].as_u64().unwrap());
+        let requests = fake.requests().into_iter().filter(|r| r.contains("/jobs?"));
+        asked.extend(requests.map(|r| r.lines().next().unwrap().to_string()));
+        assert_eq!(asked.len() as u64, known[known.len() - 1]);
+    }
+    assert!(known[0] < known[1] && known[1] < known[2], "{known:?}");
+    assert_eq!(known[3], 20);
+    asked.sort();
+    asked.dedup();
+    assert_eq!(asked.len(), 20, "none was asked for twice");
 }
 
 #[tokio::test]
@@ -918,8 +1223,24 @@ async fn fake_gh(test: &str) -> PathBuf {
     // A link to a file that already exists: one just written could still be busy.
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-gh");
     symlink(script, dir.join("gh")).unwrap();
+    let mut paths: Vec<String> = Vec::new();
     for request in fake.requests() {
-        let path = &request.split(' ').nth(1).unwrap()[1..];
+        paths.push(request.split(' ').nth(1).unwrap()[1..].to_string());
+    }
+    let mut from = "2025-12-26".to_string();
+    for (year, month, last) in [(2025, 12, 31), (2026, 1, 31), (2026, 2, 28), (2026, 3, 31)]
+        .into_iter()
+        .chain((4..=12).map(|m| (2026, m, if [4, 6, 9, 11].contains(&m) { 30 } else { 31 })))
+    {
+        if year == 2026 {
+            from = format!("{year}-{month:02}-01");
+        }
+        let until = format!("{year}-{month:02}-{last}T23:59:59Z");
+        paths.push(format!(
+            "repos/o/n/commits?since={from}T00:00:00Z&until={until}&per_page=100"
+        ));
+    }
+    for path in &paths {
         let answer = world(path, GITHUB);
         let plain = |c: char| if c.is_ascii_alphanumeric() { c } else { '_' };
         let mut text = "HTTP/2.0 200 OK\nEtag: \"fake\"\r\nX-Ratelimit-Limit: 5000\r\n\
@@ -984,6 +1305,57 @@ async fn gh_gives_the_same_deck_with_fixed_arguments() {
 }
 
 #[tokio::test]
+async fn the_log_names_the_tests_that_no_tool_reported() {
+    for old_gh in [false, true] {
+        let dir = fake_gh(if old_gh { "log-old" } else { "log-new" }).await;
+        if old_gh {
+            fs::write(dir.join("old"), "").unwrap();
+        }
+        let head = "HTTP/2.0 200 OK\nContent-Type: text/plain\r\n\r\n";
+        let notes =
+            json!([{"path": ".github", "annotation_level": "failure", "message": "exit code 1"}]);
+        let notes = format!("{head}{notes}");
+        fs::write(
+            dir.join("repos_o_n_check_runs_1_annotations_per_page_100"),
+            notes,
+        )
+        .unwrap();
+        let failed = |deck: &Value| deck["actions"]["flaky_tests"][0]["failed_tests"].clone();
+
+        // GitHub no longer has the log.
+        let deck = deck_from(&dir, NOW).await;
+        assert_eq!(failed(&deck), Value::Null, "nobody could say");
+        assert!(
+            reason(&deck, "actions").contains("unknown for 1: tests of a flaky job (not found")
+        );
+
+        let log = "2026-12-24T10:00:59Z \u{1b}[31mnot ok 4 - opens the \u{202e}window\u{1b}[0m token=hush\n\
+            2026-12-24T10:00:59Z password=hush\n";
+        fs::write(
+            dir.join("repos_o_n_actions_jobs_1_logs"),
+            format!("{head}{log}"),
+        )
+        .unwrap();
+        let deck = deck_from(&dir, NOW).await;
+        let want = json!([{"path": null, "line": null, "text": "opens the window token=hush"}]);
+        assert_eq!(failed(&deck), want);
+        assert_eq!(reason(&deck, "actions"), "");
+        // The log itself is not kept, and it is not asked for again.
+        for file in fs::read_dir(dir.join("cache/gh")).unwrap() {
+            let text = fs::read_to_string(file.unwrap().path()).unwrap();
+            assert!(!text.contains("password"));
+        }
+        fs::remove_file(dir.join("log")).unwrap();
+        assert_eq!(failed(&deck_from(&dir, NOW + PAUSE).await), want);
+        assert!(
+            !fs::read_to_string(dir.join("log"))
+                .unwrap()
+                .contains("/logs")
+        );
+    }
+}
+
+#[tokio::test]
 async fn gh_that_fails_says_why_and_nothing_else() {
     let dir = fake_gh("gh-fails").await;
     let now = NOW;
@@ -1003,6 +1375,22 @@ async fn gh_that_fails_says_why_and_nothing_else() {
     let hung = tokio::time::timeout(Duration::from_secs(10), work).await;
     let hung = serde_json::to_value(hung.unwrap().unwrap()).unwrap();
     assert_eq!(reason(&hung, "pulls"), "GitHub did not answer in time");
+    // Nothing of it is left, on the same kind of runtime as the command has. A process that ended
+    // but that nobody waited for still counts for `kill -0`.
+    let hung = fs::read_to_string(dir.join("pids")).unwrap();
+    assert!(hung.lines().count() >= 1);
+    let alive = |pid: &str| {
+        let look = Command::new("kill").args(["-0", pid]).output().unwrap();
+        look.status.success()
+    };
+    for pid in hung.lines() {
+        let mut looks = 0;
+        while alive(pid) {
+            looks += 1;
+            assert!(looks < 200, "{pid} is still there");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
     fs::remove_file(dir.join("gh")).unwrap();
     let got = deck_from(&dir, now).await;
     assert_eq!(reason(&got, "pulls"), "gh cannot be started");
@@ -1031,12 +1419,24 @@ async fn the_command_prints_one_deck() {
     );
     assert_eq!(deck["issues"]["source"]["state"], "live");
     assert!(dir.join("xdg/veta-github/gh").is_dir());
+    assert_eq!(
+        deck["unreleased"]["items"][0]["commits"][1]["kind"],
+        "person"
+    );
+    let out = run(&["deck", "--repo", "o/n", "--agent", "A FRIEND"]);
+    let deck: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        deck["unreleased"]["items"][0]["commits"][1]["kind"],
+        "agent"
+    );
 
     for bad in [
         &["deck"][..],
         &["deck", "--repo"],
         &["deck", "--repo", "o/n;id"],
         &["deck", "--repo", "o/n", "--write"],
+        &["deck", "--repo", "o/n", "--agent"],
+        &["deck", "--repo", "o/n", "--agent", "--public"],
         &["--repo", "o/n"],
         &[],
     ] {

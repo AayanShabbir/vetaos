@@ -58,17 +58,20 @@ struct Comparison {
     commits: Vec<RawCommit>,
 }
 
-fn shape(raw: RawCommit) -> Commit {
+fn shape(raw: RawCommit, agents: &[String]) -> Commit {
     Commit {
         title: raw.title(),
-        kind: raw.kind(),
+        kind: raw.kind(agents),
         committed_at: raw.date(),
         author: login(raw.author),
         sha: raw.sha,
     }
 }
 
-pub(crate) async fn read<T: Transport>(reader: &Reader<'_, T>) -> Result<Pages<Unreleased>, Error> {
+pub(crate) async fn read<T: Transport>(
+    reader: &Reader<'_, T>,
+    agents: &[String],
+) -> Result<Pages<Unreleased>, Error> {
     let repo: RawRepo = reader.get("").await?;
     let branch = encode(&repo.default_branch);
     // The repository was just seen, so "not found" can only mean that there is no release.
@@ -95,7 +98,7 @@ pub(crate) async fn read<T: Transport>(reader: &Reader<'_, T>) -> Result<Pages<U
             published_at: release.published_at,
         }),
         count,
-        commits,
+        commits: commits.map(|list| list.into_iter().map(|raw| shape(raw, agents)).collect()),
     };
     Ok(Pages {
         items: vec![item],
@@ -103,7 +106,7 @@ pub(crate) async fn read<T: Transport>(reader: &Reader<'_, T>) -> Result<Pages<U
     })
 }
 
-type Found = (Option<u64>, Option<Vec<Commit>>);
+type Found = (Option<u64>, Option<Vec<RawCommit>>);
 
 /// GitHub lists a comparison oldest first, so the newest are on the last page.
 async fn since<T: Transport>(
@@ -116,9 +119,7 @@ async fn since<T: Transport>(
         // Only the first page carries the changed files, and they can be huge.
         Err(Error::TooLarge) => {
             let second: Comparison = reader.get(&page(2)).await?;
-            reader
-                .miss("the commits themselves", Some(&Error::TooLarge))
-                .await;
+            reader.miss("the commits themselves", Error::TooLarge).await;
             return Ok((Some(second.total_commits), None));
         }
         other => other?,
@@ -138,14 +139,14 @@ async fn since<T: Transport>(
         {
             Ok(list) => list,
             Err(err) => {
-                reader.miss("the newest commits", Some(&err)).await;
+                reader.miss("the newest commits", err).await;
                 return Ok((Some(count), None));
             }
         };
     }
     newest.reverse();
     newest.truncate(100);
-    Ok((Some(count), Some(newest.into_iter().map(shape).collect())))
+    Ok((Some(count), Some(newest)))
 }
 
 async fn last_two<T: Transport>(
@@ -166,7 +167,7 @@ async fn last_two<T: Transport>(
 
 async fn everything<T: Transport>(reader: &Reader<'_, T>, branch: &str) -> Result<Found, Error> {
     let path = format!("/commits?sha={branch}&per_page={PAGE}");
-    let newest = match reader.pages::<Vec<RawCommit>>(&path, None, 1).await {
+    let newest = match reader.pages::<Vec<RawCommit>>(&path, 1).await {
         Ok(newest) => newest,
         Err(Error::Empty) => return Ok((Some(0), Some(Vec::new()))),
         Err(err) => return Err(err),
@@ -177,10 +178,10 @@ async fn everything<T: Transport>(reader: &Reader<'_, T>, branch: &str) -> Resul
         match reader.count(&format!("/commits?sha={branch}")).await {
             Ok(count) => Some(count),
             Err(err) => {
-                reader.miss("the count of commits", Some(&err)).await;
+                reader.miss("the count of commits", err).await;
                 None
             }
         }
     };
-    Ok((count, Some(newest.items.into_iter().map(shape).collect())))
+    Ok((count, Some(newest.items)))
 }

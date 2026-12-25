@@ -4,7 +4,10 @@ here=$(dirname "$0")
 printf '%s\n' "$*" >> "$here/log"
 echo 'gh: token ghx_fake_secret in /private/path' >&2
 [ -e "$here/signed-out" ] && exit 4
-[ -e "$here/hang" ] && exec sleep 60
+if [ -e "$here/hang" ]; then
+    echo $$ >> "$here/pids"
+    exec sleep 60
+fi
 for path; do :; done
 file=$here/$(printf '%s' "$path" | tr -c 'A-Za-z0-9' _)
 if [ ! -e "$file" ]; then
@@ -15,6 +18,17 @@ case "$*" in
     *'If-None-Match: "fake"'*)
         printf 'HTTP/2.0 304 Not Modified\nEtag: "fake"\r\n\r\n'
         exit 1
+        ;;
+esac
+# A new gh wants a flag before it prints colours, and an old one does not know that flag.
+esc=$(printf '\033')
+case "$*" in
+    *--allow-escape-sequences*) [ -e "$here/old" ] && exit 1 ;;
+    *)
+        if [ ! -e "$here/old" ] && grep -q "$esc" "$file"; then
+            sed '/^\r*$/q' "$file"
+            exit 1
+        fi
         ;;
 esac
 cat "$file"

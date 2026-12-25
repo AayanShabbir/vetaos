@@ -76,12 +76,28 @@ impl Transport for Gh {
     }
 
     async fn get(&self, path: &str, etag: Option<&str>) -> Result<Response, Error> {
+        if !path.ends_with("/logs") {
+            return self.run(path, etag, false).await;
+        }
+        // Logs have colours. A new gh refuses to print them without this flag, an old one does not know it.
+        match self.run(path, etag, true).await {
+            Err(Error::Unreachable) => self.run(path, etag, false).await,
+            other => other,
+        }
+    }
+}
+
+impl Gh {
+    async fn run(&self, path: &str, etag: Option<&str>, raw: bool) -> Result<Response, Error> {
         let mut command = Command::new(&self.program);
         command
             .args(["api", "--method", "GET", "--include"])
             .args(["--hostname", "github.com"])
             .args(["--header", &format!("Accept: {ACCEPT}")])
             .args(["--header", &format!("X-GitHub-Api-Version: {API_VERSION}")]);
+        if raw {
+            command.arg("--allow-escape-sequences");
+        }
         if let Some(etag) = etag {
             command.args(["--header", &format!("If-None-Match: {etag}")]);
         }

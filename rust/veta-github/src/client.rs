@@ -1,5 +1,6 @@
 //! One reader for a whole deck: kept answers first, then GitHub, never more or faster than GitHub allows.
 use std::collections::BTreeMap;
+use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -14,7 +15,7 @@ use tokio::time::{Instant, timeout_at};
 use crate::cache::{Cache, Entry};
 use crate::source::{Source, State};
 use crate::transport::{Response, Transport};
-use crate::{Error, Options, Repo};
+use crate::{Error, Options, Repo, Text};
 
 const AT_ONCE: usize = 4;
 const CALL_LIMIT: Duration = Duration::from_secs(20);
@@ -26,6 +27,8 @@ const MAX_PAUSE_SECONDS: i64 = 24 * 60 * 60;
 /// GitHub says 60. A longer one would hide changes.
 const MAX_FRESH_SECONDS: i64 = 300;
 const RATE_FILE: &str = "rate.json";
+/// Without sign-in an unchanged answer costs a call too, and a deck needs about 25 of the 60 of an hour.
+const SAVING_SECONDS: i64 = 30 * 60;
 
 /// What GitHub said about calls. It is kept on disk, so the next run also waits.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -52,24 +55,38 @@ impl Gate {
         self.blocked_until.max(reset).filter(|until| *until > now)
     }
 
-    fn note(&mut self, response: &Response, now: OffsetDateTime) {
+    /// What one answer says about calls.
+    fn of(response: &Response, now: OffsetDateTime) -> Self {
         let number = |name| response.header(name)?.parse::<u64>().ok();
         let left = number("x-ratelimit-remaining");
-        let reset = number("x-ratelimit-reset")
+        let resets_at = number("x-ratelimit-reset")
             .and_then(|at| OffsetDateTime::from_unix_timestamp(at.try_into().ok()?).ok());
-        if let (Some(left), Some(reset)) = (left, reset) {
-            // Answers can arrive out of order: within one hour the lowest number is the newest.
-            let same_hour = self.resets_at == Some(reset) && reset > now;
-            self.left = Some(match self.left {
-                Some(old) if same_hour => old.min(left),
-                _ => left,
-            });
-            self.resets_at = Some(reset);
-            self.limit = number("x-ratelimit-limit");
-            self.as_of = Some(now);
+        let mut said = Self {
+            blocked_until: asked_to_wait(response, left, resets_at, now),
+            ..Self::default()
+        };
+        if left.is_some() && resets_at.is_some() {
+            said.limit = number("x-ratelimit-limit");
+            (said.left, said.resets_at, said.as_of) = (left, resets_at, Some(now));
         }
-        if let Some(until) = asked_to_wait(response, left, reset, now) {
-            self.blocked_until = self.blocked_until.max(Some(until));
+        said
+    }
+
+    /// Takes in what another answer or another process knows. The order does not matter: a pause is
+    /// never made shorter, and within one hour the lowest number of calls is the newest.
+    fn absorb(&mut self, other: &Self, now: OffsetDateTime) {
+        self.blocked_until = self.blocked_until.max(other.blocked_until);
+        let open = |gate: &Self| gate.resets_at.is_some_and(|at| at > now);
+        if self.resets_at == other.resets_at {
+            self.left = self.left.into_iter().chain(other.left).min();
+            self.as_of = self.as_of.max(other.as_of);
+        } else if (open(other), other.as_of, other.resets_at)
+            > (open(self), self.as_of, self.resets_at)
+        {
+            self.limit = other.limit;
+            self.left = other.left;
+            self.resets_at = other.resets_at;
+            self.as_of = other.as_of;
         }
     }
 }
@@ -129,7 +146,39 @@ struct Got<V> {
     value: V,
     link: Option<String>,
     as_of: OffsetDateTime,
-    old: Option<Error>,
+    old: Option<Kept>,
+}
+
+/// Why a kept copy is used although GitHub allows to ask again.
+#[derive(Clone)]
+enum Kept {
+    Saving,
+    Failed(Error),
+}
+
+impl fmt::Display for Kept {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Saving => write!(
+                f,
+                "without sign-in GitHub is asked again after {} minutes",
+                SAVING_SECONDS / 60
+            ),
+            Self::Failed(err) => err.fmt(f),
+        }
+    }
+}
+
+/// Turns a body into the JSON that is kept.
+type Shrink = fn(Vec<u8>) -> Option<String>;
+
+fn as_it_is(body: Vec<u8>) -> Option<String> {
+    String::from_utf8(body).ok()
+}
+
+/// Keeps only the fields that this crate reads.
+fn only_known<V: Serialize + DeserializeOwned>(body: Vec<u8>) -> Option<String> {
+    serde_json::to_string(&serde_json::from_slice::<V>(&body).ok()?).ok()
 }
 
 impl<T: Transport> Client<T> {
@@ -166,8 +215,20 @@ impl<T: Transport> Client<T> {
     }
 
     pub async fn rate(&self) -> (Gate, u32) {
+        self.learn().await;
         let gate = self.gate.lock().await.clone();
         (gate, self.calls.load(Ordering::Relaxed))
+    }
+
+    /// Another process may have been told to wait since this one started.
+    async fn learn(&self) {
+        if let Some(cache) = self.cache.clone()
+            && let Some(kept) = blocking(move || cache.read::<Gate>(RATE_FILE))
+                .await
+                .flatten()
+        {
+            self.gate.lock().await.absorb(&kept, self.now());
+        }
     }
 
     /// `version` marks an answer that can never change while the version stays the same.
@@ -175,6 +236,7 @@ impl<T: Transport> Client<T> {
         &self,
         path: &str,
         version: Option<u64>,
+        shrink: Shrink,
         budget: &AtomicU32,
     ) -> Result<Got<V>, Error> {
         let mut key = format!("{}{path}", self.transport.base());
@@ -197,29 +259,32 @@ impl<T: Transport> Client<T> {
                 if version.is_some() || (0..entry.max_age).contains(&age) {
                     return Ok(got(entry, value, None));
                 }
+                if !T::SIGNED_IN && (0..SAVING_SECONDS).contains(&age) {
+                    return Ok(got(entry, value, Some(Kept::Saving)));
+                }
                 Some((entry, value))
             }
             None => None,
         };
         let etag = old.as_ref().and_then(|(entry, _)| entry.etag.clone());
         let answer = self.call(path, etag.as_deref(), budget).await;
-        let fresh = answer.and_then(|answer| {
+        let fresh = answer.and_then(|mut answer| {
             if answer.status == 304 {
                 return Ok((answer, None));
             }
-            let body = std::str::from_utf8(&answer.body).map_err(|_| Error::Malformed)?;
-            let value = serde_json::from_str::<V>(body).map_err(|_| Error::Malformed)?;
-            Ok((answer, Some(value)))
+            let body = shrink(std::mem::take(&mut answer.body)).ok_or(Error::Malformed)?;
+            let value = serde_json::from_str::<V>(&body).map_err(|_| Error::Malformed)?;
+            Ok((answer, Some((body, value))))
         });
         match (fresh, old) {
-            (Ok((answer, Some(value))), _) => {
+            (Ok((answer, Some((body, value)))), _) => {
                 let entry = Entry {
                     key,
                     etag: answer.header("etag").filter(|e| is_etag(e)).map(Into::into),
                     link: answer.header("link").map(Into::into),
                     max_age: max_age(&answer),
                     fetched_at: self.now(),
-                    body: String::from_utf8(answer.body).map_err(|_| Error::Malformed)?,
+                    body,
                 };
                 self.save(&entry).await;
                 Ok(got(entry, value, None))
@@ -231,7 +296,9 @@ impl<T: Transport> Client<T> {
                 Ok(got(entry, value, None))
             }
             (Ok((_, None)), None) => Err(Error::Malformed),
-            (Err(err), Some((entry, value))) if err.keeps_old() => Ok(got(entry, value, Some(err))),
+            (Err(err), Some((entry, value))) if err.keeps_old() => {
+                Ok(got(entry, value, Some(Kept::Failed(err))))
+            }
             (Err(err), _) => {
                 if !err.keeps_old() {
                     self.remove(key).await;
@@ -256,6 +323,7 @@ impl<T: Transport> Client<T> {
             return Err(Error::Budget);
         }
         let reserve = if T::SIGNED_IN { RESERVE } else { 0 };
+        self.learn().await;
         {
             let mut gate = self.gate.lock().await;
             if let Some(until) = gate.closed_until(self.now(), reserve) {
@@ -270,22 +338,31 @@ impl<T: Transport> Client<T> {
         let limit = self.deadline.min(Instant::now() + CALL_LIMIT);
         let answer = timeout_at(limit, self.transport.get(path, etag)).await;
         let now = self.now();
-        let mut gate = self.gate.lock().await;
-        gate.in_flight -= 1;
-        let answer = answer.map_err(|_| Error::TimedOut)??;
-        gate.note(&answer, now);
+        let (answer, said) = {
+            // In one step: between the two, a call that ended would count as one that is left.
+            let mut gate = self.gate.lock().await;
+            gate.in_flight -= 1;
+            let answer = answer.map_err(|_| Error::TimedOut)??;
+            let said = Gate::of(&answer, now);
+            gate.absorb(&said, now);
+            (answer, said)
+        };
+        let blocked_until = said.blocked_until;
         if let Some(cache) = self.cache.clone() {
-            // Under the lock, so that an older state cannot overwrite a newer one.
-            let gate = gate.clone();
-            blocking(move || cache.write(RATE_FILE, &gate)).await;
+            // Merged into what is there, so it does not matter which process or answer comes last.
+            blocking(move || {
+                cache.update(RATE_FILE, |kept: Option<Gate>| {
+                    let mut gate = kept.unwrap_or_default();
+                    gate.absorb(&said, now);
+                    gate
+                });
+            })
+            .await;
         }
         match answer.status {
             200 | 304 => Ok(answer),
             401 => Err(Error::SignIn),
-            403 | 429 => Err(gate
-                .blocked_until
-                .filter(|until| *until > now)
-                .map_or(Error::Denied, Error::Limited)),
+            403 | 429 => Err(blocked_until.map_or(Error::Denied, Error::Limited)),
             404 | 410 | 451 => Err(Error::NotFound),
             409 => Err(Error::Empty),
             other => Err(Error::Status(other)),
@@ -379,8 +456,8 @@ pub(crate) struct Pages<V> {
 #[derive(Default)]
 struct Seen {
     as_of: Option<OffsetDateTime>,
-    old: Option<Error>,
-    missed: BTreeMap<&'static str, (u32, Option<Error>)>,
+    old: Option<Kept>,
+    missed: BTreeMap<&'static str, (u32, String)>,
 }
 
 /// Reads one part of one repository, and remembers how sure the pieces were.
@@ -401,19 +478,24 @@ impl<'c, T: Transport> Reader<'c, T> {
         }
     }
 
-    async fn ask<V: DeserializeOwned>(
-        &self,
-        path: &str,
-        version: Option<u64>,
-    ) -> Result<Got<V>, Error> {
-        let got = self.client.fetch(path, version, &self.calls).await?;
-        // What can never change is as good as new.
-        if version.is_none() {
-            let mut seen = self.seen.lock().await;
-            seen.as_of = Some(seen.as_of.map_or(got.as_of, |old| old.min(got.as_of)));
-            if got.old.is_some() {
-                seen.old.clone_from(&got.old);
-            }
+    /// Sets calls aside for later, at most half of what is there. Give the number back to `release`.
+    pub fn hold(&self, calls: u32) -> u32 {
+        let calls = calls.min(self.calls.load(Ordering::Relaxed) / 2);
+        self.calls.fetch_sub(calls, Ordering::Relaxed);
+        calls
+    }
+
+    pub fn release(&self, calls: u32) {
+        self.calls.fetch_add(calls, Ordering::Relaxed);
+    }
+
+    async fn ask<V: DeserializeOwned>(&self, path: &str) -> Result<Got<V>, Error> {
+        let got = self.client.fetch(path, None, as_it_is, &self.calls).await?;
+        let mut seen = self.seen.lock().await;
+        seen.as_of = Some(seen.as_of.map_or(got.as_of, |old| old.min(got.as_of)));
+        // A failure is worth more words than a pause we chose ourselves.
+        if got.old.is_some() && !matches!(seen.old, Some(Kept::Failed(_))) {
+            seen.old.clone_from(&got.old);
         }
         Ok(got)
     }
@@ -421,20 +503,52 @@ impl<'c, T: Transport> Reader<'c, T> {
     /// `path` starts after `repos/owner/name`.
     pub async fn get<V: DeserializeOwned>(&self, path: &str) -> Result<V, Error> {
         let path = format!("repos/{}{path}", self.repo);
-        Ok(self.ask(&path, None).await?.value)
+        Ok(self.ask(&path).await?.value)
     }
 
     /// Follows GitHub's own `next` links. A page that fails after the first one keeps what is there.
-    pub async fn pages<P: Page>(
+    pub async fn pages<P: Page>(&self, path: &str, most: u32) -> Result<Pages<P::Item>, Error> {
+        self.follow::<P>(path, most, None).await
+    }
+
+    /// Like `pages`, for a list that can never change while `version` stays the same. It is asked
+    /// for once, only what is needed is kept, and it is as good as new.
+    pub async fn settled<P: Page + Serialize>(
         &self,
         path: &str,
-        version: Option<u64>,
+        version: u64,
         most: u32,
+    ) -> Result<Pages<P::Item>, Error> {
+        self.follow::<P>(path, most, Some((version, only_known::<P>)))
+            .await
+    }
+
+    /// What `find` picks from a text that can never change. The text itself is not kept.
+    pub async fn picked(&self, path: &str, find: Shrink) -> Result<Vec<Text>, Error> {
+        let path = format!("repos/{}{path}", self.repo);
+        let got = self.client.fetch(&path, Some(0), find, &self.calls).await?;
+        Ok(got.value)
+    }
+
+    async fn follow<P: Page>(
+        &self,
+        path: &str,
+        most: u32,
+        settled: Option<(u64, Shrink)>,
     ) -> Result<Pages<P::Item>, Error> {
         let mut path = format!("repos/{}{path}", self.repo);
         let mut items = Vec::new();
         for page in 1.. {
-            let got = match self.ask::<P>(&path, version).await {
+            let got = match settled {
+                None => self.ask::<P>(&path).await,
+                Some((version, shrink)) => {
+                    let client = self.client;
+                    client
+                        .fetch(&path, Some(version), shrink, &self.calls)
+                        .await
+                }
+            };
+            let got = match got {
                 Ok(got) => got,
                 Err(err) if page > 1 => {
                     let cut = Some(format!("page {page} is missing: {err}"));
@@ -462,7 +576,7 @@ impl<'c, T: Transport> Reader<'c, T> {
     /// How many entries a list has, from the number of its last page with one entry each.
     pub async fn count(&self, path: &str) -> Result<u64, Error> {
         let path = format!("repos/{}{path}&per_page=1", self.repo);
-        let got = self.ask::<Vec<serde::de::IgnoredAny>>(&path, None).await?;
+        let got = self.ask::<Vec<serde::de::IgnoredAny>>(&path).await?;
         let Some(link) = got.link else {
             return Ok(got.value.len() as u64);
         };
@@ -475,14 +589,11 @@ impl<'c, T: Transport> Reader<'c, T> {
             .ok_or(Error::Malformed)
     }
 
-    /// Notes a detail that stays unknown while the rest of the part is fine.
-    pub async fn miss(&self, what: &'static str, err: Option<&Error>) {
+    /// Notes a detail that stays unknown while the rest of the part is fine, and why.
+    pub async fn miss(&self, what: &'static str, why: impl fmt::Display) {
         let mut seen = self.seen.lock().await;
         let entry = seen.missed.entry(what).or_default();
-        entry.0 += 1;
-        if err.is_some() {
-            entry.1 = err.cloned();
-        }
+        *entry = (entry.0 + 1, why.to_string());
     }
 
     pub async fn source(&self, failed: Option<&Error>) -> Source {
@@ -491,14 +602,11 @@ impl<'c, T: Transport> Reader<'c, T> {
         }
         let seen = self.seen.lock().await;
         let mut reasons = Vec::new();
-        if let Some(err) = &seen.old {
-            reasons.push(format!("a kept copy is shown: {err}"));
+        if let Some(why) = &seen.old {
+            reasons.push(format!("a kept copy is shown: {why}"));
         }
-        for (what, (count, err)) in &seen.missed {
-            let why = err
-                .as_ref()
-                .map_or(String::new(), |err| format!(" ({err})"));
-            reasons.push(format!("unknown for {count}: {what}{why}"));
+        for (what, (count, why)) in &seen.missed {
+            reasons.push(format!("unknown for {count}: {what} ({why})"));
         }
         Source {
             state: if seen.old.is_some() {
@@ -530,7 +638,7 @@ mod tests {
 
     fn wait_after(status: u16, headers: &[(&str, &str)], body: &str) -> Option<i64> {
         let mut gate = Gate::default();
-        gate.note(&answer(status, headers, body), NOW);
+        gate.absorb(&Gate::of(&answer(status, headers, body), NOW), NOW);
         let until = gate.closed_until(NOW, 0)?;
         Some((until - NOW).whole_seconds())
     }
@@ -578,7 +686,7 @@ mod tests {
                 ("x-ratelimit-remaining", left),
                 ("x-ratelimit-reset", &*reset),
             ];
-            gate.note(&answer(200, &headers, ""), NOW);
+            gate.absorb(&Gate::of(&answer(200, &headers, ""), NOW), NOW);
         }
         assert_eq!(gate.left, Some(10));
         assert!(gate.closed_until(NOW, 9).is_none());
@@ -589,8 +697,46 @@ mod tests {
             ("x-ratelimit-remaining", "59"),
             ("x-ratelimit-reset", &*next),
         ];
-        gate.note(&answer(200, &headers, ""), NOW);
+        gate.absorb(&Gate::of(&answer(200, &headers, ""), NOW), NOW);
         assert_eq!(gate.left, Some(59));
+    }
+
+    #[test]
+    fn notes_of_two_processes_can_be_merged_in_any_order() {
+        let at = |minutes| Some(NOW + time::Duration::minutes(minutes));
+        let gate = |left, resets_at, as_of, blocked_until| Gate {
+            limit: Some(60),
+            left: Some(left),
+            resets_at,
+            blocked_until,
+            as_of,
+            in_flight: 0,
+        };
+        let notes = [
+            gate(3, at(30), at(-2), at(10)),
+            gate(40, at(30), at(-1), None),
+            gate(55, at(-5), at(0), at(2)),
+        ];
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let mut all = Gate::default();
+            for n in order {
+                all.absorb(&notes[n], NOW);
+            }
+            assert_eq!(
+                all.left,
+                Some(3),
+                "{order:?}: an hour that is over says nothing"
+            );
+            assert_eq!(all.resets_at, at(30));
+            assert_eq!(all.blocked_until, at(10), "a pause is never made shorter");
+        }
     }
 
     #[test]

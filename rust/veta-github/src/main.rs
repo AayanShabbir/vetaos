@@ -6,14 +6,16 @@ use std::process::ExitCode;
 use veta_github::{Error, Gh, MAX_REPOS, Options, Public, Repo, deck};
 
 const USAGE: &str = "usage:
-  veta-github deck --repo OWNER/NAME [--repo OWNER/NAME ...] [--public]
+  veta-github deck --repo OWNER/NAME [--repo OWNER/NAME ...] [--public] [--agent NAME ...]
 Prints one JSON deck. Without --public it asks through gh and its sign-in.
+--agent names an agent that commits with a name or mail address this program does not know.
 Answers are kept in veta-github below XDG_CACHE_HOME or ~/.cache.
 exit: 0 the deck was printed (each part says how sure it is), 1 system error, 2 usage";
 
 struct Args {
     repos: Vec<Repo>,
     public: bool,
+    agents: Vec<String>,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -41,6 +43,7 @@ fn parse(args: &[OsString]) -> Option<Args> {
     let mut found = Args {
         repos: Vec::new(),
         public: false,
+        agents: Vec::new(),
     };
     while let Some((flag, after)) = rest.split_first() {
         rest = after;
@@ -49,6 +52,14 @@ fn parse(args: &[OsString]) -> Option<Args> {
         } else if flag == "--repo" {
             let (repo, after) = rest.split_first()?;
             found.repos.push(Repo::parse(repo.to_str()?)?);
+            rest = after;
+        } else if flag == "--agent" {
+            let (agent, after) = rest.split_first()?;
+            let agent = agent.to_str()?.trim();
+            if agent.is_empty() || agent.starts_with("--") {
+                return None;
+            }
+            found.agents.push(agent.to_string());
             rest = after;
         } else {
             return None;
@@ -60,7 +71,8 @@ fn parse(args: &[OsString]) -> Option<Args> {
 }
 
 async fn run(args: &Args) -> Result<(), String> {
-    let options = Options::new(cache_folder());
+    let mut options = Options::new(cache_folder());
+    options.agents.clone_from(&args.agents);
     let deck = if args.public {
         let public = Public::new().map_err(|err: Error| err.to_string())?;
         deck(public, &args.repos, &options).await
