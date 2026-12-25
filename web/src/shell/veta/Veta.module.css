@@ -1,0 +1,307 @@
+/* Veta: avatar, state line, chat, input. The drawer and the page lay out the same four parts. */
+.page {
+  /* The chat keeps a readable column; the stage and the lines run from edge to edge. */
+  --veta-pad: max(24px, calc((100% - 960px) / 2));
+
+  position: absolute;
+  inset: var(--shell-top, 0) 0 0 var(--shell-rail, 0);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--hv-surface);
+  color: var(--hv-text-primary);
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+/* Avatar: 40% of the height, whatever is drawn in it */
+.stage {
+  position: relative;
+  flex: 0 0 40%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--hv-surface-obsidian);
+  border-bottom: 1px solid var(--hv-edge-dim);
+}
+
+.avatar {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.placeholder {
+  width: auto;
+  height: 32%;
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  stroke-width: 1px;
+}
+
+.placeholder path {
+  vector-effect: non-scaling-stroke;
+}
+
+.head {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  pointer-events: none;
+}
+
+/* Solid grounds, so the words stay readable over any avatar. */
+.head > * {
+  background: var(--hv-surface);
+  pointer-events: auto;
+}
+
+.title {
+  margin: 0;
+  padding: 4px 8px;
+  font: 500 var(--type-body-size)/20px var(--font-mono);
+}
+
+.pill {
+  min-width: 0;
+  padding: 4px 8px;
+  overflow: hidden;
+  color: var(--hv-text-secondary);
+  font: 400 var(--type-label-size)/20px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* State line */
+.stateLine {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 var(--veta-pad, 16px);
+  border-bottom: 1px solid var(--hv-edge-dim);
+}
+
+.state {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--hv-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed {
+  color: var(--hv-text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.feed[data-feed='LIVE'] {
+  color: var(--hv-accent);
+}
+
+/* Colours of marks: each stands beside its word */
+.mark {
+  margin: 0;
+  color: var(--hv-text-secondary);
+}
+
+.state:is([data-state='thinking'], [data-state='working'], [data-state='speaking']),
+.mark:is([data-status='running'], [data-status='confirming']) {
+  color: var(--apple-blue);
+}
+
+.state[data-state='idle'],
+.mark:is([data-status='done'], [data-status='confirmed']) {
+  color: var(--hv-status-working);
+}
+
+.state[data-state='waiting'],
+.mark:is([data-status='pending'], [data-status='not_sent']) {
+  color: var(--hv-status-attention);
+}
+
+.state[data-state='failed'],
+.mark:is([data-status='failed'], [data-status='refused']),
+.card[data-status='unknown'] .mark {
+  color: var(--hv-status-offline);
+}
+
+/* Chat */
+.log {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+  padding: 16px var(--veta-pad, 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.log:focus-visible {
+  outline-offset: -1px;
+}
+
+.log p {
+  margin: 0;
+}
+
+.turn {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.ask {
+  padding: 8px;
+  background: var(--hv-panel-elevated);
+  white-space: pre-wrap;
+}
+
+.answer {
+  white-space: pre-wrap;
+}
+
+.label {
+  margin: 0;
+  color: var(--hv-text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.tools,
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  font: 400 var(--type-label-size)/20px var(--font-mono);
+  list-style: none;
+}
+
+.tools li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--hv-text-secondary);
+}
+
+.sources,
+.foot,
+.buttons,
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.source {
+  padding: 4px 8px;
+  border: 1px solid var(--border-hairline-strong);
+  color: var(--hv-accent);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  text-decoration: none;
+}
+
+.source:hover {
+  border-color: var(--hv-accent);
+  background: var(--hv-card-bg-hover);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--hv-edge-dim);
+}
+
+.card[data-status='pending'] {
+  border-color: var(--hv-status-attention);
+}
+
+.changes li {
+  padding-left: 2ch;
+  text-indent: -2ch;
+}
+
+.changes li::before {
+  content: '- ' / '';
+}
+
+.foot {
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.reason {
+  flex: 0 0 100%;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--hv-text-secondary);
+}
+
+.asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.askChip {
+  height: auto;
+  min-height: 28px;
+  padding: 4px 8px;
+  text-align: left;
+  white-space: normal;
+}
+
+/* Input */
+.form {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px var(--veta-pad, 16px);
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--hv-surface-obsidian);
+  color: var(--hv-text-primary);
+  caret-color: var(--hv-accent);
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+}
+
+.input::placeholder {
+  color: var(--hv-text-tertiary);
+  opacity: 1;
+}
+
+.input:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.toEnd {
+  margin-left: auto;
+}

@@ -14,18 +14,18 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   DEFAULT_SUB_TABS,
   ENGINE_ROUTE_MAP,
+  ENGINE_TAB_LABELS,
+  STATIONS,
   STATION_ROUTE_MAP,
   type AppleStationId,
   type EngineTabId,
   type StationId,
   type SubTabStation,
 } from '../data/shell';
+import { createVetaChat, type VetaChat, type VetaTurn } from './veta/chat';
+import { offlineClient, type VetaClient, type VetaScreen } from './veta/client';
 
-export interface AthenaMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-}
+export type AthenaMessage = VetaTurn;
 
 export interface StationResolution {
   domain: StationId;
@@ -167,7 +167,10 @@ export interface StationContextValue {
   spotlightOpen: boolean;
   athenaOpen: boolean;
   commandPaletteOpen: boolean;
-  athenaMessages: readonly AthenaMessage[];
+  /** The conversation. It is a store of its own, so a streamed answer does not redraw the stations. */
+  veta: VetaChat;
+  /** What Veta is told about where the owner is. */
+  vetaScreen: VetaScreen;
   draft: string;
   draftSavedAt: string | null;
   draftCaret: number;
@@ -189,7 +192,8 @@ export interface StationContextValue {
   openAthena: (initialPrompt?: string) => void;
   closeAthena: () => void;
   toggleAthena: () => void;
-  sendAthenaMessage: (text: string) => void;
+  /** Opens a place inside VetaOS by its path, and keeps the way back from Engine. */
+  openPlace: (path: string) => void;
   openCommandPalette: () => void;
   closeCommandPalette: () => void;
   toggleCommandPalette: () => void;
@@ -268,7 +272,13 @@ function restoreSavedContext(saved: SavedViewContext | null): void {
   }
 }
 
-export function StationProvider({ children }: { children: ReactNode }) {
+export function StationProvider({
+  children,
+  vetaClient = offlineClient,
+}: {
+  children: ReactNode;
+  vetaClient?: VetaClient;
+}) {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -297,7 +307,7 @@ export function StationProvider({ children }: { children: ReactNode }) {
   );
   const [athenaOpen, setAthenaOpen] = useState(() => initialParams.get('ai') === 'open');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [athenaMessages, setAthenaMessages] = useState<AthenaMessage[]>([]);
+  const [veta] = useState(() => createVetaChat(vetaClient));
   const [sharedDraft, setSharedDraftState] = useState<SharedDraftState>(() => readSharedDraft());
 
   const setDraft = useCallback((text: string, caret: number = text.length) => {
@@ -331,6 +341,20 @@ export function StationProvider({ children }: { children: ReactNode }) {
       ),
     [location.pathname, location.search, location.hash, lastEngineTab],
   );
+
+  useEffect(() => veta.setClient(vetaClient), [veta, vetaClient]);
+  useEffect(() => () => veta.stop(), [veta]);
+
+  const vetaScreen = useMemo<VetaScreen>(() => {
+    const { domain, engineTab } = resolution;
+    const label = STATIONS.find((station) => station.id === domain)?.label ?? 'Life';
+    return {
+      station: domain,
+      tab: domain === 'engine' ? engineTab : activeSubTabs[domain],
+      label: domain === 'engine' ? `${label} · ${ENGINE_TAB_LABELS[engineTab]}` : label,
+      path: location.pathname,
+    };
+  }, [activeSubTabs, location.pathname, resolution]);
 
   const prevDomainRef = useRef<StationId>(resolution.domain);
   const leavingTimerRef = useRef<number | null>(null);
@@ -582,33 +606,27 @@ export function StationProvider({ children }: { children: ReactNode }) {
   const closeSpotlight = useCallback(() => setSpotlightOpen(false), []);
   const toggleSpotlight = useCallback(() => setSpotlightOpen((v) => !v), []);
 
-  const sendAthenaMessage = useCallback(
-    (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed) return;
-      const stationLabel =
-        resolution.domain.charAt(0).toUpperCase() + resolution.domain.slice(1);
-      setAthenaMessages((prev) => [
-        ...prev,
-        { id: `u-${Date.now()}-${prev.length}`, role: 'user', text: trimmed },
-        {
-          id: `a-${Date.now()}-${prev.length}`,
-          role: 'assistant',
-          text: `Veta (${stationLabel}) noted: "${trimmed}".`,
-        },
-      ]);
+  const openPlace = useCallback(
+    (path: string) => {
+      const [, pathname = path, search = ''] = /^([^?#]*)(\?[^#]*)?/.exec(path) ?? [];
+      const target = resolveStationFromLocation(pathname, search, '');
+      if (target.domain === 'engine') {
+        if (resolution.domain !== 'engine') setPreviousStation(resolution.domain);
+        setLastEngineTab(target.engineTab);
+      } else {
+        setPreviousStation(target.domain);
+      }
+      navigateIfChanged(path);
     },
-    [resolution.domain],
+    [navigateIfChanged, resolution.domain],
   );
 
   const openAthena = useCallback(
     (initialPrompt?: string) => {
       setAthenaOpen(true);
-      if (initialPrompt) {
-        sendAthenaMessage(initialPrompt);
-      }
+      if (initialPrompt) veta.send(initialPrompt, vetaScreen);
     },
-    [sendAthenaMessage],
+    [veta, vetaScreen],
   );
   const closeAthena = useCallback(() => setAthenaOpen(false), []);
   const toggleAthena = useCallback(() => setAthenaOpen((v) => !v), []);
@@ -660,7 +678,8 @@ export function StationProvider({ children }: { children: ReactNode }) {
       spotlightOpen,
       athenaOpen,
       commandPaletteOpen,
-      athenaMessages,
+      veta,
+      vetaScreen,
       draft: sharedDraft.text,
       draftSavedAt: sharedDraft.savedAt,
       draftCaret: sharedDraft.caret,
@@ -679,7 +698,7 @@ export function StationProvider({ children }: { children: ReactNode }) {
       openAthena,
       closeAthena,
       toggleAthena,
-      sendAthenaMessage,
+      openPlace,
       openCommandPalette,
       closeCommandPalette,
       toggleCommandPalette,
@@ -694,7 +713,8 @@ export function StationProvider({ children }: { children: ReactNode }) {
       spotlightOpen,
       athenaOpen,
       commandPaletteOpen,
-      athenaMessages,
+      veta,
+      vetaScreen,
       sharedDraft,
       setDraft,
       selectStation,
@@ -710,7 +730,7 @@ export function StationProvider({ children }: { children: ReactNode }) {
       openAthena,
       closeAthena,
       toggleAthena,
-      sendAthenaMessage,
+      openPlace,
       openCommandPalette,
       closeCommandPalette,
       toggleCommandPalette,
