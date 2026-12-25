@@ -1,7 +1,8 @@
 /* Queue, the answer with the change under it, and the evidence. One hero: the middle. */
 .bodyLayout.bodyLayout {
   grid-template-columns: 248px minmax(0, 1fr) 320px;
-  gap: 16px;
+  gap: 8px;
+  margin: 0 -4px -4px;
   padding: 0 4px 4px;
   font: 400 var(--type-label-size)/16px var(--font-mono);
 }
@@ -327,7 +328,6 @@
 @media (width >= 2400px) {
   .bodyLayout.bodyLayout {
     grid-template-columns: 336px minmax(0, 1fr) 720px;
-    gap: 24px;
   }
 
   .answer {

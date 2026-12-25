@@ -101,7 +101,7 @@ describe('P6a journey keyboard focus and state visibility', () => {
 
     const backControl = screen.getByTestId('workspace-back-to-earth');
     expect(backControl).toBeVisible();
-    expect(backControl).toHaveAccessibleName(/Back to Earth/i);
+    expect(backControl).toHaveAccessibleName(/Back to Topology/i);
 
     const shaderRow = screen.getByTestId('workspace-item-demo-ws-shader');
     shaderRow.focus();

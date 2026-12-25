@@ -543,6 +543,12 @@
 
 /* A narrow window: the side goes under the log. */
 @media (width <= 1000px) {
+  .screen {
+    grid-template-rows: 368px auto minmax(280px, 1fr);
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+
   .below {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);

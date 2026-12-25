@@ -6,7 +6,7 @@ export const PHASE: Record<Phase, { word: string; tone: DeckTone }> = {
   waiting: { word: 'Not started', tone: 'idle' },
   queued: { word: 'Can start', tone: 'idle' },
   running: { word: 'Running', tone: 'run' },
-  approval: { word: 'Waits for you', tone: 'wait' },
+  approval: { word: 'Needs you', tone: 'wait' },
   ready: { word: 'Ready', tone: 'idle' },
   done: { word: 'Done', tone: 'ok' },
   blocked: { word: 'Blocked', tone: 'idle' },

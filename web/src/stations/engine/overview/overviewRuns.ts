@@ -45,7 +45,7 @@ const STATE_SIGNAL: Record<LedgerRunState, Signal> = {
 };
 
 export const runSignal = (run: DeckRun): Signal =>
-  isAlive(run) && run.waitsFrom !== undefined ? { tone: 'wait', word: 'waits for you' } : STATE_SIGNAL[run.state];
+  isAlive(run) && run.waitsFrom !== undefined ? { tone: 'wait', word: 'needs you' } : STATE_SIGNAL[run.state];
 
 const SEVERITY: Record<Signal['tone'], number> = { fail: 4, wait: 3, idle: 2, run: 1, ok: 0 };
 

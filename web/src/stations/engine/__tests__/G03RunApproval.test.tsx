@@ -134,7 +134,7 @@ describe('G03 Run and approval slice', () => {
     renderApproval();
     await screen.findByTestId('g03-run-run-a');
 
-    expect(getRow('run-a')).toHaveTextContent('Working');
+    expect(getRow('run-a')).toHaveTextContent('Running');
     expect(getRow('run-b')).toHaveTextContent('Unknown outcome');
     expect(getRow('run-c')).toHaveTextContent('Receipt');
     expect(getRow('run-d')).toHaveTextContent('Unconfirmed');

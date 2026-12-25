@@ -116,7 +116,7 @@ describe('match', () => {
 });
 
 describe('findScreen', () => {
-  it.each([['map', 'map'], ['Run and approval', 'approval'], ['pipe', 'pipelines'], ['settings about', 'settings about'], ['week', 'life week']])(
+  it.each([['map', 'topology'], ['topology', 'topology'], ['Run and approval', 'approval'], ['pipe', 'pipelines'], ['settings about', 'settings about'], ['week', 'life week']])(
     'takes “%s” to %s',
     (text, name) => {
       expect(findScreen(text)?.name).toBe(name);

@@ -24,9 +24,8 @@
   display: grid;
   flex: 1 1 0;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 27%);
-  gap: 16px;
+  gap: 8px;
   min-height: 0;
-  padding: 0 4px;
 }
 
 .tray {
@@ -35,7 +34,6 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 0 4px 4px;
 }
 
 .trayPanel {
@@ -51,9 +49,8 @@
     display: grid;
     flex: 0 0 328px;
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.1fr);
-    gap: 16px;
+    gap: 8px;
     min-height: 0;
-    padding: 0 4px 4px;
   }
 }
 

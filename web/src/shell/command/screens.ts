@@ -51,7 +51,8 @@ export const SCREENS: readonly Screen[] = [
   ...ENGINE_TAB_ORDER.map((tab, i): Screen => ({
     name: tabLabel(tab).toLowerCase(),
     label: `Engine · ${tabLabel(tab)}`,
-    alias: ENGINE_TAB_LABELS[tab],
+    // The Topology was called the Map, and its address still says so.
+    alias: tab === 'orbital' ? 'Map' : ENGINE_TAB_LABELS[tab],
     key: `${i + 1}`,
     place: { kind: 'tab', tab },
   })),

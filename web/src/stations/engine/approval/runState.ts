@@ -12,7 +12,7 @@ export interface RunStateView {
 export function runStateView(run: LedgerRun): RunStateView {
   if (run.state === 'running') {
     return {
-      word: 'Working',
+      word: 'Running',
       note: 'In progress. Entry counts are not reported by the ledger.',
       tone: 'ok',
     };

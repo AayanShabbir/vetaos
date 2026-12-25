@@ -88,7 +88,7 @@ describe('P6b FitnessStation read-only shell', () => {
     const files = ['.', 'fit', 'body', 'work'].flatMap((part) =>
       fs.readdirSync(join(dir, part)).filter((name) => /\.(css|tsx?)$/.test(name)).map((name) => join(part, name)),
     );
-    expect(files.filter((file) => file.endsWith('.css'))).toHaveLength(4);
+    expect(files.filter((file) => file.endsWith('.css'))).toHaveLength(5);
     for (const file of files) {
       const text = readFileSync(join(dir, file), 'utf8');
       expect(text, file).not.toMatch(new RegExp('!' + 'import' + 'ant'));

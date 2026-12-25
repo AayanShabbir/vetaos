@@ -10,7 +10,8 @@
   gap: 8px;
   min-width: 0;
   height: 100%;
-  padding: 8px 16px 16px;
+  margin: 0 -4px;
+  padding: 0 4px 4px;
   overflow: auto;
   color: var(--hv-text-primary);
   font: 400 var(--type-label-size)/16px var(--font-mono);
@@ -70,6 +71,16 @@
   margin-left: auto;
 }
 
+/* In the top line of a panel, before its truth. */
+.meta {
+  flex: 0 99 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hv-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---- Bays ---- */
 
 .bays {
@@ -107,7 +118,6 @@
 
 /* ---- Marks ---- */
 
-.sourceTag,
 .state,
 .noteMark {
   display: inline-flex;
@@ -118,7 +128,6 @@
   white-space: nowrap;
 }
 
-.sourceTag svg,
 .noteMark svg {
   width: 12px;
   height: 12px;
@@ -126,16 +135,10 @@
   stroke: currentcolor;
 }
 
-.sourceTag .solid,
 .noteMark .solid {
   fill: currentcolor;
 }
 
-.sourceTag[data-source='live'] {
-  color: var(--hv-accent);
-}
-
-.sourceTag[data-source='stale'],
 .noteMark[data-level='watch'] {
   color: var(--hv-status-attention);
 }

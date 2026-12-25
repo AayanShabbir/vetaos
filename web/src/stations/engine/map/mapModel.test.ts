@@ -78,7 +78,7 @@ describe('map model', () => {
     expect(tasksOnPlace(tasks, agents, 'Rig')).toHaveLength(8);
     expect(tasksOnPlace(tasks, agents, 'Cloud')).toEqual([]);
     expect(taskTone(tasks.find((task) => task.task_id === 'demo-t06')!)).toBe('wait');
-    expect(taskTone(tasks.find((task) => task.task_id === 'demo-t08')!)).toBe('fail');
+    expect(taskTone(tasks.find((task) => task.task_id === 'demo-t08')!)).toBe('idle');
   });
 
   it('reads each harness sample context, queue, tools and trace', () => {

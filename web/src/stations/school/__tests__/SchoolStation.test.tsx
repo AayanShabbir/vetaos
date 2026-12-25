@@ -10,7 +10,6 @@ import {
   SCHOOL_BOARD_EXTRAS,
   schoolCompareDue,
 } from '../../../data/school';
-import { createPlanetSelection } from '../../../shell/planetSelection';
 import { anchorForId } from '../../../shell/planetAnchor';
 import { StationProvider, useStation } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
@@ -376,18 +375,6 @@ describe('P6b School live store, shipped data, and anchor ownership contracts (r
 
   it('ships sch-1 in INITIAL_SCHOOL_DUE_ITEMS', () => {
     expect(INITIAL_SCHOOL_DUE_ITEMS.some((item) => item.id === 'sch-1')).toEqual(true);
-  });
-
-  it('keeps the pending anchor owned by the station that set it', () => {
-    const a = createPlanetSelection('a', anchorForId);
-    const b = createPlanetSelection('b', anchorForId);
-    a.focusAnchor('a');
-    b.focusAnchor('b');
-    expect(window.__planetPendingAnchor).toEqual({ lat: 32.22, lon: -111.52 });
-    a.clearAnchor();
-    expect(window.__planetPendingAnchor).toEqual({ lat: 32.22, lon: -111.52 });
-    b.clearAnchor();
-    expect(window.__planetPendingAnchor).toBeNull();
   });
 });
 

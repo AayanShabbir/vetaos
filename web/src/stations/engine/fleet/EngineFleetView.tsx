@@ -262,7 +262,7 @@ export function EngineFleetView({ readState }: { readState?: StationReadState } 
             <span data-testid="g09-provenance" role="status" aria-live="polite">
               {isLocal ? PROVENANCE.local : PROVENANCE[state]}
             </span>
-            {isLocal ? ` · ${HARNESS_TOTAL_COUNT} harnesses · ${working} working` : null}
+            {isLocal ? ` · ${HARNESS_TOTAL_COUNT} harnesses · ${working} running` : null}
           </>
         }
         sources={sources}

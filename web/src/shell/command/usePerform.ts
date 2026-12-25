@@ -3,6 +3,7 @@ import { pressAction } from '../../actions/namedActions';
 import { useEngineMap } from '../../data/engineMapStore';
 import { useEngine } from '../../data/engineStore';
 import { useOptics } from '../../hooks/useOptics';
+import { setCalmMotion } from '../../motion';
 import { useStation } from '../useStation';
 import { readAction } from './actionInfo';
 import { clean, type Thing } from './data';
@@ -108,8 +109,9 @@ export function usePerform(leave: (then?: () => void) => void): Perform {
           return {};
         case 'motion':
           setReducedMotion(effect.level === 'still');
+          setCalmMotion(effect.level === 'calm');
           leave();
-          return { done: effect.level === 'still' ? 'Motion is still now.' : 'Motion is full now.' };
+          return { done: `Motion is ${effect.level} now.` };
         case 'keys':
           setMode('keys');
           return { stay: true };

@@ -414,7 +414,7 @@ describe('G03 ledger freshness and error states', () => {
     const busyWord = wordOf(screen.getByTestId('g03-run-run-busy'));
     const stopWord = wordOf(stopRow);
     const failedWord = wordOf(screen.getByTestId('g03-run-run-bad'));
-    expect(busyWord).toHaveTextContent('Working');
+    expect(busyWord).toHaveTextContent('Running');
     expect(stopWord).toHaveTextContent('Stopping');
     expect(failedWord).toHaveTextContent('Error');
     expect(stopWord.className).toBe(busyWord.className);

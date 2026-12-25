@@ -93,10 +93,10 @@ function stateOf(signedIn: boolean, task: SavantTask | null): { state: Tone; sta
   if (task.status === 'in-progress') {
     return task.gateState === 'AWAITING APPROVAL'
       ? { state: 'wait', stateLabel: 'Needs you' }
-      : { state: 'ok', stateLabel: 'Working' };
+      : { state: 'ok', stateLabel: 'Running' };
   }
   if (task.status === 'ready') return { state: 'wait', stateLabel: 'Ready' };
-  if (task.status === 'blocked') return { state: 'fail', stateLabel: 'Blocked' };
+  if (task.status === 'blocked') return { state: 'idle', stateLabel: 'Blocked' };
   if (task.status === 'done') return { state: 'ok', stateLabel: 'Done' };
   return { state: 'idle', stateLabel: 'Queued' };
 }
@@ -242,7 +242,6 @@ export function tasksOnPlace(
 export function taskTone(task: SavantTask): Tone {
   if (task.status === 'in-progress') return task.gateState === 'AWAITING APPROVAL' ? 'wait' : 'ok';
   if (task.status === 'ready') return 'wait';
-  if (task.status === 'blocked') return 'fail';
   if (task.status === 'done') return 'ok';
   return 'idle';
 }

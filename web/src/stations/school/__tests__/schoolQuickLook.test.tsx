@@ -44,7 +44,7 @@ describe('School Quick Look (shipped component)', () => {
       'Harbour log 3',
     );
     expect(document.querySelector('.school-ql-date')).toHaveTextContent('Due Nov 28, 2026');
-    expect(document.querySelector('.school-ql-prompt')).toHaveTextContent(/^Review the reaction types/);
+    expect(document.querySelector('.school-ql-prompt')).toHaveTextContent(/^Copy the times of high and low water/);
     expect(screen.getByTestId('school-ql-close')).toHaveFocus();
     expect(document.querySelector('.school-ql-scrim')?.parentElement).toBe(document.body);
     expect(document.querySelectorAll('.school-ql-card').length).toBeLessThanOrEqual(1);

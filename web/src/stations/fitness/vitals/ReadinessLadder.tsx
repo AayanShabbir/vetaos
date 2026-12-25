@@ -1,7 +1,6 @@
-import { Panel } from '../../../components/kit/kit';
 import type { Readiness, Signal, SignalId, Source } from './contract';
 import { NAMES, PARTS_NEEDED, earlierDays, shortDay } from './model';
-import { SourceTag } from './marks';
+import { Frame } from './Frame';
 import styles from './Vitals.module.css';
 
 const RUNGS = Array.from({ length: 100 }, (_, i) => i);
@@ -35,11 +34,13 @@ export function ReadinessLadder({
   const agrees = score === null || (max > 0 && Math.abs(score - (points / max) * 100) <= 1);
 
   return (
-    <Panel
+    <Frame
       className={styles.ready}
       title="Readiness"
       aria-label="Readiness"
-      actions={<SourceTag state={score === null ? 'unknown' : source.state} />}
+      hero
+      source={source}
+      missing={score === null ? 'The score is not known' : null}
     >
       {score === null ? (
         <NoScore readiness={readiness} signals={signals} source={source} needed={nightsNeeded} />
@@ -154,7 +155,7 @@ export function ReadinessLadder({
           ) : null}
         </div>
       ) : null}
-    </Panel>
+    </Frame>
   );
 }
 

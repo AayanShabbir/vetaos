@@ -1,8 +1,8 @@
 import { memo, useMemo, useRef, type KeyboardEvent } from 'react';
-import { Panel } from '../../../components/kit/kit';
-import type { Signal, SignalId, SourceState } from './contract';
+import type { Signal, SignalId, Source } from './contract';
 import { NAMES, STATE_WORD, WINDOW_DAYS, dayNumber, dotPath, linePath, say, scaleFor, shortDay, shortReason, slots } from './model';
-import { Reading, SourceTag, StateMark, type Tone } from './marks';
+import { Reading, StateMark, type Tone } from './marks';
+import { Frame } from './Frame';
 import styles from './Vitals.module.css';
 
 export function SignalRows({
@@ -15,7 +15,7 @@ export function SignalRows({
 }: {
   signals: readonly Signal[];
   end: string;
-  source: SourceState;
+  source: Source;
   toneOf: (signal: Signal) => Tone;
   chosen: SignalId;
   onChoose: (id: SignalId) => void;
@@ -32,12 +32,12 @@ export function SignalRows({
     list.current?.querySelector<HTMLButtonElement>(`[data-signal="${signal.id}"]`)?.focus();
   };
   return (
-    <Panel
+    <Frame
       className={styles.rowsPanel}
       title="Signals"
       meta={`Last ${WINDOW_DAYS} days, band is your usual`}
       aria-label="Signals"
-      actions={<SourceTag state={source} />}
+      source={source}
     >
       <ul ref={list} className={styles.rows} onKeyDown={onKeyDown}>
         {signals.map((signal) => (
@@ -52,7 +52,7 @@ export function SignalRows({
           </li>
         ))}
       </ul>
-    </Panel>
+    </Frame>
   );
 }
 

@@ -208,7 +208,7 @@ describe('Global keyboard shortcuts', () => {
 
   it('does nothing yet for . and for a tab number that has no tab', () => {
     start('/engine/map');
-    for (const key of ['.', '8', '9', '0']) expect(press(key)).toBe(true);
+    for (const key of ['.', '0']) expect(press(key)).toBe(true);
     expect(palette()).not.toHaveAttribute('open');
     expect(document.getElementById('panel-orbital')).toBeInTheDocument();
   });

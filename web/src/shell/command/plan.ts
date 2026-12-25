@@ -2,6 +2,7 @@ import type { ActionInfo } from './actionInfo';
 import type { CommandData, Shelf, Thing } from './data';
 import { match } from './fuzzy';
 import type { Command, MotionLevel, Parsed, RunFilter } from './grammar';
+import { readMotionLevel } from '../../motion';
 import { findScreen, type Screen } from './screens';
 
 /** What Enter does. A description only, so it can be shown and tested before anything happens. */
@@ -10,7 +11,7 @@ export type Effect =
   | { do: 'open'; thing: Thing }
   | { do: 'tool'; id: string }
   | { do: 'press'; name: string; arg: string }
-  | { do: 'motion'; level: 'full' | 'still' }
+  | { do: 'motion'; level: MotionLevel }
   | { do: 'keys' }
   | { do: 'list' };
 
@@ -29,7 +30,7 @@ export interface PlanContext {
   actions: readonly string[];
   readAction: (name: string, arg: string) => ActionInfo;
   /** `system` is true when the computer itself asks for less motion. */
-  motion: { reduced: boolean; system: boolean };
+  motion: { reduced: boolean; calm?: boolean; system: boolean };
 }
 
 const cannot = (say: string, list?: Plan['list']): Plan => ({ say, effect: null, list });
@@ -76,15 +77,18 @@ export function openPlan(thing: Thing): Plan {
 }
 
 export function motionPlan(level: MotionLevel, context: PlanContext): Plan {
-  // The seam for a motion setting with three steps. Until it exists the shell knows full and still.
   if (context.actions.includes('motion.set')) return pressPlan('motion.set', level, context);
-  if (level === 'calm') return cannot('This version moves fully or not at all. Try “motion still”.');
-  if (level === 'full' && context.motion.system) {
+  const { reduced, calm = readMotionLevel() === 'calm', system } = context.motion;
+  if (level !== 'still' && system) {
     return cannot('Your computer asks for less motion, so this stays still. Change it in the system settings.');
   }
-  if ((level === 'still') === context.motion.reduced) return cannot(`Motion is already ${level}.`);
+  if (level === (reduced ? 'still' : calm ? 'calm' : 'full')) return cannot(`Motion is already ${level}.`);
   return {
-    say: level === 'still' ? 'Stops all travel. Values still update.' : 'Lets everything move.',
+    say: {
+      full: 'Lets everything move.',
+      calm: 'Panels fade in together. No glitch.',
+      still: 'Stops all travel. Values still update.',
+    }[level],
     effect: { do: 'motion', level },
   };
 }

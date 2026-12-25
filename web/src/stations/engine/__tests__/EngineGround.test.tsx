@@ -22,7 +22,7 @@ describe('the ground under the Engine', () => {
     vi.useRealTimers();
   });
 
-  it('starts no solar stage, no canvas and no WebGL on any tab, even with the old settings stored', async () => {
+  it('starts no solar stage on any tab, one canvas hero on Overview and no WebGL on the others, even with the old settings stored', async () => {
     localStorage.setItem('vetaos.v4.earthBackdrop', 'on');
     localStorage.setItem('vetaos.h8.skyMode', 'deep');
     const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
@@ -31,16 +31,22 @@ describe('the ground under the Engine', () => {
     window.addEventListener('error', onError);
     open('/engine/map');
     for (const tab of ENGINE_TAB_ORDER) {
+      getContext.mockClear();
       click(`engine-tab-${tab}`);
       await act(async () => {
         await vi.dynamicImportSettled();
       });
       expect(document.getElementById('v4-viewport-shell')).toHaveAttribute('data-backdrop-owner', 'none');
       expect(document.getElementById('solar-stage')).toBeNull();
-      expect(document.querySelector('canvas')).toBeNull();
+      // The heroes that draw on a canvas: the Reactor in 3D, and the waterfall of the Stream, which is flat.
+      const hero = { overview: 'engine-hero', stream: 'stream-hero' }[tab as string];
+      const canvases = document.querySelectorAll('canvas');
+      expect(canvases, tab).toHaveLength(hero ? 1 : 0);
+      if (hero) expect(canvases[0]!.closest(`[data-testid="${hero}"]`), tab).not.toBeNull();
+      const kinds = getContext.mock.calls.map(([kind]) => String(kind));
+      if (tab !== 'overview') expect(kinds.filter((kind) => kind !== '2d'), tab).toEqual([]);
     }
     window.removeEventListener('error', onError);
-    expect(getContext).not.toHaveBeenCalled();
     expect(errors).toEqual([]);
   });
 

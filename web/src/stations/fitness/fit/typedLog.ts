@@ -1,4 +1,5 @@
-import { checkSet, type FitLog, type FitSet } from './fit';
+import type { Source } from '../../../body/bodyTypes';
+import { checkSet, DAY, type FitLog, type FitSet } from './fit';
 
 /** Sets typed in by the owner, in the JSON shape of rust/veta-fit. They stay in this browser. */
 const LOG_KEY = 'vetaos.fitness.log';
@@ -83,4 +84,17 @@ export function saveUnit(unit: WeightUnit): void {
   } catch {
     // Kept until the page closes.
   }
+}
+
+/** Where the owner's own numbers come from: known while the last set is at most a week old. */
+export function typedSource(log: FitLog, problem: string | null, now: number): Source {
+  if (!log.sets.length) {
+    return { state: 'unknown', asOf: null, reason: problem ?? 'No sets typed in yet.' };
+  }
+  const last = Math.max(...log.sets.map((set) => Date.parse(set.time)));
+  return {
+    state: now - last > 7 * DAY ? 'stale' : 'live',
+    asOf: new Date(last).toISOString(),
+    ...(problem ? { reason: problem } : {}),
+  };
 }

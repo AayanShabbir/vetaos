@@ -1,10 +1,9 @@
 import { useMemo } from 'react';
-import { Panel } from '../../../components/kit/kit';
-import type { Signal, SourceState } from './contract';
+import type { Signal, Source } from './contract';
 import { WINDOW_DAYS, against, dayFrom, dayNumber, sayRange, slots } from './model';
 import { DayPlot, type DayView } from './DayPlot';
 import { dayText } from './SignalView';
-import { SourceTag } from './marks';
+import { Frame } from './Frame';
 import styles from './Vitals.module.css';
 
 /** Nights on the same days as the large view above it. Outside the usual a bar is hollow. */
@@ -17,7 +16,7 @@ export function SleepStrip({
 }: {
   signal: Signal;
   view: DayView;
-  source: SourceState;
+  source: Source;
   day: string | null;
   onDay: (day: string) => void;
 }) {
@@ -33,12 +32,13 @@ export function SleepStrip({
   const thin = length > WINDOW_DAYS;
 
   return (
-    <Panel
+    <Frame
       className={styles.sleep}
       title="Nights"
       meta={baseline ? `usual ${sayRange('sleep_hours', baseline.low, baseline.high)}` : 'usual not known'}
       aria-label="Nights"
-      actions={<SourceTag state={known ? source : 'unknown'} />}
+      source={source}
+      missing={known ? null : 'No nights in this file'}
     >
       <DayPlot
         label="Sleep, night"
@@ -88,6 +88,6 @@ export function SleepStrip({
           </span>
         ) : null}
       </div>
-    </Panel>
+    </Frame>
   );
 }

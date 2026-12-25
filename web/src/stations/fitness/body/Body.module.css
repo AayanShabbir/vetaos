@@ -1,4 +1,4 @@
-/* The hero: figures and the answer on top, then a rail of names, the body, and the other rail. */
+/* The hero: the answer on top, then a rail of names, the body, and the other rail. */
 .panel {
   grid-area: body;
 }
@@ -16,40 +16,12 @@
   height: 20px;
 }
 
-.head {
-  display: grid;
-  flex: none;
-  grid-template-columns: 160px minmax(0, 1fr) 160px;
-  gap: 16px;
-  align-items: start;
-}
-
-.figure {
-  display: grid;
-}
-
-.figure:last-child {
-  text-align: right;
-}
-
-.figureName,
-.figureNote {
-  color: var(--text-secondary);
-}
-
-.figure strong {
-  --deck-unknown-size: var(--type-title-size);
-
-  display: block;
-  height: 32px;
-  font: 500 var(--type-display-size)/32px var(--font-mono);
-}
-
 .answer {
   display: grid;
   gap: 4px;
   justify-items: center;
-  margin: 8px 0 0;
+  flex: none;
+  margin: 0;
   text-align: center;
 }
 
@@ -99,7 +71,7 @@
   padding: 0 8px;
   border: 0;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font: 400 var(--type-label-size)/16px var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-align: left;
@@ -107,7 +79,7 @@
   cursor: pointer;
 }
 
-/* Each name stands in the middle of an equal share of the height; the lines of the plate count on it. */
+/* Each name stands in the middle of an equal share of the height; the lines to the body count on it. */
 .rail .region {
   max-height: none;
 }
@@ -118,7 +90,7 @@
 }
 
 .value {
-  color: var(--text-primary);
+  font-weight: 500;
 }
 
 .region[data-hit] .before {
@@ -136,11 +108,12 @@
 .bar {
   position: absolute;
   right: 8px;
-  bottom: calc(50% - 14px);
+  bottom: calc(50% - 16px);
   left: 8px;
-  height: 2px;
+  height: 4px;
   background: linear-gradient(var(--hv-status-working), var(--hv-status-working)) 0 0 / var(--part) 100% no-repeat
     var(--hv-edge-dim);
+  mask-image: repeating-linear-gradient(to right, black 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
 }
 
 .bar[data-known='false'] {
@@ -148,20 +121,11 @@
 }
 
 .region:hover {
-  color: var(--text-primary);
+  background: var(--surface-control-hover);
 }
 
-.region:hover .bar {
-  height: 3px;
-}
-
-.region[data-rest='tired'] .name,
-.region[data-rest='tired'] .value {
+.region[data-rest='tired'] .name > span {
   color: var(--hv-status-attention);
-}
-
-.region[data-rest='tired'] .value .after {
-  color: var(--hv-accent);
 }
 
 .region[data-rest='tired'] .bar {
@@ -170,125 +134,20 @@
 
 .region[aria-pressed='true']::before {
   position: absolute;
-  inset: calc(50% - 16px) 0;
+  inset: calc(50% - 20px) 0;
   z-index: -1;
+  border: 1px solid var(--hv-accent);
   background: var(--surface-node-selected);
   content: '';
 }
 
 .region[aria-pressed='true'] {
   isolation: isolate;
-  color: var(--text-primary);
 }
 
 .region:focus-visible {
   outline: 1px solid var(--hv-focus-ring);
   outline-offset: -1px;
-}
-
-/* ---- The plate ---- */
-
-.plate {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background-image: var(--deck-scan, none);
-}
-
-.plate svg {
-  position: absolute;
-  inset: 0;
-  display: block;
-}
-
-.plate text {
-  fill: var(--text-tertiary);
-  font: 400 var(--type-label-size)/16px var(--font-mono);
-  text-anchor: middle;
-}
-
-.body,
-.slices,
-.fill,
-.lead {
-  vector-effect: non-scaling-stroke;
-}
-
-.body {
-  fill: var(--hv-surface-obsidian);
-  stroke: var(--text-tertiary);
-}
-
-.slices {
-  fill: none;
-  stroke: color-mix(in srgb, var(--border-hairline-strong) 55%, transparent);
-  pointer-events: none;
-}
-
-.fibre {
-  stroke: var(--hv-surface-obsidian);
-}
-
-.hatch {
-  stroke: var(--hv-accent);
-}
-
-.muscle {
-  cursor: pointer;
-}
-
-.fill {
-  fill: color-mix(in srgb, var(--text-primary) var(--ink), var(--hv-surface-obsidian));
-  stroke: color-mix(in srgb, var(--text-secondary) 60%, var(--hv-surface-obsidian));
-}
-
-.muscle[data-known='false'] .fill {
-  fill: var(--hv-surface-obsidian);
-  stroke-dasharray: 2 3;
-}
-
-/* Ember when the tokens have it, amber until then. */
-.muscle[data-tired] .fill {
-  fill: color-mix(in srgb, var(--body-ember, var(--hv-status-attention)) var(--ink), var(--hv-surface-obsidian));
-  stroke: var(--body-ember, var(--hv-status-attention));
-}
-
-.muscle[data-hit] .fill {
-  stroke: var(--hv-accent);
-}
-
-.muscle:hover .fill {
-  stroke: var(--text-primary);
-}
-
-.muscle[data-on] .fill {
-  stroke: var(--hv-accent);
-  stroke-width: 2;
-}
-
-.lead {
-  fill: none;
-  stroke: var(--hv-edge-dim);
-  pointer-events: none;
-}
-
-.lead[data-tired] {
-  stroke: color-mix(in srgb, var(--hv-status-attention) 55%, transparent);
-}
-
-.lead[data-hit] {
-  stroke: color-mix(in srgb, var(--hv-accent) 55%, transparent);
-}
-
-.chosen {
-  fill: none;
-  stroke: var(--hv-accent);
-  filter: var(--deck-glow, none);
-  pointer-events: none;
-}
-
-.chosen circle {
-  fill: var(--hv-accent);
 }
 
 /* ---- What the marks mean ---- */
@@ -321,8 +180,8 @@
 }
 
 .key [data-mark='tired']::before {
-  border-color: var(--body-ember, var(--hv-status-attention));
-  background: color-mix(in srgb, var(--body-ember, var(--hv-status-attention)) 60%, var(--hv-surface-obsidian));
+  border-color: var(--hv-status-attention);
+  background: color-mix(in srgb, var(--hv-status-attention) 60%, var(--hv-surface-obsidian));
 }
 
 .key [data-mark='hit']::before {
@@ -362,18 +221,10 @@
   .stage {
     grid-template-columns: 240px minmax(0, 1fr) 240px;
   }
-
-  .head {
-    grid-template-columns: 240px minmax(0, 1fr) 240px;
-  }
 }
 
 @container (width < 640px) {
   .stage {
     grid-template-columns: 120px minmax(0, 1fr) 120px;
-  }
-
-  .head {
-    grid-template-columns: 96px minmax(0, 1fr) 96px;
   }
 }

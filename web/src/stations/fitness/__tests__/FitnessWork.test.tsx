@@ -67,7 +67,7 @@ describe('Fitness: the body and the work behind it', () => {
     type('weight', '110');
     fireEvent.click(screen.getByTestId('fitness-plan'));
     expect(body()).toHaveTextContent('The plan hits 3 tired regions');
-    expect(screen.getByTestId('fitness-region-quads')).toHaveTextContent(/33%.*after the plan.*tired, in the plan/);
+    expect(screen.getByTestId('fitness-region-quads')).toHaveTextContent(/35%.*after the plan.*tired, in the plan/);
     expect(screen.getByRole('table', { name: 'What the plan hits' })).toHaveTextContent(/Quads tired\+1,188/);
     expect(saved().sets).toHaveLength(0);
     expect(press('fitness.planClear')).toEqual({ ok: true });

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { Btn, Panel, Segments } from '../../../components/kit/kit';
-import type { Signal, SourceState } from './contract';
+import { Btn, Segments } from '../../../components/kit/kit';
+import type { Signal, Source } from './contract';
 import {
   NAMES,
   STATE_WORD,
@@ -26,7 +26,8 @@ import {
   trendLine,
 } from './model';
 import { DayPlot, type DayView } from './DayPlot';
-import { Reading, SourceTag, StateMark, type Tone } from './marks';
+import { Reading, StateMark, type Tone } from './marks';
+import { Frame } from './Frame';
 import styles from './Vitals.module.css';
 
 /** What one day says, in words. The usual range is of today, so for an old day it says "now". */
@@ -53,7 +54,7 @@ export function SignalView({
 }: {
   signal: Signal;
   view: DayView;
-  source: SourceState;
+  source: Source;
   tone: Tone;
   day: string | null;
   onDay: (day: string) => void;
@@ -88,7 +89,7 @@ export function SignalView({
   const atEnd = start + length > last;
 
   return (
-    <Panel
+    <Frame
       className={styles.view}
       title={NAMES[id]}
       aria-label={`${NAMES[id]}, large view`}
@@ -106,7 +107,8 @@ export function SignalView({
           ) : null}
         </span>
       }
-      actions={<SourceTag state={known ? source : 'unknown'} />}
+      source={source}
+      missing={known ? null : 'No readings of it in this file'}
     >
       <dl className={styles.facts}>
         <div>
@@ -214,6 +216,6 @@ export function SignalView({
           </div>
         ) : null}
       </div>
-    </Panel>
+    </Frame>
   );
 }

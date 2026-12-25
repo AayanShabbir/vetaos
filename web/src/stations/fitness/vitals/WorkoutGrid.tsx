@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { DataTable, Panel } from '../../../components/kit/kit';
-import type { SourceState, Workout } from './contract';
+import { DataTable } from '../../../components/kit/kit';
+import type { Source, Workout } from './contract';
 import { addDays, dayFrom, dayNumber, longDay, monthOf, shortDay } from './model';
-import { SourceTag } from './marks';
+import { Frame } from './Frame';
 import { useSlidingStart } from './useSlidingStart';
 import styles from './Vitals.module.css';
 
@@ -31,7 +31,7 @@ export function WorkoutGrid({
 }: {
   workouts: readonly Workout[] | null;
   range: { from: string; to: string };
-  source: SourceState;
+  source: Source;
   day: string | null;
   onDay: (day: string) => void;
 }) {
@@ -84,12 +84,13 @@ export function WorkoutGrid({
   };
 
   return (
-    <Panel
+    <Frame
       className={styles.work}
       title="Workouts"
-      meta={`minutes a day, full at ${FULL} or more`}
+      meta={`full at ${FULL} min a day`}
       aria-label="Workouts"
-      actions={<SourceTag state={workouts ? source : 'unknown'} />}
+      source={source}
+      missing={workouts ? null : 'No workouts in this file'}
     >
       {workouts ? (
         <>
@@ -155,6 +156,6 @@ export function WorkoutGrid({
       ) : (
         <p className={styles.why}>Unknown. The workouts in the file could not be read.</p>
       )}
-    </Panel>
+    </Frame>
   );
 }

@@ -3,7 +3,6 @@ import {
   LIFE_AREAS,
   LIFE_WEEK_REAL,
   type LifeAreaId,
-  type LifeBodyRegion,
   type LifeLongGoal,
   type LifeWeekDay,
 } from '../../data/life';
@@ -11,6 +10,7 @@ import { schoolCompareDue, schoolDueDate, type SchoolDueItem } from '../../data/
 import type { StationId } from '../../data/shell';
 import type { LedgerReadResult } from '../../ledger/ledgerContract';
 import { buildAgents, summarizePlace } from '../engine/map/mapModel';
+import type { BodyVerdict } from './lifeBody';
 
 export interface SchoolHomeSummary {
   headline: string;
@@ -246,40 +246,6 @@ export function nextAction(
   return {
     title,
     why: `${first.item.course} · due in ${plural(first.days, 'day')}. Nothing is late.`,
-  };
-}
-
-/** Under this the region is spared, not trained. */
-export const BODY_READY = 60;
-
-export interface BodyVerdict {
-  /** Mean of the regions that were read. */
-  recovered: number | null;
-  strain: number | null;
-  read: number;
-  spare: LifeBodyRegion | null;
-  headline: string;
-}
-
-const mean = (values: readonly (number | null)[]): number | null => {
-  const known = values.filter((value) => value !== null);
-  return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
-};
-
-export function bodyVerdict(regions: readonly LifeBodyRegion[]): BodyVerdict {
-  const read = regions.filter((region) => region.recovered !== null);
-  const lowest = [...read].sort((a, b) => a.recovered! - b.recovered!)[0] ?? null;
-  const spare = lowest && lowest.recovered! < BODY_READY ? lowest : null;
-  return {
-    recovered: mean(regions.map((region) => region.recovered)),
-    strain: mean(regions.map((region) => region.strain)),
-    read: read.length,
-    spare,
-    headline: !lowest
-      ? 'Not known'
-      : spare
-        ? `Ready. Spare the ${spare.label.toLowerCase()}.`
-        : 'Ready for a full session.',
   };
 }
 

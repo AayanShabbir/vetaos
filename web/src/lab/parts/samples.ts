@@ -280,7 +280,7 @@ export function makeSamples(
     queue: {
       value: gone ? null : fault ? 41 : 12 + (turn % 5),
       change: { by: gone ? null : fault ? 29 : -3, over: 'in 1 h' },
-      signal: fault ? { tone: 'wait', word: 'waits for you' } : undefined,
+      signal: fault ? { tone: 'wait', word: 'needs you' } : undefined,
     },
     load: {
       value: gone ? null : fault ? 108 : 58 + Math.round(next() * 14),

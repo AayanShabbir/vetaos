@@ -42,7 +42,7 @@ export const DEMO_FITNESS_MOVE_GOAL = 600;
 
 export const DEMO_FITNESS_HISTORY: readonly FitnessHistoryItem[] = [
   { title: 'Muay Thai clinch rounds', meta: 'Yesterday · 45 min · 520 kcal' },
-  { title: 'Hevy Pull B', meta: 'Tue · 48 min · 410 kcal' },
+  { title: 'Pull day B', meta: 'Tue · 48 min · 410 kcal' },
   { title: 'Fitdays weigh-in', meta: 'Tue · 140.2 lb' },
   { title: 'MyFitnessPal log', meta: 'Today · 182g protein' },
   { title: 'Night Run', meta: 'Mon · 32 min · 420 kcal' },
@@ -52,26 +52,26 @@ export const DEMO_FITNESS_HISTORY: readonly FitnessHistoryItem[] = [
 export const INITIAL_PRIMAL_CHECKLIST: readonly PrimalChecklistItem[] = [
   {
     id: 'diet-1',
-    text: 'Single-ingredient primal protein meals (grass-fed beef / eggs / wild fish)',
-    meta: 'Nutrition · 140 lbs maintenance',
+    text: 'Cook two meals at home',
+    meta: 'Food · Daily',
     done: true,
   },
   {
     id: 'diet-2',
-    text: 'Zero seed oils & refined sugar exclusion',
-    meta: 'Nutrition · Clean fuel rule',
+    text: 'Vegetables with lunch',
+    meta: 'Food · Daily',
     done: true,
   },
   {
     id: 'diet-3',
-    text: '3.5L electrolytes + creatine & magnesium',
-    meta: 'CNS & Hydration · Daily minerals',
+    text: 'Drink water with each meal',
+    meta: 'Water · Daily',
     done: false,
   },
   {
     id: 'diet-4',
-    text: '8h sleep window & recovery posture',
-    meta: 'CNS & Hydration · Readiness 91%',
+    text: 'In bed by 23:00',
+    meta: 'Sleep · Evening',
     done: false,
   },
 ];

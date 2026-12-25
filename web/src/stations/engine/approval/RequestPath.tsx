@@ -58,7 +58,7 @@ function stepsOf(request: RequestDetail, end: { tone: Tone; word: string }): Ste
   const between = middle(request);
   const yes: Pick<Step, 'tone' | 'word'> =
     request.state === 'draft'
-      ? { tone: 'wait', word: 'waits for you' }
+      ? { tone: 'wait', word: 'needs you' }
       : request.runs.length || request.state === 'active'
         ? { tone: 'ok', word: 'given' }
         : { tone: 'idle', word: 'not known' };

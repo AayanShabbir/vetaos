@@ -30,13 +30,14 @@ describe('the load model', () => {
     const rust = readFileSync(join(process.cwd(), '../rust/veta-fit/src/lifts.rs'), 'utf8');
     const snake = (name: string) => name.replace(/(?<!^)([A-Z])/g, '_$1').toLowerCase();
     // In the crate a region is written ChestLower; its id is made from that.
-    const rows = [...rust.matchAll(/^\s*lift\("(\w+)", (\d+), "\w+", &\[(.*)\]\),/gm)].map((row) => ({
+    const rows = [...rust.matchAll(/^\s*lift\("(\w+)", (\d+), "\w+", &\[([^\]]*)\]\)(\.sled\(\))?,/gm)].map((row) => ({
       id: row[1],
       body: Number(row[2]),
+      counts: row[4] ? 70 : 100,
       shares: [...row[3]!.matchAll(/\((\w+), (\d+)\)/g)].map((share) => [snake(share[1]!), Number(share[2])]),
     }));
     expect(rows).toHaveLength(80);
-    expect(LIFTS.map(({ id, body, shares }) => ({ id, body, shares }))).toEqual(rows);
+    expect(LIFTS.map(({ id, body, counts, shares }) => ({ id, body, counts, shares }))).toEqual(rows);
     for (const lift of LIFTS) expect(lift.shares.reduce((sum, share) => sum + share[1], 0), lift.id).toBe(100);
   });
 

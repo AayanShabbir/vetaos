@@ -70,7 +70,7 @@
 
 .title {
   margin: 0;
-  font: 600 var(--type-body-size)/20px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-mono);
   color: var(--hv-text-primary);
 }
 

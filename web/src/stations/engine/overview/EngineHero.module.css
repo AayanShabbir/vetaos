@@ -1,6 +1,72 @@
-/* The hero slot fills its place in the grid. What is inside shares the height, so nothing is left over. */
+/* The Reactor takes the room that is left; the counts and the tools stand under it in two short rows. */
 .hero {
   flex: 1;
+}
+
+.hero > div {
+  overflow: hidden;
+}
+
+.runs,
+.toolHead {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.runs {
+  padding-top: 8px;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.figures,
+.toolHead dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+}
+
+.toolHead dl {
+  flex: 1;
+  gap: 4px 16px;
+}
+
+.figures > div,
+.toolHead dl > div {
+  --mark: var(--text-tertiary);
+
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--text-secondary);
+}
+
+.figures dt > span,
+.toolHead dt > span,
+.mark {
+  color: var(--mark, var(--text-tertiary));
+}
+
+.figures dd {
+  --deck-unknown-size: var(--type-label-size);
+
+  margin: 0;
+  color: var(--text-primary);
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.toolHead dd {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.toolHead h3 {
+  margin: 0;
+  font: 500 var(--type-label-size)/16px var(--font-mono);
 }
 
 .hero > header button {
@@ -9,108 +75,80 @@
   background: var(--bg-void);
 }
 
-.runs {
+.hero > header + div {
+  padding-top: 0;
+}
+
+/* The machine stands on the dark ground, edge to edge, so its picture has no visible frame. */
+.reactor {
+  position: relative;
   display: flex;
-  flex: 1 1 auto;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
-  background-image: var(--deck-scan, none);
+  min-width: 0;
+  min-height: 320px;
+  margin: 0 -12px;
+  padding: 16px 12px 8px;
+  background: var(--bg-void);
 }
 
-.figures {
-  display: grid;
+/* The words, the button and the counts share one side here, so a low window needs the height. */
+.reactor:has([data-beside]) {
+  min-height: 376px;
+}
+
+.reactor > :first-child:not(.runs) {
   flex: 1;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
-  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
-  margin: 0;
+  min-height: 0;
 }
 
-.figures > div {
-  --mark: var(--text-tertiary);
-
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 4px;
-  justify-content: center;
-  padding: 8px 0 8px 24px;
-  border-left: 1px solid var(--hv-edge-dim);
+/* With the words beside the machine, the counts stand under them and the machine gets the height. */
+.reactor:has([data-beside]) > .runs {
+  position: absolute;
+  bottom: 8px;
+  left: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  width: 240px;
 }
 
-.toolHead dl > div {
-  --mark: var(--text-tertiary);
-
-  display: flex;
-  gap: 8px;
-  color: var(--text-secondary);
+.reactor:has([data-beside]) .figures {
+  flex-direction: column;
+  gap: 0;
 }
 
-.figures > div + div + div {
-  border-top: 1px solid var(--hv-edge-dim);
+.reactor:has([data-beside]) .figures > div {
+  justify-content: space-between;
+  padding: 3px 0 4px;
+  border-bottom: 1px solid var(--hv-edge-dim);
 }
 
-.figures dt {
-  color: var(--text-secondary);
+.reactor [data-beside][data-compact] > div > div:first-child > div:first-child {
+  flex-wrap: nowrap;
+  align-items: flex-start;
 }
 
-.figures dt > span,
-.toolHead dt > span {
-  color: var(--mark);
+/* The panel says where its numbers come from, and the row below counts the runs. Once is enough. */
+.reactor [data-source],
+.reactor [aria-label='Requests by stage'] {
+  display: none;
 }
 
-.figures dd {
-  --deck-unknown-size: var(--type-heading-size);
-
-  margin: 0;
-  font: 400 calc(1.75 * var(--type-display-size))/48px var(--font-mono);
-}
-
-.figures > .core {
-  grid-row: 1 / -1;
-  padding-left: 8px;
-  border-left: 0;
-}
-
-.toolHead dd {
-  margin: 0;
-  color: var(--text-primary);
-}
-
-.figures > .core dd {
-  --deck-unknown-size: var(--type-title-size);
-
-  font-size: calc(9 * var(--type-display-size));
-  line-height: 0.84;
-}
-
-.core[data-tone] dd {
-  color: var(--apple-blue-label);
-  filter: var(--deck-glow, none);
-}
-
-[data-tone='running'] {
+.hero [data-tone='running'] {
   --mark: var(--apple-blue-label);
 }
 
-[data-tone='wait'] {
+.hero [data-tone='wait'] {
   --mark: var(--hv-status-attention);
 }
 
-[data-tone='done'] {
+.hero [data-tone='done'] {
   --mark: var(--hv-status-working);
 }
 
-.figures > [data-tone='fail'] {
+.hero [data-tone='fail'] {
   --mark: var(--hv-status-offline);
-}
-
-.worst {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-hairline-strong);
 }
 
 .tools {
@@ -118,34 +156,6 @@
   flex: none;
   flex-direction: column;
   gap: 8px;
-}
-
-.toolHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-}
-
-.toolHead h3 {
-  margin: 0;
-  font: 500 var(--type-label-size)/16px var(--font-mono);
-}
-
-.toolHead dl {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0;
-}
-
-.toolHead [data-tone='running'] {
-  --mark: var(--apple-blue-label);
-}
-
-.toolHead [data-tone='wait'] {
-  --mark: var(--hv-status-attention);
 }
 
 .toolList {
@@ -157,50 +167,37 @@
   list-style: none;
 }
 
-.toolList .tool {
-  height: 48px;
-  padding: 7px 8px;
-  border: 1px solid var(--border-hairline-strong);
+.tool.tool {
+  justify-content: flex-start;
+  width: 100%;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  overflow: hidden;
   background: var(--bg-void);
+  white-space: nowrap;
 }
 
-.toolList .tool:hover {
-  border-color: var(--hv-accent);
-}
-
-.toolList .tool[aria-pressed='true'] {
+.tool.tool[aria-pressed='true'] {
   border-color: var(--hv-accent);
   background: var(--surface-node-selected);
 }
 
-.mark {
-  color: var(--mark, var(--text-tertiary));
-}
-
-@container (width >= 1000px) {
+@container (width >= 900px) {
   .toolList {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 
-  .toolList .tool {
-    height: 64px;
-    padding: 15px 16px;
+  .tool.tool {
+    height: 32px;
   }
 
-  .figures > .core {
-    padding-left: 32px;
+  .figures {
+    gap: 4px 48px;
   }
 
   .figures dd {
-    font-size: calc(3.5 * var(--type-display-size));
-    line-height: 96px;
-  }
-
-  .figures > .core dd {
-    font-size: calc(16 * var(--type-display-size));
-  }
-
-  .figures > div {
-    padding-left: 32px;
+    font-size: var(--type-display-size);
+    line-height: 32px;
   }
 }

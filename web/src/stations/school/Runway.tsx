@@ -308,7 +308,7 @@ export function Runway({
                 const short = plan.short[task.id];
                 if (!short || task.due === null || outside(task.due)) return null;
                 const at = xAt(task.due);
-                const end = at > width - 96;
+                const end = at > width - 112;
                 return (
                   <text
                     key={task.id}

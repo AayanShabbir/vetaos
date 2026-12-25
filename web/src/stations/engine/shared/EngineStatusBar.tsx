@@ -31,17 +31,19 @@ export function EngineStatusBar() {
     <footer className={styles.bar} aria-label="Workspace status" data-testid="engine-workspace-bar">
       <button type="button" className={styles.item} onClick={() => selectEngineTab('pipelines')}>
         <span className={styles.label}>Pipeline</span>
-        {activeWorkspace ? activeWorkspace.name || activeWorkspace.workspace_id : 'None'}
+        <span className={styles.value}>{activeWorkspace ? activeWorkspace.name || activeWorkspace.workspace_id : 'None'}</span>
       </button>
       <span className={styles.item}>
         <span className={styles.label}>{onPlan ? 'Plan steps' : 'Pipeline tasks'}</span>
-        {onPlan
-          ? `${PLAN_SAMPLE.project.name} · ${planDone} of ${PLAN_SAMPLE.tasks.length} done`
-          : <>{done} of {tasks.length} done · <span className={running ? styles.running : undefined}>{running} running</span></>}
+        <span className={styles.value}>
+          {onPlan
+            ? `${PLAN_SAMPLE.project.name} · ${planDone} of ${PLAN_SAMPLE.tasks.length} done`
+            : <>{done} of {tasks.length} done · <span className={running ? styles.running : undefined}>{running} running</span></>}
+        </span>
       </span>
       <button type="button" className={`${styles.item} ${styles.end}`} onClick={() => void refreshLedger()}>
         <span className={styles.label}>Ledger</span>
-        <span className={styles.ledger} data-state={ledgerReadStatus}>
+        <span className={`${styles.value} ${styles.ledger}`} data-state={ledgerReadStatus}>
           {formatLedgerFooter(ledgerReadStatus, ledgerResult, now)}
         </span>
       </button>

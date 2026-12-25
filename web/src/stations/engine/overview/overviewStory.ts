@@ -46,7 +46,7 @@ const LINES: readonly Line[] = [
   ['Compare model notes', 'Grok', '10:52:00', '10:58:30', 'succeeded'],
   ['Check patch #42', 'Codex', '10:58:00', '11:06:10', 'failed'],
   ['demo-t07', '', '11:10:05', '11:14:53', 'succeeded'],
-  ['demo-s02', '', '11:22:16', null, 'running'],
+  ['demo-s02', '', '11:22:16', null, 'running', '11:29:10'],
   ['demo-t08', '', '11:28:16', null, 'queued'],
 ];
 

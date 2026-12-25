@@ -3,7 +3,7 @@ import { ActionButton } from '../../actions/ActionButton';
 import { registerActions, type NamedAction } from '../../actions/namedActions';
 import { Heatgrid, Panel, Truth, type Source } from '../../components/deck';
 import { Btn, Segments, StateChip } from '../../components/kit/kit';
-import { moves, useAssemble } from '../../motion';
+import { useAssemble, useMoves } from '../../motion';
 import { plural, waited } from '../inbox/asks';
 import { useGo } from '../inbox/useGo';
 import { phaseAt, type Phase } from './brief';
@@ -44,6 +44,7 @@ export function BriefStation({
   );
   const go = useGo();
   const move = useAssemble('brief');
+  const moves = useMoves();
   // Shortly after midnight the day that just ended is still the one to look at.
   const hours = now.getHours() + now.getMinutes() / 60;
   const over = hours < DAY_FROM - 2;
@@ -103,7 +104,7 @@ export function BriefStation({
       };
   const shown = changes?.list.slice(0, MOST_CHANGES) ?? [];
   const more = (changes?.list.length ?? 0) - shown.length;
-  const [hero, matters, changed, history, read] = [0, 1, 2, 3, 4].map(move);
+  const [hero, matters, changed, history, read] = [0, 1, 2, 3, 4].map((index) => move(index));
   return (
     <main className={styles.screen} data-testid="brief-station" data-phase={phase}>
       <header className={styles.head}>

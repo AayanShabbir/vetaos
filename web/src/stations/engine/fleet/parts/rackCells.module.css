@@ -40,6 +40,7 @@
   display: block;
   width: calc(var(--day) * 14);
   padding-bottom: 4px;
+  white-space: normal;
   border-bottom: 1px dashed var(--border-hairline-strong);
 }
 

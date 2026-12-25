@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { decimals, Ladder, Panel, Tick } from '../../components/deck';
 import { Btn } from '../../components/kit/kit';
 import { useDomains } from '../../data/domainsStore';
@@ -8,7 +9,6 @@ import {
   formatLifeClockDate,
   formatLifeClockTime,
   getTodaySchedule,
-  LIFE_BODY_REGIONS,
   lifeDayPlan,
   LIFE_WEEK_DAYS,
 } from '../../data/life';
@@ -21,10 +21,10 @@ import {
 } from '../../data/money';
 import { schoolDueDate } from '../../data/school';
 import { useStation } from '../../shell';
+import { bodyVerdict, readLifeBody } from './lifeBody';
 import { LifeOption, type LifeActions } from './LifeChrome';
 import { LifeWeekTimeline } from './LifeWeekTimeline';
 import {
-  bodyVerdict,
   dueRows,
   engineNeeds,
   formatSavedClock,
@@ -239,9 +239,11 @@ export function LifeTodayStrip() {
 /** Veta's brief: three lines, each counted from the same data as its panel. */
 export function LifeAthenaBlock({ now }: { now: Date }) {
   const { schoolDueItems } = useDomains();
+  const minute = Math.floor(now.getTime() / 60_000);
+  const body = useMemo(() => bodyVerdict(readLifeBody(minute * 60_000)), [minute]);
   const lines = lifeBrief(
     schoolDueItems,
-    bodyVerdict(LIFE_BODY_REGIONS),
+    body,
     weekModel(LIFE_WEEK_DAYS, now),
     now,
   );

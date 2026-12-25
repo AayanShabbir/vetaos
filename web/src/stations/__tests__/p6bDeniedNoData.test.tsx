@@ -6,7 +6,7 @@ const STATIONS = [
   {
     id: 'school',
     title: 'School',
-    fixture: /CQ9 Reactions|Overdue|Partial Lab Report|PHYS-131|CHEM-107/,
+    fixture: /Harbour log 3|Overdue|Box kite build report|KITE-120|TIDE-101/,
   },
   {
     id: 'fitness',

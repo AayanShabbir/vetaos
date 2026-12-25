@@ -433,15 +433,15 @@ describe('G08 Harnesses read-only slice', () => {
     const panel = screen.getByRole('complementary', { name: 'DeepSeek' });
     expect(panel).toHaveTextContent('Harness evidence');
     expect(panel).toHaveTextContent('Unverified · not yet probed');
-    expect(panel).toHaveTextContent('MODEL LABEL');
+    expect(panel).toHaveTextContent('Model label');
     expect(panel).toHaveTextContent('DeepSeek V4');
     expect(panel).toHaveTextContent('Label only');
-    expect(panel).toHaveTextContent('ACCOUNT');
+    expect(panel).toHaveTextContent('Account');
     expect(panel).toHaveTextContent('Not linked');
     expect(panel).toHaveTextContent('Requires owner approval');
-    expect(panel).toHaveTextContent('LAST PROBE');
+    expect(panel).toHaveTextContent('Last probe');
     expect(panel).toHaveTextContent('Not yet probed');
-    expect(panel).toHaveTextContent('HOST');
+    expect(panel).toHaveTextContent('Host');
     expect(panel.textContent).not.toMatch(/Unavailable|Not reported/);
     expect(panel.textContent).toMatch(/approval status is unknown/i);
     expect(panel.textContent).not.toMatch(/nothing is approved/i);
@@ -517,7 +517,7 @@ describe('G08 Harnesses read-only slice', () => {
     renderSettings();
     const summary = screen.getByRole('complementary', { name: 'Built-in harness roster' });
     expect(summary.textContent).not.toMatch(/0 harnesses|0 approved/i);
-    expect(summary.textContent).toMatch(/APPROVED\s*Unknown/);
+    expect(summary.textContent).toMatch(/Approved\s*Unknown/);
     expect(summary.textContent).toMatch(/approval status is unknown/i);
   });
 

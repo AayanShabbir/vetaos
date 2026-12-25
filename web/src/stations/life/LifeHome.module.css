@@ -4,7 +4,7 @@
   flex: 1;
   grid-template-rows: repeat(24, minmax(0, 1fr));
   grid-template-columns: 304px minmax(0, 1fr) 320px;
-  gap: 8px 16px;
+  gap: 8px;
   min-height: 0;
 }
 
@@ -186,26 +186,9 @@
   color: var(--text-tertiary);
 }
 
-/* Body: totals over the figure, the chosen region under it */
-.verdict {
-  display: flex;
-  flex: none;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.total {
-  display: flex;
-  flex-direction: column;
-}
-
-.total:last-child {
-  text-align: right;
-}
-
+/* Body: the verdict over the figure, the chosen muscle under it */
 .headline {
-  flex: 1;
+  flex: none;
   text-align: center;
 }
 
@@ -232,7 +215,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   place-content: center stretch;
-  gap: 4px 8px;
+  gap: 1px 8px;
   width: 100%;
   height: auto;
   min-height: 0;
@@ -272,24 +255,20 @@ button.region.region[aria-pressed='true'] {
   font-weight: 400;
 }
 
-.strain .regionName {
+.regionStrain {
+  grid-column: 1 / -1;
   color: var(--text-secondary);
-  text-align: right;
-}
-
-.strain .region[data-on] .regionName {
-  color: var(--text-primary);
 }
 
 .spare {
   color: var(--hv-status-attention);
 }
 
-/* Ten cells. On both sides the bar grows away from the figure's edge of the panel, toward the figure. */
+/* Ten cells. */
 .bar {
   position: relative;
   grid-column: 1 / -1;
-  height: 8px;
+  height: 4px;
   background: repeating-linear-gradient(
     to right,
     var(--hv-edge-dim) 0 calc(10% - 2px),
@@ -299,7 +278,7 @@ button.region.region[aria-pressed='true'] {
 
 .bar[data-known='false'] {
   height: 1px;
-  margin: 4px 0 3px;
+  margin: 2px 0 1px;
   background: repeating-linear-gradient(
     to right,
     var(--border-hairline-strong) 0 2px,
@@ -318,108 +297,27 @@ button.region.region[aria-pressed='true'] {
   );
 }
 
-.strain .bar {
-  transform: scaleX(-1);
-}
-
-.history,
-.lastLoad {
-  display: none;
-}
-
+/* The rails have room for the 14 days on a wide screen only. */
 .history {
+  display: none;
   width: 100%;
   height: 24px;
 }
 
-.history rect {
+.history path {
   fill: var(--border-hairline-strong);
 }
 
-.history [data-low] {
+.history path[data-low] {
   fill: var(--hv-status-attention);
 }
 
-/* The slot takes all the room between the rails. The body model fills it edge to edge. */
+/* The slot takes all the room between the rails, and the body fills it edge to edge. */
 .slot {
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-}
-
-.quiet {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  background-image: var(--deck-scan, none);
-}
-
-.leaders {
-  width: 100%;
-  height: 100%;
-}
-
-.leaders path {
-  fill: none;
-  stroke: var(--hv-edge-dim);
-  vector-effect: non-scaling-stroke;
-}
-
-.leaders path[data-on] {
-  stroke: var(--hv-accent);
-}
-
-.figure {
-  height: 100%;
-  aspect-ratio: 44 / 100;
-}
-
-.figure path {
-  fill: none;
-}
-
-.slice {
-  stroke: var(--border-hairline-strong);
-  stroke-width: 0.34;
-}
-
-.slice[data-state='plain'] {
-  stroke: var(--hv-edge-dim);
-}
-
-.figure [data-state='ready'] .slice {
-  stroke: var(--border-hairline-strong);
-}
-
-.figure [data-state='unread'] .slice {
-  stroke: var(--hv-edge-dim);
-  stroke-dasharray: 0.5 0.5;
-}
-
-.figure [data-state='spare'] .slice {
-  stroke: var(--hv-status-attention);
-}
-
-.figure [data-on] .slice {
-  stroke: var(--hv-accent);
-  stroke-width: 0.5;
-  filter: var(--deck-glow, none);
-}
-
-.reach {
-  stroke: var(--hv-edge-dim);
-  vector-effect: non-scaling-stroke;
-}
-
-.figure [data-on] .reach {
-  stroke: var(--hv-accent);
-}
-
-.axis {
-  stroke: var(--border-hairline-strong);
-  vector-effect: non-scaling-stroke;
 }
 
 /* The chosen region in full */
@@ -612,28 +510,32 @@ button.region.region[aria-pressed='true'] {
   }
 
   .region.region {
-    grid-template-columns: 112px minmax(0, 1fr) 64px;
+    grid-template-columns: 136px minmax(0, 1fr) 64px;
   }
 
-  .history,
-  .lastLoad {
+  .history {
     display: block;
+    grid-row: 1 / 3;
+    grid-column: 2;
+    align-self: center;
   }
 
-  .lastLoad {
-    color: var(--text-secondary);
-  }
-
-  .strain .region.region {
-    grid-template-columns: 64px minmax(0, 1fr) 112px;
+  .regionName {
+    grid-column: 1;
   }
 
   .regionValue {
+    grid-column: 3;
     text-align: right;
   }
 
-  .strain .regionValue {
-    text-align: left;
+  .regionStrain {
+    grid-row: 2;
+    grid-column: 1 / 2;
+  }
+
+  .bar {
+    grid-row: 3;
   }
 }
 
@@ -643,7 +545,7 @@ button.region.region[aria-pressed='true'] {
     flex: none;
     grid-template-rows: none;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 8px;
   }
 
   .now,
@@ -657,7 +559,7 @@ button.region.region[aria-pressed='true'] {
   .body {
     grid-area: auto / 1 / auto / -1;
     order: -3;
-    height: 640px;
+    height: 832px;
   }
 
   .now {
@@ -682,14 +584,7 @@ button.region.region[aria-pressed='true'] {
     --rail: 104px;
   }
 
-  .verdict,
   .chosen {
     flex-wrap: wrap;
-  }
-
-  .headline {
-    order: -1;
-    flex-basis: 100%;
-    text-align: left;
   }
 }

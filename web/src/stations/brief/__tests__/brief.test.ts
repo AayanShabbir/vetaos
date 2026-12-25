@@ -54,8 +54,10 @@ const ids = (over: Partial<BriefInput> = {}) =>
 
 describe('the lines', () => {
   it('are at most seven, and what is left out is said', () => {
+    // One more thing than fits, in the morning too.
+    const school = [...INITIAL_SCHOOL_DUE_ITEMS, { ...INITIAL_SCHOOL_DUE_ITEMS[0]!, id: 'sch-x', dueOffset: 1 }];
     for (const phase of ['morning', 'night'] as const) {
-      const { lines, left } = buildBrief(input({ phase, now: at(phase === 'night' ? 21 : 7) }));
+      const { lines, left } = buildBrief(input({ phase, school, now: at(phase === 'night' ? 21 : 7) }));
       expect(lines).toHaveLength(MOST_LINES);
       expect(left.length).toBeGreaterThan(0);
       expect(new Set([...lines, ...left].map((line) => line.id)).size).toBe(
@@ -109,11 +111,11 @@ describe('the lines', () => {
   it('name the next class that has not begun', () => {
     const text = (now: Date) =>
       buildBrief(quiet({ now })).lines.find((line) => line.id === 'school:class')?.text;
-    expect(text(at(7))).toBe('CHEM-107 Lecture at 8:30a');
-    expect(text(at(9))).toBe('MATH-224/225 Lecture at 9:45a');
+    expect(text(at(7))).toBe('TIDE-101 Lecture at 10:00a');
+    expect(text(at(11))).toBe('MAPS-210 Lecture at 11:30a');
     // Friday evening: no class on Saturday. Sunday evening: Monday's first.
     expect(text(at(20))).toBeUndefined();
-    expect(text(at(20, 27))).toBe('CHEM-107 Lecture at 8:30a');
+    expect(text(at(20, 27))).toBe('TIDE-101 Lecture at 10:00a');
   });
 });
 

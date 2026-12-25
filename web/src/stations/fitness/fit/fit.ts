@@ -115,7 +115,7 @@ function makeRow(set: FitSet, body: number | null): Row {
   let moved: Maybe;
   if (percent && body === null) moved = 'no_body_weight';
   else if (set.weight_g === null) moved = 'no_weight';
-  else moved = Math.max(0, (body ?? 0) * percent + set.weight_g * 100);
+  else moved = Math.max(0, (body ?? 0) * percent + set.weight_g * (lift?.counts ?? 100));
   return { set, at: Date.parse(set.time), lift, moved };
 }
 
@@ -157,6 +157,8 @@ export class Ledger {
   readonly rows: readonly Row[];
   private readonly first: number | null;
   private readonly log: FitLog;
+  /** The rows never change, so a usual week is added up once for each region and moment. */
+  private readonly usuals = new Map<string, Maybe>();
 
   constructor(log: FitLog, planned: readonly FitSet[] = []) {
     const make = (set: FitSet) => makeRow(set, log.body_weight_g);
@@ -169,7 +171,20 @@ export class Ledger {
 
   /** The rows in the `length` up to and including `end`. */
   window(end: number, length: number): Row[] {
-    return this.rows.filter((row) => row.at > end - length && row.at <= end);
+    const low = this.after(end - length);
+    return this.rows.slice(low, this.after(end));
+  }
+
+  /** The place of the first row later than `at`. */
+  private after(at: number) {
+    let low = 0;
+    let high = this.rows.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.rows[middle]!.at > at) high = middle;
+      else low = middle + 1;
+    }
+    return low;
   }
 
   /** How long the log reaches back before `end`. Null without a log. */
@@ -184,6 +199,13 @@ export class Ledger {
 
   /** The mean week of the 28 days before `end`, or of the log if that is shorter. */
   usual(part: Part, end: number): Maybe {
+    const key = `${part}@${end}`;
+    let value = this.usuals.get(key);
+    if (value === undefined) this.usuals.set(key, (value = this.meanWeek(part, end)));
+    return value;
+  }
+
+  private meanWeek(part: Part, end: number): Maybe {
     const span = Math.min(this.span(end) ?? 0, MONTH);
     if (span <= 0) return 'short_history';
     const load = sum(this.window(end, MONTH), part);

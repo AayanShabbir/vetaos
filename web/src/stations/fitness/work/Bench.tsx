@@ -1,7 +1,7 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ActionButton } from '../../../actions/ActionButton';
 import { Btn, Meta, Segments } from '../../../components/kit/kit';
-import { decimals, Panel, whole } from '../../../components/deck';
+import { Panel, whole } from '../../../components/deck';
 import { REASON_WORDS, restOf } from '../fit/facts';
 import { findLift, LIFT_GROUPS, LIFTS, liftName, shareOf } from '../fit/lifts';
 import { REGION_NAMES, REGIONS, type RegionId } from '../fit/regions';
@@ -144,7 +144,7 @@ function Effect({ fitness }: { fitness: Fitness }) {
                   {change.recovery_after === null ? null : <span> → {percent(change.recovery_after)}</span>}
                 </td>
                 <td>
-                  {change.strain_after === null ? 'not known' : decimals(2)(change.strain_after)}
+                  {change.strain_after === null ? 'not known' : `${Math.round(change.strain_after * 100)}%`}
                 </td>
               </tr>
             );

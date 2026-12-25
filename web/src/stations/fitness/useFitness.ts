@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { registerActions, type NamedAction } from '../../actions/namedActions';
 import type { Source } from '../../components/deck';
-import { checkSet, DAY, Ledger, preview, type FitLog, type FitSet } from './fit/fit';
+import { checkSet, Ledger, preview, type FitLog, type FitSet } from './fit/fit';
 import { regionFacts } from './fit/facts';
 import { findLift, liftName, shareOf } from './fit/lifts';
 import { REGION_NAMES, type RegionId } from './fit/regions';
@@ -12,6 +12,7 @@ import {
   saveTypedLog,
   saveUnit,
   toGrams,
+  typedSource,
   type WeightUnit,
 } from './fit/typedLog';
 
@@ -85,18 +86,6 @@ function useMinute(): string {
 }
 
 const minute = (time: number) => new Date(Math.floor(time / 60_000) * 60_000).toISOString();
-
-function typedSource(log: FitLog, problem: string | null, now: number): Source {
-  if (!log.sets.length) {
-    return { state: 'unknown', asOf: null, reason: problem ?? 'No sets typed in yet.' };
-  }
-  const last = Math.max(...log.sets.map((set) => Date.parse(set.time)));
-  return {
-    state: now - last > 7 * DAY ? 'stale' : 'live',
-    asOf: new Date(last).toISOString(),
-    ...(problem ? { reason: problem } : {}),
-  };
-}
 
 /** A lift that does not touch the chosen region brings its own main region to the panels. */
 const mainRegion = (exercise: string) => (now: RegionId) => {
@@ -297,6 +286,7 @@ export function useFitness({ cleared, quiet, onFormula, onConnections }: {
     at,
     choice,
     cleared,
+    clock: Date.parse(clock),
     day,
     draft,
     end,

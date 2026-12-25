@@ -15,15 +15,16 @@
   display: flex;
   grid-column: 1 / -1;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 4px 12px;
   align-items: center;
-  padding: 8px 16px;
+  min-height: 33px;
+  padding: 2px 12px;
   border-bottom: 1px solid var(--hv-edge-dim);
 }
 
 .head h1 {
   margin: 0;
-  font: 500 var(--type-title-size)/24px var(--font-mono);
+  font: 500 var(--type-body-size)/20px var(--font-mono);
 }
 
 .head p {
@@ -120,7 +121,7 @@
     'controls hero' auto
     'detail hero' minmax(0, 1fr)
     / minmax(320px, 376px) minmax(0, 1fr);
-  gap: 16px;
+  gap: 8px;
   min-height: 100%;
   padding: 8px 16px 16px;
 }

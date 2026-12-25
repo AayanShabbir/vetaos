@@ -142,7 +142,7 @@ describe('EngineWorkspaces (T9–T13)', () => {
       </MemoryRouter>,
     );
     const detail = screen.getByTestId('workspace-detail');
-    expect(screen.getByTestId('workspace-back-to-earth')).toHaveTextContent('Back to Map');
+    expect(screen.getByTestId('workspace-back-to-earth')).toHaveTextContent('Back to Topology');
     expect(detail).toHaveTextContent('Engineer: worker core waits for your approval');
     fireEvent.click(detail.querySelector('[data-task-id="demo-t05"]')!);
     expect(document.getElementById('v4-pipelines-stage')).toBeInTheDocument();

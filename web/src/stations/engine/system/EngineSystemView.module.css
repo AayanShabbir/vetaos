@@ -4,7 +4,7 @@
   flex: 1;
   grid-template-columns: minmax(0, 1fr) 392px;
   grid-template-rows: minmax(0, 1fr);
-  gap: 16px;
+  gap: 8px;
   min-height: 0;
   margin: 0 -4px -4px;
   padding: 0 4px 4px;
@@ -62,12 +62,7 @@
 @media (width >= 2400px) {
   .body {
     grid-template-columns: minmax(0, 1fr) repeat(2, clamp(480px, 17.5vw, 640px));
-    gap: 24px;
-  }
-
-  .main,
-  .column {
-    gap: 16px;
+    gap: 8px;
   }
 
   .column > .rest {

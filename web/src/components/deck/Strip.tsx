@@ -14,7 +14,7 @@ export interface StripMoment {
 const WORDS: Record<DeckTone, string> = {
   ok: 'healthy',
   run: 'running',
-  wait: 'waits for you',
+  wait: 'needs you',
   fail: 'failed',
   idle: 'idle',
 };
