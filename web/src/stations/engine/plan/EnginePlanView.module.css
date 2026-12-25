@@ -1,303 +1,298 @@
+/* The hero with the proof under it, and the picked step beside them. */
 .body {
   display: grid;
   flex: 1;
-  grid-template-columns: var(--screen-list) minmax(0, 1fr) 340px;
-  grid-template-rows: minmax(0, 1fr);
-  gap: 8px;
+  grid-template: "hero step" minmax(400px, 1fr) "proof step" auto / minmax(0, 1fr) 336px;
+  gap: 16px;
   min-width: 0;
   min-height: 0;
-  color: var(--hv-text-primary);
-  font: var(--type-label-size)/16px var(--font-ui);
+  padding: 0 4px 4px;
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--bg-void);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .body p {
   margin: 0;
 }
 
-.left,
-.inspector,
-.graphPanel {
-  min-height: 0;
+.body strong {
+  font-weight: 500;
 }
 
-.roleColour {
-  --role: var(--hv-accent);
+.hero {
+  grid-area: hero;
 }
 
-.roleColour[data-role='Architect'] {
-  --role: var(--hv-role-architect);
+.inspector {
+  grid-area: step;
 }
 
-.roleColour[data-role='Researcher'] {
-  --role: var(--hv-harness-cursor);
+.proof {
+  grid-area: proof;
 }
 
-.roleColour[data-role='Engineer'] {
-  --role: var(--hv-role-engineer);
+.past {
+  grid-area: past;
 }
 
-.roleColour[data-role='Verifier'] {
-  --role: var(--hv-role-verifier);
+.sources {
+  grid-area: record;
 }
 
-.roleList {
+/* The answer */
+.headline {
   display: flex;
-  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* No number, no light. */
+.headline[data-known='false'] {
+  --deck-glow: none;
+}
+
+.headline figure {
+  align-self: stretch;
+  margin-bottom: 8px;
+}
+
+/* What is in the way */
+.way {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.way h3 {
+  margin: 0;
+  font: 500 var(--type-label-size)/16px var(--font-mono);
+}
+
+.way ol {
+  display: flex;
   flex-direction: column;
   gap: 8px;
-  min-height: 0;
+  margin: 0;
+  padding: 0 0 0 8px;
+  border-left: 1px solid var(--border-hairline-strong);
+  list-style: none;
+}
+
+.way li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.wayNote {
+  padding-left: 16px;
+}
+
+.wayButton {
+  height: 24px;
+}
+
+/* Proof */
+.ledger {
+  display: flex;
+  flex-direction: column;
 }
 
 .roleGroup {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px 8px;
-  border: 1px solid var(--hv-edge-dim);
-  border-left: 3px solid color-mix(in srgb, var(--role) 45%, transparent);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: color-mix(in srgb, var(--hv-surface) 68%, transparent);
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease,
-    box-shadow 120ms ease;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 0 16px;
+  padding: 4px 0;
+  border-top: 1px solid var(--hv-edge-dim);
 }
 
-.roleGroup[data-active='true'] {
-  border-left-color: var(--role);
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--role) 16%, transparent), transparent 78%),
-    color-mix(in srgb, var(--hv-surface) 84%, transparent);
-  box-shadow: inset 0 0 20px color-mix(in srgb, var(--role) 10%, transparent);
+.roleGroup:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
-.roleHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--hv-text-primary);
-  font: 600 var(--type-label-size)/16px var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-
-.roleHead:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
-}
-
-.roleCount {
-  margin-left: auto;
-}
-
-.roleDot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: var(--role);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--role) 65%, transparent);
-}
-
-.roleName {
-  color: var(--hv-text-primary);
-  letter-spacing: 0.02em;
-}
-
-.roleGroup[data-active='true'] .roleName {
-  color: var(--role);
-}
-
-.roleCopy {
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: 15px;
-}
-
-.taskList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.roleGroup > ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.taskItem {
-  --hue: var(--role);
-
-  display: block;
+.roleHead {
+  display: flex;
+  align-self: start;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid var(--border-hairline-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  text-align: left;
+  cursor: pointer;
 }
 
-.taskRow {
-  min-height: 34px;
-  border-left: 2px solid color-mix(in srgb, var(--role) 40%, transparent);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
+.roleHead:hover {
+  background: var(--surface-control-hover);
 }
 
-.taskRow[aria-pressed='true'] {
-  border-left-color: var(--role);
+.roleHead[aria-pressed='true'] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+  color: var(--text-primary);
 }
 
-.roleGroup[data-active='false'] .taskRow {
-  opacity: 0.72;
+.proofRow {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr) 72px;
+  gap: 0 16px;
+  align-items: start;
 }
 
-.roleGroup[data-active='false'] .taskRow:hover {
-  opacity: 1;
+.taskRow.taskRow {
+  min-height: 24px;
+  padding: 4px 8px;
+  border-bottom: 0;
 }
 
-.graphPanel {
-  overflow: hidden;
+.taskRow > :first-child {
+  white-space: normal;
 }
 
-.inspect {
+.taskId {
+  color: var(--text-secondary);
+}
+
+.proofState {
+  padding: 4px 0;
+}
+
+.criteria {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.criteria li {
+  display: flex;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.criteria li[data-met='true'] {
+  color: var(--text-primary);
+}
+
+.criteria li > :first-child {
+  height: 16px;
+}
+
+.basis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 48px;
+}
+
+.basis > :last-child {
+  grid-column: 1 / -1;
+}
+
+/* The picked step, and the record */
+.inspect,
+.record {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-left: 8px;
-  border-left: 2px solid color-mix(in srgb, var(--role) 55%, transparent);
 }
 
 .badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 16px;
 }
 
-.roleTag {
-  padding: 2px 6px;
-  border: 1px solid color-mix(in srgb, var(--role) 60%, transparent);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: color-mix(in srgb, var(--role) 12%, transparent);
-  color: var(--role);
-  font: 600 var(--type-label-size)/16px var(--font-ui);
-}
-
-.criteria,
+.bullets,
 .checks {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.criteria li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 4px 6px;
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: color-mix(in srgb, var(--hv-surface) 58%, transparent);
+.bullets li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
 }
 
-.criteria li[data-met='true'] {
-  border-color: color-mix(in srgb, var(--hv-status-working) 55%, transparent);
-}
-
-.bullets {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding-left: 16px;
-  list-style: disc;
+.bullets li::before {
+  color: var(--text-tertiary);
+  content: '–';
 }
 
 .finding,
-.line {
+.line,
+.checks li {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
 }
 
 .finding {
-  padding: 6px 8px;
-  border: 1px solid var(--hv-edge-dim);
-  border-left: 2px solid color-mix(in srgb, var(--role) 60%, transparent);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: color-mix(in srgb, var(--hv-surface) 58%, transparent);
+  gap: 4px;
 }
 
 .source {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 4px 8px;
-  border-left: 2px solid var(--hv-edge-dim);
-  color: var(--hv-text-secondary);
+  margin: 4px 0 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-hairline-strong);
+  color: var(--text-secondary);
 }
 
-.checks li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px 6px;
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: color-mix(in srgb, var(--hv-surface) 58%, transparent);
+.source strong {
+  color: var(--text-primary);
+}
+
+/* Too narrow for the graph and the step side by side: the graph takes the width, and the body scrolls. */
+@media (width < 1360px) {
+  .body {
+    grid-template: "hero hero" 480px "proof step" max-content / minmax(0, 1fr) 336px;
+  }
 }
 
 @media (width < 1200px) {
   .body {
-    grid-template-columns: 228px minmax(0, 1fr) 292px;
+    grid-template: "hero" 480px "step" max-content "proof" max-content / minmax(0, 1fr);
   }
 }
 
 @media (width >= 1600px) {
   .body {
-    grid-template-columns: 296px minmax(0, 1fr) 380px;
-  }
-}
-
-/* Task names wrap instead of being cut off. */
-.taskRow > span:first-child {
-  white-space: normal;
-}
-
-@media (width >= 2400px) {
-  /* The graph takes the screen; the picked task and the plan's record share one column. */
-  .body {
     grid-template-columns: minmax(0, 1fr) var(--screen-rail);
-    grid-template-rows: fit-content(50%) minmax(0, 1fr);
-  }
-
-  .graphPanel {
-    grid-area: 1 / 1 / -1 / 2;
-  }
-
-  .inspector {
-    grid-area: 1 / 2;
-  }
-
-  .sources {
-    grid-area: 2 / 2;
   }
 }
 
-.sources {
-  min-height: 0;
-}
+/* Ultrawide: the hero keeps the middle, and the basis of the range and the plan's record come beside it. */
+@media (width >= 2400px) {
+  .body {
+    grid-template:
+      "hero hero step" minmax(0, auto) "hero hero record" minmax(0, 1fr) "proof past record" auto / minmax(0, 3fr)
+      minmax(0, 2fr) var(--screen-rail);
+  }
 
-.evidence {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  .roleGroup {
+    grid-template-columns: 256px minmax(0, 1fr);
+  }
 }

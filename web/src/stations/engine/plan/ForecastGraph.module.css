@@ -1,0 +1,403 @@
+.room {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.smallHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 48px;
+}
+
+.small {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The field is as large as the room at this moment; it must not hold the room open. */
+.field {
+  position: absolute;
+  inset: 0;
+}
+
+.field::after {
+  position: absolute;
+  inset: 0;
+  background-image: var(--deck-scan, none);
+  content: '';
+  pointer-events: none;
+}
+
+.drawing {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.drawing * {
+  shape-rendering: crispedges;
+  vector-effect: non-scaling-stroke;
+}
+
+.band {
+  fill: color-mix(in srgb, var(--hv-panel-elevated) 60%, transparent);
+}
+
+.bandEdge {
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 2 4;
+}
+
+.base {
+  stroke: var(--border-hairline-strong);
+}
+
+.finish rect {
+  fill: var(--border-hairline-strong);
+}
+
+.finish [data-within='true'] {
+  fill: var(--hv-status-working);
+}
+
+.gate {
+  stroke: var(--border-hairline-strong);
+}
+
+.gate[data-held='true'] {
+  stroke: var(--hv-status-attention);
+}
+
+.gateMark {
+  fill: var(--hv-surface);
+  stroke: var(--border-hairline-strong);
+}
+
+.gateMark[data-held='true'] {
+  fill: var(--hv-status-attention);
+  stroke: var(--hv-surface);
+}
+
+.hatch {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+}
+
+.late {
+  fill: url('#plan-late');
+}
+
+.ground {
+  fill: var(--surface-node-selected);
+}
+
+.box {
+  fill: var(--hv-panel-elevated);
+  stroke: var(--border-hairline-strong);
+}
+
+.bar[data-tone='run'] .box {
+  stroke: var(--apple-blue-label);
+}
+
+.bar[data-tone='wait'] .box {
+  stroke: var(--hv-status-attention);
+}
+
+.bar[data-tone='fail'] .box {
+  stroke: var(--hv-status-offline);
+}
+
+.bar[data-selected='true'] .box {
+  stroke: var(--hv-accent);
+}
+
+/* No times: the place in the order is known, the length is not. */
+.bar[data-bare] .box {
+  stroke-dasharray: 3 3;
+}
+
+.runs {
+  stroke: var(--text-tertiary);
+}
+
+.bar[data-selected='true'] .runs {
+  stroke: var(--text-secondary);
+}
+
+.wire {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+}
+
+.wire[data-done='true'] {
+  stroke: var(--hv-status-working);
+}
+
+.wire[data-spare] {
+  stroke: var(--text-tertiary);
+  stroke-dasharray: 1 3;
+}
+
+.wire[data-loop] {
+  stroke: var(--hv-status-offline);
+  stroke-width: 2;
+}
+
+/* The critical path. The one thing in this hero that glows. */
+.filament {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 3;
+  filter: var(--deck-glow, none);
+}
+
+.finishMark {
+  fill: var(--text-primary);
+  stroke: var(--hv-surface);
+}
+
+/* While something is pointed at, the light belongs to what is in its way. */
+.field[data-pointing] .filament {
+  stroke: var(--border-hairline-strong);
+  filter: none;
+}
+
+.chain path {
+  fill: none;
+  stroke: var(--hv-accent);
+  stroke-width: 3;
+  stroke-dasharray: 1;
+  animation: reach calc(var(--motion-settle) * 2) var(--ease-settle) 1 both;
+}
+
+@keyframes reach {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Both kinds of node are kit buttons in the shape of a graph node. */
+.node.node,
+.step.step {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.node.node {
+  justify-content: center;
+  border-color: var(--border-hairline-strong);
+  background: var(--hv-surface);
+  color: var(--text-secondary);
+}
+
+.node.node:hover {
+  background: var(--surface-control-hover);
+}
+
+.node.node[aria-pressed='true'] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+  color: var(--text-primary);
+}
+
+.tick {
+  color: var(--hv-status-working);
+}
+
+.nodeTitle {
+  white-space: normal;
+}
+
+.step.step {
+  border: 0;
+}
+
+.name,
+.second {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 16px;
+  white-space: nowrap;
+}
+
+.name {
+  font-weight: 500;
+}
+
+/* Words lie on their own ground, so a wire that has to pass goes behind them. */
+.step :is(.name, .second) {
+  background: var(--hv-surface);
+}
+
+.step[data-selected='true'] :is(.name, .second) {
+  background: var(--surface-node-selected);
+}
+
+.id,
+.second {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.state {
+  color: var(--text-secondary);
+}
+
+.step[data-tone='wait'] .state {
+  color: var(--hv-status-attention);
+}
+
+.step[data-tone='run'] .state {
+  color: var(--apple-blue-label);
+}
+
+.step[data-tone='fail'] .state {
+  color: var(--hv-status-offline);
+}
+
+.step:hover .name {
+  color: var(--hv-accent);
+}
+
+.step[data-dim]:not([data-selected='true']) :is(.name, .second, .state),
+.node.node[data-dim]:not([data-selected='true']),
+.facts[data-dim] {
+  color: var(--text-tertiary);
+}
+
+.facts {
+  position: absolute;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.caption {
+  position: absolute;
+  top: 0;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.headline {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.side {
+  position: absolute;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.side > :first-child {
+  min-height: 0;
+  overflow: auto;
+}
+
+.side[data-roomy] > :first-child {
+  margin-block: auto;
+}
+
+.key {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  color: var(--text-tertiary);
+  list-style: none;
+}
+
+.key li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.key li::before {
+  flex: none;
+  width: 16px;
+  height: 8px;
+  content: '';
+}
+
+.key [data-key='path']::before {
+  height: 3px;
+  background: var(--text-primary);
+}
+
+.key [data-key='late']::before {
+  background: repeating-linear-gradient(135deg, var(--border-hairline-strong) 0 1px, transparent 1px 4px);
+}
+
+.key [data-key='run']::before {
+  width: 1px;
+  margin: 0 8px 0 7px;
+  background: var(--text-tertiary);
+}
+
+.key [data-key='draw']::before {
+  background: repeating-linear-gradient(to right, var(--hv-status-working) 0 3px, transparent 3px 4px);
+}
+
+.axis {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 36px;
+  color: var(--text-secondary);
+}
+
+.axisName {
+  position: absolute;
+  left: 0;
+  color: var(--text-tertiary);
+  text-align: right;
+}
+
+.axisTick {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 0;
+  white-space: nowrap;
+}
+
+.axisTick > :first-child {
+  color: var(--text-tertiary);
+}
+
+.axisTick[data-held] > :first-child {
+  color: var(--hv-status-attention);
+}
