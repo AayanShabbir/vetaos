@@ -61,7 +61,8 @@ function MachineWork({ place, agents, tasks }: { place: Place; agents: readonly 
           <SectionTitle>Services</SectionTitle>
           <KeyValue
             rows={[
-              ['Known', mac ?? machine.known],
+              // The one real reading in this SAMPLE panel says so itself, and it ends in its own time.
+              mac ? ['Read on this Mac', mac] : ['Known', machine.known],
               ['Services', machine.services],
               ...(machine.note ? ([['Note', machine.note]] as const) : []),
             ]}
@@ -114,23 +115,33 @@ export function AllLinks({
 }) {
   const name = (id: string) => nodes.get(id)?.name ?? id;
   return (
-    <Panel title={`All ${links.length} links, trouble first`} source={SAMPLE} className={styles.allLinks}>
-      <DataTable
-        label="All links"
-        rows={[...links].sort(byTrouble)}
-        rowKey={(link) => link.id}
-        selectedKey={pickedLink}
-        onSelect={(id) => {
-          pressAction('map.pickLink', id);
-        }}
-        columns={[
-          { key: 'from', label: 'From', render: (link) => name(link.from) },
-          { key: 'to', label: 'To', render: (link) => name(link.to) },
-          { key: 'calls', label: 'Calls/min', render: (link) => (link.down ? '—' : link.calls) },
-          { key: 'delay', label: 'Delay ms', render: (link) => link.delay ?? '—' },
-          { key: 'state', label: 'State', render: (link) => <Verdict signal={BAND_SIGNAL[bandOf(link)]} /> },
-        ]}
-      />
+    <Panel
+      title={links.length ? `All ${links.length} links, trouble first` : 'All links'}
+      source={SAMPLE}
+      className={links.length ? styles.allLinks : styles.reads}
+    >
+      {links.length ? (
+        <div className={styles.tableBox}>
+          <DataTable
+            label="All links"
+            rows={[...links].sort(byTrouble)}
+            rowKey={(link) => link.id}
+            selectedKey={pickedLink}
+            onSelect={(id) => {
+              pressAction('map.pickLink', id);
+            }}
+            columns={[
+              { key: 'from', label: 'From', render: (link) => name(link.from) },
+              { key: 'to', label: 'To', render: (link) => name(link.to) },
+              { key: 'calls', label: 'Calls/min', render: (link) => link.calls ?? '—' },
+              { key: 'delay', label: 'Delay ms', render: (link) => link.delay ?? '—' },
+              { key: 'state', label: 'State', render: (link) => <Verdict signal={BAND_SIGNAL[bandOf(link)]} /> },
+            ]}
+          />
+        </div>
+      ) : (
+        <Meta>No link is known, so there is nothing to list.</Meta>
+      )}
     </Panel>
   );
 }

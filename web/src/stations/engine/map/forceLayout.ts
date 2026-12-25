@@ -388,6 +388,17 @@ export function layoutTopology(...[nodes, links, width, height]: Parameters<type
   return layout;
 }
 
+/** Where the line from `from` reaches the box of `to`, `room` pixels before it. Null when the two are too close for a mark. */
+export function entryOf(from: Spot, to: Spot, room: number): { x: number; y: number; angle: number } | null {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  let t = 0;
+  if (dx) t = Math.max(t, ((dx > 0 ? to.left - room : to.left + to.w + room) - from.x) / dx);
+  if (dy) t = Math.max(t, ((dy > 0 ? to.top - room : to.top + to.h + room) - from.y) / dy);
+  if (t <= 0 || t >= 1) return null;
+  return { x: from.x + dx * t, y: from.y + dy * t, angle: (Math.atan2(dy, dx) * 180) / Math.PI };
+}
+
 const crosses = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 

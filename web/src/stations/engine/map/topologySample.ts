@@ -68,8 +68,11 @@ export const SAMPLE_CALLS: readonly SampleCall[] = [
 
 export const SAMPLE_MINUTES = 30;
 
-/** Half an hour around the usual value that ends in the value of now. The same link always gives the same line. */
-export function sampleHistory(seedText: string, usual: number, now: number): number[] {
+/**
+ * Half an hour around the usual value that ends in the value of now, which is null for a link that is down.
+ * The same link always gives the same line.
+ */
+export function sampleHistory(seedText: string, usual: number, now: number | null): Array<number | null> {
   const seed = [...seedText].reduce((sum, letter) => sum * 31 + letter.charCodeAt(0), 7) % 9973;
   return Array.from({ length: SAMPLE_MINUTES }, (_, minute) => {
     if (minute === SAMPLE_MINUTES - 1) return now;

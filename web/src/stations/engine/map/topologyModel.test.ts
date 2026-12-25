@@ -6,6 +6,7 @@ import {
   buildNodes,
   byTrouble,
   lostWithout,
+  passing,
   totalsFor,
   widthOf,
 } from './topologyModel';
@@ -53,7 +54,7 @@ describe('topology model', () => {
     const find = (id: string) => links.find((link) => link.id === id)!;
     expect(find('claude>gateway').delay).toBe(14);
     expect(find('hermes>broker').delay).toBe(103);
-    expect(find('opencode>model-server')).toMatchObject({ delay: null, calls: 0, down: 'OpenCode is signed out' });
+    expect(find('opencode>model-server')).toMatchObject({ delay: null, calls: null, down: 'OpenCode is signed out' });
   });
 
   it('names a delay by its band', () => {
@@ -80,7 +81,7 @@ describe('topology model', () => {
     const id = 'gateway>anthropic-api';
     const before = lostWithout(id, buildCalls(none));
     const links = buildCalls(new Set([id]));
-    expect(links.find((link) => link.id === id)).toMatchObject({ calls: 0, usual: 46, delay: null, cut: true });
+    expect(links.find((link) => link.id === id)).toMatchObject({ calls: null, usual: 46, delay: null, cut: true });
     expect(before).toEqual([
       { id: 'claude', lost: ['anthropic-api'] },
       { id: 'antigravity', lost: ['anthropic-api'] },
@@ -93,6 +94,22 @@ describe('topology model', () => {
   it('ends its history in the value of now', () => {
     expect(sampleHistory('a>b', 40, 0).at(-1)).toBe(0);
     expect(sampleHistory('a>b', 40, 0)[0]).toBeGreaterThan(20);
-    expect(sampleHistory('a>b', 40, 40)).toEqual(sampleHistory('a>b', 40, 40));
+    expect(sampleHistory('a>b', 40, null).at(-1)).toBeNull();
+    const steady = sampleHistory('a>b', 40, 40);
+    expect(steady).toHaveLength(30);
+    expect(steady).toEqual(sampleHistory('a>b', 40, 40));
+    expect(steady).not.toEqual(sampleHistory('b>a', 40, 40));
+  });
+
+  it('gives no 0 for traffic it cannot know', () => {
+    const at = (id: string, cuts: ReadonlySet<string> = none) => totalsFor(buildCalls(cuts), new Set([id]));
+    // Two links without calls and one that is down: what passes is not known.
+    expect(at('opencode')).toMatchObject({ out: null, down: 1 });
+    expect(passing(at('opencode'))).toBeNull();
+    expect(passing(at('rig-local-model'))).toBe(0);
+    expect(passing(totalsFor([], new Set(['claude'])))).toBeNull();
+    const cut = at('gateway', new Set(['gateway>anthropic-api']));
+    expect(cut).toMatchObject({ in: 70, out: 45, down: 1 });
+    expect(passing(cut)).toBe(115);
   });
 });

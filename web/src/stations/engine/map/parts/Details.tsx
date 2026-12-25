@@ -22,6 +22,7 @@ import {
   byTrouble,
   KIND_WORD,
   lostWithout,
+  passing,
   totalsFor,
   type TopoLink,
   type TopoNode,
@@ -31,6 +32,7 @@ import { KindMark } from './KindMark';
 import { Mark } from './Mark';
 import { named } from './named';
 import { SPRITE } from './sprite';
+import { useBox } from './useBox';
 import styles from '../EngineMapView.module.css';
 
 export const SAMPLE: Source = { state: 'sample', asOf: null };
@@ -87,17 +89,41 @@ function Frame({
   );
 }
 
+const CHART = { least: 28, most: 320, words: 48 };
+
+/** The history of what passes. It takes the height the panel has left, so a short panel has no empty floor. */
+function History({ seed, usual, now }: { seed: string; usual: number; now: number | null }) {
+  const [ref, box] = useBox<HTMLDivElement>({ width: 320, height: CHART.least + CHART.words });
+  const height = Math.min(CHART.most, Math.max(CHART.least, (box?.height ?? 0) - CHART.words));
+  return (
+    <div ref={ref} className={styles.history}>
+      <Spark
+        label="Calls a minute, usual range shaded"
+        usual={[Math.round(usual * 0.8), Math.round(usual * 1.2)]}
+        values={sampleHistory(seed, usual, now)}
+        over={`${SAMPLE_MINUTES} min`}
+        height={height}
+      />
+    </div>
+  );
+}
+
+/** Only the figures that have a link behind them: an agent that nothing calls gets no "0 in". */
 function Figures({ links, inside, seed }: { links: readonly TopoLink[]; inside: ReadonlySet<string>; seed: string }) {
   const totals = totalsFor(links, inside);
-  const calls = totals.in + totals.out;
+  const own = links.filter((link) => inside.has(link.from) !== inside.has(link.to));
+  if (!own.length) return null;
   return (
     <>
       <div className={styles.figures}>
-        <BigNumber label="Calls in" value={totals.in} unit="/min" />
-        <BigNumber label="Calls out" value={totals.out} unit="/min" />
+        {own.some((link) => inside.has(link.to)) ? <BigNumber label="Calls in" value={totals.in} unit="/min" /> : null}
+        {own.some((link) => inside.has(link.from)) ? <BigNumber label="Calls out" value={totals.out} unit="/min" /> : null}
         <BigNumber label="Slowest reply" value={totals.slowest} unit="ms" />
       </div>
-      <Spark label="Calls a minute" values={sampleHistory(seed, totals.usual, calls)} over={`${SAMPLE_MINUTES} min`} height={28} />
+      {totals.down ? (
+        <Meta>{totals.down === 1 ? '1 dropped link is not counted' : `${totals.down} dropped links are not counted`}</Meta>
+      ) : null}
+      <History seed={seed} usual={totals.usual} now={passing(totals)} />
     </>
   );
 }
@@ -146,20 +172,20 @@ function LinkRows({ of, links, nodes }: { of: TopoNode } & Pick<Shared, 'links' 
 
 export function AgentDetails({ node, agent, wide, nodes, links, actions }: Shared & { node: TopoNode; agent: AgentView; wide: boolean }) {
   const { task } = agent;
-  const rows: Array<readonly [string, ReactNode]> = [['Current task', task ? task.title : 'No task assigned']];
+  const taskRows: Array<readonly [string, ReactNode]> = [['Current task', task ? task.title : 'No task assigned']];
   if (task) {
-    rows.push(['Task state', taskStateText(task)]);
-    rows.push(['Task time', `${task.elapsed} of ${task.budget}`]);
+    taskRows.push(['Task state', taskStateText(task)]);
+    taskRows.push(['Task time', `${task.elapsed} of ${task.budget}`]);
   }
-  rows.push(
+  const rows: Array<readonly [string, ReactNode]> = [
     ['Budget used', agent.used === null ? 'Not reported' : `${agent.used} of ${agent.limit}`],
     ['Login', agent.signedIn ? 'Signed in' : 'Signed out'],
     ['Last run', agent.lastRun],
     ['Last error', agent.lastError ?? 'None'],
-  );
+  ];
   if (wide) {
     rows.push(['Context', agent.contextPct === null ? 'Not reported' : `${agent.contextPct}%`]);
-    rows.push(['Queue', agent.queue]);
+    rows.push(['Queue', agent.queue ?? 'Not reported']);
     rows.push(['Tools', agent.tools]);
   }
   return (
@@ -189,8 +215,9 @@ export function AgentDetails({ node, agent, wide, nodes, links, actions }: Share
     >
       <Figures key={node.id} links={links} inside={new Set([node.id])} seed={node.id} />
       <LinkRows of={node} links={links} nodes={nodes} />
-      <KeyValue rows={rows} />
+      <KeyValue rows={taskRows} />
       {task && agent.taskPct !== null ? <Meter label={`${agent.name} task progress`} value={agent.taskPct} /> : null}
+      <KeyValue rows={rows} />
       {agent.latestStep ? <p className={styles.step}>{agent.latestStep}</p> : null}
     </Frame>
   );
@@ -255,13 +282,7 @@ export function LinkDetails({ link, nodes, links, actions }: Shared & { link: To
         <BigNumber label="Calls" value={link.calls} unit="/min" />
         <BigNumber label="Delay" value={link.delay} unit="ms" />
       </div>
-      <Spark
-        key={`${link.id} calls`}
-        label="Calls a minute"
-        values={sampleHistory(link.id, link.usual, link.calls)}
-        over={`${SAMPLE_MINUTES} min`}
-        height={28}
-      />
+      <History key={`${link.id} calls`} seed={link.id} usual={link.usual} now={link.calls} />
       {link.down ? <KeyValue rows={[['Why it is down', link.down]]} /> : null}
       <SectionTitle>{link.down ? 'Cannot get through now' : 'Without this link'}</SectionTitle>
       {lost.length ? (

@@ -1,4 +1,5 @@
 import { Panel, Truth, type Source } from '../../../../components/deck';
+import { Verdict } from '../../../../components/deck/Frame';
 import { useEngine } from '../../../../data/engineStore';
 import { useLedger } from '../../../../ledger/ledgerStore';
 import { knowledgeServiceReading, ledgerServiceReading, type ServiceReading } from '../../fleet/fleetOverview';
@@ -12,24 +13,34 @@ interface Read {
 }
 
 function sourceOf(status: string, reading: ServiceReading, asOf: string | null): Source {
-  if (status === 'live') return { state: 'live', asOf };
-  if (status === 'cached') return { state: 'stale', asOf };
+  // The badge never says more than the reading does.
+  if (reading.word === 'Up' && status === 'live') return { state: 'live', asOf };
+  if (reading.word === 'Up' && status === 'cached') return { state: 'stale', asOf };
   return { state: 'unknown', asOf: null, reason: reading.detail };
 }
 
 function ReadRow({ name, reading, source }: Read) {
-  const down = source.state === 'unknown';
-  const broke = useBroke(down);
+  const up = source.state !== 'unknown';
+  // Not asked yet and asking again are not faults. Only a read that worked and then failed breaks the line.
+  const failed = reading.tone === 'fail';
+  const broke = useBroke(failed, up);
   return (
     <li data-read={name}>
       <span className={styles.readName}>{name}</span>
-      <svg className={styles.readLine} data-down={down || undefined} data-broke={broke || undefined} aria-hidden="true">
+      <svg className={styles.readLine} data-down={!up || undefined} data-broke={broke || undefined} aria-hidden="true">
         <line x1="0" x2="100%" y1="6.5" y2="6.5" />
       </svg>
+      {up ? null : <Verdict signal={{ tone: failed ? 'fail' : 'idle', word: reading.word }} />}
       <Truth source={{ ...source, reason: reading.detail }} />
     </li>
   );
 }
+
+const readAt = ({ source }: Read) => Date.parse(source.asOf ?? '') || 0;
+
+/** Stale before live, then the oldest: a badge must not give the age of the younger read. */
+const weakestFirst = (a: Read, b: Read) =>
+  Number(b.source.state === 'stale') - Number(a.source.state === 'stale') || readAt(a) - readAt(b);
 
 /** The only links the app itself reads. They have their own badges, apart from the example around them. */
 export function RealReads() {
@@ -51,7 +62,7 @@ export function RealReads() {
   const whole: Source =
     known.length < reads.length
       ? { state: 'unknown', asOf: null, reason: `${known.length} of ${reads.length} links read` }
-      : (known.find((read) => read.source.state === 'stale')?.source ?? known[0]!.source);
+      : [...known].sort(weakestFirst)[0]!.source;
   return (
     <Panel title="Links of this window" source={whole} className={styles.reads}>
       <ul className={styles.readList}>

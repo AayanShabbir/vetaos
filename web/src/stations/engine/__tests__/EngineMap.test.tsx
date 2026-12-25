@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { listActions, pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
 
@@ -111,16 +111,27 @@ describe('Engine Topology, once the Map', () => {
     openMap();
     const start = agent('claude');
     start.focus();
-    const seen = new Set<Element | null>([start]);
-    for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
+    const at = (element: Element) => {
+      const { left, top, width } = (element as HTMLElement).style;
+      return { x: parseFloat(left) + parseFloat(width) / 2, y: parseFloat(top) };
+    };
+    const from = at(start);
+    const press = (key: string, more = {}) => {
       start.focus();
-      fireEvent.keyDown(start, { key });
-      seen.add(document.activeElement);
-    }
-    expect(seen.size).toBeGreaterThan(2);
-    for (const element of seen) expect(element).toHaveAttribute('data-node');
-    expect(node('gateway').tabIndex).toBe(-1);
-    expect(agent('codex').tabIndex).toBe(0);
+      fireEvent.keyDown(start, { key, ...more });
+      expect(document.activeElement).toHaveAttribute('data-node');
+      return at(document.activeElement!);
+    };
+    expect(press('ArrowRight').x).toBeGreaterThan(from.x);
+    expect(press('ArrowLeft').x).toBeLessThan(from.x);
+    expect(press('ArrowDown').y).toBeGreaterThan(from.y);
+    expect(press('ArrowUp').y).toBeLessThan(from.y);
+    expect(press('ArrowRight', { ctrlKey: true })).toEqual(from);
+
+    const stops = [...document.querySelectorAll<HTMLElement>('#harness-dock-list button')].filter((item) => item.tabIndex >= 0);
+    expect(stops.filter((item) => item.dataset.action === 'map.pickPlace')).toHaveLength(3);
+    expect(stops.filter((item) => item.dataset.kind === 'agent')).toHaveLength(8);
+    expect(stops).toHaveLength(11);
   });
 
   it('opens on the agent that needs you, with its task, state and budget used', () => {
@@ -236,8 +247,83 @@ describe('Engine Topology, once the Map', () => {
     openMap();
     fireEvent.click(screen.getByTestId('earth-open-workspace'));
     expect(screen.getByTestId('engine-workspace-panel')).toBeInTheDocument();
+    // Nothing of the graph is left under the sheet: no Tab stop, nothing that moves.
+    expect(document.getElementById('harness-dock')).toBeNull();
+    expect(document.querySelector('[data-flows]')).toBeNull();
+    expect(document.getElementById('harness-inspector')).toBeNull();
+    expect(screen.queryByTestId('earth-open-workspace')).toBeNull();
     fireEvent.click(screen.getByTestId('workspace-back-to-earth'));
+    expect(screen.queryByTestId('engine-workspace-panel')).toBeNull();
     expect(document.getElementById('harness-dock')).toBeInTheDocument();
+    expect(inspector()).toBeInTheDocument();
+    expect(screen.getByTestId('earth-open-workspace')).toBeInTheDocument();
     expect(agent('claude')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('does not open the workspace sheet twice, so Back still finds the Workspace button', () => {
+    openMap();
+    const button = screen.getByTestId('earth-open-workspace');
+    button.focus();
+    fireEvent.click(button);
+    screen.getByTestId('workspace-item-demo-ws-shader').focus();
+    act(() => {
+      expect(pressAction('map.openWorkspace')).toEqual({ ok: false, reason: 'The workspace sheet is already open' });
+    });
+    fireEvent.click(screen.getByTestId('workspace-back-to-earth'));
+    expect(screen.getByTestId('earth-open-workspace')).toHaveFocus();
+  });
+
+  it('shows no traffic number for a link that is down, not even 0', () => {
+    openMap();
+    for (const [id, cut] of [['opencode>model-server', false], ['gateway>anthropic-api', true]] as const) {
+      act(() => {
+        pressAction('map.pickLink', id);
+        if (cut) pressAction('map.cutLink', id);
+      });
+      const panel = screen.getByLabelText('Picked link');
+      expect(within(panel).getByRole('figure', { name: 'Calls' })).toHaveTextContent('not known');
+      expect(within(panel).getByRole('figure', { name: 'Calls' })).not.toHaveTextContent('/min');
+      expect(within(panel).getByRole('figure', { name: /^Calls a minute/ })).toHaveTextContent('1 missing');
+    }
+  });
+
+  it('has red only for the link that is down, and steel for a blocked agent', () => {
+    openMap();
+    expect(agent('deepseek')).toHaveTextContent('Blocked');
+    expect(document.querySelectorAll('#harness-dock-list [data-tone="fail"]')).toHaveLength(0);
+    expect([...document.querySelectorAll('[data-wire][data-band="down"]')]).toEqual([wire('opencode>model-server')]);
+  });
+
+  it('gives an agent only the figures it has a link for, and says what it leaves out', () => {
+    openMap();
+    expect(within(inspector()).queryByRole('figure', { name: 'Calls in' })).toBeNull();
+    fireEvent.click(agent('opencode'));
+    expect(within(inspector()).getByRole('figure', { name: 'Calls out' })).toHaveTextContent('not known');
+    expect(within(inspector()).getByText('1 dropped link is not counted')).toBeInTheDocument();
+  });
+
+  it('points each link at who is called, and moves marks only on the links of the picked agent', () => {
+    openMap();
+    expect(document.querySelectorAll('[data-wire] [transform]')).toHaveLength(38);
+    const marks = () => [...document.querySelectorAll('[data-flows] > :not([data-hand])')];
+    expect(marks().length).toBeGreaterThanOrEqual(4);
+    fireEvent.click(agent('opencode'));
+    expect(marks()).toEqual([]);
+    expect(document.querySelectorAll('[data-flows] > [data-hand]').length).toBeGreaterThan(0);
+  });
+
+  it('stops its marks while the tab is hidden', () => {
+    openMap();
+    const flows = document.querySelector('[data-flows]')!;
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+      fireEvent(document, new Event('visibilitychange'));
+      expect(flows).toHaveAttribute('data-hidden');
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(flows).not.toHaveAttribute('data-hidden');
+    } finally {
+      hidden.mockRestore();
+    }
   });
 });

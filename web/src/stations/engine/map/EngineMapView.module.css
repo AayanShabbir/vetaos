@@ -14,11 +14,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The sheet lies on the first 520px. The graph stays in view beside it where there is room. */
-.map[data-workspace] {
-  grid-template-columns: 512px minmax(0, 1fr);
-}
-
 /* The rows in the details stand close, so that all of them fit at 900px. */
 .detailBody li > button {
   min-height: 24px;
@@ -49,19 +44,16 @@
 
 /* ---- hero ---- */
 
-.map[data-workspace] > .hero {
-  grid-column: 2;
-}
-
 .hero > :nth-child(2) {
   gap: 8px;
   overflow: hidden;
 }
 
 .legend {
-  display: flex;
+  display: grid;
   flex: none;
-  flex-wrap: wrap;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
   gap: 4px 32px;
   margin: 0;
   color: var(--text-secondary);
@@ -74,6 +66,7 @@
 }
 
 .legend dt {
+  min-width: 9ch;
   color: var(--text-tertiary);
 }
 
@@ -164,10 +157,8 @@
 
 .cable,
 .core,
-.flow,
 .hit,
-.handTrack,
-.handFlow {
+.handTrack {
   fill: none;
 }
 
@@ -193,17 +184,51 @@
   stroke: color-mix(in srgb, var(--link) 62%, transparent);
 }
 
+.arrow {
+  fill: var(--link);
+  stroke: none;
+}
+
+/* What you picked comes forward. A link in trouble never steps back. */
+.wires[data-focus] .wire:not([data-lit], [data-band='slow'], [data-band='down']) {
+  opacity: 0.6;
+}
+
 .wire[data-picked] .core {
   stroke-width: 2;
   filter: var(--deck-glow, none);
 }
 
 /* What passes on the links of the picked thing. Its pace is the delay of the link. */
-.flow {
-  stroke: var(--text-primary);
-  stroke-width: 2;
-  stroke-dasharray: 6 58;
+.flows {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.flows > span {
+  position: absolute;
+  top: -1px;
+  left: -4px;
+  width: 8px;
+  height: 2px;
+  background: var(--text-primary);
+  transform: var(--from);
   animation: map-flow 2s linear infinite;
+  will-change: transform;
+}
+
+.flows > [data-hand] {
+  top: -2px;
+  left: -6px;
+  width: 12px;
+  height: 4px;
+  background: var(--apple-blue-label);
+}
+
+.flows[data-hidden] > span {
+  animation-play-state: paused;
 }
 
 .hit {
@@ -223,22 +248,21 @@
   animation: map-broke 180ms steps(1) 1;
 }
 
+.hand {
+  --link: var(--apple-blue-label);
+}
+
 .handTrack {
-  stroke: var(--apple-blue-label);
+  stroke: var(--link);
   stroke-dasharray: 2 6;
   opacity: 0.6;
 }
 
-.handFlow {
-  stroke: var(--apple-blue-label);
-  stroke-width: 3;
-  stroke-dasharray: 10 118;
-  animation: map-hand 4s linear infinite;
-}
-
 .tag {
   --link: var(--text-secondary);
+}
 
+.tags {
   pointer-events: none;
 }
 
@@ -415,6 +439,13 @@
   flex: none;
 }
 
+/* The chart takes the height that is left. Its basis is fixed, so the chart cannot push the panel. */
+.detailBody > .history {
+  flex: 1 0 72px;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .figures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
@@ -480,7 +511,7 @@
 
 .readList li {
   display: grid;
-  grid-template-columns: auto minmax(24px, 1fr);
+  grid-template-columns: auto minmax(24px, 1fr) auto;
   gap: 0 8px;
   align-items: center;
 }
@@ -533,6 +564,19 @@
   flex: 1 1 0;
 }
 
+/* It ends on a whole row, never through the middle of one. */
+.allLinks > :nth-child(2) {
+  overflow: hidden;
+}
+
+.tableBox {
+  flex: none;
+  max-height: calc(24px + round(down, 100% - 24px, 26px));
+  overflow: auto;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
 .activityList {
   margin: 0;
   padding: 0;
@@ -556,33 +600,31 @@
 }
 
 @media (width >= 1600px) {
-  .map:not([data-workspace]) {
+  .map {
     grid-template-columns: minmax(0, 1fr) 480px;
   }
 }
 
-@media (width < 1400px) {
-  .map[data-workspace] > .hero {
-    display: none;
-  }
-}
-
 @media (width >= 2400px) {
-  .map[data-workspace] {
-    grid-template-columns: 512px minmax(0, 1fr) clamp(400px, 15vw, 520px);
-  }
-
-  .map:not([data-workspace]) {
+  .map {
     grid-template-columns: minmax(0, 2.1fr) minmax(520px, 1fr) clamp(400px, 15vw, 520px);
   }
 
   .details {
     flex: 0 1 auto;
   }
+
+  .legend {
+    grid-template-columns: repeat(4, max-content);
+  }
+
+  .legend dt {
+    min-width: 0;
+  }
 }
 
 @media (width < 1200px) {
-  .map:not([data-workspace]) {
+  .map {
     grid-template-columns: minmax(0, 1fr) 312px;
   }
 }
@@ -613,11 +655,8 @@
 }
 
 @keyframes map-flow {
-  to { stroke-dashoffset: -64; }
-}
-
-@keyframes map-hand {
-  to { stroke-dashoffset: -128; }
+  from { transform: var(--from); }
+  to { transform: var(--to); }
 }
 
 @keyframes map-broke {
@@ -625,6 +664,11 @@
   35% { transform: translate(4px, -2px); stroke-dasharray: 3 14; }
   70% { transform: translate(-1px, 1px); stroke-dasharray: 12 2; }
   100% { transform: none; }
+}
+
+/* Without motion the arrows say the direction. */
+:root[data-motion='reduced'] .flows {
+  display: none;
 }
 
 :root[data-motion='reduced'] .map *,
@@ -635,6 +679,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) .flows {
+    display: none;
+  }
+
   :root:not([data-motion='full']) .map *,
   :root:not([data-motion='full']) .map *::before,
   :root:not([data-motion='full']) .map *::after {
