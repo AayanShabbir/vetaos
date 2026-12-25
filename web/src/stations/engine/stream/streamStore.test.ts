@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FAILED, KINDS } from './lines';
+import type { LedgerReadResult, LedgerRun } from '../../../ledger/ledgerContract';
+import { CALL, FAILED, KINDS } from './lines';
 import { SAMPLE_LINES, SAMPLE_SPAN, sampleSession } from './streamSample';
 import { createStreamStore, type StreamStore } from './streamStore';
 
@@ -9,6 +10,21 @@ let close = () => {};
 async function openStore(): Promise<StreamStore> {
   const store = createStreamStore({ sampleLines: LINES });
   close = store.open();
+  await vi.waitFor(() => expect(store.get().loading).toBe(false));
+  return store;
+}
+
+type Run = Partial<LedgerRun> & Pick<LedgerRun, 'run_id' | 'state'>;
+const read = (runs: readonly Run[], fetched_at = '2026-01-01T10:00:00Z'): LedgerReadResult => ({
+  state: 'live',
+  source: 'engine_ledger',
+  fetched_at,
+  runs: runs.map((run) => ({ command_id: 'build', receipt_ref: null, started_at: '2026-01-01T09:00:00Z', ended_at: null, ...run })),
+});
+
+async function openLedger(runs: readonly Run[]): Promise<StreamStore> {
+  const store = await openStore();
+  store.readLedger('live', read(runs));
   await vi.waitFor(() => expect(store.get().loading).toBe(false));
   return store;
 }
@@ -102,6 +118,118 @@ describe('the stream', () => {
       ['b', 'call', null],
     ]);
     expect(doing).toEqual(['running', 'quiet']);
+  });
+
+  it('calls a run running, done or failed only when the ledger says so', async () => {
+    const ended_at = '2026-01-01T09:10:00Z';
+    const store = await openLedger([
+      { run_id: 'a', state: 'queued', started_at: '2026-01-01T09:01:00Z' },
+      { run_id: 'b', state: 'stopping', started_at: '2026-01-01T09:02:00Z' },
+      { run_id: 'c', state: 'unknown', started_at: '2026-01-01T09:03:00Z' },
+      { run_id: 'd', state: 'running', started_at: '2026-01-01T09:04:00Z' },
+      { run_id: 'e', state: 'cancelled', ended_at },
+      { run_id: 'f', state: 'unknown', ended_at },
+      { run_id: 'g', state: 'succeeded', ended_at },
+    ]);
+    const { doing, lines, names } = store.get();
+    expect(doing).toEqual(['quiet', 'quiet', 'quiet', 'running', 'quiet', 'quiet', 'quiet']);
+    const last = (name: string) => {
+      const line = lines.filter(({ run }) => names.runs[run]!.name === name).at(-1)!;
+      return [KINDS[line.kind], line.text];
+    };
+    expect(last('a')).toEqual(['state', 'build is queued']);
+    expect(last('b')).toEqual(['state', 'build is stopping']);
+    expect(last('c')).toEqual(['state', 'build: state not known']);
+    expect(last('e')).toEqual(['state', 'build cancelled']);
+    expect(last('f')).toEqual(['state', 'build ended, result not known']);
+    expect(last('g')).toEqual(['done', 'build succeeded']);
+  });
+
+  it('keeps the filter and the choice on the same run when a new read moves it', async () => {
+    const old: Run = { run_id: 'old', state: 'running', started_at: '2026-01-01T09:30:00Z' };
+    const store = await openLedger([old]);
+    store.toggleRun(0);
+    store.goTo(0);
+    store.readLedger('live', read([{ run_id: 'new', state: 'running' }, old], '2026-01-01T10:01:00Z'));
+    await vi.waitFor(() => expect(store.get().names.runs).toHaveLength(2));
+    const { question, chosen, lines, names } = store.get();
+    expect([...question.runs!].map((run) => names.runs[run]!.name)).toEqual(['old']);
+    expect(names.runs[lines[chosen!.to]!.run]!.name).toBe('old');
+  });
+
+  it('does not count past the time of the ledger read, and stays on the ledger when a read fails', async () => {
+    const store = await openLedger([{ run_id: 'a', state: 'running' }]);
+    vi.advanceTimersByTime(60_000);
+    expect(store.get().now).toBe(Date.parse('2026-01-01T10:00:00Z'));
+    store.readLedger('unavailable', { state: 'unavailable' });
+    await vi.waitFor(() => expect(store.get().count).toBe(0));
+    expect(store.get().feed).toBe('ledger');
+  });
+
+  it('holds from the first full picture when the pause began while the lines were read', async () => {
+    const store = createStreamStore({ sampleLines: LINES });
+    close = store.open();
+    store.pause();
+    await vi.waitFor(() => expect(store.get().loading).toBe(false));
+    expect(store.get()).toMatchObject({ until: LINES, held: 0 });
+    expect(store.get().hits).toHaveLength(LINES);
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(store.get().until).toBe(LINES);
+    expect(store.get().held).toBeGreaterThan(0);
+  });
+
+  it('drops the choice when the filter leaves the line out', async () => {
+    const store = await openStore();
+    const call = store.get().lines.findIndex((line) => line.kind === CALL);
+    store.goTo(call);
+    store.toggleKind(CALL);
+    expect(store.get().chosen?.to).toBe(call);
+    store.toggleKind(CALL);
+    store.toggleKind(FAILED);
+    expect(store.get().chosen).toBeNull();
+    expect(store.copied()).toHaveLength(store.get().hits.length);
+  });
+
+  it('finds only a line inside the time that is asked, and an open failure first', async () => {
+    const store = await openLedger([
+      { run_id: 'a', state: 'failed', command_id: 'test', ended_at: '2026-01-01T09:10:00Z' },
+      { run_id: 'b', state: 'running', started_at: '2026-01-01T09:30:00Z' },
+    ]);
+    const at = (time: string) => Date.parse(`2026-01-01T${time}:00Z`);
+    expect(store.lineIn(at('09:20'), at('09:30'))).toBeNull();
+    expect(store.lineIn(at('09:40'), at('09:50'))).toBeNull();
+    expect(store.lineIn(at('09:00'), at('09:20'))).toBe(1);
+    expect(store.lineIn(at('09:00'), at('09:40'), ({ run }) => run === 1)).toBe(2);
+    store.lookAt(at('09:20'));
+    expect(store.get()).toMatchObject({ chosen: null, look: 2, follow: false });
+  });
+
+  it('keeps a failure open until the same work ends well', async () => {
+    const failed: Run = { run_id: 'a', state: 'failed', command_id: 'test', ended_at: '2026-01-01T09:10:00Z' };
+    const store = await openLedger([failed, { run_id: 'b', state: 'succeeded', command_id: 'lint', ended_at: '2026-01-01T09:20:00Z' }]);
+    expect(store.get().open.size).toBe(1);
+    store.readLedger('live', read([failed, { run_id: 'c', state: 'succeeded', command_id: 'test', started_at: '2026-01-01T09:15:00Z', ended_at: '2026-01-01T09:20:00Z' }]));
+    await vi.waitFor(() => expect(store.get().names.runs[1]!.name).toBe('c'));
+    expect(store.get().failures).toHaveLength(1);
+    expect(store.get().open.size).toBe(0);
+  });
+
+  it('has no timer while the page is hidden or the ledger is shown, and takes in what was due', async () => {
+    const store = await openStore();
+    const { count } = store.get();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(store.get().count).toBe(count);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(1000);
+    expect(store.get().count).toBeGreaterThan(count);
+    store.pickFeed('ledger');
+    await vi.waitFor(() => expect(store.get().loading).toBe(false));
+    expect(vi.getTimerCount()).toBe(0);
+    hidden.mockRestore();
   });
 });
 

@@ -1,9 +1,10 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
+import { pressAction } from '../../../actions/namedActions';
 import { Panel, whole, type Source } from '../../../components/deck';
 import { Btn, Empty } from '../../../components/kit/kit';
 import type { StreamActions } from './EngineStreamView';
-import { clockText, KIND_MARK, KINDS, tookText, type StreamLine, type StreamNames } from './lines';
+import { clockText, FAILED, KIND_MARK, KINDS, PAST_MARK, tookText, type StreamLine, type StreamNames } from './lines';
 import type { Seen } from './seen';
 import { placeOf, type StreamState, type StreamStore } from './streamStore';
 import styles from './Stream.module.css';
@@ -34,6 +35,7 @@ const LogRow = memo(function LogRow({
   wanted,
   chosen,
   running,
+  past,
   wide,
 }: {
   line: StreamLine;
@@ -42,6 +44,8 @@ const LogRow = memo(function LogRow({
   wanted: string;
   chosen: boolean;
   running: boolean;
+  /** A failure that the run got past. */
+  past: boolean;
   wide: boolean;
 }) {
   const kind = KINDS[line.kind]!;
@@ -55,13 +59,14 @@ const LogRow = memo(function LogRow({
       data-kind={kind}
       data-line={index}
       data-running={running || undefined}
+      data-past={past || undefined}
     >
       <span>{clockText(line.at)}</span>
       <span>{run?.name}</span>
       {wide ? <span>{run?.by}</span> : null}
       <span>{names.tools[line.tool]}</span>
       <span className={styles.kind}>
-        <span aria-hidden="true">{KIND_MARK[kind]}</span> {running ? 'running' : kind}
+        <span aria-hidden="true">{past ? PAST_MARK : KIND_MARK[kind]}</span> {running ? 'running' : kind}
       </span>
       <span className={styles.text}>
         <Marked text={line.text} wanted={wanted} />
@@ -87,7 +92,9 @@ export function StreamLog({
   seen: Seen;
   wide: boolean;
 }) {
-  const { hits, lines, names, question, chosen, follow, shown, held, pausedAt, doing, since, loading } = state;
+  const { hits, lines, names, question, chosen, follow, shown, held, pausedAt, doing, since, loading, look, open } = state;
+  // The ledger does not say who runs a run, so it gets no column of blanks.
+  const agents = wide && names.runs.some((run) => run.by !== null);
   const box = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
   const [height, setHeight] = useState(400);
@@ -118,10 +125,11 @@ export function StreamLog({
     const element = box.current;
     if (!element || jumped.current === shown) return;
     jumped.current = shown;
-    if (!chosen) return;
-    element.scrollTop = Math.max(0, placeOf(hits, chosen.to) * ROW - Math.round(height / 3));
+    const wanted = chosen?.to ?? look;
+    if (wanted === null) return;
+    element.scrollTop = Math.max(0, placeOf(hits, wanted) - Math.floor(height / 3 / ROW)) * ROW;
     setTop(element.scrollTop);
-  }, [shown, chosen, hits, height]);
+  }, [shown, chosen, look, hits, height]);
 
   const firstSeen = lines[hits[Math.min(hits.length - 1, Math.floor(top / ROW))] ?? -1]?.at;
   const lastSeen = lines[hits[Math.min(hits.length - 1, Math.floor((top + height) / ROW))] ?? -1]?.at;
@@ -148,7 +156,7 @@ export function StreamLog({
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c') {
       if (!chosen || !(window.getSelection()?.isCollapsed ?? true)) return;
       event.preventDefault();
-      actions.copy.run('');
+      pressAction(actions.copy.name);
       return;
     }
     if (!hits.length || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -182,10 +190,10 @@ export function StreamLog({
 
   return (
     <Panel title="Log" source={source} className={styles.log} data-testid="stream-log">
-      <div className={styles.columns} data-wide={wide || undefined}>
+      <div className={styles.columns} data-wide={agents || undefined}>
         <span>Time</span>
         <span>Run</span>
-        {wide ? <span>Agent</span> : null}
+        {agents ? <span>Agent</span> : null}
         <span>Tool</span>
         <span>Type</span>
         <span>Text</span>
@@ -213,7 +221,7 @@ export function StreamLog({
         aria-activedescendant={chosen ? `stream-line-${chosen.to}` : undefined}
         tabIndex={0}
         data-testid="stream-lines"
-        data-wide={wide || undefined}
+        data-wide={agents || undefined}
         onScroll={onScroll}
         onClick={onClick}
         onKeyDown={onKeyDown}
@@ -231,8 +239,9 @@ export function StreamLog({
                     names={names}
                     wanted={question.text}
                     chosen={index >= low && index <= high}
+                    past={line.kind === FAILED && !open.has(index)}
                     running={doing[line.run] === 'running' && since[line.run] === index}
-                    wide={wide}
+                    wide={agents}
                   />
                 );
               })}
@@ -240,18 +249,10 @@ export function StreamLog({
           </div>
         ) : (
           <Empty
-            title={loading ? 'Reading the lines' : source.state === 'unknown' ? 'No lines are known' : state.count ? 'No line matches' : 'No lines yet'}
+            title={loading ? 'Reading the lines' : 'No line matches'}
             loading={loading}
           >
-            {loading ? null : (
-              <p>
-                {source.state === 'unknown'
-                  ? 'Read the ledger again in Diagnostics, or look at the sample.'
-                  : state.count
-                    ? 'Clear the filter, or search for something shorter.'
-                    : 'The source was read and holds no run.'}
-              </p>
-            )}
+            {loading ? null : <p>Clear the filter, or search for something shorter.</p>}
           </Empty>
         )}
       </div>

@@ -1,16 +1,19 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listActions, pressAction } from '../../../actions/namedActions';
 import { ENGINE_ROUTE_MAP, ENGINE_TAB_LABELS, ENGINE_TAB_ORDER } from '../../../data/shell';
 import { LedgerProvider } from '../../../ledger/ledgerStore';
+import type { LedgerTransport } from '../../../ledger/ledgerReader';
+import { useClock } from '../../../shell/EngineChrome';
 import { SIDEBAR_GROUPS } from '../../../shell/EngineSidebar';
-import { StationProvider } from '../../../shell/useStation';
+import { resolveStationFromLocation, StationProvider } from '../../../shell/useStation';
 import { EngineStreamView } from './EngineStreamView';
 import { FAILED } from './lines';
 import { createStreamStore } from './streamStore';
 
 const LINES = 100_000;
+const RUNS = [{ run_id: 'a', command_id: 'build', state: 'running' as const, started_at: '2026-01-01T09:30:00Z', ended_at: null, receipt_ref: null }];
 
 async function open(sampleLines = 12_000) {
   const store = createStreamStore({ sampleLines });
@@ -126,9 +129,90 @@ describe('Engine > Stream', () => {
       pressAction('stream.feed', 'ledger');
     });
     await waitFor(() => expect(screen.getByTestId('stream-hero')).toHaveAttribute('data-state', 'unknown'));
-    expect(screen.getByTestId('stream-matches')).toHaveTextContent('Lines not known');
-    expect(screen.getByTestId('stream-hero')).toHaveTextContent(/not known\s*running/);
-    expect(screen.getByTestId('stream-screen').textContent).not.toMatch(/\b0 (lines|runs|running|failed)/);
+    await waitFor(() => expect(screen.getByTestId('stream-hero')).toHaveTextContent('No lines are known'));
+    expect(screen.getByText('Lines not known')).toBeInTheDocument();
+    expect(screen.getByTestId('stream-hero')).toHaveTextContent('The Engine ledger is not read yet.');
+    // One panel with one reason, and no number at all.
+    expect(screen.queryByTestId('stream-log')).toBeNull();
+    expect(screen.getByTestId('stream-screen').textContent).not.toMatch(/\b0\b/);
+    act(() => void pressAction('stream.feed', 'sample'));
+    expect(screen.getByTestId('stream-hero')).toHaveAttribute('data-state', 'sample');
+  });
+
+  it('says that the lines are being read, and never 0 lines, before they are there', async () => {
+    const store = createStreamStore({ sampleLines: 12_000 });
+    render(
+      <MemoryRouter initialEntries={['/engine/map']}>
+        <StationProvider>
+          <EngineStreamView store={store} />
+        </StationProvider>
+      </MemoryRouter>,
+    );
+    expect(store.get().loading).toBe(true);
+    expect(screen.getByTestId('stream-matches')).toHaveTextContent('Reading the lines');
+    expect(document.body.textContent).not.toMatch(/\b0 (lines|runs|running|failures)/);
+    expect(screen.queryByText('No line here failed')).toBeNull();
+    act(() => store.readLedger('live', { state: 'live', source: 'engine_ledger', fetched_at: '2026-01-01T10:00:00Z', runs: RUNS }));
+    expect(store.get()).toMatchObject({ feed: 'ledger', loading: true });
+    expect(screen.getByTestId('stream-hero')).toHaveAttribute('data-state', 'unknown');
+    expect(document.body.textContent).not.toMatch(/\b0 (lines|runs|running|failures)/);
+    await waitFor(() => expect(store.get().loading).toBe(false));
+  });
+
+  it('keeps the age of the read that a pause holds, and does not call it live when a newer one came', async () => {
+    let fetched = Date.now() - 1000;
+    const transport: LedgerTransport = () =>
+      Promise.resolve({
+        status: 200,
+        body: JSON.stringify({ state: 'live', source: 'engine_ledger', fetched_at: new Date(fetched).toISOString().replace(/\.\d+/, ''), runs: RUNS }),
+      });
+    const store = createStreamStore({ sampleLines: 1000 });
+    render(
+      <MemoryRouter initialEntries={['/engine/map']}>
+        <LedgerProvider transport={transport}>
+          <StationProvider>
+            <EngineStreamView store={store} />
+          </StationProvider>
+        </LedgerProvider>
+      </MemoryRouter>,
+    );
+    act(() => void pressAction('stream.readAgain'));
+    await waitFor(() => expect(screen.getByTestId('stream-hero')).toHaveAttribute('data-state', 'live'));
+    // The ledger does not say whether a run waits for the owner, so that is not 0.
+    expect(screen.getByTestId('stream-hero')).toHaveTextContent(/◆\s*not known.*wait for you/);
+    fireEvent.keyDown(window, { key: 'p' });
+    const { read } = store.get();
+    fetched += 1000;
+    act(() => void pressAction('stream.readAgain'));
+    await waitFor(() => expect(screen.getByTestId('stream-hero')).toHaveAttribute('data-state', 'stale'));
+    expect(store.get().read).toBe(read);
+    fireEvent.keyDown(window, { key: 'p' });
+    await waitFor(() => expect(screen.getByTestId('stream-hero')).toHaveAttribute('data-state', 'live'));
+  });
+
+  it('puts red on an open failure only, and says the difference in shape and words', async () => {
+    const store = await open();
+    const { failures, open: still } = store.get();
+    const past = failures.filter((place) => !still.has(place));
+    expect(past.length).toBeGreaterThan(0);
+    const list = within(screen.getByTestId('stream-failures')).getAllByRole('button');
+    const words = list.map((button) => [button.hasAttribute('data-open'), button.textContent!.includes('△'), button.textContent!.endsWith('got past')]);
+    expect(words).toEqual(failures.map((_, place) => (place < still.size ? [true, false, false] : [false, true, true])));
+    act(() => store.goTo(past[0]!));
+    expect(document.getElementById(`stream-line-${past[0]}`)).toHaveAttribute('data-past');
+  });
+
+  it('does not run a copy that has nothing to copy, also not with the keys', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const store = await open();
+    fireEvent.click(rows()[0]!);
+    const { get } = store;
+    // Even if a choice outlives its line, the action itself says no.
+    store.get = () => ({ ...get(), hits: new Uint32Array() });
+    fireEvent.keyDown(screen.getByTestId('stream-lines'), { key: 'c', ctrlKey: true });
+    expect(writeText).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it('has a named action for every button', async () => {
@@ -142,7 +226,40 @@ describe('Engine > Stream', () => {
   });
 });
 
+describe('the clock of the Engine frame', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('has no timer while the page is hidden or nothing needs it, and is right again at once', () => {
+    vi.useFakeTimers();
+    const { result, rerender, unmount } = renderHook(({ on }) => useClock(on), { initialProps: { on: true } });
+    expect(vi.getTimerCount()).toBe(1);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(result.current.getTime()).toBe(Date.now());
+    rerender({ on: false });
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    rerender({ on: true });
+    expect(result.current.getTime()).toBe(Date.now());
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('the Engine tabs', () => {
+  it('opens every tab at its own address', () => {
+    for (const tab of ENGINE_TAB_ORDER) {
+      expect(resolveStationFromLocation(ENGINE_ROUTE_MAP[tab], '', '')).toMatchObject({ domain: 'engine', engineTab: tab });
+    }
+  });
+
   it('has every tab once in the sidebar, with a route and a name, and keeps the first seven keys', () => {
     expect(SIDEBAR_GROUPS.flatMap((group) => group.tabs).sort()).toEqual([...ENGINE_TAB_ORDER].sort());
     expect(ENGINE_TAB_ORDER.slice(0, 7)).toEqual(['overview', 'plan', 'pipelines', 'approval', 'orbital', 'fleet', 'system']);
