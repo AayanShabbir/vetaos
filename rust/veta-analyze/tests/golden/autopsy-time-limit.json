@@ -1,0 +1,115 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-a1",
+   "parent_run_id": null,
+   "harness": "claude",
+   "kind": "lead",
+   "state": "failed",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-a1",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-a1",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-a1",
+    "seq": 3,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "{\"type\": \"assistant\", \"message\": {\"content\": \"working\"}}"
+    }
+   },
+   {
+    "run_id": "run-a1",
+    "seq": 4,
+    "type": "container_exited",
+    "state": null,
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "data": "137"
+    }
+   },
+   {
+    "run_id": "run-a1",
+    "seq": 5,
+    "type": "finished",
+    "state": "failed",
+    "at": "2026-12-24T10:05:00.000Z",
+    "payload": {
+     "outcome": "failed",
+     "code": "deadline_exceeded",
+     "exit_code": 137
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-a1",
+  "harness": "claude",
+  "kind": "lead",
+  "state": "failed",
+  "cause": "time_limit",
+  "certainty": "proven",
+  "code": "deadline_exceeded",
+  "exit_code": 137,
+  "first_bad": {
+   "seq": 4,
+   "type": "container_exited",
+   "at": "2026-12-24T10:04:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 5,
+     "type": "finished",
+     "at": "2026-12-24T10:05:00Z"
+    },
+    "why": "the time limit was reached",
+    "proves": true
+   },
+   {
+    "event": {
+     "seq": 4,
+     "type": "container_exited",
+     "at": "2026-12-24T10:04:00Z"
+    },
+    "why": "the tool was ended by a signal",
+    "proves": false
+   }
+  ],
+  "last_good": {
+   "seq": 3,
+   "type": "stdout",
+   "at": "2026-12-24T10:03:00Z"
+  },
+  "shape": null
+ }
+}

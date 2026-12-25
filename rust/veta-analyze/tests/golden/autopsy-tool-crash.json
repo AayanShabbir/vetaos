@@ -1,0 +1,154 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-e5",
+   "parent_run_id": null,
+   "harness": "deepseek",
+   "kind": "data",
+   "state": "failed",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-e5",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-e5",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-e5",
+    "seq": 3,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "reading files"
+    }
+   },
+   {
+    "run_id": "run-e5",
+    "seq": 4,
+    "type": "stderr",
+    "state": null,
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "data": "Traceback (most recent call last):"
+    }
+   },
+   {
+    "run_id": "run-e5",
+    "seq": 5,
+    "type": "stderr",
+    "state": null,
+    "at": "2026-12-24T10:05:00.000Z",
+    "payload": {
+     "data": "  File \"/work/a.py\", line 3, in <module>"
+    }
+   },
+   {
+    "run_id": "run-e5",
+    "seq": 6,
+    "type": "stderr",
+    "state": null,
+    "at": "2026-12-24T10:06:00.000Z",
+    "payload": {
+     "data": "ValueError: bad header"
+    }
+   },
+   {
+    "run_id": "run-e5",
+    "seq": 7,
+    "type": "container_exited",
+    "state": null,
+    "at": "2026-12-24T10:07:00.000Z",
+    "payload": {
+     "data": "1"
+    }
+   },
+   {
+    "run_id": "run-e5",
+    "seq": 8,
+    "type": "finished",
+    "state": "failed",
+    "at": "2026-12-24T10:08:00.000Z",
+    "payload": {
+     "outcome": "failed",
+     "code": "harness_exit",
+     "exit_code": 1
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-e5",
+  "harness": "deepseek",
+  "kind": "data",
+  "state": "failed",
+  "cause": "tool_crash",
+  "certainty": "likely",
+  "code": "harness_exit",
+  "exit_code": 1,
+  "first_bad": {
+   "seq": 4,
+   "type": "stderr",
+   "at": "2026-12-24T10:04:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 8,
+     "type": "finished",
+     "at": "2026-12-24T10:08:00Z"
+    },
+    "why": "the tool gave up",
+    "proves": true
+   },
+   {
+    "event": {
+     "seq": 7,
+     "type": "container_exited",
+     "at": "2026-12-24T10:07:00Z"
+    },
+    "why": "the tool ended with an error code",
+    "proves": true
+   },
+   {
+    "event": {
+     "seq": 4,
+     "type": "stderr",
+     "at": "2026-12-24T10:04:00Z"
+    },
+    "why": "the tool printed a crash",
+    "proves": true
+   }
+  ],
+  "last_good": {
+   "seq": 3,
+   "type": "stdout",
+   "at": "2026-12-24T10:03:00Z"
+  },
+  "shape": "3c7cbf14105dab8f"
+ }
+}

@@ -1,0 +1,81 @@
+{
+ "command": "critical-path",
+ "input": {
+  "tasks": [
+   {
+    "task_key": "a",
+    "predecessors": [],
+    "minutes": 1
+   },
+   {
+    "task_key": "b",
+    "predecessors": [
+     "a",
+     "d"
+    ],
+    "minutes": 1
+   },
+   {
+    "task_key": "c",
+    "predecessors": [
+     "b"
+    ],
+    "minutes": 1
+   },
+   {
+    "task_key": "d",
+    "predecessors": [
+     "c"
+    ],
+    "minutes": 1
+   },
+   {
+    "task_key": "e",
+    "predecessors": [
+     "e"
+    ],
+    "minutes": 1
+   }
+  ]
+ },
+ "output": {
+  "minutes": null,
+  "at_least_minutes": null,
+  "chain": [],
+  "tasks": [
+   {
+    "task_key": "a",
+    "slack_minutes": null
+   },
+   {
+    "task_key": "b",
+    "slack_minutes": null
+   },
+   {
+    "task_key": "c",
+    "slack_minutes": null
+   },
+   {
+    "task_key": "d",
+    "slack_minutes": null
+   },
+   {
+    "task_key": "e",
+    "slack_minutes": null
+   }
+  ],
+  "savings": [],
+  "cycles": [
+   [
+    "b",
+    "c",
+    "d"
+   ],
+   [
+    "e"
+   ]
+  ],
+  "unknown_minutes": [],
+  "missing": []
+ }
+}

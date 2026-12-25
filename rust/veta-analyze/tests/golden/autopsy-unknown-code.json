@@ -1,0 +1,96 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-h8",
+   "parent_run_id": null,
+   "harness": "claude",
+   "kind": "lead",
+   "state": "failed",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-h8",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-h8",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-h8",
+    "seq": 3,
+    "type": "container_exited",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "0"
+    }
+   },
+   {
+    "run_id": "run-h8",
+    "seq": 4,
+    "type": "finished",
+    "state": "failed",
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "outcome": "failed",
+     "code": "out_of_scope",
+     "exit_code": 0
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-h8",
+  "harness": "claude",
+  "kind": "lead",
+  "state": "failed",
+  "cause": "unknown",
+  "certainty": null,
+  "code": "out_of_scope",
+  "exit_code": 0,
+  "first_bad": {
+   "seq": 4,
+   "type": "finished",
+   "at": "2026-12-24T10:04:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 4,
+     "type": "finished",
+     "at": "2026-12-24T10:04:00Z"
+    },
+    "why": "the run ended with this code",
+    "proves": false
+   }
+  ],
+  "last_good": {
+   "seq": 3,
+   "type": "container_exited",
+   "at": "2026-12-24T10:03:00Z"
+  },
+  "shape": null
+ }
+}

@@ -1,0 +1,38 @@
+{
+ "command": "cost-per-accepted",
+ "input": {
+  "requests": [
+   {
+    "request_id": "req-2",
+    "state": "stopped",
+    "checked": false,
+    "runs": [
+     {
+      "run_id": "r4",
+      "parent_run_id": null,
+      "harness": "claude",
+      "kind": "lead",
+      "state": "failed",
+      "retry_of": null,
+      "usage": {
+       "tokens_in": null,
+       "tokens_out": null,
+       "tokens_cached": null,
+       "cost_usd": 2.0,
+       "cost_source": "tool"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "output": {
+  "accepted": 0,
+  "rejected": 1,
+  "undecided": 0,
+  "known_cost_usd": 2.0,
+  "unknown_runs": 0,
+  "usd_per_accepted": null,
+  "at_least_usd_per_accepted": null
+ }
+}

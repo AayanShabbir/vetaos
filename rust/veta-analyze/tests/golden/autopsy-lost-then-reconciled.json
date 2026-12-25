@@ -1,0 +1,115 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-g7",
+   "parent_run_id": null,
+   "harness": "claude",
+   "kind": "lead",
+   "state": "failed",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-g7",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-g7",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-g7",
+    "seq": 3,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "step 1"
+    }
+   },
+   {
+    "run_id": "run-g7",
+    "seq": 4,
+    "type": "unknown",
+    "state": "unknown",
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "error": "heartbeat_lost"
+    }
+   },
+   {
+    "run_id": "run-g7",
+    "seq": 5,
+    "type": "reconciled",
+    "state": "failed",
+    "at": "2026-12-24T10:05:00.000Z",
+    "payload": {
+     "verdict": "failed",
+     "actor": "owner",
+     "evidence": "looked"
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-g7",
+  "harness": "claude",
+  "kind": "lead",
+  "state": "failed",
+  "cause": "lost_machine",
+  "certainty": "proven",
+  "code": "heartbeat_lost",
+  "exit_code": null,
+  "first_bad": {
+   "seq": 4,
+   "type": "unknown",
+   "at": "2026-12-24T10:04:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 5,
+     "type": "reconciled",
+     "at": "2026-12-24T10:05:00Z"
+    },
+    "why": "the run ended here",
+    "proves": false
+   },
+   {
+    "event": {
+     "seq": 4,
+     "type": "unknown",
+     "at": "2026-12-24T10:04:00Z"
+    },
+    "why": "the runner went silent",
+    "proves": true
+   }
+  ],
+  "last_good": {
+   "seq": 3,
+   "type": "stdout",
+   "at": "2026-12-24T10:03:00Z"
+  },
+  "shape": null
+ }
+}

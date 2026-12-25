@@ -1,0 +1,163 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-b2",
+   "parent_run_id": null,
+   "harness": "codex",
+   "kind": "core",
+   "state": "failed",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-b2",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-b2",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-b2",
+    "seq": 3,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "{\"type\": \"turn.started\"}"
+    }
+   },
+   {
+    "run_id": "run-b2",
+    "seq": 4,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "data": "{\"type\": \"item.completed\", \"item\": {\"type\": \"command_execution\", \"aggregated_output\": \"docs: run /login when not logged in\"}}"
+    }
+   },
+   {
+    "run_id": "run-b2",
+    "seq": 5,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:05:00.000Z",
+    "payload": {
+     "data": "{\"type\": \"error\", \"message\": \"You've hit your usage limit. try again at Nov 2nd, 2026 12:13 AM.\"}"
+    }
+   },
+   {
+    "run_id": "run-b2",
+    "seq": 6,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:06:00.000Z",
+    "payload": {
+     "data": "{\"type\": \"turn.failed\", \"error\": {\"message\": \"You've hit your usage limit. try again at Nov 2nd, 2026 12:13 AM.\"}}"
+    }
+   },
+   {
+    "run_id": "run-b2",
+    "seq": 7,
+    "type": "container_exited",
+    "state": null,
+    "at": "2026-12-24T10:07:00.000Z",
+    "payload": {
+     "data": "1"
+    }
+   },
+   {
+    "run_id": "run-b2",
+    "seq": 8,
+    "type": "finished",
+    "state": "failed",
+    "at": "2026-12-24T10:08:00.000Z",
+    "payload": {
+     "outcome": "failed",
+     "code": "harness_exit",
+     "exit_code": 1
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-b2",
+  "harness": "codex",
+  "kind": "core",
+  "state": "failed",
+  "cause": "quota",
+  "certainty": "likely",
+  "code": "harness_exit",
+  "exit_code": 1,
+  "first_bad": {
+   "seq": 5,
+   "type": "stdout",
+   "at": "2026-12-24T10:05:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 8,
+     "type": "finished",
+     "at": "2026-12-24T10:08:00Z"
+    },
+    "why": "the tool gave up",
+    "proves": false
+   },
+   {
+    "event": {
+     "seq": 7,
+     "type": "container_exited",
+     "at": "2026-12-24T10:07:00Z"
+    },
+    "why": "the tool ended with an error code",
+    "proves": false
+   },
+   {
+    "event": {
+     "seq": 6,
+     "type": "stdout",
+     "at": "2026-12-24T10:06:00Z"
+    },
+    "why": "the tool says a usage limit was hit",
+    "proves": true
+   },
+   {
+    "event": {
+     "seq": 5,
+     "type": "stdout",
+     "at": "2026-12-24T10:05:00Z"
+    },
+    "why": "the tool says a usage limit was hit",
+    "proves": true
+   }
+  ],
+  "last_good": {
+   "seq": 4,
+   "type": "stdout",
+   "at": "2026-12-24T10:04:00Z"
+  },
+  "shape": "5356ca8f2190cb78"
+ }
+}

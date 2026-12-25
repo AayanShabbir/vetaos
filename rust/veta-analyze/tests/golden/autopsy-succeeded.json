@@ -1,0 +1,82 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-k2",
+   "parent_run_id": null,
+   "harness": "claude",
+   "kind": "lead",
+   "state": "succeeded",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-k2",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-k2",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-k2",
+    "seq": 3,
+    "type": "container_exited",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "0"
+    }
+   },
+   {
+    "run_id": "run-k2",
+    "seq": 4,
+    "type": "finished",
+    "state": "succeeded",
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "outcome": "succeeded",
+     "code": null,
+     "exit_code": 0
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-k2",
+  "harness": "claude",
+  "kind": "lead",
+  "state": "succeeded",
+  "cause": null,
+  "certainty": null,
+  "code": null,
+  "exit_code": null,
+  "first_bad": null,
+  "chain": [],
+  "last_good": {
+   "seq": 4,
+   "type": "finished",
+   "at": "2026-12-24T10:04:00Z"
+  },
+  "shape": null
+ }
+}

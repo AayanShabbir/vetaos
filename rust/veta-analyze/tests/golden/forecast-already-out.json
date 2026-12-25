@@ -1,0 +1,46 @@
+{
+ "command": "forecast",
+ "input": {
+  "samples": [
+   {
+    "at": "2026-12-24T00:00:00Z",
+    "used": 40
+   },
+   {
+    "at": "2026-12-24T00:30:00Z",
+    "used": 70
+   },
+   {
+    "at": "2026-12-24T01:00:00Z",
+    "used": 90
+   },
+   {
+    "at": "2026-12-24T01:30:00Z",
+    "used": 100
+   },
+   {
+    "at": "2026-12-24T02:00:00Z",
+    "used": 100
+   }
+  ],
+  "limit": 100,
+  "reset": null
+ },
+ "output": {
+  "as_of": "2026-12-24T02:00:00Z",
+  "used": 100.0,
+  "burn_per_hour": {
+   "low": 8.853510929707507,
+   "likely": 30.0,
+   "high": 51.14648907029249
+  },
+  "outlook": "already_out",
+  "runs_out": {
+   "earliest": "2026-12-24T01:00:00Z",
+   "latest": "2026-12-24T01:30:00Z"
+  },
+  "sure": "low",
+  "samples": 5,
+  "span_minutes": 120.0
+ }
+}

@@ -1,0 +1,86 @@
+{
+ "command": "blast",
+ "input": {
+  "edges": [
+   {
+    "caller": "api",
+    "callee": "core",
+    "caller_is_test": false
+   },
+   {
+    "caller": "ui",
+    "callee": "api",
+    "caller_is_test": false
+   },
+   {
+    "caller": "test_api",
+    "callee": "api",
+    "caller_is_test": true
+   },
+   {
+    "caller": "job",
+    "callee": "core",
+    "caller_is_test": false
+   },
+   {
+    "caller": "core",
+    "callee": "job",
+    "caller_is_test": false
+   },
+   {
+    "caller": "cli",
+    "callee": "core",
+    "caller_is_test": null
+   }
+  ],
+  "changed": [
+   "core",
+   "new_fn"
+  ]
+ },
+ "output": {
+  "reached": [
+   {
+    "symbol": "core",
+    "distance": 0,
+    "tested": true
+   },
+   {
+    "symbol": "new_fn",
+    "distance": 0,
+    "tested": null
+   },
+   {
+    "symbol": "api",
+    "distance": 1,
+    "tested": true
+   },
+   {
+    "symbol": "cli",
+    "distance": 1,
+    "tested": null
+   },
+   {
+    "symbol": "job",
+    "distance": 1,
+    "tested": true
+   },
+   {
+    "symbol": "ui",
+    "distance": 2,
+    "tested": false
+   }
+  ],
+  "tests": [
+   {
+    "symbol": "test_api",
+    "distance": 2
+   }
+  ],
+  "untested": 1,
+  "unknown": 2,
+  "not_in_graph": [
+   "new_fn"
+  ]
+ }
+}

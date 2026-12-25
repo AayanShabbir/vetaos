@@ -1,0 +1,35 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-i9",
+   "parent_run_id": null,
+   "harness": "claude",
+   "kind": "lead",
+   "state": "failed",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": []
+ },
+ "output": {
+  "run_id": "run-i9",
+  "harness": "claude",
+  "kind": "lead",
+  "state": "failed",
+  "cause": "unknown",
+  "certainty": null,
+  "code": null,
+  "exit_code": null,
+  "first_bad": null,
+  "chain": [],
+  "last_good": null,
+  "shape": null
+ }
+}

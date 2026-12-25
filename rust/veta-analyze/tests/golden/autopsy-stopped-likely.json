@@ -1,0 +1,105 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-f6",
+   "parent_run_id": null,
+   "harness": "claude",
+   "kind": "lead",
+   "state": "cancelled",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-f6",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-f6",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-f6",
+    "seq": 3,
+    "type": "container_exited",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "137"
+    }
+   },
+   {
+    "run_id": "run-f6",
+    "seq": 4,
+    "type": "finished",
+    "state": "cancelled",
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "outcome": "cancelled",
+     "code": null,
+     "exit_code": 137
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-f6",
+  "harness": "claude",
+  "kind": "lead",
+  "state": "cancelled",
+  "cause": "stopped_by_owner",
+  "certainty": "likely",
+  "code": null,
+  "exit_code": 137,
+  "first_bad": {
+   "seq": 3,
+   "type": "container_exited",
+   "at": "2026-12-24T10:03:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 4,
+     "type": "finished",
+     "at": "2026-12-24T10:04:00Z"
+    },
+    "why": "the run was stopped",
+    "proves": true
+   },
+   {
+    "event": {
+     "seq": 3,
+     "type": "container_exited",
+     "at": "2026-12-24T10:03:00Z"
+    },
+    "why": "the tool was ended by a signal",
+    "proves": false
+   }
+  ],
+  "last_good": {
+   "seq": 2,
+   "type": "container_started",
+   "at": "2026-12-24T10:02:00Z"
+  },
+  "shape": null
+ }
+}

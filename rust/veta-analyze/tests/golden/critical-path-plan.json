@@ -1,0 +1,110 @@
+{
+ "command": "critical-path",
+ "input": {
+  "tasks": [
+   {
+    "task_key": "plan",
+    "predecessors": [],
+    "minutes": 10
+   },
+   {
+    "task_key": "gate",
+    "predecessors": [
+     "plan"
+    ],
+    "minutes": 5
+   },
+   {
+    "task_key": "build",
+    "predecessors": [
+     "gate"
+    ],
+    "minutes": 60
+   },
+   {
+    "task_key": "docs",
+    "predecessors": [
+     "gate"
+    ],
+    "minutes": 20
+   },
+   {
+    "task_key": "tests",
+    "predecessors": [
+     "build"
+    ],
+    "minutes": 15
+   },
+   {
+    "task_key": "review",
+    "predecessors": [
+     "tests",
+     "docs"
+    ],
+    "minutes": 10
+   }
+  ]
+ },
+ "output": {
+  "minutes": 100.0,
+  "at_least_minutes": 100.0,
+  "chain": [
+   "plan",
+   "gate",
+   "build",
+   "tests",
+   "review"
+  ],
+  "tasks": [
+   {
+    "task_key": "plan",
+    "slack_minutes": 0.0
+   },
+   {
+    "task_key": "gate",
+    "slack_minutes": 0.0
+   },
+   {
+    "task_key": "build",
+    "slack_minutes": 0.0
+   },
+   {
+    "task_key": "docs",
+    "slack_minutes": 55.0
+   },
+   {
+    "task_key": "tests",
+    "slack_minutes": 0.0
+   },
+   {
+    "task_key": "review",
+    "slack_minutes": 0.0
+   }
+  ],
+  "savings": [
+   {
+    "task_key": "build",
+    "minutes": 55.0
+   },
+   {
+    "task_key": "tests",
+    "minutes": 15.0
+   },
+   {
+    "task_key": "plan",
+    "minutes": 10.0
+   },
+   {
+    "task_key": "review",
+    "minutes": 10.0
+   },
+   {
+    "task_key": "gate",
+    "minutes": 5.0
+   }
+  ],
+  "cycles": [],
+  "unknown_minutes": [],
+  "missing": []
+ }
+}
