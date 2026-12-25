@@ -10,6 +10,7 @@ import { HOLD_MS, HoldButton } from '../approval/HoldButton';
 import { answerOf, riskOf } from '../approval/risk';
 import { evidenceOf } from '../approval/evidence';
 import { useNamedActions } from '../approval/useNamedActions';
+import { exampleRequestBridge } from '../approval/requestExample';
 import { useSlowNow } from '../approval/useSlowNow';
 import { GITHUB_SAMPLE } from '../github/githubSample';
 
@@ -373,6 +374,10 @@ describe('G03 Run and approval slice', () => {
     const stop = screen.getByTestId('g03-stop');
     expect(stop).toBeEnabled();
     fireEvent.click(stop);
+    act(() => expect(pressAction('approval.stopRun')).toEqual({ ok: true }));
+    expect(cancel).not.toHaveBeenCalled();
+    expect(screen.getByTestId('g03-stop-reason')).toHaveTextContent('cancel cmd-a: this run only, no other');
+    holdFor(stop, HOLD_MS);
     await waitFor(() => expect(cancel).toHaveBeenCalledWith('cmd-a'));
     expect(await screen.findByTestId('g03-stop-result')).toHaveTextContent(
       'Stop request accepted. A stop is confirmed only by the Engine ledger.',
@@ -735,7 +740,8 @@ describe('G03 Run and approval slice', () => {
       expect(detail.querySelector('header')).toHaveTextContent('LIVE');
       const gate = within(detail).getByText('Engineer: worker core', { selector: 'header b' }).parentElement!;
       expect(gate).toHaveTextContent('SAMPLE');
-      const verdict = within(detail).getByText('No signoff is recorded on pull request #41.').closest('p')!;
+      const verdict = within(detail).getByText('GitHub has an approval on #41. DeepSeek itself gave no verdict.').closest('p')!;
+      expect(detail).not.toHaveTextContent('No signoff');
       expect(verdict).toHaveTextContent('DeepSeek · Awaiting');
       expect(verdict).toHaveTextContent('SAMPLE');
       expect(screen.getByTestId('g03-where')).toHaveTextContent('SAMPLE');
@@ -779,6 +785,209 @@ describe('G03 Run and approval slice', () => {
       expect(result).toHaveTextContent('GitHub did not answer.');
       expect(result).toHaveAttribute('data-tone', 'wait');
       expect(choice()).toBeNull();
+    });
+  });
+
+  describe('an approval goes only to what was on screen', () => {
+    const SHA = 'feed1234'.repeat(5);
+    const base: Pull = {
+      ...GITHUB_SAMPLE.pulls.find((pull) => pull.number === 41)!,
+      headSha: SHA,
+      checks: [{ name: 'unit', state: 'pass' }],
+    };
+
+    async function open(pulls: readonly Pull[], fetchedAt = () => new Date().toISOString()) {
+      const now = { pulls, reply: null as unknown };
+      const approve = vi.fn(async () => ({ ok: true as const }));
+      const read = vi.fn(async () => now.reply ?? { state: 'live', fetchedAt: fetchedAt(), pulls: now.pulls, commitsPerDay: [] });
+      setBridge(vi.fn(async () => ledgerBody()), { github: { read, approve, merge: vi.fn() } });
+      renderApproval();
+      await screen.findByTestId('g03-run-run-a');
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      await act(async () => {});
+      const button = screen.getByTestId('g03-approve');
+      /** Presses, lets GitHub answer something else half way, and holds on to the end. */
+      const holdWhile = async (change: () => void) => {
+        fireEvent.pointerDown(button, { button: 0 });
+        change();
+        fireEvent.click(screen.getByRole('button', { name: 'Read GitHub again' }));
+        // The answer is drawn while the button is still down.
+        await act(async () => {});
+        await act(() => new Promise((resolve) => setTimeout(resolve, HOLD_MS + 50)));
+        fireEvent.pointerUp(button, { button: 0 });
+      };
+      return { now, approve, button, holdWhile, detail: screen.getByTestId('g03-detail') };
+    }
+    const reasonText = () => screen.getByTestId('g03-approve-reason').textContent;
+
+    it('names the repository, and locks when another one takes its place under the same number and commit', async () => {
+      const { now, approve, button, holdWhile, detail } = await open([base]);
+      expect(detail).toHaveTextContent('example/vetaos#41');
+      await holdWhile(() => (now.pulls = [{ ...base, repo: 'other/repo' }]));
+      expect(approve).not.toHaveBeenCalled();
+      expect(button).toBeDisabled();
+      expect(screen.getByTestId('g03-lock')).toHaveTextContent(
+        'Locked: the pull request changed from example/vetaos#41 to other/repo#41.',
+      );
+    });
+
+    it('takes no approval when two pull requests fit the gate, in either order', async () => {
+      const twin = { ...base, repo: 'other/repo' };
+      const { approve, button } = await open([twin, base]);
+      expect(button).toBeDisabled();
+      expect(reasonText()).toBe('other/repo#41 and example/vetaos#41 both fit this gate. Approve the right one on GitHub.');
+      holdFor(button, HOLD_MS);
+      expect(approve).not.toHaveBeenCalled();
+      expect(choice()).toBeNull();
+    });
+
+    it('is not confused by a merged pull request with the same words', async () => {
+      const { button } = await open([{ ...base, number: 7, state: 'merged', canApprove: false }, base]);
+      expect(button).toBeEnabled();
+      expect(button).toHaveTextContent(SHA.slice(0, 7));
+    });
+
+    it.each<[string, Pull[], (() => string) | undefined, string]>([
+      ['an old read', [base], () => new Date(Date.now() - 6 * 60_000).toISOString(), 'too old to approve'],
+      ['no file', [{ ...base, files: [] }], undefined, 'no changed file'],
+      ['no check', [{ ...base, checks: [] }], undefined, 'no check'],
+      ['no pull request', [], undefined, 'No pull request is linked'],
+    ])('takes no approval on %s', async (_name, pulls, fetchedAt, words) => {
+      const { approve, button } = await open(pulls, fetchedAt);
+      expect(button).toBeDisabled();
+      expect(reasonText()).toContain(words);
+      expect(pressAction('approval.approve')).toMatchObject({ ok: false });
+      holdFor(button, HOLD_MS);
+      expect(approve).not.toHaveBeenCalled();
+      expect(choice()).toBeNull();
+    });
+
+    it('records nothing when GitHub gives no access', async () => {
+      const read = vi.fn(async () => ({ state: 'denied', reason: 'GitHub denied access.' }));
+      setBridge(vi.fn(async () => ledgerBody()), { github: { read, approve: vi.fn(), merge: vi.fn() } });
+      renderApproval();
+      await screen.findByTestId('g03-run-run-a');
+      await waitFor(() => expect(screen.getByTestId('g03-detail')).toHaveTextContent('GitHub denied access.'));
+      const button = screen.getByTestId('g03-approve');
+      expect(button).toBeDisabled();
+      holdFor(button, HOLD_MS);
+      expect(choice()).toBeNull();
+    });
+
+    it('does not let a hold that named no commit approve one that arrives', async () => {
+      const { now, approve, holdWhile, button } = await open([]);
+      await holdWhile(() => (now.pulls = [base]));
+      expect(approve).not.toHaveBeenCalled();
+      expect(choice()).toBeNull();
+      expect(button).toBeEnabled();
+    });
+
+    it.each([
+      ['a check fails', { checks: [{ name: 'unit', state: 'fail' }] }, 'its checks changed'],
+      ['a review asks for changes', { review: 'changes' }, 'its review on GitHub changed'],
+      ['a conflict appears', { mergeable: false }, 'how it merges changed'],
+      ['a file is added', { files: [...base.files, { path: 'a.py', additions: 1, deletions: 0 }] }, 'its files changed'],
+    ] as const)('drops the hold when %s on the same commit, until it was judged again', async (_name, change, words) => {
+      const { now, approve, button, holdWhile } = await open([base]);
+      await holdWhile(() => (now.pulls = [{ ...base, ...change } as Pull]));
+      expect(approve).not.toHaveBeenCalled();
+      expect(screen.getByTestId('g03-lock')).toHaveTextContent(`Locked: ${words}`);
+      expect(button).toBeDisabled();
+      fireEvent.click(screen.getByTestId('g03-take-commit'));
+      expect(button).toBeEnabled();
+      holdFor(button, HOLD_MS);
+      await waitFor(() => expect(approve).toHaveBeenCalledWith({ repo: 'example/vetaos', number: 41, headSha: SHA }));
+      await screen.findByTestId('g03-choice-result');
+    });
+
+    it('stays open when GitHub gives the same evidence in another order', async () => {
+      const checks = [{ name: 'unit', state: 'pass' }, { name: 'lint', state: 'pass' }] as Pull['checks'];
+      const { now, button } = await open([{ ...base, checks }]);
+      now.pulls = [{ ...base, checks: [...checks].reverse(), files: [...base.files].reverse(), updatedAt: '2026-12-24T00:00:00Z' }];
+      fireEvent.click(screen.getByRole('button', { name: 'Read GitHub again' }));
+      await act(async () => {});
+      expect(screen.queryByTestId('g03-lock')).toBeNull();
+      expect(button).toBeEnabled();
+    });
+
+    it.each([
+      ['approved', 'pass', 'GitHub has an approval on #41. DeepSeek itself gave no verdict.'],
+      ['approved', 'running', 'GitHub has an approval on #41. Still 1 running check.'],
+      ['changes', 'pass', 'A review on GitHub asks for changes on #41. DeepSeek itself gave no verdict.'],
+      ['none', 'pass', 'No signoff is recorded on pull request #41.'],
+    ] as const)('says of a review "%s" with a check "%s" what GitHub says', async (review, state, words) => {
+      const { detail } = await open([{ ...base, review, checks: [{ name: 'unit', state }] }]);
+      expect(within(detail).getByText(words)).toBeInTheDocument();
+    });
+  });
+
+  describe('the open request follows its list', () => {
+    const live = () => new Date().toISOString();
+    async function open() {
+      const pageOne = (await exampleRequestBridge.list(null)) as { requests: { request_id: string }[] };
+      const [first, ...rest] = pageOne.requests;
+      const now = { denied: false, state: 'draft' };
+      const approve = vi.fn(async () => ({ state: 'accepted' }));
+      const list = vi.fn(async (before: string | null) =>
+        now.denied
+          ? { state: 'denied' }
+          : before === null
+            ? { ...pageOne, fetched_at: live(), requests: [{ ...first, state: now.state }], next: 'example-1' }
+            : { ...pageOne, fetched_at: live(), requests: rest, next: null },
+      );
+      const read = vi.fn(async (id: string) => {
+        if (now.denied) return { state: 'denied' };
+        const reply = (await exampleRequestBridge.read(id)) as { request: object };
+        return { ...reply, fetched_at: live(), request: { ...reply.request, state: now.state } };
+      });
+      const watch = vi.fn(() => new Promise(() => {}));
+      setBridge(vi.fn(async () => ledgerBody()), { dispatch: { ...exampleRequestBridge, list, read, approve, watch } });
+      renderApproval();
+      fireEvent.click(await screen.findByTestId('request-row-example-1'));
+      fireEvent.click(screen.getByRole('button', { name: 'Older requests' }));
+      await screen.findByTestId('request-row-example-3');
+      return { now, list, approve, button: await screen.findByTestId('request-approve') };
+    }
+    const comeBack = async () => {
+      fireEvent.focus(window);
+      await act(async () => {});
+    };
+
+    it('reads the open request again when the owner comes back', async () => {
+      const { now } = await open();
+      expect(screen.getByTestId('request-detail')).toHaveTextContent('Needs your yes');
+      now.state = 'active';
+      await comeBack();
+      expect(screen.getByTestId('request-row-example-1')).toHaveTextContent('Running');
+      expect(screen.getByTestId('request-detail')).toHaveTextContent('Running');
+      expect(screen.queryByTestId('request-approve')).toBeNull();
+    });
+
+    it('takes no approval while that read is on its way', async () => {
+      const { button } = await open();
+      expect(button).toBeEnabled();
+      act(() => void window.dispatchEvent(new Event('focus')));
+      expect(pressAction('approval.approveRequest')).toEqual({ ok: false, reason: 'Reading the request again.' });
+      await act(async () => {});
+      expect(button).toBeEnabled();
+    });
+
+    it('clears every page, the open request and a hold on it when access is denied', async () => {
+      const { now, approve, button } = await open();
+      fireEvent.pointerDown(button, { button: 0 });
+      now.denied = true;
+      await comeBack();
+      await act(() => new Promise((resolve) => setTimeout(resolve, HOLD_MS + 50)));
+      expect(approve).not.toHaveBeenCalled();
+      expect(document.querySelectorAll('[data-testid^="request-row-"]')).toHaveLength(0);
+      expect(screen.queryByTestId('request-detail')).toBeNull();
+      expect(screen.queryByTestId('request-approve')).toBeNull();
+      expect(screen.getAllByText('Access denied.').length).toBeGreaterThan(0);
+
+      now.denied = false;
+      await comeBack();
+      expect(await screen.findByTestId('request-approve')).toBeEnabled();
+      expect(screen.queryByTestId('request-row-example-3')).toBeNull();
     });
   });
 

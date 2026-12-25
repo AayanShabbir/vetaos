@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createRequestAdapter, type RequestRead, type Snapshot } from './requestAdapter';
+import { createRequestAdapter, REQUEST_MAX_AGE_MS, type RequestRead, type Snapshot } from './requestAdapter';
 
 type Adapter = ReturnType<typeof createRequestAdapter>;
 
@@ -8,7 +8,7 @@ export function useEngineData<T>(pick: (adapter: Adapter) => Promise<RequestRead
   const [adapter] = useState(() => {
     const bridge = window.vetaosDesktop?.dispatch;
     return bridge
-      ? createRequestAdapter(bridge, { now: Date.now, maxAgeMs: 30_000, retryMs: 2000 })
+      ? createRequestAdapter(bridge, { now: Date.now, maxAgeMs: REQUEST_MAX_AGE_MS, retryMs: 2000 })
       : null;
   });
   const [read, setRead] = useState<RequestRead<T> | null>(null);

@@ -22,14 +22,22 @@ const words = (text: string): string[] =>
     .split(/\s+/)
     .filter(Boolean);
 
-/** Links a queued task to the pull request that carries its code, when words overlap. */
-export function linkedPullOf(task: SavantTask, pulls: readonly Pull[]): Pull | undefined {
+/** Every pull request whose words fit a task. Those that are over count only when none is open. */
+export function pullsFor(task: SavantTask, pulls: readonly Pull[]): Pull[] {
   const core = words(task.title.replace(/^[a-z]+\s*:\s*/i, ''));
-  if (core.length === 0) return undefined;
-  return pulls.find((pull) => {
+  if (core.length === 0) return [];
+  const fits = pulls.filter((pull) => {
     const branch = words(pull.branch.split('/').pop() ?? '');
     if (core.every((word) => branch.includes(word))) return true;
     const hay = new Set([...words(pull.title), ...branch]);
     return core.every((word) => hay.has(word));
   });
+  const open = fits.filter((pull) => pull.state === 'open' || pull.state === 'draft');
+  return open.length ? open : fits;
+}
+
+/** The one pull request that carries a task's code. When two fit, nobody knows which, so there is none. */
+export function linkedPullOf(task: SavantTask, pulls: readonly Pull[]): Pull | undefined {
+  const fits = pullsFor(task, pulls);
+  return fits.length === 1 ? fits[0] : undefined;
 }

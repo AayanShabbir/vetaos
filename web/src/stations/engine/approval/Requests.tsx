@@ -4,8 +4,10 @@ import type { Source } from '../../../components/deck';
 import { Btn, Empty, KeyValue, Meta, Row, RowList, Segments, StateChip, type Tone } from '../../../components/kit/kit';
 import {
   createRequestAdapter,
+  REQUEST_MAX_AGE_MS,
   type NewRequest,
   type RequestRead,
+  type Snapshot,
 } from '../../../requests/requestAdapter';
 import type {
   CreateReply,
@@ -15,6 +17,7 @@ import type {
   RequestPage,
   RequestResult,
   RequestRow,
+  RequestRun,
   RequestState,
 } from '../../../requests/requestContract';
 import { latest } from '../../../requests/useEngineData';
@@ -24,8 +27,9 @@ import { PatchView, ReportView } from './DiffView';
 import { FreshPanel } from './FreshPanel';
 import { HoldButton } from './HoldButton';
 import { RequestPath } from './RequestPath';
-import { useCommitLock } from './useCommitLock';
+import { isFresh, useFresh } from './useFresh';
 import { useNamedActions } from './useNamedActions';
+import { useSeen } from './useSeen';
 import { useSlowNow } from './useSlowNow';
 import { formatUtcMinutes } from './when';
 import approval from './EngineApprovalView.module.css';
@@ -34,6 +38,7 @@ import styles from './Requests.module.css';
 /** `claude` leads; the rest are the tools named in modules/harnesses/roles.toml that have a tool folder. */
 const HARNESSES = ['claude', 'codex', 'deepseek', 'opencode', 'hermes'] as const;
 const DESKTOP_ONLY = 'Works in the desktop app. These are sample requests.';
+const TOO_OLD = 'This read is more than 30 s old. Read the request again.';
 
 const WORD: Record<RequestState, { tone: Tone; word: string }> = {
   draft: { tone: 'wait', word: 'Needs your yes' },
@@ -54,6 +59,8 @@ export function replyText(reply: CreateReply | { state: 'indeterminate' }): stri
   if (reply.state === 'denied') return 'Access denied.';
   if (reply.state === 'unreachable') return 'Rig not reachable. Nothing was changed.';
   if (reply.state === 'unavailable') return 'The Engine is not available.';
+  if (reply.state === 'rejected' && reply.code === 'digest_changed')
+    return 'The request changed after you read it. Nothing was approved.';
   if (reply.state === 'rejected') return `The Engine refused it: ${reply.code.replaceAll('_', ' ')}.`;
   return 'Nobody knows if it happened. Read the request again before retrying.';
 }
@@ -83,6 +90,18 @@ function sourceOf(read: RequestRead<unknown> | null, example: boolean): Source {
   return last ? { state: 'stale', asOf: last.fetched_at } : { state: 'unknown', asOf: null, reason: 'No request was read.' };
 }
 
+/** The badge of a list of pages: as old as its oldest page, and live only while every page is. */
+function pagesSource(first: Source, older: readonly Snapshot<RequestPage>[]): Source {
+  return older.reduce<Source>((worst, page) => {
+    if (worst.state !== 'live' && worst.state !== 'stale') return worst;
+    const before = worst.asOf !== null && Date.parse(worst.asOf) <= Date.parse(page.fetched_at);
+    return {
+      state: page.state === 'old' ? 'stale' : worst.state,
+      asOf: before ? worst.asOf : page.fetched_at,
+    };
+  }, first);
+}
+
 export function useRequests() {
   const [{ adapter, example }] = useState(() => {
     const bridge = window.vetaosDesktop?.dispatch;
@@ -90,45 +109,76 @@ export function useRequests() {
       example: !bridge,
       adapter: createRequestAdapter(bridge ?? exampleRequestBridge, {
         now: Date.now,
-        maxAgeMs: 30_000,
+        maxAgeMs: REQUEST_MAX_AGE_MS,
         retryMs: 2000,
       }),
     };
   });
   const [list, setList] = useState<RequestRead<RequestPage> | null>(null);
-  const [older, setOlder] = useState<{ rows: RequestRow[]; next: string | null } | null>(null);
+  const [older, setOlder] = useState<readonly Snapshot<RequestPage>[]>([]);
   const [note, setNote] = useState<string | null>(null);
-  const refresh = useCallback(
-    () =>
-      void adapter.list().then((read) => {
-        setList(read);
-        setOlder(null);
-      }),
-    [adapter],
-  );
-  useEffect(refresh, [refresh]);
-  // A run moved: read the rows again, and keep the older ones on screen.
-  const reread = useCallback(() => void adapter.list().then(setList), [adapter]);
-  const next = older ? older.next : (dataOf(list)?.next ?? null);
+  /** Goes up when the requests are read again, so that the open one is read again with them. */
+  const [round, setRound] = useState(0);
+  // Only the newest read of the first page may land. `reset` tells a page on its way that its list is gone.
+  const turn = useRef(0);
+  const reset = useRef(0);
+
+  // Access is gone, so what was read earlier leaves the screen, whichever call was refused.
+  const deny = useCallback(() => {
+    turn.current += 1;
+    reset.current += 1;
+    setList({ state: 'denied' });
+    setOlder([]);
+  }, []);
+  const fetchFirst = useCallback(() => {
+    const mine = ++turn.current;
+    void adapter.list().then((read) => {
+      if (read.state === 'denied') deny();
+      else if (mine === turn.current) setList(read);
+    });
+  }, [adapter, deny]);
+  useEffect(fetchFirst, [fetchFirst]);
+  // A run moved, or the owner came back: read the rows again, and keep the older ones on screen.
+  const reread = useCallback(() => {
+    setRound((now) => now + 1);
+    fetchFirst();
+  }, [fetchFirst]);
+  const refresh = useCallback(() => {
+    reset.current += 1;
+    setOlder([]);
+    reread();
+  }, [reread]);
+
+  const next = older.length ? older[older.length - 1]!.data.next : (dataOf(list)?.next ?? null);
   const loading = useRef(false);
   const loadOlder = async () => {
     if (loading.current) return;
     loading.current = true;
+    const mine = reset.current;
     const read = await adapter.list(next);
     loading.current = false;
-    const page = dataOf(read);
-    if (page) setOlder((now) => ({ rows: [...(now?.rows ?? []), ...page.requests], next: page.next }));
-    else if (read.state === 'denied') {
-      // Access is gone, so what was read earlier leaves the screen too.
-      setList(read);
-      setOlder(null);
-    } else setNote(readProblem(read));
+    if (read.state === 'denied') return deny();
+    if (mine !== reset.current) return;
+    const page = latest(read);
+    // Each page keeps its own time, so an old one cannot borrow the badge of the first.
+    if (page) setOlder((now) => [...now, page]);
+    setNote(readProblem(read));
   };
   const stopAll = async () => {
-    setNote(replyText(await adapter.stopAll()));
-    refresh();
+    const reply = await adapter.stopAll();
+    setNote(replyText(reply));
+    if (reply.state === 'denied') deny();
+    else refresh();
   };
-  return { adapter, example, list, older, next, loadOlder, refresh, reread, stopAll, note };
+  // A request that moved to the first page can still stand in an older one. The newest read of it counts.
+  const known = new Set<string>();
+  const rows = [...(dataOf(list)?.requests ?? []), ...older.flatMap((page) => page.data.requests)].filter((row) => {
+    if (known.has(row.request_id)) return false;
+    known.add(row.request_id);
+    return true;
+  });
+  const source = pagesSource(sourceOf(list, example), older);
+  return { adapter, example, list, rows, source, next, round, loadOlder, refresh, reread, deny, stopAll, note };
 }
 
 type Requests = ReturnType<typeof useRequests>;
@@ -172,9 +222,10 @@ export function RequestQueue({
   onPick: (requestId: string) => void;
   onAsk: () => void;
 }) {
-  const { list, older, next, loadOlder, refresh, example, stopAll, note } = requests;
-  const rows = [...(dataOf(list)?.requests ?? []), ...(older?.rows ?? [])];
+  const { list, rows, source, next, loadOlder, refresh, example, stopAll, note } = requests;
   const problem = list ? readProblem(list) : null;
+  const fresh = useFresh(source.state === 'live' ? source.asOf : null, REQUEST_MAX_AGE_MS);
+  const old = source.state === 'stale' || (source.state === 'live' && !fresh);
   const ask: NamedAction = {
     name: 'approval.newRequest',
     label: () => 'Write a new request',
@@ -205,8 +256,8 @@ export function RequestQueue({
   return (
     <FreshPanel
       title="Requests"
-      source={sourceOf(list, example)}
-      whenOld={<Btn action={readAgain}>Read again</Btn>}
+      source={source}
+      maxAgeMs={REQUEST_MAX_AGE_MS}
       className={styles.requests}
     >
       {/* Sample requests are not the Engine's records, so Veta says nothing about them. */}
@@ -230,9 +281,9 @@ export function RequestQueue({
           </li>
         ))}
       </RowList>
-      {problem ? (
+      {problem || old ? (
         <div className={styles.actions}>
-          <Meta>{problem}</Meta>
+          {problem ? <Meta>{problem}</Meta> : null}
           <Btn action={readAgain}>Read again</Btn>
         </div>
       ) : null}
@@ -271,59 +322,114 @@ const amount = (total: { known: number | null; unknown_runs: number }) => {
   return total.unknown_runs ? `${known} · ${total.unknown_runs} runs unknown` : known;
 };
 
+/** The runs below `runId` that have not ended. The Engine stops them together with it. */
+function runsBelow(runs: readonly RequestRun[], runId: string): string[] {
+  const under = new Set([runId]);
+  // A run is listed after the one that started it, but nothing promises that, so go on until none is added.
+  for (let size = 0; size !== under.size; ) {
+    size = under.size;
+    for (const run of runs) if (run.parent_run_id && under.has(run.parent_run_id)) under.add(run.run_id);
+  }
+  under.delete(runId);
+  return runs.filter((run) => under.has(run.run_id) && canStop(run)).map((run) => run.run_id);
+}
+
+const canStop = (run: RequestRun) => run.state === 'running' || run.state === 'queued';
+
+/** Everything a yes is given for. The digest covers these terms; the page also checks what it drew. */
+const termsOf = (request: RequestDetail) =>
+  JSON.stringify([
+    request.request_id,
+    request.digest,
+    request.goal,
+    request.kind,
+    request.repo,
+    request.base_sha,
+    request.lead_harness,
+    request.harnesses,
+    request.paths,
+    request.max_runs,
+    request.max_minutes,
+  ]);
+
 /** One request: approve it, watch it, stop it, read what came back. */
 export function RequestPane({ requests, requestId }: { requests: Requests; requestId: string }) {
-  const { adapter, example, refresh, reread } = requests;
-  const [read, setRead] = useState<RequestRead<RequestDetail> | null>(null);
+  const { adapter, example, list, round, refresh, reread, deny } = requests;
+  const denied = list?.state === 'denied';
+  const [held, setHeld] = useState<{ round: number; read: RequestRead<RequestDetail> } | null>(null);
   const [result, setResult] = useState<RequestRead<RequestResult> | null>(null);
   const [events, setEvents] = useState<RequestEvent[]>([]);
   const [watchProblem, setWatchProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Without access nothing read earlier may stay, nor come back when access does.
+  if (denied && (held || result || events.length)) {
+    setHeld(null);
+    setResult(null);
+    setEvents([]);
+  }
+  const read = denied ? null : (held?.read ?? null);
   const request = dataOf(read);
   const state = request?.state;
   const finished = state === 'done' || state === 'needs_owner' || state === 'stopped';
   const running = state === 'active' || state === 'checking';
 
-  const load = useCallback(() => void adapter.read(requestId).then(setRead), [adapter, requestId]);
-  useEffect(load, [load]);
+  // It is read again with every round of the list. Only the newest read may land.
+  const turn = useRef(0);
   useEffect(() => {
-    if (finished) void adapter.result(requestId).then(setResult);
-  }, [adapter, requestId, finished]);
+    const mine = ++turn.current;
+    void adapter.read(requestId).then((next) => {
+      if (next.state === 'denied') deny();
+      else if (mine === turn.current) setHeld({ round, read: next });
+    });
+  }, [adapter, requestId, round, deny]);
+  const loadResult = useCallback(
+    () =>
+      void adapter.result(requestId).then((next) => {
+        if (next.state === 'denied') deny();
+        else setResult(next);
+      }),
+    [adapter, requestId, deny],
+  );
+  useEffect(() => {
+    if (finished) loadResult();
+  }, [finished, loadResult]);
   useEffect(() => {
     if (!running) return;
     const stop = new AbortController();
     void adapter.watch(
       requestId,
       (update) => {
+        if (update.state === 'denied') return deny();
         if (update.state !== 'live') {
           setWatchProblem(readProblem(update));
           // Refused: read again, so nothing read earlier stays on screen.
-          if (update.state === 'denied' || update.state === 'rejected') load();
+          if (update.state === 'rejected') reread();
           return;
         }
         setWatchProblem(null);
         if (update.events.length) setEvents((now) => [...now, ...update.events].slice(-100));
-        if (update.events.length || update.ended) {
-          load();
-          reread();
-        }
+        // Each answer shows that the link is alive, so the rest is read again before it gets too old.
+        reread();
       },
       stop.signal,
     );
     return () => stop.abort();
-  }, [adapter, requestId, running, load, reread]);
+  }, [adapter, requestId, running, reread, deny]);
 
   const act = async (action: () => Promise<CreateReply | { state: 'indeterminate' }>) => {
     setBusy(true);
-    setNote(replyText(await action()));
+    const reply = await action();
+    setNote(replyText(reply));
     setBusy(false);
-    load();
-    refresh();
+    if (reply.state === 'denied') deny();
+    else refresh();
   };
 
-  // The digest is what a yes is bound to. When it moves, the owner reads again before a yes counts.
-  const lock = useCommitLock(request ? request.digest : null);
+  // A yes is bound to what was on screen when it was opened. When that moves, the owner reads it again first.
+  const lock = useSeen(request, request && termsOf(request));
+  const asOf = read?.state === 'live' ? read.fetched_at : null;
+  const fresh = useFresh(asOf, REQUEST_MAX_AGE_MS) || example;
   const approveBlock =
     state !== 'draft'
       ? 'This request does not wait for a yes'
@@ -333,8 +439,21 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
           ? 'An answer is on its way.'
           : lock.changed
             ? 'Locked: the request changed after you opened it.'
-            : null;
+            : held?.round !== round
+              ? 'Reading the request again.'
+              : fresh
+                ? null
+                : TOO_OLD;
+  const approve = () => {
+    const seen = lock.seen;
+    if (approveBlock || !seen) return;
+    // The timer that ends a read can be late, so the last word is the clock's.
+    if (!isFresh(asOf, REQUEST_MAX_AGE_MS, Date.now())) return setNote(TOO_OLD);
+    void act(() => adapter.approve(requestId, seen.digest));
+  };
   const [asked, setAsked] = useState(false);
+  /** The stop that was pressed too short, in words: what it ends when it is held. */
+  const [askedStop, setAskedStop] = useState<string | null>(null);
   const approveRequest: NamedAction = {
     name: 'approval.approveRequest',
     label: () => 'Ask to approve this request. It still needs your hold',
@@ -343,24 +462,30 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
   };
   const stopRequest: NamedAction = {
     name: 'approval.stopRequest',
-    label: () => 'Ask the Engine to stop this request',
+    label: () => `Ask to stop ${requestId} and all its runs. It still needs your hold`,
     blocked: (id) => {
       if (id && id !== requestId) return `Open ${id} first`;
       if (!running) return 'This request is not running';
       return example ? DESKTOP_ONLY : busy ? 'An answer is on its way.' : null;
     },
-    run: () => void act(() => adapter.stopRequest(requestId)),
+    run: () => setAskedStop(`Keep Stop pressed for 0.8 s to stop ${requestId} and all its runs.`),
+  };
+  const branchText = (runId: string) => {
+    const below = runsBelow(request?.runs ?? [], runId);
+    const rest =
+      below.length > 1 ? ` and the ${below.length} runs below it: ${below.join(', ')}` : below.length ? ` and ${below[0]}, which it started` : '';
+    return `${runId || 'one run'}${rest}`;
   };
   const stopBranch: NamedAction = {
     name: 'approval.stopBranch',
-    label: (runId) => `Ask the Engine to stop ${runId || 'one run'}`,
+    label: (runId) => `Ask to stop ${branchText(runId)}. It still needs your hold`,
     blocked: (runId) => {
       const run = request?.runs.find((item) => item.run_id === runId);
       if (!run) return 'Name a run of this request';
-      if (run.state !== 'running' && run.state !== 'queued') return `${runId} is not running`;
+      if (!canStop(run)) return `${runId} is not running`;
       return example ? DESKTOP_ONLY : busy ? 'An answer is on its way.' : null;
     },
-    run: (runId) => void act(() => adapter.stopBranch(runId)),
+    run: (runId) => setAskedStop(`Keep Stop pressed for 0.8 s to stop ${branchText(runId)}.`),
   };
   const takeDigest: NamedAction = {
     name: 'approval.takeRequest',
@@ -371,21 +496,22 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
   const readAgain: NamedAction = {
     name: 'approval.readRequest',
     label: () => 'Read this request again',
-    run: load,
+    run: reread,
   };
   useNamedActions([approveRequest, stopRequest, stopBranch, takeDigest, readAgain]);
 
   if (!request) {
-    const problem = read ? readProblem(read) : null;
+    const problem = denied ? 'Access denied.' : read ? readProblem(read) : null;
     return (
       <FreshPanel
         title="Request"
-        source={{ state: 'unknown', asOf: null, reason: problem ?? 'Reading.' }}
+        source={{ state: 'unknown', asOf: null, reason: problem ? 'No request was read.' : 'Reading.' }}
         className={`${approval.hero} ${approval.alone}`}
       >
-        <Empty title={problem ? 'Not read' : 'Reading'} loading={!read}>
+        <Empty title={problem ? 'Not read' : 'Reading'} loading={!problem}>
           {problem ? <p>{problem}</p> : null}
           {problem ? <Btn action={readAgain}>Read again</Btn> : null}
+          {note && !denied ? <p role="status">{note}</p> : null}
         </Empty>
       </FreshPanel>
     );
@@ -394,7 +520,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
   const view = stateView(request);
   const output = dataOf(result);
   const patch = output?.patch ?? null;
-  const stale = read ? (readProblem(read) ?? (read.state === 'old' ? `Old copy from ${formatUtcMinutes(read.fetched_at)}` : null)) : null;
+  const stale = read ? (readProblem(read) ?? (read.state === 'old' ? `Old copy from ${formatUtcMinutes(read.fetched_at)}` : fresh ? null : TOO_OLD)) : null;
   const source = sourceOf(read, example);
   const facts = (
     <div className={styles.facts}>
@@ -452,7 +578,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
       ) : result && readProblem(result) ? (
         <div className={styles.actions}>
           <Meta>{readProblem(result)}</Meta>
-          <Btn onClick={() => void adapter.result(requestId).then(setResult)}>Read again</Btn>
+          <Btn onClick={loadResult}>Read again</Btn>
         </div>
       ) : example ? (
         <Meta>{noResult(request.kind)}</Meta>
@@ -465,6 +591,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
         hero={!patch}
         title="What you approve"
         source={source}
+        maxAgeMs={REQUEST_MAX_AGE_MS}
         data-testid="request-detail"
         className={patch ? styles.aside : approval.hero}
       >
@@ -483,24 +610,29 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
                 disabled={approveBlock !== null}
                 action={approveRequest}
                 arg={requestId}
-                onHeld={() => void act(() => adapter.approve(requestId))}
+                onHeld={approve}
               >
                 Approve
-                <code className={approval.sha}>{(lock.seen ?? request.digest).slice(0, 7)}</code>
+                <code className={approval.sha}>{(lock.seen ?? request).digest.slice(0, 7)}</code>
               </HoldButton>
             ) : null}
             {running ? (
-              <Btn
+              <HoldButton
                 variant={example ? 'outline' : 'danger'}
                 className={approval.bigBtn}
                 data-testid="request-stop"
                 disabled={example || busy}
                 action={stopRequest}
                 arg={requestId}
+                onHeld={() => {
+                  setAskedStop(null);
+                  void act(() => adapter.stopRequest(requestId));
+                }}
               >
                 Stop request
-              </Btn>
+              </HoldButton>
             ) : null}
+            {running ? <Meta>{`Hold for 0.8 s. It stops ${requestId} and all its runs.`}</Meta> : null}
             {lock.changed ? (
               <div className={approval.lock} role="alert">
                 <StateChip tone="wait">
@@ -511,8 +643,14 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
             ) : example && !finished ? (
               <Meta>{DESKTOP_ONLY}</Meta>
             ) : state === 'draft' ? (
-              <Meta>{asked ? 'Keep Approve pressed until the bar is full.' : 'Keep Approve pressed for 0.8 s.'}</Meta>
+              <Meta>
+                {approveBlock === TOO_OLD
+                  ? 'No approval on an old copy. Read it again first.'
+                  : (approveBlock ??
+                    (asked ? 'Keep Approve pressed until the bar is full.' : 'Keep Approve pressed for 0.8 s.'))}
+              </Meta>
             ) : null}
+            {askedStop ? <p role="status">{askedStop}</p> : null}
             {note ? (
               <p role="status" data-testid="request-note">
                 {note}
@@ -531,10 +669,21 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
           request={request}
           end={view}
           stop={(run) =>
-            run.state === 'running' || run.state === 'queued' ? (
-              <Btn variant={example ? 'outline' : 'danger'} disabled={example || busy} action={stopBranch} arg={run.run_id}>
-                Stop
-              </Btn>
+            canStop(run) ? (
+              <HoldButton
+                variant={example ? 'outline' : 'danger'}
+                disabled={example || busy}
+                action={stopBranch}
+                arg={run.run_id}
+                onHeld={() => {
+                  setAskedStop(null);
+                  void act(() => adapter.stopBranch(run.run_id));
+                }}
+              >
+                {runsBelow(request.runs, run.run_id).length
+                  ? `Stop ${runsBelow(request.runs, run.run_id).length + 1} runs`
+                  : 'Stop'}
+              </HoldButton>
             ) : null
           }
         />
@@ -546,7 +695,7 @@ export function RequestPane({ requests, requestId }: { requests: Requests; reque
         outcome
       ) : (
         <div className={approval.side}>
-          <FreshPanel title="Limits and use" source={source} className={approval.fit}>
+          <FreshPanel title="Limits and use" source={source} maxAgeMs={REQUEST_MAX_AGE_MS} className={approval.fit}>
             {facts}
           </FreshPanel>
           {outcome}
@@ -644,6 +793,7 @@ export function AskPane({ requests, onCreated }: { requests: Requests; onCreated
       hero
       title="New request"
       source={example ? { state: 'sample', asOf: null } : sourceOf(requests.list, false)}
+      maxAgeMs={REQUEST_MAX_AGE_MS}
       data-testid="request-ask"
       className={`${approval.hero} ${approval.alone}`}
     >
