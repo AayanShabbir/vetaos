@@ -1,37 +1,52 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { pressAction } from '../../actions/namedActions';
 import { useEngineMap } from '../../data/engineMapStore';
 import { useEngine } from '../../data/engineStore';
 import { useOptics } from '../../hooks/useOptics';
 import { useStation } from '../useStation';
 import { readAction } from './actionInfo';
-import type { Thing } from './data';
+import { clean, type Thing } from './data';
 import { getMode, setMode } from './mode';
 import type { Effect } from './plan';
 import type { Place } from './screens';
 
-const ROW_WAIT_MS = 4000;
+/** Longer than the five seconds one read of the Engine may take. */
+const ROW_WAIT_MS = 10_000;
 const ROW_STEP_MS = 50;
+/** Until then only the test id counts: a list that is still loading may hold another row with the same words. */
+const WORDS_AFTER_MS = 1000;
 
-/** The row appears once its screen has read its list. Null when it never does. */
-async function waitForRow(testId: string): Promise<HTMLElement | null> {
-  for (let waited = 0; waited <= ROW_WAIT_MS; waited += ROW_STEP_MS) {
-    const row = document.querySelector<HTMLElement>(`[data-testid="${CSS.escape(testId)}"]`);
-    if (row) return row;
-    await new Promise((resolve) => setTimeout(resolve, ROW_STEP_MS));
-  }
-  return null;
+const pause = () => new Promise((resolve) => setTimeout(resolve, ROW_STEP_MS));
+
+/** The row of a thing. Its words are the second way, for the day a test id gets another name. */
+export function findRow(thing: Thing, byWords: boolean): HTMLElement | null {
+  if (!thing.row) return null;
+  // A screen on its way out is inert, and still has its rows for a moment.
+  const row = [...document.querySelectorAll<HTMLElement>(`[data-testid="${CSS.escape(thing.row)}"]`)].find((item) => !item.closest('[inert]')) ?? null;
+  if (row || !byWords || !thing.rowText) return row;
+  const fits = [...document.querySelectorAll<HTMLElement>('button')].filter(
+    (button) => !button.closest('dialog, nav, [inert]') && clean(button.textContent ?? '').startsWith(thing.rowText!),
+  );
+  // Two that fit would be a guess.
+  return fits.length === 1 ? fits[0]! : null;
 }
 
-/** Null when it worked, else why not. `stay` keeps the dialog open. */
-export type Outcome = { failed: string } | { stay?: boolean; done?: string };
+/** `stay` keeps the dialog open. `dropped` means the owner went on to something else meanwhile. */
+export type Outcome = { failed: string } | { stay?: boolean; done?: string; dropped?: true };
+
+export type Perform = (effect: Effect, signal?: AbortSignal) => Promise<Outcome>;
 
 /** `leave` closes the dialog first, so that focus can go to what was opened. */
-export function usePerform(leave: (then?: () => void) => void): (effect: Effect) => Promise<Outcome> {
-  const { selectStation, selectEngineTab, selectSubTab, openEngineWorkspace } = useStation();
+export function usePerform(leave: (then?: () => void) => void): Perform {
+  const { activeDomain, activeEngineTab, selectStation, selectEngineTab, selectSubTab, openEngineWorkspace } = useStation();
   const { jumpToPipelineWorkspace } = useEngine();
   const { selectHarness } = useEngineMap();
   const { setReducedMotion } = useOptics();
+  const here = activeDomain === 'engine' ? activeEngineTab : null;
+  const tab = useRef(here);
+  useEffect(() => {
+    tab.current = here;
+  }, [here]);
 
   const go = useCallback(
     (place: Place) => {
@@ -47,19 +62,30 @@ export function usePerform(leave: (then?: () => void) => void): (effect: Effect)
   );
 
   const open = useCallback(
-    async (thing: Thing): Promise<Outcome> => {
+    async (thing: Thing, signal?: AbortSignal): Promise<Outcome> => {
       if (thing.kind === 'task' && thing.workspaceId) jumpToPipelineWorkspace(thing.workspaceId, thing.id);
       selectEngineTab(thing.screen);
       if (!thing.row) {
         leave();
         return {};
       }
-      const row = await waitForRow(thing.row);
-      if (!row) return { failed: `Approval is open, but ${thing.id} is not in its list.` };
+      // The row appears once its screen has read its list. Nothing may move the focus after the owner went on.
+      let arrived = false;
+      let row = findRow(thing, false);
+      // By the clock: on a busy page each step takes longer than it asks for.
+      const start = Date.now();
+      while (!row && Date.now() - start < ROW_WAIT_MS) {
+        await pause();
+        if (tab.current === thing.screen) arrived = true;
+        if (signal?.aborted || (arrived && tab.current !== thing.screen)) return { dropped: true };
+        row = findRow(thing, Date.now() - start >= WORDS_AFTER_MS);
+      }
+      if (!row) return { failed: `Approval is open, but it has not shown ${thing.id} after ${ROW_WAIT_MS / 1000} seconds.` };
+      const found = row;
       leave(() => {
-        row.click();
-        row.focus();
-        row.scrollIntoView?.({ block: 'nearest' });
+        found.click();
+        found.focus();
+        found.scrollIntoView?.({ block: 'nearest' });
       });
       return {};
     },
@@ -67,13 +93,13 @@ export function usePerform(leave: (then?: () => void) => void): (effect: Effect)
   );
 
   return useCallback(
-    async (effect) => {
+    async (effect, signal) => {
       switch (effect.do) {
         case 'go':
           leave(() => go(effect.screen.place));
           return {};
         case 'open':
-          return open(effect.thing);
+          return open(effect.thing, signal);
         case 'tool':
           leave(() => {
             selectHarness(effect.id);

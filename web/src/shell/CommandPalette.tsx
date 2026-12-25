@@ -4,8 +4,8 @@ import { readInitialOptics, useOptics } from '../hooks/useOptics';
 import { readAction } from './command/actionInfo';
 import { CommandBody } from './command/CommandBody';
 import { KeySheet } from './command/KeySheet';
-import { resetMode, setMode, useMode } from './command/mode';
-import type { PlanContext } from './command/plan';
+import { escapeInside, resetMode, setMode, useMode } from './command/mode';
+import { nothingNeeds, type PlanContext } from './command/plan';
 import { useCommandData } from './command/useCommandData';
 import { usePerform } from './command/usePerform';
 import styles from './CommandPalette.module.css';
@@ -26,12 +26,14 @@ export function CommandPalette() {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const afterLeave = useRef<(() => void) | null>(null);
   const lastNeed = useRef<string | null>(null);
-  const jumping = useRef(false);
+  const jump = useRef<AbortController | null>(null);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open) {
+      // What was opened by hand now must not be closed by a jump that is still on its way.
+      jump.current?.abort();
       if (!dialog.open) {
         try {
           dialog.showModal();
@@ -70,24 +72,26 @@ export function CommandPalette() {
   const perform = usePerform(leave);
 
   const nextNeed = useCallback(async () => {
-    if (jumping.current) return;
-    jumping.current = true;
+    if (jump.current) return;
+    const mine = new AbortController();
+    jump.current = mine;
     leave();
     try {
       const { needs } = await read();
       const { things, source, note } = needs;
       const sample = source === 'sample' ? ' Sample data.' : source === 'stale' ? ' From an old copy.' : '';
       if (source === 'unknown') return setNotice(`Not known if anything needs you. ${note ?? ''}`.trim());
-      if (!things.length) return setNotice(`Nothing needs you.${sample}`);
+      if (!things.length) return setNotice(`${nothingNeeds(needs)}${sample}`);
       const index = (things.findIndex((thing) => thing.id === lastNeed.current) + 1) % things.length;
       const thing = things[index]!;
-      lastNeed.current = thing.id;
-      const outcome = await perform({ do: 'open', thing });
+      const outcome = mine.signal.aborted ? { dropped: true } : await perform({ do: 'open', thing }, mine.signal);
+      // When the owner went on meanwhile it is only said, not opened, and the next `n` comes back to it.
+      if (!('dropped' in outcome)) lastNeed.current = thing.id;
       setNotice(
         'failed' in outcome ? outcome.failed : `Needs you, ${index + 1} of ${things.length}: “${thing.title}”.${sample}`,
       );
     } finally {
-      jumping.current = false;
+      jump.current = null;
     }
   }, [leave, perform, read]);
 
@@ -138,7 +142,7 @@ export function CommandPalette() {
         aria-labelledby="command-palette-label"
         onCancel={(event) => {
           event.preventDefault();
-          closeCommandPalette();
+          if (!escapeInside()) closeCommandPalette();
         }}
       >
         {open ? (
@@ -166,9 +170,12 @@ export function CommandPalette() {
           </>
         ) : null}
       </dialog>
-      <p id="command-notice" className={styles.notice} role="status" data-hud="on" hidden={!notice}>
-        {notice}
-      </p>
+      {/* The live region itself is always there; one that appears together with its text is often not read out. */}
+      <div role="status">
+        <p id="command-notice" className={styles.notice} data-hud="on" hidden={!notice}>
+          {notice}
+        </p>
+      </div>
     </>
   );
 }

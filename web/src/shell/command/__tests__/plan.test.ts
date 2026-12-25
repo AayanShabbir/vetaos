@@ -34,10 +34,12 @@ const page = (state: 'live' | 'old' = 'live') => ({
 const ledgerRun = (run_id: string, state: LedgerRun['state'], hour: number): LedgerRun => ({
   run_id, command_id: 'cmd-9', state, started_at: `2026-12-24T${hour}:00:00Z`, ended_at: null, receipt_ref: null,
 });
+const copies = (state: 'live' | 'old' = 'live') => DETAILS.map((data) => ({ state, fetched_at: AT, data }));
 const LIVE: DataInput = {
+  now: Date.parse(AT) + 1000,
   desktop: true,
   hasRequests: true,
-  requests: { page: page(), details: DETAILS, unread: 0 },
+  requests: { page: page(), details: copies(), unread: 0, waiting: 0 },
   ledger: { state: 'live', source: 'engine_ledger', fetched_at: AT, runs: [ledgerRun('run-a', 'failed', 11), ledgerRun('run-z', 'failed', 12)] },
   tasks: DEMO_SNAPSHOT.tasks,
 };
@@ -133,10 +135,41 @@ describe('buildData', () => {
 
   it('puts request text on one line without characters that hide text', () => {
     const goal = 'Fix\n the \u202Eclock';
-    const requests = { page: { ...page(), data: { requests: [{ ...row(DETAILS[0]!), goal }], next: null } }, details: [], unread: 1 };
+    const requests = { page: { ...page(), data: { requests: [{ ...row(DETAILS[0]!), goal }], next: null } }, details: [], unread: 1, waiting: 0 };
     const data = buildData({ ...LIVE, requests });
     expect(data.requests.things[0]!.title).toBe('Fix the clock');
-    expect(data.runs.note).toMatch(/runs of 1 requests were not read/);
+    expect(data.runs.note).toMatch(/runs of 1 request could not be read/);
+  });
+
+  it('calls a list live only while every read in it is', () => {
+    const read = LIVE.requests!;
+    expect(buildData({ ...LIVE, requests: { ...read, details: copies('old') } }).runs.source).toBe('stale');
+    const later = buildData({ ...LIVE, now: Date.parse(AT) + 31_000 });
+    expect(later).toMatchObject({ requests: { source: 'stale' }, runs: { source: 'stale' }, needs: { source: 'stale' } });
+    const older = '2026-12-24T09:00:00.5Z';
+    const mixed = { ...read, details: [{ ...copies()[0]!, fetched_at: older }, copies()[1]!] };
+    expect(buildData({ ...LIVE, requests: mixed }).runs).toMatchObject({ source: 'stale', readAt: older });
+  });
+
+  it('does not call an unchecked report done', () => {
+    const report = { ...row(DETAILS[0]!), kind: 'report' as const, state: 'done' as const, checked: false };
+    const words = [report, { ...report, checked: true }].map((item) => {
+      const requests = { ...LIVE.requests!, page: { ...page(), data: { requests: [item], next: null } } };
+      return buildData({ ...LIVE, requests }).requests.things[0]!.word;
+    });
+    expect(words).toEqual(['Not checked', 'Done']);
+  });
+
+  it('does not say that nothing is there while older records or runs were not read', () => {
+    const quiet = { ...page(), data: { requests: [row(DETAILS[0]!)], next: 'req-1' } };
+    const partial = context({ ledger: null, requests: { page: quiet, details: [], unread: 0, waiting: 1 } });
+    expect(plan('needs', partial).say).toBe('Nothing here needs you, but older requests were not read.');
+    expect(plan('runs failed', partial)).toMatchObject({
+      say: 'None yet. The list is still being read.',
+      list: { note: expect.stringContaining('Still reading the runs of 1 request.') },
+    });
+    const all = context({ requests: { page: { ...quiet, data: { ...quiet.data, next: null } }, details: [], unread: 0, waiting: 0 } });
+    expect(plan('needs', all).say).toBe('Nothing needs you.');
   });
 
   it('does not guess a state it has no word for', () => {

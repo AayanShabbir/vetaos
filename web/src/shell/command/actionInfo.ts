@@ -52,6 +52,9 @@ const BETTER_LABELS: Record<string, string> = {
   'veta.toggle': 'Open or close Veta',
 };
 
+/** Actions without a button of their own on every screen, that need no word after their name. */
+const TAKES_NOTHING: ReadonlySet<string> = new Set(['shell.back', 'shell.command', 'shell.keys', 'needs.next', 'theme.toggle', 'sound.mute']);
+
 const buttonsOf = (name: string) =>
   [...document.querySelectorAll<HTMLElement>('[data-action]')].filter((button) => button.dataset.action === name);
 const labelOf = (button: HTMLElement) =>
@@ -78,11 +81,13 @@ export function readAction(name: string, arg: string): ActionInfo {
   if (!blocked && button?.getAttribute('aria-disabled') === 'true') blocked = button.title || 'Its button is off now.';
   // A button that is off is a check too, even though the registry would still run the action.
   if (!blocked && button?.matches(':disabled')) blocked = button.title || 'Its button is off now.';
-  if (!blocked && !arg && !button && buttons.length) {
-    blocked = `Say which one: ${actionArgs(name)
-      .slice(0, 6)
-      .map((item) => item.arg)
-      .join(', ')}.`;
+  // The registry takes any word, and an action that does not know it does nothing without a sound.
+  if (!blocked && !button && (buttons.length || TAKES_NOTHING.has(name))) {
+    const args = actionArgs(name).map((item) => item.arg);
+    if (args.length) {
+      const which = `Say which one: ${args.slice(0, 6).join(', ')}${args.length > 6 ? ' and more' : ''}.`;
+      blocked = arg ? `There is no “${arg}” here. ${which}` : which;
+    } else if (arg) blocked = `“${name}” takes nothing after it.`;
   }
   return { label, blocked, outside };
 }

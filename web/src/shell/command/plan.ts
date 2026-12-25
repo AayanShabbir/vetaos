@@ -103,11 +103,15 @@ function runsList(command: Extract<Command, { verb: 'runs' }>, data: CommandData
   };
 }
 
+/** An older request can wait too, so a list that stops early cannot say that nothing does. */
+export const nothingNeeds = (needs: Shelf) =>
+  needs.more ? 'Nothing here needs you, but older requests were not read.' : 'Nothing needs you.';
+
 function listPlan(list: Shelf, title: string, some: string, none: string, pipeOpen: boolean): Plan {
   const shown = { ...list, title };
   if (list.source === 'unknown') return cannot(`Not known: ${list.note ?? 'nothing was read.'}`, shown);
   const [first] = list.things;
-  if (!first) return cannot(none, shown);
+  if (!first) return cannot(list.reading ? 'None yet. The list is still being read.' : none, shown);
   if (pipeOpen) return { ...openPlan(first), say: `First of ${some}. ${openPlan(first).say}`, list: shown };
   return { say: `Goes into the list of ${some}. Arrows choose, Enter opens.`, effect: { do: 'list' }, list: shown };
 }
@@ -164,7 +168,7 @@ export function planOf(parsed: Parsed, context: PlanContext): Plan {
     }
     case 'needs': {
       const some = `${count(data.needs.things.length, 'thing')} that need${data.needs.things.length === 1 ? 's' : ''} you`;
-      return listPlan(data.needs, 'Needs you', some, 'Nothing needs you.', pipeOpen);
+      return listPlan(data.needs, 'Needs you', some, nothingNeeds(data.needs), pipeOpen);
     }
     case 'open':
       return openByText(command.target, data);
