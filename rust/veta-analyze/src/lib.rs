@@ -6,6 +6,7 @@ mod answer;
 mod autopsy;
 mod blast;
 mod cost;
+mod event_list;
 mod forecast;
 mod model;
 mod path;
@@ -13,6 +14,8 @@ mod risk;
 mod shape;
 mod since;
 mod time;
+#[cfg(feature = "wasm")]
+mod wasm;
 mod waterfall;
 
 use std::fmt;
@@ -23,6 +26,7 @@ pub use blast::{Blast, Edge, Reached, TestReach, blast};
 pub use cost::{
     CostPerAccepted, CostRun, Request, cost_per_accepted, cost_per_accepted_of_requests,
 };
+pub use event_list::EventList;
 pub use forecast::{Burn, Forecast, Outlook, RunsOut, Sure, UsageSample, forecast};
 pub use model::{
     Event, EventRef, Payload, RequestRow, RequestState, RequestUsage, Run, RunState, RunUsage,

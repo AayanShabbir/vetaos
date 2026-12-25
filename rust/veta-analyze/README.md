@@ -21,3 +21,10 @@ Exit: 0 ok, 1 system error, 2 wrong use, 3 bad input. An error never quotes the 
 
 From Rust or a WebAssembly wrapper, call the functions, or `answer(command, json)`.
 Speed: `cargo run --release --locked --example speed`.
+
+## Browser build
+
+`scripts/build-wasm.sh` in the root builds it with the feature `wasm` and the profile `web` (small, not fastest).
+It exports `answer(command, json)` and the class `Events`. That class holds an `EventList`: events go in once, in
+pieces, a repeated `run_id` and `seq` is dropped, and `autopsy`, `since` and `waterfall` are then asked without
+sending the events again. The app calls it through `web/src/wasm`, and `/lab/wasm` shows every function.

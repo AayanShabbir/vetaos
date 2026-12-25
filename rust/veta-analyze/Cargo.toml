@@ -6,13 +6,30 @@ rust-version = "1.98"
 publish = false
 description = "Turns run data into answers: why a run broke, what it cost, when a limit runs out. No model involved"
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Only the browser build needs this, see scripts/build-wasm.sh.
+wasm = ["dep:wasm-bindgen"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# The exact version: the wasm-bindgen program must have the same one.
+wasm-bindgen = { version = "=0.2.131", optional = true }
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints.rust]
 unsafe_code = "forbid"
+
+# The browser build. The command line keeps the usual release profile.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
