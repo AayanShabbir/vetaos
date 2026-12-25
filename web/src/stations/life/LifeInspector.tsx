@@ -11,13 +11,20 @@ import {
   type LifePaneId,
 } from '../../data/life';
 import { DEMO_MONEY_PAPER, moneyQuote, moneyUsd } from '../../data/money';
-import { SCHOOL_TIMETABLE, schoolDueDate } from '../../data/school';
+import { SCHOOL_TIMETABLE, schoolDueDate, type SchoolDueItem } from '../../data/school';
 import type { LifeActions } from './LifeChrome';
-import { GoalPace, LifeGoalsSummary, useGoalGroups } from './LifeGoalsPane';
+import { goalsSource, GoalPace, LifeGoalsSummary, useGoalGroups } from './LifeGoalsPane';
 import { LifeAthenaBlock, LifeDraft, LifeGlanceNumber } from './LifeTodayPane';
 import { weekRows } from './LifeWeekPane';
 import { clockText, LifeWeekTimeline } from './LifeWeekTimeline';
-import { engineNeeds, SAMPLE } from './lifeHomeModel';
+import {
+  dayLineSource,
+  engineNeeds,
+  listSource,
+  mixedSource,
+  SAMPLE,
+  schoolSource,
+} from './lifeHomeModel';
 import { computeDueUrgency } from './lifeTodayHelpers';
 import { useLifeSelection } from './lifeSelection';
 import styles from './LifeStation.module.css';
@@ -116,7 +123,7 @@ function ItemDetail({ id, now }: { id: string; now: Date }) {
     );
   }
   if (id === 'glance-school') {
-    const open = schoolDueItems.filter((item) => !item.done).length;
+    const open = schoolDueItems.length ? schoolDueItems.filter((item) => !item.done).length : null;
     return (
       <Detail kind="School" title="Open items">
         <LifeGlanceNumber value={open} label="Open school items" />
@@ -203,6 +210,33 @@ function ItemDetail({ id, now }: { id: string; now: Date }) {
   return <Gone />;
 }
 
+/** The badge says where the shown item comes from, not where the panel usually reads. */
+function inspectorSource(
+  id: string,
+  pane: LifePaneId,
+  due: readonly SchoolDueItem[],
+  groups: ReturnType<typeof useGoalGroups>,
+): Source {
+  if (id.startsWith('life-tab-')) {
+    if (pane === 'goals') return goalsSource(groups);
+    return pane === 'week' ? dayLineSource(due) : mixedSource(SAMPLE, schoolSource(due));
+  }
+  if (id === 'glance-school') return schoolSource(due);
+  if (id.startsWith('due-')) return schoolSource(due.filter((item) => id === `due-${item.id}`));
+  if (id.startsWith('summary-'))
+    return groups[Number(id.slice('summary-'.length))]?.source ?? SAMPLE;
+  if (id.startsWith('goal-')) {
+    for (const group of groups) {
+      const item = group.items.find((row) => id === `goal-${row.id}`);
+      if (item)
+        return group.short === 'School'
+          ? schoolSource([item as SchoolDueItem])
+          : listSource([item]);
+    }
+  }
+  return SAMPLE;
+}
+
 /** Tab chosen: the tab's own summary. Item chosen: its details and a way back. On Today the draft stays under both. */
 export function LifeInspector({
   now,
@@ -225,7 +259,9 @@ export function LifeInspector({
       : pane === 'week'
         ? 'Today by the hour'
         : 'Pace';
-  const source: Source = SAMPLE;
+  const { schoolDueItems } = useDomains();
+  const groups = useGoalGroups(now);
+  const source = inspectorSource(selectedId, pane, schoolDueItems, groups);
   return (
     <Panel
       id="life-inspector"

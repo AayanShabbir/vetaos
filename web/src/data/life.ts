@@ -10,6 +10,8 @@ export interface LifeWeekDay {
   fitness: number;
   money: number;
   focus: string;
+  /** What the first name in `focus` counts as. The second one is always the training. */
+  block: 'Build' | 'School' | 'Routine';
 }
 
 export interface LifeHeatmapDay {
@@ -45,6 +47,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     fitness: 1.5,
     money: 0.8,
     focus: 'Garden planner sketch · Upper body',
+    block: 'Build',
   },
   {
     id: 'Tue',
@@ -54,6 +57,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     fitness: 1.2,
     money: 1.0,
     focus: 'Garden planner build · Easy row',
+    block: 'Build',
   },
   {
     id: 'Wed',
@@ -63,6 +67,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     fitness: 1.6,
     money: 0.7,
     focus: 'Reading block · Lower body',
+    block: 'School',
   },
   {
     id: 'Thu',
@@ -72,6 +77,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     fitness: 1.4,
     money: 0.9,
     focus: 'Quiz practice · Mobility',
+    block: 'School',
   },
   {
     id: 'Fri',
@@ -81,6 +87,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     fitness: 1.8,
     money: 1.1,
     focus: 'Weekly notes · Long row',
+    block: 'School',
   },
   {
     id: 'Sat',
@@ -90,6 +97,7 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     fitness: 2.0,
     money: 0.6,
     focus: 'Garden planner tests · Hill walk',
+    block: 'Build',
   },
   {
     id: 'Sun',
@@ -98,7 +106,8 @@ export const LIFE_WEEK_DAYS: readonly LifeWeekDay[] = [
     code: 3.5,
     fitness: 1.0,
     money: 0.8,
-    focus: 'Plan next week · Rest day',
+    focus: 'Plan next week · Easy walk',
+    block: 'Routine',
   },
 ];
 
@@ -258,17 +267,19 @@ const DAY_PLAN: readonly LifePlanItem[] = [
     start: 11 * 60,
     end: 12 * 60 + 30,
   },
-  { id: 'plan-build', title: 'Garden planner', note: 'Build', start: 13 * 60 + 30, end: 15 * 60 },
+  { id: 'plan-block', title: 'Afternoon block', note: 'Build', start: 14 * 60 + 30, end: 16 * 60 },
   { id: 'plan-train', title: 'Upper body', note: 'Training', start: 19 * 60, end: 20 * 60 },
   { id: 'plan-reset', title: 'Reset the desk', note: 'Routine', start: 21 * 60, end: 21 * 60 + 30 },
 ];
 
-/** The plan of one day. The two blocks named in the week's list take their names from it, so the views agree. */
+/** The plan of one day. The afternoon block and the training take name and kind from the week's list, so the views agree. */
 export function lifeDayPlan(now: Date): LifePlanItem[] {
-  const names = LIFE_WEEK_DAYS[(now.getDay() + 6) % 7]!.focus.split(' · ');
+  const day = LIFE_WEEK_DAYS[(now.getDay() + 6) % 7]!;
+  const [block, training] = day.focus.split(' · ');
   return DAY_PLAN.map((item) => {
-    const name = item.note === 'Build' ? names[0] : item.note === 'Training' ? names[1] : null;
-    return name ? { ...item, title: name } : item;
+    if (item.id === 'plan-block') return { ...item, title: block ?? item.title, note: day.block };
+    if (item.id === 'plan-train') return { ...item, title: training ?? item.title };
+    return item;
   });
 }
 

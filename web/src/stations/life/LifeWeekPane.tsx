@@ -13,6 +13,7 @@ import { SCHOOL_TIMETABLE } from '../../data/school';
 import { LifeOption, onLifeListKey, type LifeActions } from './LifeChrome';
 import { LifeInspector } from './LifeInspector';
 import {
+  dayLineSource,
   dueRows,
   SAMPLE,
   weekHeadline,
@@ -23,6 +24,8 @@ import {
 import styles from './LifeStation.module.css';
 
 const one = decimals(1);
+/** The due list stands beside the week, so it has room for this many. The rest is counted. */
+const DUE_SHOWN = 4;
 /** Hours at the top of a cell. */
 const TOP = 5;
 
@@ -157,9 +160,9 @@ export function LifeWeekList({ now }: { now: Date }) {
         </header>
         <PlanStrip week={week} now={now} />
       </Panel>
-      <Panel title="Agenda" source={SAMPLE} className={styles.agenda}>
+      <Panel title="Agenda" source={dayLineSource(schoolDueItems)} className={styles.agenda}>
         <div className={`${styles.days} life-agenda`}>
-          <span className={styles.muted}>Classes and plans</span>
+          <span className={styles.muted}>Classes, plans</span>
           {LIFE_WEEK_DAYS.map((day, index) => (
             <section
               key={day.id}
@@ -189,14 +192,19 @@ export function LifeWeekList({ now }: { now: Date }) {
             {due.length === 0 ? (
               <span className={styles.muted}>Nothing is dated in this week.</span>
             ) : null}
-            {due.map(({ item, days }) => (
+            {due.slice(0, DUE_SHOWN).map(({ item, days }) => (
               <span key={item.id}>
                 <span className={styles.eventTime} data-waits={days! <= 0 || undefined}>
                   {days! < 0 ? `◆ ${-days!} d late` : days === 0 ? '◇ today' : `in ${days} d`}
                 </span>
-                {item.text}
+                <span className={styles.goalText} title={item.text}>
+                  {item.text}
+                </span>
               </span>
             ))}
+            {due.length > DUE_SHOWN ? (
+              <span className={styles.muted}>{`${due.length - DUE_SHOWN} more in Today`}</span>
+            ) : null}
           </div>
         </div>
       </Panel>

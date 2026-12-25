@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { registerActions, type NamedAction } from '../../actions/namedActions';
-import { decimals, Panel, Spark, Tick } from '../../components/deck';
+import { decimals, Panel, Spark, Tick, type Source } from '../../components/deck';
 import { Btn, StateChip } from '../../components/kit/kit';
 import { LIFE_BODY_REGIONS, type LifeBodyRegion } from '../../data/life';
 import { useDomains } from '../../data/domainsStore';
@@ -11,6 +11,7 @@ import { LifeInspector } from './LifeInspector';
 import { LifeTodayList, LifeTodayStrip } from './LifeTodayPane';
 import {
   BODY_READY,
+  bodySource,
   bodyVerdict,
   buildLifeStations,
   SAMPLE,
@@ -27,9 +28,13 @@ export function LifeStations({ now }: { now: Date }) {
     school: summarizeSchoolHome(schoolDueItems, now),
     ledgerStatus: ledgerReadStatus,
     ledgerResult,
+    now,
   });
+  // Each row says its own state. The panel is a sample while the rows around Engine are.
+  const read = ledgerResult?.state === 'live' || ledgerResult?.state === 'cached';
+  const source: Source = read ? { ...SAMPLE, reason: 'Engine is read from its ledger' } : SAMPLE;
   return (
-    <Panel title="Stations" source={SAMPLE} className={styles.stations}>
+    <Panel title="Stations" source={source} className={styles.stations}>
       <div className={styles.stationList}>
         {stations.map((station) => (
           <button
@@ -314,7 +319,7 @@ export function LifeBody({
   const region = regions.find((item) => item.id === chosen) ?? regions[0]!;
   const rows = { gridTemplateRows: `repeat(${regions.length}, minmax(0, 1fr))` };
   return (
-    <Panel hero title="Body" source={SAMPLE} className={styles.body}>
+    <Panel hero title="Body" source={bodySource(regions)} className={styles.body}>
       <div className={styles.verdict}>
         <div className={styles.total}>
           <span className={styles.low}>Recovered</span>
@@ -332,7 +337,7 @@ export function LifeBody({
           <span className={styles.low}>Strain, 7 days</span>
           <span className={styles.big}>
             <Tick value={verdict.strain} format={one} label="Strain, all regions" />
-            <span className={styles.of}> of 10</span>
+            {verdict.strain === null ? null : <span className={styles.of}> of 10</span>}
           </span>
         </div>
       </div>

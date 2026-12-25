@@ -26,8 +26,30 @@ export function LifeStation() {
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(id);
+    let id: number | undefined;
+    // The screen shows minutes, so nothing is drawn again until the minute turns.
+    const read = () =>
+      setNow((last) => {
+        const next = new Date();
+        return next.toDateString() === last.toDateString() &&
+          next.getHours() === last.getHours() &&
+          next.getMinutes() === last.getMinutes()
+          ? last
+          : next;
+      });
+    // Nobody reads a hidden tab, so its clock stands still and is set again on return.
+    const run = () => {
+      window.clearInterval(id);
+      if (document.hidden) return;
+      read();
+      id = window.setInterval(read, 1000);
+    };
+    run();
+    document.addEventListener('visibilitychange', run);
+    return () => {
+      document.removeEventListener('visibilitychange', run);
+      window.clearInterval(id);
+    };
   }, []);
 
   // Direct load and Back/Forward move the pane; the chosen tab follows it. On return, a chosen item is kept.

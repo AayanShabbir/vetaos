@@ -40,7 +40,7 @@ describe('Life model', () => {
     expect(bodyVerdict([region('calves', null)])).toMatchObject({
       recovered: null,
       strain: null,
-      headline: 'Not known',
+      headline: 'No reading of your body.',
     });
   });
 
@@ -88,8 +88,9 @@ describe('Life model', () => {
   });
 
   it('says so when nothing is due, and never calls your own rows live', () => {
-    expect(nextAction([], TUESDAY).title).toBe('Nothing is due');
     const own = { id: 'a', course: 'c', text: 't', meta: '', done: false };
+    expect(nextAction([{ ...own, done: true }], TUESDAY).title).toBe('Nothing is due');
+    expect(nextAction([], TUESDAY).title).toBe('Nothing to do yet');
     expect(schoolSource([own])).toMatchObject({ state: 'stale' });
   });
 });
@@ -171,6 +172,6 @@ describe('Life body, week and goals', () => {
     );
     expect(climbed()).toBe(before + 1);
     expect(screen.getByTestId('life-goals-verdict')).toHaveTextContent(/\d of 7 on pace/);
-    expect(chart()).toHaveTextContent('by the time of day');
+    expect(chart()).toHaveTextContent('by the clock');
   });
 });
