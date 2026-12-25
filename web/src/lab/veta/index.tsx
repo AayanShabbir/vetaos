@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Btn, KeyValue, Meta, Panel, SectionTitle, Segments } from '../../components/kit/kit';
-import { MODULES, STATES, VetaAvatar, VetaMark, type ModuleId, type VetaState, type VetaStats } from '../../veta/avatar';
+import {
+  MODULES,
+  STATES,
+  useSystemReducedMotion,
+  VetaAvatar,
+  VetaMark,
+  type ModuleId,
+  type VetaState,
+  type VetaStats,
+} from '../../veta/avatar';
 import { asLevel, asNumber, asReads, asState } from './query';
 import styles from './lab.module.css';
 
 const STATE_OPTIONS = (Object.keys(STATES) as VetaState[]).map((value) => ({ value, label: STATES[value].word }));
 const SAMPLE_READS: ModuleId[] = ['money', 'engine', 'school'];
 const MOUTH = ['open', 'wide', 'round'] as const;
-
-const REDUCED = '(prefers-reduced-motion: reduce)';
 
 /** A made-up voice for this page only: syllables of uneven length with pauses. Marked SAMPLE wherever it is shown. */
 function sampleVoice(t: number) {
@@ -29,10 +36,10 @@ export default function VetaLab() {
   const [mouth, setMouth] = useState({ open: 0.5, wide: 0.3, round: 0 });
   const [calls, setCalls] = useState(Math.floor(asNumber(query.get('calls'), 3, 0, 12)));
   const [reads, setReads] = useState<readonly ModuleId[]>(asReads(query.get('reads'), SAMPLE_READS));
-  // The button starts where the system is, and from then on it says and does the same thing.
-  const [reduced, setReduced] = useState(() =>
-    query.has('motion') ? query.get('motion') === 'reduced' : (window.matchMedia?.(REDUCED).matches ?? false),
-  );
+  // The button can only ask for less motion. When the system asks for less, it says so and cannot be pressed.
+  const system = useSystemReducedMotion();
+  const [asked, setAsked] = useState(query.get('motion') === 'reduced');
+  const reduced = system || asked;
   const [dock, setDock] = useState(query.get('size') === 'dock');
   const [sample, setSample] = useState(() => sampleVoice(0));
   const [readStats, setReadStats] = useState<(() => VetaStats | null) | null>(null);
@@ -117,8 +124,8 @@ export default function VetaLab() {
           </Btn>
         </div>
         <SectionTitle>Motion</SectionTitle>
-        <Btn aria-pressed={reduced} variant={reduced ? 'chosen' : 'outline'} onClick={() => setReduced((on) => !on)}>
-          {reduced ? 'Reduced motion is on' : 'Reduced motion is off'}
+        <Btn aria-pressed={reduced} variant={reduced ? 'chosen' : 'outline'} disabled={system} onClick={() => setAsked((on) => !on)}>
+          {system ? 'Reduced motion: set by the system' : reduced ? 'Reduced motion is on' : 'Reduced motion is off'}
         </Btn>
         <SectionTitle>Size</SectionTitle>
         <Segments

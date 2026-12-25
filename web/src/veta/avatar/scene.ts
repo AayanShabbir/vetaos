@@ -67,13 +67,22 @@ export interface VetaScene {
 /** Units: her head is about 2 high. The frame shows this much height, or this much width when it is narrow. */
 const FRAME = {
   full: { height: 3.86, width: 3.05, top: 1.99, ring: { y: 0.42, radius: 1.44 } },
-  // A dock is small: closer to her face, the ring drawn in around her.
+  // A dock, or a very low page: closer to her face, the ring drawn in around her.
   dock: { height: 3.24, width: 2.66, top: 1.76, ring: { y: 0.45, radius: 1.27 } },
+  // A low page: nearly as close, with room for the slope of her shoulders.
+  wide: { height: 3.52, width: 3.05, top: 1.79, ring: { y: 0.45, radius: 1.27 } },
 } as const;
 const FOV = 20;
 const RING_Z = -0.62;
-/** With one side up to this many CSS pixels she is drawn as a dock avatar. */
+/** A box up to this many CSS pixels wide is a dock. A picture up to this many real pixels high gets the dock's bits. */
 const DOCK_SIDE = 520;
+/** Which frame a page of this height in CSS pixels gets. Between two of them it glides, so she never jumps in size. */
+const PAGE_FRAMES = [
+  [300, FRAME.dock],
+  [520, FRAME.wide],
+  [640, FRAME.wide],
+  [760, FRAME.full],
+] as const;
 /** The dock may take 20 MB on the GPU. A little is kept free for what three.js makes for itself. */
 const DOCK_BYTES = 19_500_000;
 /** About one 3440x1440 screen. A larger one is drawn at this size and scaled up. */
@@ -367,10 +376,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     fibres.geometry.setAttribute('aBit', attribute(fine.bit, 1));
     indexed(fibres.geometry, fine.index);
 
-    ringSize.y = FRAME[name].ring.y;
-    ringSize.radius = FRAME[name].ring.radius;
-    (u.uRing.value as { y: number }).y = ringSize.y;
-    u.uRadius.value = ringSize.radius;
     level = {
       name,
       bytes: takeCount(),
@@ -392,7 +397,7 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   const screen = new three.BufferGeometry();
   screen.setAttribute('position', new three.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   own(screen);
-  const pass = (fragment: string, uniforms: Uniforms, blending: unknown = three.NoBlending) => {
+  const screenMesh = (fragment: string, uniforms: Uniforms, blending: unknown = three.NoBlending) => {
     const material = own(
       new three.RawShaderMaterial({
         glslVersion: three.GLSL3,
@@ -405,15 +410,19 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
         transparent: blending === three.AdditiveBlending,
       }),
     );
-    const stage = new three.Scene();
     const mesh = new three.Mesh(screen, material);
     mesh.frustumCulled = false;
-    stage.add(mesh);
+    return mesh;
+  };
+  const pass = (fragment: string, uniforms: Uniforms, blending?: unknown) => {
+    const stage = new three.Scene();
+    stage.add(screenMesh(fragment, uniforms, blending));
     return { stage, uniforms };
   };
   const fixedBytes = takeCount();
   // Three small floats in 4 bytes. Where a driver cannot draw into them, half floats in 8.
-  const small = Boolean(renderer.getContext().getExtension('EXT_color_buffer_float'));
+  const gl = renderer.getContext();
+  const small = Boolean(gl.getExtension('EXT_color_buffer_float'));
   const texel = small ? 4 : 8;
   const linear = {
     type: small ? three.UnsignedInt101111Type : three.HalfFloatType,
@@ -431,13 +440,17 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     three.AdditiveBlending,
   );
   const final = pass(glsl.FINAL_FRAG, { uSource: { value: picture.texture }, uBloom: { value: levels[0]!.texture }, uGlow: { value: 0.5 } });
-  const back = pass(glsl.BACK_FRAG, {
+  const air = {
     uGround: { value: color(palette.ground) },
     uHaze: { value: color(palette.gun, 0.115) },
     uCentre: { value: [0.5, 0.6] },
     uAspect: { value: 1 },
     uBreadth: { value: 1 },
-  });
+  };
+  // Part of her scene, drawn first: a second render into the picture would resolve all its samples twice.
+  const back = screenMesh(glsl.BACK_FRAG, air);
+  back.renderOrder = -1;
+  scene.add(back);
 
   // ------------------------------------------------------------ state
   let data: VetaSceneData = { state: 'offline' };
@@ -610,7 +623,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     renderer.setClearColor(new three.Color(palette.ground), 1);
     renderer.setRenderTarget(picture);
     renderer.clear();
-    renderer.render(back.stage, camera);
     renderer.render(scene, camera);
     // Bloom: down four times, up three times.
     let [w, h] = [width, height];
@@ -678,15 +690,24 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     },
     resize(w, h, dpr) {
       if (gone) return;
-      const name: Level = Math.min(w, h) <= DOCK_SIDE ? 'dock' : 'full';
+      const dock = w <= DOCK_SIDE;
+      const name: Level = dock || h * Math.min(dpr || 1, 2) <= DOCK_SIDE ? 'dock' : 'full';
       const changed = level?.name !== name;
       drawAs(name);
-      const frame = FRAME[name];
+      const frame = dock ? FRAME.dock : pageFrame(h);
+      ringSize.y = frame.ring.y;
+      ringSize.radius = frame.ring.radius;
+      (u.uRing.value as { y: number }).y = ringSize.y;
+      u.uRadius.value = ringSize.radius;
       const kept = fixedBytes + level!.bytes;
       // Sharp enough samples from the screen itself need fewer samples inside a pixel.
-      const samples = name === 'dock' && dpr > 1.25 ? 2 : 4;
-      const each = pixelBytes(texel, samples);
-      const room = name === 'dock' ? Math.max(1, (DOCK_BYTES - kept) / each) : MAX_PIXELS;
+      const samples = dock && dpr > 1.25 ? 2 : 4;
+      const each = pixelBytes(
+        texel,
+        realSamples(gl, small ? gl.R11F_G11F_B10F : gl.RGBA16F, samples),
+        realSamples(gl, gl.DEPTH_COMPONENT24, samples),
+      );
+      const room = dock ? Math.max(1, (DOCK_BYTES - kept) / each) : MAX_PIXELS;
       const ratio = Math.min(dpr || 1, 2, Math.sqrt(room / Math.max(1, w * h)));
       const [pw, ph] = [Math.max(1, Math.floor(w * ratio)), Math.max(1, Math.floor(h * ratio))];
       if (!changed && pw === width && ph === height) return;
@@ -704,9 +725,9 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
       u.uFloor.value = Math.max(-1.87, middle - tall / 2);
       u.uPixel.value = (2 * Math.tan((FOV * DEG) / 2)) / ph;
       u.uCell.value = (5.5 * tall) / ph;
-      back.uniforms.uAspect!.value = pw / ph;
-      back.uniforms.uBreadth!.value = 4.1 / tall;
-      back.uniforms.uCentre!.value = [0.5 + 0.42 / (tall * (pw / ph)), 0.5 + (0.30 - middle) / tall];
+      air.uAspect.value = pw / ph;
+      air.uBreadth.value = 4.1 / tall;
+      air.uCentre.value = [0.5 + 0.42 / (tall * (pw / ph)), 0.5 + (0.30 - middle) / tall];
       targetBytes = Math.ceil(pw * ph * each);
       wake();
     },
@@ -727,7 +748,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
       level?.items.forEach((item) => item.dispose());
       owned.forEach((item) => item.dispose());
       renderer.dispose();
-      const gl = renderer.getContext();
       if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
     stats: () =>
@@ -737,12 +757,36 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   };
 }
 
+function pageFrame(height: number) {
+  const next = PAGE_FRAMES.findIndex(([from]) => height < from);
+  if (next === 0) return PAGE_FRAMES[0][1];
+  if (next < 0) return FRAME.full;
+  const [[from, a], [to, b]] = [PAGE_FRAMES[next - 1]!, PAGE_FRAMES[next]!];
+  const t = (height - from) / (to - from);
+  return {
+    height: lerp(a.height, b.height, t),
+    width: lerp(a.width, b.width, t),
+    top: lerp(a.top, b.top, t),
+    ring: { y: lerp(a.ring.y, b.ring.y, t), radius: lerp(a.ring.radius, b.ring.radius, t) },
+  };
+}
+
+/**
+ * How many samples a driver keeps when it is asked for `wanted`: the next count it has for this format, which can be
+ * more. When it does not say, four: every WebGL2 driver has that.
+ */
+function realSamples(gl: WebGL2RenderingContext, format: number, wanted: number): number {
+  const known = [...((gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null) ?? [])];
+  const enough = known.filter((count) => count >= wanted);
+  return enough.length ? Math.min(...enough) : Math.max(4, wanted);
+}
+
 /**
  * GPU memory for one pixel of the picture: colour and depth for each sample, the colour that is read and its own depth,
  * a third more for the bloom chain, and the two buffers of the canvas.
  */
-function pixelBytes(texel: number, samples: number): number {
-  return samples * (texel + 4) + texel + 4 + texel / 3 + 8;
+function pixelBytes(texel: number, colour: number, depth: number): number {
+  return colour * texel + depth * 4 + texel + 4 + texel / 3 + 8;
 }
 
 function fitCamera(camera: Camera, aspect: number, tall: number, middle: number) {

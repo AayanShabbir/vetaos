@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ageText } from '../../components/deck/format';
 import { loadBits, type VetaBits } from './bits';
 import { MODULES, STATES, type ModuleId, type VetaState, type Visemes } from './model';
 import { createVetaScene, type VetaPalette, type VetaScene, type VetaStats } from './scene';
@@ -34,8 +35,12 @@ export interface VetaAvatarProps {
   label?: string;
   /** Where the state comes from. Says UNKNOWN until the caller knows better. */
   freshness?: Freshness;
-  /** Overrides the system setting. */
+  /** ISO time of the newest data. Shown as an age when the data is stale. */
+  asOf?: string | null;
+  /** True asks for a still picture. It cannot ask for motion: the system's reduced motion always wins. */
   reducedMotion?: boolean;
+  /** False leaves her words out, for a page that says them itself. */
+  caption?: boolean;
   /** For the lab page and tests. */
   onScene?: (stats: () => VetaStats | null) => void;
   loadThree?: () => Promise<unknown>;
@@ -60,7 +65,8 @@ function readPalette(element: Element): VetaPalette {
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
 
-function useReducedMotion(override: boolean | undefined): boolean {
+/** What the system asks for, also when it changes while the page is open. */
+export function useSystemReducedMotion(): boolean {
   const [system, setSystem] = useState(() => window.matchMedia?.(REDUCED).matches ?? false);
   useEffect(() => {
     const query = window.matchMedia?.(REDUCED);
@@ -70,7 +76,20 @@ function useReducedMotion(override: boolean | undefined): boolean {
     query.addEventListener?.('change', change);
     return () => query.removeEventListener?.('change', change);
   }, []);
-  return override ?? system;
+  return system;
+}
+
+/** The age of a reading in short words. It grows while the page is open. */
+function useAge(asOf: string | null): string | null {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (asOf === null) return;
+    const read = () => setNow(Date.now());
+    read();
+    const timer = setInterval(read, 30_000);
+    return () => clearInterval(timer);
+  }, [asOf]);
+  return ageText(asOf, now);
 }
 
 /** Can this machine draw her? The test context is given back in every case: a browser allows only a few of them. */
@@ -97,14 +116,17 @@ export function VetaAvatar({
   toolCalls,
   label,
   freshness = 'UNKNOWN',
-  reducedMotion,
+  asOf = null,
+  reducedMotion = false,
+  caption = true,
   onScene,
   loadThree = loadVendoredThree,
   loadShape = loadVetaBits,
 }: VetaAvatarProps) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const reduced = useReducedMotion(reducedMotion);
+  const system = useSystemReducedMotion();
+  const reduced = system || reducedMotion;
   const stageRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<VetaScene | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
@@ -126,8 +148,8 @@ export function VetaAvatar({
     stage.append(canvas);
     const stop = new AbortController();
     let scene: VetaScene | null = null;
-    // Set while the browser has taken the context away. It can still come back, even after this canvas is gone.
-    let taken: WebGL2RenderingContext | null = null;
+    // True while the browser has taken the context away. It can still come back, even after this canvas is gone.
+    let taken = false;
     let onScreen = true;
     const fail = () => {
       if (!stop.signal.aborted) setPhase('failed');
@@ -156,7 +178,7 @@ export function VetaAvatar({
     // Without preventDefault the browser never restores a lost context.
     const lost = (event: Event) => {
       event.preventDefault();
-      taken = scene ? (canvas.getContext('webgl2') ?? null) : null;
+      taken = true;
       // Freed now: after a restore the old objects would belong to a context that is gone.
       scene?.dispose();
       scene = null;
@@ -165,8 +187,8 @@ export function VetaAvatar({
     };
     const restored = () => {
       // The next try gets a new canvas, so the context that came back on this one is released.
-      letGo(taken);
-      taken = null;
+      letGo(canvas.getContext('webgl2'));
+      taken = false;
       if (stop.signal.aborted) return;
       setPhase('loading');
       setAttempt((n) => n + 1);
@@ -227,47 +249,57 @@ export function VetaAvatar({
     };
   }, [attempt, loadShape, loadThree]);
 
+  const age = useAge(caption && freshness === 'STALE' ? asOf : null);
   const words = STATES[state];
   const reading = state === 'offline' ? [] : MODULES.filter((m) => modules?.includes(m.id));
   const reads = reading.length ? reading.map((m) => m.label).join(', ') : modules || state === 'offline' ? 'Nothing' : 'Unknown';
   const voice = state === 'listening' || state === 'speaking';
   return (
-    <figure className={styles.avatar} data-state={state} data-phase={phase} data-testid="veta-avatar" aria-label="Veta">
+    <figure
+      className={styles.avatar}
+      data-state={state}
+      data-phase={phase}
+      data-testid="veta-avatar"
+      aria-label={caption ? 'Veta' : `Veta, ${words.word}`}
+      data-caption={caption ? undefined : 'off'}
+    >
       <div ref={stageRef} className={styles.stage} aria-hidden="true" />
       {phase === 'failed' ? (
         <div className={styles.flat}>
           <VetaMark size={128} modules={reading.map((m) => m.id)} title="Veta" />
-          <p>3D is off here. Her state is below.</p>
+          <p>{caption ? '3D is off here. Her state is below.' : '3D is off here.'}</p>
         </div>
       ) : null}
-      <figcaption className={styles.caption}>
-        <p className={styles.line} role="status">
-          <span className={styles.glyph} aria-hidden="true">
-            {GLYPH[state]}
-          </span>
-          <strong>{words.word}</strong>
-          <span>{label ?? words.says}</span>
-        </p>
-        {/* The same facts the ring and the streams show. It takes focus so that a keyboard can reach and read it. */}
-        <dl className={styles.facts} tabIndex={0} aria-label="What Veta is doing">
-          <div>
-            <dt>Reads</dt>
-            <dd>{reads}</dd>
-          </div>
-          <div>
-            <dt>Tool calls</dt>
-            <dd>{isNumber(toolCalls) ? Math.max(0, Math.floor(toolCalls)) : 'Unknown'}</dd>
-          </div>
-          <div>
-            <dt>{state === 'speaking' ? 'Her voice' : 'Your voice'}</dt>
-            <dd>{!voice ? 'Off' : !isNumber(level) ? 'Unknown' : `${Math.round(Math.min(1, Math.max(0, level)) * 100)}%`}</dd>
-          </div>
-          <div>
-            <dt>Data</dt>
-            <dd>{freshness}</dd>
-          </div>
-        </dl>
-      </figcaption>
+      {caption ? (
+        <figcaption className={styles.caption}>
+          <p className={styles.line} role="status">
+            <span className={styles.glyph} aria-hidden="true">
+              {GLYPH[state]}
+            </span>
+            <strong>{words.word}</strong>
+            <span>{label ?? words.says}</span>
+          </p>
+          {/* The same facts the ring and the streams show. It takes focus so that a keyboard can reach and read it. */}
+          <dl className={styles.facts} tabIndex={0} aria-label="What Veta is doing">
+            <div>
+              <dt>Reads</dt>
+              <dd>{reads}</dd>
+            </div>
+            <div>
+              <dt>Tool calls</dt>
+              <dd>{isNumber(toolCalls) ? Math.max(0, Math.floor(toolCalls)) : 'Unknown'}</dd>
+            </div>
+            <div>
+              <dt>{state === 'speaking' ? 'Her voice' : 'Your voice'}</dt>
+              <dd>{!voice ? 'Off' : !isNumber(level) ? 'Unknown' : `${Math.round(Math.min(1, Math.max(0, level)) * 100)}%`}</dd>
+            </div>
+            <div>
+              <dt>Data</dt>
+              <dd>{freshness === 'STALE' ? `STALE · ${age ?? 'age not known'}` : freshness}</dd>
+            </div>
+          </dl>
+        </figcaption>
+      ) : null}
     </figure>
   );
 }

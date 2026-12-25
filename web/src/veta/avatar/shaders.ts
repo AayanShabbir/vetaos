@@ -249,13 +249,18 @@ void main() {
 
   // Alert: every bit snaps to one grid. Never finer than a few screen pixels: a finer grid would beat against the
   // pixels and draw waves on her skin. Coarse grains take several cells and stay coarse.
+  float hold = 1.0;
   if (snaps) {
     float cell = max(kind == 0 || kind == 7 ? 0.0115 : 0.0070, uCell * (kind == 0 || kind == 7 ? 1.0 : 0.5));
     cell *= max(1.0, floor(gap / cell + 0.75));
     if (kind == 2) p += n * max(0.018, uCell * 1.15) * hard;
+    // Large blocks of the scalp would stand out through her hair.
+    if (kind == 7) p -= n * cell * 0.9 * hard;
     // On a small picture the cells are wider than the line between her lips: there the lips stay fine, or she shows teeth.
-    float hold = kind == 1 ? 1.0 - smoothstep(0.009, 0.014, cell) : 1.0;
+    hold = kind == 1 ? 1.0 - smoothstep(0.009, 0.014, cell) : 1.0;
     p = mix(p, (floor(p / cell) + 0.5) * cell, hard * hold);
+    // The large blocks around them stand up to one block proud of the skin, so the fine lips come forward as far.
+    p.z += uCell * 0.75 * hard * (1.0 - hold);
     size = mix(size, cell * 0.95, hard * hold * step(float(kind), 2.5));
     tall = mix(tall, 0.95, hard);
   }
@@ -267,7 +272,7 @@ void main() {
   if (kind == 9 || (kind == 4 && uShape[4] < 0.03)) size = 0.0;
   if (kind == 4) sky *= 0.3;
   if (kind == 3) { size *= 0.62; tall = 0.8; }
-  bool block = (hard > 0.5 && snaps) || fall > 0.12;
+  bool block = (hard * hold > 0.5 && snaps) || fall > 0.12;
   if (block) { t = vec3(1.0, 0.0, 0.0); b = vec3(0.0, 1.0, 0.0); }
   vec3 w = block ? vec3(0.0, 0.0, 1.0) : n;
   if (!block) {
@@ -559,7 +564,7 @@ void main() {
   // The first part of a strand is skin colour, so the hairline fades in.
   if (aKind < 0.5) c = mix(uSteel * uKeyColor * (0.06 + 0.50 * smoothstep(-0.1, 1.05, dot(out3, KEY))), c, smoothstep(0.02, 0.16, t));
   c *= uPower * mix(0.35, 1.0, thin);
-  c = mix(c, vec3(dot(c, vec3(0.33))) * 0.5, uOff);
+  c = mix(c, dot(c, vec3(0.33)) * vec3(0.44, 0.51, 0.57), uOff);
 
   // A pulse of data runs from the skin to the knot on a few strands at a time.
   float on = step(fract(aStrand.z * 57.31), 0.05 + 0.13 * uPulse) * min(uPulse * 3.0, 1.0);
@@ -744,7 +749,7 @@ void main() {
     if (abs(vAcross.y) > uAlert) discard;
     c = uRed * 1.25;
   }
-  c = mix(c, vec3(dot(c, vec3(0.33))) * 0.55, uOff);
+  c = mix(c, dot(c, vec3(0.33)) * vec3(0.49, 0.56, 0.62), uOff);
   outColor = vec4(c * mix(1.0, uPower, 0.5), 1.0);
 }
 `;
@@ -758,6 +763,8 @@ uniform float uTime;
 uniform float uFlow;
 uniform float uStream[12];
 uniform vec3 uGoal[12];
+uniform vec3 uRing;
+uniform float uRadius;
 uniform vec3 uIce;
 uniform vec3 uHot;
 uniform vec3 uSteel;
@@ -794,8 +801,8 @@ void main() {
     vec3 n = vec3(0.0, 0.0, 1.0);
     pose(1.0, from, n);
     vec3 to = uGoal[s];
-    // Up and out of the skull, over the shoulder of the head, then to the tick.
-    vec3 lift = vec3(to.x * 0.55, max(to.y, 0.0) * 0.35 + 1.62, 0.05);
+    // Up and out of the skull, over the shoulder of the head, then to the tick. Never above the ring: the picture ends there.
+    vec3 lift = vec3(to.x * 0.55, min(max(to.y, 0.0) * 0.35 + 1.62, uRing.y + uRadius + 0.16), 0.05);
     float u = 1.0 - t;
     p = u * u * from + 2.0 * u * t * lift + t * t * to;
     p += (a - 0.5) * 0.035 * sin(3.1416 * t);

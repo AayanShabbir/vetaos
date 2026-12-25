@@ -41,6 +41,10 @@
   color: var(--hv-text-secondary);
 }
 
+.avatar[data-caption='off'] .flat {
+  inset: 0;
+}
+
 .flat p {
   margin: 0;
 }
