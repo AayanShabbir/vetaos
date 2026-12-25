@@ -29,6 +29,7 @@ const SIDES = 104 + 96 + 16;
 /** The width of one step: whole pixels, so that all lanes have the same rhythm. */
 export const cellOf = (width: number) => Math.max(3, Math.floor((width - SIDES) / STEPS));
 
+const ORDER = ['ok', 'run', 'idle', 'wait', 'fail'] as const satisfies readonly DeckTone[];
 const FILL: Record<DeckTone, string | undefined> = {
   ok: styles.well,
   run: styles.work,
@@ -69,17 +70,55 @@ const Trace = memo(function Trace({ gauge, name, cell }: { gauge: Gauge; name: s
   const bars = name === 'load';
   return (
     <svg className={styles.trace} data-gauge={name} width={cell * STEPS} height="100%" aria-hidden="true">
+      {gauge.usual ? (
+        <rect
+          className={styles.usual}
+          width="100%"
+          y={`${100 - gauge.usual[1]}%`}
+          height={`${gauge.usual[1] - gauge.usual[0]}%`}
+        />
+      ) : null}
       {gauge.values.map((value, step) =>
         value === null ? (
           <rect key={step} className={styles.gap} x={step * cell + 1} width={Math.max(1, cell - 4)} y="50%" height="1" />
         ) : (
           <g key={step}>
             <rect className={styles.body} x={step * cell} width={bars ? cell - 1 : cell} y={`${100 - value}%`} height={`${value}%`} />
-            <rect className={styles.edge} x={step * cell} width={bars ? cell - 1 : cell} y={`${100 - value}%`} height="2" />
+            <rect className={styles.edge} x={step * cell} width={bars ? cell - 1 : cell} y={`${100 - value}%`} height="2" transform={value < 4 ? 'translate(0 -2)' : undefined} />
           </g>
         ),
       )}
     </svg>
+  );
+});
+
+/** What the marks mean: only those that this day has. */
+const Legend = memo(function Legend({ lanes }: { lanes: readonly ServiceLane[] }) {
+  const seen = new Set(lanes.flatMap((lane) => lane.moments));
+  return (
+    <div className={styles.legend} aria-hidden="true">
+      <span>
+        <i className={styles.band} />
+        usual range
+      </span>
+      {([...ORDER, null] as Moment[])
+        .filter((moment) => seen.has(moment))
+        .map((moment) => (
+          <span key={moment ?? 'none'}>
+            <svg width="12" height="12">
+              {moment === null ? (
+                <>
+                  <Mark moment={null} x={-1} cell={8} />
+                  <Mark moment={null} x={6} cell={8} />
+                </>
+              ) : (
+                <Mark moment={moment} x={0} cell={13} />
+              )}
+            </svg>
+            {momentWord(moment)}
+          </span>
+        ))}
+    </div>
   );
 });
 
@@ -106,6 +145,7 @@ export function Recorder({
   ref,
   cell,
   record,
+  known,
   trouble,
   field,
   step,
@@ -113,6 +153,8 @@ export function Recorder({
   ref: Ref<HTMLDivElement>;
   cell: number;
   record: MachineRecord;
+  /** Something was read in the day. */
+  known: boolean;
   trouble: Episode | undefined;
   /** What `useCursor` gives for the field. */
   field: ReturnType<typeof useCursor>['field'];
@@ -120,7 +162,6 @@ export function Recorder({
   step: number | null;
 }) {
   const at = step ?? STEPS - 1;
-  const known = record.lanes.some((lane) => lane.moments.some((moment) => moment !== null));
   return (
     <div
       ref={ref}
@@ -130,6 +171,7 @@ export function Recorder({
         gridTemplateRows: `16px minmax(40px, 5fr) minmax(32px, 4fr) minmax(24px, 2fr) repeat(${record.lanes.length}, var(--lane)) 16px`,
       } as CSSProperties}
     >
+      {known ? <Legend lanes={record.lanes} /> : null}
       {GAUGES.map(({ id, name }, index) => (
         <div key={id} className={styles.row} style={{ '--row': index + 2 } as CSSProperties}>
           <span className={styles.name} data-top="">
@@ -164,6 +206,11 @@ export function Recorder({
             </span>
           );
         })}
+        {known ? null : (
+          <span className={styles.blank}>
+            <span>24 hours without a reading</span>
+          </span>
+        )}
         {trouble ? (
           <span
             className={styles.trouble}

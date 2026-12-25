@@ -94,14 +94,22 @@
   gap: 8px;
 }
 
+/* Beside the graphic the tag of the cursor says the time, so this is only for the rail. */
 .when {
-  margin-top: auto;
+  display: none;
 }
 
 .dials {
   display: grid;
   grid-template-columns: repeat(3, 144px);
-  gap: 16px;
+  gap: 24px;
+}
+
+@media (width >= 1600px) {
+  .dials {
+    grid-template-columns: repeat(3, 168px);
+    gap: 40px;
+  }
 }
 
 /* Room to stand side by side: the answer and its dials in a rail, the day over the full height. */
@@ -119,6 +127,11 @@
 
   .answer {
     gap: 16px;
+  }
+
+  .when {
+    display: block;
+    min-height: 16px;
   }
 
   .dials {

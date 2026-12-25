@@ -6,8 +6,8 @@ import { listActions, pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
 import type { DesktopRequestBridge } from '../../../requests/requestAdapter';
 import { HOLD_MS } from '../system/StopEverything';
-import { defaultsKey, MACHINE_INFO } from '../system/systemData';
-import { agoText, episodes, episodeText, MACHINE_RECORDS, STEPS, verdictOf } from '../system/systemSample';
+import { defaultsKey, MACHINE_INFO, REVIEW_ORDER, ROLE_FACTS, type LimitFact } from '../system/systemData';
+import { agoText, episodes, episodeText, MACHINE_RECORDS, signalOf, STEPS, verdictOf } from '../system/systemSample';
 
 function renderSystem() {
   return render(
@@ -29,7 +29,7 @@ describe('Engine System', () => {
     cleanup();
   });
 
-  it('shows the Rig settings and the rebuilt cards without fake metrics', () => {
+  it('shows the Rig settings, with no measured number outside the example day', () => {
     renderSystem();
     expect(document.getElementById('panel-system')).toBeInTheDocument();
 
@@ -42,6 +42,11 @@ describe('Engine System', () => {
     expect(document.getElementById('system-output')).toBeNull();
     expect(document.getElementById('system-storage')).toBeNull();
     expect(document.getElementById('panel-system')).not.toHaveTextContent('Not read yet');
+    // Every gauge and lane stands in the one panel that says SAMPLE, and its verdict says so too.
+    const figures = [...document.querySelectorAll<HTMLElement>('#panel-system figure, #panel-system [data-lane]')];
+    expect(figures).toHaveLength(10);
+    for (const figure of figures) expect(figure.closest<HTMLElement>('[data-state]')!.dataset.state).toBe('sample');
+    expect(document.getElementById('system-recorder')).toHaveTextContent('Example: 7 of 7 services well');
 
     const roles = document.getElementById('system-runtimes')!;
     expect(roles).toHaveTextContent('modules/harnesses/roles.toml');
@@ -56,7 +61,10 @@ describe('Engine System', () => {
     const limits = document.getElementById('system-limits')!;
     expect(limits).toHaveTextContent('Runs at the same time');
     expect(limits).toHaveTextContent('use not known · 4');
-    expect(limits).toHaveTextContent('MAX_WORKING = 4');
+    expect(document.querySelectorAll('#panel-system [data-state="live"]')).not.toHaveLength(0);
+    for (const panel of document.querySelectorAll('#panel-system section[data-state="live"]')) {
+      expect(['system-request-defaults', 'system-optics-studio']).toContain(panel.id);
+    }
     expect(limits).toHaveTextContent('1–20 runs');
     expect(limits).toHaveTextContent('5–480 min');
     expect(limits).toHaveTextContent('Read-only');
@@ -81,7 +89,7 @@ describe('Engine System', () => {
     expect(document.getElementById('system-rig')).toHaveTextContent('desktop/src/ledgerReadService.mjs');
     expect(document.getElementById('system-rig')).not.toHaveTextContent('compose.rig.yml');
     expect(document.getElementById('system-runtimes')).toHaveTextContent('On Mac');
-    expect(document.getElementById('system-limits')).toHaveTextContent('MAX_LIST_LIMIT = 200');
+    expect(document.getElementById('system-code')).toHaveTextContent('MAX_LIST_LIMIT = 200');
     expect(document.getElementById('system-security-posture')).toHaveTextContent('VETAOS_ENGINE_SESSION_TOKEN');
     expect(document.getElementById('system-mcp-hooks')).toHaveTextContent('on this machine');
     expect(document.getElementById('system-default-harness-claude')).toHaveAttribute('aria-pressed', 'true');
@@ -89,7 +97,7 @@ describe('Engine System', () => {
 
     fireEvent.click(document.getElementById('system-machine-cloud')!);
     expect(document.getElementById('system-rig')).toHaveTextContent('Provider-hosted harnesses');
-    expect(document.getElementById('system-limits')).toHaveTextContent('1 <= max_runs <= 20');
+    expect(document.getElementById('system-code')).toHaveTextContent('1 <= max_runs <= 20');
     expect(document.getElementById('system-security-posture')).toHaveTextContent('Harness provider keys');
     expect(document.getElementById('system-mcp-hooks')).toHaveTextContent('Provider-side harness configuration');
     expect(document.getElementById('system-default-harness-perplexity')).toHaveAttribute('aria-pressed', 'true');
@@ -129,6 +137,41 @@ describe('Engine System', () => {
     expect(window.localStorage.getItem(defaultsKey('rig'))).toBeNull();
     expect(document.getElementById('system-budget-minutes')).toHaveValue(30);
     expect(document.getElementById('system-default-harness-codex')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('says what is kept: built-in values, saved ones, or a save that failed', () => {
+    renderSystem();
+    const note = () => document.getElementById('system-defaults-note');
+    expect(note()).toHaveTextContent('Built-in values, nothing saved');
+    expect(document.getElementById('system-request-defaults')).toHaveTextContent('The request form does not read this yet');
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    try {
+      fireEvent.change(document.getElementById('system-budget-minutes')!, { target: { value: '45' } });
+      expect(note()).toHaveTextContent('Not saved: this window cannot store it');
+    } finally {
+      full.mockRestore();
+    }
+    fireEvent.change(document.getElementById('system-budget-minutes')!, { target: { value: '50' } });
+    expect(note()).toHaveTextContent('Saved on this device only');
+  });
+
+  it('shows the code of every limit and the file of every key below 2400px, where their rows have no room', () => {
+    renderSystem();
+    const code = document.getElementById('system-code')!;
+    expect(code.hidden).toBe(true);
+    fireEvent.click(document.getElementById('system-show-code')!);
+    expect(code.hidden).toBe(false);
+    for (const machine of ['mac', 'rig', 'cloud'] as const) {
+      fireEvent.click(document.getElementById(`system-machine-${machine}`)!);
+      for (const limit of MACHINE_INFO[machine].limits) {
+        for (const text of [limit.file, ...limit.code]) expect(code).toHaveTextContent(text);
+        const row = [...document.querySelectorAll<HTMLElement>('#system-limits-list li')].find((item) => item.textContent?.includes(limit.label));
+        expect(row?.title).toContain(limit.code[0]);
+      }
+      for (const key of MACHINE_INFO[machine].keys) if (key.ref.includes('/')) expect(code).toHaveTextContent(key.name);
+    }
   });
 
   it('toggles optics switches onto the document root', () => {
@@ -214,6 +257,39 @@ describe('System facts', () => {
     },
   );
 
+  /** What a limit says on the screen, in bytes, seconds or plain numbers. */
+  const UNITS: Record<string, number> = { KiB: 1024, MiB: 1024 ** 2, s: 1, chars: 1 };
+  const onScreen = (limit: LimitFact) =>
+    limit.kind === 'range'
+      ? [limit.min, limit.max]
+      : limit.value.split(' · ').map((part) => {
+          const [count, unit] = part.split(' ');
+          return Number(count) * (unit ? UNITS[unit]! : 1);
+        });
+  /** The same from the line of code: `5 <= x <= 480`, `X_MS = 5000`, `X = 20 * 1024 * 1024`, `"X", "900"`. */
+  const inCode = (code: string) => {
+    const range = /^(\d+) <= \w+ <= (\d+)$/.exec(code);
+    if (range) return [Number(range[1]), Number(range[2])];
+    const sum = code.split(/>=|=|,/).pop()!.replace(/["_\s]/g, '').replace('MIB', String(1024 ** 2));
+    const value = sum.split('*').reduce((product, factor) => product * Number(factor), 1);
+    return [/_MS =/.test(code) ? value / 1000 : value];
+  };
+
+  it.each(Object.values(MACHINE_INFO).flatMap((info) => info.limits.map((limit) => [info.label, limit] as const)))(
+    '%s limit shows the number of its code: $label',
+    (_machine, limit) => {
+      expect(onScreen(limit)).toEqual(limit.code.flatMap(inCode));
+    },
+  );
+
+  it('shows the roles and the review order of roles.toml', () => {
+    const toml = read('modules/harnesses/roles.toml');
+    const list = (text: string) => text.split(',').map((item) => item.trim().replaceAll('"', ''));
+    const roles = [...toml.matchAll(/^\[(\w+)\]\nkinds = \[(.*)\]\nmay_dispatch = \[(.*)\]$/gm)];
+    expect(roles.map((role) => ({ key: role[1], kinds: list(role[2]!), mayDispatch: list(role[3]!) }))).toEqual(ROLE_FACTS);
+    expect(list(/^order = \[(.*)\]$/m.exec(toml)![1]!)).toEqual([...REVIEW_ORDER]);
+  });
+
   it('names only keys that the named file uses', () => {
     for (const key of Object.values(MACHINE_INFO).flatMap((info) => info.keys)) {
       if (existsSync(resolve(process.cwd(), '..', key.ref))) expect(read(key.ref)).toContain(key.name);
@@ -261,6 +337,42 @@ describe('System recorder', () => {
     expect(dial()).toHaveTextContent(`${MACHINE_RECORDS.rig.memory.values[STEPS - 1 - 40]}%`);
     act(() => field().blur());
     expect(dial()).toHaveTextContent(`${now}%`);
+  });
+
+  it('judges an old reading like the newest one', () => {
+    renderSystem();
+    fireEvent.click(document.getElementById('system-machine-mac')!);
+    const dial = () => within(panel()).getByRole('figure', { name: 'Memory' });
+    const stroke = () => [...dial().querySelectorAll('path')].map((path) => path.style.stroke).find(Boolean);
+    expect(dial()).toHaveTextContent('critical');
+    const red = stroke();
+    act(() => field().focus());
+    fireEvent.keyDown(field(), { key: 'ArrowLeft' });
+    expect(field().getAttribute('aria-valuetext')).toMatch(/^15 min ago: /);
+    expect(dial()).toHaveTextContent('critical');
+    expect(stroke()).toBe(red);
+    fireEvent.keyDown(field(), { key: 'Home' });
+    expect(dial()).toHaveTextContent('healthy');
+    expect(stroke()).not.toBe(red);
+    expect(signalOf({ values: [null], usual: null, critical: 95 }, 0)).toBeUndefined();
+  });
+
+  it('draws a reading of 0 as a line at the foot, unlike no reading', () => {
+    renderSystem();
+    fireEvent.click(document.getElementById('system-machine-mac')!);
+    const step = MACHINE_RECORDS.mac.load.values.indexOf(0);
+    expect(step).toBeGreaterThan(-1);
+    const edge = panel().querySelectorAll('[data-gauge="load"] g')[step]!.lastElementChild!;
+    expect(edge).toHaveAttribute('y', '100%');
+    expect(edge).toHaveAttribute('transform', 'translate(0 -2)');
+  });
+
+  it('gives every reason for its word', () => {
+    const { rig } = MACHINE_RECORDS;
+    const hot = verdictOf({ ...rig, memory: { ...rig.memory, values: [97] } });
+    expect(hot).toEqual({ signal: { tone: 'fail', word: 'Not sound' }, fact: '7 of 7 services well · memory critical' });
+    const blind = verdictOf({ ...rig, disk: { ...rig.disk, values: [null] } });
+    expect(blind).toEqual({ signal: { tone: 'idle', word: 'Not known' }, fact: '7 of 7 services well · disk not read' });
   });
 
   it('judges only what it is given', () => {
@@ -323,7 +435,8 @@ describe('Stop everything', () => {
     vi.useFakeTimers();
     window.localStorage.clear();
     list.mockReset().mockImplementation(async () =>
-      live([row('req-3', 'active', ['running', 'queued']), row('req-2', 'draft', []), row('req-1', 'needs_owner', [])]),
+      // As the engine sends them: each different state of the runs once, however many runs are in it.
+      live([row('req-3', 'active', ['queued', 'running']), row('req-2', 'draft', []), row('req-1', 'needs_owner', [])]),
     );
     stopAll.mockReset().mockResolvedValue({ state: 'accepted' });
     window.vetaosDesktop = {
@@ -376,15 +489,16 @@ describe('Stop everything', () => {
 
   it('lists what will stop after the hold, and stops only after the yes', async () => {
     await open();
-    expect(document.getElementById('system-limits')).toHaveTextContent('1 of 4');
+    expect(document.getElementById('system-stop')).toHaveTextContent('Stops 2 requests, 1 of them with runs.');
     list.mockImplementation(async (before: string | null) =>
-      before ? live([row('req-0', 'checking', ['running'])]) : live([row('req-3', 'active', ['running', 'queued']), row('req-2', 'draft', [])], 'req-2'),
+      before ? live([row('req-0', 'checking', ['running'])]) : live([row('req-3', 'active', ['queued', 'running']), row('req-2', 'draft', [])], 'req-2'),
     );
     await hold(HOLD_MS);
     const dialog = screen.getByRole('alertdialog', { name: 'Stop everything' });
     // Read again at that moment, page by page, and the draft is left out.
     expect([...dialog.querySelectorAll<HTMLElement>('[data-request]')].map((item) => item.dataset.request)).toEqual(['req-3', 'req-0']);
-    expect(dialog).toHaveTextContent('This stops 2 requests with 3 unfinished runs.');
+    expect(dialog).toHaveTextContent('This stops 2 requests, 2 of them with runs.');
+    expect(dialog).toHaveTextContent('claude · vetaos · runs: queued, running');
     expect(within(dialog).getByRole('button', { name: 'Keep running' })).toHaveFocus();
     expect(stopAll).not.toHaveBeenCalled();
 
@@ -394,6 +508,91 @@ describe('Stop everything', () => {
     expect(stopAll).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.getByText('The engine accepted the stop. The list is read again.')).toBeInTheDocument();
+  });
+
+  it('never counts runs, because the engine only lists their states', async () => {
+    // One `running` can be two runs or ten, and a waiting run takes no place.
+    list.mockImplementation(async () => live([row('req-3', 'active', ['running'])]));
+    await open();
+    expect(document.getElementById('system-limits')).toHaveTextContent('use not known · 4');
+    expect(document.getElementById('system-limits')).not.toHaveTextContent('of 4');
+    await hold(HOLD_MS);
+    expect(document.getElementById('panel-system')!.ownerDocument.body.textContent).not.toMatch(/\d+ (unfinished )?runs? /);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('This stops 1 request, 1 of them with runs.');
+  });
+
+  it('says "at least" for both numbers while there are pages it did not read', async () => {
+    let page = 0;
+    list.mockImplementation(async () => live([row(`req-${(page += 1)}`, 'active', ['running'])], `req-${page}`));
+    await open();
+    expect(document.getElementById('system-stop')).toHaveTextContent('Stops at least 1 request, at least 1 of them with runs.');
+    await hold(HOLD_MS);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('This stops at least 20 requests, at least 20 of them with runs.');
+  });
+
+  it('does not call the engine idle when only the newest pages are finished', async () => {
+    let page = 0;
+    list.mockImplementation(async () => live([row(`req-${(page += 1)}`, 'draft', [])], `req-${page}`));
+    await open();
+    expect(document.getElementById('system-stop')).toHaveTextContent('Nothing unfinished among the newest requests.');
+    await hold(HOLD_MS);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Older ones were not read, and this stops those too.');
+  });
+
+  it('ends the hold when the engine goes away in the middle of it', async () => {
+    await open();
+    // The next read of the list comes in the middle of the hold.
+    await wait(14_500);
+    list.mockResolvedValueOnce({ state: 'unreachable' });
+    fireEvent.pointerDown(button(), { button: 0 });
+    await wait(600);
+    expect(button()).toHaveAttribute('aria-disabled', 'true');
+    // The engine would answer again, but the finger did not start a new hold.
+    await wait(HOLD_MS * 2);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not live for ever when the engine never answers again', async () => {
+    await open();
+    expect(document.getElementById('system-stop')!.dataset.state).toBe('live');
+    list.mockImplementation(() => new Promise(() => {}));
+    await wait(31_000);
+    expect(document.getElementById('system-stop')!.dataset.state).toBe('stale');
+    expect(document.getElementById('system-stop')).toHaveTextContent(/STALE3\ds/);
+    expect(button()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('says how old the list is, and warns when it is old', async () => {
+    await open();
+    await hold(HOLD_MS);
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('List read 0s ago.');
+    await wait(125_000);
+    expect(dialog).toHaveTextContent('List read 2m ago. For a new one, keep running and hold again.');
+  });
+
+  it('reads, times and holds nothing while the tab is hidden, and reads at once after that', async () => {
+    const hide = (hidden: boolean) =>
+      act(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    try {
+      await open();
+      expect(list).toHaveBeenCalledTimes(1);
+      fireEvent.pointerDown(button(), { button: 0 });
+      hide(true);
+      await wait(120_000);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      hide(false);
+      await wait(10);
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(document.getElementById('system-stop')!.dataset.state).toBe('live');
+    } finally {
+      Reflect.deleteProperty(document, 'hidden');
+    }
   });
 
   it('never says that it stopped when nobody knows', async () => {

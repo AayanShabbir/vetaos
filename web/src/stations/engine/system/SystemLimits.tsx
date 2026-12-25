@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { registerActions, type NamedAction } from '../../../actions/namedActions';
-import { Panel, type Reading } from '../../../components/deck';
-import { Btn, Meta, Segments } from '../../../components/kit/kit';
+import { Panel } from '../../../components/deck';
+import { Btn, Meta, Segments, StateChip } from '../../../components/kit/kit';
 import {
   clearDefaults,
   defaultRequest,
   harnessLabel,
+  hasDefaults,
   MACHINE_INFO,
   MINUTES_CODE,
   MINUTES_MAX,
@@ -59,6 +60,9 @@ function Slider({
   );
 }
 
+/** The file and the code of a limit, for the tip of its row. */
+const tipOf = (limit: LimitFact) => `${limit.file}: ${limit.code.join(' · ')}`;
+
 const Source = ({ limit }: { limit: LimitFact }) => (
   <span className={styles.source}>
     <span>{limit.file.split('/').pop()}</span>
@@ -69,7 +73,7 @@ const Source = ({ limit }: { limit: LimitFact }) => (
 /** The allowed range of a limit, with nothing to move: each request brings its own number. */
 function RangeRow({ limit }: { limit: LimitFact & { kind: 'range' } }) {
   return (
-    <li className={styles.range} title={limit.file} data-kind="range">
+    <li className={styles.range} title={tipOf(limit)} data-kind="range">
       <span className={styles.name}>{limit.label}</span>
       <span className={styles.value}>
         {`${limit.min}–${limit.max} ${limit.unit}`}
@@ -80,43 +84,17 @@ function RangeRow({ limit }: { limit: LimitFact & { kind: 'range' } }) {
   );
 }
 
-/** The places of the engine, one box each. A taken place is filled, and an unread one is dashed. */
-function PlacesRow({ limit, taken, more }: { limit: LimitFact & { kind: 'places' }; taken: Reading; more: boolean }) {
-  return (
-    <li className={styles.range} title={limit.file} data-kind="places">
-      <span className={styles.name}>{limit.label}</span>
-      <span className={styles.value}>
-        {taken === null ? <span className={styles.unread}>use not known · </span> : `${more ? 'at least ' : ''}${taken} of `}
-        {limit.max}
-      </span>
-      <span className={styles.places} aria-hidden="true">
-        {Array.from({ length: limit.max }, (_, place) => (
-          <span key={place} data-taken={taken === null ? 'unread' : place < taken} />
-        ))}
-      </span>
-      <Source limit={limit} />
-    </li>
-  );
-}
-
-export function SystemLimitsCard({
-  machine,
-  taken,
-  more,
-}: {
-  machine: MachineId;
-  /** Runs that work now, from the engine. Null when it was not read. */
-  taken: Reading;
-  more: boolean;
-}) {
+export function SystemLimitsCard({ machine }: { machine: MachineId }) {
   const info = MACHINE_INFO[machine];
   const rows: ReactNode[] = info.limits.map((limit) => {
     if (limit.kind === 'range') return <RangeRow key={limit.label} limit={limit} />;
-    if (limit.kind === 'places') return <PlacesRow key={limit.label} limit={limit} taken={taken} more={more} />;
     return (
-      <li key={limit.label} className={styles.fixed} title={limit.file} data-kind="fixed">
+      <li key={limit.label} className={styles.fixed} title={tipOf(limit)} data-kind="fixed">
         <span className={styles.name}>{limit.label}</span>
-        <span className={styles.value}>{limit.value}</span>
+        <span className={styles.value}>
+          {limit.unread ? <span className={styles.unread}>{limit.unread} · </span> : null}
+          {limit.value}
+        </span>
         <Source limit={limit} />
       </li>
     );
@@ -139,11 +117,12 @@ export function SystemDefaultsCard({ machine }: { machine: MachineId }) {
   const [stored, setStored] = useState<RequestDefaults>(() => readDefaults(machine));
   const [draft, setDraft] = useState(() => String(stored.minutes));
   const [readAt, setReadAt] = useState(() => new Date().toISOString());
+  const [kept, setKept] = useState<'saved' | 'built-in' | 'lost'>(() => (hasDefaults(machine) ? 'saved' : 'built-in'));
 
   const save = (next: RequestDefaults) => {
     setStored(next);
     setReadAt(new Date().toISOString());
-    writeDefaults(machine, next);
+    setKept(writeDefaults(machine, next) ? 'saved' : 'lost');
   };
 
   const onMinutesChange = (raw: string) => {
@@ -171,6 +150,7 @@ export function SystemDefaultsCard({ machine }: { machine: MachineId }) {
         setStored(next);
         setDraft(String(next.minutes));
         setReadAt(new Date().toISOString());
+        setKept('built-in');
       },
     }),
     [machine],
@@ -214,7 +194,17 @@ export function SystemDefaultsCard({ machine }: { machine: MachineId }) {
         </div>
         <div className={styles.foot}>
           <Meta>
-            <span id="system-defaults-note">Saved on this device only</span>
+            <span id="system-defaults-note">
+              {kept === 'lost' ? (
+                <StateChip tone="wait">Not saved: this window cannot store it</StateChip>
+              ) : kept === 'saved' ? (
+                'Saved on this device only'
+              ) : (
+                'Built-in values, nothing saved'
+              )}
+            </span>
+            <br />
+            The request form does not read this yet
           </Meta>
           <Btn id="system-defaults-reset" variant="quiet" action={reset}>
             Reset

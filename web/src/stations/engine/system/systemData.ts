@@ -24,12 +24,9 @@ export type LimitFact = {
   file: string;
   code: readonly string[];
 } & (
-  | { kind: 'fixed'; value: string }
+  | { kind: 'fixed'; value: string; unread?: string }
   /** The request brings the number; the engine refuses one outside the range. */
-  | { kind: 'range'; min: number; max: number; unit: string }
-  /** A number of places, of which some can be taken at this moment. */
-  | { kind: 'places'; max: number }
-);
+  | { kind: 'range'; min: number; max: number; unit: string });
 
 export interface KeyFact {
   name: string;
@@ -83,7 +80,7 @@ export function harnessOnMachine(id: string, machine: MachineId): boolean {
 }
 
 const DISPATCH = 'engine/veta_engine/dispatch.py';
-const fixed = (label: string, value: string, file: string, ...code: string[]): LimitFact => ({
+const fixed = (label: string, value: string, file: string, ...code: string[]): LimitFact & { kind: 'fixed' } => ({
   kind: 'fixed',
   label,
   value,
@@ -151,7 +148,8 @@ export const MACHINE_INFO: Record<MachineId, MachineInfo> = {
       'Executor disabled; 503 executor_disabled (engine/deploy/rig/README.md:58).',
     limitsIntro: 'Engine and runner limits.',
     limits: [
-      { kind: 'places', label: 'Runs at the same time', max: 4, file: DISPATCH, code: ['MAX_WORKING = 4'] },
+      // The engine lists which states the runs of a request are in, not how many runs. So their number is not known here.
+      { ...fixed('Runs at the same time', '4', DISPATCH, 'MAX_WORKING = 4'), unread: 'use not known' },
       ENGINE_LIMITS.runs,
       ENGINE_LIMITS.minutes,
       ENGINE_LIMITS.repair,
@@ -200,7 +198,7 @@ export const MACHINE_INFO: Record<MachineId, MachineInfo> = {
       ENGINE_LIMITS.adapter,
     ],
     keys: [
-      { name: 'VetaOS engine keys', ref: 'no Cloud deployment checked in' },
+      { name: 'VetaOS engine keys', ref: 'not in this repo' },
       { name: 'Harness provider keys', ref: 'outside this repo' },
     ],
     keysNote: 'Provider keys live outside VetaOS.',
@@ -251,11 +249,21 @@ export function readDefaults(machine: MachineId): RequestDefaults {
   }
 }
 
-export function writeDefaults(machine: MachineId, value: RequestDefaults): void {
+export function hasDefaults(machine: MachineId): boolean {
+  try {
+    return window.localStorage.getItem(defaultsKey(machine)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** False when the window may not store anything, so that the screen does not say "saved". */
+export function writeDefaults(machine: MachineId, value: RequestDefaults): boolean {
   try {
     window.localStorage.setItem(defaultsKey(machine), JSON.stringify(value));
+    return true;
   } catch {
-    // Ignore storage errors in restricted environments
+    return false;
   }
 }
 

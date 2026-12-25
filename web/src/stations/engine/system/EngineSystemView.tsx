@@ -8,6 +8,7 @@ import {
   REFERENCES,
   SystemAccessCard,
   SystemAppearanceCard,
+  SystemCodeCard,
   SystemHarnessRolesCard,
   SystemIntegrationsCard,
   SystemMachineCard,
@@ -17,7 +18,6 @@ import {
 import { MACHINE_INFO, MACHINE_OPTIONS, type MachineId } from './systemData';
 import { SystemHero } from './SystemHero';
 import { SystemDefaultsCard, SystemLimitsCard } from './SystemLimits';
-import { useStopEverything } from './useStopEverything';
 import styles from './EngineSystemView.module.css';
 
 /** Where there is no room for everything, what is looked up now and then shares one place. */
@@ -45,6 +45,7 @@ function Reference({ machine }: { machine: MachineId }) {
         ) : null}
       </div>
       <SystemMachineCard machine={machine} hidden={shown !== 'link'} />
+      <SystemCodeCard machine={machine} hidden={shown !== 'code'} />
       <SystemHarnessRolesCard machine={machine} hidden={shown !== 'roles'} />
       <SystemIntegrationsCard machine={machine} hidden={shown !== 'hooks'} />
       <SystemAppearanceCard hidden={shown !== 'appearance'} />
@@ -56,13 +57,12 @@ function Reference({ machine }: { machine: MachineId }) {
 export function EngineSystemView() {
   const [machine, setMachine] = useState<MachineId>('rig');
   const wide = useWide();
-  const stop = useStopEverything();
   const machineName = MACHINE_INFO[machine].label;
   const act = (
     <>
-      <StopEverything stop={stop} />
+      <StopEverything />
       <SystemDefaultsCard key={machine} machine={machine} />
-      <SystemLimitsCard machine={machine} taken={stop.working} more={stop.more} />
+      <SystemLimitsCard machine={machine} />
       <SystemAccessCard machine={machine} />
     </>
   );

@@ -28,13 +28,9 @@
 }
 
 /* A range that a request fills in: both ends are marked and nothing stands between them. */
-.rail,
-.places {
+.rail {
   grid-column: 1 / -1;
   margin-top: 4px;
-}
-
-.rail {
   height: 8px;
   border: solid var(--border-hairline-strong);
   border-width: 0 1px;
@@ -44,27 +40,7 @@
       no-repeat;
 }
 
-.places {
-  display: grid;
-  grid-auto-flow: column;
-  gap: 4px;
-  height: 8px;
-}
-
-.places > span {
-  border: 1px solid var(--border-hairline-strong);
-}
-
-.places > [data-taken='true'] {
-  border-color: var(--apple-blue-label);
-  background: var(--apple-blue-label);
-}
-
-.places > [data-taken='unread'] {
-  border-style: dashed;
-}
-
-/* The file and the line of code. On a small window they are in the tip of the row. */
+/* The file and the line of code. On a small window they stand in the tab "In the code". */
 .source {
   display: none;
   grid-column: 1 / -1;
@@ -164,6 +140,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+@media (height >= 940px) {
+  .limits {
+    gap: 8px;
+  }
 }
 
 @media (width >= 2400px) {
