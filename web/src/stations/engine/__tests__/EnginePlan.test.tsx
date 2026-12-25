@@ -263,6 +263,32 @@ describe('Engine Plan', () => {
     expect(screen.getByTestId('plan-finish')).toHaveTextContent('from now');
   });
 
+  it('never says a step waits for you while what it depends on is not in the plan', () => {
+    change({ 'P-05': { dependsOn: ['MISSING'] } });
+    renderPlan();
+    expect(screen.getAllByText('P-05 waits for MISSING, and MISSING is not in this plan.').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('plan-chain')).toHaveTextContent('P-05: MISSING is not in the plan');
+    expect(screen.getByTestId('flow-node-P-05')).toHaveTextContent('△ waits for MISSING (not in this plan)');
+    expect(screen.getByTestId('plan-inspector')).toHaveTextContent('MISSING is not in this plan. Add it or take the link out.');
+    expect(screen.getByTestId('panel-plan')).not.toHaveTextContent(/for you|Your approval|has to end first|not marked ready|Nothing before it/);
+    // No amber gate and no diamond either: they mean that the owner is all that is missing.
+    expect(document.querySelectorAll('svg [data-held="true"]')).toHaveLength(0);
+    expect(screen.getByTestId('panel-plan')).not.toHaveTextContent('◆');
+  });
+
+  it('keeps a missing step apart from the open ones, and from the step that does wait for you', () => {
+    change({ 'P-06': { status: 'ready', dependsOn: ['P-05', 'MISSING'] } });
+    renderPlan();
+    const chain = screen.getByTestId('plan-chain');
+    expect(chain).toHaveTextContent('P-05 waits for you');
+    expect(chain).toHaveTextContent('P-06 and P-07 after P-05');
+    expect(chain).toHaveTextContent('P-06: MISSING is not in the plan');
+    expect(document.querySelectorAll('svg [data-held="true"]')).toHaveLength(2);
+    fireEvent.click(screen.getByTestId('flow-node-P-06'));
+    expect(screen.getByTestId('plan-inspector')).toHaveTextContent('P-05 has to end first.');
+    expect(screen.getByTestId('plan-inspector')).toHaveTextContent('MISSING is not in this plan');
+  });
+
   it('names the pass condition that a finding added, and the steps on both sides', () => {
     renderPlan();
     fireEvent.click(screen.getByTestId('plan-task-P-03'));

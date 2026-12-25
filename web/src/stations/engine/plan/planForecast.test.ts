@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLAN_SAMPLE } from '../../../data/enginePlan';
-import { blockChain, doneBy, forecastPlan, hoursText, quantile, type KnownForecast } from './planForecast';
+import { blockChain, doneBy, forecastPlan, hoursText, quantile, waitsForOwner, type KnownForecast } from './planForecast';
 import { PAST_RUNS_SAMPLE } from './planRuns';
 
 const step = (id: string, dependsOn: string[] = [], status = 'waiting') => ({ id, dependsOn, status });
@@ -69,6 +69,19 @@ describe('plan forecast', () => {
       { ids: ['b', 'c'], waitsFor: [], loop: true },
       { ids: ['d'], waitsFor: ['b'] },
     ]);
+  });
+
+  it('says a loop cannot finish, also when something is missing from the plan', () => {
+    const plan = [step('a', ['gone'], 'ready'), step('b', ['c']), step('c', ['b'])];
+    expect(forecastPlan(plan, {})).toEqual({ state: 'stuck', ids: ['b', 'c'] });
+  });
+
+  it('waits for the owner only when everything before a ready step is there and done', () => {
+    const plan = [step('a', [], 'complete'), step('b', [], 'waiting')];
+    const waits = (dependsOn: string[], status = 'ready') => waitsForOwner(step('x', dependsOn, status), plan);
+    expect([waits([]), waits(['a']), waits(['b']), waits(['gone']), waits(['a', 'gone']), waits(['a'], 'waiting')]).toEqual(
+      [true, true, false, false, false, false],
+    );
   });
 
   it('tells two loops apart, and knows a step that waits for itself', () => {

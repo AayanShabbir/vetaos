@@ -1,18 +1,31 @@
 /** One plan step in full: what holds it, what it is for, what it rests on. */
+import type { ReactNode } from 'react';
 import { decimals, Spark } from '../../../components/deck';
 import { KeyValue, Meta, SectionTitle, StateChip } from '../../../components/kit/kit';
 import type { PlanDataset, PlanFinding, PlanQuestion, PlanSource, PlanTask } from '../../../data/enginePlan';
 import { statusOf } from '../shared/FlowGraph';
-import { hoursText, quantile } from './planForecast';
+import { hoursText, missingOf, quantile, waitsForOwner } from './planForecast';
 import styles from './EnginePlanView.module.css';
 
 export function NoSource() {
   return <Meta>No source yet</Meta>;
 }
 
-export function StatusChip({ status }: { status: string }) {
-  const { label, tone } = statusOf(status);
-  return <StateChip tone={tone === 'run' ? 'ok' : tone}>{label}</StateChip>;
+/** The state the plan gives the step. Amber only when the owner is all it waits for. */
+export function StatusChip({ task, plan }: { task: PlanTask; plan: PlanDataset }) {
+  const { label, tone } = statusOf(task.status);
+  const early = task.status === 'ready' && !waitsForOwner(task, plan.tasks);
+  return <StateChip tone={early ? 'idle' : tone === 'run' ? 'ok' : tone}>{label}</StateChip>;
+}
+
+/** A link that leads out of the plan: broken but safe, so amber, and not the mark for "needs you". */
+export function NotInPlan({ children }: { children: ReactNode }) {
+  return (
+    <span className={styles.notInPlan}>
+      <span aria-hidden="true">△</span>
+      <span>{children}</span>
+    </span>
+  );
 }
 
 function SourceQuote({ source }: { source: PlanSource }) {
@@ -162,15 +175,16 @@ export function StepPanel({
   wide: boolean;
 }) {
   const met = task.acceptance.filter((criterion) => criterion.met).length;
-  const open = task.dependsOn.filter((id) => plan.tasks.find((item) => item.id === id)?.status !== 'complete');
+  const missing = missingOf(task, plan.tasks);
+  const open = task.dependsOn.filter((id) => plan.tasks.some((item) => item.id === id && item.status !== 'complete'));
   const before = task.dependsOn.map((id) => ({ id, title: plan.tasks.find((item) => item.id === id)?.title }));
   const unlocks = plan.tasks.filter((item) => item.dependsOn.includes(task.id));
-  const next = plan.dispatch.scopeTaskIds.includes(task.id) ? plan.dispatch : null;
+  const next = plan.dispatch.scopeTaskIds.includes(task.id) && waitsForOwner(task, plan.tasks) ? plan.dispatch : null;
   const sorted = runs ? [...runs].sort((a, b) => a - b) : [];
   return (
     <div className={styles.inspect} data-role={task.role} data-testid="plan-inspector">
       <div className={styles.badges}>
-        <StatusChip status={task.status} />
+        <StatusChip task={task} plan={plan} />
         <Meta>{task.role}</Meta>
         <Meta>{task.acceptance.length ? `${met} of ${task.acceptance.length} proven` : 'No pass conditions'}</Meta>
       </div>
@@ -179,11 +193,16 @@ export function StepPanel({
       {task.status === 'complete' ? null : (
         <>
           <SectionTitle>What it waits for</SectionTitle>
+          {missing.length ? (
+            <NotInPlan>
+              {`${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} not in this plan. Add ${missing.length > 1 ? 'them' : 'it'} or take the link out.`}
+            </NotInPlan>
+          ) : null}
           {open.length ? (
             <p>{`${open.join(' and ')} ${open.length > 1 ? 'have' : 'has'} to end first.`}</p>
           ) : next ? (
             <p>{`Your approval. ${next.nextStep}`}</p>
-          ) : (
+          ) : missing.length ? null : (
             <p>Nothing before it is open.</p>
           )}
           {sorted.length ? (

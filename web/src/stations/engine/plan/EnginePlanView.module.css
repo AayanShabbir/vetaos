@@ -95,6 +95,12 @@
   white-space: normal;
 }
 
+.notInPlan {
+  display: flex;
+  gap: 6px;
+  color: var(--hv-status-attention);
+}
+
 .wayNote {
   padding-left: 16px;
 }

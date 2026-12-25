@@ -13,10 +13,20 @@ import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { LaneGraph, ProofMarks } from '../shared/FlowGraph';
 import { useWide } from '../shared/useWide';
 import { ForecastGraph } from './ForecastGraph';
-import { blockChain, forecastPlan, hoursText, loopsOf, quantile, type ChainLevel, type Forecast } from './planForecast';
+import {
+  blockChain,
+  forecastPlan,
+  hoursText,
+  loopsOf,
+  missingOf,
+  quantile,
+  waitsForOwner,
+  type ChainLevel,
+  type Forecast,
+} from './planForecast';
 import { PlanRecord } from './PlanRecord';
 import { PAST_RUNS_SAMPLE } from './planRuns';
-import { StatusChip, StepPanel } from './StepPanel';
+import { NotInPlan, StatusChip, StepPanel } from './StepPanel';
 import { useMinute } from './useMinute';
 import styles from './EnginePlanView.module.css';
 
@@ -43,10 +53,6 @@ function IfItStartsNow({ early, late }: { early: number; late: number }) {
 }
 
 const isOpen = (task: PlanTask | undefined) => task !== undefined && task.status !== 'complete';
-
-/** Ready, with nothing open before it: the only thing missing is the owner. */
-const waitsForOwner = (task: PlanTask, plan: PlanDataset) =>
-  task.status === 'ready' && !task.dependsOn.some((id) => isOpen(plan.tasks.find((item) => item.id === id)));
 
 /** The answer: whether it finishes, how long that takes, and who has to move first. */
 function Headline({
@@ -108,13 +114,17 @@ function Headline({
   );
 }
 
-/** What one level of the chain waits for, in words. Steps that wait for different things get their own line. */
+/**
+ * What one level of the chain waits for, in words. Steps that wait for different things get their own line.
+ * A step that waits for something outside the plan is left to `NotInPlan`.
+ */
 function wordsOf(level: ChainLevel, plan: PlanDataset): { tone: 'wait' | 'idle' | 'fail'; text: string }[] {
   if (level.loop)
     return [{ tone: 'fail', text: level.ids.length > 1 ? `${listed(level.ids)}: a loop` : `${level.ids[0]} waits for itself` }];
   if (level.waitsFor.length) return [{ tone: 'idle', text: `${listed(level.ids)} after ${listed(level.waitsFor)}` }];
-  const owner = level.ids.filter((id) => waitsForOwner(plan.tasks.find((task) => task.id === id)!, plan));
-  const rest = level.ids.filter((id) => !owner.includes(id));
+  const tasks = plan.tasks.filter((task) => level.ids.includes(task.id) && !missingOf(task, plan.tasks).length);
+  const owner = tasks.filter((task) => waitsForOwner(task, plan.tasks)).map((task) => task.id);
+  const rest = tasks.map((task) => task.id).filter((id) => !owner.includes(id));
   return [
     ...(owner.length
       ? [{ tone: 'wait' as const, text: `${listed(owner)} ${owner.length > 1 ? 'wait' : 'waits'} for you` }]
@@ -171,6 +181,12 @@ function InTheWay({
                     {text}
                   </StateChip>
                 ))}
+                {level.ids.map((id) => {
+                  const missing = missingOf(byId.get(id)!, plan.tasks);
+                  return missing.length ? (
+                    <NotInPlan key={id}>{`${id}: ${listed(missing)} ${missing.length > 1 ? 'are' : 'is'} not in the plan`}</NotInPlan>
+                  ) : null;
+                })}
                 {wide
                   ? level.ids.map((id) => (
                       <Meta key={id} className={styles.wayNote}>
@@ -251,7 +267,7 @@ function ProofLedger({
                     />
                     <Conditions task={task} plan={plan} />
                     <span className={styles.proofState}>
-                      <StatusChip status={task.status} />
+                      <StatusChip task={task} plan={plan} />
                     </span>
                   </li>
                 ))}
@@ -342,7 +358,7 @@ export function EnginePlanView() {
   const selected = plan.tasks.find((task) => task.id === selectedId) ?? null;
   const tasks = useMemo(() => plan.tasks.map((task) => ({ ...task, note: task.scope })), [plan]);
   const forecast = useMemo(() => forecastPlan(plan.tasks, PAST_RUNS_SAMPLE), [plan]);
-  const waiting = plan.tasks.filter((task) => waitsForOwner(task, plan)).map((task) => task.id);
+  const waiting = plan.tasks.filter((task) => waitsForOwner(task, plan.tasks)).map((task) => task.id);
   const chain = useMemo(
     () => (pointedId ? new Set(blockChain(plan.tasks, pointedId).flatMap((level) => level.ids)) : null),
     [plan, pointedId],
