@@ -1,0 +1,290 @@
+/* One row for each file, on one scale of lines. */
+.map {
+  --columns: 136px minmax(0, 1fr) 96px 88px;
+  --row: 36px;
+
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 304px;
+  container-type: inline-size;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: 0 16px;
+  align-items: center;
+}
+
+.head {
+  flex: none;
+  padding: 0 8px 4px 0;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  color: var(--text-tertiary);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+}
+
+.rows {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  background: var(--deck-scan, none);
+  list-style: none;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.row {
+  height: var(--row);
+  padding-right: 8px;
+}
+
+.map[data-large] {
+  --row: 48px;
+
+  max-height: 384px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.row[data-here] {
+  background: var(--surface-node-selected);
+}
+
+.name.name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  width: 100%;
+  height: var(--row);
+  padding: 0 8px;
+  overflow: hidden;
+  border-color: transparent;
+}
+
+.name.name:hover {
+  border-color: var(--hv-accent);
+}
+
+.folder,
+.file {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder {
+  color: var(--text-secondary);
+}
+
+.file {
+  color: var(--text-primary);
+}
+
+.row[data-here] .file {
+  color: var(--hv-accent);
+  font-weight: 500;
+}
+
+.wave {
+  height: var(--row);
+  cursor: crosshair;
+}
+
+.wave svg {
+  display: block;
+  overflow: visible;
+  shape-rendering: crispedges;
+}
+
+/* The body of a bar is quiet and its tip is lit, so wide bars read as a skyline. */
+.add {
+  fill: color-mix(in srgb, var(--hv-status-working) 36%, transparent);
+}
+
+.tip {
+  fill: var(--hv-status-working);
+}
+
+.row[data-here] .tip {
+  fill: var(--text-primary);
+  filter: var(--deck-glow, none);
+}
+
+.del {
+  fill: var(--border-hairline-strong);
+}
+
+.same {
+  fill: var(--border-hairline-strong);
+}
+
+.tested {
+  fill: var(--border-hairline-strong);
+}
+
+.untested {
+  fill: var(--hv-status-attention);
+}
+
+.gap {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 2 3;
+}
+
+.count {
+  fill: var(--hv-panel-elevated);
+  stroke: var(--hv-status-working);
+}
+
+.countDel {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 3 2;
+}
+
+.bracket {
+  fill: none;
+  stroke: var(--hv-accent);
+}
+
+.flag {
+  fill: var(--hv-surface);
+  stroke: var(--text-primary);
+  shape-rendering: auto;
+}
+
+.flag[data-stance='disagree'] {
+  stroke: var(--hv-status-attention);
+}
+
+.flag [data-solid] {
+  fill: var(--hv-status-attention);
+}
+
+.size {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.minus {
+  color: var(--text-secondary);
+}
+
+.bars {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1px;
+  height: 3px;
+  margin-top: 4px;
+}
+
+.bars i {
+  background: var(--text-primary);
+}
+
+.bars i:last-child {
+  background: var(--border-hairline-strong);
+}
+
+.tests {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tests[data-tone='wait'] {
+  color: var(--hv-status-attention);
+}
+
+.tests[data-tone='wait']::before {
+  content: '◆ ';
+}
+
+.tests[data-tone='ok']::before {
+  content: '● ';
+}
+
+.key {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  padding-top: 8px;
+  color: var(--text-secondary);
+}
+
+.key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.key span::before {
+  width: 4px;
+  height: 12px;
+  content: '';
+}
+
+.key [data-mark='add']::before {
+  background: var(--text-primary);
+}
+
+.key [data-mark='del']::before {
+  height: 6px;
+  background: var(--border-hairline-strong);
+}
+
+.key [data-mark='untested']::before {
+  width: 12px;
+  height: 4px;
+  background: var(--hv-status-attention);
+}
+
+.key [data-mark='gap']::before {
+  width: 12px;
+  height: 0;
+  border-top: 1px dashed var(--border-hairline-strong);
+}
+
+.key [data-mark='note']::before {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--text-primary);
+}
+
+.key [data-mark='here']::before {
+  width: 8px;
+  border: solid var(--hv-accent);
+  border-width: 0 1px;
+}
+
+@container (width < 560px) {
+  .map {
+    --columns: 128px minmax(0, 1fr) 72px;
+  }
+
+  .tests,
+  .head > :last-child {
+    display: none;
+  }
+}
+
+@container (width >= 1200px) {
+  .head,
+  .row {
+    grid-template-columns: 240px minmax(0, 1fr) 160px 112px;
+  }
+}

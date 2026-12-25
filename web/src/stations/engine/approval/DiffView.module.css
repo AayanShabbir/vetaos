@@ -1,43 +1,67 @@
-/* File list and diff: side by side when there is room, stacked in a narrow column. */
+/* The map of the change, then the text of the chosen file. */
 .diff {
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
-  container-type: inline-size;
 }
 
-.split {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 8px;
-  min-height: 0;
+.lower {
+  display: flex;
+  flex: 1 1 0;
+  gap: 24px;
+  min-height: 160px;
 }
 
-.files {
-  max-height: 200px;
-  overflow: auto;
-}
-
-.counts {
-  display: inline-flex;
-  gap: 8px;
-  font: var(--type-label-size)/16px var(--font-mono);
-}
-
-.plus {
-  color: var(--hv-status-working);
-}
-
-.minus {
-  color: var(--hv-status-offline);
+.lower > :nth-child(2) {
+  flex: 0 0 424px;
 }
 
 .body {
   display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* No text to read: the file's line needs no room, and what stands beside it takes the rest. */
+.lower[data-empty] {
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  align-content: flex-start;
+  overflow: auto;
+}
+
+.lower[data-empty] > .body {
+  flex: 0 0 100%;
+}
+
+.lower[data-empty] > :nth-child(2) {
+  flex: 1 1 100%;
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
@@ -52,73 +76,194 @@
   gap: 8px;
 }
 
-.code {
+.code,
+.report {
+  position: relative;
   flex: 1;
   min-height: 0;
-  max-height: 50vh;
   margin: 0;
-  padding: 8px 12px;
   overflow: auto;
   border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
-  font: var(--type-label-size)/18px var(--font-mono);
-  color: var(--hv-text-primary);
+  background: var(--bg-void);
+  color: var(--text-secondary);
+  font: 400 var(--type-label-size)/20px var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
 }
 
-.code > span {
+.report {
+  padding: 8px 16px;
+  color: var(--text-primary);
+}
+
+.code:focus-visible,
+.report:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+/* A line: its two numbers, then the text as it came. The numbers stay out of a copy. */
+.code [data-kind]:not(.pair) {
+  position: relative;
   display: block;
+  min-height: 20px;
+  padding: 0 16px 0 88px;
 }
 
-.code > .add {
-  color: var(--hv-status-working);
-  background: var(--hud-status-up-bg);
+.code [data-old]:not(.pair)::before,
+.code [data-now]:not(.pair)::after {
+  position: absolute;
+  top: 0;
+  width: 32px;
+  color: var(--text-tertiary);
+  text-align: right;
 }
 
-.code > .del {
-  color: var(--hv-status-offline);
-  background: var(--hud-status-down-bg);
+.code [data-old]:not(.pair)::before {
+  left: 0;
+  content: attr(data-old);
 }
 
-.code > .hunk {
-  color: var(--hv-accent);
+.code [data-now]:not(.pair)::after {
+  left: 40px;
+  content: attr(data-now);
 }
 
-.code > .meta {
-  color: var(--hv-text-secondary);
+.code [data-kind='add']:not(.pair) {
+  background: var(--hv-panel-elevated);
+  color: var(--text-primary);
+  box-shadow: inset 2px 0 0 var(--hv-status-working);
+}
+
+/* Removed is quiet, not alarming: lower ink on a hatched ground, with its minus. */
+.code [data-kind='del']:not(.pair) {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--hv-surface) 0 3px,
+    var(--bg-void) 3px 6px
+  );
+  color: var(--text-secondary);
+  box-shadow: inset 2px 0 0 var(--border-hairline-strong);
+}
+
+.code [data-kind='head'],
+.code [data-kind='mark'] {
+  color: var(--text-tertiary);
+}
+
+.code [data-kind='hunk']:not(.pair) {
+  border-block: 1px solid var(--hv-edge-dim);
+  background: var(--hv-surface);
+  color: var(--text-secondary);
+}
+
+.code [data-bare]:not(.pair) {
+  box-shadow: inset 2px 0 0 var(--hv-status-attention);
+}
+
+.code [data-here]:not(.pair) {
+  outline: 1px solid var(--hv-accent);
+  outline-offset: -1px;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin: 0 16px 8px 88px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--hv-surface);
+  color: var(--text-primary);
+}
+
+.note b {
+  font-weight: 500;
+}
+
+.note[data-tone='wait'] {
+  border-color: var(--hv-status-attention);
+}
+
+.note[data-tone='wait'] b {
+  color: var(--hv-status-attention);
+}
+
+.note[data-tone='wait'] b::before {
+  content: '◆ ';
+}
+
+.note[data-tone='ok'] b::before {
+  content: '● ';
+}
+
+/* Old beside new */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* A note is about the new line, so it stands under the new half. */
+.code[data-split] .note {
+  margin-left: calc(50% + 48px);
+}
+
+.pair > :only-child {
+  grid-column: 1 / -1;
+  padding-left: 16px;
+}
+
+.pair[data-kind='hunk'] {
+  border-block: 1px solid var(--hv-edge-dim);
+  background: var(--hv-surface);
+}
+
+.code .pair > [data-kind]:not(.pair) {
+  padding-left: 48px;
+}
+
+.code .pair > [data-kind='head']:only-child {
+  padding-left: 16px;
+}
+
+.code .pair > [data-now]::after {
+  left: 0;
+}
+
+.pair > :nth-child(2) {
+  border-left: 1px solid var(--hv-edge-dim);
 }
 
 .claims {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   margin: 0;
-  padding-left: 20px;
+  padding-left: 24px;
 }
 
 .claims p {
-  margin: 0 0 2px;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
-@container (width >= 760px) {
-  .split {
-    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-
-  .files {
-    max-height: none;
+@media (width >= 2400px) {
+  .code,
+  .report {
+    font-size: var(--type-body-size);
   }
 }
 
 @media (width >= 2400px) {
-  .code {
-    max-height: none;
-    font-size: var(--type-body-size);
-    line-height: 20px;
+  .lower[data-empty] > :nth-child(2) {
+    flex-direction: row;
+    gap: 48px;
+  }
+
+  .lower[data-empty] > :nth-child(2) > * {
+    flex: 1 1 0;
   }
 }

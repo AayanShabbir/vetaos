@@ -1,7 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { listActions, pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
+import { HOLD_MS } from '../approval/HoldButton';
+import { useNamedActions } from '../approval/useNamedActions';
 import { GITHUB_SAMPLE } from '../github/githubSample';
 
 const RUNS = [
@@ -81,6 +85,21 @@ function renderApproval() {
   );
 }
 
+/** Keeps a button pressed for `ms` and lets go. The timers of the hold are real everywhere else. */
+function holdFor(button: HTMLElement, ms: number) {
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(button, { button: 0 });
+    act(() => void vi.advanceTimersByTime(ms));
+    fireEvent.pointerUp(button, { button: 0 });
+    fireEvent.click(button);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+const choice = () => localStorage.getItem('vetaos.approval.choice.demo-t06');
+
 const getRow = (id: string) => screen.getByTestId(`g03-run-${id}`);
 
 describe('G03 Run and approval slice', () => {
@@ -125,7 +144,7 @@ describe('G03 Run and approval slice', () => {
     expect(getRow('run-f')).not.toHaveTextContent('Stop requested');
   });
 
-  it('shows three panes and one decision with agent, files, checks, verdict, unlocks and equal buttons', async () => {
+  it('shows queue, decision and evidence with agent, files, checks, verdict, unlocks and equal buttons', async () => {
     const listRuns = vi.fn(async () => ledgerBody());
     setBridge(listRuns);
 
@@ -134,7 +153,7 @@ describe('G03 Run and approval slice', () => {
 
     expect(screen.getByRole('region', { name: 'Queue' })).toBeInTheDocument();
     expect(screen.getByTestId('g03-detail')).toBeInTheDocument();
-    expect(screen.getByTestId('proof-pane')).toBeInTheDocument();
+    expect(screen.getByTestId('g03-evidence')).toBeInTheDocument();
     expect(screen.getAllByText(/Example data/)).toHaveLength(1);
     expect(screen.queryByTestId('g12-phone-approval')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Pull requests' })).toBeNull();
@@ -142,7 +161,7 @@ describe('G03 Run and approval slice', () => {
     const detail = screen.getByTestId('g03-detail');
     expect(detail).toHaveTextContent('Engineer: worker core');
     expect(detail).toHaveTextContent('Claude on Mac');
-    expect(detail).toHaveTextContent('Files changed');
+    expect(within(detail).getByRole('region', { name: 'Files changed' })).toBeInTheDocument();
     expect(detail).toHaveTextContent('engine/sort.py');
     expect(detail).toHaveTextContent('+142');
     expect(detail).toHaveTextContent('−31');
@@ -150,8 +169,10 @@ describe('G03 Run and approval slice', () => {
     expect(detail).toHaveTextContent('e2e');
     expect(detail).toHaveTextContent('Verifier verdict');
     expect(detail).toHaveTextContent('DeepSeek · Awaiting');
-    expect(detail).toHaveTextContent('What approving unlocks');
-    expect(detail).toHaveTextContent('Verifier: independent check');
+    const blast = screen.getByTestId('g03-blast');
+    expect(blast).toHaveTextContent('Files changed');
+    expect(blast).toHaveTextContent('Unlocks');
+    expect(blast).toHaveTextContent('Verifier: independent check');
     expect(screen.getByTestId('g03-warning')).toHaveTextContent(
       'Irreversible effect. Approved runs cannot be replayed. A stop may leave partial results.',
     );
@@ -166,7 +187,7 @@ describe('G03 Run and approval slice', () => {
     expect(hold.className).toContain('bigBtn');
   });
 
-  it('keeps files, checks, verdict and unlocks below the graph in the middle column at 2400px and up', async () => {
+  it('shows the plan and the proof beside the change, and the evidence in its own column, at 2400px and up', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(width >= 2400px)',
       media: query,
@@ -180,18 +201,20 @@ describe('G03 Run and approval slice', () => {
     await screen.findByTestId('g03-run-run-a');
 
     const detail = screen.getByTestId('g03-detail');
-    const where = screen.getByTestId('g03-where');
     const evidence = screen.getByTestId('g03-evidence');
-    expect(detail).toContainElement(where);
-    expect(detail).toContainElement(evidence);
-    expect(where.compareDocumentPosition(evidence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(evidence).toHaveTextContent('Files changed');
-    expect(evidence).toHaveTextContent('engine/sort.py');
-    expect(evidence).toHaveTextContent('+142');
-    expect(evidence).toHaveTextContent('−31');
-    expect(evidence).toHaveTextContent('Checks');
-    expect(evidence).toHaveTextContent('Verifier verdict');
-    expect(evidence).toHaveTextContent('What approving unlocks');
+    const change = within(detail).getByRole('region', { name: 'Files changed' });
+    expect(change).toContainElement(screen.getByTestId('g03-where'));
+    expect(change).toContainElement(screen.getByTestId('proof-pane'));
+    expect(screen.queryByTestId('g03-view-proof')).toBeNull();
+    expect(detail.compareDocumentPosition(evidence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(change).toHaveTextContent('engine/sort.py');
+    expect(change).toHaveTextContent('+142');
+    expect(change).toHaveTextContent('−31');
+    expect(detail).toHaveTextContent('Checks');
+    expect(detail).toHaveTextContent('Verifier verdict');
+    expect(evidence).toHaveTextContent('Unlocks');
+    expect(evidence).toContainElement(screen.getByTestId('g03-risk'));
+    expect(evidence).toContainElement(screen.getByTestId('g03-reviewers'));
     expect(screen.getAllByText('Files changed')).toHaveLength(1);
   });
 
@@ -228,7 +251,7 @@ describe('G03 Run and approval slice', () => {
     renderApproval();
     await screen.findByTestId('g03-run-run-a');
 
-    fireEvent.click(screen.getByTestId('g03-approve'));
+    holdFor(screen.getByTestId('g03-approve'), HOLD_MS);
     expect(screen.getByTestId('g03-choice-result')).toHaveTextContent(
       'Example choice recorded locally · Approve. Nothing was sent.',
     );
@@ -265,7 +288,8 @@ describe('G03 Run and approval slice', () => {
     await screen.findByTestId('g03-run-run-a');
     await waitFor(() => expect(read).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByTestId('g03-approve'));
+    await waitFor(() => expect(screen.getByTestId('g03-approve')).toHaveTextContent('sample4'));
+    holdFor(screen.getByTestId('g03-approve'), HOLD_MS);
     await waitFor(() =>
       expect(approve).toHaveBeenCalledWith({
         repo: 'example/vetaos',
@@ -289,6 +313,7 @@ describe('G03 Run and approval slice', () => {
     renderApproval();
     await screen.findByTestId('g03-run-run-a');
 
+    fireEvent.click(screen.getByTestId('g03-view-proof'));
     const proof = screen.getByTestId('proof-pane');
     expect(proof).toHaveTextContent('Example output');
     expect(proof).toHaveTextContent('not a live terminal');
@@ -472,5 +497,166 @@ describe('G03 Run and approval slice', () => {
       );
     });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  describe('Approve wants a hold and one commit', () => {
+    const SHA_A = 'a1b2c3d4'.repeat(5);
+    const SHA_B = 'b9e8d7c6'.repeat(5);
+
+    async function openWithGitHub() {
+      let headSha = SHA_A;
+      const approve = vi.fn(async () => ({ ok: true as const }));
+      const read = vi.fn(async () => ({
+        state: 'live',
+        fetchedAt: new Date().toISOString(),
+        pulls: GITHUB_SAMPLE.pulls.map((pull) => (pull.number === 41 ? { ...pull, headSha } : pull)),
+        commitsPerDay: [],
+      }));
+      setBridge(vi.fn(async () => ledgerBody()), { github: { read, approve, merge: vi.fn() } });
+      renderApproval();
+      await screen.findByTestId('g03-run-run-a');
+      await waitFor(() => expect(screen.getByTestId('g03-approve')).toHaveTextContent(SHA_A.slice(0, 7)));
+      const move = async () => {
+        headSha = SHA_B;
+        fireEvent.click(screen.getByRole('button', { name: 'Read GitHub again' }));
+        await screen.findByTestId('g03-lock');
+      };
+      return { approve, move };
+    }
+
+    it('sends nothing for a click, a short press, a press that slides off, or a press by name', async () => {
+      const { approve } = await openWithGitHub();
+      const button = screen.getByTestId('g03-approve');
+
+      fireEvent.click(button);
+      holdFor(button, HOLD_MS - 1);
+      vi.useFakeTimers();
+      fireEvent.pointerDown(button, { button: 0 });
+      fireEvent.pointerLeave(button);
+      act(() => void vi.advanceTimersByTime(HOLD_MS * 2));
+      vi.useRealTimers();
+      act(() => expect(pressAction('approval.approve')).toEqual({ ok: true }));
+
+      expect(button).toHaveFocus();
+      expect(screen.getByTestId('g03-approve-reason')).toHaveAttribute('data-asked', 'true');
+      expect(approve).not.toHaveBeenCalled();
+      expect(choice()).toBeNull();
+    });
+
+    it('approves the commit on the button once, after the full hold, also from the keyboard', async () => {
+      const { approve } = await openWithGitHub();
+      const button = screen.getByTestId('g03-approve');
+      button.focus();
+      vi.useFakeTimers();
+      fireEvent.keyDown(button, { key: 'Enter' });
+      act(() => void vi.advanceTimersByTime(HOLD_MS - 1));
+      fireEvent.keyDown(button, { key: 'Enter', repeat: true });
+      expect(approve).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(1));
+      act(() => void vi.advanceTimersByTime(HOLD_MS * 2));
+      fireEvent.keyUp(button, { key: 'Enter' });
+      vi.useRealTimers();
+      expect(await screen.findByTestId('g03-choice-result')).toHaveTextContent('approval of #41 accepted');
+      expect(approve).toHaveBeenCalledTimes(1);
+      expect(approve).toHaveBeenCalledWith({ repo: 'example/vetaos', number: 41, headSha: SHA_A });
+    });
+
+    it('locks when the commit changes, and opens again only when the owner takes the new one', async () => {
+      const { approve, move } = await openWithGitHub();
+      await move();
+      const button = screen.getByTestId('g03-approve');
+      expect(screen.getByTestId('g03-lock')).toHaveTextContent(
+        `Locked: the commit changed from ${SHA_A.slice(0, 7)} to ${SHA_B.slice(0, 7)}.`,
+      );
+      expect(button).toBeDisabled();
+      expect(button).toHaveTextContent(SHA_A.slice(0, 7));
+      holdFor(button, HOLD_MS);
+      expect(pressAction('approval.approve')).toMatchObject({ ok: false });
+      expect(approve).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('g03-take-commit'));
+      expect(screen.queryByTestId('g03-lock')).toBeNull();
+      expect(button).toHaveTextContent(SHA_B.slice(0, 7));
+      holdFor(button, HOLD_MS);
+      await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
+      expect(approve).toHaveBeenCalledWith({ repo: 'example/vetaos', number: 41, headSha: SHA_B });
+      await screen.findByTestId('g03-choice-result');
+    });
+
+    it('drops a hold that was on its way when the commit changed', async () => {
+      const { approve, move } = await openWithGitHub();
+      const button = screen.getByTestId('g03-approve');
+      fireEvent.pointerDown(button, { button: 0 });
+      await move();
+      await act(() => new Promise((resolve) => setTimeout(resolve, HOLD_MS + 50)));
+      expect(approve).not.toHaveBeenCalled();
+    });
+
+    it('says what live GitHub data cannot show, and gives no example steps for a live commit', async () => {
+      await openWithGitHub();
+      expect(screen.getByTestId('g03-reviewers')).toHaveTextContent('UNKNOWN');
+      expect(screen.getByTestId('g03-risk')).toHaveTextContent('Not counted');
+      expect(screen.getByTestId('proof-log')).toHaveTextContent('check e2e');
+      fireEvent.click(screen.getByTestId('proof-tab-engineer'));
+      expect(screen.getByTestId('proof-log')).toHaveTextContent('Unknown');
+      expect(screen.getByTestId('proof-log')).not.toHaveTextContent('Unit tests pass');
+    });
+  });
+
+  it('registers its buttons as named actions, and names why one is blocked', async () => {
+    const cancel = vi.fn(async () => ({ state: 'accepted' }));
+    setBridge(vi.fn(async () => ledgerBody({}, new Date(Date.now() - 125_000).toISOString())), { engine: { cancel } });
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+    expect(listActions()).toEqual(
+      expect.arrayContaining(['approval.approve', 'approval.holdBack', 'approval.checkLedger', 'approval.stopAll']),
+    );
+    const stale = pressAction('approval.approve');
+    expect(stale.ok === false && stale.reason).toContain('Recheck before approving.');
+    expect(pressAction('approval.holdBack').ok).toBe(false);
+    expect(choice()).toBeNull();
+  });
+
+  it('checks a press against what is on screen, never against the draw before', () => {
+    const results: unknown[] = [];
+    function Button({ blocked }: { blocked: string | null }) {
+      useNamedActions([{ name: 'test.press', label: () => 'Press', blocked: () => blocked, run: () => {} }]);
+      return null;
+    }
+    function PressAtOnce({ blocked }: { blocked: string | null }) {
+      useLayoutEffect(() => void results.push(pressAction('test.press').ok));
+      return <Button blocked={blocked} />;
+    }
+    const view = render(<PressAtOnce blocked={null} />);
+    view.rerender(<PressAtOnce blocked="Locked" />);
+    view.rerender(<PressAtOnce blocked={null} />);
+    expect(results).toEqual([true, false, true]);
+  });
+
+  it('lists every reason, and the score is their sum', async () => {
+    setBridge(vi.fn(async () => ledgerBody()));
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+    const risk = screen.getByTestId('g03-risk');
+    const points = within(within(risk).getByRole('list', { name: 'Reasons for the score' }))
+      .getAllByRole('listitem')
+      .map((item) => Number(item.firstElementChild?.textContent));
+    const sum = points.reduce((total, value) => total + value, 0);
+    expect(points.length).toBeGreaterThan(3);
+    expect(risk).toHaveTextContent(`${points.length} reasons add up to ${sum}`);
+    expect(screen.getByTestId('approval-task-demo-t06')).toHaveTextContent(`risk ${sum}`);
+  });
+
+  it('opens the exact line a reviewer speaks about', async () => {
+    setBridge(vi.fn(async () => ledgerBody()));
+    renderApproval();
+    await screen.findByTestId('g03-run-run-a');
+    const reviewers = screen.getByTestId('g03-reviewers');
+    expect(reviewers).toHaveTextContent('Hermes');
+    expect(reviewers).toHaveTextContent('disagrees');
+    expect(reviewers).toHaveTextContent('Codex');
+    expect(reviewers).toHaveTextContent('agrees');
+    fireEvent.click(within(reviewers).getByRole('button', { name: /engine\/pg\.py, line/ }));
+    expect(screen.getByLabelText('Diff of engine/pg.py')).toHaveTextContent('The query now names four columns.');
   });
 });

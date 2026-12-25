@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HOLD_MS } from '../approval/HoldButton';
 import { exampleRequestBridge } from '../approval/requestExample';
 import { AskPane, formProblem, RequestPane, RequestQueue, useRequests } from '../approval/Requests';
 
@@ -80,7 +81,14 @@ describe('request screen', () => {
     const approve = vi.fn().mockResolvedValue({ state: 'declined' });
     window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, approve } } as never;
     render(<Screen id="example-1" />);
-    fireEvent.click(await screen.findByTestId('request-approve'));
+    const button = await screen.findByTestId('request-approve');
+    fireEvent.click(button);
+    expect(approve).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    fireEvent.pointerDown(button, { button: 0 });
+    act(() => void vi.advanceTimersByTime(HOLD_MS));
+    vi.useRealTimers();
+    expect(approve).toHaveBeenCalledTimes(1);
     expect(approve).toHaveBeenCalledWith('example-1');
     expect(await screen.findByTestId('request-note')).toHaveTextContent('Cancelled. Nothing was changed.');
   });
@@ -89,6 +97,17 @@ describe('request screen', () => {
     render(<Screen id="example-1" />);
     await screen.findByTestId('request-approve');
     expect(screen.queryByTestId('request-stop')).toBeNull();
+  });
+
+  it('stops one run from its own step of the path', async () => {
+    const stopBranch = vi.fn().mockResolvedValue({ state: 'accepted' });
+    window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, stopBranch } } as never;
+    render(<Screen id="example-2" />);
+    const path = await screen.findByRole('region', { name: 'The way of this request' });
+    expect(path).toHaveTextContent('2 of 4 runs used, 2 left');
+    const step = [...path.querySelectorAll('li')].find((item) => item.textContent?.includes('run-review'))!;
+    fireEvent.click(step.querySelector('button')!);
+    await vi.waitFor(() => expect(stopBranch).toHaveBeenCalledWith('run-review'));
   });
 
   it('says when a running request can no longer be watched', async () => {
