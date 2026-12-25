@@ -66,6 +66,65 @@ fn sets_are_added_edited_deleted_and_listed() {
     assert!(next.id > early.id, "a number never comes back");
 }
 
+/// Two sets within one second, the later one typed in first.
+#[test]
+fn sets_within_one_second_are_in_the_order_of_their_time() {
+    let base = setup("fractions");
+    let path = base.join("sets.db");
+    let sets = Sets::at(&path);
+    let times = [
+        "2026-03-29T18:00:00.900Z",
+        "2026-03-29T18:00:00.100Z",
+        "2026-03-29T18:00:00.100000001Z",
+        "2026-03-29T14:00:00.500-04:00",
+    ];
+    for time in times {
+        sets.add(&set("dip", time)).unwrap();
+    }
+    let ordered = |sets: &Sets| {
+        let all: Vec<_> = sets.all().unwrap();
+        let all: Vec<_> = all.into_iter().map(|set| set.id).collect();
+        let (mut paged, mut before) = (Vec::new(), None);
+        loop {
+            let page = sets.list(before, 1).unwrap();
+            paged.extend(page.sets.iter().map(|set| set.id));
+            before = page.next;
+            if before.is_none() {
+                break;
+            }
+        }
+        paged.reverse();
+        assert_eq!(all, paged, "a page ends where the next one begins");
+        all
+    };
+    assert_eq!(ordered(&sets), [2, 3, 4, 1]);
+
+    // The log as version 1 left it, with whole seconds.
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("UPDATE sets SET at = at / 1000000000; PRAGMA user_version = 1;")
+        .unwrap();
+    drop(db);
+    assert_eq!(ordered(&sets), [2, 3, 4, 1]);
+    let late = set("dip", "2026-03-29T18:00:00.300Z");
+    assert_eq!(sets.edit(1, &late).unwrap().entry, late);
+    assert_eq!(ordered(&sets), [2, 3, 1, 4]);
+}
+
+#[test]
+fn a_set_that_cannot_be_kept_in_time_is_not_kept_later() {
+    let base = setup("busy");
+    let sets = Sets::at(base.join("sets.db"));
+    let folder = fs::File::open(&base).unwrap();
+    folder.lock().unwrap();
+    let entry = set("dip", "2026-03-29T18:00:00Z");
+    let refused = sets.add(&entry);
+    assert!(matches!(refused, Err(Error::Database(_))), "{refused:?}");
+    folder.unlock().unwrap();
+    assert_eq!(sets.list(None, 10).unwrap().total, 0);
+    sets.add(&entry).unwrap();
+    assert_eq!(sets.list(None, 10).unwrap().total, 1);
+}
+
 #[test]
 fn what_cannot_be_true_is_refused() {
     let base = setup("refused");
@@ -217,7 +276,8 @@ fn a_watched_import_tells_how_far_it_is_and_can_be_stopped() {
     });
     assert!(matches!(stopped, Err(Error::Stopped)), "{stopped:?}");
     assert!(!base.join("db").exists(), "nothing is left of it");
-    assert!(weights(&db, 10).unwrap().is_empty());
+    let none = weights(&db, 10, 1_782_820_800).unwrap();
+    assert_eq!((none.newest, none.source.state), (None, "unknown"));
 
     import(&export, &db, false).unwrap();
     let before = summary(&db, 30, 1_782_820_800).unwrap().source.as_of;
@@ -225,7 +285,15 @@ fn a_watched_import_tells_how_far_it_is_and_can_be_stopped() {
     assert!(matches!(stopped, Err(Error::Stopped)));
     let after = summary(&db, 30, 1_782_820_800).unwrap().source.as_of;
     assert_eq!(before, after);
-    let newest = weights(&db, 2).unwrap();
+    let found = weights(&db, 2, 1_782_820_800).unwrap();
+    assert_eq!(
+        (found.source.state, found.source.as_of),
+        ("live", before.clone())
+    );
+    let year = 365 * 86_400;
+    let old = weights(&db, 2, 1_782_820_800 + year).unwrap().source;
+    assert_eq!((old.state, old.as_of), ("stale", before));
+    let newest = found.newest.unwrap();
     assert_eq!(newest.len(), 2);
     assert_eq!((newest[0].1, newest[1].1), (84_998, 84_999));
     assert_eq!(newest[1].0 - newest[0].0, 3600);

@@ -45,6 +45,7 @@ STREAM_POLL_SECONDS = 0.5
 STREAM_KEEPALIVE_SECONDS = 15.0
 STREAM_BATCH = 200
 MAX_REQUEST_PAGE = 100
+MAX_USAGE_DAYS = 400
 MAX_CLAIMS = 200
 USAGE_FIELDS = ("tokens_in", "tokens_out", "tokens_cached", "cost_usd", "cost_source")
 REPORT_FILE = "/out/report.json"  # the only place where the runner reads what a run answers
@@ -1758,6 +1759,68 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                 for row in page
             ],
             "next": page[-1]["request_id"] if len(rows) > limit else None,
+        }
+
+    @router.get("/engine/v1/usage/daily")
+    def usage_daily(days: int = 30, auth: dict = Depends(session_auth)):
+        """What the runs of the workspace used, by UTC day and harness. A run belongs to the day it started on."""
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: request routes need Postgres"
+            )
+        if not 1 <= days <= MAX_USAGE_DAYS:
+            raise HTTPException(400, f"bad_days: days must be 1..{MAX_USAGE_DAYS}")
+        last = datetime.now(timezone.utc).date()
+        first = last - timedelta(days=days - 1)
+        # The same runs as in `_runs_of`. A run that has not ended counts too, and its use is unknown.
+        # `started_at` is ISO text in UTC, so its order is the order of time.
+        counted = (
+            "FROM engine.engine_runs WHERE workspace_id = %s AND started_at >= %s AND started_at < %s "
+            "AND harness IS NOT NULL AND runner_id IS NOT NULL AND kind IS DISTINCT FROM 'check'"
+        )
+        window = (auth["workspace_id"], first.isoformat(), (last + timedelta(days=1)).isoformat())
+        sums = ", ".join(f"sum({name}) AS {name}, count({name}) AS {name}_runs" for name in USAGE_FIELDS[:4])
+        with _connect(dsn) as conn:
+            conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ  # one picture for both reads
+            rows = conn.execute(
+                f"SELECT left(started_at, 10) AS day, harness, count(*) AS runs, {sums}, "
+                "coalesce(array_agg(DISTINCT cost_source ORDER BY cost_source) "
+                "FILTER (WHERE cost_source IS NOT NULL), '{}') AS cost_sources "
+                f"{counted} GROUP BY day, harness ORDER BY day, harness",
+                window,
+            ).fetchall()
+            longest = conn.execute(
+                "SELECT max(extract(epoch FROM ended_at::timestamptz - started_at::timestamptz)) AS seconds "
+                f"{counted} AND ended_at IS NOT NULL",
+                window,
+            ).fetchone()["seconds"]
+
+        def total(row, name, number):
+            known = row[name]
+            return {
+                "known": None if known is None else number(known),
+                "unknown_runs": row["runs"] - row[f"{name}_runs"],
+            }
+
+        return {
+            "days": days,
+            "from": first.isoformat(),
+            "to": last.isoformat(),
+            "longest_run_seconds": None if longest is None else max(0.0, float(longest)),
+            "totals": [
+                {
+                    "day": row["day"],
+                    "harness": row["harness"],
+                    "model": None,  # no run says which model it used
+                    "runs": row["runs"],
+                    "tokens_in": total(row, "tokens_in", int),
+                    "tokens_out": total(row, "tokens_out", int),
+                    "tokens_cached": total(row, "tokens_cached", int),
+                    "cost_usd": total(row, "cost_usd", float),
+                    "cost_sources": row["cost_sources"],
+                }
+                for row in rows
+            ],
         }
 
     @router.get("/engine/v1/requests/{request_id}/result")

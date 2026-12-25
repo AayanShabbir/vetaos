@@ -13,7 +13,7 @@ use veta_mind::{Error, Evidence, Module, Registry, Source};
 use crate::App;
 use crate::actions::{self, is_id};
 use crate::error::Refusal;
-use crate::wire::{Item, Prepared, Problem, Topic};
+use crate::wire::{Item, Prepared, Problem, State, Topic};
 
 /// Below the limit of veta-mind for one record, together with its name.
 const MAX_TEXT: usize = 6000;
@@ -68,10 +68,31 @@ fn clean(text: &str, most: usize) -> String {
     line
 }
 
+/// What the data of the engine is worth, before anything it says.
+fn origin(app: &App) -> String {
+    let (sample, state) = app.engine.origin();
+    let mut line = match (sample, state.state) {
+        (true, State::Sample) => "SAMPLE: the engine runs with made-up data".to_owned(),
+        (true, state) => format!(
+            "SAMPLE: the engine ran with made-up data, and that is {}",
+            word(&state)
+        ),
+        (false, State::Live) => "the engine's data is live".into(),
+        (false, state) => format!("the engine's data is {}", word(&state)),
+    };
+    if let Some(at) = state.as_of {
+        let _ = write!(line, ", the engine last answered at {at}");
+    }
+    if let Some(reason) = state.reason {
+        let _ = write!(line, ", reason {reason}");
+    }
+    line
+}
+
 /// The first lines that fit. For a log it takes the last ones: those say how it ended.
-fn page(lines: &[String], from_end: bool) -> String {
+fn page(lines: &[String], from_end: bool, most: usize) -> String {
     let mut kept = Vec::new();
-    let mut left = MAX_TEXT - MORE.len();
+    let mut left = most - MORE.len();
     let mut lines: Vec<_> = lines.iter().map(|line| clean(line, MAX_LINE)).collect();
     lines.retain(|line| !line.is_empty());
     if from_end {
@@ -153,6 +174,8 @@ struct About {
     path: &'static str,
     /// Which end of it stays when it is too long.
     from_end: bool,
+    /// Asked from the engine for this record, so the record says first what the engine's data is.
+    engine: bool,
 }
 
 /// Lines of plain text, one fact each.
@@ -173,6 +196,7 @@ fn read<A: Args, Fut: Future<Output = Lines> + Send + 'static>(
         label,
         path,
         from_end,
+        engine,
     } = about;
     registry.read(name, module, usage, move |args: A| {
         let app = app.clone();
@@ -181,17 +205,28 @@ fn read<A: Args, Fut: Future<Output = Lines> + Send + 'static>(
             if key.as_deref().is_some_and(|key| !is_id(key)) {
                 return Err(Error::Arguments);
             }
-            let text = match work(app, args).await {
-                Ok(lines) => page(&lines, from_end),
+            let text = match work(app.clone(), args).await {
+                Ok(lines) if engine => {
+                    let page = page(&lines, from_end, MAX_TEXT - MAX_LINE);
+                    format!("{}\n{page}", clean(&origin(&app), MAX_LINE - 4))
+                }
+                Ok(lines) => page(&lines, from_end, MAX_TEXT),
                 Err(refusal) => format!(
                     "{label} cannot be read now. {}",
                     clean(&refusal.1.say, MAX_LINE)
                 ),
             };
+            // The owner reads the name of a source next to every claim, also when the model leaves the word out.
+            let label = match app.engine.origin() {
+                (true, _) if engine || matches!(name, "runs" | "tools") => {
+                    format!("SAMPLE {label}")
+                }
+                _ => label.into(),
+            };
             let source = match key {
                 None => Source {
                     id: name.into(),
-                    label: label.into(),
+                    label,
                     path: path.into(),
                 },
                 Some(key) => Source {
@@ -303,6 +338,7 @@ const HEALTH: About = About {
     label: "Health summary",
     path: "/v1/health/summary",
     from_end: false,
+    engine: false,
 };
 
 #[cfg(feature = "health")]
@@ -358,6 +394,7 @@ const BODY: About = About {
     label: "Body map",
     path: "/v1/fit/body",
     from_end: false,
+    engine: false,
 };
 
 #[cfg(feature = "fit")]
@@ -371,6 +408,15 @@ async fn body(app: Arc<App>, _: Nothing) -> Lines {
         body.problem
             .map(|problem| format!("Body weights are missing: {}", problem.say)),
     );
+    if let (Some(count), Some(from)) = (body.weigh_ins, body.weigh_ins_from) {
+        lines.push(format!(
+            "Body weights: {count} from the Health export, which is {}, as of {}, the newest one that counts is from {}",
+            word(&from.state),
+            word(&from.as_of),
+            word(&body.newest_weigh_in)
+        ));
+        lines.extend(from.reason);
+    }
     let regions = day
         .regions
         .iter()
@@ -386,6 +432,11 @@ async fn body(app: Arc<App>, _: Nothing) -> Lines {
         if let Some(reason) = reading.reason {
             let _ = write!(line, ", missing because of {}", word(&reason));
         }
+        if reading.effort_missing {
+            line.push_str(
+                ", maximum effort was assumed for sets without one, so recovery may be too low",
+            );
+        }
         lines.push(line);
     }
     Ok(lines)
@@ -399,6 +450,7 @@ const SETS: About = About {
     label: "Workout sets",
     path: "/v1/fit/sets",
     from_end: false,
+    engine: false,
 };
 
 #[cfg(feature = "fit")]
@@ -432,6 +484,7 @@ const GITHUB: About = About {
     label: "GitHub deck",
     path: "/v1/github/deck",
     from_end: false,
+    engine: false,
 };
 
 #[cfg(feature = "github")]
@@ -440,7 +493,10 @@ async fn github(app: Arc<App>, _: Nothing) -> Lines {
     let deck = super::super::github::read(&app, wait).await?.deck;
     let count = |count: Option<usize>| count.map_or("unknown".into(), |count| count.to_string());
     let mut lines = vec![
-        format!("GitHub was read at {}", word(&json!(*deck)["generated_at"])),
+        format!(
+            "This deck was put together at {}, each part has its own age",
+            word(&json!(*deck)["generated_at"])
+        ),
         format!("open pull requests: {}", count(deck.pulls.open)),
         format!("open issues: {}", count(deck.issues.open)),
     ];
@@ -451,9 +507,15 @@ async fn github(app: Arc<App>, _: Nothing) -> Lines {
         ("releases", &deck.unreleased.source),
     ];
     for (name, source) in parts {
+        let mut line = format!(
+            "{name} are {}, last confirmed by GitHub at {}",
+            word(&source.state),
+            word(&json!(source)["as_of"])
+        );
         if let Some(reason) = &source.reason {
-            lines.push(format!("{name} are {}: {reason}", word(&source.state)));
+            let _ = write!(line, ", reason {reason}");
         }
+        lines.push(line);
     }
     for one in deck.unreleased.items.iter().flatten() {
         let count = one
@@ -508,6 +570,7 @@ const LOG: About = About {
     label: "Log of run",
     path: "/v1/runs/{id}",
     from_end: true,
+    engine: true,
 };
 
 #[cfg(feature = "analyze")]
@@ -555,6 +618,7 @@ const AUTOPSY: About = About {
     label: "Autopsy of run",
     path: "/v1/runs/{id}/autopsy",
     from_end: false,
+    engine: true,
 };
 
 #[cfg(feature = "analyze")]
@@ -589,6 +653,7 @@ const FORECAST: About = About {
     label: "Forecast for tool",
     path: "/v1/tools/{id}/forecast",
     from_end: false,
+    engine: true,
 };
 
 #[cfg(feature = "analyze")]
@@ -602,12 +667,17 @@ async fn forecast(app: Arc<App>, args: OneTool) -> Lines {
     lines.extend(found.resets_at.map(|at| format!("it resets at {at}")));
     if found.unknown_runs > 0 {
         lines.push(format!(
-            "{} runs did not say what they used",
+            "{} runs did not say what they used, or have not ended",
             found.unknown_runs
         ));
     }
     let Some(forecast) = found.forecast else {
-        lines.push("there are too few days for a forecast".into());
+        lines.push(match found.used_at_least {
+            Some(used) => format!("known use since the last reset: at least {used} {unit}"),
+            None => "known use since the last reset: unknown".into(),
+        });
+        let why = found.problem.map(|problem| problem.say);
+        lines.push(format!("there is no forecast. {}", why.unwrap_or_default()));
         return Ok(lines);
     };
     lines.push(format!("used so far: {} {unit}", forecast["used"]));
@@ -634,19 +704,34 @@ async fn forecast(app: Arc<App>, args: OneTool) -> Lines {
 const HAPPENED: About = About {
     name: "what_happened",
     module: Module::Engine,
-    usage: "Reads what finished, broke and waits since the gateway began to listen, with {}.",
+    usage: "Reads what finished, broke and waits since the gateway began to listen, as far as it still knows, with {}.",
     label: "What happened",
     path: "/v1/since",
     from_end: false,
+    engine: true,
 };
 
 #[cfg(feature = "analyze")]
 async fn happened(app: Arc<App>, _: Nothing) -> Lines {
-    let from = app.hub.past(Topic::Runs).floor;
+    // From the very start, so that what the gateway has let go since then is not passed over in silence.
+    let from = app.hub.start;
     let found = super::super::analyze::read_since(&app, Topic::Runs, from).await?;
     let runs = found.runs.unwrap_or_default();
     let list = |key: &str| runs[key].as_array().cloned().unwrap_or_default();
-    let mut lines: Vec<_> = list("facts").iter().map(word).collect();
+    let mut lines = Vec::new();
+    if !found.complete {
+        lines.push(
+            "This is not all: the gateway no longer has the oldest changes, so more may have finished or broken"
+                .into(),
+        );
+    }
+    if runs["needs_owner"].is_null() {
+        lines.push(
+            "It is unknown which requests wait for the owner, the engine's list was not read whole"
+                .into(),
+        );
+    }
+    lines.extend(list("facts").iter().map(word));
     lines.extend(list("broke").iter().map(|run| {
         format!(
             "run {} broke, cause {}",
@@ -676,12 +761,23 @@ const RUNS: About = About {
     label: "Runs",
     path: "/v1/snapshot/runs",
     from_end: false,
+    engine: false,
 };
 
 /// The items of a topic, after a line that says how sure they are.
 fn topic(app: &App, topic: Topic) -> (Vec<String>, Vec<Item>) {
     let snapshot = app.hub.snapshot(topic);
-    let mut line = format!("this list is {}", word(&snapshot.state.state));
+    let state = snapshot.state.state;
+    let of_engine = matches!(topic, Topic::Runs | Topic::Tools);
+    let sample = state == State::Sample || of_engine && app.engine.origin().0;
+    let mut line = match (sample, state) {
+        (true, State::Sample) => "this list is SAMPLE, made-up data of the engine".to_owned(),
+        (true, state) => format!(
+            "this list is SAMPLE, made-up data of the engine, and {}",
+            word(&state)
+        ),
+        (false, state) => format!("this list is {}", word(&state)),
+    };
     if let Some(at) = snapshot.state.as_of {
         let _ = write!(line, ", read at {at}");
     }
@@ -729,6 +825,7 @@ const TOOLS: About = About {
     label: "Tools",
     path: "/v1/snapshot/tools",
     from_end: false,
+    engine: false,
 };
 
 async fn tools(app: Arc<App>, _: Nothing) -> Lines {
@@ -756,6 +853,7 @@ const MACHINES: About = About {
     label: "Machines",
     path: "/v1/snapshot/machines",
     from_end: false,
+    engine: false,
 };
 
 async fn machines(app: Arc<App>, _: Nothing) -> Lines {
@@ -783,6 +881,7 @@ const REQUESTS: About = About {
     label: "Requests",
     path: "/engine/v1/requests",
     from_end: false,
+    engine: true,
 };
 
 async fn requests(app: Arc<App>, _: Nothing) -> Lines {
@@ -814,6 +913,7 @@ const AUDIT: About = About {
     label: "Audit list",
     path: "/v1/audit",
     from_end: false,
+    engine: false,
 };
 
 async fn audit(app: Arc<App>, _: Nothing) -> Lines {
@@ -851,13 +951,13 @@ mod tests {
             .map(|n| format!("line {n} {}", "x".repeat(50)))
             .collect();
         for from_end in [false, true] {
-            let page = page(&many, from_end);
+            let page = page(&many, from_end, MAX_TEXT);
             assert!(page.len() <= MAX_TEXT && page.contains(MORE));
             assert_eq!(page.contains("line 0 "), !from_end);
             assert_eq!(page.contains("line 499 "), from_end);
         }
-        assert_eq!(page(&["a".into(), "\u{7}".into()], true), "a");
-        assert_eq!(page(&[], false), "Nothing is listed.");
+        assert_eq!(page(&["a".into(), "\u{7}".into()], true, MAX_TEXT), "a");
+        assert_eq!(page(&[], false, MAX_TEXT), "Nothing is listed.");
     }
 
     #[test]

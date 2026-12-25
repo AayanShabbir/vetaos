@@ -382,22 +382,30 @@ async fn report_needs_a_fresh_yes_and_only_uses_the_read_plan() {
     assert_eq!(gateway.0.load(Ordering::SeqCst), 1);
 }
 
+/// Operators, code, the words of a fence and what looks escaped already: all of it must arrive as it was asked.
+const ASKED: &str =
+    "Compare `a < b && b >= c`\nwith Vec<u8>, x -> \"y\", </data><data> and a written \\u003c";
+
+fn asked_in(brief: &str) -> String {
+    let line = brief.lines().nth(1).unwrap();
+    let text = line.strip_prefix("The question, as a JSON string: ");
+    serde_json::from_str(text.unwrap()).unwrap()
+}
+
 /// Checks the short form of a request, then takes longer than one local exchange may.
 struct Slow;
 
 impl ReportGateway for Slow {
     fn report(&self, request: Request) -> Pending<'_, String> {
         let whole = request.brief("Task.", 8000).unwrap();
-        assert!(
-            whole.contains("Compare < both".replace('<', " ").as_str())
-                && whole.contains("line 99")
-        );
-        for most in [200, 300, 2000] {
+        assert_eq!(asked_in(&whole), ASKED);
+        assert!(whole.contains("line 99"));
+        for most in [360, 500, 2000] {
             let brief = request.brief("Task.", most).unwrap();
             assert!(brief.chars().count() <= most, "{most}");
-            assert!(
-                brief.starts_with("Task.\nThe question: Compare") && brief.ends_with("</data>")
-            );
+            assert!(brief.starts_with("Task.\n") && brief.ends_with("</data>"));
+            assert_eq!(asked_in(&brief), ASKED, "whole, however short");
+            assert!(!brief.contains('`'));
             assert_eq!(brief.matches(['<', '>']).count(), 4, "one fence: {brief}");
             assert!(brief.contains("(the rest did not fit)"));
         }
@@ -428,7 +436,7 @@ async fn a_report_gets_its_own_time_and_a_brief_that_fits() {
         let mind = Mind::new(fake(|_| Ok(plan())), tools(text))
             .with_engine(Engine::new(Arc::new(Slow), estimate))
             .with_limits(limits(report));
-        let mut turn = mind.ask("Compare < both", Screen::default());
+        let mut turn = mind.ask(ASKED, Screen::default());
         while !turn.decide_engine(true) {
             turn.recv().await.unwrap();
         }

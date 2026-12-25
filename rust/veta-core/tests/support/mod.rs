@@ -38,7 +38,7 @@ pub struct Facts {
     pub runs: BTreeMap<String, Value>,
     /// `None`: the engine has no such route, as today.
     pub tools: Option<Value>,
-    /// Answers by path, checked before anything else.
+    /// Answers by path, or by path and query, checked before anything else.
     pub replies: BTreeMap<String, (u16, Value)>,
     /// How long a path waits before it answers.
     pub waits: BTreeMap<String, Duration>,
@@ -212,7 +212,9 @@ async fn engine_answer(State(facts): State<Arc<Mutex<Facts>>>, request: Request)
         return answer(401, &json!({"detail": "Invalid session token"}));
     }
     let key = format!("{} {path}", parts.method);
-    if let Some((status, body)) = facts.replies.get(&key).or(facts.replies.get(&path)) {
+    let whole = parts.uri.to_string();
+    let reply = [&key, &whole, &path];
+    if let Some((status, body)) = reply.into_iter().find_map(|key| facts.replies.get(key)) {
         return answer(*status, body);
     }
     let story = path
@@ -566,6 +568,26 @@ impl FakeOllama {
 
     pub async fn plan(&self, calls: Value) {
         self.script.lock().await.plan = json!({ "calls": calls });
+    }
+
+    /// What the model was given to answer the last question, by the id of its source: label and text.
+    pub async fn evidence(&self) -> BTreeMap<String, (String, String)> {
+        let script = self.script.lock().await;
+        let body: Value = serde_json::from_str(script.heard.last().unwrap()).unwrap();
+        let input = body["messages"][1]["content"].as_str().unwrap();
+        let (_, data) = input.split_once("\n<data>").unwrap();
+        let data: Value = serde_json::from_str(data.strip_suffix("</data>").unwrap()).unwrap();
+        let text = |value: &Value| value.as_str().unwrap().to_owned();
+        let records = data["evidence"].as_array().unwrap().iter();
+        records
+            .map(|record| {
+                let source = &record["source"];
+                (
+                    text(&source["id"]),
+                    (text(&source["label"]), text(&record["text"])),
+                )
+            })
+            .collect()
     }
 
     pub async fn heard(&self) -> String {

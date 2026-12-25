@@ -57,6 +57,7 @@ max_minutes = 30
 tool = "claude"
 unit = "tokens"
 limit = 5000000
-# Any reset, and the days from one to the next.
+# Any reset, and the days from one to the next. The engine counts whole UTC days: with another time than 00:00:00Z
+# there is no forecast when the day of the reset had runs.
 reset = "2026-12-21T00:00:00Z"
 every_days = 7

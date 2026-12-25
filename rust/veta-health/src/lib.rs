@@ -201,22 +201,37 @@ pub fn summary(db: &Path, days: u32, now: i64) -> Result<Summary, Error> {
     report::build(store.as_ref(), days, now)
 }
 
-/// The newest `most` body weights as (seconds since 1970, grams), oldest first. A missing database has none.
-pub fn weights(db: &Path, most: usize) -> Result<Vec<(i64, u32)>, Error> {
+/// Body weights, and how old the export is that they are from.
+#[derive(Debug)]
+pub struct Weights {
+    pub source: SourceState,
+    /// (seconds since 1970, grams), oldest first. `None`: nothing was imported yet, which is not "no weight".
+    pub newest: Option<Vec<(i64, u32)>>,
+}
+
+/// The newest `most` body weights. `now` is in seconds since 1970. A missing database is a normal answer, as in [`summary`].
+pub fn weights(db: &Path, most: usize, now: i64) -> Result<Weights, Error> {
     let store = match Store::open(db) {
-        Ok(store) => store,
-        Err(Error::NotFound) => return Ok(Vec::new()),
+        Ok(store) => Some(store),
+        Err(Error::NotFound) => None,
         Err(err) => return Err(err),
     };
-    if store.as_of()?.is_none() {
-        return Ok(Vec::new());
-    }
+    let as_of = store.as_ref().map(Store::as_of).transpose()?.flatten();
+    let source = report::judge_source(as_of, now);
+    let (Some(store), Some(_)) = (store, as_of) else {
+        return Ok(Weights {
+            source,
+            newest: None,
+        });
+    };
     let weight = signal::SIGNALS.iter().find(|signal| signal.id == "weight");
     let weight = weight.ok_or(Error::NotFound)?;
-    store.newest(weight, most).map(|rows| {
-        // Kilograms within the plausible range of the signal, so the grams fit.
-        let grams = |kg: f64| (kg * 1000.0).round() as u32;
-        rows.into_iter().map(|(at, kg)| (at, grams(kg))).collect()
+    // Kilograms within the plausible range of the signal, so the grams fit.
+    let grams = |kg: f64| (kg * 1000.0).round() as u32;
+    let rows = store.newest(weight, most)?.into_iter();
+    Ok(Weights {
+        source,
+        newest: Some(rows.map(|(at, kg)| (at, grams(kg))).collect()),
     })
 }
 

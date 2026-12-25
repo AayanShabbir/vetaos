@@ -11,9 +11,9 @@ use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::time::{Instant, timeout, timeout_at};
-use veta_analyze::{Event, Instant as Moment, LastSeen, Payload, RequestRow, Run, UsageSample};
+use veta_analyze::{Event, Instant as Moment, LastSeen, Payload, RequestRow, Run};
 
-use super::{bad_query, blocking, place};
+use super::{bad_query, blocking, forecast, place};
 use crate::actions::{get, is_id};
 use crate::engine::{Call, Trouble, contains};
 use crate::error::Refusal;
@@ -28,8 +28,9 @@ const READ_TIME: Duration = Duration::from_secs(15);
 const QUIET: Duration = Duration::from_millis(1500);
 const MAX_STORY: usize = 16 * 1024 * 1024;
 const LOOKED_AT_ONCE: usize = 8;
-const DAYS: u32 = 60;
-const DAY: i64 = 86_400_000_000;
+/// All requests, to know which of them wait for the owner: 2000 at most, within this time.
+const PAGES: usize = 20;
+const PAGES_TIME: Duration = Duration::from_secs(10);
 
 /// All that the engine says about one run.
 pub struct Story {
@@ -223,51 +224,7 @@ pub async fn read_autopsy(app: &App, run_id: &str) -> Result<RunAutopsy, Refusal
     .await
 }
 
-#[derive(Deserialize)]
-struct Daily {
-    from: String,
-    to: String,
-    totals: Vec<DayTotal>,
-}
-
-#[derive(Deserialize)]
-struct DayTotal {
-    day: String,
-    harness: String,
-    runs: u64,
-    tokens_in: Total,
-    tokens_out: Total,
-    cost_usd: Total,
-}
-
-#[derive(Deserialize)]
-struct Total {
-    known: Option<f64>,
-    unknown_runs: u64,
-}
-
-impl DayTotal {
-    /// The known use, and how many runs did not say theirs.
-    fn used(&self, unit: UsageUnit) -> (f64, u64) {
-        let known = |total: &Total| total.known.unwrap_or(0.0);
-        match unit {
-            UsageUnit::Runs => (self.runs as f64, 0),
-            UsageUnit::CostUsd => (known(&self.cost_usd), self.cost_usd.unknown_runs),
-            UsageUnit::Tokens => (
-                known(&self.tokens_in) + known(&self.tokens_out),
-                self.tokens_in
-                    .unknown_runs
-                    .max(self.tokens_out.unknown_runs),
-            ),
-        }
-    }
-}
-
-fn midnight(day: &str) -> Option<i64> {
-    Some(Moment::parse(&format!("{day}T00:00:00Z"))?.micros())
-}
-
-pub async fn forecast(
+pub async fn tool_forecast(
     Shared(app): Shared<Arc<App>>,
     Path(tool): Path<String>,
 ) -> Result<Json<ToolForecast>, Refusal> {
@@ -287,9 +244,6 @@ pub async fn read_forecast(app: &App, tool: &str) -> Result<ToolForecast, Refusa
             "The engine has no such tool.",
         ));
     }
-    let daily: Daily = get(&app.engine, &format!("/engine/v1/usage/daily?days={DAYS}")).await?;
-    let limit = app.config.usage_limits.iter().find(|l| l.tool == tool);
-    let unit = limit.map_or(UsageUnit::default(), |limit| limit.unit);
     let malformed = || {
         Refusal::new(
             StatusCode::BAD_GATEWAY,
@@ -297,61 +251,30 @@ pub async fn read_forecast(app: &App, tool: &str) -> Result<ToolForecast, Refusa
             "The engine's answer cannot be understood.",
         )
     };
+    let limit = app.config.usage_limits.iter().find(|l| l.tool == tool);
+    let unit = limit.map_or(UsageUnit::default(), |limit| limit.unit);
+    // Taken before the engine is asked, so its last day is never an earlier one.
     let at = now();
-    let time = Moment::parse(&at).ok_or_else(malformed)?.micros();
-    let first = midnight(&daily.from).ok_or_else(malformed)?;
-    let last = midnight(&daily.to).ok_or_else(malformed)?.min(time);
-    // The last reset that has passed, and the next one.
-    let resets = limit.and_then(|limit| {
-        // Checked with the config.
-        let any = humantime::parse_rfc3339(&limit.reset).ok()?;
-        let any = Moment::parse(&humantime::format_rfc3339_micros(any).to_string())?.micros();
-        let every = i64::from(limit.every_days) * DAY;
-        let passed = any + (time - any).div_euclid(every) * every;
-        Some((passed, Moment::from_micros(passed + every)?))
-    });
-    let mut days: HashMap<i64, f64> = HashMap::new();
-    let mut unknown_runs = 0;
-    let start = resets.map_or(first, |(passed, _)| passed.max(first));
-    for total in daily.totals.iter().filter(|total| total.harness == tool) {
-        let day = midnight(&total.day).ok_or_else(malformed)?;
-        // The engine tells days only, so the day of the reset counts as after it.
-        if day + DAY > start {
-            let (used, unknown) = total.used(unit);
-            *days.entry(day).or_default() += used;
-            unknown_runs += unknown;
-        }
-    }
-    let mut used = 0.0;
-    let mut samples = Vec::new();
-    let mut sample = |at: i64, used: f64| {
-        let at = Moment::from_micros(at);
-        samples.extend(at.map(|at| UsageSample {
-            at,
-            used: Some(used),
-        }));
+    let time = Moment::parse(&at).ok_or_else(malformed)?;
+    let days = forecast::days_needed(limit, time);
+    let daily = format!("/engine/v1/usage/daily?days={days}");
+    let daily: forecast::Daily = get(&app.engine, &daily).await?;
+    let counted = forecast::count(&daily, tool, unit, limit, time).ok_or_else(malformed)?;
+    let (found, problem) = match counted.found {
+        Ok(found) => (serde_json::to_value(found).ok(), None),
+        Err(problem) => (None, Some(problem)),
     };
-    sample(start, 0.0);
-    let mut day = first;
-    while day <= last {
-        if day + DAY > start {
-            // A day without a run has no line.
-            used += days.get(&day).copied().unwrap_or(0.0);
-            sample((day + DAY).min(time), used);
-        }
-        day += DAY;
-    }
-    let reset = resets.map(|(_, next)| next);
-    let found = veta_analyze::forecast(&samples, limit.map(|limit| limit.limit), reset);
     Ok(ToolForecast {
         v: V,
         at,
         tool: tool.into(),
         unit,
         limit: limit.map(|limit| limit.limit),
-        resets_at: reset.map(|reset| reset.to_string()),
-        unknown_runs,
-        forecast: found.and_then(|found| serde_json::to_value(found).ok()),
+        resets_at: counted.resets_at,
+        unknown_runs: counted.unknown_runs,
+        used_at_least: counted.used_at_least,
+        forecast: found,
+        problem,
     })
 }
 
@@ -374,20 +297,40 @@ pub async fn since(
     read_since(&app, topic, from.seq).await.map(Json)
 }
 
-pub async fn read_since(app: &App, topic: Topic, after: u64) -> Result<SinceAnswer, Refusal> {
-    let requests = async {
-        // Only this names the requests that wait for the owner. Without it they are unknown.
-        #[derive(Deserialize)]
-        struct Page {
-            requests: Vec<RequestRow>,
+/// Only this names the requests that wait for the owner. `None` when it is not all of them: one that is left
+/// out would look as if nobody waited.
+async fn all_requests(app: &App) -> Option<Vec<RequestRow>> {
+    #[derive(Deserialize)]
+    struct Page {
+        requests: Vec<RequestRow>,
+        // `next` has to be there: without it nobody knows whether this was all.
+        next: Value,
+    }
+    let read = async {
+        let mut all = Vec::new();
+        let mut path = "/engine/v1/requests?limit=100".to_owned();
+        for _ in 0..PAGES {
+            let page: Page = get(&app.engine, &path).await.ok()?;
+            let empty = page.requests.is_empty();
+            all.extend(page.requests);
+            match page.next {
+                Value::Null => return Some(all),
+                Value::String(next) if is_id(&next) && !empty => {
+                    path = format!("/engine/v1/requests?limit=100&before={next}");
+                }
+                _ => return None,
+            }
         }
-        let read = get::<Page>(&app.engine, "/engine/v1/requests?limit=100");
-        match topic {
-            Topic::Runs => read.await.ok().map(|page| page.requests),
-            _ => None,
-        }
+        None
     };
-    let requests = requests.await;
+    timeout(PAGES_TIME, read).await.ok()?
+}
+
+pub async fn read_since(app: &App, topic: Topic, after: u64) -> Result<SinceAnswer, Refusal> {
+    let requests = match topic {
+        Topic::Runs => all_requests(app).await,
+        _ => None,
+    };
     // Taken after that, so nothing is in the answer that its `seq` leaves out.
     let past = app.hub.past(topic);
     if after > past.seq {

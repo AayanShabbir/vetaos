@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 use support::*;
-use veta_core::config::{Fit, Github, Health, UsageLimit};
+use veta_core::config::{Fit, Github, Health, UsageLimit, Veta};
 use veta_core::wire::UsageUnit;
 
 fn code(answer: &(u16, Value)) -> (u16, &str) {
@@ -53,6 +53,13 @@ async fn a_health_export_is_checked_imported_and_read() {
     let gateway = whole("health", &engine).await;
     let export = gateway.dir.join("export.xml");
     write_export(&export);
+
+    // Before any import nobody knows how many weights there are. That is not 0.
+    let (status, body) = gateway.get("/v1/fit/body").await;
+    assert_eq!((status, &body["weigh_ins"]), (200, &json!(null)));
+    assert_eq!(body["problem"]["code"], "health_not_imported", "{body}");
+    assert_eq!(body["weigh_ins_from"]["state"], "unknown");
+    assert_eq!(body["newest_weigh_in"], json!(null));
 
     let before = gateway.get("/v1/health/summary").await;
     assert_eq!(
@@ -103,6 +110,16 @@ async fn a_health_export_is_checked_imported_and_read() {
     let (status, body) = gateway.get("/v1/fit/body?at=2026-06-30T12:00:00Z").await;
     assert_eq!((status, &body["weigh_ins"]), (200, &json!(22)));
     assert_eq!(body["problem"], json!(null));
+    // With their age: the export is old by now, and only a weight from before `at` counts.
+    assert_eq!(body["newest_weigh_in"], "2026-06-30T07:00:00Z");
+    let from = &body["weigh_ins_from"];
+    assert_eq!(from["as_of"], summary["source"]["as_of"]);
+    assert_eq!(
+        (&from["state"], from["reason"].is_string()),
+        (&json!("stale"), true)
+    );
+    let (_, body) = gateway.get("/v1/fit/body?at=2026-06-20T06:00:00Z").await;
+    assert_eq!(body["newest_weigh_in"], "2026-06-19T07:00:00Z");
 }
 
 #[tokio::test]
@@ -227,8 +244,11 @@ async fn workout_sets_are_kept_and_counted() {
     let (_, body) = gateway
         .get("/v1/fit/body?at=2026-06-12T19:00:00-04:00")
         .await;
-    let load = body["day"]["overall"]["load_7d"].as_f64().unwrap();
-    assert!(load > 0.0, "{body}");
+    // 100 kg for 5, 5 and, since the edit, 3. Without the edit it would be 1500.
+    assert_eq!(body["day"]["overall"]["load_7d"], json!(1300.0), "{body}");
+    let (_, page) = gateway.get("/v1/fit/sets?limit=1").await;
+    let kept = &page["sets"][0];
+    assert_eq!((&kept["id"], &kept["reps"]), (&json!(ids[2]), &json!(3)));
     // A plus in the address that nobody escaped.
     let answer = gateway
         .get("/v1/fit/body?at=2026-06-12T19:00:00+02:00")
@@ -276,6 +296,26 @@ async fn workout_sets_are_kept_and_counted() {
         code(&gateway.get("/v1/fit/body?at=soon").await),
         (400, "query_refused")
     );
+}
+
+#[tokio::test]
+async fn a_set_that_was_refused_as_too_slow_is_not_stored_later() {
+    let engine = FakeEngine::start().await;
+    let gateway = whole("slow-set", &engine).await;
+    let folder = gateway.dir.join("fit");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let held = std::fs::File::open(&folder).unwrap();
+    held.lock().unwrap();
+    let set = json!({"exercise": "dip", "weight_g": 0, "reps": 5, "effort": 8, "time": "2026-06-10T18:00:00Z"});
+    let answer = gateway.post("/v1/fit/sets", set.clone()).await;
+    assert_eq!(code(&answer), (503, "health_database"), "{answer:?}");
+    assert!(answer.1["retry_after_s"].is_u64());
+    held.unlock().unwrap();
+    // Time for a write that was only late.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(gateway.post("/v1/fit/sets", set).await.0, 201);
+    assert_eq!(gateway.get("/v1/fit/sets").await.1["total"], json!(1));
 }
 
 /// The script of veta-github's own tests, with answers for a list of pull requests and nothing else.
@@ -438,8 +478,23 @@ async fn a_forecast_counts_from_the_last_reset() {
             })
         })
         .collect();
-    let daily = json!({"from": day(59), "to": day(0), "totals": totals});
-    engine.reply("/engine/v1/usage/daily", 200, daily).await;
+    let mut daily = json!({"from": day(7), "to": day(0), "totals": totals});
+    engine
+        .reply("/engine/v1/usage/daily", 200, daily.clone())
+        .await;
+    // One run did not say what it used. Then nobody knows the total, and least of all that it will last.
+    let (status, found) = gateway.get("/v1/tools/tester/forecast").await;
+    assert_eq!((status, &found["forecast"]), (200, &json!(null)));
+    assert_eq!(found["problem"]["code"], "usage_unknown");
+    assert_eq!(
+        (&found["used_at_least"], &found["unknown_runs"]),
+        (&json!(700.0), &json!(1))
+    );
+
+    daily["totals"][1]["tokens_out"]["unknown_runs"] = json!(0);
+    engine
+        .reply("/engine/v1/usage/daily", 200, daily.clone())
+        .await;
     let (status, found) = gateway.get("/v1/tools/tester/forecast").await;
     assert_eq!(status, 200, "{found}");
     assert_eq!(
@@ -449,9 +504,23 @@ async fn a_forecast_counts_from_the_last_reset() {
     );
     assert_eq!(
         (&found["limit"], &found["unknown_runs"]),
-        (&json!(1000.0), &json!(1))
+        (&json!(1000.0), &json!(0))
     );
-    assert_eq!(found["forecast"]["outlook"], "will_run_out");
+    assert_eq!(found["problem"], json!(null));
+    // Which outlook that is depends on the hour. The tests of `parts/forecast.rs` have a fixed one.
+    assert!(found["forecast"]["outlook"].is_string());
+    let asked = {
+        let facts = engine.facts.lock().await;
+        let mut asked = facts.seen.iter().rev().map(|seen| &seen.uri);
+        asked.find(|uri| uri.contains("usage")).cloned()
+    };
+    assert_eq!(asked.unwrap(), "/engine/v1/usage/daily?days=8");
+    // Numbers that start after the reset are not taken for all of it.
+    daily["from"] = json!(day(5));
+    engine.reply("/engine/v1/usage/daily", 200, daily).await;
+    let (_, short) = gateway.get("/v1/tools/tester/forecast").await;
+    assert_eq!(short["problem"]["code"], "history_too_short");
+    assert_eq!(short["forecast"], json!(null));
     let (status, other) = gateway.get("/v1/tools/other/forecast").await;
     assert_eq!((status, &other["limit"]), (200, &json!(null)));
     assert_eq!(other["forecast"]["used"], json!(0.0));
@@ -526,6 +595,110 @@ async fn since_tells_what_a_client_missed() {
         let answer = gateway.get(&format!("/v1/since{query}")).await;
         assert_eq!(code(&answer), (400, "query_refused"), "{query}");
     }
+}
+
+#[tokio::test]
+async fn who_waits_for_the_owner_is_read_to_the_last_page_or_unknown() {
+    let engine = FakeEngine::start().await;
+    let page = |state: &str, id: &str, next: Value| {
+        let row = json!({
+            "request_id": id, "state": state, "reason": "over_budget", "goal": "Fix it",
+            "runs_used": 1, "run_states": [],
+        });
+        json!({"requests": [row], "next": next})
+    };
+    let second = "/engine/v1/requests?limit=100&before=req-9";
+    engine
+        .reply(
+            "/engine/v1/requests",
+            200,
+            page("done", "req-9", json!("req-9")),
+        )
+        .await;
+    engine
+        .reply(second, 200, page("needs_owner", "req-1", json!(null)))
+        .await;
+    let gateway = gateway("pages", &engine).await;
+    let snapshot = gateway
+        .snapshot_when("runs", |s| s["state"] == "live")
+        .await;
+    let since = format!("/v1/since?topic=runs&seq={}", seq(&snapshot));
+    let waits = async || gateway.get(&since).await.1["runs"]["needs_owner"].clone();
+    assert_eq!(
+        waits().await,
+        json!([{"request_id": "req-1", "reason": "over_budget"}])
+    );
+    // A page that fails, one that does not say whether it is the last, and a list without an end.
+    engine.reply(second, 500, json!({})).await;
+    assert_eq!(waits().await, json!(null));
+    engine.reply(second, 200, json!({"requests": []})).await;
+    assert_eq!(waits().await, json!(null));
+    engine
+        .reply(second, 200, page("done", "req-9", json!("req-9")))
+        .await;
+    assert_eq!(waits().await, json!(null));
+}
+
+/// What a GitHub deck that is part stale says to the model.
+#[tokio::test]
+async fn veta_hears_how_old_each_part_of_the_deck_is() {
+    let engine = FakeEngine::start().await;
+    let ollama = FakeOllama::start().await;
+    let shelf = fresh_dir("deck-age-shelf");
+    let home = fake_gh(&shelf);
+    let path = "repos/o/n/issues?state=open&sort=updated&direction=desc&per_page=100";
+    let list = json!([
+        {"number": 5, "title": "Fresh", "labels": [], "user": {"login": "a"},
+         "created_at": "2026-12-01T12:00:00Z", "updated_at": "2026-12-24T12:00:00Z"},
+    ]);
+    gh_knows(&home, path, &list);
+    ollama
+        .plan(json!([{"name": "github_deck", "args": {}}]))
+        .await;
+    let mut ages = Vec::new();
+    for (name, state) in [("deck-age-1", "live"), ("deck-age-2", "stale")] {
+        let gateway = gateway_with(name, &engine, |config| {
+            config.github = Some(Github {
+                repos: vec!["o/n".into()],
+                public: false,
+                gh: home.join("gh"),
+                cache: Some(shelf.join("cache")),
+                agents: Vec::new(),
+            });
+            config.veta = Some(Veta {
+                model: "demo".into(),
+                ollama: ollama.address,
+                report: None,
+            });
+        })
+        .await;
+        let (_, deck) = gateway.get("/v1/github/deck").await;
+        let source = &deck["issues"]["source"];
+        assert_eq!(source["state"], state, "{source}");
+        let ask = gateway
+            .post("/v1/veta/ask", json!({"text": "What is new on GitHub?"}))
+            .await;
+        let id = ask.1["ask_id"].as_str().unwrap().to_owned();
+        let ended = |s: &Value| s["items"][0]["ask_id"] == id && s["items"][0]["state"] == "done";
+        gateway.snapshot_when("veta", ended).await;
+        let text = ollama.evidence().await["github_deck"].1.clone();
+        let (made, as_of) = (&deck["generated_at"], &source["as_of"]);
+        let (made, as_of) = (made.as_str().unwrap(), as_of.as_str().unwrap());
+        assert!(
+            text.starts_with(&format!("This deck was put together at {made}")),
+            "{text}"
+        );
+        let issues = format!("issues are {state}, last confirmed by GitHub at {as_of}");
+        assert!(text.contains(&issues), "{text}");
+        assert!(text.contains("pull requests are unknown, last confirmed by GitHub at unknown"));
+        assert!(!text.contains("was read at"));
+        ages.push((made.to_owned(), as_of.to_owned()));
+        // From now on GitHub does not answer.
+        std::fs::write(home.join("signed-out"), "").unwrap();
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+    }
+    assert_eq!(ages[0].1, ages[1].1, "the same old answer");
+    assert_ne!(ages[0].0, ages[1].0, "in a new deck");
 }
 
 #[tokio::test]

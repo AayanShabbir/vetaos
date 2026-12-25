@@ -57,6 +57,9 @@ pub struct Past {
 pub struct Source {
     pub state: SourceState,
     pub last_answer: Option<LastAnswer>,
+    /// The last read that worked was of made-up data. It stays so while the source is stale.
+    #[cfg_attr(not(feature = "veta"), allow(dead_code))]
+    pub sample: bool,
 }
 
 impl Source {
@@ -68,11 +71,13 @@ impl Source {
                 reason: Some("not_asked_yet".into()),
             },
             last_answer: None,
+            sample: false,
         }
     }
 
     /// A read worked. `state` is live or sample.
     pub fn good(&mut self, state: State, reason: Option<&str>) {
+        self.sample = state == State::Sample;
         self.state = SourceState {
             state,
             as_of: Some(now()),
@@ -116,6 +121,9 @@ struct Channel {
 
 pub struct Hub {
     ring: usize,
+    /// The number before the first frame of every topic.
+    #[cfg_attr(not(all(feature = "analyze", feature = "veta")), allow(dead_code))]
+    pub start: u64,
     channels: [Channel; Topic::ALL.len()],
 }
 
@@ -198,6 +206,7 @@ impl Hub {
         let start = u64::try_from(start.unwrap_or_default().as_micros()).unwrap_or_default();
         Self {
             ring,
+            start,
             channels: Topic::ALL.map(|topic| Channel {
                 topic,
                 inner: Mutex::new(Inner {

@@ -2,6 +2,7 @@
 //!
 //! It keeps what was typed in and works nothing out: veta-fit does that. All calls block.
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -12,12 +13,16 @@ use crate::store::{connect, make_file, make_folder, private};
 
 /// "VeSe", so that no other program's database is ever written to.
 const APP: i64 = 0x5665_5365;
-const VERSION: i64 = 1;
+/// 1 had `at` in whole seconds, so two sets of one second came in the order they were typed in.
+const VERSION: i64 = 2;
+/// How long to wait for another program that makes a database in the same folder.
+const WAIT: Duration = Duration::from_secs(5);
 /// As many as veta-fit reads.
 pub const MAX_SETS: usize = 100_000;
 /// The most that one `list` gives.
 pub const MAX_PAGE: usize = 500;
 
+// `at` is `time` in nanoseconds since 1970, which is all that a time of a set can say.
 // AUTOINCREMENT: the number of a deleted set never comes back for another one.
 const TABLE: &str = "
     CREATE TABLE sets (
@@ -89,22 +94,21 @@ fn check(entry: &Entry) -> Result<i64, Error> {
     if entry.effort.is_some_and(|e| !(1.0..=10.0).contains(&e)) {
         return Err(Error::BadSet("effort must be 1 to 10, or null"));
     }
-    let bad = Error::BadSet("the time must look like 2026-12-25T18:00:00-05:00");
+    let bad = || Error::BadSet("the time must look like 2026-12-25T18:00:00-05:00");
     let text = entry.time.as_bytes();
     // jiff also reads other forms, which another reader of this log would not.
     let marks = [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':')];
     if !(20..=35).contains(&text.len()) || marks.iter().any(|&(i, mark)| text[i] != mark) {
-        return Err(bad);
+        return Err(bad());
     }
     let end = &text[19..];
     let whole = end.last() == Some(&b'Z') || (end.len() >= 6 && end[end.len() - 3] == b':');
-    let at = entry.time.parse::<Timestamp>().map_err(|_| bad)?;
-    let at = at.as_second();
+    let at = entry.time.parse::<Timestamp>().map_err(|_| bad())?;
     // 1970 to 2199.
-    if !whole || !(0..7_258_118_400).contains(&at) {
+    if !whole || !(0..7_258_118_400).contains(&at.as_second()) {
         return Err(Error::BadSet("the time must be a full one after 1970"));
     }
-    Ok(at)
+    i64::try_from(at.as_nanosecond()).map_err(|_| bad())
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Logged> {
@@ -140,7 +144,10 @@ impl Sets {
         Self(path.into())
     }
 
-    fn check_ours(db: &Connection) -> Result<(), Error> {
+    fn check_ours(db: &mut Connection) -> Result<(), Error> {
+        if pragma(db, "application_id")? == APP && pragma(db, "user_version")? == 1 {
+            Self::finer(db)?;
+        }
         if pragma(db, "application_id")? != APP || pragma(db, "user_version")? != VERSION {
             return Err(Error::Unsafe(
                 "this is the database of another program or version",
@@ -149,14 +156,38 @@ impl Sets {
         Ok(())
     }
 
+    /// Brings a log of version 1 to this one, all or nothing. What was typed in stays as it is.
+    fn finer(db: &mut Connection) -> Result<(), Error> {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // Another call may have done it while this one waited.
+        if pragma(&tx, "user_version")? != 1 {
+            return Ok(());
+        }
+        let times = {
+            let mut ask = tx.prepare("SELECT id, at, time FROM sets")?;
+            let row = |row: &Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+            ask.query_map([], row)?
+                .collect::<Result<Vec<(i64, i64, String)>, _>>()?
+        };
+        let mut put = tx.prepare("UPDATE sets SET at = ?2 WHERE id = ?1")?;
+        for (id, second, time) in times {
+            let at = time.parse::<Timestamp>().ok();
+            let at = at.and_then(|at| i64::try_from(at.as_nanosecond()).ok());
+            put.execute([id, at.unwrap_or(second.saturating_mul(1_000_000_000))])?;
+        }
+        drop(put);
+        tx.pragma_update(None, "user_version", VERSION)?;
+        Ok(tx.commit()?)
+    }
+
     /// `None` when nothing was logged yet.
     fn open(&self) -> Result<Option<Connection>, Error> {
         let opened = private(&self.0).and_then(|(dir, path)| connect(&dir, &path));
         match opened {
             // Another call is just making it.
             Ok(db) if is_empty(&db)? => Ok(None),
-            Ok(db) => {
-                Self::check_ours(&db)?;
+            Ok(mut db) => {
+                Self::check_ours(&mut db)?;
                 Ok(Some(db))
             }
             Err(Error::NotFound) => Ok(None),
@@ -172,7 +203,7 @@ impl Sets {
     }
 
     fn make(&self, path: &Path) -> Result<Connection, Error> {
-        let (dir, path, _lock, mut made) = make_folder(path)?;
+        let (dir, path, _lock, mut made) = make_folder(path, Some(WAIT))?;
         make_file(&dir, &path, &mut made)?;
         let mut db = connect(&dir, &path)?;
         // Another program may have made it while this one waited for the folder.
@@ -183,7 +214,7 @@ impl Sets {
             tx.pragma_update(None, "user_version", VERSION)?;
             tx.commit()?;
         }
-        Self::check_ours(&db)?;
+        Self::check_ours(&mut db)?;
         made.keep();
         Ok(db)
     }
