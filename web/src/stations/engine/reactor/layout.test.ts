@@ -10,6 +10,7 @@ import {
   percentText,
   rateText,
   ringRadius,
+  STAGES,
   TAU,
   timeText,
 } from './layout';
@@ -100,8 +101,30 @@ describe('words and numbers', () => {
       ).word,
     ).toBe('Failed');
     expect(coreOf(state([busy], { alive: null }))).toMatchObject({ word: 'Unknown', count: '—' });
-    expect(coreOf(state([tool('a')])).word).toBe('Idle');
-    expect(coreOf(state([]))).toMatchObject({ word: 'Idle' });
+    expect(coreOf(state([tool('a')]))).toMatchObject({ state: 'idle', count: '0' });
+    expect(coreOf(state([]))).toMatchObject({ state: 'idle', count: '0' });
+  });
+
+  it('counts in the core what the word under it names, never the runs of another state', () => {
+    const waits = [
+      tool('a', { state: 'waiting', active: 1 }),
+      tool('b', { state: 'waiting', active: 1 }),
+    ];
+    const stages = { waiting: 1, running: 0, checking: 0, needsYou: 2, doneToday: 14 };
+    const read = (tools: ReactorTool[], over: Partial<ReactorState> = {}) => {
+      const { count, word } = coreOf(state(tools, { alive: 2, ...over }));
+      return `${count} ${word}`;
+    };
+    expect(read([...waits, tool('c', { state: 'failed' })], { stages })).toBe('1 Failed');
+    expect(read(waits, { stages: { ...stages, needsYou: 5 } })).toBe('5 Waiting');
+    expect(read([tool('a', { active: 2, state: 'running' }), tool('b')])).toBe('2 Running');
+    expect(read([tool('a', { state: 'signed-out' }), tool('b')])).toBe('1 Sign-in');
+    expect(read([tool('a', { state: 'unknown' })])).toBe('1 Unknown');
+    expect(read([tool('a', { state: 'unknown' })], { alive: null })).toBe('— Unknown');
+    expect(read([tool('a', { state: 'failed' })], { alive: null })).toBe('1 Failed');
+    expect(read([tool('a')], { alive: 0 })).toBe('0 Running');
+    // "Waiting" in the core is for the owner, so the work that waits for its turn has another word.
+    expect(STAGES.map((stage) => stage.label)).not.toContain('Waiting');
   });
 
   it('answers in words', () => {
@@ -110,19 +133,45 @@ describe('words and numbers', () => {
       tool('b', { state: 'waiting', active: 1 }),
     ];
     expect(answerOf(state(tools, { alive: 3 }))).toEqual({
-      work: 'Working: 3 runs on A and B.',
-      wrong: [{ state: 'waiting', text: 'B needs you' }],
+      needs: 'B needs you.',
+      work: 'Working: 2 runs on A.',
+      wrong: [],
     });
     expect(answerOf(state([tool('a')]))).toEqual({
+      needs: null,
       work: 'Idle. Nothing is running.',
       wrong: [],
     });
     expect(answerOf(state([tool('a', { state: 'unknown' })], { alive: null })).work).toMatch(
       /not known/,
     );
+    const stale = { alive: 3, source: { state: 'stale', asOf: null } } as const;
+    expect(answerOf(state(tools, stale)).needs).toBe('At the last reading: B needs you.');
+    expect(answerOf(state(tools.slice(0, 1), stale)).work).toMatch(/^At the last reading: working/);
+  });
+
+  it('says who needs the owner first, and does not call a run that waits work', () => {
+    const waits = ['claude', 'hermes'].map((id) => tool(id, { state: 'waiting', active: 1 }));
+    const stages = { waiting: 1, running: 0, checking: 0, needsYou: 2, doneToday: 14 };
+    const say = (tools: ReactorTool[], over: Partial<ReactorState> = {}) => {
+      const { needs, work } = answerOf(state(tools, { alive: 2, stages, ...over }));
+      return `${needs} ${work}`;
+    };
+    expect(say(waits)).toBe('CLAUDE and HERMES need you. 2 runs wait.');
+    expect(say(waits, { alive: 3 })).toBe('CLAUDE and HERMES need you. 3 runs are alive.');
+    expect(say(waits, { stages: null })).toBe('CLAUDE and HERMES need you. 2 runs are alive.');
+    expect(say(waits, { alive: null })).toMatch(/need you\. It is not known/);
+    expect(say(waits, { alive: 0 })).toMatch(/need you\. Nothing is running\.$/);
+    // Asked for by a request that no tool names.
     expect(
-      answerOf(state(tools, { alive: 3, source: { state: 'stale', asOf: null } })).work,
-    ).toMatch(/^At the last reading: working/);
+      say([tool('a', { state: 'running', active: 1 })], {
+        alive: 1,
+        stages: { ...stages, needsYou: 1, running: 1 },
+      }),
+    ).toBe('1 request needs you. Working: 1 run on A.');
+    // Said once: not again in the list of what is wrong.
+    const { wrong } = answerOf(state([...waits, tool('c', { state: 'failed' })], { stages }));
+    expect(wrong).toEqual([{ state: 'failed', text: 'C failed' }]);
   });
 
   it('never turns unknown into 0', () => {

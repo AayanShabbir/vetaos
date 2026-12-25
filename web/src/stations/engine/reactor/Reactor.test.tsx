@@ -66,10 +66,38 @@ afterEach(() => vi.restoreAllMocks());
 describe('what the reactor says without the picture', () => {
   it('answers the three questions, with the source', async () => {
     await show();
-    expect(screen.getByText('Working: 4 runs on A and B.')).toBeInTheDocument();
-    expect(screen.getByText('B needs you')).toBeInTheDocument();
+    const needs = screen.getByText('B needs you.');
+    // Before the rest, with a shape beside the colour.
+    expect(needs.closest('p')).toHaveTextContent(/^B needs you\. Working: 2 runs on A\.$/);
+    expect(needs.parentElement!.querySelector('svg[data-state="waiting"]')).not.toBeNull();
+    expect(screen.queryByText('Nothing is wrong')).toBeNull();
     expect(screen.getByText('SAMPLE')).toBeInTheDocument();
     expect(screen.getByText('Done today').nextSibling).toHaveTextContent('47');
+  });
+
+  it('has a key with a drawing for each mark that a reading has drawn, and no other', async () => {
+    const signs = () =>
+      [...document.querySelectorAll('[id$="-facts"] svg')].map(
+        (drawing) => drawing.parentElement!.textContent,
+      );
+    const view = await show();
+    expect(signs()).toEqual([
+      'Length share of today',
+      'One tick 1%',
+      'Lines active runs',
+      'Brightness events a second',
+    ]);
+    const tools = state.tools.map((item) => ({ ...item, eventsPerSecond: Number.NaN }));
+    view.rerender(
+      <Reactor
+        state={{ ...state, tools }}
+        reduced={false}
+        onSelect={onSelect}
+        loadThree={loadThree}
+      />,
+    );
+    expect(signs()).not.toContain('Brightness events a second');
+    expect(signs()).toHaveLength(3);
   });
 
   it('does not say that all is well now from an old reading', async () => {
@@ -164,7 +192,7 @@ describe('the layout', () => {
     expect(
       screen.getByRole('option', { name: /^B, Needs you, active runs 2/ }),
     ).toBeInTheDocument();
-    expect(screen.getByText('B needs you').closest('.sr-only')).not.toBeNull();
+    expect(screen.getByText('B needs you.').closest('.sr-only')).not.toBeNull();
     fireEvent.keyDown(stage(), { key: 'ArrowRight' });
     expect(screen.getByText('Limit left: 40%').closest('.sr-only')).not.toBeNull();
     expect(screen.getAllByText('A').some((name) => !name.closest('.sr-only'))).toBe(true);

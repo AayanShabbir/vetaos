@@ -3,13 +3,13 @@ import { plateGeometry } from './geometry';
 import type { Camera, Material, Object3D, ReactorThree, Renderer, Target } from './three';
 
 const LEVELS = 5;
-/** Bytes for one pixel: half-float colour, and depth. */
+/** Bytes for one pixel: half-float colour, and depth. The 24-bit depth takes four on a GPU. */
 const COLOR = 8;
 const DEPTH = 4;
 const SAMPLES = 4;
 
 /**
- * The smooth picture needs 48 bytes a pixel while it is drawn, and 8 after. So a large one is drawn in
+ * The smooth picture needs 60 bytes a pixel while it is drawn, and 8 after. So a large one is drawn in
  * tiles, one after another, through one small target. Same pixels, a third of the memory, more draw calls.
  */
 export function tilesFor(side: number): readonly [across: number, down: number] {
@@ -21,7 +21,8 @@ export function tilesFor(side: number): readonly [across: number, down: number] 
 export function targetBytes(width: number, height: number): number {
   const [across, down] = tilesFor(Math.max(width, height));
   const tile = Math.ceil(width / across) * Math.ceil(height / down);
-  let sum = tile * (SAMPLES * (COLOR + DEPTH) + COLOR);
+  // three.js also gives the smoothed-out picture a depth buffer of its own, beside the one with samples.
+  let sum = tile * (SAMPLES * (COLOR + DEPTH) + COLOR + DEPTH);
   if (across * down > 1) sum += width * height * COLOR;
   for (let level = 1; level <= LEVELS; level += 1)
     sum += Math.max(1, width >> level) * Math.max(1, height >> level) * COLOR;

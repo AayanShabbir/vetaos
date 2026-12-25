@@ -108,7 +108,7 @@ const RING_TEXELS = 512;
 const MAX_PULSES = 64;
 const MAX_DPR = 2;
 /** Most device pixels on one side. It keeps all textures together under 60 MB. */
-export const MAX_SIDE = 1664;
+export const MAX_SIDE = 1640;
 const PULSE_SECONDS = 1.25;
 export const GLITCH_SECONDS = 0.18;
 /** How long the core shows that an event has landed, and how many landings it shows at once. */
@@ -486,9 +486,6 @@ function build(
     plate.draw(scale, stages, radius);
     plateMap.needsUpdate = true;
     const running = alive !== null && alive > 0;
-    countColor = running
-      ? scaled(colors.hot, 1.15 * (fresh ? 1 : 0.75))
-      : scaled(alive === null ? colors.ink : colors.steel, 1);
     uWord.value =
       worst.state === 'failed'
         ? scaled(colors.red, 1.15)
@@ -497,6 +494,9 @@ function build(
           : worst.state === 'running'
             ? scaled(colors.hot, 0.85)
             : scaled(colors.steel, 0.95);
+    // The number counts what the word names, so both have one colour.
+    countColor =
+      worst.state === 'running' ? scaled(colors.hot, 1.15 * (fresh ? 1 : 0.75)) : uWord.value;
 
     power.goal = !fresh ? 0.62 : running ? 1 : 1.12;
     core.goal = running

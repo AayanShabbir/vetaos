@@ -290,20 +290,32 @@ export function Reactor({
 
   const words = (
     <>
-      <p className={styles.work}>{answer.work}</p>
-      <p className={styles.wrong}>
-        {answer.wrong.length ? (
-          answer.wrong.map((fault) => (
+      <p className={styles.work}>
+        {answer.needs ? (
+          <>
+            <span className={styles.needs}>
+              <StateMark state="waiting" />
+              <span>{answer.needs}</span>
+            </span>{' '}
+          </>
+        ) : null}
+        <span>{answer.work}</span>
+      </p>
+      {answer.wrong.length ? (
+        <p className={styles.wrong}>
+          {answer.wrong.map((fault) => (
             <StateChip key={fault.state} tone={TONE[fault.state]}>
               {fault.text}
             </StateChip>
-          ))
-        ) : (
+          ))}
+        </p>
+      ) : answer.needs ? null : (
+        <p className={styles.wrong}>
           <StateChip tone={TONE[core.state]}>
             {source.state === 'stale' ? 'Nothing was wrong then' : 'Nothing is wrong'}
           </StateChip>
-        )}
-      </p>
+        </p>
+      )}
     </>
   );
   const counts = (
@@ -337,7 +349,7 @@ export function Reactor({
             ) : coreText(core.word, ringRadius(space.width, space.height - LINE, true)).text ===
               'mark' ? (
               <StateChip tone={TONE[core.state]} aria-hidden="true">
-                {core.word}
+                {core.count} {core.word}
               </StateChip>
             ) : null}
             <div className="sr-only">
@@ -364,7 +376,7 @@ export function Reactor({
             </div>
             {counts}
             <p className={styles.facts} id={`${id}-facts`} aria-live="polite">
-              {chosen ? <Facts tool={chosen} asOf={source.asOf} /> : <Key />}
+              {chosen ? <Facts tool={chosen} asOf={source.asOf} /> : <Key tools={tools} />}
             </p>
           </div>
         )}
@@ -478,7 +490,8 @@ export function Reactor({
               ]}
             />
             <p className={styles.note}>
-              Runs alive: {countText(state.alive ?? Number.NaN)}. Worst state: {core.word}.
+              Runs alive: {countText(state.alive ?? Number.NaN)}. In the core: {core.count}{' '}
+              {core.word}.
               {tools.length > MAX_TOOLS
                 ? ` The ring shows the first ${MAX_TOOLS} of ${tools.length} tools.`
                 : ''}
@@ -548,23 +561,57 @@ function SourceMark({ source, short }: { source: Source; short?: boolean }) {
   );
 }
 
-const Key = () => (
-  <span className={styles.key}>
-    <span>Length: share of today</span>
-    <span>Lines: active runs</span>
-    <span>Brightness: events a second</span>
-    <span>One tick: 1%</span>
-  </span>
-);
+/** What the ring's marks mean, each beside a small drawing of it. Only those that a reading has drawn. */
+function Key({ tools }: { tools: readonly ReactorTool[] }) {
+  const shared = tools.some((tool) => tool.share !== null && tool.share > 0);
+  const signs = [
+    { on: shared, name: 'Length', means: 'share of today', draw: 'M0 5h15M0 6h15M0 7h15' },
+    { on: shared, name: 'One tick', means: '1%', draw: 'M1 3v6M6 3v6M11 3v6M16 3v6M21 3v6' },
+    {
+      on: tools.some((tool) => Number.isFinite(tool.active)),
+      name: 'Lines',
+      means: 'active runs',
+      draw: 'M0 2.5h24M0 6h24M0 9.5h24',
+    },
+    {
+      on: tools.some((tool) => Number.isFinite(tool.eventsPerSecond)),
+      name: 'Brightness',
+      means: 'events a second',
+      draw: null,
+    },
+  ];
+  return (
+    <span className={styles.key}>
+      {signs
+        .filter((sign) => sign.on)
+        .map(({ name, means, draw }) => (
+          <span key={name} className={styles.sign}>
+            <svg viewBox="0 0 24 12" aria-hidden="true">
+              {name === 'Length' ? <path className={styles.rest} d="M15 6h9" /> : null}
+              {draw ? (
+                <path d={draw} />
+              ) : (
+                [0.25, 0.5, 0.75, 1].map((light, i) => (
+                  <rect key={light} x={i * 6} y="3" width="5" height="6" opacity={light} />
+                ))
+              )}
+            </svg>
+            <b>{name}</b> <span>{means}</span>
+          </span>
+        ))}
+    </span>
+  );
+}
 
 const Facts = ({ tool, asOf }: { tool: ReactorTool; asOf: string | null }) => (
   <span className={styles.key} data-chosen="">
-    <b>{tool.name}</b>
-    <span>{STATE_WORD[tool.state]}</span>
-    <span>Active runs: {countText(tool.active)}</span>
+    <span>
+      <b>{tool.name}</b> {STATE_WORD[tool.state]}
+    </span>
+    <span>Runs: {countText(tool.active)}</span>
+    <span>Share: {percentText(tool.share)}</span>
     <span>Last event: {timeText(tool.lastEventAt, asOf)}</span>
     <span>Limit left: {percentText(tool.limitLeft)}</span>
-    <span>Share: {percentText(tool.share)}</span>
     <span>Events: {rateText(tool.eventsPerSecond)}</span>
   </span>
 );

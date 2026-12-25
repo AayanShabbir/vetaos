@@ -54,8 +54,21 @@
   line-height: var(--type-heading-line);
 }
 
+/* Who waits for the owner stands on its own line, before the rest. */
+.needs {
+  display: flex;
+  gap: 8px;
+  color: var(--hv-status-attention);
+}
+
+.needs > svg {
+  flex: none;
+  margin-top: calc((var(--type-heading-line) - 12px) / 2);
+}
+
 .wrong {
   display: flex;
+  padding-top: 4px;
   flex-wrap: wrap;
   gap: 4px 16px;
 }
@@ -117,6 +130,31 @@
 }
 
 .key[data-chosen] {
+  color: var(--text-secondary);
+}
+
+.sign {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.sign svg {
+  flex: none;
+  width: 24px;
+  height: 12px;
+  fill: var(--text-secondary);
+}
+
+.sign path {
+  stroke: var(--text-secondary);
+}
+
+.sign .rest {
+  stroke: var(--border-hairline-strong);
+}
+
+.sign b {
   color: var(--text-secondary);
 }
 
@@ -305,7 +343,7 @@
 
 .reactor[data-beside] .head,
 .reactor[data-beside] .stages,
-.reactor[data-beside] .key {
+.reactor[data-beside] .key:not([data-chosen]) {
   flex-direction: column;
 }
 
@@ -335,8 +373,21 @@
   border-bottom: 1px solid var(--border-hairline);
 }
 
-.reactor[data-beside] .key {
+.reactor[data-beside] .key:not([data-chosen]) {
   gap: 4px;
+}
+
+/* The key is a small table, and the chosen tool's facts take its place in at most five short lines. */
+.reactor[data-beside] .key[data-chosen] {
+  gap: 0 16px;
+}
+
+.reactor[data-beside] .key[data-chosen] > :first-child {
+  flex: 1 0 100%;
+}
+
+.reactor[data-beside] .sign b {
+  width: 10ch;
 }
 
 .reactor[data-stacked] .main {
