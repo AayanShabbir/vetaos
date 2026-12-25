@@ -15,6 +15,37 @@ import {
 import { useStation } from './useStation';
 import styles from './EngineChrome.module.css';
 
+/** The time, once a second. It rests while the page is hidden, or while nothing on the screen needs it. */
+export function useClock(on = true): Date {
+  const [now, setNow] = useState(() => new Date());
+  const [wasOn, setWasOn] = useState(on);
+  if (wasOn !== on) {
+    // Back after a rest: the old time must not be shown, not even for a second.
+    setWasOn(on);
+    setNow(new Date());
+  }
+  useEffect(() => {
+    if (!on) return;
+    let id: number | undefined;
+    const tick = () => setNow(new Date());
+    const start = () => {
+      window.clearInterval(id);
+      id = document.hidden ? undefined : window.setInterval(tick, 1000);
+    };
+    const onSight = () => {
+      if (!document.hidden) tick();
+      start();
+    };
+    start();
+    document.addEventListener('visibilitychange', onSight);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onSight);
+    };
+  }, [on]);
+  return now;
+}
+
 function formatMenuClock(now: Date) {
   return {
     iso: now.toISOString(),
@@ -205,15 +236,9 @@ export function EngineChrome() {
   const stationMeta = STATIONS.find((s) => s.id === activeDomain) ?? STATIONS[0]!;
   const activeTabLabel = stationMeta.label;
 
-  const [clock, setClock] = useState(() => new Date());
+  // The Engine's sidebar has its own clock.
+  const clock = useClock(!isEngine);
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setClock(new Date());
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   useEffect(() => {
     if (isEngine && ledgerReadStatus === 'idle') {

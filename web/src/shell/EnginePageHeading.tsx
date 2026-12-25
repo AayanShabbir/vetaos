@@ -1,7 +1,7 @@
-import { useEffect, useState, type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import { PageHeading, type DiagnosticSource, type Tone } from '../components/kit/kit';
 import { useLedger } from '../ledger/ledgerStore';
-import { EngineTabIcon } from './EngineChrome';
+import { EngineTabIcon, useClock } from './EngineChrome';
 import styles from './EngineChrome.module.css';
 import { formatLedgerFooter } from './ledgerStatusLine';
 import { SEARCH_KEY } from './searchKey';
@@ -15,12 +15,8 @@ type Props = Omit<ComponentProps<typeof PageHeading>, 'sources' | 'icon'> & {
 export function EnginePageHeading({ sources = [], actions, ...rest }: Props) {
   const { activeEngineTab } = useStation();
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
+  // Only the age of a read counts on.
+  const now = useClock(ledgerReadStatus === 'live' || ledgerReadStatus === 'cached');
 
   const tone: Tone =
     ledgerReadStatus === 'live'

@@ -11,8 +11,3 @@
   box-sizing: border-box;
   background: var(--bg-void);
 }
-
-/* A tab that is one panel fills the frame. */
-.screen {
-  flex: 1;
-}

@@ -1,5 +1,8 @@
 /* Engine > Stream: the waterfall on top, the filter that changes both, the log below. */
 .screen {
+  /* One width for what stands at the right, so that the lanes, the failures and the line end on one edge. */
+  --aside: clamp(328px, 26vw, 440px);
+
   display: grid;
   flex: 1;
   grid-template-rows: minmax(0, 13fr) auto minmax(0, 12fr);
@@ -69,7 +72,7 @@
 .stage {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) 328px;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
   gap: 16px;
   min-height: 0;
 }
@@ -100,7 +103,8 @@
 
 /* The ground around a mark keeps it apart from a bright cell. */
 .failed,
-.waits {
+.waits,
+.past {
   stroke: var(--hv-surface);
   stroke-width: 2px;
   paint-order: stroke;
@@ -112,6 +116,20 @@
 
 .waits {
   fill: var(--hv-status-attention);
+}
+
+/* From the start to the end of a run */
+.span {
+  fill: none;
+  stroke: var(--hv-status-working);
+  stroke-width: 2px;
+}
+
+/* Got past: hollow, in the ink of a mark and not of an alarm. */
+.past {
+  fill: var(--hv-surface);
+  stroke: var(--text-primary);
+  stroke-width: 1.5px;
 }
 
 .veil {
@@ -161,9 +179,13 @@
 }
 
 .lanes {
+  min-width: 0;
+  min-height: 0;
+}
+
+.lanes ul {
   display: flex;
   flex-direction: column;
-  min-height: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -176,10 +198,19 @@
   padding-bottom: 4px;
 }
 
+/* On the line of the waterfall's own key. */
+.laneKey {
+  margin: 0;
+  padding: 32px 9px 0;
+  color: var(--text-secondary);
+  text-align: right;
+  white-space: nowrap;
+}
+
 .lane {
   display: grid;
   flex: 1;
-  grid-template-columns: 8px minmax(0, 1fr) auto 40px 56px;
+  grid-template-columns: 8px minmax(0, 1fr) auto 32px 40px 56px;
   align-items: center;
   gap: 8px;
   min-height: 0;
@@ -217,10 +248,6 @@
   text-overflow: ellipsis;
 }
 
-.laneName span {
-  color: var(--text-secondary);
-}
-
 .lane[data-doing='running'] :is(.laneMark, .laneState) {
   color: var(--apple-blue-label);
 }
@@ -230,11 +257,12 @@
 }
 
 .laneLines,
-.laneFailed {
+.lanePast,
+.laneOpen {
   text-align: right;
 }
 
-.laneFailed {
+.laneOpen {
   color: var(--hv-status-offline);
 }
 
@@ -262,7 +290,7 @@
 /* Below: the log, and what stands out in it */
 .below {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 328px;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
   gap: 8px;
   min-height: 0;
 }
@@ -280,7 +308,7 @@
 }
 
 .detail {
-  flex: 1.4 1 0;
+  flex: 1.7 1 0;
 }
 
 .log > div {
@@ -332,9 +360,11 @@
   height: 22px;
 }
 
+/* Whole lines only, so that none is cut under the head. */
 .lines {
   position: relative;
-  flex: 1;
+  flex: none;
+  height: round(down, calc(100% - 29px), 20px);
   min-height: 0;
   overflow: hidden auto;
   overflow-anchor: none;
@@ -396,8 +426,8 @@
   color: var(--hv-status-attention);
 }
 
-:is(.row, .full)[data-kind='failed'] :is(.kind, .fullKind),
-.around [data-kind='failed'] > span:nth-child(2) {
+:is(.row, .full)[data-kind='failed']:where(:not([data-past])) :is(.kind, .fullKind),
+.around [data-kind='failed']:not([data-past]) .aroundMark {
   color: var(--hv-status-offline);
 }
 
@@ -406,6 +436,68 @@
   color: var(--hv-accent);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* No line at all: the two sources, each with its bare lane and what it is waiting for */
+.screen[data-nothing] {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.nothing > div {
+  gap: 8px;
+  padding-top: 24px;
+  overflow: auto;
+}
+
+.nothingTitle {
+  order: -1;
+  margin: 0;
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.nothingStage {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
+  gap: 16px;
+  min-height: 320px;
+  margin-top: 16px;
+}
+
+.nothingField {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sources {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sources li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-left: 1px solid var(--border-hairline-strong);
+  color: var(--text-secondary);
+  box-sizing: border-box;
+}
+
+.sources strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.sources button {
+  margin-top: 8px;
 }
 
 /* Failures */
@@ -453,7 +545,7 @@
   grid-column: 2;
 }
 
-.failMark {
+.fail[data-open] .failMark {
   color: var(--hv-status-offline);
 }
 
@@ -461,7 +553,7 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   overflow-wrap: anywhere;
 }
 
@@ -520,10 +612,6 @@
 
 /* An ultrawide window shows more: each failure in one line, and the chosen line with more around it. */
 @media (width >= 2400px) {
-  .stage {
-    grid-template-columns: minmax(0, 1fr) 400px;
-  }
-
   .below {
     grid-template-columns: minmax(0, 11fr) minmax(0, 13fr);
   }
@@ -538,6 +626,20 @@
 
   .detail {
     flex: 1.15 1 0;
+  }
+}
+
+/* No room for three before and three after: the line itself must not be the one that is cut. */
+@media (height < 1100px) and (width < 2400px) {
+  .around li:not([data-near]) {
+    display: none;
+  }
+}
+
+/* Shorter still: what led to the line stays, what came after it is in the log. */
+@media (height < 940px) and (width < 2400px) {
+  .around [data-here] ~ li {
+    display: none;
   }
 }
 
@@ -561,6 +663,6 @@
   }
 
   .lane {
-    grid-template-columns: 8px minmax(0, 1fr) 40px 56px;
+    grid-template-columns: 8px minmax(0, 1fr) 32px 40px 56px;
   }
 }

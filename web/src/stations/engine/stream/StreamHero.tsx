@@ -4,18 +4,18 @@ import { pressAction } from '../../../actions/namedActions';
 import { decimals, Panel, Tick, Waterfall, whole, type Reading, type Source, type WaterfallLane } from '../../../components/deck';
 import { Segments } from '../../../components/kit/kit';
 import type { StreamActions } from './EngineStreamView';
-import type { GridCells } from './filter';
-import { FAILED, tookText } from './lines';
+import { fitsGrid, type GridCells } from './filter';
+import { PAST_MARK, tookText } from './lines';
 import type { Seen } from './seen';
 import type { Doing, StreamState, StreamStore } from './streamStore';
 import styles from './Stream.module.css';
 
 /** The panel and the waterfall have one name, so it is written once. */
-const TITLE = 'Lines from every agent, over time';
+export const TITLE = 'Lines from every agent, over time';
 const SPAN_MS = { '10m': 600_000, '1h': 3_600_000 } as const;
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 21_600, 86_400].map((seconds) => seconds * 1000);
 /** Smallest width of a cell in pixels, so that a mark on it can be seen and hit. */
-const CELL = 5;
+const CELL = 4;
 /** The room the waterfall takes below its lanes: the axis and the key. */
 const BELOW = 52;
 const LANE_GAP = 4;
@@ -23,7 +23,7 @@ const LANE_GAP = 4;
 const NAMES = 104;
 
 /** Outer size of an element, in whole pixels. */
-function useSize() {
+export function useSize() {
   const [size, setSize] = useState({ width: 1100, height: 320 });
   const ref = useCallback((element: HTMLElement | null) => {
     if (!element || typeof ResizeObserver !== 'function') return;
@@ -59,19 +59,23 @@ function usePlot() {
   return [ref, plot] as const;
 }
 
-/** One lane without a reading: what an unknown source looks like. */
-const NOTHING: WaterfallLane[] = [{ id: 'none', label: 'No source', readings: [] }];
-
 interface Lane {
   /** Place in the list of tools or runs. */
   id: number;
   name: string;
   by: string | null;
   lines: number;
-  failed: number;
-  waits: number;
+  /** Failures in the time shown that are still open, and those the run got past. */
+  open: number;
+  past: number;
   doing: Doing;
   running: number;
+}
+
+/** An open failure in the time shown, by its cell. */
+interface Broken {
+  lane: number;
+  column: number;
 }
 
 const sum = (cells: Uint32Array, from: number, to: number) => {
@@ -80,7 +84,7 @@ const sum = (cells: Uint32Array, from: number, to: number) => {
   return total;
 };
 
-function readLanes(state: StreamState, cells: GridCells | null, columns: number, most: number): Lane[] {
+function readLanes(state: StreamState, cells: GridCells | null, broken: readonly Broken[], columns: number, most: number): Lane[] {
   const { by, names, doing, since, lines } = state;
   const list = by === 'tool' ? names.tools.map((name) => ({ name, by: null })) : names.runs;
   const lanes = list.map(({ name, by: who }, id): Lane => {
@@ -88,13 +92,14 @@ function readLanes(state: StreamState, cells: GridCells | null, columns: number,
     const busy = (what: Doing) =>
       by === 'run' ? Number(doing[id] === what) : doing.filter((one, run) => one === what && lines[since[run]!]?.tool === id).length;
     const running = busy('running');
+    const open = broken.filter(({ lane }) => lane === id).length;
     return {
       id,
       name,
       by: who,
       lines: total(cells?.lines),
-      failed: total(cells?.failed),
-      waits: total(cells?.waits),
+      open,
+      past: Math.max(0, total(cells?.failed) - open),
       running,
       doing: running ? 'running' : busy('waits') ? 'waits' : 'quiet',
     };
@@ -110,6 +115,8 @@ function Playhead({ seen, from, to, plot, live }: { seen: Seen; from: number; to
   const x = (at: number) => Math.min(1, Math.max(0, (at - from) / (to - from))) * plot.width;
   const left = x(time.from);
   const width = Math.max(1, x(time.to) - left);
+  // A short log is in view as a whole. Then its place in the time says nothing.
+  if (width > plot.width / 2) return null;
   return (
     <span
       className={styles.playhead}
@@ -133,6 +140,17 @@ function Fact({ mark, value, word, tone, format }: { mark?: string; value: Readi
   );
 }
 
+/** What a lane does at this moment and for how long: the tool that a run is in, or the run that is in a tool. */
+function nowText(lane: Lane, { by, doing, since, lines, names, now }: StreamState): string {
+  if (lane.doing === 'quiet') return (by === 'run' && names.runs[lane.id]?.state) || '';
+  if (lane.running > 1) return `${lane.running} running`;
+  const run = by === 'run' ? lane.id : doing.findIndex((one, index) => one === lane.doing && lines[since[index]!]?.tool === lane.id);
+  const line = lines[since[run]!];
+  if (!line) return '';
+  const where = lane.doing === 'waits' ? 'waits' : names.runs[run]?.state && by === 'run' ? 'running' : (by === 'run' ? names.tools[line.tool] : names.runs[run]?.name);
+  return `${where} ${tookText(Math.max(0, now - line.at))}`;
+}
+
 export function StreamHero({
   store,
   state,
@@ -148,8 +166,7 @@ export function StreamHero({
 }) {
   const [sizeRef, size] = useSize();
   const [plotRef, plot] = usePlot();
-  const { by, span, now, question, lines, until, hits, names, doing, since, feed, loading } = state;
-  const unknown = source.state === 'unknown';
+  const { by, span, now, question, lines, until, names, doing, feed, loading, failures, open: openOnes } = state;
 
   const firstAt = until ? lines[0]!.at : now - SPAN_MS['10m'];
   const room = Math.max(CELL, size.width - NAMES);
@@ -167,12 +184,21 @@ export function StreamHero({
     [store, beat, by, lanesInAll, from, step, columns],
   );
   const most = Math.max(1, Math.floor((size.height - BELOW) / (12 + LANE_GAP)));
-  const lanes = useMemo(() => (unknown ? [] : readLanes(state, cells, columns, most)), [unknown, state, cells, columns, most]);
+  const broken = useMemo<Broken[]>(
+    () =>
+      [...openOnes].flatMap((place) => {
+        const line = lines[place];
+        const column = line ? Math.floor((line.at - from) / step) : -1;
+        if (!line || column < 0 || column >= columns || !fitsGrid(line, names, question, by)) return [];
+        return [{ lane: by === 'tool' ? line.tool : line.run, column }];
+      }),
+    [openOnes, lines, from, step, columns, names, question, by],
+  );
+  const lanes = useMemo(() => (loading ? [] : readLanes(state, cells, broken, columns, most)), [loading, state, cells, broken, columns, most]);
   const laneKey = lanes.map((lane) => lane.id).join();
-  const laneHeight = Math.min(unknown ? 640 : lanes.length < 4 ? 160 : 72, Math.max(12, Math.floor((size.height - BELOW) / Math.max(1, lanes.length)) - LANE_GAP));
+  const laneHeight = Math.min(lanes.length < 4 ? 160 : 72, Math.max(12, Math.floor((size.height - BELOW) / Math.max(1, lanes.length)) - LANE_GAP));
 
   const heat = useMemo<WaterfallLane[]>(() => {
-    if (unknown) return NOTHING;
     const ids = laneKey ? laneKey.split(',').map(Number) : [];
     const list = by === 'tool' ? names.tools : names.runs.map((run) => run.name);
     return ids.map((id) => ({
@@ -184,50 +210,66 @@ export function StreamHero({
         value: cells && from + (column + 1) * step > firstAt ? cells.lines[id * columns + column]! : null,
       })),
     }));
-  }, [cells, unknown, laneKey, by, names, columns, from, step, firstAt]);
+  }, [cells, laneKey, by, names, columns, from, step, firstAt]);
 
   const picture = useMemo(
     () => <Waterfall label={TITLE} lanes={heat} from={from} to={to} step={step} unit="lines" laneHeight={laneHeight} />,
     [heat, from, to, step, laneHeight],
   );
 
+  // The ledger knows no lines in between, but it knows from when to when a run was at work.
+  const spans = useMemo(() => {
+    if (!plot || by !== 'run' || !lanes.length) return '';
+    const pitch = plot.height / lanes.length;
+    const x = (at: number) => Math.round(Math.min(1, Math.max(0, (at - from) / (to - from))) * plot.width);
+    return laneKey
+      .split(',')
+      .map((id, row) => {
+        const time = names.runs[Number(id)]?.span;
+        if (!time || time.to === undefined) return '';
+        return `M${x(time.from)} ${Math.round((row + 0.5) * pitch - LANE_GAP / 2)}H${x(time.to ?? now)}`;
+      })
+      .join('');
+  }, [plot, by, lanes.length, laneKey, names, from, to, now]);
+
   const marks = useMemo(() => {
     if (!plot || !cells || !lanes.length) return null;
     const pitch = plot.height / lanes.length;
     const wide = plot.width / columns;
+    const isOpen = new Set(broken.map(({ lane, column }) => `${lane} ${column}`));
     let failed = '';
+    let past = '';
     let waits = '';
     laneKey.split(',').forEach((id, row) => {
       for (let column = 0; column < columns; column += 1) {
         const cell = Number(id) * columns + column;
         const x = Math.round((column + 0.5) * wide);
         const y = Math.round((row + 0.5) * pitch - LANE_GAP / 2);
-        if (cells.failed[cell]) failed += `M${x} ${y - 5}l6 10h-12z`;
+        if (isOpen.has(`${id} ${column}`)) failed += `M${x} ${y - 6}l7 12h-14z`;
+        else if (cells.failed[cell]) past += `M${x} ${y - 5}l5.5 9.5h-11z`;
         else if (cells.waits[cell]) waits += `M${x} ${y - 5}l5 5l-5 5l-5 -5z`;
       }
     });
-    return { failed, waits };
-  }, [plot, cells, lanes.length, laneKey, columns]);
+    return { failed, past, waits };
+  }, [plot, cells, broken, lanes.length, laneKey, columns]);
 
-  const failures = useMemo(() => {
-    let count = 0;
-    for (const place of hits) if (lines[place]!.kind === FAILED) count += 1;
-    return count;
-  }, [hits, lines]);
+  const still = failures.filter((place) => openOnes.has(place)).length;
   const running = doing.filter((one) => one === 'running').length;
   const waiting = doing.filter((one) => one === 'waits').length;
   // Over the last minute of what is on the screen. The ledger does not hold enough to say.
   const rate = useMemo(() => {
     if (feed === 'ledger' || !until) return null;
     let count = 0;
-    for (let index = until - 1; index >= 0 && lines[index]!.at > now - 60_000; index -= 1) count += 1;
-    return count / 60;
+    // Only whole seconds, so that the number moves once a second and not with each line.
+    for (let index = until - 1; index >= 0 && lines[index]!.at > now - 60_000; index -= 1) if (lines[index]!.at <= now) count += 1;
+    // As it is shown: a change that nobody can read must not start the number moving.
+    return Math.round(count / 6) / 10;
   }, [feed, until, lines, now]);
 
   const chosenLanes = by === 'tool' ? question.tools : question.runs;
   const laneAction = by === 'tool' ? actions.byTool : actions.byRun;
 
-  /** From a point on the waterfall to the line in the log: the failure under it, else the first line there. */
+  /** From a point on the waterfall to the line in the log. An empty cell only moves the log to its time. */
   const jump = (field: Element, x: number, y: number | null) => {
     const box = field.getBoundingClientRect();
     const column = Math.min(columns - 1, Math.max(0, Math.floor(((x - box.left) / box.width) * columns)));
@@ -236,21 +278,9 @@ export function StreamHero({
   };
   const open = (column: number, lane?: Lane) => {
     const start = from + column * step;
-    const first = store.lineAt(start);
-    if (first === null) return;
-    let found = first;
-    if (lane) {
-      const wanted = cells?.failed[lane.id * columns + column] ? FAILED : null;
-      for (let place = store.placeOfLine(first); place < hits.length; place += 1) {
-        const line = lines[hits[place]!]!;
-        if (line.at >= start + step) break;
-        if ((by === 'tool' ? line.tool : line.run) === lane.id && (wanted === null || line.kind === wanted)) {
-          found = hits[place]!;
-          break;
-        }
-      }
-    }
-    pressAction(actions.goTo.name, String(found));
+    const found = store.lineIn(start, start + step, lane && ((line) => (by === 'tool' ? line.tool : line.run) === lane.id));
+    if (found === null) pressAction(actions.lookAt.name, String(start));
+    else pressAction(actions.goTo.name, String(found));
   };
   const fieldOf = (target: EventTarget) => (target instanceof Element ? target.closest('[role="slider"]') : null);
   const onPointerDown = (event: PointerEvent) => {
@@ -272,9 +302,10 @@ export function StreamHero({
   return (
     <Panel hero title={TITLE} source={source} className={styles.hero} data-testid="stream-hero">
       <div className={styles.facts}>
-        <Fact mark="▸" value={unknown || loading ? null : running} word="running" tone="run" />
-        <Fact mark="◆" value={unknown || loading ? null : waiting} word={waiting === 1 ? 'waits for you' : 'wait for you'} tone="wait" />
-        <Fact mark="▲" value={unknown || loading ? null : failures} word="failed" tone="fail" />
+        <Fact mark="▸" value={loading ? null : running} word="running" tone="run" />
+        <Fact mark="◆" value={loading || feed === 'ledger' ? null : waiting} word={waiting === 1 ? 'waits for you' : 'wait for you'} tone="wait" />
+        <Fact mark="▲" value={loading ? null : still} word={still === 1 ? 'failure open' : 'failures open'} tone="fail" />
+        <Fact mark={PAST_MARK} value={loading ? null : failures.length - still} word="got past" />
         <Fact value={rate} word="lines a second" format={decimals(1)} />
         <span className={styles.controls}>
           <Segments
@@ -312,7 +343,9 @@ export function StreamHero({
                     )
                   : null}
                 <svg width={plot.width} height={plot.height}>
+                  <path className={styles.span} d={spans} />
                   <path className={styles.waits} d={marks?.waits} />
+                  <path className={styles.past} d={marks?.past} />
                   <path className={styles.failed} d={marks?.failed} />
                 </svg>
                 {lanes.map((lane, row) =>
@@ -325,11 +358,9 @@ export function StreamHero({
             ) : null}
           </div>
         </div>
-        <ul className={styles.lanes} aria-label={by === 'tool' ? 'Tools' : 'Runs'} style={{ height: plot?.height, marginTop: plot?.top }}>
-          {lanes.map((lane) => {
-            const run = by === 'run' ? lane.id : doing.findIndex((one, index) => one !== 'quiet' && lines[since[index]!]?.tool === lane.id);
-            const began = lane.doing === 'quiet' ? null : lines[since[run]!]?.at;
-            return (
+        <div className={styles.lanes} style={{ paddingTop: plot?.top }}>
+          <ul aria-label={by === 'tool' ? 'Tools' : 'Runs'} style={{ height: plot?.height }}>
+            {lanes.map((lane) => (
               <li key={lane.id}>
                 <ActionButton
                   className={styles.lane}
@@ -343,20 +374,21 @@ export function StreamHero({
                   <span className={styles.laneMark} aria-hidden="true">
                     {chosenLanes?.has(lane.id) ? '×' : lane.doing === 'running' ? '▸' : lane.doing === 'waits' ? '◆' : '·'}
                   </span>
-                  <span className={styles.laneName}>
-                    {lane.name}
-                    {lane.by ? <span> {lane.by}</span> : null}
-                  </span>
-                  <span className={styles.laneState}>
-                    {lane.doing === 'quiet' ? '' : lane.running > 1 ? `${lane.running} running` : lane.doing === 'waits' ? 'waits' : tookText(Math.max(0, now - (began ?? now)))}
-                  </span>
-                  <span className={styles.laneFailed}>{lane.failed ? `▲ ${whole(lane.failed)}` : ''}</span>
+                  <span className={styles.laneName}>{lane.by ?? (by === 'run' ? names.runs[lane.id]?.what : null) ?? lane.name}</span>
+                  <span className={styles.laneState}>{nowText(lane, state)}</span>
+                  <span className={styles.laneOpen}>{lane.open ? `▲ ${whole(lane.open)}` : ''}</span>
+                  <span className={styles.lanePast}>{lane.past ? `${PAST_MARK} ${whole(lane.past)}` : ''}</span>
                   <span className={styles.laneLines}>{whole(lane.lines)}</span>
                 </ActionButton>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+          {lanes.length ? (
+            <p className={styles.laneKey} aria-hidden="true">
+              ▲ open · {PAST_MARK} got past · lines
+            </p>
+          ) : null}
+        </div>
       </div>
     </Panel>
   );

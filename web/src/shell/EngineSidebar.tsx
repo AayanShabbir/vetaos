@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ActionButton } from '../actions/ActionButton';
 import { pressAction, registerActions, type NamedAction } from '../actions/namedActions';
 import { ENGINE_TAB_LABELS, STATIONS, type EngineTabId } from '../data/shell';
-import { EngineTabIcon, type FrameActions } from './EngineChrome';
+import { EngineTabIcon, useClock, type FrameActions } from './EngineChrome';
 import styles from './EngineSidebar.module.css';
 import { useStation } from './useStation';
 
@@ -21,14 +21,9 @@ function readNarrow(): boolean {
 export function EngineSidebar({ actions }: { actions: FrameActions }) {
   const { activeEngineTab, athenaOpen, previousStation } = useStation();
   const [narrow, setNarrow] = useState(readNarrow);
-  const [clock, setClock] = useState(() => new Date());
+  const clock = useClock();
   const tabRefs = useRef(new Map<EngineTabId, HTMLButtonElement>());
   const prevLabel = STATIONS.find((s) => s.id === previousStation)?.label ?? 'Life';
-
-  useEffect(() => {
-    const id = window.setInterval(() => setClock(new Date()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.engineSide = narrow ? 'narrow' : 'wide';

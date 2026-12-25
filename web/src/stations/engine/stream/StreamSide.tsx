@@ -3,34 +3,38 @@ import { ActionButton } from '../../../actions/ActionButton';
 import { Panel, whole, type Source } from '../../../components/deck';
 import { Btn, Empty, Meta } from '../../../components/kit/kit';
 import type { StreamActions } from './EngineStreamView';
-import { clockText, FAILED, KIND_MARK, KINDS, tookText } from './lines';
+import { clockText, FAILED, KIND_MARK, KINDS, PAST_MARK, tookText } from './lines';
 import { Marked } from './StreamLog';
 import type { StreamState } from './streamStore';
 import styles from './Stream.module.css';
 
 const MOST = 200;
 
-/** What went wrong, the first one on top, because later ones often follow from it. */
+/** What went wrong. What is still open comes first, then the rest, oldest on top: later ones often follow from it. */
 export function StreamFailures({ state, source, actions }: { state: StreamState; source: Source; actions: StreamActions }) {
-  const { hits, lines, names, chosen, question } = state;
-  const failures = useMemo(() => Array.from(hits).filter((place) => lines[place]!.kind === FAILED), [hits, lines]);
+  const { lines, names, chosen, question, loading, open } = state;
+  const failures = useMemo(
+    () => [...state.failures.filter((place) => open.has(place)), ...state.failures.filter((place) => !open.has(place))],
+    [state.failures, open],
+  );
+  const still = failures.filter((place) => open.has(place)).length;
   return (
-    <Panel title={failures.length ? `Failures, ${whole(failures.length)}` : 'Failures'} source={source} className={styles.failures} data-testid="stream-failures">
+    <Panel title={failures.length ? `Failures, ${whole(still)} of ${whole(failures.length)} open` : 'Failures'} source={source} className={styles.failures} data-testid="stream-failures">
       {failures.length ? (
         <ol className={styles.failList}>
           {failures.slice(0, MOST).map((place) => {
             const line = lines[place]!;
             return (
               <li key={place}>
-                <ActionButton className={styles.fail} aria-current={chosen?.to === place || undefined} action={actions.goTo} arg={String(place)}>
+                <ActionButton className={styles.fail} data-open={open.has(place) || undefined} aria-current={chosen?.to === place || undefined} action={actions.goTo} arg={String(place)}>
                   <span className={styles.failMark} aria-hidden="true">
-                    ▲
+                    {open.has(place) ? KIND_MARK.failed : PAST_MARK}
                   </span>
                   <span className={styles.failText}>
                     <Marked text={line.text} wanted={question.text} />
                   </span>
                   <Meta className={styles.failAbout}>
-                    {clockText(line.at).slice(0, 8)} · {names.runs[line.run]?.name} · {names.tools[line.tool]}
+                    {clockText(line.at).slice(0, 8)} · {names.runs[line.run]?.name} · {names.tools[line.tool]} · {open.has(place) ? 'open' : 'got past'}
                   </Meta>
                 </ActionButton>
               </li>
@@ -43,7 +47,7 @@ export function StreamFailures({ state, source, actions }: { state: StreamState;
           ) : null}
         </ol>
       ) : (
-        <Empty title={source.state === 'unknown' ? 'Not known' : 'No line here failed'} />
+        <Empty title={loading ? 'Reading the lines' : 'No line here failed'} loading={loading} />
       )}
     </Panel>
   );
@@ -51,7 +55,7 @@ export function StreamFailures({ state, source, actions }: { state: StreamState;
 
 /**
  * One line in full, with what the same run did just before and after it. An ultrawide window always has
- * room for it, so there it shows the newest failure until the owner chooses.
+ * room for it, so there it shows the newest open failure until the owner chooses, or else the newest one.
  */
 export function StreamLinePanel({
   state,
@@ -64,11 +68,8 @@ export function StreamLinePanel({
   actions: StreamActions;
   wide: boolean;
 }) {
-  const { chosen, hits, lines, names, until } = state;
-  const newest = useMemo(() => {
-    for (let place = hits.length - 1; place >= 0; place -= 1) if (lines[hits[place]!]!.kind === FAILED) return hits[place]!;
-    return null;
-  }, [hits, lines]);
+  const { chosen, lines, names, until, failures, open, loading } = state;
+  const newest = failures.filter((place) => open.has(place)).at(-1) ?? failures.at(-1) ?? null;
   const at = chosen?.to ?? newest;
   const line = at === null ? undefined : lines[at];
   const reach = wide ? 12 : 3;
@@ -85,22 +86,25 @@ export function StreamLinePanel({
   if (!line || at === null) {
     return (
       <Panel title="Chosen line" source={source} className={styles.detail} data-testid="stream-line">
-        <Empty title="No line is chosen">
-          <p>Press a line, a mark in the waterfall, or f for the first failure.</p>
+        <Empty title={loading ? 'Reading the lines' : 'No line is chosen'} loading={loading}>
+          {loading ? null : <p>Press a line, a mark in the waterfall, or f for the first failure.</p>}
         </Empty>
       </Panel>
     );
   }
   const run = names.runs[line.run];
   const kind = KINDS[line.kind]!;
+  const past = line.kind === FAILED && !open.has(at);
+  const word = chosen ? 'Line' : past ? 'Newest failure, line' : 'Open failure, line';
+  const markOf = (index: number) => (lines[index]!.kind === FAILED && !open.has(index) ? PAST_MARK : KIND_MARK[KINDS[lines[index]!.kind]!]);
   return (
-    <Panel title={`${chosen ? 'Line' : 'Newest failure, line'} ${whole(at + 1)}`} source={source} className={styles.detail} data-testid="stream-line">
-      <p className={styles.full} data-kind={kind}>
-        <span aria-hidden="true">{KIND_MARK[kind]}</span> <span className={styles.fullKind}>{kind}</span> {line.text}
+    <Panel title={`${word} ${whole(at + 1)}`} source={source} className={styles.detail} data-testid="stream-line">
+      <p className={styles.full} data-kind={kind} data-past={past || undefined}>
+        <span aria-hidden="true">{markOf(at)}</span> <span className={styles.fullKind}>{kind}</span> {line.text}
       </p>
       <div className={styles.about}>
         <Meta>
-          {[run?.name, run?.by, names.tools[line.tool], clockText(line.at), line.took === null ? null : `took ${tookText(line.took)}`]
+          {[run?.name, run?.by, names.tools[line.tool], clockText(line.at), line.took === null ? null : `took ${tookText(line.took)}`, past ? 'the run got past it' : null]
             .filter(Boolean)
             .join(' · ')}
         </Meta>
@@ -114,11 +118,13 @@ export function StreamLinePanel({
         </span>
       </div>
       <ol className={styles.around} aria-label={`${run?.name}, around this line`}>
-        {around.map((index) => (
-          <li key={index} data-kind={KINDS[lines[index]!.kind]} data-here={index === at || undefined}>
+        {around.map((index, place) => (
+          <li key={index} data-near={Math.abs(place - around.indexOf(at)) <= 1 || undefined} data-kind={KINDS[lines[index]!.kind]} data-here={index === at || undefined} data-past={(lines[index]!.kind === FAILED && !open.has(index)) || undefined}>
             <span>{clockText(lines[index]!.at)}</span>
-            <span aria-hidden="true">{KIND_MARK[KINDS[lines[index]!.kind]!]}</span>
-            <span className={styles.aroundText}>{lines[index]!.text}</span>
+            <span className={styles.aroundMark} aria-hidden="true">
+              {markOf(index)}
+            </span>
+            <span className={styles.aroundText} title={lines[index]!.text}>{lines[index]!.text}</span>
           </li>
         ))}
       </ol>

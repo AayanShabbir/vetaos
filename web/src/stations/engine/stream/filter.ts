@@ -41,6 +41,16 @@ export interface StreamFilter {
 const searched = (line: StreamLine, names: StreamNames) =>
   `${names.runs[line.run]?.name ?? ''} ${names.tools[line.tool] ?? ''} ${line.text}`.toLowerCase().replaceAll('\n', ' ');
 
+/** One line against a question, as the grid asks it: a lane does not leave itself out. For the few open failures. */
+export function fitsGrid(line: StreamLine, names: StreamNames, { tools, runs, kinds, text }: Question, by: Grid['by']): boolean {
+  const other = by === 'run' ? tools : runs;
+  return (
+    (!other || other.has(by === 'run' ? line.tool : line.run)) &&
+    (!kinds || kinds.has(line.kind)) &&
+    searched(line, names).includes(text.toLowerCase())
+  );
+}
+
 interface Exports {
   memory: WebAssembly.Memory;
   room: (bytes: number) => number;

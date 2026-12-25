@@ -1,11 +1,15 @@
-import type { LedgerRun } from '../../../ledger/ledgerContract';
+import type { LedgerRun, LedgerRunState } from '../../../ledger/ledgerContract';
 
-export type LineKind = 'says' | 'call' | 'output' | 'done' | 'failed' | 'waits';
+export type LineKind = 'says' | 'call' | 'output' | 'done' | 'failed' | 'waits' | 'state';
 
 /** The place in this list is the number the filter uses, so filter.rs has the same order. */
-export const KINDS: readonly LineKind[] = ['says', 'call', 'output', 'done', 'failed', 'waits'];
+export const KINDS: readonly LineKind[] = ['says', 'call', 'output', 'done', 'failed', 'waits', 'state'];
+export const CALL = KINDS.indexOf('call');
+export const DONE = KINDS.indexOf('done');
 export const FAILED = KINDS.indexOf('failed');
 export const WAITS = KINDS.indexOf('waits');
+/** What the ledger says of a run that is neither at work nor ended well or badly: queued, stopping, cancelled. */
+export const STATE = KINDS.indexOf('state');
 
 /** A mark for each kind, so that none is told by colour alone. */
 export const KIND_MARK: Record<LineKind, string> = {
@@ -15,7 +19,10 @@ export const KIND_MARK: Record<LineKind, string> = {
   done: '■',
   failed: '▲',
   waits: '◆',
+  state: '○',
 };
+/** A failure that the run got past. Hollow and in steel: red is only for one that is still open. */
+export const PAST_MARK = '△';
 
 export interface StreamLine {
   /** Milliseconds since 1970. */
@@ -33,6 +40,13 @@ export interface StreamRun {
   name: string;
   /** Who runs it. Null when the source does not say. */
   by: string | null;
+  /** What it works on, and the ledger's own word for its state. The sample has neither. */
+  what?: string;
+  state?: string;
+  /** When it began and ended, as the ledger says. The end is null while it is at work, and absent when it is not known. */
+  span?: { from: number; to?: number | null };
+  /** Runs with the same number try the same work, so a later one can get past a failure of an earlier one. */
+  work?: number;
 }
 
 export interface StreamNames {
@@ -67,6 +81,22 @@ export function lineText(line: StreamLine, names: StreamNames): string {
   ].join('\t');
 }
 
+const ENDED: Partial<Record<LedgerRunState, number>> = { succeeded: DONE, failed: FAILED, cancelled: STATE };
+
+function endOf({ state, ended_at }: LedgerRun): number | null | undefined {
+  if (ended_at !== null) return Date.parse(ended_at);
+  return state === 'running' || state === 'stopping' ? null : undefined;
+}
+
+/** One line for a run without an end time. Only `running` is a call that is still open. */
+function openLine({ command_id: work, state }: LedgerRun): { kind: number; text: string } {
+  if (state === 'running') return { kind: CALL, text: `${work} is running` };
+  if (state === 'unknown') return { kind: STATE, text: `${work}: state not known` };
+  const ended = ENDED[state];
+  if (ended !== undefined) return { kind: ended, text: `${work} ${state}, end time not known` };
+  return { kind: STATE, text: `${work} is ${state}` };
+}
+
 /**
  * What the Engine ledger says about runs, as lines. It knows only when a run started and how it
  * ended, so that is all there is: no line is made up for what happened in between.
@@ -74,13 +104,36 @@ export function lineText(line: StreamLine, names: StreamNames): string {
 export function ledgerLines(runs: readonly LedgerRun[]): { lines: StreamLine[]; names: StreamNames } {
   const lines = runs.flatMap((run, index): StreamLine[] => {
     const start = Date.parse(run.started_at);
-    const end = run.ended_at === null ? null : Date.parse(run.ended_at);
-    const base = { run: index, tool: 0 };
-    const first = { ...base, at: start, kind: KINDS.indexOf('call'), text: `${run.command_id} started`, took: null };
-    if (end === null) return [{ ...first, text: `${run.command_id} ${run.state}` }];
-    const kind = run.state === 'failed' ? FAILED : KINDS.indexOf('done');
-    return [first, { ...base, at: end, kind, text: `${run.command_id} ${run.state}`, took: Math.max(0, end - start) }];
+    const base = { run: index, tool: 0, took: null };
+    if (run.ended_at === null) return [{ ...base, at: start, ...openLine(run) }];
+    const end = Date.parse(run.ended_at);
+    const kind = ENDED[run.state] ?? STATE;
+    const how = run.state in ENDED ? run.state : 'ended, result not known';
+    return [
+      { ...base, at: start, kind: CALL, text: `${run.command_id} started` },
+      { ...base, at: end, kind, text: `${run.command_id} ${how}`, took: Math.max(0, end - start) },
+    ];
   });
   lines.sort((a, b) => a.at - b.at);
-  return { lines, names: { runs: runs.map((run) => ({ name: run.run_id, by: null })), tools: ['ledger'] } };
+  const work = runs.map((run) => runs.findIndex((one) => one.command_id === run.command_id));
+  return {
+    lines,
+    names: {
+      runs: runs.map((run, index) => ({
+        name: run.run_id,
+        by: null,
+        what: run.command_id,
+        state: run.state === 'unknown' ? 'not known' : run.state,
+        work: work[index],
+        span: run.state === 'queued' ? undefined : { from: Date.parse(run.started_at), to: endOf(run) },
+      })),
+      tools: ['ledger'],
+    },
+  };
+}
+
+/** The same line in a newer read, where every place can be another one. -1 when it is gone. */
+export function sameLine(line: StreamLine, names: StreamNames, lines: readonly StreamLine[], next: StreamNames): number {
+  const name = names.runs[line.run]?.name;
+  return lines.findIndex((one) => next.runs[one.run]?.name === name && (one.took === null) === (line.took === null));
 }
