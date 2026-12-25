@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import { DOC_COLOR_LITERALS } from '../../../tokens/docLiterals';
@@ -9,8 +9,8 @@ import { KNOWLEDGE_DOCS } from '../../../data/knowledge';
 import { StationProvider } from '../../../shell/useStation';
 import { StationWindow } from '../../../shell/StationWindow';
 import { KnowledgeStation } from '../KnowledgeStation';
-import { knowledgeAnchorForId, knowledgeDocAnchorId } from '../knowledgeAnchor';
-import { selectKnowledge } from '../knowledgeSelection';
+import { knowledgeDocAnchorId } from '../knowledgeAnchor';
+import { clearTrail, selectKnowledge, useKnowledgeFocus } from '../knowledgeSelection';
 
 function renderKnowledge(readState?: 'denied' | 'empty' | 'unavailable') {
   return render(
@@ -39,7 +39,7 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
     expect(screen.getByTestId('knowledge-graph-source')).toHaveTextContent(
       'Savant Olympus · Unavailable · Olympus read port not built · as of —',
     );
-    expect(screen.getByTestId('knowledge-obsidian-note')).toHaveTextContent('Notes live in Obsidian');
+    expect(screen.getByTestId('knowledge-obsidian-note')).toHaveTextContent('Notes live in Trilium');
     expect(document.querySelector('#knowledge-olympus-window')).toBeNull();
     expect(document.body.textContent).not.toMatch(/VetaOS Design System|Kahn Topological|14 notes/);
   });
@@ -121,38 +121,32 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
 
   it('T13: Knowledge files contain zero forbidden CSS/DOM patterns and zero --apple-* tokens', () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
-    const css = readFileSync(join(dir, 'KnowledgeStation.module.css'), 'utf8');
-    expect(css).not.toMatch(new RegExp(`!${'important'}`));
-    expect(css).not.toMatch(/#[A-Za-z_-]/);
-    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(css).not.toMatch(/rgba?\(/);
-    expect(css).not.toMatch(/https?:\/\//);
-    expect(css).not.toMatch(/var\(--apple-/);
-    expect(css).not.toMatch(/#0a84ff/i);
-    expect(css).not.toMatch(/rgb\(\s*10\s*,\s*132\s*,\s*255/i);
-    expect(css).not.toMatch(/var\(--apple-font\)/);
-    expect(css).not.toMatch(/var\(--apple-system-blue\)/);
-    expect(css).not.toMatch(/--apple-(?!\*)/);
-    expect(css).not.toMatch(/expression\s*\(/);
-    expect(css).not.toMatch(/javascript:/i);
-    expect(css).not.toMatch(/behavior\s*:/);
-    expect(css).not.toMatch(/@import\b/);
-    expect(css).toContain('--surface-scrim-dark');
-    expect(css).toMatch(/\.knFile\.isSelected:focus-visible\s*\{[^}]*--hv-focus-ring/);
-    const nonZeroRadii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g))
-      .map((m) => m[1]!.trim())
-      .filter(
-        (val) =>
-          val !== '0' &&
-          val !== '50%' &&
-          val !== 'var(--cut-panel) 0' &&
-          val !== 'var(--cut-control) 0',
-      );
-    expect(nonZeroRadii, 'KnowledgeStation.module.css unexpected border-radius').toEqual([]);
-    expect(css, '@media prefers-reduced-motion').toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)/,
+    const files = (readdirSync(dir, { recursive: true }) as string[]).filter((file) => !file.startsWith('__tests__'));
+    const read = (pattern: RegExp) =>
+      files.filter((file) => pattern.test(file)).map((file) => [file, readFileSync(join(dir, file), 'utf8')] as const);
+    const sheets = read(/\.css$/);
+    expect(sheets.length).toBeGreaterThan(1);
+    for (const [file, css] of sheets) {
+      expect(css, file).not.toMatch(new RegExp(`!${'important'}`));
+      expect(css, file).not.toMatch(/#[A-Za-z_-]/);
+      expect(css, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(css, file).not.toMatch(/rgba?\(/);
+      expect(css, file).not.toMatch(/https?:\/\//);
+      expect(css, file).not.toMatch(/--apple-/);
+      expect(css, file).not.toMatch(/expression\s*\(/);
+      expect(css, file).not.toMatch(/javascript:/i);
+      expect(css, file).not.toMatch(/behavior\s*:/);
+      expect(css, file).not.toMatch(/@import\b/);
+      const radii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g)).map((m) => m[1]!.trim());
+      expect(radii.filter((value) => value !== '0'), `${file} unexpected border-radius`).toEqual([]);
+    }
+    const station = sheets.find(([file]) => file === 'KnowledgeStation.module.css')![1];
+    expect(station).toContain('--surface-scrim-dark');
+    expect(station, '@media prefers-reduced-motion').toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+    expect(station, ":root[data-motion='reduced']").toMatch(/:root\[data-motion='reduced'\]/);
+    expect(sheets.map(([, css]) => css).join('\n')).toMatch(
+      /\.row\[aria-current='true'\]:focus-visible\s*\{[^}]*--hv-focus-ring/,
     );
-    expect(css, ":root[data-motion='reduced']").toMatch(/:root\[data-motion='reduced'\]/);
 
     const forbidden = [
       new RegExp(`dangerouslySet${'InnerHTML'}`),
@@ -160,29 +154,14 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
       new RegExp(`insertAdjacent${'HTML'}`),
       new RegExp(`eval${'\\('}`),
     ];
-    const tsxFiles = [
-      'KnowledgeStation.tsx',
-      'knowledgeAnchor.ts',
-      'knowledgeSelection.ts',
-      'index.ts',
-    ];
-    for (const file of tsxFiles) {
-      const src = readFileSync(join(dir, file), 'utf8');
+    for (const [file, src] of read(/\.tsx?$/)) {
       expect(src, file).not.toMatch(/--apple-/);
-      expect(src, file).not.toMatch(forbidden[0]!);
-      expect(src, file).not.toMatch(forbidden[1]!);
-      expect(src, file).not.toMatch(forbidden[2]!);
-      expect(src, file).not.toMatch(forbidden[3]!);
+      for (const rx of forbidden) expect(src, file).not.toMatch(rx);
       expect(src, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
       expect(src, file).not.toMatch(/\brgba?\(|\bhsla?\(/);
       expect(src, file).not.toMatch(/https?:\/\//);
       expect(src, file).not.toMatch(/\bnew Function\b/);
-    }
-    for (const file of ['KnowledgeStation.tsx']) {
-      const src = readFileSync(join(dir, file), 'utf8');
-      for (const rx of forbidden) {
-        expect(src).not.toMatch(rx);
-      }
+      expect(src, `${file} uses the removed backdrop`).not.toMatch(/shell\/(planet|PlanetAnchorLayer|solar)|__vetaSolar/);
     }
   });
 
@@ -340,10 +319,9 @@ describe('P6b Knowledge shipped data record contract (review-08)', () => {
   });
 });
 
-describe('P6b Knowledge station live URL and pending anchor contracts (review-09)', () => {
+describe('P6b Knowledge station live URL and outside selection contracts (review-09)', () => {
   afterEach(() => {
-    delete window.__vetaSolar;
-    delete window.__planetPendingAnchor;
+    clearTrail();
     vi.restoreAllMocks();
   });
 
@@ -360,34 +338,12 @@ describe('P6b Knowledge station live URL and pending anchor contracts (review-09
     expect(lastUrl).toContain('knowledge=outline');
   });
 
-  it('KnowledgeStation focuses the vetaos-design-system doc anchor and sets window.__planetPendingAnchor', () => {
-    const anchorSpy = vi.fn();
-    window.__vetaSolar = {
-      getState: () => ({
-        mode: 'webgl',
-        focus: 'saturn',
-        settled: true,
-        frameCount: 1,
-        texturedFrames: 1,
-        running: true,
-        fallbackReason: null,
-      }),
-      setFocus: vi.fn(),
-      setAnchor: anchorSpy,
-    } as unknown as typeof window.__vetaSolar;
-    const docId = knowledgeDocAnchorId('vetaos-design-system');
-    selectKnowledge(docId);
-    render(
-      <MemoryRouter initialEntries={['/knowledge']}>
-        <StationProvider>
-          <KnowledgeStation />
-        </StationProvider>
-      </MemoryRouter>,
-    );
-    expect(anchorSpy).toHaveBeenCalledWith(knowledgeAnchorForId(docId));
-    expect(window.__planetPendingAnchor).toEqual(knowledgeAnchorForId(docId));
-    const expected = knowledgeAnchorForId(docId);
-    expect(window.__planetPendingAnchor).toEqual(expected);
+  it('opens a note that was selected from outside, by its anchor id, and keeps it in view', () => {
+    selectKnowledge(knowledgeDocAnchorId('kiln-shelf-wash'));
+    const { result } = renderHook(() => useKnowledgeFocus());
+    renderKnowledge();
+    expect(within(screen.getByTestId('knowledge-reader')).getByRole('heading', { name: 'Shelf wash' })).toBeVisible();
+    expect(result.current).toBe('kiln-shelf-wash');
   });
 });
 
@@ -437,7 +393,8 @@ describe('P6b Knowledge station testid population (restored)', () => {
     const testIds = Array.from(panel.querySelectorAll('[data-testid]')).map((el) =>
       el.getAttribute('data-testid'),
     );
-    expect(testIds).toEqual([
+    // Rows of notes have an id each. Their number depends on the notes, so they are not listed here.
+    expect(testIds.filter((id) => !id!.startsWith('knowledge-item-'))).toEqual([
       'knowledge-station',
       'knowledge-back',
       'knowledge-title',
@@ -451,11 +408,25 @@ describe('P6b Knowledge station testid population (restored)', () => {
       'knowledge-tab-properties',
       'menubar-word-properties',
       'knowledge-body',
+      'knowledge-trail',
+      'knowledge-previous',
+      'knowledge-search-panel',
+      'knowledge-search-input',
+      'knowledge-search-button',
+      'knowledge-stale',
+      'knowledge-stale-limit',
+      'knowledge-orphans',
+      'knowledge-map',
+      'knowledge-decisions',
+      'knowledge-reader',
+      'knowledge-reader-text',
+      'knowledge-mark-checked',
+      'knowledge-reader-close',
       'knowledge-graph-state',
       'knowledge-graph-source',
-      'knowledge-route-connections',
       'knowledge-open-connections',
       'knowledge-scope-caption',
+      'knowledge-route-connections',
       'knowledge-obsidian-note',
     ]);
   });

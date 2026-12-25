@@ -1,0 +1,123 @@
+.timeline {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.head h3 {
+  margin: 0;
+  font: 500 var(--type-label-size)/16px var(--font-mono);
+}
+
+.lanes {
+  position: relative;
+}
+
+.lanes > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.axis,
+.tick {
+  stroke: var(--border-hairline-strong);
+}
+
+.today {
+  stroke: var(--text-secondary);
+  stroke-dasharray: 2 2;
+}
+
+.lanes text {
+  fill: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.stem {
+  fill: none;
+  stroke: var(--hv-edge-dim);
+}
+
+.stem[data-on] {
+  stroke: var(--hv-accent);
+}
+
+.stem .replaced {
+  stroke: var(--text-secondary);
+  stroke-dasharray: 4 2;
+}
+
+.names {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: var(--hv-surface);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.name[data-bare] {
+  height: 12px;
+  padding: 0;
+  background: transparent;
+}
+
+.name[data-left] {
+  flex-direction: row-reverse;
+  padding: 0 0 0 4px;
+}
+
+.name svg {
+  width: 12px;
+  height: 12px;
+  fill: var(--text-primary);
+  stroke: var(--text-primary);
+}
+
+.name[data-replaced] {
+  color: var(--text-secondary);
+}
+
+.name[data-replaced] svg {
+  fill: var(--hv-surface);
+  stroke: var(--text-secondary);
+}
+
+.name[data-replaced] span {
+  text-decoration: line-through;
+}
+
+.name:hover {
+  background: var(--surface-control-hover);
+}
+
+.name[aria-current='true'] {
+  background: var(--surface-node-selected);
+  color: var(--text-primary);
+}
+
+.name:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+}

@@ -50,7 +50,7 @@ export const KNOWLEDGE_FOLDERS: readonly { type: KnowledgeDocType; label: string
 export const OLYMPUS_META_MAP: Record<string, { title: string; meta: string }> = {
   'savant-knowledge-dep-surface': {
     title: 'Knowledge Graph',
-    meta: '16 ctx_repos · 4,016 ctx_files · 4,341 ctx_chunks · Lazy Abilities (-54% prompt tokens) · Read-only prototype portal slot',
+    meta: 'Example entry · counts not read in this build · read-only',
   },
   'savant-checker-audit': {
     title: 'Savant Olympus Console · MCP Bridges 8091–8095',
@@ -58,11 +58,11 @@ export const OLYMPUS_META_MAP: Record<string, { title: string; meta: string }> =
   },
   'savant-abilities-completion': {
     title: 'Savant Abilities :8092 · Lazy Repo Bindings',
-    meta: '-54% prompt tokens via lazy tool schemas · Zero eager bloat across 7 Engine harnesses',
+    meta: 'Example entry · tool schemas load when they are asked for',
   },
   'savant-researcher-audit': {
     title: 'Savant Context AST :8093 · Symbol & Vector Index',
-    meta: '4,016 indexed files · AST symbol lookup + semantic pgvector retrieval across VetaVault & repos',
+    meta: 'Example entry · symbol lookup and vector search over notes and code',
   },
 };
 
@@ -349,15 +349,15 @@ export const KNOWLEDGE_DOCS: readonly KnowledgeDoc[] = [
     tags: ['#savant-kg', '#wcag-aa'],
     links: ['savant-knowledge-dep-surface', 'savant-checker-audit'],
     authority: 'Savant/savant-abilities-completion.md',
-    scope: 'DRY policy assets & strict on-demand repo binding (~54% prompt token reduction)',
+    scope: 'DRY policy assets & strict on-demand repo binding (fewer prompt tokens)',
     sections: [
       {
         heading: 'Shared Operational Policies & Lazy Repo Binding',
         paragraphs: [
-          'Refactored 10 fleet personas onto shared single-source policy assets (reporting, evidence, communications, knowledge, operations) and moved repo constraints to strict on-demand repo_id binding.',
+          'Moved the fleet personas onto shared single-source policy assets (reporting, evidence, communications, knowledge, operations) and moved repo constraints to strict on-demand repo_id binding.',
         ],
         bullets: [
-          'Mean plain persona prompt reduced from 5,149 tokens to 2,389 tokens (~54% smaller).',
+          'The plain persona prompt is shorter. The size is not measured in this build.',
           'Explicit repo_id still resolves full repo rules (designer+repo.vetaos) only when scoped.',
         ],
       },
@@ -377,7 +377,7 @@ export const KNOWLEDGE_DOCS: readonly KnowledgeDoc[] = [
       {
         heading: 'Cartesian Graph Fan-Out Root Cause',
         paragraphs: [
-          'Audits /api/context/research across pgvector semantic search, SQLite AST search, memory banks, and /run/savant/codegraph.sock Unix socket worker timeouts.',
+          'Audits /api/context/research across pgvector semantic search, SQLite AST search, memory banks, and worker timeouts.',
         ],
         bullets: [
           'Explicit canonical repo scoping avoids Cartesian ThreadPool fan-out across indexed repos.',
@@ -403,7 +403,7 @@ export const KNOWLEDGE_DOCS: readonly KnowledgeDoc[] = [
           'Independent cross-check of SSE MCP bridges (:8091–:8095), X-App-Name header gating on :8090, and Postgres ctx_repos / ctx_files / ctx_chunks posture.',
         ],
         bullets: [
-          'PostgreSQL baseline: 16 ctx_repos, 4,016 ctx_files, 4,341 ctx_chunks, 34 workspaces.',
+          'Example baseline: counts are not read in this build.',
           'Zero container shadow conflicts on ports 8091–8095.',
         ],
       },
@@ -487,7 +487,7 @@ export function olympusStageForDoc(docId: string): { title: string; meta: string
   return (
     OLYMPUS_META_MAP[docId] ?? {
       title: 'Knowledge Graph',
-      meta: '16 ctx_repos · 4,016 ctx_files · 4,341 ctx_chunks · Lazy Abilities (-54% prompt tokens) · Read-only prototype portal slot',
+      meta: 'Example entry · counts not read in this build · read-only',
     }
   );
 }

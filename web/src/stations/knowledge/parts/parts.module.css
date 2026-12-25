@@ -1,0 +1,441 @@
+/* Marks: the same shapes as on the map. */
+.mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: var(--text-secondary);
+}
+
+.mark[data-kind='checked'] {
+  fill: var(--text-secondary);
+  stroke: none;
+}
+
+.mark[data-kind='decision'] {
+  fill: var(--text-primary);
+  stroke: var(--text-primary);
+}
+
+.mark[data-kind='stale'],
+.mark[data-stale] {
+  fill: none;
+  stroke: var(--hv-status-attention);
+}
+
+.mark[data-kind='undated'] {
+  stroke: var(--text-tertiary);
+}
+
+/* Panel sizes in the side columns. */
+.tall {
+  flex: 3 1 0;
+  min-height: 0;
+}
+
+.half {
+  flex: 1 1 0;
+  min-height: 112px;
+}
+
+.short {
+  flex: none;
+}
+
+.tall > div,
+.half > div,
+.short > div {
+  gap: 8px;
+}
+
+/* Rows of notes. */
+.rows {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 4px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--surface-control-hover);
+}
+
+.row[aria-current='true'] {
+  background: var(--surface-node-selected);
+}
+
+.row:focus-visible,
+.row[aria-current='true']:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.rowTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.more {
+  padding: 0 8px;
+}
+
+.copy {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.block {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.blockHead {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  font: 500 var(--type-label-size)/16px var(--font-mono);
+}
+
+/* The question and its answer. */
+.ask {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.ask > label {
+  flex: 1;
+  min-width: 0;
+}
+
+.tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.answer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.asked {
+  margin: 0;
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.quotes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quotes li {
+  border-left: 1px solid var(--border-hairline-strong);
+  padding-left: 12px;
+}
+
+.quotes p {
+  margin: 0;
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+}
+
+.cite {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 8px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cite .rowTitle {
+  text-decoration: underline;
+  text-decoration-color: var(--border-hairline-strong);
+  text-underline-offset: 4px;
+}
+
+.cite .rowMeta {
+  grid-column: 2;
+}
+
+.cite:hover {
+  color: var(--text-primary);
+}
+
+.cite:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+}
+
+.citeMark {
+  width: 16px;
+  border: 1px solid var(--border-hairline-strong);
+  color: var(--text-primary);
+  line-height: 14px;
+  text-align: center;
+}
+
+/* The stale finder. */
+.figureLine {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.figure {
+  font: 500 var(--type-display-size)/32px var(--font-mono);
+}
+
+.profile {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile > svg {
+  display: block;
+  width: 100%;
+  height: 40px;
+  border-bottom: 1px solid var(--border-hairline-strong);
+}
+
+.fresh {
+  fill: var(--hv-status-working);
+}
+
+.old {
+  fill: none;
+  stroke: var(--hv-status-attention);
+  vector-effect: non-scaling-stroke;
+}
+
+.profile input {
+  width: calc(100% + 8px);
+  height: 16px;
+  margin: 0 -4px;
+  appearance: none;
+  background: transparent;
+  cursor: ew-resize;
+}
+
+.profile input::-webkit-slider-runnable-track {
+  height: 16px;
+  background: linear-gradient(var(--hv-edge-dim), var(--hv-edge-dim)) 0 50% / 100% 1px no-repeat;
+}
+
+.profile input::-moz-range-track {
+  height: 1px;
+  background: var(--hv-edge-dim);
+}
+
+.profile input::-webkit-slider-thumb {
+  width: 8px;
+  height: 16px;
+  border: 1px solid var(--hv-accent);
+  border-radius: 0;
+  appearance: none;
+  background: var(--hv-surface);
+}
+
+.profile input::-moz-range-thumb {
+  width: 6px;
+  height: 14px;
+  border: 1px solid var(--hv-accent);
+  border-radius: 0;
+  background: var(--hv-surface);
+}
+
+.profile input:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-secondary);
+}
+
+/* The trail. */
+.trail {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  min-height: 40px;
+  border-block: 1px solid var(--hv-edge-dim);
+}
+
+.trailTitle {
+  flex: none;
+  font-weight: 500;
+}
+
+.trail ol {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.trail li {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.via {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+}
+
+.trail li + li .via::before,
+.trail li + li .via::after {
+  width: 12px;
+  margin-right: 8px;
+  border-top: 1px dashed var(--border-hairline-strong);
+  content: '';
+}
+
+.trail li + li .via::after {
+  margin: 0 0 0 8px;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  border: 1px solid var(--border-hairline-strong);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.step:hover {
+  border-color: var(--hv-accent);
+  background: var(--surface-control-hover);
+}
+
+.step[aria-current='step'] {
+  background: var(--surface-node-selected);
+}
+
+.step:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 1px;
+}
+
+.stepNumber {
+  min-width: 18px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* The reader. */
+.noteHead {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.noteHead h3 {
+  margin: 0;
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.prose {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prose section:focus {
+  outline: none;
+}
+
+.prose h4 {
+  margin: 0;
+  color: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.prose p {
+  max-width: 68ch;
+  margin: 0;
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.outcome {
+  margin: 0;
+}
+
+.outcome > span {
+  align-items: baseline;
+  white-space: normal;
+}
+
+.natural {
+  flex: 0 1 auto;
+}
