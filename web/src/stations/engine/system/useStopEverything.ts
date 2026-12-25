@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Source } from '../../../components/deck';
 import { createRequestAdapter } from '../../../requests/requestAdapter';
 import type { RequestPage, RequestRow, RequestState } from '../../../requests/requestContract';
@@ -14,14 +14,25 @@ const UNFINISHED: ReadonlySet<RequestState> = new Set<RequestState>(['active', '
 /** What the engine's stop-all route ends: every unfinished request, and runs that outlived theirs. */
 export const willStop = (row: RequestRow) => UNFINISHED.has(row.state) || row.run_states.length > 0;
 
-/** The runs that take one of the places the engine has. A queued run takes none. */
-const working = (rows: readonly RequestRow[]) =>
-  rows.flatMap((row) => row.run_states).filter((state) => state !== 'queued').length;
+/**
+ * How many of them still have runs. The engine lists the different states of the runs of a request, each once,
+ * so two running runs read as one `running`: runs cannot be counted here, only requests that have some.
+ */
+export const withRuns = (rows: readonly RequestRow[]) => rows.filter((row) => row.run_states.length > 0).length;
+
+const watchTab = (onChange: () => void) => {
+  document.addEventListener('visibilitychange', onChange);
+  return () => document.removeEventListener('visibilitychange', onChange);
+};
+/** False while the tab is hidden: nothing is read, timed or held then. */
+export const useAwake = () => useSyncExternalStore(watchTab, () => !document.hidden);
 
 export interface StopList {
   rows: RequestRow[];
   /** There are more than were read. */
   more: boolean;
+  /** When the oldest page of it was read. */
+  asOf: string;
 }
 
 type Step = 'idle' | 'listing' | 'confirm' | 'sending';
@@ -45,20 +56,26 @@ export function useStopEverything() {
   const [step, setStep] = useState<Step>('idle');
   const [note, setNote] = useState<string | null>(null);
   const open = useRef(true);
+  const awake = useAwake();
+  // Two reads can overtake each other. An answer older than the one on screen is dropped.
+  const asked = useRef(0);
+  const shown = useRef(0);
 
   const read = useCallback(async () => {
-    if (!adapter) return false;
+    if (!adapter) return;
+    const turn = ++asked.current;
     const answer = await adapter.list();
-    if (!open.current) return false;
+    if (!open.current || turn < shown.current) return;
+    shown.current = turn;
     if (answer.state === 'live') {
       setSource({ state: 'live', asOf: answer.fetched_at });
       setPage(answer.data);
-      return true;
+      return;
     }
     if (answer.state === 'old') {
       setSource({ state: 'stale', asOf: answer.fetched_at, reason: 'The last answer is too old to act on.' });
       setPage(answer.data);
-      return false;
+      return;
     }
     const last = 'last' in answer ? answer.last : null;
     setSource(
@@ -67,20 +84,38 @@ export function useStopEverything() {
         : { state: 'unknown', asOf: null, reason: noDataReason(answer) },
     );
     setPage(last?.data ?? null);
-    return false;
   }, [adapter]);
 
   useEffect(() => {
     open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!awake || !adapter) return;
     // The first read starts after mount, like every later one.
     const first = window.setTimeout(() => void read(), 0);
     const timer = window.setInterval(() => void read(), REREAD_MS);
     return () => {
-      open.current = false;
       window.clearTimeout(first);
       window.clearInterval(timer);
     };
-  }, [read]);
+  }, [read, awake, adapter]);
+
+  // A read that never comes back must not leave the last answer live for ever.
+  useEffect(() => {
+    if (!awake || source.state !== 'live' || source.asOf === null) return;
+    const { asOf } = source;
+    const left = Date.parse(asOf) + MAX_AGE_MS - Date.now();
+    const timer = window.setTimeout(
+      // Only this answer gets old: a newer one can have come in the same moment.
+      () => setSource((now) => (now === source ? { state: 'stale', asOf, reason: 'The engine has not answered since then.' } : now)),
+      Math.max(0, left),
+    );
+    return () => window.clearTimeout(timer);
+  }, [source, awake]);
 
   /** Reads the whole list again, because the one on screen can be seconds old. Without it nothing is asked. */
   const prepare = useCallback(async () => {
@@ -89,6 +124,7 @@ export function useStopEverything() {
     setNote(null);
     const rows = new Map<string, RequestRow>();
     let before: string | null = null;
+    let asOf = '';
     for (let count = 0; count < MAX_PAGES; count += 1) {
       const answer = await adapter.list(before);
       if (!open.current) return;
@@ -98,11 +134,12 @@ export function useStopEverything() {
         void read();
         return;
       }
+      asOf ||= answer.fetched_at;
       for (const row of answer.data.requests) if (willStop(row)) rows.set(row.request_id, row);
       before = answer.data.next;
       if (before === null) break;
     }
-    setList({ rows: [...rows.values()], more: before !== null });
+    setList({ rows: [...rows.values()], more: before !== null, asOf });
     setStep('confirm');
   }, [adapter, read]);
 
@@ -143,9 +180,8 @@ export function useStopEverything() {
     /** Why it cannot be used now, or null. */
     blocked: live ? null : (source.reason ?? 'The engine is not live.'),
     linked: adapter !== null,
-    unfinished: live && page ? page.requests.filter(willStop).length : null,
-    working: live && page ? working(page.requests) : null,
-    more: Boolean(page?.next),
+    /** What would stop, as far as the newest page shows. Null when that is not known now. */
+    ahead: live && page ? { rows: page.requests.filter(willStop), more: page.next !== null } : null,
     list,
     step,
     note,
@@ -156,5 +192,3 @@ export function useStopEverything() {
     confirm,
   };
 }
-
-export type StopEverythingState = ReturnType<typeof useStopEverything>;

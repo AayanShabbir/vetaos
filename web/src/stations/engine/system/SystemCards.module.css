@@ -18,6 +18,10 @@
   overflow-wrap: anywhere;
 }
 
+.facts[data-code] {
+  gap: 2px 16px;
+}
+
 .roles {
   width: 100%;
   border-collapse: collapse;
@@ -105,9 +109,13 @@
   flex: 1;
   min-height: 0;
   margin: 0;
+  padding-bottom: 24px;
   overflow: auto;
   color: var(--text-secondary);
   font: 400 var(--type-data-size)/18px var(--font-mono);
+
+  /* The text runs out softly where there is more below, not through the middle of a line. */
+  mask-image: linear-gradient(var(--text-primary) calc(100% - 24px), transparent);
   overflow-wrap: anywhere;
   scrollbar-color: var(--border-hairline-strong) transparent;
   scrollbar-width: thin;
@@ -154,11 +162,19 @@
   }
 }
 
-@media (width >= 2400px) {
+@media (height >= 940px) {
+  .keys {
+    gap: 8px;
+  }
+}
+
+@media (width >= 1600px) {
   .ref {
     display: block;
   }
+}
 
+@media (width >= 2400px) {
   .roles th,
   .roles td {
     height: 28px;

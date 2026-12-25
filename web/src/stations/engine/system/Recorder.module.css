@@ -51,6 +51,34 @@
   filter: var(--deck-glow, none);
 }
 
+/* Where the reading usually is. It stands behind the bars, so what sticks out of it shows. */
+.usual {
+  fill: color-mix(in srgb, var(--border-hairline-strong) 16%, var(--hv-surface));
+}
+
+.legend {
+  display: flex;
+  grid-row: 1;
+  grid-column: 2;
+  gap: 16px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.legend > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.band {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--border-hairline-strong);
+  background: color-mix(in srgb, var(--border-hairline-strong) 16%, var(--hv-surface));
+}
+
 .row {
   display: contents;
 }
@@ -140,6 +168,26 @@
   bottom: 0;
   color: var(--text-tertiary);
   white-space: nowrap;
+}
+
+/* One field for a day that nobody read, so it cannot pass for a quiet day. */
+.over > .blank {
+  inset: 22px 0;
+  display: grid;
+  place-items: center;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--hv-edge-dim) 55%, transparent) 0 1px,
+    transparent 1px 12px
+  );
+}
+
+.over > .blank > span {
+  position: static;
+  padding: 8px 16px;
+  background: var(--hv-surface);
+  color: var(--text-secondary);
+  font: 400 var(--type-body-size)/20px var(--font-mono);
 }
 
 .hour {

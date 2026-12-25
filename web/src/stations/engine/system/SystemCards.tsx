@@ -111,6 +111,36 @@ export function SystemAccessCard({ machine }: CardProps) {
   );
 }
 
+/** Every file that a limit or a key of this machine comes from, with the pieces of it that say so. */
+function codeOf({ limits, keys }: (typeof MACHINE_INFO)[MachineId]): [file: string, pieces: string[]][] {
+  const files = new Map<string, string[]>();
+  const add = (file: string, piece: string) => files.set(file, [...(files.get(file) ?? []), piece]);
+  for (const limit of limits) for (const piece of limit.code) add(limit.file, piece);
+  for (const key of keys) if (key.ref.includes('/')) add(key.ref, key.name);
+  return [...files];
+}
+
+/** Below 2400px the rows of Limits and Keys have no room for their source, so it stands here. */
+export function SystemCodeCard({ machine, hidden }: CardProps) {
+  return (
+    <Panel
+      id="system-code"
+      hidden={hidden}
+      title="Limits and keys in the code"
+      source={{ state: 'stale', asOf: null }}
+    >
+      <dl className={styles.facts} data-code="">
+        {codeOf(MACHINE_INFO[machine]).map(([file, pieces]) => (
+          <div key={file} className={styles.pair}>
+            <dt>{file}</dt>
+            <dd>{pieces.join(' · ')}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  );
+}
+
 export function SystemIntegrationsCard({ machine, hidden }: CardProps) {
   return (
     <Panel id="system-mcp-hooks" hidden={hidden} title="MCP and hooks" source={fromCode(MCP_STATEMENT)}>
@@ -128,7 +158,7 @@ export function SystemIntegrationsCard({ machine, hidden }: CardProps) {
 
 export function SystemAppearanceCard({ hidden }: { hidden?: boolean }) {
   const { optics, setReducedMotion, setHighContrast, setReduceTransparency } = useOptics();
-  const [readAt] = useState(() => new Date().toISOString());
+  const [readAt, setReadAt] = useState(() => new Date().toISOString());
   const switches = [
     {
       id: 'sys-switch-motion',
@@ -167,7 +197,10 @@ export function SystemAppearanceCard({ hidden }: { hidden?: boolean }) {
               role="switch"
               aria-checked={item.checked}
               aria-label={`Toggle ${item.label}`}
-              onClick={() => item.set(!item.checked)}
+              onClick={() => {
+                item.set(!item.checked);
+                setReadAt(new Date().toISOString());
+              }}
             >
               {item.checked ? 'On' : 'Off'}
             </Btn>
@@ -181,9 +214,10 @@ export function SystemAppearanceCard({ hidden }: { hidden?: boolean }) {
   );
 }
 
-export type ReferenceId = 'link' | 'roles' | 'hooks' | 'appearance' | 'files';
+export type ReferenceId = 'link' | 'code' | 'roles' | 'hooks' | 'appearance' | 'files';
 export const REFERENCES: readonly { id: ReferenceId; label: string }[] = [
   { id: 'link', label: 'Link and health' },
+  { id: 'code', label: 'In the code' },
   { id: 'roles', label: 'Roles' },
   { id: 'hooks', label: 'MCP and hooks' },
   { id: 'files', label: 'Config files' },

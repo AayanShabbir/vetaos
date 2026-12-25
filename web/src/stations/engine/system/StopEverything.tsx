@@ -2,9 +2,11 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { createPortal } from 'react-dom';
 import { registerActions, type NamedAction } from '../../../actions/namedActions';
 import { Panel } from '../../../components/deck';
+import { ageText } from '../../../components/deck/format';
+import { useNow } from '../../../components/deck/hooks';
 import { Btn, Meta, StateChip, type Tone } from '../../../components/kit/kit';
 import type { RequestState } from '../../../requests/requestContract';
-import type { StopEverythingState, StopList } from './useStopEverything';
+import { useAwake, useStopEverything, withRuns, type StopList } from './useStopEverything';
 import styles from './StopEverything.module.css';
 
 export const HOLD_MS = 1200;
@@ -20,6 +22,14 @@ const STATE: Record<RequestState, { tone: Tone; word: string }> = {
 };
 
 const many = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+/** After this a list is too old to say yes to without a word about it. */
+const OLD_LIST_MS = 30_000;
+
+/** "3 requests, 2 of them with runs". With pages left unread both numbers are only the least. */
+function stopText({ rows, more }: Pick<StopList, 'rows' | 'more'>): string {
+  const least = more ? 'at least ' : '';
+  return `${least}${many(rows.length, 'request')}, ${least}${withRuns(rows)} of them with runs`;
+}
 
 /** Hold with the mouse, a finger, Space or Enter. Letting go early does nothing. */
 function useHold(ready: boolean, onHeld: () => void) {
@@ -30,7 +40,8 @@ function useHold(ready: boolean, onHeld: () => void) {
     timer.current = undefined;
     setHolding(false);
   }, []);
-  useEffect(() => stop, [stop]);
+  // The engine can go away in the middle of a hold, and so can the tab. That ends the hold, not only its look.
+  useEffect(() => (ready ? stop : undefined), [ready, stop]);
   const start = () => {
     if (!ready || timer.current !== undefined) return;
     setHolding(true);
@@ -41,7 +52,6 @@ function useHold(ready: boolean, onHeld: () => void) {
   };
   const isPress = (event: KeyboardEvent) => event.key === ' ' || event.key === 'Enter';
   return {
-    // The engine can go away in the middle of a hold.
     holding: holding && ready,
     hold: {
       onPointerDown: (event: { button: number }) => {
@@ -64,6 +74,14 @@ function useHold(ready: boolean, onHeld: () => void) {
   };
 }
 
+/** How old the list is. The owner can think for minutes, and the engine goes on in that time. */
+function ListAge({ asOf }: { asOf: string }) {
+  const now = useNow();
+  const age = ageText(asOf, now) ?? 'an unknown time';
+  if (now - Date.parse(asOf) < OLD_LIST_MS) return <Meta>{`List read ${age} ago.`}</Meta>;
+  return <StateChip tone="wait">{`List read ${age} ago. For a new one, keep running and hold again.`}</StateChip>;
+}
+
 function StopConfirm({
   list,
   sending,
@@ -77,7 +95,6 @@ function StopConfirm({
 }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
-  const runs = list.rows.reduce((sum, row) => sum + row.run_states.length, 0);
 
   useEffect(() => {
     // The safe answer has the focus, so a key that is still down cannot stop anything.
@@ -118,8 +135,10 @@ function StopConfirm({
         </h2>
         <p id={`${id}-facts`} className={styles.facts}>
           {list.rows.length
-            ? `This stops ${list.more ? 'at least ' : ''}${many(list.rows.length, 'request')} with ${many(runs, 'unfinished run')}.`
-            : 'The engine lists nothing unfinished. This still stops what starts before you press.'}
+            ? `This stops ${stopText(list)}.`
+            : list.more
+              ? 'The newest requests are all finished. Older ones were not read, and this stops those too.'
+              : 'The engine lists nothing unfinished. This still stops what starts before you press.'}
         </p>
         {list.rows.length ? (
           <ul className={styles.list} aria-label="What will stop" tabIndex={0}>
@@ -128,12 +147,13 @@ function StopConfirm({
                 <span className={styles.goal}>{row.goal}</span>
                 <StateChip tone={STATE[row.state].tone}>{STATE[row.state].word}</StateChip>
                 <Meta className={styles.who}>
-                  {`${row.lead_harness} · ${row.repo} · ${row.run_states.length ? row.run_states.join(', ') : 'no run now'}`}
+                  {`${row.lead_harness} · ${row.repo} · ${row.run_states.length ? `runs: ${row.run_states.join(', ')}` : 'no run now'}`}
                 </Meta>
               </li>
             ))}
           </ul>
         ) : null}
+        <ListAge asOf={list.asOf} />
         <Meta>
           A stopped request does not go on later. New requests can still start: only veta-stop, on the machine of the
           runner, blocks those too.
@@ -153,11 +173,11 @@ function StopConfirm({
 }
 
 /** One guarded stop: hold for 1.2 seconds, read what will stop, then say yes. */
-export function StopEverything({ stop, className }: { stop: StopEverythingState; className?: string }) {
-  const { source, blocked, linked, unfinished, working, more, list, step, note } = stop;
-  const { prepare, cancel, confirm, setNote, read } = stop;
+export function StopEverything() {
+  const { source, blocked, linked, ahead, list, step, note, prepare, cancel, confirm, setNote, read } = useStopEverything();
+  const awake = useAwake();
   const reason = blocked ?? (step === 'listing' ? 'Reading what would stop.' : null);
-  const { holding, hold } = useHold(reason === null && step === 'idle', () => void prepare());
+  const { holding, hold } = useHold(awake && reason === null && step === 'idle', () => void prepare());
 
   const named = useMemo(() => {
     const show: NamedAction = {
@@ -198,7 +218,7 @@ export function StopEverything({ stop, className }: { stop: StopEverythingState;
   const hintId = useId();
   return (
     <>
-      <Panel id="system-stop" className={className} title="Stop everything" source={source}>
+      <Panel id="system-stop" title="Stop everything" source={source}>
         <div className={styles.stop}>
           <Btn
             id={HOLD_ID}
@@ -219,7 +239,7 @@ export function StopEverything({ stop, className }: { stop: StopEverythingState;
           <p id={hintId} className={styles.hint}>
             {reason
               ? 'It works in the desktop app. Without an engine, run veta-stop on the machine of the runner.'
-              : `${more ? 'At least ' : ''}${many(unfinished ?? 0, 'request')} unfinished, ${many(working ?? 0, 'run')} working. You see the list before anything stops.`}
+              : `${ahead?.rows.length ? `Stops ${stopText(ahead)}.` : ahead?.more ? 'Nothing unfinished among the newest requests.' : 'Nothing is unfinished now.'} You see the list before anything stops.`}
           </p>
           {linked && blocked ? <Btn action={named.again}>Read again</Btn> : null}
           <p role="status" className={styles.note}>

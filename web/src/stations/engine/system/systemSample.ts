@@ -22,7 +22,10 @@ export interface ServiceLane {
 export interface Gauge {
   values: readonly Reading[];
   usual: Range | null;
-  signal?: Signal;
+  /** The word for a reading that is not critical. */
+  well?: string;
+  /** From this percentage on the reading is critical. */
+  critical?: number;
 }
 
 export interface MachineRecord {
@@ -84,16 +87,15 @@ const RIG: MachineRecord = {
     { id: 'bridge', name: 'REST bridge', moments: day([19, 22, null]) },
     { id: 'broker', name: 'Broker', moments: day() },
   ],
-  disk: { values: trace(3, 0.6, [[0, 61], [30, 62], [84, 63]]), usual: [40, 80], signal: { tone: 'ok', word: 'room left' } },
+  disk: { values: trace(3, 0.6, [[0, 61], [30, 62], [84, 63]]), usual: [40, 80], well: 'room left', critical: 95 },
   memory: {
     values: trace(5, 4, [[0, 34], [8, 52], [15, 36], [24, 64], [37, 38], [44, 58], [50, 31], [57, 61], [66, 37], [78, 66], [92, 47]]),
     usual: [30, 75],
-    signal: { tone: 'ok', word: 'healthy' },
+    critical: 95,
   },
   load: {
     values: trace(7, 18, [[0, 9], [8, 58], [15, 11], [24, 76], [37, 13], [44, 71], [50, 5], [57, 64], [66, 12], [78, 79], [92, 22]]),
     usual: [5, 85],
-    signal: { tone: 'ok', word: 'healthy' },
   },
 };
 
@@ -113,16 +115,15 @@ const MAC: MachineRecord = {
     { id: 'knowledge', name: 'Knowledge API', moments: day() },
     { id: 'gateway', name: 'Gateway', moments: day([89, 96, 'wait']), why: 'restart the model server' },
   ],
-  disk: { values: trace(11, 0.6, [[0, 77], [40, 79], [80, 81]]), usual: [50, 85], signal: { tone: 'ok', word: 'room left' } },
+  disk: { values: trace(11, 0.6, [[0, 77], [40, 79], [80, 81]]), usual: [50, 85], well: 'room left', critical: 95 },
   memory: {
     values: trace(13, 3, [[0, 41], [26, 55], [30, 70], [41, 58], [52, 74], [60, 62], [71, 80], [78, 88], [84, 97]]),
     usual: [35, 85],
-    signal: { tone: 'fail', word: 'critical' },
+    critical: 95,
   },
   load: {
     values: trace(17, 14, [[0, 4], [26, 22], [30, 54], [41, 24], [52, 60], [60, 21], [71, 68], [88, 31]]),
     usual: [5, 80],
-    signal: { tone: 'ok', word: 'healthy' },
   },
 };
 
@@ -201,6 +202,14 @@ export function rangeText(values: readonly Reading[]): string | null {
   return known.length ? `${Math.min(...known)}–${Math.max(...known)}%` : null;
 }
 
+/** What a gauge says at one step. It follows the reading, so an old reading is judged like the newest. */
+export function signalOf(gauge: Gauge, step: number): Signal | undefined {
+  const value = gauge.values[step] ?? null;
+  if (value === null) return undefined;
+  if (gauge.critical !== undefined && value >= gauge.critical) return { tone: 'fail', word: 'critical' };
+  return { tone: 'ok', word: gauge.well ?? 'healthy' };
+}
+
 export interface Verdict {
   signal: Signal;
   /** The count behind the word. */
@@ -212,12 +221,27 @@ export function verdictOf({ lanes, disk, memory, load }: MachineRecord): Verdict
   const now = lanes.map((lane) => lane.moments[lane.moments.length - 1] ?? null);
   const count = (moment: Moment) => now.filter((item) => item === moment).length;
   const [failed, waiting, unread] = [count('fail'), count('wait'), count(null)];
-  const gauges = [disk, memory, load].map((gauge) => gauge.signal?.tone);
-  const well = `${lanes.length - failed - waiting - unread} of ${lanes.length} services well`;
-  const parts = [well, failed && `${failed} failed`, waiting && `${waiting} waiting for you`, unread && `${unread} not read`];
-  const fact = parts.filter(Boolean).join(' · ');
-  if (failed || gauges.includes('fail')) return { signal: { tone: 'fail', word: 'Not sound' }, fact };
-  if (waiting || gauges.includes('wait')) return { signal: { tone: 'wait', word: 'Needs you' }, fact };
-  if (unread) return { signal: { tone: 'idle', word: 'Not known' }, fact: unread === lanes.length ? 'No service is read' : fact };
+  const gauges = Object.entries({ load, memory, disk }).map(([name, gauge]) => ({
+    name,
+    tone: signalOf(gauge, gauge.values.length - 1)?.tone,
+  }));
+  const critical = gauges.filter((gauge) => gauge.tone === 'fail').map((gauge) => gauge.name);
+  const blind = gauges.filter((gauge) => gauge.tone === undefined).map((gauge) => gauge.name);
+  // Every reason for the word stands in the sentence, so the two can never disagree.
+  const fact = [
+    `${lanes.length - failed - waiting - unread} of ${lanes.length} services well`,
+    failed && `${failed} failed`,
+    critical.length && `${critical.join(', ')} critical`,
+    waiting && `${waiting} waiting`,
+    unread && `${unread} not read`,
+    blind.length && `${blind.join(', ')} not read`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  if (failed || critical.length) return { signal: { tone: 'fail', word: 'Not sound' }, fact };
+  if (waiting) return { signal: { tone: 'wait', word: 'Needs you' }, fact };
+  if (unread === lanes.length && blind.length === gauges.length)
+    return { signal: { tone: 'idle', word: 'Not known' }, fact: 'No service is read' };
+  if (unread || blind.length) return { signal: { tone: 'idle', word: 'Not known' }, fact };
   return { signal: { tone: 'ok', word: 'Sound' }, fact };
 }

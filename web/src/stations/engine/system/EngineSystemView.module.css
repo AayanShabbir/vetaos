@@ -59,6 +59,13 @@
   gap: 16px;
 }
 
+/* Here Keys has room for the file of each key. */
+@media (width >= 1600px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) 440px;
+  }
+}
+
 @media (width >= 2400px) {
   .body {
     grid-template-columns: minmax(0, 1fr) repeat(2, clamp(480px, 17.5vw, 640px));

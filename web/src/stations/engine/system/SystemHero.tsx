@@ -11,6 +11,7 @@ import {
   episodeText,
   MACHINE_RECORDS,
   momentWord,
+  signalOf,
   STEPS,
   verdictOf,
   type Gauge,
@@ -25,6 +26,7 @@ export function SystemHero({ machine, className }: { machine: MachineId; classNa
   const record = MACHINE_RECORDS[machine];
   const name = MACHINE_INFO[machine].label;
   const verdict = useMemo(() => verdictOf(record), [record]);
+  const known = record.lanes.some((lane) => lane.moments.some((moment) => moment !== null));
   const trouble = useMemo(() => episodes(record.lanes), [record]);
 
   const [ref, width] = useWidth<HTMLDivElement>(780);
@@ -53,8 +55,7 @@ export function SystemHero({ machine, className }: { machine: MachineId; classNa
       max={100}
       unit="%"
       usual={gauge.usual}
-      // The verdict belongs to the newest reading. For an older one there is only the number.
-      signal={step === null ? gauge.signal : undefined}
+      signal={signalOf(gauge, at)}
     />
   );
 
@@ -66,7 +67,7 @@ export function SystemHero({ machine, className }: { machine: MachineId; classNa
             <span aria-hidden="true" />
             {verdict.signal.word}
           </p>
-          <p className={styles.fact}>{verdict.fact}</p>
+          <p className={styles.fact}>{`${record.source.state === 'sample' ? 'Example: ' : ''}${verdict.fact}`}</p>
           <ul className={styles.trouble} aria-label="Trouble in the last 24 hours">
             {trouble.slice(0, SHOWN).map((episode) => (
               <li key={`${episode.lane.id}-${episode.from}`}>
@@ -75,18 +76,18 @@ export function SystemHero({ machine, className }: { machine: MachineId; classNa
               </li>
             ))}
             {trouble.length > SHOWN ? <li>{`${trouble.length - SHOWN} more in the lanes below`}</li> : null}
-            {trouble.length ? null : <li>{verdict.signal.tone === 'idle' ? 'No history either' : 'No trouble in 24 hours'}</li>}
+            {trouble.length ? null : <li>{known ? 'No trouble in 24 hours' : 'No history either'}</li>}
           </ul>
           <Meta className={styles.when}>
-            {verdict.signal.tone === 'idle' ? null : step === null ? 'Dials show now' : `Dials show ${agoText(step)}`}
+            {known && step !== null ? `Dials show ${agoText(step)}` : null}
           </Meta>
         </div>
         <div className={styles.dials}>
-          {dial('Disk', record.disk)}
-          {dial('Memory', record.memory)}
           {dial('Load', record.load)}
+          {dial('Memory', record.memory)}
+          {dial('Disk', record.disk)}
         </div>
-        <Recorder ref={ref} cell={size} record={record} trouble={trouble[0]} field={field} step={step} />
+        <Recorder ref={ref} cell={size} record={record} known={known} trouble={trouble[0]} field={field} step={step} />
       </div>
     </Panel>
   );

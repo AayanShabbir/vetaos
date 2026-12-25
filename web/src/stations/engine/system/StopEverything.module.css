@@ -87,7 +87,7 @@
 
 .confirm {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto minmax(0, 1fr) repeat(3, auto);
   gap: 16px;
   box-sizing: border-box;
   width: min(640px, 100%);
