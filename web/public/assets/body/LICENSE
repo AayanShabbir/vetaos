@@ -1,0 +1,24 @@
+Body mesh for the VetaOS body hologram: body.json, body-low.bin, body-mid.bin, body-high.bin
+
+Made by scripts/assets/body/build_body.py from data of the MakeHuman project:
+  makehuman/data/3dobjs/base.obj, makehuman/data/targets/**/*.target (the ones named in cage.py),
+  makehuman/data/rigs/default_weights.mhw
+  https://github.com/makehumancommunity/makehuman at commit a8bc2d54ff0ac92e78ff71431b1023eda42bf482
+
+The header of base.obj and of each target used says:
+
+  "This asset was explicitly released as CC0 in september 2020. The license text for CC0 can be found in the root of
+  this repository. The copyright holders at the point of the release to CC0 were:
+  Copyright (C) 2020 Data Collection AB, https://www.datacollection.se
+  Copyright (C) 2020 Joel Palmius
+  Copyright (C) 2020 Jonas Hauquier"
+
+default_weights.mhw says: "license": "CC0", "copyright": "(c) 2021 Data Collection AB, Joel Palmius, Jonas Hauquier"
+
+LICENSE.md of that project says of its assets (base mesh and proxies, targets and modifiers, poses and others):
+
+  "These assets have been released under CC0 1.0 Universal. In summary this means that to the fullest extent possible,
+  it is the intention of the MakeHuman project that anyone can do whatever they want with it."
+
+The files in this folder are released under the same terms: CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
