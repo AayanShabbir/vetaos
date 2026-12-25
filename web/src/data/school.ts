@@ -32,73 +32,84 @@ export const DAY_NAMES: Record<string, string> = {
   Fri: 'Friday',
 };
 
+/** Example week. Courses, rooms and times are made up and belong to no real school. */
 export const SCHOOL_TIMETABLE: readonly SchoolDaySchedule[] = [
   {
     day: 'Mon',
     blocks: [
-      { course: 'CHEM-107', time: '8:30–9:30a', kind: 'Lecture', room: 'LH 007' },
-      { course: 'MATH-224/225', time: '9:45–11:15a', kind: 'Lecture', room: 'LH 011' },
-      { course: 'CHEM-107', time: '11:30a–2:30p', kind: 'Lab', room: 'S2 103' },
+      { course: 'TIDE-101', time: '10:00–11:00a', kind: 'Lecture', room: 'Harbour Room' },
+      { course: 'MAPS-210', time: '1:00–2:30p', kind: 'Lecture', room: 'Compass Room' },
+      { course: 'TIDE-101', time: '3:00–5:00p', kind: 'Lab', room: 'Rock Pool Lab' },
     ],
   },
   {
     day: 'Tue',
     blocks: [
-      { course: 'PHYS-131', time: '9:45–10:45a', kind: 'ACT', room: 'S2 G54' },
-      { course: 'PHYS-131', time: '3:15–4:45p', kind: 'Lecture', room: 'LH 002' },
-      { course: 'PHIL-150', time: '5:00–6:30p', kind: 'Seminar', room: 'AC G014' },
+      { course: 'KITE-120', time: '10:00–11:00a', kind: 'Workshop', room: 'Kite Loft' },
+      { course: 'KITE-120', time: '1:00–2:30p', kind: 'Lecture', room: 'Windmill Room' },
+      { course: 'MYTH-130', time: '4:00–5:30p', kind: 'Seminar', room: 'Story Room' },
     ],
   },
   {
     day: 'Wed',
     blocks: [
-      { course: 'CHEM-107', time: '8:30–9:30a', kind: 'Lecture', room: 'LH 007' },
-      { course: 'MATH-224/225', time: '9:45–11:15a', kind: 'Lecture', room: 'LH 011' },
-      { course: 'PHYS-131', time: '12:15–1:15p', kind: 'DIS', room: 'CW 110' },
+      { course: 'TIDE-101', time: '10:00–11:00a', kind: 'Lecture', room: 'Harbour Room' },
+      { course: 'MAPS-210', time: '1:00–2:30p', kind: 'Lecture', room: 'Compass Room' },
+      { course: 'KITE-120', time: '3:00–4:00p', kind: 'Discussion', room: 'Kite Loft' },
     ],
   },
   {
     day: 'Thu',
     blocks: [
-      { course: 'PHYS-131', time: '3:15–4:45p', kind: 'Lecture', room: 'LH 002' },
-      { course: 'PHIL-150', time: '5:00–6:30p', kind: 'Seminar', room: 'AC G014' },
-      { course: 'CHEM-107', time: '7:15–9:15p', kind: 'Disc/Lab', room: 'RA 260' },
+      { course: 'KITE-120', time: '1:00–2:30p', kind: 'Lecture', room: 'Windmill Room' },
+      { course: 'MYTH-130', time: '4:00–5:30p', kind: 'Seminar', room: 'Story Room' },
+      { course: 'TIDE-101', time: '7:00–8:00p', kind: 'Discussion', room: 'Harbour Room' },
     ],
   },
   {
     day: 'Fri',
     blocks: [
-      { course: 'CHEM-107', time: '8:30–9:30a', kind: 'Lecture', room: 'LH 007' },
-      { course: 'MATH-224/225', time: '9:45–11:15a', kind: 'Lecture', room: 'LH 011' },
-      { course: 'PHYS-131', time: '12:15–1:15p', kind: 'DIS', room: 'CW 110' },
-      { course: 'PHYS-131', time: '2:45–3:45p', kind: 'Lecture', room: 'S1 149' },
+      { course: 'TIDE-101', time: '10:00–11:00a', kind: 'Lecture', room: 'Harbour Room' },
+      { course: 'MAPS-210', time: '11:30a–1:00p', kind: 'Lecture', room: 'Compass Room' },
+      { course: 'KITE-120', time: '2:00–3:00p', kind: 'Discussion', room: 'Kite Loft' },
+      { course: 'KITE-120', time: '3:30–4:30p', kind: 'Lecture', room: 'Windmill Room' },
     ],
   },
 ];
 
+/** "11:30a–1:00p" as minutes of the day. The start takes the end's half unless that puts it after the end. */
+export function schoolBlockMinutes(time: string): { start: number; end: number } | null {
+  const match = /^(\d{1,2}):(\d{2})([ap]?)–(\d{1,2}):(\d{2})([ap])$/.exec(time);
+  if (!match) return null;
+  const minutes = (hour: string, minute: string, half: string) =>
+    (Number(hour) % 12) * 60 + Number(minute) + (half === 'p' ? 720 : 0);
+  const end = minutes(match[4]!, match[5]!, match[6]!);
+  let start = minutes(match[1]!, match[2]!, match[3] || match[6]!);
+  if (start >= end && !match[3]) start -= 720;
+  return start >= 0 && start < end ? { start, end } : null;
+}
+
 export const INITIAL_SCHOOL_DUE_ITEMS: readonly SchoolDueItem[] = [
-  { id: 'sch-1', course: 'CHEM-107', text: 'CQ9 Reactions & Stoichiometry check', meta: 'CHEM-107 · Stoichiometry', done: false, dueOffset: -3, origin: 'fixture' },
-  { id: 'sch-2', course: 'CHEM-107', text: 'Partial Lab Report 1 & 2 — Methods / Intro', meta: 'CHEM-107 · Lab Writeup', done: false, dueOffset: -1, origin: 'fixture' },
-  { id: 'sch-3', course: 'CHEM-107', text: 'Lab-03 Quiz & Periodic Table Video Quiz', meta: 'CHEM-107 · Brightspace D2L', done: false, dueOffset: 1, origin: 'fixture' },
-  { id: 'sch-4', course: 'PHYS-131', text: 'Exam 1 Study Sheet · Kinematics & Vectors', meta: 'PHYS-131 · Exam Prep', done: false, dueOffset: 0, origin: 'fixture' },
-  { id: 'sch-5', course: 'PHYS-131', text: 'HW07–08 Energy (WebAssign)', meta: 'PHYS-131 · WebAssign', done: false, dueOffset: 2, origin: 'fixture' },
-  { id: 'sch-6', course: 'MATH-224/225', text: 'Integral calculus prep', meta: 'MATH-224/225 · Sequence', done: false, dueOffset: 14, origin: 'fixture' },
-  { id: 'sch-7', course: 'PHIL-150', text: 'Technology, Ethics & Policy reading brief', meta: 'PHIL-150 · Seminar', done: false, origin: 'fixture' },
+  { id: 'sch-1', course: 'TIDE-101', text: 'Harbour log 3', meta: 'TIDE-101 · Field log', done: false, dueOffset: -1, origin: 'fixture' },
+  { id: 'sch-2', course: 'KITE-120', text: 'Box kite build report', meta: 'KITE-120 · Lab report', done: false, dueOffset: 5, origin: 'fixture' },
+  { id: 'sch-3', course: 'TIDE-101', text: 'Buoy sketches', meta: 'TIDE-101 · Drawing', done: false, dueOffset: -2, origin: 'fixture' },
+  { id: 'sch-4', course: 'KITE-120', text: 'Wind diary check', meta: 'KITE-120 · Homework', done: false, dueOffset: 0, origin: 'fixture' },
+  { id: 'sch-5', course: 'MAPS-210', text: 'Map 5: Isle of Nowhere', meta: 'MAPS-210 · Drawing', done: false, dueOffset: 6, origin: 'fixture' },
+  { id: 'sch-6', course: 'MYTH-130', text: 'Exam 1: sea monsters', meta: 'MYTH-130 · Exam', done: false, dueOffset: 8, origin: 'fixture' },
+  { id: 'sch-7', course: 'MYTH-130', text: 'Dragon reading brief', meta: 'MYTH-130 · Reading', done: false, origin: 'fixture' },
 ];
 
-export type SchoolCourseId = 'all' | 'CHEM-107' | 'PHYS-131' | 'MATH-224/225' | 'PHIL-150';
+export type SchoolCourseId = 'all' | 'TIDE-101' | 'KITE-120' | 'MAPS-210' | 'MYTH-130';
 
-/** Chip order, verbatim from js/domains.js:12. */
-export const KNOWN_COURSES: readonly SchoolCourseId[] = ['all', 'CHEM-107', 'PHYS-131', 'MATH-224/225', 'PHIL-150'];
+/** Chip order. The courses are made up. */
+export const KNOWN_COURSES: readonly SchoolCourseId[] = ['all', 'TIDE-101', 'KITE-120', 'MAPS-210', 'MYTH-130'];
 
-/** Legacy course colours (domains.js:1632-1642) as token references. */
+/** Courses have no colour of their own: they are told apart by name and place. */
 export const SCHOOL_COURSE_COLORS: Readonly<Record<string, string>> = {
-  'CHEM-107': 'var(--apple-course-chem-107)',
-  'PHYS-131': 'var(--apple-course-phys-131)',
-  'MATH-224/225': 'var(--apple-course-math-224-225)',
-  'PHIL-150': 'var(--apple-course-phil-150)',
-  'CHEM-105': 'var(--apple-course-chem-105)',
-  'CS-220': 'var(--apple-course-cs-220)',
+  'TIDE-101': 'var(--text-secondary)',
+  'KITE-120': 'var(--text-secondary)',
+  'MAPS-210': 'var(--text-secondary)',
+  'MYTH-130': 'var(--text-secondary)',
 };
 export const SCHOOL_COURSE_FALLBACK = 'var(--apple-school-neutral)';
 
@@ -116,20 +127,40 @@ export interface SchoolColumnSpec {
   empty: string;
 }
 
-/** Verbatim from js/domains.js:1959-1964. Colours are tokens. */
+/** Colours are tokens. Late work waits for the owner, so it is amber and not red. */
 export const SCHOOL_COLUMNS: readonly SchoolColumnSpec[] = [
-  { key: 'overdue', kind: 'overdue', title: 'Overdue', color: 'var(--apple-system-red)', empty: 'Nothing overdue' },
+  { key: 'overdue', kind: 'overdue', title: 'Overdue', color: 'var(--hv-status-attention)', empty: 'Nothing overdue' },
   { key: 'week', kind: 'week', title: 'This Week', color: 'var(--apple-system-blue)', empty: 'Nothing this week' },
   { key: 'later', kind: 'later', title: 'Later', color: 'var(--apple-school-later)', empty: 'Nothing later' },
   { key: 'done', kind: 'done', title: 'Done', color: 'var(--apple-system-green)', empty: 'Nothing done' },
 ];
 
-/** Verbatim from js/domains.js:1614-1630. Course order = insertion order. */
+/** Ungraded practice, 16 for each course. Course order = insertion order. */
 const SCHOOL_EXTRA_TITLES: Readonly<Record<string, readonly string[]>> = {
-  'CHEM-107': ['Atomic structure problem set', 'Stoichiometry corrections', 'Limiting reagent worksheet', 'Solution concentration practice', 'Thermochemistry lab notes', 'Calorimetry analysis', 'Gas laws practice', 'Molecular geometry models', 'Bond polarity worksheet', 'Equilibrium calculations', 'Acid-base titration prep', 'Titration lab report', 'Solubility rules review', 'Electrochemistry worksheet', 'Reaction rates discussion', 'Final lab notebook'],
-  'PHYS-131': ['Motion graphs practice', 'Vector components worksheet', 'Projectile motion lab', 'Newton’s laws problems', 'Friction experiment analysis', 'Work and energy worksheet', 'Conservation of energy lab', 'Momentum practice', 'Collision lab report', 'Rotational motion problems', 'Torque discussion', 'Angular momentum review', 'Oscillations worksheet', 'Wave properties lab', 'Electric fields practice', 'Final formula review'],
-  'MATH-224/225': ['Limits and continuity review', 'Derivative rules practice', 'Implicit differentiation', 'Related rates problems', 'Optimization worksheet', 'Integration techniques', 'Area between curves', 'Volumes of revolution', 'Sequences and series', 'Convergence tests', 'Taylor polynomial practice', 'Parametric curves', 'Partial derivatives', 'Multiple integrals', 'Vector fields review', 'Final exam practice'],
-  'PHIL-150': ['Argument structure notes', 'Validity and soundness', 'Plato reading response', 'Aristotle discussion', 'Descartes reflection', 'Empiricism comparison', 'Hume reading notes', 'Kant discussion questions', 'Utilitarianism response', 'Virtue ethics outline', 'Free will position paper', 'Justice reading notes', 'Moral responsibility debate', 'Ethics essay draft', 'Peer feedback revision', 'Final essay submission'],
+  'TIDE-101': [
+    'Moon phase chart', 'Rock pool sketch', 'Buoy bell practice', 'Low water walk notes',
+    'Wave height worksheet', 'Sandbar profile', 'Foghorn timing drill', 'Harbour chart review',
+    'Seaweed key practice', 'Current drift worksheet', 'Lighthouse range drill', 'Knot table review',
+    'Storm tide problems', 'Estuary cross-section', 'Pier survey notes', 'Harbour log tidy-up',
+  ],
+  'KITE-120': [
+    'Bridle knot practice', 'Spar weight table', 'Tail length trials', 'Paper folding drill',
+    'Wind scale worksheet', 'Line tension practice', 'Delta kite sketch', 'Launch checklist',
+    'Drag estimate practice', 'Reel gearing worksheet', 'Sail area problems', 'Gust diary',
+    'Night kite lights plan', 'Lift angle practice', 'Kite train sketch', 'Repair kit review',
+  ],
+  'MAPS-210': [
+    'Compass rose drawing', 'Scale bar practice', 'Contour line drill', 'Legend symbols sheet',
+    'Island outline draft', 'Fold pattern practice', 'Hill shading trial', 'Grid reference drill',
+    'Sea serpent ornaments', 'Coast tracing practice', 'Bearing worksheet', 'Paper ageing trial',
+    'Imaginary border notes', 'Lettering practice', 'Cave plan sketch', 'Atlas index review',
+  ],
+  'MYTH-130': [
+    'Giant family tree', 'Troll bridge notes', 'Riddle practice', 'Oracle quote sheet',
+    'Phoenix timeline', 'Labyrinth sketch', 'Griffin comparison', 'Siren song notes',
+    'Kraken source notes', 'Mermaid tale summary', 'Golden fleece map', 'Hydra logic practice',
+    'Sphinx riddle set', 'Selkie reading notes', 'Trickster comparison', 'Quest outline',
+  ],
 };
 
 export function makeSchoolExtras(): SchoolDueItem[] {
@@ -147,7 +178,7 @@ export function makeSchoolExtras(): SchoolDueItem[] {
         course,
         text,
         meta: course,
-        done: index < 4,
+        done: index < 8,
         dueOffset,
         origin: 'fixture',
       });
@@ -189,7 +220,7 @@ export function schoolDueDate(item: SchoolDueItem, today: Date): Date | null {
   return null;
 }
 
-/** Legacy byDue comparator: null due dates sort last. */
+/** Null due dates sort last. */
 export function schoolCompareDue(a: SchoolDueItem, b: SchoolDueItem, today: Date): number {
   const ad = schoolDueDate(a, today);
   const bd = schoolDueDate(b, today);

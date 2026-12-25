@@ -61,7 +61,7 @@ describe('P6b SchoolStation read-only shell', () => {
       'Brightspace via MCPHub · Unavailable · not connected · as of —',
     );
     expect(screen.getByTestId('school-title')).toHaveTextContent('School');
-    expect(screen.queryByText(/CQ9 Reactions/)).toBeNull();
+    expect(screen.queryByText(/Harbour log/)).toBeNull();
   });
 
   it('denied source renders denial text, no data, and no fixture rows', () => {
@@ -72,7 +72,7 @@ describe('P6b SchoolStation read-only shell', () => {
       'Brightspace via MCPHub · Access denied · as of —',
     );
     expect(document.body.textContent).not.toMatch(
-      /CQ9 Reactions|Overdue|This Week|Partial Lab Report|PHYS-131|CHEM-107/,
+      /Harbour log|Overdue|This Week|Box kite build report|KITE-120|TIDE-101/,
     );
   });
 
@@ -150,14 +150,14 @@ describe('P6b SchoolStation read-only shell', () => {
     );
     act(() => {
       (window.__vetaDomains as { importSnapshot: (s: Record<string, unknown>) => void }).importSnapshot({
-        schoolCourse: 'CHEM-107',
+        schoolCourse: 'TIDE-101',
       });
     });
     const snapshot = (window.__vetaDomains as {
       exportSnapshot: () => Record<string, unknown>;
     }).exportSnapshot();
     expect(window.__vetaDomains?.getState).toBeDefined();
-    expect(snapshot.schoolCourse).toBe('CHEM-107');
+    expect(snapshot.schoolCourse).toBe('TIDE-101');
     expect(snapshot).not.toHaveProperty('schoolQuery');
   });
 });
@@ -215,10 +215,10 @@ describe('P6b School station live store, data, and anchor contracts (review-07)'
     const { addSchoolItem, toggleSchoolDueItem } = useDomains();
     return (
       <>
-        <button type="button" onClick={() => addSchoolItem('Harness review task', 'CHEM-107')}>
+        <button type="button" onClick={() => addSchoolItem('Harness review task', 'TIDE-101')}>
           add-school
         </button>
-        <button type="button" onClick={() => addSchoolItem('   ', 'CHEM-107')}>
+        <button type="button" onClick={() => addSchoolItem('   ', 'TIDE-101')}>
           add-school-blank
         </button>
         <button type="button" onClick={() => toggleSchoolDueItem('sch-1')}>
@@ -311,7 +311,7 @@ describe('P6b School live store, shipped data, and anchor ownership contracts (r
     const { addSchoolItem, toggleSchoolDueItem, toggleSchoolItem } = useDomains();
     return (
       <>
-        <button type="button" onClick={() => addSchoolItem('Harness review task', 'CHEM-107')}>
+        <button type="button" onClick={() => addSchoolItem('Harness review task', 'TIDE-101')}>
           add-school-row
         </button>
         <button type="button" onClick={() => toggleSchoolDueItem('sch-1')}>
@@ -435,7 +435,7 @@ describe('P6b School to Life open-count glance contract (restored)', () => {
     importState({
       schoolDueItems: [
         ...INITIAL_SCHOOL_DUE_ITEMS,
-        { id: 'sch-add-1', course: 'CHEM-107', text: 'Harness review task', meta: 'task', done: false },
+        { id: 'sch-add-1', course: 'TIDE-101', text: 'Harness review task', meta: 'task', done: false },
       ],
     });
     expect(lifeOpenCount()).toBe('8');
@@ -498,8 +498,8 @@ describe('G04 School station slice (unverified local fixtures, denial, keyboard,
     renderLocal();
     importState({
       schoolDueItems: [
-        { id: 'sch-x', course: 'CHEM-107', text: 'Done fixture row', meta: 'CHEM-107', done: true, dueOffset: -1 },
-        { id: 'sch-y', course: 'CHEM-107', text: 'Open fixture row', meta: 'CHEM-107', done: false, dueOffset: -1 },
+        { id: 'sch-x', course: 'TIDE-101', text: 'Done fixture row', meta: 'TIDE-101', done: true, dueOffset: -1 },
+        { id: 'sch-y', course: 'TIDE-101', text: 'Open fixture row', meta: 'TIDE-101', done: false, dueOffset: -1 },
       ],
     });
     expect(screen.getByTestId('school-rows')).toHaveTextContent('Open fixture row');
@@ -512,7 +512,7 @@ describe('G04 School station slice (unverified local fixtures, denial, keyboard,
     expect(document.querySelector('[data-testid^="school-row-"]')).toBeNull();
     expect(screen.queryByTestId('school-inspector')).toBeNull();
     expect(document.body.textContent).not.toMatch(
-      /CQ9 Reactions|CHEM-107|PHYS-131|Example data|Coastal erosion/,
+      /Harbour log|TIDE-101|KITE-120|Example data|Exam 1: sea monsters/,
     );
     expect(screen.getByTestId('school-board-state')).toHaveTextContent(
       'no cached fallback is used',
@@ -537,7 +537,7 @@ describe('G04 School station slice (unverified local fixtures, denial, keyboard,
     renderLocal();
     importState({
       schoolDueItems: [
-        { id: 'sch-u', course: 'CHEM-107', text: 'Undated fixture row', meta: 'CHEM-107', done: false },
+        { id: 'sch-u', course: 'TIDE-101', text: 'Undated fixture row', meta: 'TIDE-101', done: false },
       ],
     });
     const row = screen.getByTestId('school-row-sch-u');
@@ -691,7 +691,7 @@ describe('G04 School row provenance (user rows vs example fixtures)', () => {
     function AddProbe() {
       const { addSchoolItem } = useDomains();
       return (
-        <button type="button" onClick={() => addSchoolItem('My added task', 'CHEM-107')}>
+        <button type="button" onClick={() => addSchoolItem('My added task', 'TIDE-101')}>
           add
         </button>
       );
@@ -775,10 +775,10 @@ describe('G04 School item identity and import boundary', () => {
       const { addSchoolItem, toggleSchoolDueItem } = useDomains();
       return (
         <>
-          <button type="button" onClick={() => addSchoolItem('Task A', 'CHEM-107')}>
+          <button type="button" onClick={() => addSchoolItem('Task A', 'TIDE-101')}>
             add-a
           </button>
-          <button type="button" onClick={() => addSchoolItem('Task B', 'CHEM-107')}>
+          <button type="button" onClick={() => addSchoolItem('Task B', 'TIDE-101')}>
             add-b
           </button>
           <button type="button" data-testid="toggle-added" onClick={() => {
@@ -835,8 +835,8 @@ describe('G04 School item identity and import boundary', () => {
     );
     send({
       schoolDueItems: [
-        { id: 'DUP-1', course: 'CHEM-107', text: 'DUP-A', meta: 'CHEM-107', done: false, dueOffset: 1 },
-        { id: 'DUP-1', course: 'CHEM-107', text: 'DUP-B', meta: 'CHEM-107', done: false, dueOffset: 1 },
+        { id: 'DUP-1', course: 'TIDE-101', text: 'DUP-A', meta: 'TIDE-101', done: false, dueOffset: 1 },
+        { id: 'DUP-1', course: 'TIDE-101', text: 'DUP-B', meta: 'TIDE-101', done: false, dueOffset: 1 },
       ],
     });
     const state = (
@@ -895,7 +895,7 @@ describe('G04 School item identity and import boundary', () => {
     function AddProbe() {
       const { addSchoolItem } = useDomains();
       return (
-        <button type="button" onClick={() => addSchoolItem('Round trip task', 'CHEM-107')}>
+        <button type="button" onClick={() => addSchoolItem('Round trip task', 'TIDE-101')}>
           add-rt
         </button>
       );

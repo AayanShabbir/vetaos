@@ -1,0 +1,429 @@
+.runway {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.answer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 24px;
+}
+
+.answer > figure {
+  flex: 0 0 232px;
+}
+
+.words {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  margin: 0;
+  color: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.words strong {
+  color: var(--text-primary);
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: 560px;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.art text {
+  fill: var(--text-tertiary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.day line {
+  stroke: var(--hv-edge-dim);
+  shape-rendering: crispedges;
+}
+
+.day text {
+  fill: var(--text-secondary);
+}
+
+.art .day text[data-weekend] {
+  fill: var(--text-tertiary);
+}
+
+.art .today {
+  fill: var(--hv-accent);
+  font-weight: 500;
+}
+
+.levels line,
+.hours line {
+  stroke: var(--hv-edge-dim);
+  stroke-dasharray: 1 7;
+}
+
+.levels text,
+.hours text,
+.art .unit {
+  text-anchor: end;
+}
+
+/* Waits for the owner: amber, a mark and a word. */
+.crunch path {
+  fill: none;
+  stroke: var(--hv-status-attention);
+  shape-rendering: crispedges;
+}
+
+.hatch {
+  fill: none;
+  stroke: color-mix(in srgb, var(--hv-status-attention) 26%, transparent);
+}
+
+.art .crunchName {
+  fill: var(--hv-status-attention);
+  font-weight: 500;
+  text-anchor: middle;
+}
+
+.slope path {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.slope .wedge {
+  fill: color-mix(in srgb, var(--text-secondary) 15%, transparent);
+}
+
+.edge {
+  stroke: var(--border-hairline-strong);
+}
+
+.steps {
+  stroke: var(--text-primary);
+  stroke-width: 1.5;
+}
+
+.slope[data-dim] .steps {
+  stroke: var(--border-hairline-strong);
+}
+
+.slope[data-active] .wedge {
+  fill: color-mix(in srgb, var(--hv-accent) 24%, transparent);
+}
+
+.slope[data-active] .edge {
+  stroke: var(--hv-accent);
+}
+
+.slope[data-active] .steps {
+  stroke: var(--hv-accent);
+  stroke-width: 2;
+  filter: var(--deck-glow, none);
+}
+
+.slope .short {
+  stroke: var(--hv-status-attention);
+  stroke-width: 2;
+}
+
+.art .shortName {
+  fill: var(--hv-status-attention);
+  stroke: var(--hv-surface);
+  stroke-width: 4;
+  paint-order: stroke;
+}
+
+.strip rect {
+  fill: var(--hv-panel-elevated);
+}
+
+.strip path {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  shape-rendering: crispedges;
+}
+
+.strip .centre {
+  stroke: var(--text-tertiary);
+}
+
+.strip .threshold {
+  stroke: var(--text-secondary);
+  stroke-width: 3;
+}
+
+.strip .practice {
+  stroke: var(--text-tertiary);
+  stroke-width: 2;
+}
+
+.plate rect {
+  fill: var(--hv-surface);
+  stroke: var(--text-primary);
+  shape-rendering: crispedges;
+}
+
+.plate .inner {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+}
+
+.plate text {
+  fill: var(--text-primary);
+  font-weight: 500;
+}
+
+.share {
+  text-anchor: middle;
+}
+
+.art .missing {
+  fill: var(--text-tertiary);
+  text-anchor: middle;
+}
+
+.art .laterName {
+  fill: var(--text-secondary);
+  stroke: var(--hv-surface);
+  stroke-width: 6;
+  font-weight: 400;
+  paint-order: stroke;
+}
+
+.laterName tspan {
+  fill: var(--text-primary);
+  font-weight: 500;
+}
+
+.plate[data-unknown] rect {
+  stroke-dasharray: 2 2;
+}
+
+.plate[data-waits] rect:not(.inner),
+.plate .overrun {
+  stroke: var(--hv-status-attention);
+}
+
+.plate .overrun {
+  stroke-dasharray: 3 3;
+}
+
+.leader {
+  stroke: var(--hv-edge-dim-solid);
+  stroke-dasharray: 1 3;
+  shape-rendering: crispedges;
+}
+
+.plate[data-active] rect:not(.inner) {
+  fill: var(--surface-node-selected);
+  stroke: var(--hv-accent);
+}
+
+.plate[data-active] .leader {
+  stroke: var(--hv-accent);
+  stroke-dasharray: none;
+}
+
+.loads text {
+  fill: var(--text-secondary);
+  text-anchor: middle;
+}
+
+.art .loads text[data-full] {
+  fill: var(--hv-status-attention);
+}
+
+.now path {
+  fill: none;
+  stroke: var(--hv-accent);
+  shape-rendering: crispedges;
+}
+
+.now .solid {
+  fill: var(--hv-accent);
+  stroke: none;
+}
+
+.scan {
+  position: absolute;
+  background: var(--deck-scan, none);
+  pointer-events: none;
+}
+
+.lanes {
+  position: absolute;
+  right: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.lane {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lane[data-flip] {
+  flex-direction: row-reverse;
+}
+
+.arm {
+  flex: 0 0 12px;
+  height: 1px;
+  background: var(--border-hairline-strong);
+}
+
+/* The tag has the ground of the panel, so the lines of later landings pass behind it. */
+.tag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px;
+  background: var(--hv-surface);
+  white-space: nowrap;
+}
+
+.name {
+  min-width: 48px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.origin {
+  padding: 0 4px;
+  border: 1px solid var(--hv-edge-dim);
+}
+
+.lane:hover .tag {
+  background: var(--surface-control-hover);
+}
+
+.lane[aria-current] .tag {
+  background: var(--surface-node-selected);
+}
+
+.lane[aria-current] .arm,
+.lane:hover .arm {
+  background: var(--hv-accent);
+}
+
+.lane:focus-visible {
+  outline: none;
+}
+
+.lane:focus-visible .tag {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.sky {
+  position: absolute;
+  display: grid;
+  overflow: auto;
+  place-items: center;
+}
+
+.key {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.key [data-mark]::before {
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  content: '';
+}
+
+.key [data-mark='slope']::before {
+  height: 1px;
+  background: var(--text-primary);
+  transform: rotate(35deg);
+}
+
+.key [data-mark='plate']::before {
+  border: 1px solid var(--text-primary);
+}
+
+.key [data-mark='block']::before {
+  border: 1px solid var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.key [data-mark='class']::before {
+  border: 1px solid var(--hv-edge-dim);
+  background: var(--hv-panel-elevated);
+}
+
+.key [data-mark='practice']::before {
+  width: 2px;
+  height: 8px;
+  background: var(--text-tertiary);
+}
+
+.key [data-mark='full']::before {
+  color: var(--hv-status-attention);
+  line-height: 12px;
+  content: '◆';
+}
+
+.key .count {
+  display: none;
+  margin-left: auto;
+}
+
+@container (width > 860px) {
+  .key .count {
+    display: inline-flex;
+  }
+}
+
+@container (width < 860px) {
+  .course {
+    display: none;
+  }
+
+  .tag {
+    gap: 8px;
+  }
+}

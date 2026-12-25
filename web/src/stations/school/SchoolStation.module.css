@@ -1,684 +1,147 @@
-/* R4 School station. Legacy #panel-school ID selectors become class selectors (stylelint selector-max-id 0).
- * Source: styles/liquid-glass.css 266-556, styles/r18-school-quicklook.css 1-22, styles/r18-apple-motion.css. */
-
-/* Shell: [0,2,0] beats StationWindow .vetaPillarShell [0,1,0] without an override flag. */
-
-
-.schoolPane {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
+/* Pinned to the station's bounds, because the host around it has no height of its own.
+   The screen stands on its own ground, and its tabs share the line of the heading. */
+.frame {
+  position: absolute;
+  inset: 0;
   display: flex;
-  flex-direction: column;
 }
 
-.schoolPane[hidden] {
+.frame [data-testid='school-tabs'] {
+  position: absolute;
+  top: 3px;
+  left: 168px;
+}
+
+.frame [data-testid='school-body'] {
+  display: flex;
+  flex-direction: column;
+  margin: -12px;
+  padding: 16px;
+  background: var(--bg-void);
+}
+
+.board,
+.wing {
+  display: grid;
+  flex: 1;
+  gap: 16px;
+  min-height: 0;
+}
+
+.board {
+  grid-template-columns: 256px minmax(0, 1fr) 272px;
+}
+
+.wing {
+  grid-template-columns: minmax(0, 1fr) 304px;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.side > * {
+  flex: none;
+}
+
+.hero {
+  min-height: 0;
+}
+
+.wideOnly {
   display: none;
 }
 
-.schoolBoardPane {
-  gap: 0;
-}
-
-.schoolToolbar {
+.provenance {
   flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  min-height: 36px;
-  margin: 0 0 12px;
+  color: var(--text-secondary);
 }
 
-/* The list is 280 px wide: chips, search and add each take a full row. */
-.schoolToolbar > * {
-  flex: none;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
+.copy {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
 }
 
-.schoolChips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: visible;
-}
-
-.schoolChip {
-  font: inherit;
-  flex: none;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
+.route {
+  padding: 0;
   border: 0;
-  background: var(--apple-school-chip-bg);
-  color: var(--apple-secondary-label);
-  font-size: var(--type-data-size);
-  line-height: 16px;
-  font-weight: 400;
+  background: transparent;
+  color: var(--hv-accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.schoolChip.isActive {
-  background: var(--apple-school-chip-active-bg);
-  color: var(--apple-focus-white);
+.route:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 2px;
 }
 
-.schoolDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.schoolSearch,
-  .schoolAdd {
-  flex: none;
-  height: 28px;
-  position: relative;
-}
-
-.schoolSearchInput,
-  .schoolAddInput {
-  font: inherit;
-  height: 28px;
-  border: 0;
-  background: var(--apple-school-chip-bg);
-  color: inherit;
-  font-size: var(--type-data-size);
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.schoolSearchInput {
-  width: 148px;
-  padding: 0 8px 0 28px;
-}
-
-.schoolAddInput {
-  width: 168px;
-  padding: 0 10px;
-}
-
-.schoolSearchInput::placeholder,
-  .schoolAddInput::placeholder {
-  color: var(--apple-secondary-label);
-}
-
-.schoolSearchIcon {
-  position: absolute;
-  left: 8px;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: var(--apple-school-search-icon);
-}
-
-.schoolBoard {
-  flex: 1 1 auto;
-  min-height: 0;
+.decision {
   display: flex;
   flex-direction: column;
-  overflow: auto;
-}
-
-/* Three cards side by side; scrolls only when the strip is narrower than 3 x 200 px. */
-.schoolUpnext {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
+  align-items: flex-start;
   gap: 8px;
-  overflow: auto hidden;
-  color: var(--apple-focus-white);
 }
 
-.schoolPlate {
-  grid-row: 1 / -1;
-  grid-column: 1;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  place-self: stretch;
-  display: block;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.schoolPlateRect {
-  fill: var(--apple-school-plate);
-}
-
-.schoolColHead {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
+.decision p {
   margin: 0;
-  padding: 0 8px;
+  color: var(--text-secondary);
+}
+
+.state {
+  max-width: 560px;
   background: var(--hv-surface);
 }
 
-.schoolColIcon,
-  .schoolColEmptyIcon,
-  .schoolEmptyIcon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-
-.schoolColTitle {
+.empty {
   margin: 0;
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: var(--type-heading-size);
-  line-height: 20px;
-  font-weight: 600;
+  padding: 8px 16px;
+  border: 1px solid var(--hv-edge-dim);
+  background: var(--hv-surface);
+  color: var(--text-secondary);
 }
 
-.schoolColCount {
-  flex: none;
-}
-
-.schoolColCountNum {
-  font-size: var(--type-data-size);
-  line-height: 16px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--apple-secondary-label);
-}
-
-.schoolColCount.isAlert .schoolColCountNum {
-  color: var(--apple-system-red);
-}
-
-.schoolColList {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.schoolRow {
-  flex: 0 0 auto;
-  width: 100%;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  margin: 0;
-  padding: 0 8px;
-  border: 0;
-  background-color: transparent;
-  background-image: linear-gradient(var(--apple-school-row-divider), var(--apple-school-row-divider));
-  background-size: calc(100% - 16px) 0.5px;
-  background-position: 8px 100%;
-  background-repeat: no-repeat;
-  color: inherit;
-  font-size: var(--type-data-size);
-  line-height: 16px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-.schoolRow:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: -2px;
-}
-
-.schoolRowAction {
-  font: inherit;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 44px;
-  flex: 1;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-.schoolRowText {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.schoolRowMeta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.schoolCheck {
-  width: 18px;
-  height: 18px;
-  margin-right: 2px;
-  border-radius: 50%;
-  border: 1.5px solid var(--course, var(--apple-school-neutral));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  color: var(--apple-focus-white);
-}
-
-.schoolRow.isDone .schoolCheck {
-  background: var(--course);
-  border-color: var(--course);
-}
-
-.schoolTitle,
-  .schoolDue {
-  font-size: var(--type-data-size);
-  line-height: 16px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-/* One line; the full title is in the inspector, so the ellipsis is reachable. */
-.schoolTitle {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.schoolRow.isDone .schoolTitle {
-  color: var(--apple-secondary-label);
-  text-decoration: line-through;
-}
-
-.schoolTagWrap {
-  display: flex;
-  align-items: center;
-  flex: none;
-}
-
-.schoolTag {
-  font-size: var(--type-label-size);
-  line-height: 14px;
-  padding: 2px 6px;
-  white-space: nowrap;
-  background-color: color-mix(in srgb, var(--course) 20%, transparent);
-  color: var(--course);
-}
-
-.schoolDue {
-  flex: none;
-  margin-left: auto;
-  color: var(--apple-secondary-label);
-  white-space: nowrap;
-}
-
-.schoolDue.isLate {
-  color: var(--apple-system-red);
-}
-
-.schoolRowAction .schoolDue {
-  font-size: var(--type-data-size);
-}
-
-.schoolColEmpty {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--apple-secondary-label);
-  font-size: var(--type-data-size);
-  line-height: 18px;
-}
-
-/* Up Next cards live in the strip (SchoolPlanet.module.css holds the strip layout). */
-
-
-.schoolNextTitle,
-  .schoolNextMeta,
-  .schoolNextDue {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  font-weight: 400;
-}
-
-.schoolNextMeta {
-  color: var(--apple-secondary-label);
-}
-
-.schoolNextDue {
-  font-family: var(--font-mono);
-  font-size: var(--type-label-size);
-  color: var(--apple-secondary-label);
-}
-
-/* Calendar and Courses empty panes. */
-.schoolEmptyPane {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
-
-.schoolEmptyPane[hidden] {
-  display: none;
-}
-
-.schoolEmptyPane .schoolPlate {
-  grid-area: 1 / 1;
-}
-
-.schoolEmptyVisual {
-  grid-area: 1 / 1;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--apple-secondary-label);
-}
-
-.schoolEmptyLine {
-  font-size: var(--type-heading-size);
-  line-height: 20px;
-  font-weight: 400;
-}
-
-.schoolChip:focus-visible,
-  .schoolRowAction:focus-visible,
-  .schoolSearchInput:focus-visible,
-  .schoolAddInput:focus-visible {
-  outline: 2px solid var(--apple-system-blue);
-  outline-offset: 2px;
-}
-
-/* G04 School read-only slice. Engine tokens only; no raw colour literals. */
-.sourcePanel,
-.inspector {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 720px;
-  padding: 14px 16px;
-  border: 1px solid var(--hv-card-border);
-  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
-  border-radius: var(--cut-panel) 0;
-  corner-shape: bevel;
-}
-
-.eyebrow {
-  margin: 0;
-  color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.sourceTitle,
-.inspectorTitle {
-  margin: 0;
-  color: var(--hv-text-primary);
-  font: 600 var(--text-md) / 1.3 var(--font-ui);
-  overflow-wrap: anywhere;
-}
-
-.stateLine {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  align-self: flex-start;
-  margin: 0;
-  padding: 1px 6px;
-  border: 1px solid color-mix(in srgb, var(--hv-status-idle) 45%, var(--hv-card-border));
-  color: var(--hv-text-primary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
-.stateGlyph {
-  width: 10px;
-  line-height: 1;
-  text-align: center;
-}
-
-.sourceCopy {
-  margin: 0;
-  max-width: 70ch;
-  color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / 1.45 var(--font-ui);
-}
-
-.kv {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-}
-
-.kvRow {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-  min-height: 32px;
-  padding: 2px 0;
-  border-bottom: 1px solid var(--hv-card-border);
-}
-
-.kvRow:last-child {
-  border-bottom: 0;
-}
-
-.kvRow dt {
-  color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
-.kvRow dd {
-  margin: 0;
-  color: var(--hv-text-primary);
-  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
-  overflow-wrap: anywhere;
-}
-
-.routeLine {
-  margin: 4px 0 0;
-  color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
-}
-
-.routeLabel {
-  color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
-.routeBtn {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--planet-mercury);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-ui);
-  text-align: left;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.decisionRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 8px;
-}
-
-.primaryBtn,
-.secondaryBtn {
-  min-height: var(--hit-target-min);
-  padding: 4px 12px;
-  border: 1px solid var(--hv-selection-outline);
-  font: 500 var(--text-sm) / var(--type-title-size) var(--font-ui);
-  cursor: pointer;
-}
-
-.primaryBtn {
-  background: color-mix(in srgb, var(--hv-accent) 18%, transparent);
-  color: var(--hv-text-primary);
-}
+@media (width >= 2400px) {
+  .board {
+    grid-template-columns: 440px minmax(0, 1fr) 560px;
+  }
 
-.secondaryBtn {
-  background: transparent;
-  color: var(--hv-text-primary);
-}
-
-.secondaryBtn:hover {
-  background: var(--hv-card-bg-hover);
-}
-
-.actionScope {
-  margin: 0;
-  max-width: 70ch;
-  color: var(--hv-text-tertiary);
-  font: 400 var(--text-xs) / 1.45 var(--font-ui);
-}
-
-.boardLayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 1fr);
-  gap: 16px;
-  align-items: start;
-  margin-top: 8px;
-}
-
-.listCol {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.rowsProvenance,
-.rowsEmpty {
-  margin: 0;
-  color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-}
-
-.rowsEmpty {
-  margin-top: 8px;
-  font-family: var(--font-ui);
-}
-
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.row {
-  border: 1px solid var(--hv-card-border);
-  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
-}
-
-.rowBtn {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: var(--row-height-regular);
-  padding: 8px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--hv-text-primary);
-  font: 500 var(--text-sm) / 1.35 var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-
-.rowBtn:hover {
-  background: var(--hv-card-bg-hover);
-}
-
-.rowBtn[aria-current='true'] {
-  border-color: var(--hv-selection-outline);
-  background: color-mix(in srgb, var(--hv-accent) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--hv-accent);
-}
-
-.rowIndex {
-  flex: none;
-  color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.rowChip {
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--hv-card-border);
-  color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
-.rowTitle {
-  flex: 1 1 180px;
-  min-width: 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.rowDue {
-  flex: none;
-  color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
+  .wing {
+    grid-template-columns: minmax(0, 1fr) 640px;
+  }
 
-.rowChevron {
-  flex: none;
-  color: var(--hv-text-tertiary);
+  .wideOnly {
+    display: grid;
+  }
 }
 
-.routeBtn:focus-visible,
-.primaryBtn:focus-visible,
-.secondaryBtn:focus-visible,
-.rowBtn:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
-}
+@media (width <= 1180px) {
+  .frame [data-testid='school-body'] {
+    overflow: auto;
+  }
 
-@media (width <= 1000px), (height <= 700px) {
-  .boardLayout {
+  .board,
+  .wing {
+    flex: none;
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero {
+    order: -1;
+    height: 760px;
+  }
+
+  .side {
+    overflow: visible;
   }
 }

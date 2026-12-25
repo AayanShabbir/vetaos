@@ -1,14 +1,11 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { registerActions, type NamedAction } from '../../actions/namedActions';
+import { Panel, type Source } from '../../components/deck';
+import { useNow } from '../../components/deck/hooks';
+import { Btn, StateChip } from '../../components/kit/kit';
 import {
   SourceLabel,
   StationPage,
-  StationRegion,
   StationStateView,
   resolveStationReadState,
   stationStateLabel,
@@ -16,21 +13,62 @@ import {
   type StationReadState,
 } from '../../components/StationReadout';
 import { useStation } from '../../shell';
-import type { SchoolBoardRow } from '../../shell/schoolBoard';
+import { FreeHours } from './CalendarPane';
+import { FocusPane } from './FocusPane';
+import { endFocus, startFocus, useFocus } from './focus';
+import {
+  dayPosition,
+  dayStart,
+  laterTasks,
+  makePlan,
+  nextBlocks,
+  toTask,
+  type SchoolBoardRow,
+  type SchoolCourse,
+  type SchoolSample,
+  type SchoolWeek,
+  type Span,
+} from './model';
+import {
+  CourseDials,
+  ExamCountdown,
+  HeaviestLeft,
+  LoadByDay,
+  NextActions,
+  SourcePanel,
+  StudyBlocks,
+  TaskInspector,
+  type CourseStanding,
+} from './panels';
+import { Runway } from './Runway';
+import { TermRunways } from './TermPane';
 import styles from './SchoolStation.module.css';
 
 export interface SchoolStationProps {
-  /** True only for the 160 ms outgoing copy rendered by StationSwitcher. */
+  /** True only for the outgoing copy rendered by StationSwitcher. */
   isExiting?: boolean;
   /** Read state override for tests and the gallery. Shipped default is unavailable. */
   readState?: StationReadState;
   /** Local example rows, provided by the shell. Never fetched from Brightspace here. */
   rows?: readonly SchoolBoardRow[];
+  /** Ungraded practice, from the same store. */
+  practice?: readonly SchoolBoardRow[];
+  /** Example rows that the store has as done, so that the course plan agrees with it. */
+  doneIds?: readonly string[];
+  week?: SchoolWeek;
+  /** What the graphics need and no store holds yet. Always shown as SAMPLE. */
+  sample?: SchoolSample | null;
+  /** Where a task can be read in veta-lms. Without it there is no link. */
+  readerHref?: (taskId: string) => string | null;
 }
 
 type SchoolPaneId = 'board' | 'calendar' | 'courses';
 
 const SOURCE = 'Brightspace via MCPHub';
+const QUARTER = 15 * 60_000;
+const NO_ROWS: readonly SchoolBoardRow[] = [];
+const NO_IDS: readonly string[] = [];
+const NO_WEEK: SchoolWeek = {};
 
 const TABS: readonly { id: SchoolPaneId; label: string }[] = [
   { id: 'board', label: 'Board' },
@@ -38,22 +76,10 @@ const TABS: readonly { id: SchoolPaneId; label: string }[] = [
   { id: 'courses', label: 'Courses' },
 ];
 
-const PANES: Record<SchoolPaneId, { title: string; description: string; noun: string }> = {
-  board: {
-    title: 'Assignments',
-    description: 'Coursework due across Brightspace courses.',
-    noun: 'assignments',
-  },
-  calendar: {
-    title: 'Calendar',
-    description: 'Due windows and class dates from Brightspace.',
-    noun: 'calendar entries',
-  },
-  courses: {
-    title: 'Courses',
-    description: 'Course roster from Brightspace.',
-    noun: 'courses',
-  },
+const NOUNS: Record<SchoolPaneId, string> = {
+  board: 'assignments',
+  calendar: 'calendar entries',
+  courses: 'courses',
 };
 
 function normalizeSchoolPane(raw: string | undefined): SchoolPaneId {
@@ -71,310 +97,475 @@ function stateBody(state: StationDataState, noun: string): string {
   return 'Brightspace via MCPHub is not connected in this build. No assignments, calendar, or course data are shown.';
 }
 
-/** School on Mars: read-only Brightspace station shell with honest state words and local example rows. */
-export function SchoolStation({ readState, rows = [] }: SchoolStationProps) {
+function unread(state: StationDataState): string {
+  if (state === 'denied') return 'Access denied';
+  return state === 'empty' ? 'Nothing returned' : 'Brightspace is not connected';
+}
+
+function rowsText(examples: number, locals: number) {
+  if (!examples && !locals) return { provenance: 'No rows', copy: 'No rows are shown.' };
+  if (!locals) {
+    return {
+      provenance: 'Rows: Example data',
+      copy: 'Rows are local example data, not Brightspace data.',
+    };
+  }
+  if (!examples) {
+    return {
+      provenance: 'Rows: Local item · source unverified',
+      copy: 'Rows are local items with unverified source, not Brightspace data.',
+    };
+  }
+  return {
+    provenance: `Rows: ${examples} Example data, ${locals} Local item · source unverified`,
+    copy: 'Rows include example data and local items with unverified source; none are Brightspace data.',
+  };
+}
+
+function standing(course: SchoolCourse): CourseStanding {
+  const sum = (pick: (piece: SchoolCourse['pieces'][number]) => boolean) =>
+    course.pieces.reduce((total, piece) => total + (pick(piece) ? piece.weight : 0), 0);
+  return {
+    id: course.id,
+    name: course.name,
+    done: sum((piece) => piece.done),
+    expected: sum((piece) => piece.done || piece.offset < 0),
+  };
+}
+
+/** The screen's question: does everything land on time? Read-only, and honest about its source. */
+export function SchoolStation({
+  readState,
+  rows = NO_ROWS,
+  practice = NO_ROWS,
+  doneIds = NO_IDS,
+  week = NO_WEEK,
+  sample = null,
+  readerHref,
+}: SchoolStationProps) {
   const { activeSubTabs, selectSubTab, selectStation } = useStation();
-  const resolved = resolveStationReadState(readState);
-  const pane = normalizeSchoolPane(activeSubTabs.school);
-  const tabs = useMemo(() => TABS, []);
-  const meta = PANES[pane];
+  const given = resolveStationReadState(readState);
+  const [sampleShown, setSampleShown] = useState(false);
+  const resolved = sampleShown && given === 'unavailable' ? 'local' : given;
   const isLocal = resolved === 'local';
   const state: StationDataState = isLocal ? 'unavailable' : resolved;
-  const stateLabel = stationStateLabel(state);
+  const pane = normalizeSchoolPane(activeSubTabs.school);
+
+  const now = useNow();
+  const minute = Math.floor(now / 60_000) * 60_000;
+  const quarter = Math.floor(now / QUARTER) * QUARTER;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [skipped, setSkipped] = useState<readonly Span[]>([]);
+  const [asking, setAsking] = useState(false);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const openItems = rows;
-  const exampleCount = openItems.filter((item) => item.provenance === 'example').length;
-  const localCount = openItems.length - exampleCount;
-  const allExamples = openItems.length > 0 && localCount === 0;
-  const rowsProvenance =
-    localCount === 0
-      ? 'Rows: Example data'
-      : exampleCount === 0
-        ? 'Rows: Local item · source unverified'
-        : `Rows: ${exampleCount} Example data, ${localCount} Local item · source unverified`;
-  const rowsCopy =
-    openItems.length === 0
-      ? 'No rows are shown.'
-      : allExamples
-        ? 'Rows are local example data, not Brightspace data.'
-        : exampleCount === 0
-          ? 'Rows are local items with unverified source, not Brightspace data.'
-          : 'Rows include example data and local items with unverified source; none are Brightspace data.';
-  const selected = isLocal && pane === 'board'
-    ? (openItems.find((item) => item.id === selectedId) ?? null)
-    : null;
+  const { lock, worked } = useFocus();
 
-  const openConnections = () => {
-    selectSubTab('settings', 'connections');
-    selectStation('settings');
-  };
+  const tasks = useMemo(() => rows.map((row) => toTask(row, sample)), [rows, sample]);
+  const drills = useMemo(() => practice.map((row) => toTask(row, sample, true)), [practice, sample]);
+  const later = useMemo(() => (sample ? laterTasks(sample.courses, quarter) : []), [sample, quarter]);
+  const plan = useMemo(
+    () => (sample ? makePlan([...tasks, ...later, ...drills], week, sample.rules, quarter, skipped, worked) : null),
+    [tasks, later, drills, week, sample, quarter, skipped, worked],
+  );
+  const next = useMemo(() => (plan ? nextBlocks(plan, tasks) : []), [plan, tasks]);
+  const byId = useMemo(
+    () => new Map([...tasks, ...later, ...drills].map((task) => [task.id, task])),
+    [tasks, later, drills],
+  );
+  const courses = useMemo(
+    () =>
+      sample?.courses.map((course) => ({
+        ...course,
+        pieces: course.pieces.map((piece) =>
+          piece.taskId && doneIds.includes(piece.taskId) ? { ...piece, done: true } : piece,
+        ),
+      })) ?? null,
+    [sample, doneIds],
+  );
 
-  const closeDetails = () => {
+  const locked = isLocal && lock ? (tasks.find((task) => task.id === lock.taskId) ?? null) : null;
+  const selected =
+    isLocal && panelOpen && pane === 'board' && !locked
+      ? (tasks.find((task) => task.id === selectedId) ?? null)
+      : null;
+  const exam = sample?.exams.find((item) => tasks.some((task) => task.id === item.taskId)) ?? null;
+  const examTask = exam ? (tasks.find((task) => task.id === exam.taskId) ?? null) : null;
+
+  const examples = rows.filter((row) => row.provenance === 'example').length;
+  const locals = rows.length - examples;
+  const { provenance, copy } = rowsText(examples, locals);
+
+  const shown = (reason?: string): Source =>
+    !isLocal
+      ? { state: 'unknown', asOf: null, reason: unread(state) }
+      : sample
+        ? { state: 'sample', asOf: null, reason }
+        : { state: 'unknown', asOf: null, reason: 'No hours, weights or topics were given' };
+  const quiet: Source = shown();
+
+  const closeDetails = useCallback(() => {
     setPanelOpen(false);
     if (selectedId) rowRefs.current[selectedId]?.focus();
-  };
+  }, [selectedId]);
+
+  const actions = useMemo(() => {
+    const blockOf = (id: string) => plan?.blocks.find((block) => block.taskId === id) ?? null;
+    const at = (start: string) => plan?.blocks.find((block) => String(block.start) === start) ?? null;
+    const name = (id: string) => byId.get(id)?.title ?? 'this task';
+    return {
+      connections: {
+        name: 'school.openConnections',
+        label: () => 'Open Settings, Connections',
+        run: () => {
+          selectSubTab('settings', 'connections');
+          selectStation('settings');
+        },
+      },
+      showSample: {
+        name: 'school.showSample',
+        label: () => 'Show the runway with sample data',
+        blocked: () => (rows.length ? null : 'There are no sample rows'),
+        run: () => setSampleShown(true),
+      },
+      hideSample: {
+        name: 'school.hideSample',
+        label: () => 'Hide the sample data',
+        run: () => setSampleShown(false),
+      },
+      focus: {
+        name: 'school.lockFocus',
+        label: (id) => `Lock focus on ${name(id)}`,
+        blocked: (id) => (blockOf(id) ? null : 'No study block is planned for it'),
+        run: (id) => {
+          const block = blockOf(id)!;
+          setAsking(false);
+          startFocus(id, (block.end - block.start) / 60_000, Date.now());
+        },
+      },
+      ask: {
+        name: 'school.askEndFocus',
+        label: () => 'Ask before the focus lock ends',
+        run: () => setAsking(true),
+      },
+      stay: { name: 'school.stayInFocus', label: () => 'Stay in focus', run: () => setAsking(false) },
+      end: {
+        name: 'school.endFocus',
+        label: () => 'End the focus lock',
+        run: () => {
+          setAsking(false);
+          endFocus(Date.now());
+        },
+      },
+      skip: {
+        name: 'school.moveBlock',
+        label: (start) => `Do not study ${name(at(start)?.taskId ?? '')} then`,
+        blocked: (start) => (at(start) ? null : 'That block is not in the plan'),
+        run: (start) => {
+          const block = at(start);
+          if (block) setSkipped((old) => [...old, { start: block.start, end: block.end }]);
+        },
+      },
+      restore: {
+        name: 'school.restoreBlocks',
+        label: () => 'Use the moved hours again',
+        run: () => setSkipped([]),
+      },
+      close: { name: 'school.closeTask', label: () => 'Close the task details', run: closeDetails },
+    } satisfies Record<string, NamedAction>;
+  }, [byId, closeDetails, plan, rows.length, selectStation, selectSubTab]);
+
+  useEffect(() => registerActions(Object.values(actions)), [actions]);
 
   useEffect(() => {
-    if (!panelOpen || !selectedId) return;
+    if (!selected && !locked) return;
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      setPanelOpen(false);
-      rowRefs.current[selectedId]?.focus();
+      if (locked) setAsking((old) => !old);
+      else closeDetails();
     };
     window.addEventListener('keydown', onEscape, true);
     return () => window.removeEventListener('keydown', onEscape, true);
-  }, [panelOpen, selectedId]);
+  }, [selected, locked, closeDetails]);
 
-  const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
-    const { key } = event;
-    if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
-      event.preventDefault();
-      const last = openItems.length - 1;
-      const nextIndex =
-        key === 'Home'
-          ? 0
-          : key === 'End'
-            ? last
-            : key === 'ArrowDown'
-              ? Math.min(index + 1, last)
-              : Math.max(index - 1, 0);
-      const next = openItems[nextIndex];
-      if (!next) return;
-      setSelectedId(next.id);
-      rowRefs.current[next.id]?.focus();
-      return;
-    }
-    if (key === 'Enter' || key === ' ') {
-      event.preventDefault();
-      const item = openItems[index];
-      if (!item) return;
-      setSelectedId(item.id);
-      setPanelOpen(true);
-    }
+  const onSelectTab = (id: string) => {
+    // A lock asks before it lets go of the screen.
+    if (locked && id !== pane) setAsking(true);
+    else selectSubTab('school', id);
   };
 
-  const routeRow = (
-    <p className={styles.routeLine}>
-      <span className={styles.routeLabel}>Route</span>{' '}
-      <button
-        type="button"
-        className={styles.routeBtn}
-        data-testid="school-route-connections"
-        onClick={openConnections}
-      >
-        Settings, Connections
-      </button>
-    </p>
+  const route = (
+    <button
+      type="button"
+      className={styles.route}
+      data-testid="school-route-connections"
+      onClick={actions.connections.run}
+    >
+      Settings, Connections
+    </button>
+  );
+  const connect = (caption: string) => (
+    <div className={styles.decision}>
+      <Btn action={actions.connections} variant={isLocal ? 'outline' : 'chosen'} data-testid="school-open-connections">
+        Open Connections
+      </Btn>
+      <p data-testid="school-scope-caption">{caption}</p>
+    </div>
+  );
+  const reader = readerHref ? 'opens from a task' : 'veta-lms, no address set';
+
+  const sourcePanel = isLocal ? (
+    <SourcePanel
+      source={{ state: 'unknown', asOf: null, reason: 'Not probed' }}
+      rows={
+        pane === 'board'
+          ? [
+              ['Last sync', 'Never'],
+              ['Reader', reader],
+              ['Route', route],
+            ]
+          : [['Route', route]]
+      }
+    >
+      <div>
+        <SourceLabel
+          source={SOURCE}
+          stateLabel="Unverified · not probed"
+          region={pane}
+          testId={`school-${pane}-source`}
+          age={null}
+        />
+        {pane !== 'board' ? null : <p className={styles.copy}>
+          <StateChip data-testid="school-source-state" data-source-state="unverified">
+            Unverified
+          </StateChip>{' '}
+          {copy}
+        </p>}
+      </div>
+      {connect('Connecting lets School read assignments. It never submits work.')}
+      {sampleShown ? <Btn action={actions.hideSample}>Hide sample</Btn> : null}
+    </SourcePanel>
+  ) : (
+    <SourcePanel
+      source={{ state: 'unknown', asOf: null, reason: unread(state) }}
+      rows={[
+        ['Reader', reader],
+        ['Route', route],
+      ]}
+    >
+      {state === 'denied'
+        ? connect('Opening Connections shows the access route. It does not change Brightspace permissions.')
+        : state === 'unavailable'
+          ? connect('Connecting lets School read assignments. It never submits work.')
+          : null}
+      {state === 'unavailable' && sample ? (
+        <div className={styles.decision}>
+          <Btn action={actions.showSample} data-testid="school-show-sample">
+            Show sample
+          </Btn>
+          <p>Made-up courses, marked SAMPLE.</p>
+        </div>
+      ) : null}
+    </SourcePanel>
   );
 
-  const decision = (caption: string) => (
-    <div className={styles.decisionRow}>
-      <button
-        type="button"
-        className={styles.primaryBtn}
-        data-testid="school-open-connections"
-        onClick={openConnections}
+  const stateCard = isLocal ? null : (
+    <div className={styles.state}>
+      <StationStateView
+        state={state}
+        source={SOURCE}
+        stateLabel={stationStateLabel(state)}
+        region={pane}
+        testId={`school-${pane}-state`}
+        body={stateBody(state, NOUNS[pane])}
+      />
+    </div>
+  );
+
+  const nextPanel = (
+    <NextActions
+      next={isLocal ? next : []}
+      source={quiet}
+      now={minute}
+      focus={actions.focus}
+      skip={actions.skip}
+      restore={actions.restore}
+      skipped={isLocal ? skipped.length : 0}
+    />
+  );
+  const examPanel = (
+    <ExamCountdown exam={isLocal ? exam : null} task={isLocal ? examTask : null} source={isLocal && sample && !exam ? { state: 'unknown', asOf: null, reason: 'No exam in the rows' } : quiet} now={minute} />
+  );
+  const dialPanel = (
+    <CourseDials courses={isLocal && courses ? courses.map(standing) : null} source={quiet} />
+  );
+
+  const board = (
+    <div className={styles.board}>
+      <div className={styles.side}>
+        {nextPanel}
+        {plan && isLocal ? (
+          <div className={styles.wideOnly}>
+            <LoadByDay days={plan.days.slice(0, 14)} source={quiet} />
+          </div>
+        ) : null}
+        {sourcePanel}
+      </div>
+      <Panel
+        title="Runway"
+        source={shown('Example tasks, weights and hours. The dates count from today.')}
+        hero
+        className={styles.hero}
+        data-testid="school-runway"
+        actions={
+          isLocal && rows.length ? (
+            <span className={styles.provenance} data-testid="school-rows-provenance">
+              {provenance}
+            </span>
+          ) : null
+        }
       >
-        Open Connections
-      </button>
-      <p className={styles.actionScope} data-testid="school-scope-caption">
-        {caption}
-      </p>
+        <Runway
+          tasks={isLocal ? tasks : []}
+          later={isLocal ? later : []}
+          practice={isLocal ? drills : []}
+          plan={isLocal ? plan : null}
+          rules={isLocal ? (sample?.rules ?? null) : null}
+          now={minute}
+          selectedId={selectedId}
+          onMove={setSelectedId}
+          onOpen={(id) => {
+            setSelectedId(id);
+            setPanelOpen(true);
+          }}
+          rowRefs={rowRefs}
+          listLabel={locals === 0 ? 'Example assignments' : 'Assignment rows'}
+          mixed={examples > 0 && locals > 0}
+        >
+          {stateCard ??
+            (rows.length ? null : (
+              <p className={styles.empty} data-testid="school-rows-empty">
+                No open local rows. Source status is still unverified.
+              </p>
+            ))}
+        </Runway>
+      </Panel>
+      <div className={styles.side} data-side="right">
+        {selected ? (
+          <TaskInspector
+            task={selected}
+            plan={plan}
+            source={selected.provenance === 'example' ? quiet : { state: 'unknown', asOf: null, reason: 'Source unverified' }}
+            focus={actions.focus}
+            close={actions.close}
+            readerHref={readerHref?.(selected.id) ?? null}
+          />
+        ) : null}
+        <div className={selected ? styles.wideOnly : undefined}>{examPanel}</div>
+        <div className={selected ? styles.wideOnly : undefined}>{dialPanel}</div>
+        {plan && isLocal && !selected ? (
+          <div className={styles.wideOnly}>
+            <StudyBlocks blocks={plan.blocks.slice(0, 8)} tasks={byId} source={quiet} now={minute} skip={actions.skip} />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  const today = dayStart(minute);
+  const soon = plan?.blocks.filter((block) => dayPosition(block.start, today) < 7) ?? [];
+  const calendar = (
+    <div className={styles.wing}>
+      <Panel
+        title="Free hours"
+        source={shown('Example classes and fixed hours. Not from Brightspace.')}
+        hero
+        className={styles.hero}
+        data-testid="school-calendar"
+      >
+        <FreeHours
+          plan={isLocal ? plan : null}
+          rules={isLocal ? (sample?.rules ?? null) : null}
+          tasks={isLocal ? [...byId.values()] : []}
+          now={minute}
+          active={selectedId}
+        >
+          {stateCard}
+        </FreeHours>
+      </Panel>
+      <div className={styles.side}>
+        {plan && isLocal ? (
+          <>
+            <LoadByDay days={plan.days.slice(0, 7)} source={quiet} title="Load this week" marks={false} />
+            <div className={styles.wideOnly}>
+              <LoadByDay days={plan.days.slice(7, 14)} source={quiet} title="Load next week" marks={false} />
+            </div>
+            <StudyBlocks blocks={soon.slice(0, 4)} tasks={byId} source={quiet} now={minute} skip={actions.skip} />
+            {skipped.length ? <Btn action={actions.restore}>Undo moved blocks</Btn> : null}
+          </>
+        ) : null}
+        {sourcePanel}
+      </div>
+    </div>
+  );
+
+  const term = (
+    <div className={styles.wing}>
+      <Panel
+        title="Term, one runway for each course"
+        source={shown('Example course plans. The line is weight handed in, never a grade.')}
+        hero
+        className={styles.hero}
+        data-testid="school-term"
+      >
+        <TermRunways courses={isLocal ? courses : null} now={minute}>
+          {stateCard}
+        </TermRunways>
+      </Panel>
+      <div className={styles.side}>
+        {examPanel}
+        <HeaviestLeft courses={isLocal ? courses : null} source={quiet} />
+        <div className={styles.wideOnly}>{dialPanel}</div>
+        {sourcePanel}
+      </div>
     </div>
   );
 
   return (
-    <StationPage
-      station="school"
-      title="School"
-      lede="Brightspace coursework, calendar, and courses. Read only."
-      tabs={tabs}
-      activeTab={pane}
-      onSelectTab={(id) => selectSubTab('school', id)}
-      readState={resolved}
-    >
-      <StationRegion title={meta.title} description={meta.description}>
-        {isLocal ? (
-          <>
-            <SourceLabel
-              source={SOURCE}
-              stateLabel="Unverified · not probed"
-              region={pane}
-              testId={`school-${pane}-source`}
-              age={null}
-            />
-            <section className={styles.sourcePanel} data-testid="school-source-panel" aria-label="Source">
-              <p className={styles.eyebrow}>Source</p>
-              <h3 className={styles.sourceTitle}>{SOURCE}</h3>
-              <p
-                className={styles.stateLine}
-                data-testid="school-source-state"
-                data-source-state="unverified"
-              >
-                <span className={styles.stateGlyph} aria-hidden="true">
-                  ◇
-                </span>
-                Unverified
-              </p>
-              <p className={styles.sourceCopy}>
-                Source availability is unverified until probed. {rowsCopy}
-              </p>
-              <dl className={styles.kv}>
-                <div className={styles.kvRow}>
-                  <dt>Last sync</dt>
-                  <dd>Never</dd>
-                </div>
-                <div className={styles.kvRow}>
-                  <dt>Reason</dt>
-                  <dd>Not probed</dd>
-                </div>
-                <div className={styles.kvRow}>
-                  <dt>Route</dt>
-                  <dd>
-                    <button
-                      type="button"
-                      className={styles.routeBtn}
-                      data-testid="school-route-connections"
-                      onClick={openConnections}
-                    >
-                      Settings, Connections
-                    </button>
-                  </dd>
-                </div>
-              </dl>
-            </section>
-            {decision('Connecting lets School read assignments. It never submits work.')}
-            {pane === 'board' ? (
-              openItems.length > 0 ? (
-                <div className={styles.boardLayout}>
-                  <div className={styles.listCol}>
-                    <p className={styles.rowsProvenance} data-testid="school-rows-provenance">
-                      {rowsProvenance}
-                    </p>
-                    <ul
-                      className={styles.rows}
-                      data-testid="school-rows"
-                      aria-label={allExamples ? 'Example assignments' : 'Assignment rows'}
-                    >
-                      {openItems.map((item, index) => {
-                        const isSelected = selectedId === item.id;
-                        const tabStop = isSelected || (!selectedId && index === 0);
-                        return (
-                          <li
-                            key={item.id}
-                            className={styles.row}
-                            data-testid={`school-row-${item.id}`}
-                          >
-                            <button
-                              type="button"
-                              ref={(element) => {
-                                rowRefs.current[item.id] = element;
-                              }}
-                              className={styles.rowBtn}
-                              tabIndex={tabStop ? 0 : -1}
-                              aria-current={isSelected ? 'true' : undefined}
-                              onClick={() => {
-                                setSelectedId(item.id);
-                                setPanelOpen(true);
-                              }}
-                              onKeyDown={(event) => handleRowKeyDown(event, index)}
-                            >
-                              <span className={styles.rowIndex} aria-hidden="true">
-                                {String(index + 1).padStart(2, '0')}
-                              </span>
-                              <span className={styles.rowChip}>
-                                {item.provenance === 'example' ? 'Example' : 'Local item'}
-                              </span>
-                              <span className={styles.rowTitle}>{item.title}</span>
-                              <span className={styles.rowDue}>{item.dueLabel}</span>
-                              <span className={styles.rowChevron} aria-hidden="true">
-                                ›
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                  {selected && panelOpen ? (
-                    <aside
-                      className={styles.inspector}
-                      aria-labelledby="school-inspector-title"
-                      data-testid="school-inspector"
-                    >
-                      <p className={styles.eyebrow}>Selected assignment</p>
-                      <h3 id="school-inspector-title" className={styles.inspectorTitle}>
-                        {selected.title}
-                      </h3>
-                      <p className={styles.sourceCopy}>{selected.meta}</p>
-                      <dl className={styles.kv}>
-                        <div className={styles.kvRow}>
-                          <dt>Due</dt>
-                          <dd>{selected.dueLabel}</dd>
-                        </div>
-                        <div className={styles.kvRow}>
-                          <dt>Source</dt>
-                          <dd>
-                            {selected.provenance === 'example'
-                              ? 'Example data · local fixture, not from Brightspace'
-                              : 'Local item · source unverified, not from Brightspace'}
-                          </dd>
-                        </div>
-                      </dl>
-                      <p className={styles.sourceCopy}>
-                        Read only. Selecting a row shows details only and never submits work.
-                      </p>
-                      <div className={styles.decisionRow}>
-                        <button
-                          type="button"
-                          className={styles.secondaryBtn}
-                          onClick={closeDetails}
-                        >
-                          Close details
-                        </button>
-                        <p className={styles.actionScope}>
-                          Esc closes details. Focus stays on the selected row.
-                        </p>
-                      </div>
-                    </aside>
-                  ) : null}
-                </div>
-              ) : (
-                <p className={styles.rowsEmpty} data-testid="school-rows-empty">
-                  No open local rows. Source status is still unverified.
-                </p>
-              )
-            ) : (
-              <p className={styles.rowsEmpty} data-testid={`school-${pane}-local-note`}>
-                No local example {meta.noun} in this build. Nothing is shown as current.
-              </p>
-            )}
-          </>
+    <div className={styles.frame}>
+      <StationPage
+        station="school"
+        title="School"
+        lede="Read only. Nothing is ever handed in without your “submit it”."
+        tabs={TABS}
+        activeTab={pane}
+        onSelectTab={onSelectTab}
+        readState={resolved}
+      >
+        {locked && lock ? (
+          <FocusPane
+            task={locked}
+            exam={exam?.taskId === locked.id ? exam : null}
+            lock={lock}
+            left={plan?.left[locked.id] ?? locked.hours ?? lock.minutes / 60}
+            others={tasks.length - 1}
+            now={now}
+            source={shown('The clock is real. The task is example data.')}
+            asking={asking}
+            ask={actions.ask}
+            stay={actions.stay}
+            end={actions.end}
+          />
+        ) : pane === 'board' ? (
+          board
+        ) : pane === 'calendar' ? (
+          calendar
         ) : (
-          <>
-            <StationStateView
-              state={state}
-              source={SOURCE}
-              stateLabel={stateLabel}
-              region={pane}
-              testId={`school-${pane}-state`}
-              body={stateBody(state, meta.noun)}
-            />
-            {routeRow}
-            {state === 'denied'
-              ? decision(
-                  'Opening Connections shows the access route. It does not change Brightspace permissions.',
-                )
-              : state === 'unavailable'
-                ? decision('Connecting lets School read assignments. It never submits work.')
-                : null}
-          </>
+          term
         )}
-      </StationRegion>
-    </StationPage>
+      </StationPage>
+    </div>
   );
 }
