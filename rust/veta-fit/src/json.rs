@@ -4,6 +4,10 @@ use time::{OffsetDateTime, serde::rfc3339};
 
 use crate::{Error, LIFTS, Set};
 
+/// 100000 sets need about half of this. A longer text is refused before anything is read from it.
+pub const MAX_TEXT: usize = 32 * 1024 * 1024;
+pub(crate) const TOO_LONG: Error = Error::BadInput("the text is longer than 32 MB");
+
 #[derive(serde::Deserialize)]
 #[serde(transparent)]
 struct At(#[serde(with = "rfc3339")] OffsetDateTime);
@@ -30,6 +34,9 @@ pub fn lifts() -> Result<String, Error> {
 
 /// Drops the text of the serde error: it can quote the input.
 fn read<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
+    if text.len() > MAX_TEXT {
+        return Err(TOO_LONG);
+    }
     serde_json::from_str(text).map_err(|err| Error::BadJson {
         line: err.line(),
         column: err.column(),

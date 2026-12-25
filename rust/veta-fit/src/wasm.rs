@@ -4,18 +4,35 @@ use wasm_bindgen::prelude::*;
 use crate::json;
 
 #[wasm_bindgen]
-pub fn day(log: &str, at: &str) -> Result<String, JsError> {
-    Ok(json::day(log, at)?)
+extern "C" {
+    /// A string that is still on the JavaScript side.
+    #[wasm_bindgen(typescript_type = "string")]
+    pub type Text;
+    #[wasm_bindgen(method, getter)]
+    fn length(this: &Text) -> u32;
+}
+
+/// Looks at the length first: copying a huge text in could already take the page down.
+fn copy(text: &Text) -> Result<String, JsError> {
+    if text.is_string() && text.length() as usize > json::MAX_TEXT {
+        return Err(json::TOO_LONG.into());
+    }
+    text.as_string().ok_or_else(|| JsError::new("not a string"))
 }
 
 #[wasm_bindgen]
-pub fn history(log: &str, at: &str, weeks: u32) -> Result<String, JsError> {
-    Ok(json::history(log, at, weeks)?)
+pub fn day(log: &Text, at: &Text) -> Result<String, JsError> {
+    Ok(json::day(&copy(log)?, &copy(at)?)?)
 }
 
 #[wasm_bindgen]
-pub fn preview(log: &str, plan: &str) -> Result<String, JsError> {
-    Ok(json::preview(log, plan)?)
+pub fn history(log: &Text, at: &Text, weeks: u32) -> Result<String, JsError> {
+    Ok(json::history(&copy(log)?, &copy(at)?, weeks)?)
+}
+
+#[wasm_bindgen]
+pub fn preview(log: &Text, plan: &Text) -> Result<String, JsError> {
+    Ok(json::preview(&copy(log)?, &copy(plan)?)?)
 }
 
 #[wasm_bindgen]

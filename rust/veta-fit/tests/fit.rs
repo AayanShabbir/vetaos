@@ -1,8 +1,13 @@
 use std::collections::BTreeSet;
+use std::sync::mpsc;
+use std::thread;
 
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
-use veta_fit::{Error, LIFTS, Log, Reading, Reason, Region, Set, day, history, json, preview};
+use veta_fit::{
+    Error, LIFTS, Lift, Log, MAX_SETS, MAX_WEEKS, Reading, Reason, Region, Set, WeighIn, day,
+    history, json, preview,
+};
 
 fn at(text: &str) -> OffsetDateTime {
     OffsetDateTime::parse(text, &Rfc3339).unwrap()
@@ -53,7 +58,7 @@ fn is_unknown(reading: &Reading, reason: Reason) -> bool {
 
 #[test]
 fn the_table_is_sound() {
-    let ids: BTreeSet<_> = LIFTS.iter().map(|lift| lift.id).collect();
+    let ids: BTreeSet<_> = LIFTS.iter().map(|lift| &*lift.id).collect();
     assert_eq!(ids.len(), 80);
     let mut covered = BTreeSet::new();
     for lift in &LIFTS {
@@ -195,7 +200,8 @@ fn high_effort_recovers_slower_and_missing_effort_is_told() {
     assert!(recovery(Some(10.0)).0 < recovery(Some(7.5)).0);
     assert!(recovery(Some(7.5)).0 < recovery(Some(5.0)).0);
     assert!(!recovery(Some(5.0)).1);
-    assert_eq!(recovery(None), (recovery(Some(5.0)).0, true));
+    // Not known counts as the hardest, so recovery is never told too high.
+    assert_eq!(recovery(None), (recovery(Some(10.0)).0, true));
 }
 
 #[test]
@@ -233,12 +239,163 @@ fn plain_day() -> veta_fit::Day {
 }
 
 #[test]
-fn unknown_lifts_are_named_not_dropped_in_silence() {
+fn an_unknown_lift_is_named_and_makes_overall_unknown() {
     let mut log = squats();
-    log.sets.push(set("cartwheel", 0, 5, None, 24));
+    log.sets.push(set("cartwheel", 0, 5, None, 5 * 24));
+    let with = day(&log, now()).unwrap();
+    assert_eq!(with.unknown_exercises, BTreeSet::from(["cartwheel".into()]));
+    assert_eq!((with.overall.load_7d, with.overall.strain), (None, None));
+    assert_eq!(with.overall.reason, Some(Reason::UnknownExercise));
+    // The set is too old to be felt, whatever it was.
+    assert!(with.overall.recovery.is_some());
+    let quads = &with.regions[&Region::Quads];
+    assert_eq!(quads, &plain_day().regions[&Region::Quads]);
+
+    log.sets.last_mut().unwrap().time = now();
+    let today = day(&log, now()).unwrap().overall;
+    assert_eq!(today.recovery, None);
+    assert_eq!(today.last_trained, Some(now()));
+
+    let preview = preview(&squats(), &log.sets[11..]).unwrap();
+    assert_eq!(preview.overall.added, None);
+    assert_eq!(preview.overall.reason, Some(Reason::UnknownExercise));
+}
+
+fn own(id: &str, body: u8, counts: u8, shares: &[(Region, u8)]) -> Lift {
+    Lift {
+        id: id.to_string().into(),
+        body,
+        counts,
+        shares: shares.to_vec().into(),
+        why: "".into(),
+    }
+}
+
+#[test]
+fn an_own_lift_counts_like_one_from_the_table() {
+    let halves = [(Region::Obliques, 50), (Region::Forearms, 50)];
+    let mut log = squats();
+    log.body_weight_g = Some(80_000);
+    log.lifts.push(own("cartwheel", 100, 50, &halves));
+    log.sets.push(set("cartwheel", 20, 5, None, 24));
     let day = day(&log, now()).unwrap();
-    assert_eq!(day.unknown_exercises, BTreeSet::from(["cartwheel".into()]));
-    close(day.overall.load_7d, 2800.0);
+    close(day.regions[&Region::Obliques].load_7d, 90.0 * 5.0 * 0.5);
+    close(day.overall.load_7d, 2800.0 + 450.0);
+    assert!(day.unknown_exercises.is_empty());
+    let preview = preview(&log, &log.sets[11..]).unwrap();
+    close(preview.regions[&Region::Obliques].added, 225.0);
+}
+
+#[test]
+fn bad_own_lifts_are_refused() {
+    let neck = [(Region::Neck, 100)];
+    let good = own("nod", 0, 100, &neck);
+    for lifts in [
+        vec![own("nod", 0, 100, &[(Region::Neck, 99)])],
+        vec![own(
+            "nod",
+            0,
+            100,
+            &[(Region::Neck, 100), (Region::Lats, 0)],
+        )],
+        vec![own(
+            "nod",
+            0,
+            100,
+            &[(Region::Neck, 50), (Region::Neck, 50)],
+        )],
+        vec![own("nod", 0, 100, &[])],
+        vec![own("nod", 101, 100, &neck)],
+        vec![own("nod", 0, 0, &neck)],
+        vec![own("back_squat", 0, 100, &neck)],
+        vec![good.clone(), good.clone()],
+        (0..201)
+            .map(|i| own(&format!("nod_{i}"), 0, 100, &neck))
+            .collect(),
+    ] {
+        assert!(day(&Log { lifts, ..squats() }, now()).is_err());
+    }
+    assert!(
+        day(
+            &Log {
+                lifts: vec![good],
+                ..squats()
+            },
+            now()
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn a_sled_counts_less_than_its_weight() {
+    let mut log = squats();
+    log.sets.push(set("leg_press", 100, 10, None, 0));
+    let quads = day(&log, now()).unwrap().regions[&Region::Quads].clone();
+    close(quads.load_7d, 1260.0 + 100.0 * 0.7 * 10.0 * 0.6);
+}
+
+#[test]
+fn a_set_uses_the_body_weight_of_its_time() {
+    let pull_up = |days: i64| set("pull_up", 0, 10, None, days * 24);
+    let weigh_in = |kg: u32, days| WeighIn {
+        weight_g: kg * 1000,
+        time: now() - Duration::days(days),
+    };
+    let mut log = log(vec![pull_up(20), pull_up(5), pull_up(3), pull_up(1)]);
+    log.weigh_ins = vec![weigh_in(90, 2), weigh_in(80, 5)];
+    let lats = |log: &Log| day(log, now()).unwrap().regions[&Region::Lats].clone();
+    // 80 kg twice, 90 kg once. The lats carry half.
+    close(lats(&log).load_7d, (80.0 + 80.0 + 90.0) * 10.0 * 0.5);
+    // Nothing says what the first set moved.
+    assert_eq!(lats(&log).load_28d_weekly, None);
+    assert_eq!(lats(&log).reason, Some(Reason::NoBodyWeight));
+    log.body_weight_g = Some(70_000);
+    close(
+        lats(&log).load_28d_weekly,
+        (70.0 + 250.0) * 5.0 * 7.0 / 20.0,
+    );
+
+    log.weigh_ins.push(weigh_in(5, 1));
+    assert!(day(&log, now()).is_err());
+}
+
+#[test]
+fn the_largest_log_does_not_hang() {
+    let (send, done) = mpsc::channel();
+    thread::spawn(move || {
+        let mut sets = vec![set("deadlift", 100, 5, None, 20 * 24)];
+        // All within the last 96 hours.
+        sets.extend((1..MAX_SETS as i64).map(|i| Set {
+            time: now() - Duration::seconds(i * 3),
+            ..set("deadlift", 100, 5, None, 0)
+        }));
+        let log = log(sets);
+        let result = (day(&log, now()), history(&log, now(), MAX_WEEKS));
+        send.send(result.0.is_ok() && result.1.is_ok()).unwrap();
+    });
+    // Takes about a second. When every set looked at every other set it took minutes.
+    assert_eq!(
+        done.recv_timeout(Duration::seconds(30).unsigned_abs()),
+        Ok(true)
+    );
+}
+
+#[test]
+fn a_huge_text_is_refused_before_it_is_read() {
+    let now = "2026-03-30T18:00:00Z";
+    // Correct JSON, so only its length can be the reason.
+    let huge = format!("{{\"sets\": []{}}}", " ".repeat(json::MAX_TEXT));
+    let too_long = Error::BadInput("the text is longer than 32 MB");
+    assert_eq!(json::day(&huge, now), Err(too_long.clone()));
+    assert_eq!(json::history(&huge, now, 1), Err(too_long.clone()));
+    let huge = format!("[{}]", " ".repeat(json::MAX_TEXT));
+    assert_eq!(json::preview(r#"{"sets": []}"#, &huge), Err(too_long));
+
+    // The largest log that is allowed still fits.
+    let sets = vec![set("overhead_triceps_extension", 100, 100, Some(10.0), 0); MAX_SETS];
+    let text = serde_json::to_string_pretty(&log(sets)).unwrap();
+    assert!(text.len() < json::MAX_TEXT, "{}", text.len());
 }
 
 #[test]
@@ -379,7 +536,9 @@ fn json_in_and_out() {
         {"exercise": "back_squat", "weight_g": 100000, "reps": 10, "time": "2026-03-01T18:00:00-05:00"},
         {"exercise": "pull_up", "weight_g": 0, "reps": 8, "effort": null, "time": "2026-03-29T18:20:00-04:00"}
       ],
-      "injuries": {"neck": 3}
+      "injuries": {"neck": 3},
+      "lifts": [{"id": "farmer_carry", "shares": [["forearms", 60], ["traps_upper", 40]]}],
+      "weigh_ins": [{"weight_g": 80000, "time": "2026-03-30T08:00:00-04:00"}]
     }"#;
     let now = "2026-03-30T14:00:00-04:00";
     let day: serde_json::Value = serde_json::from_str(&json::day(text, now).unwrap()).unwrap();
@@ -417,6 +576,7 @@ fn errors_never_quote_the_input() {
         r#"{"sets": [], "sk-fake-secret": 1}"#,
         r#"{"sets": "sk-fake-secret"}"#,
         r#"{"sets": [], "injuries": {"sk-fake-secret": 1}}"#,
+        r#"{"sets": [], "lifts": [{"id": "sk-fake-secret", "shares": []}]}"#,
         r#"{"sets": [{"exercise": "dip", "weight_g": 0, "reps": 1, "time": "sk-fake-secret"}]}"#,
         r#"{"sets": [{"exercise": "sk-fake-secret", "weight_g": 0, "reps": 0, "time": "2026-03-30T18:00:00Z"}]}"#,
     ] {

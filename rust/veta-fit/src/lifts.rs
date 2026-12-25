@@ -1,32 +1,54 @@
 //! 80 common lifts and how much of each one a region carries.
 //!
 //! Every share, and every `body` percent, is an estimate made for this table. None was measured.
-use serde::Serialize;
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
 
 use crate::Region::{self, *};
 
-#[derive(Debug, Serialize)]
+/// A row of the table, or a lift that the log brings along in [`crate::Log::lifts`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Lift {
-    pub id: &'static str,
+    pub id: Cow<'static, str>,
     /// Percent of the body weight that is moved too. 0: only the logged weight counts.
+    #[serde(default)]
     pub body: u8,
+    /// Percent of the logged weight that counts. Below 100 on a slope.
+    #[serde(default = "all")]
+    pub counts: u8,
     /// Percent for each region. A region that is not listed gets nothing. Adds up to 100.
-    pub shares: &'static [(Region, u8)],
+    pub shares: Cow<'static, [(Region, u8)]>,
     /// The movement that explains the shares, in a word.
-    pub why: &'static str,
+    #[serde(default)]
+    pub why: Cow<'static, str>,
+}
+
+fn all() -> u8 {
+    100
 }
 
 impl Lift {
-    pub fn find(id: &str) -> Option<&'static Self> {
-        LIFTS.iter().find(|lift| lift.id == id)
+    /// A sled on rails at 45 degrees: about 70 percent of its weight pushes back.
+    const fn sled(mut self) -> Self {
+        self.counts = 70;
+        self
     }
 
-    /// Percent of this lift that `region` carries.
-    pub fn share(&self, region: Region) -> u8 {
-        self.shares
-            .iter()
-            .find(|(r, _)| *r == region)
-            .map_or(0, |(_, share)| *share)
+    pub(crate) fn check(&self) -> Result<(), &'static str> {
+        let total: u32 = self.shares.iter().map(|(_, share)| u32::from(*share)).sum();
+        let regions: BTreeSet<_> = self.shares.iter().map(|(region, _)| *region).collect();
+        if total != 100 || self.shares.iter().any(|(_, share)| *share == 0) {
+            Err("the shares of a lift must be above 0 and add up to 100")
+        } else if regions.len() != self.shares.len() {
+            Err("a lift names a region twice")
+        } else if self.body > 100 || !(1..=100).contains(&self.counts) {
+            Err("a lift needs body 0 to 100 and counts 1 to 100")
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -37,10 +59,11 @@ const fn lift(
     shares: &'static [(Region, u8)],
 ) -> Lift {
     Lift {
-        id,
+        id: Cow::Borrowed(id),
         body,
-        shares,
-        why,
+        counts: 100,
+        shares: Cow::Borrowed(shares),
+        why: Cow::Borrowed(why),
     }
 }
 
@@ -103,8 +126,8 @@ pub static LIFTS: [Lift; 80] = [
     lift("front_squat", 0, "squat", &[(Quads, 55), (GluteMax, 20), (Adductors, 10), (ErectorLower, 10), (AbsUpper, 5)]),
     lift("goblet_squat", 0, "squat", &[(Quads, 50), (GluteMax, 25), (Adductors, 15), (AbsUpper, 5), (Forearms, 5)]),
     lift("body_weight_squat", 70, "squat", &[(Quads, 55), (GluteMax, 30), (Adductors, 15)]),
-    lift("hack_squat", 0, "squat", &[(Quads, 65), (GluteMax, 25), (Adductors, 10)]),
-    lift("leg_press", 0, "push", &[(Quads, 60), (GluteMax, 25), (Adductors, 15)]),
+    lift("hack_squat", 0, "squat", &[(Quads, 65), (GluteMax, 25), (Adductors, 10)]).sled(),
+    lift("leg_press", 0, "push", &[(Quads, 60), (GluteMax, 25), (Adductors, 15)]).sled(),
     lift("leg_extension", 0, "extend", &[(Quads, 100)]),
     lift("bulgarian_split_squat", 0, "balance", &[(Quads, 40), (GluteMax, 30), (GluteMed, 15), (Adductors, 10), (Hamstrings, 5)]),
     lift("lunge", 0, "balance", &[(Quads, 40), (GluteMax, 30), (GluteMed, 15), (Adductors, 10), (Hamstrings, 5)]),
