@@ -1,3 +1,4 @@
+import type { CoreBridge } from '../core/contract';
 import {
   parseWorkspaceReadRequest,
   parseWorkspaceReadResult,
@@ -62,6 +63,8 @@ type DesktopWorkspaceBridge = {
   listRuns?: (request: { operation: 'listRuns'; limit: number }) => Promise<unknown>;
   machine?: () => Promise<unknown>;
   dispatch?: DesktopRequestBridge;
+  /** `veta-core`, see src/core/contract.ts. */
+  core?: CoreBridge;
 };
 
 declare global {
