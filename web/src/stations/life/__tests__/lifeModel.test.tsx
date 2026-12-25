@@ -4,14 +4,17 @@ import { pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
 import {
   LIFE_AREAS,
-  LIFE_BODY_REGIONS,
   LIFE_WEEK_DAYS,
   lifeDayPlan,
-  type LifeBodyRegion,
 } from '../../../data/life';
+import type { BodyState } from '../../../body/bodyTypes';
+import { Ledger } from '../../fitness/fit/fit';
+import { REGION_NAMES, REGIONS, type RegionId } from '../../fitness/fit/regions';
+import { SAMPLE_AT, SAMPLE_LOG } from '../../fitness/fit/sampleLog';
+import { saveTypedLog } from '../../fitness/fit/typedLog';
 import { LifeBody } from '../LifeHome';
+import { bodyVerdict, readLifeBody, type LifeBodyModel, type LifeBodyRegion } from '../lifeBody';
 import {
-  bodyVerdict,
   dayPace,
   duePace,
   longPace,
@@ -25,29 +28,78 @@ import { resetLifeSelection } from '../lifeSelection';
 // Local time: Tue 2026-12-01.
 const TUESDAY = new Date(2026, 11, 1, 14, 30);
 
-const region = (id: string, recovered: number | null): LifeBodyRegion => ({
-  ...LIFE_BODY_REGIONS[0]!,
+const region = (id: RegionId, recovered: number | null): LifeBodyRegion => ({
   id,
-  label: id,
+  label: REGION_NAMES[id],
   recovered,
   strain: recovered === null ? null : 5,
+  restDays: recovered === null ? null : 1,
+  last: recovered === null ? null : 'Back squat',
+  history: [recovered],
 });
 
+/** The model as the log gives it, with other regions put in the place of its own. */
+const bodyWith = (
+  regions: readonly LifeBodyRegion[],
+  overall: BodyState['overall'] = { recovered: null, strain: null, usual: null },
+): LifeBodyModel => {
+  const body = readLifeBody(TUESDAY.getTime());
+  return { ...body, regions, state: { ...body.state, overall } };
+};
+
 describe('Life model', () => {
-  it('leaves a region without a reading out of the total and never counts it as 0', () => {
-    const verdict = bodyVerdict([region('arms', 80), region('hips', 60), region('calves', null)]);
-    expect(verdict).toMatchObject({ recovered: 70, read: 2, spare: null });
-    expect(bodyVerdict([region('calves', null)])).toMatchObject({
+  it('takes the totals from the shared model, and one that is not known is never 0', () => {
+    const body = readLifeBody(TUESDAY.getTime());
+    const verdict = bodyVerdict(body);
+    expect(verdict.recovered).toBe(Math.round(body.state.overall.recovered! * 100));
+    expect(verdict.strain).toBe(Math.round(body.state.overall.strain! * 100));
+    expect(verdict.read).toBe(REGIONS.length);
+    expect(
+      bodyVerdict(bodyWith([region('biceps', 80), region('glute_max', 60), region('calves', null)])),
+    ).toMatchObject({ read: 2, spare: null });
+    expect(bodyVerdict(bodyWith([region('calves', null)]))).toMatchObject({
       recovered: null,
       strain: null,
-      headline: 'No reading of your body.',
+      read: 0,
+      headline: 'Not known',
     });
   });
 
   it('names the lowest region under the line as the one to spare', () => {
-    expect(bodyVerdict([region('arms', 59), region('hips', 40)]).headline).toBe(
-      'Ready. Spare the hips.',
+    expect(bodyVerdict(bodyWith([region('biceps', 49), region('glute_max', 40)])).headline).toBe(
+      'Ready. Spare the glutes.',
     );
+    expect(bodyVerdict(bodyWith([region('biceps', 50)])).headline).toBe('Ready for a full session.');
+  });
+
+  it('gives the rails, the hologram and Fitness the same names and numbers', () => {
+    const body = readLifeBody(TUESDAY.getTime());
+    const day = new Ledger(SAMPLE_LOG).day(SAMPLE_AT);
+    expect(body.regions.map((item) => item.id)).toEqual(REGIONS);
+    for (const item of body.regions) {
+      const shown = body.state.regions[item.id];
+      expect(item.label).toBe(REGION_NAMES[item.id]);
+      expect(item.recovered).toBe(Math.round(shown.recovery! * 100));
+      expect(item.strain).toBe(Math.round(shown.strain! * 100));
+      expect(shown.recovery).toBe(day.regions[item.id].recovery);
+      expect(shown.strain).toBe(day.regions[item.id].strain);
+      expect(item.history.at(-1)).toBe(item.recovered);
+      expect(item.history).toHaveLength(14);
+    }
+  });
+
+  it("reads the owner's own sets as soon as there are some, and says what it does not know", () => {
+    const at = new Date(2026, 11, 1, 9).toISOString();
+    saveTypedLog({
+      sets: [{ time: at, exercise: 'bench_press', weight_g: 80_000, reps: 8, effort: null }],
+      body_weight_g: null,
+      injuries: {},
+    });
+    const body = readLifeBody(TUESDAY.getTime());
+    expect(body.source).toEqual({ state: 'live', asOf: at });
+    // One day of sets is no usual week, so nothing is known yet, and it does not say 0.
+    expect(body.regions.every((item) => item.recovered === null && item.strain === null)).toBe(true);
+    expect(bodyVerdict(body).headline).toBe('Not known');
   });
 
   it('compares finished days only, and only where the real hours were recorded', () => {
@@ -113,37 +165,42 @@ describe('Life body, week and goals', () => {
 
   it('chooses a region by press and by the named action', () => {
     show();
-    expect(screen.getByTestId('life-hero')).toHaveAttribute('data-region', 'lower-back');
-    fireEvent.click(screen.getByTestId('life-region-thighs'));
-    expect(screen.getByTestId('life-region-thighs')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('life-hero')).toHaveAttribute('data-region', 'thighs');
-    expect(within(screen.getByTestId('life-body-chosen')).getByText('Thighs')).toBeInTheDocument();
+    expect(screen.getByTestId('life-hero')).toHaveAttribute('data-region', 'quads');
+    fireEvent.click(screen.getByTestId('life-region-lats'));
+    expect(screen.getByTestId('life-region-lats')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('life-hero')).toHaveAttribute('data-region', 'lats');
+    expect(within(screen.getByTestId('life-body-chosen')).getByText('Lats')).toBeInTheDocument();
     act(() => {
-      pressAction('life.bodyRegion', 'hips');
+      pressAction('life.bodyRegion', 'glute_max');
       pressAction('life.bodyRegion', 'tail');
     });
-    expect(screen.getByTestId('life-hero')).toHaveAttribute('data-region', 'hips');
+    expect(screen.getByTestId('life-hero')).toHaveAttribute('data-region', 'glute_max');
   });
 
   it('shows a region without a reading in words', () => {
-    show();
-    const calves = screen.getByTestId('life-region-calves');
-    expect(calves).toHaveTextContent('not read');
-    expect(calves).not.toHaveTextContent('%');
-  });
-
-  it('gives the whole slot to a body model when there is one', () => {
     render(
       <LifeBody
-        chosen="hips"
+        body={bodyWith(
+          readLifeBody(TUESDAY.getTime()).regions.map((item) =>
+            item.id === 'calves' ? region('calves', null) : item,
+          ),
+        )}
+        chosen="quads"
         chooseAction={{ name: 'life.bodyRegion', label: () => 'Show', run: () => {} }}
-      >
-        <i data-testid="model" />
-      </LifeBody>,
+      />,
     );
+    const calves = screen.getByTestId('life-region-calves');
+    expect(calves).toHaveTextContent('not known');
+    expect(calves).not.toHaveTextContent('%');
+    expect(screen.getByTestId('life-region-quads')).toHaveTextContent('%');
+  });
+
+  it('gives the slot to one body hologram and draws no second body', () => {
+    show();
     const slot = screen.getByTestId('life-hero');
+    expect(within(slot).getAllByTestId('body-hologram')).toHaveLength(1);
+    expect(screen.getAllByTestId('body-hologram')).toHaveLength(1);
     expect(slot.children).toHaveLength(1);
-    expect(slot.firstElementChild).toBe(screen.getByTestId('model'));
     expect(document.body).not.toHaveTextContent('no body model yet');
   });
 

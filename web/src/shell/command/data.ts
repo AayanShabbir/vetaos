@@ -84,7 +84,7 @@ const RUN_WORDS: Record<string, [word: string, tone: Tone]> = {
   cancelled: ['Stopped', 'idle'],
 };
 const REQUEST_WORDS: Record<string, [word: string, tone: Tone]> = {
-  draft: ['Waits for your approval', 'wait'],
+  draft: ['Needs your approval', 'wait'],
   needs_owner: ['Stuck, needs you', 'wait'],
   active: ['Active', 'run'],
   checking: ['At its checks', 'run'],
@@ -236,7 +236,7 @@ function taskShelf(tasks: DataInput['tasks']): Shelf {
     note: null,
     things: tasks.map((task): Thing => {
       const waits = task.gateState === 'AWAITING APPROVAL';
-      const [word, tone] = waits ? (['Waits for your approval', 'wait'] as const) : wordsOf(TASK_WORDS, task.status);
+      const [word, tone] = waits ? (['Needs your approval', 'wait'] as const) : wordsOf(TASK_WORDS, task.status);
       return {
         kind: 'task',
         id: task.task_id,

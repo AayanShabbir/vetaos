@@ -49,9 +49,8 @@
   display: grid;
   flex: 1 1 0;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 27%);
-  gap: 16px;
+  gap: 8px;
   min-height: 0;
-  padding: 0 4px;
 }
 
 .stage[data-parts='1'] {
@@ -64,7 +63,6 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 0 4px 4px;
 }
 
 /* A year with a line about its source above it needs this much. */
@@ -90,9 +88,8 @@
   .lower {
     display: flex;
     flex: 0 0 372px;
-    gap: 16px;
+    gap: 8px;
     min-height: 0;
-    padding: 0 4px 4px;
   }
 }
 

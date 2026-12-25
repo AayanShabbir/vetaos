@@ -140,10 +140,10 @@ describe('domains snapshot import validation', () => {
       5,
       [],
       { id: 'shape-1' },
-      { id: 123, course: 'CHEM-107', text: 'Numeric id', meta: 'x', done: false },
-      { id: 'bad', course: 'CHEM-107', text: 'Bad done', meta: 'x', done: 'no' },
-      { id: 'bad', course: 'CHEM-107', text: 'Bad offset', meta: 'x', done: false, dueOffset: 'soon' },
-      { id: 'bad', course: 'CHEM-107', text: 'Bad date', meta: 'x', done: false, dueDate: 5 },
+      { id: 123, course: 'TIDE-101', text: 'Numeric id', meta: 'x', done: false },
+      { id: 'bad', course: 'TIDE-101', text: 'Bad done', meta: 'x', done: 'no' },
+      { id: 'bad', course: 'TIDE-101', text: 'Bad offset', meta: 'x', done: false, dueOffset: 'soon' },
+      { id: 'bad', course: 'TIDE-101', text: 'Bad date', meta: 'x', done: false, dueDate: 5 },
     ];
 
     for (const malformed of malformedRows) {
@@ -222,7 +222,7 @@ describe('domains snapshot import validation', () => {
     expect(
       send(api, {
         selectedLifeDay: 'Fri',
-        schoolCourse: 'CHEM-107',
+        schoolCourse: 'TIDE-101',
         schoolDueItems: [row({ id: 'VIA', text: 'Valid', dueOffset: 2, dueDate: '2026-12-04', origin: 'fixture' } as SchoolDueItem)],
         schoolBoardExtras: [],
         lifeTasks: [lifeRow('life-1', 'Task')],
@@ -231,7 +231,7 @@ describe('domains snapshot import validation', () => {
       }),
     ).toEqual({ ok: true });
     const exported = api.exportSnapshot();
-    expect(exported.schoolCourse).toBe('CHEM-107');
+    expect(exported.schoolCourse).toBe('TIDE-101');
     expect(exported.selectedLifeDay).toBe('Fri');
     expect(exported.schoolBoardExtras).toEqual([]);
     const due = api.getState().schoolDueItems[0]!;
@@ -301,7 +301,7 @@ describe('domains snapshot import validation', () => {
     const api = setup();
     send(api, {
       selectedLifeDay: 'Fri',
-      schoolCourse: 'CHEM-107',
+      schoolCourse: 'TIDE-101',
       schoolDueItems: [row()],
       schoolBoardExtras: [row({ id: 'EXTRA-1' })],
       lifeTasks: [lifeRow('life-1', 'Keep task')],
@@ -332,7 +332,7 @@ describe('domains snapshot import validation', () => {
     expect(api.getState().lifeTasks.map((item) => item.id)).toEqual(['NM2']);
 
     expect(send(api, { schoolCourse: null, schoolDueItems: [row({ id: 'NC' })] })).toEqual({ ok: true });
-    expect(api.getState().schoolCourse).toBe('CHEM-107');
+    expect(api.getState().schoolCourse).toBe('TIDE-101');
     expect(api.getState().schoolDueItems.map((item) => item.id)).toEqual(['NC']);
   });
 
@@ -340,8 +340,8 @@ describe('domains snapshot import validation', () => {
     const api = setup();
     const result = send(api, {
       schoolDueItems: [
-        { course: 'CHEM-107', text: 'No id', meta: 'm', done: false },
-        { id: '', course: 'CHEM-107', text: 'Empty id', meta: 'm', done: false },
+        { course: 'TIDE-101', text: 'No id', meta: 'm', done: false },
+        { id: '', course: 'TIDE-101', text: 'Empty id', meta: 'm', done: false },
       ],
     });
     expect(result).toEqual({ ok: true });
@@ -355,7 +355,7 @@ describe('domains snapshot import validation', () => {
     const api = setup();
     expect(
       send(api, {
-        schoolDueItems: [{ id: 'q', course: 'CHEM-107', text: 'No done', meta: 'm' }],
+        schoolDueItems: [{ id: 'q', course: 'TIDE-101', text: 'No done', meta: 'm' }],
         lifeTasks: [{ id: 'life-q', text: 'No done', meta: 'Life' }],
       }),
     ).toEqual({ ok: true });
@@ -414,11 +414,11 @@ describe('domains snapshot import provenance and id validation', () => {
     expect(
       buildSchoolBoardRows(state.schoolDueItems).find((item) => item.id === 'sch-1')!.provenance,
     ).toBe('example');
-    expect(getQuickLookPrompt(due)).toMatch(/^Review the reaction types and balance each equation/);
+    expect(getQuickLookPrompt(due)).toMatch(/^Copy the times of high and low water/);
 
     render(<QuickLook item={due} onClose={() => {}} />);
     const prompt = document.querySelector('.school-ql-prompt');
-    expect(prompt?.textContent).toMatch(/^Review the reaction types and balance each equation/);
+    expect(prompt?.textContent).toMatch(/^Copy the times of high and low water/);
   });
 
   it('preserves toggled fixture rows and strips forged, mutated, prompt-injected, and wrong-list claims', () => {
@@ -541,8 +541,8 @@ describe('domains snapshot import provenance and id validation', () => {
     const prompt = document.querySelector('.school-ql-prompt');
     expect(prompt).not.toBeNull();
     expect(prompt!.textContent).not.toContain('INJECTED_PRIVATE_PROMPT');
-    expect(prompt!.textContent).not.toMatch(/^Review the reaction types/);
-    expect(prompt!.textContent).toMatch(/^Review the course material for CQ9 Reactions/);
+    expect(prompt!.textContent).not.toMatch(/^Copy the times of high and low water/);
+    expect(prompt!.textContent).toMatch(/^Review the course material for Harbour log 3/);
   });
 
   it('never grants fixture provenance to renamed or generated school rows', () => {
@@ -552,7 +552,7 @@ describe('domains snapshot import provenance and id validation', () => {
         schoolDueItems: [
           canonicalDue(),
           canonicalDue(),
-          { course: 'CHEM-107', text: 'Generated id', meta: 'm', done: false },
+          { course: 'TIDE-101', text: 'Generated id', meta: 'm', done: false },
         ],
       }),
     ).toEqual({ ok: true });
@@ -640,7 +640,7 @@ describe('domains snapshot import provenance and id validation', () => {
             : lifeRow(id as string, 'Bad');
         const snapshot: Record<string, unknown> = {
           selectedLifeDay: 'Fri',
-          schoolCourse: 'CHEM-107',
+          schoolCourse: 'TIDE-101',
           schoolDueItems: [row({ id: 'MIX-DUE', text: 'New due' })],
           schoolBoardExtras: [row({ id: 'MIX-EXTRA', text: 'New extra' })],
           lifeTasks: [lifeRow('MIX-LIFE', 'New life')],
@@ -679,13 +679,13 @@ describe('domains snapshot import provenance and id validation', () => {
 
 describe('QuickLook provenance prompts', () => {
   it('uses fixture prompts only for verified fixture origin', () => {
-    const base = { id: 'sch-1', course: 'CHEM-107', text: 'Imported row', meta: 'user' };
-    expect(getQuickLookPrompt(base)).not.toMatch(/^Review the reaction types/);
+    const base = { id: 'sch-1', course: 'TIDE-101', text: 'Imported row', meta: 'user' };
+    expect(getQuickLookPrompt(base)).not.toMatch(/^Copy the times of high and low water/);
     expect(getQuickLookPrompt(base)).toContain('Imported row');
     expect(getQuickLookPrompt({ ...base, id: 'sch-7', origin: 'local' })).not.toMatch(
-      /^Read the assigned texts/,
+      /^Read the dragon chapter/,
     );
-    expect(getQuickLookPrompt({ ...base, origin: 'fixture' })).toMatch(/^Review the reaction types/);
+    expect(getQuickLookPrompt({ ...base, origin: 'fixture' })).toMatch(/^Copy the times of high and low water/);
   });
 
   it('never shows fixture prompts for an imported row colliding with a fixture id', () => {
@@ -700,7 +700,7 @@ describe('QuickLook provenance prompts', () => {
         schoolDueItems: [
           {
             id: 'sch-1',
-            course: 'CHEM-107',
+            course: 'TIDE-101',
             text: 'Imported collision',
             meta: 'user',
             done: false,
@@ -718,7 +718,7 @@ describe('QuickLook provenance prompts', () => {
     render(<QuickLook item={imported} onClose={() => {}} />);
     const prompt = document.querySelector('.school-ql-prompt');
     expect(prompt).not.toBeNull();
-    expect(prompt!.textContent).not.toMatch(/^Review the reaction types/);
+    expect(prompt!.textContent).not.toMatch(/^Copy the times of high and low water/);
     expect(prompt!.textContent).not.toContain('INJECTED_PRIVATE_PROMPT');
     expect(prompt!.textContent).toContain('Imported collision');
     expect(screen.getByRole('dialog')).toBeInTheDocument();

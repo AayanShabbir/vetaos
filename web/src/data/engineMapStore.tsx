@@ -101,7 +101,7 @@ export function EngineMapProvider({ children }: { children: ReactNode }) {
       if (action === 'approve') {
         next.gateState = 'VERIFIED';
         next.holoStatus = 'working';
-        next.holoLabel = 'Working';
+        next.holoLabel = 'Running';
         next.holoGlyph = '●';
         next.statusKey = 'green';
         next.statusGlyph = '✓';
@@ -109,7 +109,7 @@ export function EngineMapProvider({ children }: { children: ReactNode }) {
       } else if (action === 'reject') {
         next.gateState = 'BLOCKED';
         next.holoStatus = 'attention';
-        next.holoLabel = 'Attention';
+        next.holoLabel = 'Needs you';
         next.holoGlyph = '▲';
         next.statusKey = 'amber';
         next.statusGlyph = '▲';
@@ -124,7 +124,7 @@ export function EngineMapProvider({ children }: { children: ReactNode }) {
       } else {
         next.gateState = 'AWAITING APPROVAL';
         next.holoStatus = 'working';
-        next.holoLabel = 'Working';
+        next.holoLabel = 'Running';
         next.holoGlyph = '●';
         next.statusKey = 'blue';
         next.statusGlyph = '●';

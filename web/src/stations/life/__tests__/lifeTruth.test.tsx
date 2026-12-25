@@ -5,7 +5,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../App';
 import {
   INITIAL_LIFE_TASKS,
-  LIFE_BODY_REGIONS,
   LIFE_WEEK_DAYS,
   lifeDayPlan,
 } from '../../../data/life';
@@ -13,12 +12,11 @@ import { DomainsProvider } from '../../../data/domainsStore';
 import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
 import type { LedgerReadResult } from '../../../ledger/ledgerContract';
 import { LifeBody } from '../LifeHome';
+import { bodyVerdict, readLifeBody, type LifeBodyModel } from '../lifeBody';
 import { LifeWeekTimeline } from '../LifeWeekTimeline';
 import {
-  bodySource,
   buildLifeStations,
   lifeBrief,
-  bodyVerdict,
   listSource,
   mixedSource,
   SAMPLE,
@@ -28,6 +26,20 @@ import {
   weekModel,
 } from '../lifeHomeModel';
 import { resetLifeSelection } from '../lifeSelection';
+
+/** A body of which no region was read. */
+function unreadBody(): LifeBodyModel {
+  const known = readLifeBody(TUESDAY.getTime());
+  const source = { state: 'unknown' as const, asOf: null };
+  const regions = Object.fromEntries(
+    Object.entries(known.state.regions).map(([id, region]) => [id, { ...region, recovery: null, strain: null }]),
+  ) as LifeBodyModel['state']['regions'];
+  return {
+    source,
+    state: { ...known.state, source, regions, overall: { recovered: null, strain: null, usual: null } },
+    regions: known.regions.map((region) => ({ ...region, recovered: null, strain: null, restDays: null })),
+  };
+}
 
 // Local time: Tue 2026-12-01.
 const TUESDAY = new Date(2026, 11, 1, 14, 30);
@@ -155,7 +167,7 @@ describe('Life tells what it knows', () => {
       areas: week.areas.map((area) => ({ ...area, plan: 0, real: 0, missing: 1 })),
     };
     expect(weekHeadline(unread)).toBe('No finished day has been read yet.');
-    expect(lifeBrief([], bodyVerdict([]), unread, TUESDAY)).toEqual([
+    expect(lifeBrief([], bodyVerdict(unreadBody()), unread, TUESDAY)).toEqual([
       'I have no school list to read.',
       'I have no reading of your body.',
       'No finished day has been read yet.',
@@ -236,23 +248,16 @@ describe('Life tells what it knows', () => {
   });
 
   it('says that the body is unknown when no region was read', () => {
-    const regions = LIFE_BODY_REGIONS.map((region) => ({
-      ...region,
-      recovered: null,
-      strain: null,
-      restDays: null,
-    }));
-    expect(bodySource(regions).state).toBe('unknown');
-    expect(bodySource(LIFE_BODY_REGIONS)).toEqual(SAMPLE);
     render(
       <LifeBody
-        regions={regions}
+        body={unreadBody()}
         chosen="neck"
         chooseAction={{ name: 'life.bodyRegion', label: () => 'Show', run: () => {} }}
       />,
     );
     expect(document.querySelector('[data-part="truth"]')).toHaveAttribute('data-state', 'unknown');
-    expect(document.body).not.toHaveTextContent('of 10');
+    expect(screen.getByTestId('life-body-verdict')).toHaveTextContent('Not known');
+    expect(document.body).not.toHaveTextContent(/(recovered|strain|recovery) ?\d/i);
   });
 
   it('has a solid ground of its own, so nothing behind the screen shows through', () => {
@@ -268,6 +273,8 @@ describe('Life tells what it knows', () => {
   it('changes nothing between two minutes and keeps no timer in a hidden tab', async () => {
     show();
     const panel = document.getElementById('panel-life')!;
+    // The body model comes in on its own. The watch starts when it stands.
+    await act(async () => void (await vi.dynamicImportSettled()));
     const changes: MutationRecord[] = [];
     const watcher = new MutationObserver((records) => changes.push(...records));
     watcher.observe(panel, {

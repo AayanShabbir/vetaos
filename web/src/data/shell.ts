@@ -85,7 +85,7 @@ export const STATION_MENUS: Record<StationId, readonly MenuWordItem[]> = {
   fitness: [
     { id: 'summary', label: 'Summary' },
     { id: 'workouts', label: 'Workouts' },
-    { id: 'trends', label: 'Trends' },
+    { id: 'trends', label: 'Diagnostics' },
   ],
   money: [
     { id: 'stocks', label: 'Stocks' },
@@ -148,20 +148,20 @@ export const STATION_WINDOW_TABS: Record<
 };
 
 export const SPOTLIGHT_ASKS: Record<StationId, readonly [string, string, string]> = {
-  life: ['Triage all urgent tasks', 'Open School Brightspace', 'Focus Lumbar EDITH zone'],
+  life: ['What is late today?', 'Open School', 'Which muscles are recovered?'],
   school: [
-    'Switch Brightspace to PHYS 131',
-    'Switch Brightspace to CHEM 107',
-    'Send urgent coursework to Life Spine',
+    'What is due this week?',
+    'Show the week of TIDE-101',
+    'Send late coursework to Life',
   ],
-  fitness: ['Focus Lumbar (72% caution)', 'Log +40g Protein', 'Sync Hevy routines'],
-  money: ['Mass organize Money Long Bias', 'Check Papertrade :8768 & $5 cap', 'Open Life Spine'],
+  fitness: ['Which muscle carries the most strain?', 'Log 40 g protein', 'What should I train next?'],
+  money: ['What changed in my stocks today?', 'Is the budget on track?', 'Open Paper trade'],
   knowledge: [
-    'Switch to Knowledge Graph :8094',
-    'Switch to Abilities :8092',
-    'Open Olympus Console',
+    'Which notes link to this one?',
+    'Open the outline',
+    'Find notes with no links',
   ],
-  engine: ['Show Pipelines DAG', 'Inspect Fleet harnesses', 'Go back to Life Spine'],
+  engine: ['What needs me?', 'Which tool should do this?', 'Open Pipelines'],
   settings: ['Open Life', 'Open Engine', 'Ask about this station'],
 };
 

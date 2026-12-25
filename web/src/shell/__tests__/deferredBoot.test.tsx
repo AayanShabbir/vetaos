@@ -23,8 +23,9 @@ describe('the production app', () => {
 
   it('draws nothing in 3D and does not load Veta before she is shown', async () => {
     const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
-    open('/life');
-    expect(document.getElementById('panel-life')).toBeInTheDocument();
+    // Settings and School have no hero in 3D. Life has the body.
+    open('/settings');
+    expect(document.getElementById('panel-settings')).toBeInTheDocument();
     await act(async () => void (await vi.dynamicImportSettled()));
     fireEvent.click(screen.getByTestId('dock-school'));
     expect(document.getElementById('panel-school')).toBeInTheDocument();

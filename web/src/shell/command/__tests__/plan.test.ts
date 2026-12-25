@@ -104,7 +104,9 @@ describe('planOf', () => {
 
   it('refuses what this version cannot do', () => {
     expect(plan('mute')).toMatchObject({ effect: null, say: expect.stringMatching(/sound/) });
-    expect(plan('motion calm').effect).toBeNull();
+    expect(plan('motion calm', context({}, { motion: { reduced: false, calm: true, system: false } }))).toMatchObject({ effect: null, say: 'Motion is already calm.' });
+    expect(plan('motion calm').effect).toEqual({ do: 'motion', level: 'calm' });
+    expect(plan('motion calm', context({}, { motion: { reduced: true, system: true } }))).toMatchObject({ effect: null, say: expect.stringMatching(/computer asks/) });
     expect(plan('motion full')).toMatchObject({ effect: null, say: 'Motion is already full.' });
     expect(plan('motion still').effect).toEqual({ do: 'motion', level: 'still' });
     expect(plan('motion full', context({}, { motion: { reduced: true, system: true } })).say).toMatch(/computer asks/);
@@ -185,7 +187,7 @@ describe('search', () => {
   };
   it('covers every kind of thing, best match first', () => {
     expect(find('map')[0]).toMatchObject({ title: 'Screens' });
-    expect(find('map')[0]!.entries[0]).toMatchObject({ label: 'Engine · Map', key: '5' });
+    expect(find('map')[0]!.entries[0]).toMatchObject({ label: 'Engine · Topology', key: '5' });
     const titleOf = (query: string) => find(query).map((group) => group.title);
     expect(titleOf('run-a')).toContain('Runs');
     expect(titleOf('independent check')).toContain('Tasks');

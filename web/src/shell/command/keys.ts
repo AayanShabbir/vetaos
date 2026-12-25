@@ -29,7 +29,7 @@ export function screenKeys({ domain, tab, subView, previous }: KeyPlace): { titl
           what: id === tab ? `${tabLabel(id)} · you are here` : tabLabel(id),
         })),
         { keys: '↑ ↓', what: 'Move between the tabs, when a tab has the focus' },
-        { keys: 'Esc', what: subView === 'workspace' ? 'Back to the Map' : `Back to ${labelOf(previous)}` },
+        { keys: 'Esc', what: subView === 'workspace' ? `Back to ${tabLabel('orbital')}` : `Back to ${labelOf(previous)}` },
       ],
     };
   }

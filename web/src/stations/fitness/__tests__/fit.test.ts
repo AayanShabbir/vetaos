@@ -30,7 +30,7 @@ describe('the load model', () => {
     const rust = readFileSync(join(process.cwd(), '../rust/veta-fit/src/lifts.rs'), 'utf8');
     const snake = (name: string) => name.replace(/(?<!^)([A-Z])/g, '_$1').toLowerCase();
     // In the crate a region is written ChestLower; its id is made from that.
-    const rows = [...rust.matchAll(/^\s*lift\("(\w+)", (\d+), "\w+", &\[(.*)\]\)(\.sled\(\))?,/gm)].map((row) => ({
+    const rows = [...rust.matchAll(/^\s*lift\("(\w+)", (\d+), "\w+", &\[([^\]]*)\]\)(\.sled\(\))?,/gm)].map((row) => ({
       id: row[1],
       body: Number(row[2]),
       counts: row[4] ? 70 : 100,

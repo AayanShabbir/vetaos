@@ -24,19 +24,19 @@ export interface QuickLookProps {
 
 const DEFAULT_PROMPTS: Record<string, string> = {
   'sch-1':
-    'Review the reaction types and balance each equation. Calculate the required mole ratios and show your stoichiometry work. Check units and significant figures before submitting.',
+    'Copy the times of high and low water from the harbour wall for three days. Plot them on one chart and mark the moon phase. Say in two sentences how the tide shifted from day to day.',
   'sch-2':
-    'Write the Methods and Introduction for Labs 1–2. Explain the purpose of each experiment and the underlying chemical principles. Describe the procedure in past tense, including materials and measurements. Cite sources and review the report for clarity.',
+    'Write the Methods and Results for the box kite. Explain why the frame has two cells and how the bridle was set. Give each measurement with its unit, and say what you would build differently.',
   'sch-3':
-    'Review the Lab 03 procedure and identify key safety precautions. Study periodic trends and the assigned video before answering each quiz question. Check your responses before submitting.',
+    'Draw the three harbour buoys from life, one page each. Label shape, colour, light and what each one tells a boat. Check the labels against the chart legend before you hand them in.',
   'sch-4':
-    'Prepare a study sheet for Exam 1 covering kinematics and vectors. Include the principal equations, variable definitions and units. Work through a displacement problem and a vector-components example.',
+    'Check that the wind diary has one entry for each day: time, direction and strength on the scale. Mark the days you missed as missing. Pick the best kite day and say why.',
   'sch-5':
-    'Complete the energy problems in WebAssign HW07–08. Draw a diagram for each situation and identify the system. Apply conservation of energy, show calculations and check units.',
+    'Draw the invented island with a scale bar, a compass rose and five contour lines. Give every symbol a place in the legend. Ask someone to find the cave with the map alone.',
   'sch-6':
-    'Review antiderivatives and the fundamental theorem of calculus. Sketch a function and interpret the area under its curve. Practice substitution and check each result by differentiation.',
+    'Prepare one page on five sea monsters: where each was told of, by whom, and what it stood for. Practise comparing two of them. Leave the last ten minutes to check the names.',
   'sch-7':
-    'Read the assigned texts on technology, ethics and policy. Summarize the central argument and identify its supporting evidence. Choose a short quotation and explain one question for seminar discussion.',
+    'Read the dragon chapter. Write down its main claim and the two best pieces of evidence for it. Choose one short quotation and one question for the seminar.',
 };
 
 export type QuickLookArtworkKind =

@@ -77,21 +77,12 @@ describe('the body', () => {
     expectClose(await valueOf(client.bodyPreview(same, plan)), preview(same, plan));
   });
 
-  // Where the script is not the crate. When this test fails, the script was mended: drop the part that is equal now.
-  it('differs from the script in a sled and in a set without an effort', async () => {
-    const quads = async (given: FitLog) => [
-      (await valueOf(client.bodyDay(given, AT))).regions.quads,
-      day(given, AT).regions.quads,
-    ];
+  it('is the script in a sled and in a set without an effort', async () => {
     const press = log([30, 1].map((days) => set({ exercise: 'leg_press', time: ago(days) })));
-    const [sled, sledScript] = await quads(press);
-    expect(sled!.load_7d).toBeCloseTo(100 * 0.7 * 10 * 0.6, 6);
-    expect(sledScript!.load_7d).toBeCloseTo(100 * 10 * 0.6, 6);
-    const [open, openScript] = await quads(
-      log(EXAMPLE.sets.map((item) => ({ ...item, effort: null }))),
-    );
-    expect(open!.effort_missing).toBe(true);
-    expect(open!.recovery!).toBeLessThan(openScript!.recovery!);
+    const open = log(EXAMPLE.sets.map((item) => ({ ...item, effort: null })));
+    for (const given of [press, open]) expectClose(await valueOf(client.bodyDay(given, AT)), day(given, AT));
+    expect((await valueOf(client.bodyDay(press, AT))).regions.quads.load_7d).toBeCloseTo(100 * 0.7 * 10 * 0.6, 6);
+    expect((await valueOf(client.bodyDay(open, AT))).regions.quads.effort_missing).toBe(true);
   });
 
   it('gives the hologram its state', async () => {

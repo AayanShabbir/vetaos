@@ -39,7 +39,7 @@ export function GateGraph({
   return (
     <div ref={ref} className={styles.gate}>
       <div className={styles.gateHeads} aria-hidden="true">
-        <span style={{ left: 0 }}>Waits for you</span>
+        <span style={{ left: 0 }}>Needs you</span>
         <span className={styles.gateHead} style={{ left: gate }}>
           Your answer
         </span>
@@ -95,7 +95,7 @@ export function GateGraph({
             />
           ))}
         </svg>
-        <ol className={styles.queue} aria-label="Waits for you, most held work first">
+        <ol className={styles.queue} aria-label="Needs you, most held work first">
           {rows.map(({ ask, top, height: high, nodes, self }) => {
             const on = ask.id === picked;
             const age = waited(ask.since, now);

@@ -66,7 +66,7 @@ describe('Rack model', () => {
 
   it('puts a tool that cannot take work below every tool that can', () => {
     const cheap = unit('deepseek');
-    expect(cheap.hold).toBe('Waits for you');
+    expect(cheap.hold).toBe('Blocked');
     expect(rankUnits([cheap, unit('claude')], 'cost').map((item) => item.id)).toEqual(['claude', 'deepseek']);
     expect(rackUnit(unavailableHarnessRecord('Cursor'))).toMatchObject({ hold: 'Not in the roster', queue: null });
   });

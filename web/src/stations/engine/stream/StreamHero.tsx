@@ -15,9 +15,9 @@ export const TITLE = 'Lines from every agent, over time';
 const SPAN_MS = { '10m': 600_000, '1h': 3_600_000 } as const;
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 21_600, 86_400].map((seconds) => seconds * 1000);
 /** Smallest width of a cell in pixels, so that a mark on it can be seen and hit. */
-const CELL = 4;
-/** The room the waterfall takes below its lanes: the axis and the key. */
-const BELOW = 52;
+const CELL = 5;
+/** The room the waterfall takes below its lanes: the axis and the key, which needs two lines when it is narrow. */
+const belowLanes = (width: number) => (width < 640 ? 72 : 52);
 const LANE_GAP = 4;
 /** Room of the lane names inside the waterfall, only used to choose the time of one cell. */
 const NAMES = 104;
@@ -183,7 +183,8 @@ export function StreamHero({
     () => (beat.loading || !lanesInAll ? null : store.grid({ by, lanes: lanesInAll, start: from, step, columns })),
     [store, beat, by, lanesInAll, from, step, columns],
   );
-  const most = Math.max(1, Math.floor((size.height - BELOW) / (12 + LANE_GAP)));
+  const below = belowLanes(size.width);
+  const most = Math.max(1, Math.floor((size.height - below) / (12 + LANE_GAP)));
   const broken = useMemo<Broken[]>(
     () =>
       [...openOnes].flatMap((place) => {
@@ -196,7 +197,7 @@ export function StreamHero({
   );
   const lanes = useMemo(() => (loading ? [] : readLanes(state, cells, broken, columns, most)), [loading, state, cells, broken, columns, most]);
   const laneKey = lanes.map((lane) => lane.id).join();
-  const laneHeight = Math.min(lanes.length < 4 ? 160 : 72, Math.max(12, Math.floor((size.height - BELOW) / Math.max(1, lanes.length)) - LANE_GAP));
+  const laneHeight = Math.min(lanes.length < 4 ? 160 : 72, Math.max(12, Math.floor((size.height - below) / Math.max(1, lanes.length)) - LANE_GAP));
 
   const heat = useMemo<WaterfallLane[]>(() => {
     const ids = laneKey ? laneKey.split(',').map(Number) : [];

@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from 'react';
-import { decimals, NOT_KNOWN, Panel, whole } from '../../../components/deck';
+import { NOT_KNOWN, Panel, whole } from '../../../components/deck';
 import { useCursor } from '../../../components/deck/cursor';
 import { roundUp } from '../../../components/deck/format';
 import { DAY, HOUR, loadOf } from '../fit/fit';
@@ -121,7 +121,7 @@ export function LoadTape({ fitness, hero }: { fitness: Fitness; hero?: boolean }
         </span>
         <span>/ 2 =</span>
         <span>
-          strain <strong>{strain === null ? NOT_KNOWN : decimals(2)(strain)}</strong>
+          strain <strong>{strain === null ? NOT_KNOWN : `${Math.round(strain * 100)}%`}</strong>
         </span>
         {reason && source.state !== 'unknown' ? <span className={styles.quiet}>{REASON_WORDS[reason]}</span> : null}
       </p>

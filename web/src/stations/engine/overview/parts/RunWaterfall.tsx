@@ -105,7 +105,7 @@ function Bar({
           <path className={styles.waitMark} d={`M${waits + 9} ${mid - 4}l4 4l-4 4l-4-4z`} />
           {stop - waits > 128 ? (
             <text className={styles.waitWord} x={waits + 20} y={mid + 4}>
-              waits for you
+              needs you
             </text>
           ) : null}
         </>

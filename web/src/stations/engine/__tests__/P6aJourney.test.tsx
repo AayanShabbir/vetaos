@@ -115,9 +115,9 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
       expect(secondWs).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByTestId('workspace-detail')).toHaveTextContent('Earth Shader Calibration');
 
-      // 5. Named Back to Map restores Earth selection and focus
+      // 5. Named Back to Topology restores Earth selection and focus
       const backToEarthBtn = screen.getByTestId('workspace-back-to-earth');
-      expect(backToEarthBtn).toHaveAccessibleName(/Back to Map/i);
+      expect(backToEarthBtn).toHaveAccessibleName(/Back to Topology/i);
       fireEvent.click(backToEarthBtn);
 
       expect(screen.queryByTestId('engine-workspace-panel')).not.toBeInTheDocument();

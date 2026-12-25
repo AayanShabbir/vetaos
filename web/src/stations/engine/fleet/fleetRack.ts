@@ -55,7 +55,7 @@ function holdOf(harness: HarnessProvenance, sample: HarnessSample | undefined): 
   if (!sample) return 'Not in the roster';
   if (!sample.signedIn) return 'Signed out';
   if (harness.holoStatus === 'offline') return 'Offline';
-  if (harness.holoStatus === 'attention') return 'Waits for you';
+  if (harness.gateState === 'BLOCKED') return 'Blocked';
   if (sample.used !== null && sample.used >= sample.limit) return 'Limit used up';
   return null;
 }

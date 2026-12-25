@@ -1,12 +1,13 @@
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { useMemo, type CSSProperties, type KeyboardEvent } from 'react';
 import { ActionButton } from '../../../actions/ActionButton';
-import { decimals, Panel, Tick } from '../../../components/deck';
+import { Panel } from '../../../components/deck';
 import { Segments } from '../../../components/kit/kit';
+import { bodyStateFrom } from '../fit/bodyState';
 import { FRESH, REST_WORD, restOf, TIRED } from '../fit/facts';
 import { REGION_NAMES, REGIONS, type RegionId } from '../fit/regions';
 import type { Fitness, Lens } from '../useFitness';
-import { BodyPlate } from './BodyPlate';
-import { RAILS, type Side } from './plate';
+import { BodyHero } from './BodyHero';
+import { RAILS, type Side } from './rails';
 import styles from './Body.module.css';
 
 const LENSES = [
@@ -80,7 +81,7 @@ function Rail({ side, fitness }: { side: Side; fitness: Fitness }) {
         const hit = (change?.added ?? 0) > 0;
         const value = lens === 'recovery' ? recovery : strain;
         const after = lens === 'recovery' ? change?.recovery_after : change?.strain_after;
-        const say = (n: number) => (lens === 'recovery' ? `${percent(n)}%` : decimals(2)(n));
+        const say = (n: number) => `${percent(n)}%`;
         return (
           <ActionButton
             key={id}
@@ -124,34 +125,16 @@ function Rail({ side, fitness }: { side: Side; fitness: Fitness }) {
   );
 }
 
-function Figure({ label, value, unit, note, format }: {
-  label: string;
-  value: number | null;
-  unit?: string;
-  note: string;
-  format?: (value: number) => string;
-}) {
-  return (
-    <div className={styles.figure}>
-      <span className={styles.figureName}>{label}</span>
-      <strong>
-        <Tick value={value} unit={unit} format={format} />
-      </strong>
-      <span className={styles.figureNote}>{note}</span>
-    </div>
-  );
-}
-
-/** The hero: the body, the names of its regions at both sides, and the one-line answer above. */
-export function BodyPanel({ fitness, children }: {
-  fitness: Fitness;
-  /** Stands in the slot instead of the flat plate. */
-  children?: ReactNode;
-}) {
-  const { actions, day, lens, planned, region, source } = fitness;
+/** The hero: the one-line answer, the body, and the names of its regions at both sides. */
+export function BodyPanel({ fitness }: { fitness: Fitness }) {
+  const { actions, clock, day, ledger, lens, planned, region, source } = fitness;
   const said = answer(fitness);
+  const state = useMemo(() => bodyStateFrom(day, ledger, source, clock), [clock, day, ledger, source]);
   const { recovery, strain } = day.overall;
   const after = planned?.overall;
+  const turn = (name: string, was: number | null, is: number | null | undefined) =>
+    was === null || is == null ? null : `${name} ${percent(was)}% → ${percent(is)}%`;
+  const turns = [turn('recovered', recovery, after?.recovery_after), turn('strain', strain, after?.strain_after)].filter(Boolean);
   return (
     <Panel
       hero
@@ -162,7 +145,7 @@ export function BodyPanel({ fitness, children }: {
       actions={
         <span className={styles.lens}>
           <Segments
-            ariaLabel="Colour the body by"
+            ariaLabel="Number beside each name"
             options={LENSES}
             value={lens}
             onSelect={(next: Lens) => actions.lens.run(next)}
@@ -170,39 +153,18 @@ export function BodyPanel({ fitness, children }: {
         </span>
       }
     >
-      <div className={styles.head}>
-        <Figure
-          label="Recovered"
-          value={recovery === null ? null : percent(recovery)}
-          unit="%"
-          note={after?.recovery_after != null ? `after the plan ${percent(after.recovery_after)}%` : 'estimate, all regions'}
-        />
-        <p className={styles.answer} data-tired={said.tired || undefined} role="status">
-          <strong>
-            {said.tired ? <span aria-hidden="true">◆ </span> : null}
-            {said.head}
-          </strong>
-          <span>{said.more}</span>
-        </p>
-        <Figure
-          label="Strain"
-          value={strain}
-          format={decimals(2)}
-          note={after?.strain_after != null ? `after the plan ${decimals(2)(after.strain_after)}` : 'a usual week is 0.50'}
-        />
-      </div>
+      <p className={styles.answer} data-tired={said.tired || undefined} role="status">
+        <strong>
+          {said.tired ? <span aria-hidden="true">◆ </span> : null}
+          {said.head}
+        </strong>
+        <span>{said.more}</span>
+        {turns.length ? <span>{`All regions after the plan: ${turns.join(', ')}`}</span> : null}
+      </p>
       <div className={styles.stage}>
         <Rail side="front" fitness={fitness} />
         <div className={styles.slot} data-testid="fitness-hero">
-          {children ?? (
-            <BodyPlate
-              day={day}
-              planned={planned}
-              selected={region}
-              lens={lens}
-              onSelect={(id) => actions.region.run(id)}
-            />
-          )}
+          <BodyHero state={state} rails={RAILS} chosen={region} onChoose={(id) => actions.region.run(id)} />
         </div>
         <Rail side="back" fitness={fitness} />
       </div>
@@ -215,9 +177,9 @@ export function BodyPanel({ fitness, children }: {
           </>
         ) : (
           <>
-            <span data-mark="fresh">0 no load</span>
-            <span data-mark="resting">0.50 a usual week</span>
-            <span data-mark="full">1 double or more</span>
+            <span data-mark="fresh">0% no load</span>
+            <span data-mark="resting">50% a usual week</span>
+            <span data-mark="full">100% double or more</span>
           </>
         )}
         {planned ? <span data-mark="hit">in the plan</span> : null}

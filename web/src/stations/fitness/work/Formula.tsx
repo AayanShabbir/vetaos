@@ -1,4 +1,4 @@
-import { decimals, NOT_KNOWN, Panel, whole } from '../../../components/deck';
+import { NOT_KNOWN, Panel, whole } from '../../../components/deck';
 import { findLift, liftName, shareOf } from '../fit/lifts';
 import { hoursOf, REGION_NAMES } from '../fit/regions';
 import { lastRow, loadOf } from '../fit/fit';
@@ -9,7 +9,7 @@ import styles from './Work.module.css';
 
 export const FORMULA_ID = 'fitness-formula';
 
-const two = decimals(2);
+const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 /** The load model in the words of rust/veta-fit/README.md, with the numbers of the chosen region in it. */
 export function Formula({ fitness }: { fitness: Fitness }) {
@@ -68,9 +68,9 @@ export function Formula({ fitness }: { fitness: Fitness }) {
         </div>
         <div>
           <dt>Strain</dt>
-          <dd>7-day load / usual week / 2, at most 1. The usual week is the 28-day average.</dd>
+          <dd>7-day load / usual week / 2, at most 100%, so a usual week is 50%. The usual week is the 28-day average.</dd>
           <dd className={styles.worked}>
-            {say(load_7d)} / {say(load_28d_weekly)} / 2 = <strong>{strain === null ? NOT_KNOWN : two(strain)}</strong>
+            {say(load_7d)} / {say(load_28d_weekly)} / 2 = <strong>{strain === null ? NOT_KNOWN : percent(strain)}</strong>
           </dd>
         </div>
         <div>
@@ -84,7 +84,7 @@ export function Formula({ fitness }: { fitness: Fitness }) {
               NOT_KNOWN
             ) : (
               <>
-                1 − {two(felt.reduce((sum, line) => sum + line.felt, 0))} = <strong>{two(recovery)}</strong>
+                100% − {percent(felt.reduce((sum, line) => sum + line.felt, 0))} = <strong>{percent(recovery)}</strong>
               </>
             )}
           </dd>
@@ -106,11 +106,11 @@ export function Formula({ fitness }: { fitness: Fitness }) {
                 <th scope="row">
                   {line.name} × {line.count}
                 </th>
-                <td>{two(line.size)}</td>
+                <td>{percent(line.size)}</td>
                 <td>
                   {Math.round(line.age)} / {Math.round(line.hours)} h
                 </td>
-                <td>{two(line.felt)}</td>
+                <td>{percent(line.felt)}</td>
               </tr>
             ))}
           </tbody>

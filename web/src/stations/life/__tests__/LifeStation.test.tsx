@@ -231,12 +231,14 @@ describe('LifeStation', () => {
       </MemoryRouter>,
     );
 
+    // The clock is real here, so the first row is looked up by the same day.
+    const first = dueRows(INITIAL_SCHOOL_DUE_ITEMS, new Date()).rows[0]!.item;
     const row = document.querySelector('.life-due .life-due-row') as HTMLElement;
     expect(row).not.toHaveAttribute('tabindex', '-1');
     row.focus();
     await user.keyboard('{Enter}');
     expect(row).toHaveAttribute('aria-selected', 'true');
-    expect(document.getElementById('life-inspector')).toHaveTextContent(FIRST_DUE.text);
+    expect(document.getElementById('life-inspector')).toHaveTextContent(first.text);
   });
 
   it('opens AthenaDrawer from .life-ask and propagates goal toggles live to Today', () => {
@@ -449,7 +451,7 @@ describe('LifeStation', () => {
       const inspector = document.getElementById('life-inspector')!;
       const dueRows = document.querySelectorAll('.life-due .life-due-row');
       expect(dueRows[0]).toHaveAttribute('data-urgency', 'overdue');
-      expect(dueRows[0]).toHaveTextContent('◆ 3 d late');
+      expect(dueRows[0]).toHaveTextContent('◆ 2 d late');
       expect(dueRows[2]).toHaveTextContent('◇ Today');
 
       const scrollGrid = document.querySelector('.life-grid[data-life-pane="today"]');

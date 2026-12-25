@@ -291,11 +291,11 @@ export function EngineWorkspacePanel() {
           id="workspace-back-to-earth"
           className={styles.backBtn}
           data-testid="workspace-back-to-earth"
-          aria-label="Back to Map"
+          aria-label="Back to Topology"
           onClick={leaveWorkspaceToMap}
         >
           <span aria-hidden="true">←</span>
-          <span>Back to Map</span>
+          <span>Back to Topology</span>
         </Btn>
         <Segments
           ariaLabel="Workspace data source"

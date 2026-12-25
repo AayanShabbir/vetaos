@@ -19,7 +19,7 @@
     'lead lead held' minmax(0, 1.26fr)
     'lead lead moved' minmax(0, 1fr)
     'budget subs subs' minmax(0, 1.08fr) / minmax(0, 6.1fr) minmax(0, 1.1fr) minmax(0, 3.3fr);
-  gap: 8px 16px;
+  gap: 8px;
   height: 100%;
   min-height: 680px;
   padding: 0 4px 4px;

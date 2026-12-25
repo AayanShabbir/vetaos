@@ -22,11 +22,15 @@
   border: 0;
   border-right: 1px solid var(--hv-edge-dim);
   background: transparent;
-  overflow: hidden;
   color: inherit;
   font: inherit;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 button.item {
@@ -64,7 +68,11 @@ button.item:focus-visible {
   color: var(--hv-status-attention);
 }
 
-.ledger[data-state='unavailable'],
 .ledger[data-state='denied'] {
-  color: var(--hv-status-offline);
+  color: var(--hv-status-attention);
+}
+
+/* Not read is not a failure of the work, so it is not red. */
+.ledger[data-state='unavailable'] {
+  color: var(--text-secondary);
 }

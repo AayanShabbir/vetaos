@@ -164,7 +164,7 @@ describe('Life home', () => {
     expect(within(home).getByRole('button', { name: 'Ask Veta' })).toBeInTheDocument();
 
     const oldest = dueRows(INITIAL_SCHOOL_DUE_ITEMS, FROZEN_NOW).rows[0]!.item;
-    const headings = Array.from(home.querySelectorAll('h1, h2, h3, h4')).map((el) => [
+    const headings = ofTheScreen(home, 'h1, h2, h3, h4').map((el) => [
       el.tagName,
       el.textContent,
     ]);
@@ -216,12 +216,18 @@ describe('Life home', () => {
     expect(home.querySelector('button[type="submit"], input[type="submit"]')).toBeNull();
   });
 
+  // The hologram's own heading and badge are not shown here: the Body panel around it has them.
+  const ofTheScreen = (home: HTMLElement, what: string) =>
+    Array.from(home.querySelectorAll(what)).filter(
+      (el) => !el.closest('[data-testid="body-hologram"]'),
+    );
+
   it('names no planet and shows a source on every panel', () => {
     const home = renderLife();
     expect(home).not.toHaveTextContent(/\b(Sun|Mars|Venus|Jupiter|Saturn|Earth)\b/);
-    const panels = home.querySelectorAll('h2');
-    expect(home.querySelectorAll('[data-part="truth"]')).toHaveLength(panels.length);
-    for (const badge of home.querySelectorAll('[data-part="truth"]')) {
+    const panels = ofTheScreen(home, 'h2');
+    expect(ofTheScreen(home, '[data-part="truth"]')).toHaveLength(panels.length);
+    for (const badge of ofTheScreen(home, '[data-part="truth"]')) {
       expect(badge).toHaveTextContent(/SAMPLE|STALE|UNKNOWN/i);
     }
   });
@@ -233,9 +239,12 @@ describe('Life home', () => {
     expect(home).not.toHaveTextContent('LIVE');
   });
 
-  it('adds no picture or 3D scene of its own', () => {
+  it('has one 3D scene, the body hologram in its slot, and no other picture', () => {
     const home = renderLife();
-    expect(home.querySelectorAll('img, canvas, video')).toHaveLength(0);
+    expect(home.querySelectorAll('img, video')).toHaveLength(0);
+    const scenes = home.querySelectorAll('canvas');
+    expect(scenes).toHaveLength(1);
+    expect(scenes[0]!.closest('[data-testid="life-hero"]')).not.toBeNull();
   });
 
   it('opens School from Open School board', () => {

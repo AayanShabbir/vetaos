@@ -31,9 +31,9 @@ function sampleVisit(at: Date): Visit {
       ...Object.fromEntries(
         DEMO_SNAPSHOT.tasks.map((task) => [`task:${task.task_id}`, task.status.replace('-', ' ')]),
       ),
-      'task:demo-s02': 'waits for you',
-      'signin:opencode': 'waits for you',
-      'request:example-1': 'waits for you',
+      'task:demo-s02': 'needs you',
+      'signin:opencode': 'needs you',
+      'request:example-1': 'needs you',
       'pull:example/vetaos#41': 'running',
       'pull:example/vetaos#42': 'running',
       'pull:example/vetaos#39': 'needs review',

@@ -67,6 +67,8 @@ describe('Engine Topology, once the Map', () => {
 
   it('breaks a link once when it is cut, keeps it dashed, and puts it back', () => {
     openMap();
+    // The status bar and the shell have a live region of their own.
+    const topology = document.getElementById('panel-orbital')!;
     const id = 'gateway>anthropic-api';
     fireEvent.click(wire(id).querySelector('[data-action="map.pickLink"]')!);
     const panel = () => screen.getByLabelText('Picked link');
@@ -76,7 +78,7 @@ describe('Engine Topology, once the Map', () => {
     expect(wire(id)).toHaveAttribute('data-broke');
     expect(within(panel()).getByRole('figure', { name: 'Delay' })).toHaveTextContent('not known');
     expect(within(panel()).getByText('You cut it here, in the example')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Cut in the example: Gateway to Anthropic API');
+    expect(within(topology).getByRole('status')).toHaveTextContent('Cut in the example: Gateway to Anthropic API');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Restore this link' }));
     expect(wire(id)).toHaveAttribute('data-band', 'middle');
     expect(wire(id)).not.toHaveAttribute('data-broke');

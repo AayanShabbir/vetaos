@@ -147,7 +147,9 @@ describe('Engine Overview', () => {
         <AppRoutes />
       </MemoryRouter>,
     );
-    expect(container.querySelector('#v4-viewport-shell canvas')).toBeNull();
+    // The pictures are the reactor and the waterfall, both inside the screen. Nothing is drawn behind it.
+    const canvases = [...container.querySelectorAll('#v4-viewport-shell canvas')];
+    expect(canvases.filter((canvas) => !canvas.closest('section, figure'))).toEqual([]);
 
     const here = dirname(fileURLToPath(import.meta.url));
     const overviewCss = readFileSync(join(here, '../overview/EngineOverviewView.module.css'), 'utf8');

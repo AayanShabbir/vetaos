@@ -76,7 +76,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     statusLabel: "Active",
     holoStatus: "working",
     holoGlyph: "\u25cf",
-    holoLabel: "Working",
+    holoLabel: "Running",
     workspaceMode: "branch",
     repairCount: "1/3",
     verifierName: "Codex",
@@ -126,7 +126,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     statusLabel: "Verified",
     holoStatus: "working",
     holoGlyph: "\u25cf",
-    holoLabel: "Working",
+    holoLabel: "Running",
     workspaceMode: "share",
     repairCount: "0/3",
     verifierName: "Codex",
@@ -222,7 +222,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     statusLabel: "Verified",
     holoStatus: "working",
     holoGlyph: "\u25cf",
-    holoLabel: "Working",
+    holoLabel: "Running",
     workspaceMode: "inherit",
     repairCount: "0/3",
     verifierName: "Codex",
@@ -271,7 +271,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     statusLabel: "Blocked",
     holoStatus: "attention",
     holoGlyph: "\u25b2",
-    holoLabel: "Attention",
+    holoLabel: "Needs you",
     workspaceMode: "branch",
     repairCount: "2/3",
     verifierName: "Codex",
@@ -319,7 +319,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     statusLabel: "Verified",
     holoStatus: "working",
     holoGlyph: "\u25cf",
-    holoLabel: "Working",
+    holoLabel: "Running",
     workspaceMode: "inherit",
     repairCount: "0/3",
     verifierName: "Codex",
@@ -366,7 +366,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     statusLabel: "Offline",
     holoStatus: "offline",
     holoGlyph: "\u2298",
-    holoLabel: "Offline",
+    holoLabel: "Signed out",
     workspaceMode: "inherit",
     repairCount: "0/3",
     verifierName: "Codex",
@@ -414,7 +414,7 @@ const RECORDS: readonly Omit<HarnessProvenance, 'gateState' | 'sampleTask'>[] = 
     statusLabel: "Blocked",
     holoStatus: "attention",
     holoGlyph: "\u25b2",
-    holoLabel: "Attention",
+    holoLabel: "Needs you",
     workspaceMode: "branch",
     repairCount: "2/3",
     verifierName: "Codex",
@@ -449,18 +449,24 @@ const GATE_STATUS = {
   UNVERIFIED: { statusKey: 'neutral', statusGlyph: '\u25cb', statusLabel: 'Idle' },
 } as const;
 
+const WAITING_WORD: Record<string, string> = { ready: 'Ready', blocked: 'Blocked', todo: 'Queued' };
+
 export const HARNESS_PROVENANCE: readonly HarnessProvenance[] = RECORDS.map((record) => {
   const mine = PIPELINE.filter((t) => t.harness === record.name);
-  const task = mine.find((t) => t.status !== 'done') ?? mine[mine.length - 1];
+  const task =
+    mine.find((t) => t.status !== 'done') ??
+    DEMO_SNAPSHOT.tasks.find((t) => t.harness === record.name && t.status !== 'done') ??
+    mine[mine.length - 1];
   const gateState = task?.gateState ?? 'UNVERIFIED';
   const current = { ...record, gateState, sampleTask: task?.title ?? '\u2014' };
   if (record.holoStatus === 'offline') return current;
+  // The same words as on Topology and Pipelines. Work that is blocked by other work does not wait for the owner.
   const holo =
-    task?.status === 'in-progress'
-      ? ({ holoStatus: 'working', holoGlyph: '\u25cf', holoLabel: 'Working' } as const)
-      : task?.status === 'blocked'
-        ? ({ holoStatus: 'attention', holoGlyph: '\u25b2', holoLabel: 'Attention' } as const)
-        : ({ holoStatus: 'idle', holoGlyph: '\u25cb', holoLabel: 'Idle' } as const);
+    task?.status !== 'in-progress'
+      ? ({ holoStatus: 'idle', holoGlyph: '\u25cb', holoLabel: WAITING_WORD[task?.status ?? ''] ?? 'Idle' } as const)
+      : gateState === 'AWAITING APPROVAL'
+        ? ({ holoStatus: 'attention', holoGlyph: '\u25b2', holoLabel: 'Needs you' } as const)
+        : ({ holoStatus: 'working', holoGlyph: '\u25cf', holoLabel: 'Running' } as const);
   return { ...current, ...GATE_STATUS[gateState as keyof typeof GATE_STATUS], ...holo };
 });
 

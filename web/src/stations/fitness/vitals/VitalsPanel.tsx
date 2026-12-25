@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import { Panel } from '../../../components/kit/kit';
+import { Truth } from '../../../components/deck';
 import {
   isBare,
   parseVitals,
@@ -8,12 +8,12 @@ import {
   type Signal,
   type SignalId,
   type Source,
-  type SourceState,
   type Vitals,
 } from './contract';
 import type { DayView } from './DayPlot';
+import { Frame } from './Frame';
 import { ChooseFile, ImportData, useHandOver } from './ImportData';
-import { NoteMark, SourceTag, type Tone } from './marks';
+import { NoteMark, type Tone } from './marks';
 import {
   DAYS_NEEDED,
   NAMES,
@@ -34,6 +34,7 @@ import { useClock } from '../useClock';
 import { WorkoutGrid } from './WorkoutGrid';
 import styles from './Vitals.module.css';
 
+const UNREAD: Source = { state: 'unknown', asOf: null, reason: null };
 const NOT_ADVICE = 'Your own numbers against your own usual. Not medical advice.';
 
 export interface VitalsPanelProps {
@@ -75,11 +76,11 @@ export function VitalsPanel({ data, onImport, nightsNeeded = DAYS_NEEDED, now: f
       : parsed.reason;
   return (
     <section className={styles.root} aria-label="Diagnostics" {...frame}>
-      <Head state="unknown" facts={reason} />
+      <Head source={UNREAD} facts={reason} />
       <div className={styles.bare}>
-        <Panel title="No readings" aria-label="No readings" actions={<SourceTag state="unknown" />}>
+        <Frame title="No readings" aria-label="No readings" source={UNREAD} missing="Nothing was read yet">
           <ImportData over={hand.over} said={hand.said} onFiles={onImport && hand.take} />
-        </Panel>
+        </Frame>
         <WhatIsRead nightsNeeded={nightsNeeded} />
       </div>
     </section>
@@ -93,12 +94,12 @@ function NoteSignals({ note }: { note: Note }) {
 }
 
 function Head({
-  state,
+  source,
   facts,
   said,
   children,
 }: {
-  state: SourceState;
+  source: Source;
   facts: string;
   /** Takes the place of the facts while there is something to say about a file. */
   said?: string;
@@ -107,7 +108,7 @@ function Head({
   return (
     <header className={styles.head}>
       <h2>Diagnostics</h2>
-      <SourceTag state={state} />
+      {source === UNREAD ? null : <Truth source={{ state: source.state, asOf: source.asOf }} />}
       <div>
         {said ? null : <p>{facts}</p>}
         {said === undefined ? null : <p role="status">{said}</p>}
@@ -205,7 +206,7 @@ function Bay({
       onKeyDown={onKeyDown}
       {...frame}
     >
-      <Head state={source.state} facts={facts.join(' ')} said={said}>
+      <Head source={source} facts={facts.join(' ')} said={said}>
         {onFiles ? <ChooseFile label="Bring in a newer file" onFiles={onFiles} /> : null}
       </Head>
       <div className={styles.bays}>
@@ -220,7 +221,7 @@ function Bay({
         <SignalRows
           signals={signals}
           end={end}
-          source={source.state}
+          source={source}
           toneOf={toneOf}
           chosen={chosen}
           onChoose={setPicked}
@@ -228,7 +229,7 @@ function Bay({
         <SignalView
           signal={signal}
           view={view}
-          source={source.state}
+          source={source}
           tone={toneOf(signal)}
           day={day}
           onDay={setDay}
@@ -236,14 +237,14 @@ function Bay({
           onLong={setLong}
           onPage={page}
         />
-        <SleepStrip signal={sleep} view={view} source={source.state} day={day} onDay={setDay} />
-        <WorkoutGrid workouts={workouts} range={range} source={source.state} day={day} onDay={setDay} />
-        <Panel
+        <SleepStrip signal={sleep} view={view} source={source} day={day} onDay={setDay} />
+        <WorkoutGrid workouts={workouts} range={range} source={source} day={day} onDay={setDay} />
+        <Frame
           className={styles.notes}
           title="Notes"
           meta={`${problems.length ? `${problems.length} not read, ` : ''}file covers ${dayAndYear(range.from)} to ${dayAndYear(range.to)}`}
           aria-label="Notes"
-          actions={<SourceTag state={source.state} />}
+          source={source}
         >
           <ul className={styles.noteList}>
             {notes.map((note, i) => (
@@ -263,7 +264,7 @@ function Bay({
             ))}
             {!notes.length && !problems.length ? <li>No notes in this file.</li> : null}
           </ul>
-        </Panel>
+        </Frame>
       </div>
     </section>
   );

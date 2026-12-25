@@ -1,6 +1,5 @@
-import { Panel } from '../../../components/kit/kit';
 import { SIGNAL_IDS, type SignalId } from './contract';
-import { SourceTag } from './marks';
+import { Frame } from './Frame';
 import { NAMES, PARTS_NEEDED, USUAL_DAYS } from './model';
 import styles from './Vitals.module.css';
 
@@ -22,11 +21,12 @@ const RULES: Record<SignalId, string> = {
 /** Beside the import steps: what the file will fill in. Every line is true before there is any data. */
 export function WhatIsRead({ nightsNeeded }: { nightsNeeded: number }) {
   return (
-    <Panel
+    <Frame
       title="What is read"
       meta="one number a day"
       aria-label="What is read"
-      actions={<SourceTag state="unknown" />}
+      source={{ state: 'unknown', asOf: null, reason: null }}
+      missing="Nothing was read yet"
     >
       <ul className={styles.readList}>
         {SIGNAL_IDS.map((id) => (
@@ -44,6 +44,6 @@ export function WhatIsRead({ nightsNeeded }: { nightsNeeded: number }) {
         Your usual needs {nightsNeeded} days with data in the {USUAL_DAYS} before the last one. The readiness score needs{' '}
         {PARTS_NEEDED} signals with that. Other kinds of record are skipped.
       </p>
-    </Panel>
+    </Frame>
   );
 }

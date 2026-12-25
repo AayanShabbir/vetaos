@@ -33,12 +33,12 @@ describe('LifeWeekTimeline (Ld2b)', () => {
     const tue = SCHOOL_TIMETABLE.find((d) => d.day === 'Tue')!;
     expect(tue.blocks).toHaveLength(3);
     const act0 = $('life-timeline-block-class-0')!;
-    expect(parseFloat(act0.style.top)).toBeCloseTo(tlPct(9 * 60 + 45), 3); // 9:45a
-    expect(parseFloat(act0.style.height)).toBeCloseTo(tlPct(10 * 60 + 45) - tlPct(9 * 60 + 45), 3);
+    expect(parseFloat(act0.style.top)).toBeCloseTo(tlPct(10 * 60), 3); // 10:00a
+    expect(parseFloat(act0.style.height)).toBeCloseTo(tlPct(11 * 60) - tlPct(10 * 60), 3);
     expect(parseFloat($('life-timeline-block-class-1')!.style.top)).toBeCloseTo(
-      tlPct(15 * 60 + 15),
+      tlPct(13 * 60),
       3,
-    ); // 3:15p
+    ); // 1:00p
     expect(document.querySelectorAll('[data-hour]')).toHaveLength(16);
   });
 
@@ -79,14 +79,14 @@ describe('LifeWeekTimeline (Ld2b)', () => {
   it('previews details on hover and on focus', () => {
     show(at(1, 10));
     const block = $('life-timeline-block-class-0')!;
-    expect(block).toHaveAttribute('aria-label', expect.stringContaining('9:45–10:45a'));
+    expect(block).toHaveAttribute('aria-label', expect.stringContaining('10:00–11:00a'));
     expect($('life-timeline-detail')).toBeNull();
     fireEvent.mouseEnter(block);
     expect($('life-timeline-detail')).toHaveTextContent(TUESDAY.blocks[0]!.room);
     fireEvent.mouseLeave(block);
     expect($('life-timeline-detail')).toBeNull();
     act(() => block.focus());
-    expect($('life-timeline-detail')).toHaveTextContent('9:45–10:45a');
+    expect($('life-timeline-detail')).toHaveTextContent('10:00–11:00a');
   });
 
   it('click selects the matching Week row id', () => {

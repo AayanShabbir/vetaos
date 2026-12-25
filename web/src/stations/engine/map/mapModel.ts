@@ -93,7 +93,7 @@ function stateOf(signedIn: boolean, task: SavantTask | null): { state: Tone; sta
   if (task.status === 'in-progress') {
     return task.gateState === 'AWAITING APPROVAL'
       ? { state: 'wait', stateLabel: 'Needs you' }
-      : { state: 'ok', stateLabel: 'Working' };
+      : { state: 'ok', stateLabel: 'Running' };
   }
   if (task.status === 'ready') return { state: 'wait', stateLabel: 'Ready' };
   // It waits on other work and nothing failed, so it is steel, as in Pipelines.

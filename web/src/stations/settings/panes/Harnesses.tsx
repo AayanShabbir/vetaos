@@ -170,15 +170,15 @@ export function Harnesses({ onOpenConnections, ...pane }: PaneProps & { onOpenCo
             {shown ? (
               <>
                 <dl className={styles.evidence}>
-                  <Line label="HOST" value="Not yet probed" proof="unchecked" />
-                  <Line label="MODEL LABEL" value={shown.model || '—'} proof="label" />
-                  <Line label="ACCOUNT" value="Not linked" proof="owner" />
-                  <Line label="CAPABILITY" value="Not granted" proof="owner" />
-                  <Line label="DATA CLASS" value="Not set" proof="owner" />
-                  <Line label="COST CEILING" value="Not set" proof="owner" />
-                  <Line label="LAST PROBE" value="Not yet probed" proof="unchecked" />
-                  <Line label="REASON" value="No probe has run" />
-                  <Line label="ROUTE" value={route} />
+                  <Line label="Host" value="Not yet probed" proof="unchecked" />
+                  <Line label="Model label" value={shown.model || '—'} proof="label" />
+                  <Line label="Account" value="Not linked" proof="owner" />
+                  <Line label="Capability" value="Not granted" proof="owner" />
+                  <Line label="Data class" value="Not set" proof="owner" />
+                  <Line label="Cost ceiling" value="Not set" proof="owner" />
+                  <Line label="Last probe" value="Not yet probed" proof="unchecked" />
+                  <Line label="Reason" value="No probe has run" />
+                  <Line label="Route" value={route} />
                 </dl>
                 <p className={styles.copy}>
                   Built-in roster only, so its approval status is unknown. Each line is approved separately. Nothing can
@@ -188,10 +188,10 @@ export function Harnesses({ onOpenConnections, ...pane }: PaneProps & { onOpenCo
             ) : (
               <>
                 <dl className={styles.evidence}>
-                  <Line label="LISTED" value={`${HARNESS_SPECS.length} harnesses`} />
-                  <Line label="APPROVED" value="Unknown" proof="owner" />
-                  <Line label="LAST PROBE" value="Not yet probed" proof="unchecked" />
-                  <Line label="ROUTE" value={route} />
+                  <Line label="Listed" value={`${HARNESS_SPECS.length} harnesses`} />
+                  <Line label="Approved" value="Unknown" proof="owner" />
+                  <Line label="Last probe" value="Not yet probed" proof="unchecked" />
+                  <Line label="Route" value={route} />
                 </dl>
                 <p className={styles.copy}>
                   Select a row to inspect it. Approval status is unknown. A model label is not proof of what runs.

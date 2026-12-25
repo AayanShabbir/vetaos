@@ -28,7 +28,7 @@ export function Weeks({ fitness }: { fitness: Fitness }) {
         columns={columns}
         values={values}
         max={1}
-        format={(value) => value.toFixed(2)}
+        format={(value) => `${Math.round(value * 100)}%`}
       />
     </Panel>
   );

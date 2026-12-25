@@ -120,7 +120,7 @@ describe('EnginePipelines (T1–T8)', () => {
     );
 
     fireEvent.click(document.getElementById('btn-pipeline-approve')!);
-    expect(document.getElementById('pipeline-task-status')).toHaveTextContent('Waits for you');
+    expect(document.getElementById('pipeline-task-status')).toHaveTextContent('Needs you');
     expect(document.getElementById('pipeline-run-log')).not.toHaveTextContent('[sim:approve]');
     expect(screen.getByText('Keep Approve pressed until the bar is full.')).toBeInTheDocument();
 

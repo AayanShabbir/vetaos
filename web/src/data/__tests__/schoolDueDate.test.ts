@@ -2,11 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { schoolDueDate, type SchoolDueItem } from '../school';
 
 function item(patch: Partial<SchoolDueItem>): SchoolDueItem {
-  return { id: 'x', course: 'CHEM-107', text: 'Task', meta: 'CHEM-107', done: false, ...patch };
+  return { id: 'x', course: 'TIDE-101', text: 'Task', meta: 'TIDE-101', done: false, ...patch };
 }
 
 function inTimezone(tz: string, dueDate: string, iso: string) {
-  const source = `import { schoolDueDate } from './src/data/school.ts'; const d = schoolDueDate(${JSON.stringify({ id: 'x', course: 'CHEM-107', text: 'Task', meta: 'CHEM-107', done: false, dueDate })}, new Date(${JSON.stringify(iso)})); console.log(d ? [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours()].join('-') : 'null');`;
+  const source = `import { schoolDueDate } from './src/data/school.ts'; const d = schoolDueDate(${JSON.stringify({ id: 'x', course: 'TIDE-101', text: 'Task', meta: 'TIDE-101', done: false, dueDate })}, new Date(${JSON.stringify(iso)})); console.log(d ? [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours()].join('-') : 'null');`;
   return execFileSync(process.execPath, ['--import', 'tsx', '-e', source], {
     cwd: process.cwd(),
     env: { ...process.env, TZ: tz },

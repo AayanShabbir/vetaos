@@ -125,8 +125,8 @@
   position: static;
   display: flex;
   align-items: center;
-  gap: 8px;
   width: auto;
+  gap: 8px;
   height: 32px;
   min-height: 32px;
   padding: 0 12px;
@@ -145,7 +145,11 @@
 }
 
 .tools > button[data-testid$='-pinned-project'] > [class*='pinKind'] {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .tools > button[data-testid$='-pinned-project'] > [class*='pinName'] {
@@ -293,8 +297,8 @@
 
   display: grid;
   flex: 1;
-  grid-template: minmax(0, 3fr) minmax(0, 2fr) / minmax(0, 1fr) var(--side);
-  gap: 8px 16px;
+  grid-template: minmax(0, 11fr) minmax(0, 8fr) / minmax(0, 1fr) var(--side);
+  gap: 8px;
   min-height: 0;
 }
 
@@ -492,8 +496,8 @@ th[data-today] .dayNumber {
 
   display: grid;
   flex: 1;
-  grid-template: minmax(0, 3fr) minmax(0, 2fr) / minmax(0, 1fr) var(--side);
-  gap: 8px 16px;
+  grid-template: minmax(0, 13fr) minmax(0, 11fr) / minmax(0, 1fr) var(--side);
+  gap: 8px;
   min-height: 0;
 }
 
@@ -638,7 +642,7 @@ button.ladder:focus-visible {
 .goalLists {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px 16px;
+  gap: 8px;
   min-height: 0;
 }
 
@@ -957,8 +961,6 @@ button.summaryItem:hover {
   .week,
   .goals {
     --side: 480px;
-
-    gap: 16px;
   }
 
   .week {
@@ -1071,7 +1073,7 @@ button.summaryItem:hover {
     display: flex;
     flex: none;
     flex-direction: column;
-    gap: 16px;
+    gap: 8px;
   }
 
   .week > *,

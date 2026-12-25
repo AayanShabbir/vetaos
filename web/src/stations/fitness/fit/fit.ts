@@ -161,6 +161,8 @@ export class Ledger {
   readonly rows: readonly Row[];
   private readonly first: number | null;
   private readonly log: FitLog;
+  /** The rows never change, so a usual week is added up once for each region and moment. */
+  private readonly usuals = new Map<string, Maybe>();
 
   constructor(log: FitLog, planned: readonly FitSet[] = []) {
     const make = (set: FitSet) => makeRow(set, log.body_weight_g);
@@ -200,6 +202,13 @@ export class Ledger {
 
   /** The mean week of the 28 days before `end`, or of the log if that is shorter. */
   usual(part: Part, end: number): Maybe {
+    const key = `${part}@${end}`;
+    let value = this.usuals.get(key);
+    if (value === undefined) this.usuals.set(key, (value = this.meanWeek(part, end)));
+    return value;
+  }
+
+  private meanWeek(part: Part, end: number): Maybe {
     const span = Math.min(this.span(end) ?? 0, MONTH);
     if (span <= 0) return 'short_history';
     const load = sum(this.window(end, MONTH), part);

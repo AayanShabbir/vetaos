@@ -122,7 +122,7 @@ export function liftName(id: string): string {
 }
 
 /** A sled on rails at 45 degrees: about 70 percent of its weight pushes back. */
-const SLEDS = ['hack_squat', 'leg_press'];
+const SLEDS: readonly string[] = ['hack_squat', 'leg_press'];
 
 export const LIFTS: readonly Lift[] = Object.entries(TABLE).flatMap(([group, rows]) =>
   rows.map(([id, body, shares]) => ({

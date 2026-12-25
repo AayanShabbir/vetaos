@@ -127,6 +127,28 @@
   width: 44px;
 }
 
+/* The last error has no width of its own and takes what is left, so the graphs make room for it. */
+@container (width < 960px) {
+  .rack table {
+    --day: 6px;
+  }
+
+  .rack table th {
+    height: 32px;
+    vertical-align: bottom;
+  }
+
+  .rack table th:nth-child(1) {
+    width: 146px;
+  }
+
+  /* Its name takes two lines here. */
+  .rack table th:nth-child(2) {
+    width: 96px;
+    white-space: normal;
+  }
+}
+
 .rack table tr {
   --plate: var(--hv-panel-elevated);
   --plate-line: transparent;

@@ -83,9 +83,10 @@ export function regionFacts(ledger: Ledger, region: RegionId, end: number): Regi
         .window(end - (7 - i) * 7 * DAY, 7 * DAY)
         .filter((row) => row.set.exercise === top.id)
         .reduce<number | null>((high, row) => {
-          // The weight as it was logged. Only a body-weight lift adds the body to it.
+          // On a sled the plates are what the owner knows, not the part of them that pushes back.
           const moved = row.lift?.body ? known(row.moved) : row.set.weight_g;
-          return moved === null ? high : Math.max(high ?? 0, row.lift?.body ? moved / 100 : moved);
+          const grams = moved === null ? null : row.lift?.body ? moved / 100 : moved;
+          return grams === null ? high : Math.max(high ?? 0, grams);
         }, null),
     ),
   };

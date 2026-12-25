@@ -20,11 +20,19 @@
   background: var(--bg-void);
 }
 
+/* The views stand in the heading line, so a narrow window has no room for the sentence beside them.
+   It also stands under the open task. */
+@media (width < 1080px) {
+  .frame header p {
+    display: none;
+  }
+}
+
 .board,
 .wing {
   display: grid;
   flex: 1;
-  gap: 16px;
+  gap: 8px;
   min-height: 0;
 }
 
@@ -39,7 +47,7 @@
 .side {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
   overflow: hidden auto;

@@ -1,33 +1,8 @@
-/** The 24 regions of rust/veta-fit, in its order. */
-export const REGION_NAMES = {
-  neck: 'Neck',
-  traps_upper: 'Upper traps',
-  traps_mid: 'Middle traps',
-  rhomboids: 'Rhomboids',
-  delt_front: 'Front delts',
-  delt_side: 'Side delts',
-  delt_rear: 'Rear delts',
-  chest_upper: 'Upper chest',
-  chest_lower: 'Lower chest',
-  biceps: 'Biceps',
-  triceps: 'Triceps',
-  forearms: 'Forearms',
-  lats: 'Lats',
-  erector_lower: 'Lower erectors',
-  abs_upper: 'Upper abs',
-  abs_lower: 'Lower abs',
-  obliques: 'Obliques',
-  glute_max: 'Glute max',
-  glute_med: 'Glute med',
-  quads: 'Quads',
-  hamstrings: 'Hamstrings',
-  adductors: 'Adductors',
-  calves: 'Calves',
-  tibialis: 'Tibialis',
-} as const;
+import { REGION_IDS, REGION_NAMES, type RegionId } from '../../../body/bodyTypes';
 
-export type RegionId = keyof typeof REGION_NAMES;
-export const REGIONS = Object.keys(REGION_NAMES) as RegionId[];
+/** The 24 regions of rust/veta-fit, in its order. The body hologram has their names, so every screen says the same. */
+export { REGION_NAMES, type RegionId };
+export const REGIONS: readonly RegionId[] = REGION_IDS;
 
 const LARGE: readonly RegionId[] = ['glute_max', 'quads', 'hamstrings', 'lats', 'erector_lower'];
 const MEDIUM: readonly RegionId[] = [
