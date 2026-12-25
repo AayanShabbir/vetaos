@@ -899,7 +899,7 @@ pub fn load_check_base(
     }
     let mut names = Vec::with_capacity(items.len());
     for item in items {
-        names.push(item.as_str()?.to_string());
+        names.push(item.as_str().filter(|name| !name.is_empty())?.to_string());
     }
     Some(names)
 }

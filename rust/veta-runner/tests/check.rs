@@ -692,6 +692,13 @@ fn test_check_base_cache_round_trip_permissions_and_bad_files() {
     .to_string();
     fs::write(&files[0], wrong).unwrap();
     assert_eq!(load_check_base(state, "repo", "base", "cfg"), None);
+    // an empty name is damage
+    let blank = serde_json::json!({
+        "repo": "repo", "base_sha": "base", "config_sha": "cfg", "names": [""],
+    })
+    .to_string();
+    fs::write(&files[0], blank).unwrap();
+    assert_eq!(load_check_base(state, "repo", "base", "cfg"), None);
     // symlink is not read
     let real = tmp.path().join("real.json");
     fs::write(

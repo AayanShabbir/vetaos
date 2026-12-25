@@ -106,8 +106,9 @@ folder (`git show <base_sha>:modules/repos/<repo>.toml`): `[check]` `image` (dig
 exact path, or `**/<name>` for a file name in every folder (test settings such as `conftest.py` or
 `pytest.ini`). No decision reads the patch text: three fresh copies of the base code run in
 `--network none` containers: base, patch with everything matching `tests` removed and the base tree
-version of all matches put back, then the full patch. Run 1 names are cached in memory per repo, base
-SHA and config hash. A base run with a missing result file, or a failure that no result names, is
+version of all matches put back, then the full patch. When the patch changes no `tests` path and the trees of
+runs 2 and 3 compare equal, they are one run. A run killed at the deadline ends `deadline_exceeded`. Run 1 names
+are saved in the state folder per repo, base SHA and config hash. A base run with a missing result file, or a failure that no result names, is
 `runner_error` and is not cached. A patch with a path in a `node_modules` folder is `check_failed` before
 run 2. A patch that touches an `untested` path (code that no command runs) fails with `untested_code` before run 2, so the
 owner decides and it is never called checked. Passing requires name-by-name in run 2 and exit 0, at least one testcase and no
