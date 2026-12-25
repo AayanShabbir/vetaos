@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath, URL } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 function rewriteEarthAssets(req: IncomingMessage, _res: ServerResponse, next: () => void) {
@@ -20,9 +20,42 @@ function rewriteEarthAssets(req: IncomingMessage, _res: ServerResponse, next: ()
   next();
 }
 
+/**
+ * Makes the build work below a sub-path such as /vetaos/. At / it changes nothing.
+ * Vite itself gives the base to href and src in index.html. It does not look into the import map, nor into
+ * strings such as '/assets/a.webp' in the source, so those two are done here. import() of a file in public/
+ * needs it for good: check:src wants a plain string there, so publicUrl() cannot be used.
+ */
+function publicBase(): Plugin {
+  let base = '/';
+  return {
+    name: 'public-base',
+    enforce: 'pre',
+    // The Pages build reads no .env file, so nothing from one can end up in public.
+    config: (_config, { mode }) => (mode === 'pages' ? { envDir: false } : undefined),
+    configResolved(config) {
+      base = config.base;
+    },
+    transform(code, id) {
+      if (base === '/' || id.includes('/node_modules/') || !/\/src\/.*\.tsx?$/.test(id)) return null;
+      const next = code.replace(/(["'`])\/(assets|js|vendor|LICENSES)\//g, `$1${base}$2/`);
+      return next === code ? null : { code: next, map: null };
+    },
+    transformIndexHtml(html) {
+      if (base === '/') return html;
+      const next = html.replace(/<script type="importmap">[\s\S]*?<\/script>/, (map) =>
+        map.replace(/"\/(?!\/)/g, `"${base}`),
+      );
+      if (next === html) throw new Error('public-base: no import map with a root path in index.html');
+      return next;
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
+    publicBase(),
     {
       name: 'earth-asset-rewrite',
       configureServer(server) {

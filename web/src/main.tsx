@@ -5,6 +5,7 @@ import './tokens/apple.css';
 import './tokens/hud.css';
 import './styles/base.css';
 import { App } from './ProductionApp';
+import { refuseApiCalls, SAMPLE_ONLY } from './publicPath';
 import { armFirstPaint } from './shell/solar/firstPaint';
 
 function FirstPaintSignal() {
@@ -13,6 +14,8 @@ function FirstPaintSignal() {
   }, []);
   return null;
 }
+
+if (SAMPLE_ONLY) refuseApiCalls();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {
