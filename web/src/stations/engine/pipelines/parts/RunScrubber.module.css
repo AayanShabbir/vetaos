@@ -82,14 +82,13 @@
   background: var(--hv-status-attention);
 }
 
-.tick[data-tone='warn'],
+.tick[data-tone='warn'] {
+  width: 3px;
+}
+
 .tick[data-tone='fail'] {
   width: 3px;
   background: var(--hv-status-offline);
-}
-
-.tick[data-tone='warn'] {
-  height: 3px;
 }
 
 .tick[data-future] {

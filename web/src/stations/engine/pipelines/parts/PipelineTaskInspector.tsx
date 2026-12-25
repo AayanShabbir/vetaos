@@ -1,4 +1,5 @@
-import type { NamedAction } from '../../../../actions/namedActions';
+import { useEffect, useMemo, useState } from 'react';
+import { registerActions, type NamedAction } from '../../../../actions/namedActions';
 import { decimals, Ladder, type Source } from '../../../../components/deck';
 import {
   Btn,
@@ -15,6 +16,7 @@ import {
   gateBadgeInfo,
   type SavantTask,
 } from '../../../../data/savant';
+import { HoldButton } from '../../approval/HoldButton';
 import { HARNESS_SAMPLE } from '../../overview/overviewSample';
 import { PHASE } from '../run/phases';
 import { clockText, eventsUntil, phaseAt, spentAt, type Phase, type Run } from '../run/runModel';
@@ -24,6 +26,7 @@ import { RunLog } from './RunLog';
 import { StateMark, StateWord } from './StateMark';
 import styles from './PipelineTaskInspector.module.css';
 
+const APPROVE_ID = { id: 'btn-pipeline-approve' };
 const GATE_LABELS = ['Planned', 'Built', 'Verifying', 'Signoff'] as const;
 
 /** The four gates come from the state at the moment that is shown, and from the gate, only. */
@@ -85,7 +88,12 @@ export function PipelineTaskInspector({
   const tid = task ? String(task.task_id) : '';
   const phase = task ? phaseAt(run, tid, at) : 'unknown';
   const depth = tid ? layout.depthMap.get(tid) : undefined;
-  const gate = gateBadgeInfo(task?.gateState);
+  // The record keeps no times for the gate. Only the log says when it began to wait for the owner.
+  const gate = !past
+    ? gateBadgeInfo(task?.gateState)
+    : phase === 'approval'
+      ? gateBadgeInfo('AWAITING APPROVAL')
+      : null;
   const harness = task ? cleanName(task.harness, 'AGY') : '';
   const spec = HARNESS_SPECS.find((item) => item.name === harness);
   const harnessId = spec?.id ?? (harness.toLowerCase() || 'antigravity');
@@ -94,6 +102,19 @@ export function PipelineTaskInspector({
   const budget = parseElapsed(task?.budget ?? '');
   const lines = task ? eventsUntil(run, at).shown.filter((event) => event.taskId === tid) : [];
   const own = task ? run.events.filter((event) => event.taskId === tid).length : 0;
+
+  const [askedFor, setAskedFor] = useState('');
+  const approved = phase === 'done' && String(task?.gateState).toUpperCase() === 'VERIFIED';
+  const approve = useMemo(
+    () => ({
+      name: 'pipelines.approve',
+      label: (id: string) => `Approve or unblock ${nameOf(id)}. It asks for a hold`,
+      blocked: () => locked ?? (approved ? 'This task is approved already.' : null),
+      run: (id: string) => setAskedFor(id),
+    }),
+    [locked, approved, nameOf],
+  );
+  useEffect(() => (tid ? registerActions([approve]) : undefined), [approve, tid]);
 
   const deps = task?.depends_on ?? [];
   const next = task
@@ -151,9 +172,7 @@ export function PipelineTaskInspector({
                 className={styles.gate}
                 data-waits={phase === 'approval' || undefined}
               >
-                {past && phase !== 'approval'
-                  ? 'Gate not known then'
-                  : `Gate ${gate.glyph} ${gate.label}`}
+                {gate ? `Gate ${gate.glyph} ${gate.label}` : 'Gate not known then'}
               </span>
             </div>
             <div className={styles.states}>
@@ -173,15 +192,15 @@ export function PipelineTaskInspector({
                   Open autopsy
                 </Btn>
               ) : null}
-              <Btn
-                id="btn-pipeline-approve"
-                variant={phase === 'failed' ? 'outline' : 'chosen'}
-                title="Approve or unblock this task"
+              <HoldButton
+                {...APPROVE_ID}
                 disabled={locked !== null}
-                onClick={() => approveSelectedTask()}
+                action={approve}
+                arg={tid}
+                onHeld={() => approveSelectedTask()}
               >
                 Approve / Unblock
-              </Btn>
+              </HoldButton>
               <Btn
                 id="btn-pipeline-reassign"
                 title="Give this task to the next harness"
@@ -191,7 +210,13 @@ export function PipelineTaskInspector({
                 Reassign
               </Btn>
             </div>
-            {locked ? <p className={styles.note}>{locked}</p> : null}
+            <p className={styles.note} role={askedFor === tid ? 'status' : undefined}>
+              {locked ??
+                approve.blocked() ??
+                (askedFor === tid
+                  ? 'Keep Approve pressed until the bar is full.'
+                  : 'Keep Approve pressed for 0.8 s.')}
+            </p>
           </section>
 
           <section className={styles.part} aria-label="Time and budget">

@@ -41,7 +41,11 @@
   color: var(--hv-status-attention);
 }
 
-.mark[data-tone='fail'],
-.word[data-tone='fail'] {
+/* Red words are too dark on a chosen row, so the mark is red and its word is bright. */
+.mark[data-tone='fail'] {
   color: var(--hv-status-offline);
+}
+
+.word[data-tone='fail'] {
+  color: var(--text-primary);
 }

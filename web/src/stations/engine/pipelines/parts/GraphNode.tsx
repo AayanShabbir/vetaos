@@ -3,12 +3,14 @@ import { hueProps } from '../../../../components/kit/kit';
 import { canonicalHarnessName, HARNESS_SPECS } from '../../../../data/harnesses';
 import { formatPriorityLabel, type PipelineNodeLayout } from '../../../../data/savant';
 import { HARNESS_SAMPLE } from '../../overview/overviewSample';
-import { PHASE } from '../run/phases';
+import { EVENT_MARK, PHASE } from '../run/phases';
 import { phaseAt, spentAt, type Run } from '../run/runModel';
 import { CARD_TALL } from '../run/graphGeometry';
 import { fmtDuration, parseElapsed } from './runTimelineModel';
 import { StateWord } from './StateMark';
 import styles from './PipelineGraph.module.css';
+
+const fmtBudget = (seconds: number) => (seconds % 60 ? fmtDuration(seconds) : `${seconds / 60}m`);
 
 const PRIORITY: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
 
@@ -119,7 +121,8 @@ export function GraphNode({
             <span className={styles.inside}>
               {inside.slice(-3).map((event) => (
                 <span key={event.id} data-tone={event.tone}>
-                  <span>{event.clock}</span> {event.text}
+                  <span>{event.clock}</span> {EVENT_MARK[event.tone]}
+                  {event.text}
                 </span>
               ))}
               {inside.length ? null : 'Nothing was written yet'}
@@ -140,8 +143,13 @@ export function GraphNode({
                     ? 'Asks you'
                     : PHASE[phase].word}
             </StateWord>
-            {width >= 208 && spent ? (
-              <span className={styles.time}>{fmtDuration(spent)}</span>
+            {width >= 208 && spent !== null ? (
+              <span className={styles.time}>
+                {fmtDuration(spent)}
+                {budget && width >= 264 ? (
+                  <span className={styles.budget}> of {fmtBudget(budget)}</span>
+                ) : null}
+              </span>
             ) : null}
           </span>
           <span className={styles.lane} data-over={over || undefined}>

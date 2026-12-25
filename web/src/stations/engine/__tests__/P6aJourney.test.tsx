@@ -319,6 +319,36 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
     }
   });
 
+  it('stops calling a snapshot live when it is a minute old, and its age counts on', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fetchMock = vi.fn<typeof fetch>();
+      vi.stubGlobal('fetch', fetchMock);
+      render(
+        <MemoryRouter initialEntries={['/engine/workspace']}>
+          <AppRoutes />
+        </MemoryRouter>,
+      );
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, makeSnapshot()));
+      fireEvent.click(screen.getByTestId('workspace-mode-live'));
+      const badge = screen.getByTestId('workspace-status-badge');
+      await waitFor(() => expect(badge).toHaveTextContent(/Live/i));
+
+      act(() => void vi.advanceTimersByTime(30_000));
+      expect(badge).toHaveTextContent(/Live/i);
+      expect(screen.getByTestId('workspace-age-stamp')).toHaveTextContent(/3\ds ago/);
+
+      act(() => void vi.advanceTimersByTime(40_000));
+      expect(badge).toHaveTextContent('Cached snapshot');
+      expect(screen.getByTestId('workspace-age-stamp')).toHaveTextContent(/1m ago/);
+      expect(screen.getByRole('region', { name: 'Workspaces' })).toHaveTextContent('STALE');
+      expect(screen.getByTestId('engine-workspace-panel')).not.toHaveTextContent('LIVE');
+      expect(screen.getByTestId('workspace-item-live-ws-alpha')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('real HTTP 403 on /api/savant/snapshot denies the live view: no fixture rows, no stale rows, no detail pane', async () => {
     const http = await import('node:http');
     const hits: Array<{ url: string; method: string }> = [];

@@ -148,4 +148,14 @@ describe('EngineWorkspaces (T9–T13)', () => {
     expect(document.getElementById('v4-pipelines-stage')).toBeInTheDocument();
     expect(document.getElementById('pipeline-task-title')).toHaveTextContent('Architect: merge findings');
   });
+
+  it('shows the approval mark only for a run that waits for one', () => {
+    render(
+      <MemoryRouter initialEntries={['/engine/workspaces']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: /Paused for approval/ })).toHaveAttribute('data-phase', 'approval');
+    expect(screen.getByRole('button', { name: /Workspace has no tasks to run/ })).toHaveAttribute('data-phase', 'blocked');
+  });
 });

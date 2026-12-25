@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer } from 'react';
 import { registerActions, type NamedAction } from '../../../../actions/namedActions';
 import { useStill } from '../../../../components/deck/hooks';
+import { parseClock } from '../parts/runTimelineModel';
 import type { Run } from './runModel';
 
 export const SPEEDS = [1, 5, 15, 30, 60] as const;
@@ -42,14 +43,19 @@ export interface RunClock {
   };
 }
 
-/** "09:44:10", "09:44" or plain seconds of the day. */
+const DAY = 86_400;
+
+/** "09:44:10", "09:44" or plain seconds of the day. Null when there is no such moment in a day. */
 export function parseMoment(text: string): number | null {
-  const clock = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text.trim());
-  if (clock) return Number(clock[1]) * 3600 + Number(clock[2]) * 60 + Number(clock[3] ?? 0);
-  return /^\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : null;
+  const moment = text.trim();
+  if (/^\d+(\.\d+)?$/.test(moment)) return Number(moment) < DAY ? Number(moment) : null;
+  return parseClock(/^\d{1,2}:\d{2}$/.test(moment) ? `${moment}:00` : moment);
 }
 
-const STEP_MS = 1000;
+/** Reduced motion: the picture stands still and is drawn again once a second. */
+const STILL_MS = 1000;
+/** Nothing on the screen shows less than a second of the run, so a step is never shorter than that. */
+const stepMs = (speed: number) => Math.max(50, 1000 / speed);
 
 /** The one moment that the graph, the timeline and the log all show. */
 export function useRunClock(run: Run, key: string): RunClock {
@@ -94,6 +100,8 @@ export function useRunClock(run: Run, key: string): RunClock {
     }
   };
   const [state, move] = useReducer(reduce, { key, at: null, playing: false, speed: 60 });
+  // Another run starts at its latest moment, and so does this one when it comes back.
+  if (state.key !== key) move({ type: 'latest' });
   const mine = state.key === key && run.hasTime;
   const at = mine ? state.at : null;
   const playing = mine && state.playing;
@@ -101,22 +109,27 @@ export function useRunClock(run: Run, key: string): RunClock {
 
   useEffect(() => {
     if (!playing) return;
-    // Reduced motion: the picture stands still and is drawn again once a second.
-    if (still) {
-      const id = window.setInterval(() => move({ type: 'tick', seconds: STEP_MS / 1000 }), STEP_MS);
-      return () => window.clearInterval(id);
-    }
-    let frame = 0;
-    let last: number | null = null;
-    const step = (time: number) => {
-      // A hidden tab stops the frames. The time it was away does not count.
-      if (last !== null) move({ type: 'tick', seconds: Math.min(0.25, (time - last) / 1000) });
-      last = time;
-      frame = requestAnimationFrame(step);
+    const every = still ? STILL_MS : stepMs(speed);
+    let timer: number | undefined;
+    const watch = () => {
+      window.clearInterval(timer);
+      timer = undefined;
+      // Nobody sees a hidden tab, so its run waits. The time it was away does not count.
+      if (document.hidden) return;
+      let last = performance.now();
+      timer = window.setInterval(() => {
+        const now = performance.now();
+        move({ type: 'tick', seconds: Math.min(2 * every, now - last) / 1000 });
+        last = now;
+      }, every);
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [playing, still]);
+    watch();
+    document.addEventListener('visibilitychange', watch);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', watch);
+    };
+  }, [playing, still, speed]);
 
   const past = at !== null;
   const { hasTime } = run;

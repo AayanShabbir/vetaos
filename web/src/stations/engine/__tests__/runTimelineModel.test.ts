@@ -96,4 +96,10 @@ describe('a run at one moment', () => {
     const silent = autopsyOf(buildRun(failedRunTasks(tasks)), 'demo-t06')!;
     expect(silent.causeKnown).toBe(false);
   });
+
+  it('dates the tasks of the failed run by that run, not by the one after it', () => {
+    const failed = failedRunTasks(tasks);
+    expect(failed.find((task) => task.task_id === 'demo-t06')?.updated_at).toBe('2026-11-26T07:41:52Z');
+    expect(failed.every((task) => task.updated_at < '2026-11-26T07:42')).toBe(true);
+  });
 });

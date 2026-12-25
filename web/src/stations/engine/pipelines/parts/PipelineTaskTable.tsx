@@ -94,11 +94,10 @@ export function PipelineTaskTable({
             label: 'Spent',
             render: (task) => {
               const spent = spentAt(run, String(task.task_id), at);
-              return (
-                <span className={spent ? undefined : styles.none}>
-                  {spent ? fmtDuration(spent) : 'none'}
-                </span>
-              );
+              if (spent !== null) return fmtDuration(spent);
+              const phase = phaseAt(run, String(task.task_id), at);
+              const idle = phase === 'waiting' || phase === 'queued' || phase === 'blocked';
+              return <span className={styles.none}>{idle ? 'not started' : 'not known'}</span>;
             },
           },
           ...(wide

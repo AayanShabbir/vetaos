@@ -197,9 +197,12 @@
   --ink: var(--hv-status-attention);
 }
 
-.edge[data-handover='broken'],
-.edge[data-cause] {
+.edge[data-handover='broken'] {
   --ink: var(--hv-status-offline);
+}
+
+.edge[data-cause] {
+  --ink: var(--text-primary);
 }
 
 .line {
@@ -218,8 +221,17 @@
   shape-rendering: crispedges;
 }
 
+/* The way of a cause: a solid band where the critical path is a double line. */
+.edge[data-cause] .core {
+  stroke: var(--ink);
+}
+
 .edge:is([data-handover='idle'], [data-handover='held'], [data-handover='broken']) .line {
   stroke-dasharray: 4 4;
+}
+
+.edge[data-critical][data-cause] .line {
+  stroke-width: 3;
 }
 
 .arrow {
@@ -329,8 +341,9 @@
   --strip: repeating-linear-gradient(var(--hv-status-working) 0 2px, transparent 2px 4px);
 }
 
+/* These tasks led to the failure and did not fail, so they are bright and not red. */
 .node:is([data-chain='first'], [data-chain='link']) .card {
-  --edge: var(--hv-status-offline);
+  --edge: var(--text-primary);
 }
 
 .node[data-selected] .card {
@@ -417,12 +430,20 @@
   color: var(--text-primary);
 }
 
-.inside > span:is([data-tone='warn'], [data-tone='fail']) {
+.inside > span[data-tone='warn'] {
+  color: var(--text-primary);
+}
+
+.inside > span[data-tone='fail'] {
   color: var(--hv-status-offline);
 }
 
 .inside > span[data-tone='approval'] {
   color: var(--hv-status-attention);
+}
+
+.node[data-selected] .inside > span[data-tone='fail'] {
+  color: var(--text-primary);
 }
 
 .state {
@@ -431,6 +452,10 @@
 
 .time {
   color: var(--text-primary);
+}
+
+.budget {
+  color: var(--text-secondary);
 }
 
 /* The budget as a rail: how far the work is, and a tick for every line it wrote. */
@@ -462,7 +487,11 @@
   background: var(--text-primary);
 }
 
-.step:is([data-tone='warn'], [data-tone='fail']) {
+.step[data-tone='warn'] {
+  width: 3px;
+}
+
+.step[data-tone='fail'] {
   width: 3px;
   background: var(--hv-status-offline);
 }
@@ -566,6 +595,17 @@
 }
 
 /* Beside an open detail panel the hero is narrow, so its big type steps down. */
+@container (width < 880px) {
+  .picker > :last-child,
+  .longest {
+    display: none;
+  }
+
+  .sentence {
+    font: 500 var(--type-heading-size)/32px var(--font-mono);
+  }
+}
+
 @container (width < 720px) {
   /* The list at the left chooses the workspace too. */
   .picker,
@@ -629,6 +669,21 @@
 .overlayCard p {
   margin: 0;
   color: var(--text-secondary);
+}
+
+@media (width >= 2400px) {
+  .overlayCard {
+    gap: 16px;
+    width: min(720px, 100%);
+  }
+
+  .overlayCard h2 {
+    font: 500 var(--type-display-size)/40px var(--font-mono);
+  }
+
+  .overlayCard p {
+    font: 400 var(--type-heading-size)/24px var(--font-mono);
+  }
 }
 
 .overlayActions {

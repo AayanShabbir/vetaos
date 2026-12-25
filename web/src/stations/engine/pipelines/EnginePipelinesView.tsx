@@ -6,7 +6,6 @@ import { useEngine } from '../../../data/engineStore';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { useStation } from '../../../shell/useStation';
 import { GitHubPanel } from '../github/GitHubPanel';
-import { useGitHub } from '../github/useGitHub';
 import { useWide } from '../shared/useWide';
 import { EngineWorkspacesView } from '../workspaces/EngineWorkspacesView';
 import { AutopsyPanel } from './parts/AutopsyPanel';
@@ -36,20 +35,9 @@ type Lower = 'timeline' | 'table' | 'log';
 
 // These two do not follow the run's clock, so they are left alone while it plays.
 const Workspaces = memo(EngineWorkspacesView);
-const Pulls = memo(function Pulls({ className }: { className?: string }) {
-  const github = useGitHub();
-  const source: Source =
-    github.source === 'sample'
-      ? SAMPLE
-      : 'reason' in github
-        ? { state: 'unknown', asOf: null, reason: github.reason }
-        : { state: github.source === 'live' ? 'live' : 'stale', asOf: github.fetchedAt };
-  return (
-    <Panel title="Pull requests" source={source} className={className}>
-      <GitHubPanel className={styles.pullsBody} />
-    </Panel>
-  );
-});
+const Pulls = memo(GitHubPanel);
+
+const NO_PICK: { workspaceId: string; choice: RunChoice } = { workspaceId: '', choice: 'current' };
 
 export function EnginePipelinesView() {
   const { subView } = useStation();
@@ -69,10 +57,7 @@ export function EnginePipelinesView() {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   // Both belong to one workspace. Another workspace starts with its own run and without an autopsy.
-  const [picked, setPicked] = useState<{ workspaceId: string; choice: RunChoice }>({
-    workspaceId: '',
-    choice: 'current',
-  });
+  const [picked, setPicked] = useState(NO_PICK);
   const [opened, setOpened] = useState<{ key: string; taskId: string } | null>(null);
 
   const hasFailedRun = mode === 'demo' && workspaceId === FAILED_RUN.workspaceId;
@@ -95,6 +80,9 @@ export function EnginePipelinesView() {
   );
   const nameOf = useCallback((id: string) => run.rows.get(id)?.task.title || id, [run]);
   const task = selectedTaskId ? (run.rows.get(selectedTaskId)?.task ?? null) : null;
+  // What was left behind is put away, so it does not open again by itself on the way back.
+  if (picked.workspaceId !== '' && picked.workspaceId !== workspaceId) setPicked(NO_PICK);
+  if (opened !== null && opened.key !== runKey) setOpened(null);
   const openedId = opened?.key === runKey ? opened.taskId : null;
   const autopsy = useMemo(() => (openedId ? autopsyOf(run, openedId) : null), [run, openedId]);
 
@@ -124,7 +112,7 @@ export function EnginePipelinesView() {
   const closeInspector = useCallback(() => setInspectorOpen(false), []);
   const closeAutopsy = useCallback(() => setOpened(null), []);
   const closePopover = useCallback(() => setPopoverOpen(false), []);
-  const pickCurrentRun = useCallback(() => setPicked({ workspaceId: '', choice: 'current' }), []);
+  const pickCurrentRun = useCallback(() => setPicked(NO_PICK), []);
   const pickFailedRun = useCallback(
     () => setPicked({ workspaceId: FAILED_RUN.workspaceId, choice: 'failed' }),
     [],
@@ -164,11 +152,12 @@ export function EnginePipelinesView() {
   useEffect(() => registerActions(Object.values(actions)), [actions]);
 
   const source = mode === 'demo' ? SAMPLE : OFF;
-  const locked = past
-    ? 'This is the past. Go to the latest moment to approve or reassign.'
-    : choice === 'failed'
-      ? 'This run is over. Go to this run to approve or reassign.'
-      : null;
+  const locked =
+    choice === 'failed'
+      ? 'This run failed and is over. Choose "This run" to approve or reassign.'
+      : past
+        ? 'This is the past. Go to the latest moment to approve or reassign.'
+        : null;
   const shown = mode === 'demo' && filteredTasks.length > 0;
   const covered = !wide && (inspectorOpen || autopsy !== null) && shown;
 
@@ -225,7 +214,7 @@ export function EnginePipelinesView() {
               },
         ]}
       />
-      <div id="v4-pipelines-stage" className={styles.stage}>
+      <div id="v4-pipelines-stage" className={styles.stage} data-bare={!shown || undefined}>
         <div className={styles.leftCol}>
           <Workspaces
             popoverOpen={popoverOpen}
@@ -238,7 +227,11 @@ export function EnginePipelinesView() {
           {wide ? <Pulls className={styles.leftPulls} /> : null}
         </div>
 
-        <div className={styles.work} data-covered={covered || undefined}>
+        <div
+          className={styles.work}
+          data-covered={covered || undefined}
+          data-bare={!shown || undefined}
+        >
           <PipelineCanvas
             source={source}
             run={run}
@@ -253,7 +246,7 @@ export function EnginePipelinesView() {
             onTogglePopover={() => setPopoverOpen((open) => !open)}
             onSelectTaskWithExpand={handleSelectTaskWithExpand}
           />
-          <div className={styles.lowerRow}>
+          <div className={styles.lowerRow} hidden={wide && !shown}>
             {shown ? (
               <Panel
                 className={styles.run}
@@ -293,15 +286,7 @@ export function EnginePipelinesView() {
                 </div>
                 <RunScrubber run={run} clock={clock} nameOf={nameOf} />
               </Panel>
-            ) : (
-              <Panel className={styles.run} title="Run timeline" source={source}>
-                <p className={styles.none}>
-                  {mode === 'demo'
-                    ? 'No task to put on a timeline.'
-                    : 'Not known while the live read is off.'}
-                </p>
-              </Panel>
-            )}
+            ) : null}
             {wide && shown ? (
               <Panel
                 className={styles.tasks}
@@ -336,7 +321,7 @@ export function EnginePipelinesView() {
         {/* The autopsy takes the inspector's place, so that Escape always has one panel to close. */}
         <PipelineTaskInspector
           open={inspectorOpen && !autopsy}
-          docked={wide && !autopsy}
+          docked={wide && shown && !autopsy}
           source={source}
           run={run}
           task={mode === 'demo' && activeWorkspace ? task : null}

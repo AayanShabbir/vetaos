@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { EVENT_MARK } from '../run/phases';
 import { eventsUntil, type Run } from '../run/runModel';
 import styles from './RunLog.module.css';
 
@@ -17,6 +18,7 @@ export function RunLog({
   const box = useRef<HTMLOListElement>(null);
   const { shown, later } = eventsUntil(run, at);
   const count = shown.length;
+  const firstLate = shown.find((event) => event.late && event.at !== null)?.id;
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [count]);
@@ -34,14 +36,11 @@ export function RunLog({
             <time>{event.clock || 'no clock'}</time>
             <span className={styles.what}>
               <span className={styles.who}>{nameOf(event.taskId)}</span>
-              {event.tone === 'fail'
-                ? '▲ '
-                : event.tone === 'warn'
-                  ? '△ '
-                  : event.tone === 'approval'
-                    ? '◆ '
-                    : ''}
+              {EVENT_MARK[event.tone]}
               {event.text}
+              {event.id === firstLate ? (
+                <span className={styles.late}>Written after the last recorded work</span>
+              ) : null}
             </span>
           </li>
         ))}

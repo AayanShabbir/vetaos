@@ -13,7 +13,7 @@ import { pressAction, type NamedAction } from '../../../../actions/namedActions'
 import { Panel, type Source } from '../../../../components/deck';
 import { Btn, Meta, Segments } from '../../../../components/kit/kit';
 import { useEngine } from '../../../../data/engineStore';
-import type { PipelineNodeLayout } from '../../../../data/savant';
+import { RECENT_RUNS, type PipelineNodeLayout } from '../../../../data/savant';
 import type { Autopsy } from '../run/autopsy';
 import { FAILED_RUN } from '../run/failedRunSample';
 import { edgePoints, HEADER_HEIGHT, pathOf, project } from '../run/graphGeometry';
@@ -212,7 +212,12 @@ export function PipelineCanvas({
       body: 'Change the filters, or reset them, to see a pipeline.',
     };
   } else if (allWorkspaceTasks.length === 0) {
-    overlay = { title: 'Empty sandbox workspace', body: 'No task is recorded in this workspace.' };
+    const name = activeWorkspace.name || activeWorkspace.workspace_id;
+    const last = RECENT_RUNS.find((item) => item.workspace === name);
+    overlay = {
+      title: 'Empty sandbox workspace',
+      body: `No task is recorded in this workspace.${last ? ` Its last run began at ${last.time} and took ${last.duration}. ${last.outcome}${last.cause ? `: ${last.cause}` : ''}.` : ''}`,
+    };
   } else if (filteredTasks.length === 0) {
     overlay = {
       title: 'No tasks match active filters',

@@ -55,12 +55,13 @@
   z-index: 1;
   width: 9px;
   height: 9px;
-  border: 1px solid var(--hv-status-offline);
+  border: 1px solid var(--text-secondary);
   background: var(--hv-surface);
   content: '';
 }
 
 .chain li[data-last]::before {
+  border-color: var(--hv-status-offline);
   background: var(--hv-status-offline);
 }
 
@@ -70,7 +71,7 @@
   bottom: -8px;
   left: 8px;
   width: 1px;
-  background: var(--hv-status-offline);
+  background: var(--text-secondary);
   content: '';
 }
 
