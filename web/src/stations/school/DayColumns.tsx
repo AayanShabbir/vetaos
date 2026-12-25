@@ -1,5 +1,5 @@
 import type { PlanDay, PlanRules, StudyBlock } from './model';
-import { clock, dayPosition, shortName, wrapName } from './model';
+import { clock, dayPosition, LETTER, shortName, wrapName } from './model';
 import styles from './DayColumns.module.css';
 
 /**
@@ -17,7 +17,6 @@ export function DayColumns({
   height,
   active,
   names,
-  letter = 7.25,
   quiet,
 }: {
   days: readonly PlanDay[];
@@ -32,8 +31,6 @@ export function DayColumns({
   active: string | null;
   /** Writes names into the boxes. Leave it out where a column is too narrow to read. */
   names?: (taskId: string) => string;
-  /** The width of one letter, in pixels. */
-  letter?: number;
   /** Blocks of practice, which has no weight, step back. */
   quiet: (taskId: string) => boolean;
 }) {
@@ -50,7 +47,7 @@ export function DayColumns({
     width: Math.max(1, Math.round(wide) - 1),
     height: Math.max(2, Math.round(y(end) - y(start)) - 1),
   });
-  const letters = Math.floor((wide - 12) / letter);
+  const letters = Math.floor((wide - 12) / LETTER);
   const title = (place: { x: number; y: number; height: number }, lines: string[], strong = 1) => {
     if (!names || letters < 6) return null;
     return lines

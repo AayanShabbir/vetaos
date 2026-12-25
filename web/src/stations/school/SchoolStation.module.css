@@ -196,14 +196,6 @@
   .wideOnly {
     display: grid;
   }
-
-  /* On a very wide screen the reader sits further away. */
-  .board,
-  .wing {
-    --type-label-size: var(--type-heading-size);
-    --type-body-size: var(--type-heading-size);
-    --type-data-size: var(--type-heading-size);
-  }
 }
 
 @media (width <= 1180px) {

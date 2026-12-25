@@ -263,7 +263,14 @@ export function SchoolStation({
       focus: {
         name: 'school.lockFocus',
         label: (id) => `Lock focus on ${name(id)}`,
-        blocked: (id) => free() ?? (blockOf(id) ? null : 'No study block is planned for it'),
+        // The plan also holds later work and practice. They have no row, so a lock on them could not be shown or ended.
+        blocked: (id) =>
+          free() ??
+          (!tasks.some((task) => task.id === id)
+            ? 'Focus locks on a task of the board only'
+            : blockOf(id)
+              ? null
+              : 'No study block is planned for it'),
         run: (id) => {
           const block = blockOf(id)!;
           stop();
@@ -332,6 +339,7 @@ export function SchoolStation({
     selectSubTab,
     selected,
     skipped.length,
+    tasks,
     unseen,
     wanted,
   ]);
