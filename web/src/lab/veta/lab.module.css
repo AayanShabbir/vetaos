@@ -14,6 +14,15 @@
   min-height: 0;
 }
 
+.hero[data-size='dock'] {
+  place-self: start center;
+  box-sizing: border-box;
+  width: 380px;
+  max-width: 100%;
+  height: 560px;
+  border: 1px solid var(--border-hairline);
+}
+
 .controls {
   overflow-y: auto;
 }
@@ -62,8 +71,12 @@
 @media (width <= 900px) {
   .page {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 70vh auto;
+    grid-template-rows: auto auto;
     height: auto;
     overflow: visible;
+  }
+
+  .hero:not([data-size='dock']) {
+    height: 70vh;
   }
 }

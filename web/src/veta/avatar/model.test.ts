@@ -1,4 +1,15 @@
-import { approach, blinkCurve, heardLevel, mouthFor, nextBlink, poseFor, streamsFor, trafficFor } from './model';
+import {
+  approach,
+  blinkCurve,
+  heardLevel,
+  mouthFor,
+  nextBlink,
+  nextSaccade,
+  poseFor,
+  streamsFor,
+  swing,
+  trafficFor,
+} from './model';
 
 describe('Veta avatar model', () => {
   it('sends one stream for each running call, in turn, to the modules that are read', () => {
@@ -60,5 +71,24 @@ describe('Veta avatar model', () => {
     const values = [0.2, 0.9, 0.5];
     const waits = [0, 1, 2].map(() => nextBlink(() => values.push(values.shift()!) && values[0]!));
     expect(new Set(waits).size).toBeGreaterThan(1);
+  });
+
+  it('keeps the small eye jumps small, and never quite the same', () => {
+    const values = [0, 0.3, 0.6, 0.99, 0.5];
+    const jumps = values.map((_, i) => nextSaccade(() => values[(i += 1) % values.length]!));
+    for (const jump of jumps) {
+      expect(Math.hypot(jump.x, jump.y)).toBeLessThan(0.023);
+      expect(jump.wait).toBeGreaterThanOrEqual(0.2);
+    }
+    expect(new Set(jumps.map((j) => j.x)).size).toBe(values.length);
+  });
+
+  it('lets the loose strand follow late, swing past and settle, also after a slow frame', () => {
+    let strand = { at: 0, speed: 0 };
+    const path = Array.from({ length: 480 }, () => (strand = swing(strand, 1, 1 / 60)).at);
+    expect(path[5]).toBeLessThan(0.15);
+    expect(Math.max(...path)).toBeGreaterThan(1.1);
+    expect(path.at(-1)).toBeCloseTo(1, 1);
+    expect(Math.abs(swing({ at: 0, speed: 0 }, 1, 0.5).at)).toBeLessThan(2);
   });
 });

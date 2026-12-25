@@ -1,5 +1,5 @@
-import { seeded, type VetaBits } from './bits';
-import { growHair } from './hair';
+import { seeded, type Level, type VetaBits } from './bits';
+import { growFibres, growHair } from './hair';
 import {
   approach,
   blinkCurve,
@@ -7,10 +7,12 @@ import {
   MAX_STREAMS,
   mouthFor,
   nextBlink,
+  nextSaccade,
   poseFor,
   RING_GAP,
   SHAPE_NAMES,
   streamsFor,
+  swing,
   TICK_DEG,
   trafficFor,
   MODULES,
@@ -18,7 +20,7 @@ import {
   type VetaData,
 } from './model';
 import * as glsl from './shaders';
-import type { Camera, Disposable, Geometry, Node3D, Target, ThreeLike, Uniforms } from './three';
+import type { Camera, Disposable, Geometry, MeshLike, Target, ThreeLike, Uniforms } from './three';
 
 export interface VetaPalette {
   ground: string;
@@ -43,6 +45,7 @@ export interface VetaSceneData extends VetaData {
 }
 
 export interface VetaStats {
+  level: Level;
   drawCalls: number;
   triangles: number;
   bits: number;
@@ -57,12 +60,22 @@ export interface VetaScene {
   pause: () => void;
   resume: () => void;
   dispose: () => void;
-  stats: () => VetaStats;
+  /** Null until a frame was drawn: before that nothing is measured. */
+  stats: () => VetaStats | null;
 }
 
 /** Units: her head is about 2 high. The frame shows this much height, or this much width when it is narrow. */
-const FRAME = { height: 4.05, width: 3.25, middle: 0.0, fov: 20 } as const;
-const RING = { x: 0, y: 0.42, z: -0.62, radius: 1.46 } as const;
+const FRAME = {
+  full: { height: 3.86, width: 3.05, top: 1.99, ring: { y: 0.42, radius: 1.44 } },
+  // A dock is small: closer to her face, the ring drawn in around her.
+  dock: { height: 3.24, width: 2.66, top: 1.76, ring: { y: 0.45, radius: 1.27 } },
+} as const;
+const FOV = 20;
+const RING_Z = -0.62;
+/** With one side up to this many CSS pixels she is drawn as a dock avatar. */
+const DOCK_SIDE = 520;
+/** The dock may take 20 MB on the GPU. A little is kept free for what three.js makes for itself. */
+const DOCK_BYTES = 19_500_000;
 /** About one 3440x1440 screen. A larger one is drawn at this size and scaled up. */
 const MAX_PIXELS = 5_200_000;
 const TRACE = 64;
@@ -71,6 +84,7 @@ const STREAM_BITS = 110;
 const BLEND_MS = 450;
 const DEG = Math.PI / 180;
 
+const clamp = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Three faces of a cube. The shader turns them to the camera, so half of every cube is never drawn. */
@@ -88,19 +102,19 @@ function cubeCorner(three: ThreeLike): Geometry {
   return geometry;
 }
 
-/** Blend shapes as a texture: 2048 wide, one block of rows for each shape. */
+/** Blend shapes as a texture: 2048 wide, one block of rows for each shape, one byte for each axis. */
 function morphTexture(three: ThreeLike, morphs: Float32Array[], count: number) {
   const rows = Math.ceil(count / 2048);
-  const data = new Uint16Array(2048 * rows * morphs.length * 4);
-  morphs.forEach((morph, m) => {
+  const data = new Uint8Array(2048 * rows * morphs.length * 4).fill(128);
+  const scale = morphs.map((morph, m) => {
+    const most = morph.reduce((top, v) => Math.max(top, Math.abs(v)), 1e-6) / 127;
     const base = 2048 * rows * m * 4;
-    for (let i = 0; i < count * 3; i += 1) {
-      if (morph[i]) data[base + Math.floor(i / 3) * 4 + (i % 3)] = three.DataUtils.toHalfFloat(morph[i]!);
-    }
+    for (let i = 0; i < count; i += 1) for (let c = 0; c < 3; c += 1) data[base + i * 4 + c] = Math.round(morph[i * 3 + c]! / most) + 128;
+    return most;
   });
-  const texture = new three.DataTexture(data, 2048, rows * morphs.length, three.RGBAFormat, three.HalfFloatType);
+  const texture = new three.DataTexture(data, 2048, rows * morphs.length, three.RGBAFormat, three.UnsignedByteType);
   texture.needsUpdate = true;
-  return { texture, rows, bytes: data.byteLength };
+  return { texture, rows, scale: new Float32Array(scale), bytes: data.byteLength };
 }
 
 function ringGeometry(three: ThreeLike): { geometry: Geometry; bytes: number } {
@@ -173,10 +187,26 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     owned.push(item);
     return item;
   };
-  let bufferBytes = 0;
-  const attribute = (array: Float32Array | Uint8Array | Int8Array, size: number, instanced = false, normalized = false) => {
-    bufferBytes += array.byteLength;
+  /** Bytes of the buffers and textures that were handed over since the last call. */
+  let counted = 0;
+  const takeCount = () => {
+    const bytes = counted;
+    counted = 0;
+    return bytes;
+  };
+  const attribute = (array: Float32Array | Uint8Array | Int8Array, size: number, normalized = false, instanced = false) => {
+    counted += array.byteLength;
     return new three[instanced ? 'InstancedBufferAttribute' : 'BufferAttribute'](array, size, normalized);
+  };
+  const indexed = (geometry: Geometry, index: Uint16Array | Uint32Array) => {
+    counted += index.byteLength;
+    geometry.setIndex(new three.BufferAttribute(index, 1));
+    return geometry;
+  };
+  const morphing = (morphs: Float32Array[], count: number) => {
+    const made = morphTexture(three, morphs, count);
+    counted += made.bytes;
+    return made;
   };
 
   const renderer = new three.WebGLRenderer({
@@ -207,8 +237,9 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   const ticks = new Float32Array(TICK_DEG.length);
   const streamOn = new Float32Array(MAX_STREAMS);
   const goals = Array.from({ length: MAX_STREAMS }, () => new three.Vector3());
-  const ringAt = (deg: number, r: number = RING.radius) =>
-    [RING.x + Math.cos(deg * DEG) * r, RING.y + Math.sin(deg * DEG) * r, RING.z] as const;
+  const ringSize: { y: number; radius: number } = { ...FRAME.full.ring };
+  const ringAt = (deg: number) =>
+    [Math.cos(deg * DEG) * ringSize.radius, ringSize.y + Math.sin(deg * DEG) * ringSize.radius, RING_Z] as const;
 
   /** One object, shared by every material: a value is set once and is right everywhere. */
   const u = {
@@ -228,6 +259,11 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     uHard: { value: 0 },
     uCell: { value: 0.0115 },
     uFlow: { value: 0 },
+    uFall: { value: 0 },
+    uFloor: { value: -1.87 },
+    uDrift: { value: 0 },
+    uSwing: { value: [0, 0] },
+    uClosed: { value: 0 },
     uTime: { value: 0 },
     uPulse: { value: 0 },
     uEyes: { value: 0 },
@@ -236,11 +272,10 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     uGaze: { value: new three.Vector3(0, 0, 1) },
     uAperture: { value: 0.4 },
     uLid: { value: 0 },
-    uSizeStep: { value: bits.bits.sizeStep },
-    uSpread: { value: 1 },
+    uSizeStep: { value: bits.sizeStep },
     uPixel: { value: 0.001 },
-    uRing: { value: new three.Vector3(RING.x, RING.y, RING.z) },
-    uRadius: { value: RING.radius },
+    uRing: { value: new three.Vector3(0, ringSize.y, RING_Z) },
+    uRadius: { value: ringSize.radius },
     uTrace: { value: trace },
     uListen: { value: 0 },
     uTick: { value: ticks },
@@ -251,8 +286,8 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   };
 
   const scene = new three.Scene();
-  const camera = new three.PerspectiveCamera(FRAME.fov, 1, 4, 24);
-  const add = (geometry: Geometry, vert: string, frag: string, extra: Uniforms = {}, more: Record<string, unknown> = {}): Node3D => {
+  const camera = new three.PerspectiveCamera(FOV, 1, 4, 24);
+  const add = (geometry: Geometry, vert: string, frag: string, extra: Uniforms = {}, more: Record<string, unknown> = {}): MeshLike => {
     const material = own(
       new three.RawShaderMaterial({
         glslVersion: three.GLSL3,
@@ -271,59 +306,82 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   };
 
   // The solid under the bits.
-  const { solid } = bits;
-  const solidMorph = morphTexture(three, solid.morphs, solid.count);
-  own(solidMorph.texture);
   {
-    const light = new Float32Array(solid.count * 2);
-    for (let i = 0; i < light.length; i += 1) light[i] = solid.light[i]! / 255;
-    // Collar points are marked in the same number, so no second attribute is needed.
-    const collarFrom = solid.collarFrom;
-    for (let i = collarFrom; i < solid.count; i += 1) light[i * 2 + 1]! += 2;
+    const { solid } = bits;
+    const morph = morphing(solid.morphs, solid.count);
+    own(morph.texture);
+    const normal = new Int8Array(solid.count * 4);
+    for (let i = 0; i < solid.count * 3; i += 1) normal[Math.floor(i / 3) * 4 + (i % 3)] = Math.round(solid.normal[i]! * 127);
     const geometry = new three.BufferGeometry();
     geometry.setAttribute('position', attribute(solid.position, 3));
-    geometry.setAttribute('normal', attribute(solid.normal, 3));
-    geometry.setAttribute('aLight', attribute(light, 2));
-    geometry.setIndex(new three.BufferAttribute(solid.index, 1));
-    bufferBytes += solid.index.byteLength;
-    add(geometry, glsl.SOLID_VERT, glsl.SOLID_FRAG, { uMorph: { value: solidMorph.texture }, uRows: { value: solidMorph.rows } });
-  }
-
-  // The bits.
-  const bitsMorph = morphTexture(three, bits.bits.morphs, bits.bits.count);
-  own(bitsMorph.texture);
-  const cloud = cubeCorner(three);
-  cloud.setAttribute('aPos', attribute(bits.bits.position, 3, true));
-  cloud.setAttribute('aNrm', attribute(bits.bits.normal, 4, true, true));
-  cloud.setAttribute('aData', attribute(bits.bits.data, 4, true));
-  cloud.instanceCount = bits.bits.count;
-  add(cloud, glsl.BITS_VERT, glsl.BITS_FRAG, { uMorph: { value: bitsMorph.texture }, uRows: { value: bitsMorph.rows } });
-
-  add(eyeGeometry(three, bits), glsl.EYE_VERT, glsl.EYE_FRAG);
-
-  const hair = growHair(bits.guides);
-  {
-    const geometry = new three.BufferGeometry();
-    geometry.setAttribute('position', attribute(hair.position, 3));
-    geometry.setAttribute('aTangent', attribute(hair.tangent, 3));
-    geometry.setAttribute('aStrand', attribute(hair.strand, 4));
-    geometry.setAttribute('aKind', attribute(hair.kind, 1));
-    geometry.setIndex(new three.BufferAttribute(hair.index, 1));
-    bufferBytes += hair.index.byteLength;
-    // Colour is written whole; how many of the four samples it covers comes from alpha. No sorting needed.
-    add(geometry, glsl.HAIR_VERT, glsl.HAIR_FRAG, {}, {
-      alphaToCoverage: true,
-      blending: three.CustomBlending,
-      blendSrc: three.OneFactor,
-      blendDst: three.ZeroFactor,
-      blendEquationAlpha: three.MaxEquation,
-      blendSrcAlpha: three.OneFactor,
-      blendDstAlpha: three.OneFactor,
+    geometry.setAttribute('aNrm', attribute(normal, 4, true));
+    geometry.setAttribute('aLight', attribute(solid.light, 4, true));
+    indexed(geometry, solid.count < 65536 ? new Uint16Array(solid.index) : solid.index);
+    add(geometry, glsl.SOLID_VERT, glsl.SOLID_FRAG, {
+      uMorph: { value: morph.texture },
+      uRows: { value: morph.rows },
+      uScale: { value: morph.scale },
     });
   }
 
+  // What depends on the size she is drawn at: the bits, the hair, brows and lashes. Filled by `drawAs`.
+  const cloudMorph = { uMorph: { value: null }, uRows: { value: 1 }, uScale: { value: new Float32Array(SHAPE_NAMES.length) } } as Uniforms;
+  const cloud = add(cubeCorner(three), glsl.BITS_VERT, glsl.BITS_FRAG, cloudMorph);
+  add(eyeGeometry(three, bits), glsl.EYE_VERT, glsl.EYE_FRAG);
+  // How many of the samples a strand covers comes from alpha, so roots and tips are soft. No sorting needed.
+  const hair = add(new three.BufferGeometry(), glsl.HAIR_VERT, glsl.HAIR_FRAG, {}, { alphaToCoverage: true });
+  const fibres = add(new three.BufferGeometry(), glsl.FIBRE_VERT, glsl.FIBRE_FRAG, cloudMorph, {
+    transparent: true,
+    blending: three.NormalBlending,
+    depthWrite: false,
+  });
+  let level: { name: Level; bytes: number; bits: number; strands: number; items: Disposable[] } | null = null;
+  const drawAs = (name: Level) => {
+    if (level?.name === name) return;
+    level?.items.forEach((item) => item.dispose());
+    takeCount();
+    const set = bits.set(name);
+    const morph = morphing(set.morphs, set.count);
+    cloudMorph.uMorph!.value = morph.texture;
+    cloudMorph.uRows!.value = morph.rows;
+    cloudMorph.uScale!.value = morph.scale;
+
+    cloud.geometry = cubeCorner(three);
+    cloud.geometry.setAttribute('aPos', attribute(set.position, 3, false, true));
+    cloud.geometry.setAttribute('aNrm', attribute(set.normal, 4, true, true));
+    cloud.geometry.setAttribute('aData', attribute(set.data, 4, false, true));
+    cloud.geometry.instanceCount = set.count;
+
+    const grown = growHair(bits.guides, name);
+    hair.geometry = new three.BufferGeometry();
+    hair.geometry.setAttribute('position', attribute(grown.position, 3));
+    hair.geometry.setAttribute('aTangent', attribute(grown.tangent, 4, true));
+    hair.geometry.setAttribute('aPack', attribute(grown.strand, 4, true));
+    indexed(hair.geometry, grown.index);
+
+    const fine = growFibres(set, bits.eyes, name);
+    fibres.geometry = new three.BufferGeometry();
+    fibres.geometry.setAttribute('aRoot', attribute(fine.root, 3));
+    fibres.geometry.setAttribute('aGrowth', attribute(fine.grow, 4, true));
+    fibres.geometry.setAttribute('aStrand', attribute(fine.strand, 4, true));
+    fibres.geometry.setAttribute('aBit', attribute(fine.bit, 1));
+    indexed(fibres.geometry, fine.index);
+
+    ringSize.y = FRAME[name].ring.y;
+    ringSize.radius = FRAME[name].ring.radius;
+    (u.uRing.value as { y: number }).y = ringSize.y;
+    u.uRadius.value = ringSize.radius;
+    level = {
+      name,
+      bytes: takeCount(),
+      bits: set.count + ORBIT + MAX_STREAMS * STREAM_BITS,
+      strands: grown.strands + fine.strands,
+      items: [morph.texture, cloud.geometry, hair.geometry, fibres.geometry],
+    };
+  };
+
   const ring = ringGeometry(three);
-  bufferBytes += ring.bytes;
+  counted += ring.bytes;
   add(ring.geometry, glsl.RING_VERT, glsl.RING_FRAG);
 
   const mind = cubeCorner(three);
@@ -353,7 +411,17 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     stage.add(mesh);
     return { stage, uniforms };
   };
-  const linear = { type: three.HalfFloatType, minFilter: three.LinearFilter, magFilter: three.LinearFilter };
+  const fixedBytes = takeCount();
+  // Three small floats in 4 bytes. Where a driver cannot draw into them, half floats in 8.
+  const small = Boolean(renderer.getContext().getExtension('EXT_color_buffer_float'));
+  const texel = small ? 4 : 8;
+  const linear = {
+    type: small ? three.UnsignedInt101111Type : three.HalfFloatType,
+    format: small ? three.RGBFormat : three.RGBAFormat,
+    minFilter: three.LinearFilter,
+    magFilter: three.LinearFilter,
+    generateMipmaps: false,
+  };
   const picture = own(new three.WebGLRenderTarget(4, 4, { ...linear, samples: 4, depthBuffer: true }));
   const levels: Target[] = [0, 1, 2, 3, 4].map(() => own(new three.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false })));
   const down = pass(glsl.DOWN_FRAG, { uSource: { value: null }, uTexel: { value: [1, 1] }, uCut: { value: 0 } });
@@ -362,15 +430,13 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     { uSource: { value: null }, uTexel: { value: [1, 1] }, uGain: { value: 1 } },
     three.AdditiveBlending,
   );
-  const final = pass(glsl.FINAL_FRAG, {
-    uSource: { value: picture.texture },
-    uBloom: { value: levels[0]!.texture },
+  const final = pass(glsl.FINAL_FRAG, { uSource: { value: picture.texture }, uBloom: { value: levels[0]!.texture }, uGlow: { value: 0.5 } });
+  const back = pass(glsl.BACK_FRAG, {
     uGround: { value: color(palette.ground) },
-    uHaze: { value: color(palette.gun, 0.075) },
+    uHaze: { value: color(palette.gun, 0.115) },
     uCentre: { value: [0.5, 0.6] },
     uAspect: { value: 1 },
     uBreadth: { value: 1 },
-    uGlow: { value: 0.55 },
   });
 
   // ------------------------------------------------------------ state
@@ -387,14 +453,17 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   const now: Pose = poseFor('offline');
   const mouth = { open: 0, wide: 0, round: 0 };
   const gaze = { x: 0.1, y: 0, toX: 0.1, toY: 0, next: 0 };
+  const jump = { x: 0, y: 0, toX: 0, toY: 0, next: 0 };
+  const strand = { x: { at: 0, speed: 0 }, z: { at: 0, speed: 0 } };
   const follow = { x: 0, y: 0 };
   const random = seeded(Math.floor(Math.random() * 2 ** 31));
   let blinkAt = 1.4;
   let traceClock = 0;
-  let level = 0;
+  let heard = 0;
   let traffic = 0;
   let lastKey = '';
-  const stats: VetaStats = { drawCalls: 0, triangles: 0, bits: 0, strands: hair.strands, gpuBytes: 0 };
+  let targetBytes = 0;
+  let drawn: { drawCalls: number; triangles: number } | null = null;
 
   const setHead = (yaw: number, pitch: number, roll: number) => {
     const [cy, sy, cx, sx, cz, sz] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), Math.cos(roll), Math.sin(roll)];
@@ -418,7 +487,7 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     const said = mouthFor(data);
     // Fast enough for syllables, slow enough to hide the steps of a 30 Hz source.
     for (const key of ['open', 'wide', 'round'] as const) mouth[key] = move(mouth[key], said[key], 90);
-    level = move(level, heardLevel(data), 70);
+    heard = move(heard, heardLevel(data), 70);
     const want = trafficFor(data);
     traffic = move(traffic, want, 400);
 
@@ -434,7 +503,7 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     if (still) {
       gaze.x = gaze.toX = 0.12;
       gaze.y = gaze.toY = 0;
-      follow.x = follow.y = 0;
+      follow.x = follow.y = jump.x = jump.y = 0;
     } else {
       if (clock > gaze.next && awake > 0.5) {
         const wide = data.state === 'thinking' ? 0.2 : data.state === 'idle' ? 0.13 : 0.05;
@@ -444,6 +513,13 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
       }
       gaze.x = approach(gaze.x, gaze.toX, dt, 85);
       gaze.y = approach(gaze.y, gaze.toY, dt, 85);
+      // Between two points of interest the eye is never quite at rest.
+      if (clock > jump.next && awake > 0.5) {
+        const next = nextSaccade(random);
+        [jump.toX, jump.toY, jump.next] = [next.x, next.y, clock + next.wait];
+      }
+      jump.x = approach(jump.x, jump.toX, dt, 34);
+      jump.y = approach(jump.y, jump.toY, dt, 34);
       const at = data.pointer && awake > 0.5 ? data.pointer : { x: 0, y: 0 };
       follow.x = approach(follow.x, at.x, dt, 380);
       follow.y = approach(follow.y, at.y, dt, 380);
@@ -453,8 +529,18 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     const yaw = now.yaw + sway + follow.x * 0.045;
     const pitch = now.pitch - follow.y * 0.025 + breath * 0.004 - mouth.open * 0.012;
     setHead(yaw, pitch, now.roll + sway * 0.5);
+    // The loose strand hangs from her temple, about half a unit in front of the axis her head turns on.
+    const [strandX, strandZ] = [yaw * 0.5 + now.roll * 0.4, pitch * 0.6 + now.near * 0.3];
+    if (still) {
+      strand.x = { at: strandX, speed: 0 };
+      strand.z = { at: strandZ, speed: 0 };
+    } else {
+      strand.x = swing(strand.x, strandX, dt);
+      strand.z = swing(strand.z, strandZ, dt);
+    }
+    u.uSwing.value = [clamp((strand.x.at - strandX) * 1.5, 0.16), clamp((strand.z.at - strandZ) * 0.9, 0.12)];
     // The gaze is in head space: take the turn of the head back out, so she looks past the viewer, not at a wall.
-    const [gx, gy] = [-yaw * 0.80 + gaze.x + follow.x * 0.2, pitch * 0.8 + gaze.y + follow.y * 0.12];
+    const [gx, gy] = [-yaw * 0.86 + gaze.x + jump.x + follow.x * 0.2, pitch * 0.8 + gaze.y + jump.y + follow.y * 0.12];
     (u.uGaze.value as { set: (x: number, y: number, z: number) => void }).set(Math.sin(gx), Math.sin(gy), Math.cos(gx) * Math.cos(gy));
 
     const w: Record<(typeof SHAPE_NAMES)[number], number> = {
@@ -465,7 +551,8 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
       jaw: mouth.open * 0.62 * (1 - 0.35 * mouth.round),
       wide: mouth.wide * 0.5,
       round: mouth.round * 0.85,
-      smile: now.smile * (1 - 0.6 * mouth.round),
+      smileL: now.smile * (1 - 0.6 * mouth.round),
+      smileR: (now.smile + now.smirk) * (1 - 0.6 * mouth.round),
     };
     SHAPE_NAMES.forEach((name, i) => (shape[i] = w[name]));
 
@@ -478,20 +565,24 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     u.uEyes.value = now.eyes;
     u.uAperture.value = now.aperture;
     u.uLid.value = closed * 0.7;
+    u.uClosed.value = clamp((closed - 0.2) / 0.8, 1);
     u.uListen.value = now.listen;
     u.uAlert.value = now.alert;
     u.uPulse.value = traffic;
     if (!still) {
       u.uTime.value = clock;
+      // Loose bits leave and come home slowly while she is awake; columns fall slowly, faster when data moves.
+      u.uDrift.value += dt * awake * 0.085;
+      u.uFall.value += dt * awake * (0.035 + 0.16 * traffic);
       u.uFlow.value = (u.uFlow.value + dt * traffic * 0.9) % 4096;
       // The ring keeps the level of the last moments. It is what was heard, not a pattern.
       traceClock += dt;
       while (traceClock > 1 / 40) {
         traceClock -= 1 / 40;
         trace.copyWithin(1, 0);
-        trace[0] = level;
+        trace[0] = heard;
       }
-    } else trace.fill(level);
+    } else trace.fill(heard);
 
     const reading = data.state === 'offline' ? [] : (data.modules ?? []);
     MODULES.forEach((m, i) => (ticks[i] = move(ticks[i]!, reading.includes(m.id) ? 1 : 0, 320)));
@@ -516,9 +607,10 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   const draw = () => {
     if (!width || !height) return;
     renderer.info.reset();
-    renderer.setClearColor(new three.Color(palette.ground), 0);
+    renderer.setClearColor(new three.Color(palette.ground), 1);
     renderer.setRenderTarget(picture);
     renderer.clear();
+    renderer.render(back.stage, camera);
     renderer.render(scene, camera);
     // Bloom: down four times, up three times.
     let [w, h] = [width, height];
@@ -536,8 +628,7 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
       blit(up, levels[i - 1]!, false);
     }
     blit(final, null, true);
-    stats.drawCalls = renderer.info.render.calls;
-    stats.triangles = renderer.info.render.triangles;
+    drawn = { drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     if (!shown) {
       shown = true;
       options.onFrame?.();
@@ -587,28 +678,36 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     },
     resize(w, h, dpr) {
       if (gone) return;
-      const ratio = Math.min(dpr || 1, 2, Math.sqrt(MAX_PIXELS / Math.max(1, w * h)));
-      const [pw, ph] = [Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio))];
-      if (pw === width && ph === height) return;
+      const name: Level = Math.min(w, h) <= DOCK_SIDE ? 'dock' : 'full';
+      const changed = level?.name !== name;
+      drawAs(name);
+      const frame = FRAME[name];
+      const kept = fixedBytes + level!.bytes;
+      // Sharp enough samples from the screen itself need fewer samples inside a pixel.
+      const samples = name === 'dock' && dpr > 1.25 ? 2 : 4;
+      const each = pixelBytes(texel, samples);
+      const room = name === 'dock' ? Math.max(1, (DOCK_BYTES - kept) / each) : MAX_PIXELS;
+      const ratio = Math.min(dpr || 1, 2, Math.sqrt(room / Math.max(1, w * h)));
+      const [pw, ph] = [Math.max(1, Math.floor(w * ratio)), Math.max(1, Math.floor(h * ratio))];
+      if (!changed && pw === width && ph === height) return;
       [width, height] = [pw, ph];
       renderer.setSize(pw, ph, false);
+      if (picture.samples !== samples) {
+        picture.dispose();
+        picture.samples = samples;
+      }
       picture.setSize(pw, ph);
       levels.forEach((target, i) => target.setSize(Math.max(1, pw >> (i + 1)), Math.max(1, ph >> (i + 1))));
-      fitCamera(camera, pw / ph);
-      const tall = Math.max(FRAME.height, FRAME.width / (pw / ph));
-      u.uPixel.value = (2 * Math.tan((FRAME.fov * DEG) / 2)) / ph;
-      // On a small picture there are more bits than pixels: draw fewer, larger ones.
-      const unitPx = ph / tall;
-      const share = Math.min(1, Math.max(0.16, ((unitPx * 0.0085) / 1.35) ** 2));
-      cloud.instanceCount = Math.round(bits.bits.count * share);
-      u.uCell.value = 5.5 / unitPx;
-      u.uSpread.value = Math.min(2.3, 1 / Math.sqrt(share));
-      final.uniforms.uAspect!.value = pw / ph;
-      final.uniforms.uBreadth!.value = (FRAME.height * 1.02) / tall;
-      stats.bits = cloud.instanceCount;
-      const half = 8;
-      const chain = levels.reduce((sum, _, i) => sum + (pw >> (i + 1)) * (ph >> (i + 1)) * half, 0);
-      stats.gpuBytes = bufferBytes + solidMorph.bytes + bitsMorph.bytes + pw * ph * (4 * half + 4 * 4 + half) + chain;
+      const tall = Math.max(frame.height, frame.width / (pw / ph));
+      const middle = Math.max(frame.top - tall / 2, -0.35);
+      fitCamera(camera, pw / ph, tall, middle);
+      u.uFloor.value = Math.max(-1.87, middle - tall / 2);
+      u.uPixel.value = (2 * Math.tan((FOV * DEG) / 2)) / ph;
+      u.uCell.value = (5.5 * tall) / ph;
+      back.uniforms.uAspect!.value = pw / ph;
+      back.uniforms.uBreadth!.value = 4.1 / tall;
+      back.uniforms.uCentre!.value = [0.5 + 0.42 / (tall * (pw / ph)), 0.5 + (0.30 - middle) / tall];
+      targetBytes = Math.ceil(pw * ph * each);
       wake();
     },
     pause() {
@@ -625,20 +724,33 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
       if (gone) return;
       gone = true;
       cancelAnimationFrame(raf);
+      level?.items.forEach((item) => item.dispose());
       owned.forEach((item) => item.dispose());
       renderer.dispose();
       const gl = renderer.getContext();
       if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
-    stats: () => ({ ...stats }),
+    stats: () =>
+      drawn && level
+        ? { ...drawn, level: level.name, bits: level.bits, strands: level.strands, gpuBytes: fixedBytes + level.bytes + targetBytes }
+        : null,
   };
 }
 
-function fitCamera(camera: Camera, aspect: number) {
-  const tall = Math.max(FRAME.height, FRAME.width / aspect);
-  const distance = tall / 2 / Math.tan((FRAME.fov * DEG) / 2);
+/**
+ * GPU memory for one pixel of the picture: colour and depth for each sample, the colour that is read and its own depth,
+ * a third more for the bloom chain, and the two buffers of the canvas.
+ */
+function pixelBytes(texel: number, samples: number): number {
+  return samples * (texel + 4) + texel + 4 + texel / 3 + 8;
+}
+
+function fitCamera(camera: Camera, aspect: number, tall: number, middle: number) {
+  const distance = tall / 2 / Math.tan((FOV * DEG) / 2);
   camera.aspect = aspect;
-  camera.position.set(0, FRAME.middle + 0.05, distance);
-  camera.lookAt(0, FRAME.middle, 0);
+  camera.near = distance - 2.6;
+  camera.far = distance + 3;
+  camera.position.set(0, middle + 0.05, distance);
+  camera.lookAt(0, middle, 0);
   camera.updateProjectionMatrix();
 }

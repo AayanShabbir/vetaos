@@ -23,9 +23,9 @@ from head import SHAPES, MakeHuman, catmull_clark, vertex_normals
 OUT = pathlib.Path(__file__).resolve().parents[3] / "web/public/assets/veta/veta.bin"
 ORIGIN = np.array([0.0, 6.75, 0.45])
 # The key light as her turned head sees it (the scene keeps it fixed in the room).
-KEY = np.array([-0.70, 0.50, 0.52])
+KEY = np.array([-0.60, 0.60, 0.53])
 MAX_BYTES = 600_000
-KIND = {"skin": 0, "lip": 1, "brow": 2, "lash": 3, "teeth": 4, "collar": 5, "cloth": 6, "scalp": 7, "lid": 8}
+KIND = {"skin": 0, "lip": 1, "brow": 2, "lash": 3, "teeth": 4, "collar": 5, "cloth": 6, "scalp": 7, "lid": 8, "lowlash": 9}
 GUIDE_POINTS = 24
 rng = np.random.default_rng(20261)
 
@@ -271,13 +271,42 @@ def blue_noise(points, radius):
     return np.concatenate(keep)
 
 
+def ramp_noise(p):
+    """Slow, smooth 0..1 field: coarse grains gather in patches instead of being sprinkled evenly."""
+    q = p * 5.2
+    return 0.5 + 0.5 * np.sin(q[:, 0] * 1.7 + 2.1 * np.sin(q[:, 1] * 1.3 + 0.7)) * np.cos(q[:, 1] * 2.2 + 1.6 * np.sin(q[:, 2] * 1.1))
+
+
+def mosaic(points, sizes, keep):
+    """Grains of several sizes on one skin. `sizes` holds a spacing per point for each level, coarse first.
+
+    The coarse level is laid first and thinned to `keep`; each finer level fills what is left. The last fills all.
+    """
+    done = []  # (points index, spacing)
+    for level, gap in enumerate(sizes):
+        free = np.ones(len(points), bool)
+        for index, spacing in done:
+            tree = cKDTree(points[index])
+            near, which = tree.query(points, k=min(3, len(index)), distance_upper_bound=0.06)
+            which = np.minimum(which, len(index) - 1).reshape(len(points), -1)
+            need = 0.5 * (spacing[which] + gap[:, None]) * 0.88
+            free &= (near.reshape(len(points), -1) >= need).all(1)
+        pool = np.flatnonzero(free)
+        chosen = pool[blue_noise(points[pool], gap[pool] * 0.84)]
+        if level < len(sizes) - 1:
+            chosen = chosen[rng.random(len(chosen)) < keep[level](points[chosen])]
+        if len(chosen):
+            done.append((chosen, gap[chosen]))
+    return np.concatenate([d[0] for d in done]), np.concatenate([d[1] for d in done])
+
+
 def brow_mask(p, eye, sign):
     """0..1 inside a strong, slightly lifted brow. Coordinates are measured from the eye, outward positive."""
     x = (p[:, 0] - eye[0]) * sign
     y = p[:, 1] - eye[1]
     u = (x + 0.175) / 0.42
     line = 0.205 + 0.072 * np.sin(np.clip(u, 0, 1) * 2.35) - 0.050 * np.clip(u, 0, 1) ** 2.2
-    half = 0.032 * smooth(-0.04, 0.10, u) * (1 - 0.80 * smooth(0.45, 1.02, u))
+    half = 0.034 * smooth(-0.06, 0.16, u) * (1 - 0.86 * smooth(0.35, 1.02, u))
     inside = (u > -0.03) & (u < 1.02)
     return np.where(inside & (p[:, 2] > 0.2), np.clip(1.25 - np.abs(y - line) / np.maximum(half, 1e-4), 0, 1), 0)
 
@@ -306,7 +335,7 @@ def main():
     solid = np.concatenate([solid] + [np.array(e[:3]) + ball * e[3] * 0.985 for e in eyes])
     ao = visibility(verts, normals, solid, fibonacci(150))
     key = unit(KEY)
-    cone = unit(key + 0.24 * rng.normal(size=(40, 3)))
+    cone = unit(key + 0.11 * rng.normal(size=(56, 3)))
     lit = visibility(verts, normals, solid, cone, cell=0.009)
     for _ in range(2):  # take the grain out of the depth maps
         for field in (ao, lit):
@@ -322,102 +351,130 @@ def main():
     scalp = Scalp(lerp(verts, tris, tri, uv))
     guides, guide_kind = hair_guides(scalp)
 
-    # candidates and their spacing
     centre = verts[tris].mean(1)
     eyes_a = np.array(eyes)
+    coarse = coarseness(verts, ear, lip, eyes_a)
+    field = dict(verts=verts, normals=normals, tris=tris, tpart=tpart, lip=lip, ear=ear, ao=ao, coarse=coarse)
+    sets = {name: cover(field, scalp, eyes_a, **spec) for name, spec in SETS.items()}
+    light = np.stack([ao, lit, coarse], 1)
+    write(verts, quads, part, deltas, light, guides, guide_kind, sets, eyes, mh)
 
-    def describe(p, n, tri, li, ea, occ):
-        kind = np.full(len(p), KIND["skin"])
-        gap = np.full(len(p), 0.0080)
-        de = np.minimum(*[np.linalg.norm((p - e[:3]) * [0.8, 1.1, 0.6], axis=1) for e in eyes_a])
-        gap = np.where(de < 0.30, 0.0050 + 0.0030 * smooth(0.16, 0.30, de), gap)
-        mouth = np.linalg.norm((p - [0, -0.33, 0.95]) * [0.8, 1.2, 0.5], axis=1)
-        gap = np.minimum(gap, 0.0056 + 0.0024 * smooth(0.12, 0.34, mouth))
-        nose = np.linalg.norm((p - [0, -0.02, 1.05]) * [1.1, 0.7, 0.6], axis=1)
-        gap = np.minimum(gap, 0.0062 + 0.0018 * smooth(0.10, 0.26, nose))
-        kind = np.where(de < 0.17, KIND["lid"], kind)
-        kind = np.where(li > 0.42, KIND["lip"], kind)
-        gap = np.where(li > 0.42, 0.0050, gap)
-        gap = np.maximum(gap, 0.0068 * (ea > 0.5))
-        # looser away from the face: back of the head, neck, shoulders
-        gap = gap + 0.010 * smooth(0.25, -0.35, p[:, 2]) * (p[:, 1] > -0.6)
+
+# Spacing in head units (a head is about 2 high). `fine` is for eyes and lips; `grains` for the open skin.
+SETS = {
+    # A page: 3440 px wide shows about 330 px for one unit, so the coarse grains are cubes of 10 px and more.
+    "full": dict(fine=0.0050, grains=(0.0330, 0.0205, 0.0118), brow=0.0082, lash=0.0058, under=0.0140,
+                 cloth=(0.0125, 0.0190), collar=2, tries=2_600_000),
+    # The dock: 380 px wide shows about 145 px for one unit. Fewer and larger, so that the cubes stay visible.
+    "dock": dict(fine=0.0095, grains=(0.0410, 0.0285, 0.0185), brow=0.0125, lash=0.0092, under=0.0240,
+                 cloth=(0.0220, 0.0290), collar=1, tries=1_100_000),
+}
+
+
+def coarseness(p, ear, lip, eyes):
+    """0 where she shows expression, 1 on open skin. Also tells the shader how deep the joints between grains are."""
+    eye = np.minimum(*[np.linalg.norm((p - e[:3]) * [0.78, 1.18, 0.5], axis=1) for e in eyes])
+    mouth = np.linalg.norm((p - [0, -0.33, 0.95]) * [0.82, 1.30, 0.4], axis=1)
+    nose = np.linalg.norm((p - [0, -0.02, 1.05]) * [1.35, 0.62, 0.5], axis=1)
+    out = smooth(0.165, 0.42, eye) * smooth(0.13, 0.36, mouth) * (0.30 + 0.70 * smooth(0.10, 0.30, nose))
+    out = np.where(ear > 0.5, np.minimum(out, 0.22), out)
+    return np.where(lip > 0.35, 0, out)
+
+
+def cover(f, scalp, eyes, fine, grains, brow, lash, cloth, collar, under, tries):
+    """One full set of bits for the whole figure."""
+    verts, normals, tris, tpart = f["verts"], f["normals"], f["tris"], f["tpart"]
+    body = tpart == 0
+
+    def spacing(p, c, ea):
+        """Spacing for each grain level at each point."""
         neck = smooth(0.62, 0.42, p[:, 2]) * smooth(-0.35, -0.6, p[:, 1])
-        gap = gap + 0.005 * neck
-        hair = scalp.is_hair(p) + rng.normal(0, 0.030, len(p))
-        inside = (hair > 0.115) & (p[:, 1] > -0.45) & (ea < 0.5)
-        kind = np.where(inside, KIND["scalp"], kind)
-        gap = np.where(inside, 0.013 + 0.012 * (p[:, 2] < 0), gap)
-        brow = np.maximum(brow_mask(p, eyes_a[0], 1), brow_mask(p, eyes_a[1], -1))
-        hit = brow > rng.random(len(p)) * 0.9 + 0.05
-        kind = np.where(hit, KIND["brow"], kind)
-        gap = np.where(hit, 0.0048, gap)
-        cloth = p[:, 1] < -1.18
-        kind = np.where(cloth, KIND["cloth"], kind)
-        gap = np.where(cloth, 0.0092 + 0.013 * smooth(-1.15, -1.95, p[:, 1]), gap)
-        front = n @ [0, 0.05, 1.0]
-        gap = gap * (1 + 0.6 * smooth(0.05, -0.5, front) * (ea < 0.5))
-        # some bits are coarse: up close she is clearly built, not smooth
-        coarse = (kind == 0) & (ea < 0.5) & (rng.random(len(p)) < 0.018)
-        gap = np.where(coarse, gap * 2.1, gap)
-        drop = (occ < 0.03) & ~cloth & (ea < 0.5)
-        return kind, gap, ~drop
+        behind = smooth(0.15, -0.45, p[:, 2]) * (ea < 0.5)
+        return [np.maximum(fine, fine + c * (g - fine)) * (1 + 0.25 * neck) + 0.010 * behind for g in grains]
 
-    est = describe(centre, normals[tris].mean(1), None, lip[tris].mean(1), ear[tris].mean(1), ao[tris].mean(1))[1]
-    tri, uv = scatter(verts, tris, body / est**2, 2_000_000)
+    est = spacing(verts[tris].mean(1), f["coarse"][tris].mean(1), f["ear"][tris].mean(1))[-1]
+    tri, uv = scatter(verts, tris, body / est**2, tries)
     uv = np.round(uv * 255) / 255
-    p, n = lerp(verts, tris, tri, uv), unit(lerp(normals, tris, tri, uv))
     get = lambda a: lerp(a[:, None], tris, tri, uv)[:, 0]
-    kind, gap, ok = describe(p, n, tri, get(lip), get(ear), get(ao))
-    # what the collar covers is never seen
-    under = (p[:, 1] < -1.02) & (p[:, 1] > -1.30) & (np.hypot(p[:, 0], p[:, 2] + 0.1) < 0.44)
-    ok &= ~under
-    idx = np.flatnonzero(ok)
-    idx = idx[blue_noise(p[idx], gap[idx] * 0.80)]
-    bits = [(tri[idx], uv[idx], kind[idx], gap[idx])]
+    p, li, ea, occ, c = lerp(verts, tris, tri, uv), get(f["lip"]), get(f["ear"]), get(f["ao"]), get(f["coarse"])
+    levels = spacing(p, c, ea)
 
-    # lashes and teeth
-    for which, name, gap_, count in ((1, "lash", 0.0056, 90_000), (2, "teeth", 0.0105, 60_000)):
-        t2, u2 = scatter(verts, tris, (tpart == which).astype(float), count)
-        u2 = np.round(u2 * 255) / 255
-        pt = lerp(verts, tris, t2, u2)
-        good = np.arange(count) if name == "lash" else np.flatnonzero((pt[:, 2] > 0.55))
-        good = good[blue_noise(pt[good], np.full(len(good), gap_ * 0.80))]
-        bits.append((t2[good], u2[good], np.full(len(good), KIND[name]), np.full(len(good), gap_)))
+    eye = np.minimum(*[np.linalg.norm((p - e[:3]) * [0.8, 1.1, 0.6], axis=1) for e in eyes])
+    kind = np.where(eye < 0.17, KIND["lid"], KIND["skin"])
+    kind = np.where(li > 0.42, KIND["lip"], kind)
+    hair = scalp.is_hair(p) + rng.normal(0, 0.030, len(p))
+    under_hair = (hair > 0.115) & (p[:, 1] > -0.45) & (ea < 0.5)
+    kind = np.where(under_hair, KIND["scalp"], kind)
+    is_cloth = p[:, 1] < -1.02
+    kind = np.where(is_cloth, KIND["cloth"], kind)
+    cloth_gap = cloth[0] + (cloth[1] - cloth[0]) * smooth(-1.1, -1.8, p[:, 1])
+    levels = [np.where(under_hair, under, np.where(is_cloth, cloth_gap, g)) for g in levels]
+    # What the collar covers is never seen; deep folds inside mouth and nose neither.
+    covered = (p[:, 1] < -0.98) & (p[:, 1] > -1.20) & (np.hypot(p[:, 0], p[:, 2] + 0.1) < 0.40)
+    pool = np.flatnonzero(~covered & ((occ > 0.03) | is_cloth | (ea > 0.5)))
+    few = lambda base, span: lambda q: base + span * ramp_noise(q)
+    index, gap = mosaic(p[pool], [g[pool] for g in levels], [few(0.20, 0.45), few(0.45, 0.30)])
+    index = pool[index]
+    bits = [(tri[index], uv[index], kind[index], gap)]
 
-    # the collar is machined: bits in straight rows, with seams left open
-    first = np.flatnonzero(tpart == 3)[0] // 2
-    around, rows = 112, 16
-    per_row, per_col = 2, 2
-    rec = []
-    for j in range(rows):
-        for k in range(around):
-            for b in range(per_col):
-                for a in range(per_row):
-                    s, r = (a + 0.5) / per_row, (b + 0.5) / per_col
-                    rec.append((first + j * around + k, s, r, k * per_row + a, j * per_col + b))
-    rec = np.array(rec)
-    q, s, r = rec[:, 0].astype(int), rec[:, 1], rec[:, 2]
-    upper = r > s  # quad (0,1,2,3): (s,r) -> the triangle that holds it
-    t3 = q * 2 + upper
-    u3 = np.where(upper[:, None], np.stack([s, r - s], 1), np.stack([s - r, r], 1))
-    column, row = rec[:, 3].astype(int), rec[:, 4].astype(int)
-    # Plates: one closing line in front, one ring line, upright joints that do not meet across it.
-    seam = (column == around * per_row // 2) | (row == 10) | (row == 25)
-    seam |= (column % 28 == 0) & (row > 10) & (row < 25)
-    seam |= (column % 28 == 14) & (row < 10)
-    good = ~seam
-    bits.append((t3[good], np.round(u3[good] * 255) / 255, np.full(good.sum(), KIND["collar"]), np.full(good.sum(), 0.0230)))
+    # Roots of the brow strands. They sit on top of the skin, so they are laid on their own.
+    side = [(eyes[0], 1), (eyes[1], -1)]
+    mask = np.maximum(*[brow_mask(p, e, s) for e, s in side])
+    roots = np.flatnonzero(mask > 0.12 + 0.55 * rng.random(len(p)))
+    roots = roots[blue_noise(p[roots], np.full(len(roots), brow))]
+    bits.append((tri[roots], uv[roots], np.full(len(roots), KIND["brow"]), np.full(len(roots), brow)))
 
+    # Lash roots: only the edge of the lash strip that touches the lid.
+    t2, u2 = scatter(verts, tris, (tpart == 1).astype(float), 160_000)
+    u2 = np.round(u2 * 255) / 255
+    pt = lerp(verts, tris, t2, u2)
+    which = (pt[:, 0] < 0).astype(int)
+    out = np.linalg.norm(pt - eyes[which, :3], axis=1)
+    low = pt[:, 1] < eyes[which, 1] - 0.012 - 0.02 * np.abs(pt[:, 0] - eyes[which, 0])
+    for name, pick, space in (("lash", ~low, lash), ("lowlash", low, lash * 2.3)):
+        # distance is measured per slice across the eye, because the strip bends
+        slot = np.round((pt[:, 0] - eyes[which, 0]) / 0.012).astype(int) + 100 * which
+        edge = {k: out[pick & (slot == k)].min() for k in np.unique(slot[pick])}
+        root = np.flatnonzero(pick)[[out[i] < edge[slot[i]] + 0.0075 for i in np.flatnonzero(pick)]]
+        root = root[blue_noise(pt[root], np.full(len(root), space))]
+        bits.append((t2[root], u2[root], np.full(len(root), KIND[name]), np.full(len(root), space)))
+
+    # Teeth, for the moments when she speaks
+    t2, u2 = scatter(verts, tris, (tpart == 2).astype(float), 60_000)
+    u2 = np.round(u2 * 255) / 255
+    pt = lerp(verts, tris, t2, u2)
+    good = np.flatnonzero((pt[:, 2] > 0.62) & (np.abs(pt[:, 0]) < 0.24))
+    good = good[blue_noise(pt[good], np.full(len(good), fine * 2.2))]
+    bits.append((t2[good], u2[good], np.full(len(good), KIND["teeth"]), np.full(len(good), fine * 2.2)))
+
+    bits.append(collar_bits(tpart, collar))
     tri, uv, kind, gap = (np.concatenate([b[i] for b in bits]) for i in range(4))
     order = np.lexsort((kind, tri))
-    tri, uv, kind, gap = tri[order], uv[order], kind[order], gap[order]
-    for name, k in KIND.items():
-        print(f"  {name:7s}{(kind == k).sum():7d}")
-
-    write(verts, quads, part, deltas, np.stack([ao, lit], 1), guides, guide_kind, tri, uv, kind, gap, eyes, mh)
+    print("set", len(tri), {name: int((kind == k).sum()) for name, k in KIND.items()})
+    return tri[order], uv[order], kind[order], gap[order]
 
 
-def write(verts, quads, part, deltas, light, guides, guide_kind, tri, uv, kind, gap, eyes, mh):
+def collar_bits(tpart, per):
+    """The collar is machined: bits in straight rows, with seams left open. `per` is bits along one mesh quad."""
+    first = np.flatnonzero(tpart == 3)[0] // 2
+    around, rows = 112, 16
+    j, k, b, a = (x.ravel() for x in np.meshgrid(range(rows), range(around), range(per), range(per), indexing="ij"))
+    s, r = (a + 0.5) / per, (b + 0.5) / per
+    # Seam places are counted in half quads, so both sets have the same plates.
+    column, row = ((k + s) * 2).astype(int), ((j + r) * 2).astype(int)
+    upper = r > s  # quad (0,1,2,3): (s,r) -> the triangle that holds it
+    tri = (first + j * around + k) * 2 + upper
+    uv = np.where(upper[:, None], np.stack([s, r - s], 1), np.stack([s - r, r], 1))
+    wide = 1 if per > 1 else 2
+    seam = (column // wide == around // wide) | (row // wide == 10 // wide) | (row // wide == 25 // wide)
+    seam |= (column % 28 < wide) & (row > 10) & (row < 25)
+    seam |= ((column - 14) % 28 < wide) & (row < 10)
+    good = ~seam
+    n = int(good.sum())
+    return tri[good], np.round(uv[good] * 255) / 255, np.full(n, KIND["collar"]), np.full(n, 0.0230 * 2 / per)
+
+
+def write(verts, quads, part, deltas, light, guides, guide_kind, sets, eyes, mh):
     """Header (JSON), then plain little-endian planes, all inside one zlib stream."""
     planes: list[tuple[str, bytes]] = []
     quant = lambda a, lo, step: np.round((a - lo) / step).astype(np.uint16)
@@ -432,7 +489,7 @@ def write(verts, quads, part, deltas, light, guides, guide_kind, tri, uv, kind, 
     vq = quant(verts, lo, step)
     planes.append(("verts", b"".join(delta16(vq[:, i]) for i in range(3))))
     planes.append(("quads", b"".join(delta16(quads[:, i]) for i in range(4))))
-    planes.append(("light", b"".join(np.diff(np.round(light[:, i] * 255).astype(int), prepend=0).astype(np.uint8).tobytes() for i in range(2))))
+    planes.append(("light", b"".join(np.diff(np.round(light[:, i] * 255).astype(int), prepend=0).astype(np.uint8).tobytes() for i in range(3))))
     scales = []
     for name, d in zip(SHAPES, deltas):
         scale = float(np.abs(d).max() / 127)
@@ -441,12 +498,13 @@ def write(verts, quads, part, deltas, light, guides, guide_kind, tri, uv, kind, 
         planes.append((name, b"".join(ints[:, i].tobytes() for i in range(3))))
     gq = quant(guides, lo, step)
     planes.append(("guides", b"".join(delta16(gq[:, :, i].ravel()) for i in range(3)) + guide_kind.tobytes()))
-    planes.append(("tri", delta16(tri)))
-    planes.append(("uv", np.round(uv[:, 0] * 255).astype(np.uint8).tobytes() + np.round(uv[:, 1] * 255).astype(np.uint8).tobytes()))
-    planes.append(("kind", kind.astype(np.uint8).tobytes()))
-    planes.append(("size", np.round(gap / 0.0004).clip(1, 255).astype(np.uint8).tobytes()))
+    for name, (tri, uv, kind, gap) in sets.items():
+        planes.append((f"{name}.tri", delta16(tri)))
+        planes.append((f"{name}.uv", b"".join(np.round(uv[:, i] * 255).astype(np.uint8).tobytes() for i in range(2))))
+        planes.append((f"{name}.kind", kind.astype(np.uint8).tobytes()))
+        planes.append((f"{name}.size", np.round(gap / 0.0004).clip(1, 255).astype(np.uint8).tobytes()))
     head = {
-        "version": 1, "verts": len(verts), "quads": len(quads), "bits": len(tri), "guides": len(guides),
+        "version": 2, "verts": len(verts), "quads": len(quads), "sets": {n: len(b[0]) for n, b in sets.items()}, "guides": len(guides),
         "guidePoints": GUIDE_POINTS, "lo": lo.round(6).tolist(), "step": step.tolist(), "sizeStep": 0.0004,
         "solidQuads": [int((part == 0).sum()), int(np.flatnonzero(part == 3)[0])],
         "shapes": [[n, s] for n, s in zip(SHAPES, scales)],
@@ -459,7 +517,7 @@ def write(verts, quads, part, deltas, light, guides, guide_kind, tri, uv, kind, 
     packed = zlib.compress(raw, 9)
     for n, b in planes:
         print(f"  {n:8s}{len(b):9d} -> {len(zlib.compress(b, 9)):8d}")
-    print("bits", len(tri), "file", len(packed), "bytes, raw", len(raw))
+    print("file", len(packed), "bytes, raw", len(raw))
     if len(packed) > MAX_BYTES:
         raise SystemExit(f"{len(packed)} bytes is over the limit of {MAX_BYTES}")
     OUT.parent.mkdir(parents=True, exist_ok=True)

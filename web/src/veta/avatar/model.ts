@@ -47,7 +47,7 @@ export const RING_GAP = [98, 142] as const;
 /** Ticks sit 45 degrees apart; the eighth place is the break. */
 export const TICK_DEG = [67.5, 22.5, -22.5, -67.5, -112.5, -157.5, -198] as const;
 
-export const SHAPE_NAMES = ['blinkL', 'blinkR', 'browUp', 'browDown', 'jaw', 'wide', 'round', 'smile'] as const;
+export const SHAPE_NAMES = ['blinkL', 'blinkR', 'browUp', 'browDown', 'jaw', 'wide', 'round', 'smileL', 'smileR'] as const;
 
 /** Every number that can blend. The scene moves toward these; it never jumps unless motion is reduced. */
 export interface Pose {
@@ -55,6 +55,8 @@ export interface Pose {
   browUp: number;
   browDown: number;
   smile: number;
+  /** Extra lift of one corner of the mouth, on the lit side. This is where her amusement sits. */
+  smirk: number;
   /** Radians: turn, nod, lean to the side. */
   yaw: number;
   pitch: number;
@@ -73,31 +75,33 @@ export interface Pose {
 }
 
 const REST: Pose = {
-  blink: 0.1,
-  browUp: 0,
+  // The lid rests on the iris. An iris that is seen whole is a stare.
+  blink: 0.24,
+  browUp: 0.2,
   browDown: 0,
-  smile: 0.34,
-  yaw: -0.3,
-  pitch: 0.015,
-  roll: 0.03,
+  smile: 0.26,
+  smirk: 0.5,
+  yaw: -0.29,
+  pitch: 0.02,
+  roll: 0.045,
   near: 0,
   open: 0,
   hard: 0,
   off: 0,
-  aperture: 0.36,
-  eyes: 0.85,
+  aperture: 0.42,
+  eyes: 0.8,
   listen: 0,
   alert: 0,
   power: 1,
 };
 
 const POSES: Record<VetaState, Partial<Pose>> = {
-  offline: { blink: 0.62, smile: 0, yaw: -0.22, pitch: 0.12, roll: 0, off: 1, eyes: 0, aperture: 0.46, power: 0.8 },
+  offline: { blink: 0.64, browUp: 0, smile: 0, smirk: 0, yaw: -0.22, pitch: 0.12, roll: 0, off: 1, eyes: 0, aperture: 0.46, power: 0.85 },
   idle: {},
-  listening: { yaw: -0.16, pitch: 0.05, roll: 0.075, near: 0.42, browUp: 0.55, smile: 0.26, blink: 0, aperture: 0.46, eyes: 1, listen: 1 },
-  thinking: { yaw: -0.26, pitch: -0.035, browDown: 0.22, smile: 0.05, blink: 0.2, open: 1, aperture: 0.2, eyes: 1 },
-  speaking: { yaw: -0.2, browUp: 0.22, smile: 0.16, eyes: 1, blink: 0.05, near: 0.12 },
-  alert: { yaw: -0.12, pitch: 0.05, roll: 0, near: 0.2, browDown: 1.2, smile: 0, blink: 0.08, hard: 1, alert: 1, eyes: 1, aperture: 0.3, power: 1.06 },
+  listening: { yaw: -0.17, pitch: 0.05, roll: 0.085, near: 0.42, browUp: 0.5, smile: 0.3, smirk: 0.4, blink: 0.12, aperture: 0.46, eyes: 1, listen: 1 },
+  thinking: { yaw: -0.26, pitch: -0.03, browUp: 0, browDown: 0.2, smile: 0.1, smirk: 0.4, blink: 0.27, open: 1, aperture: 0.24, eyes: 1 },
+  speaking: { yaw: -0.21, browUp: 0.22, smile: 0.2, smirk: 0.25, eyes: 0.95, blink: 0.15, near: 0.12 },
+  alert: { yaw: -0.14, pitch: 0.05, roll: 0, near: 0.2, browUp: 0, browDown: 0.8, smile: 0, smirk: 0, blink: 0.16, hard: 1, alert: 1, eyes: 1, aperture: 0.32, power: 1.06 },
 };
 
 export const poseFor = (state: VetaState): Pose => ({ ...REST, ...POSES[state] });
@@ -153,4 +157,28 @@ export function blinkCurve(t: number): number {
   if (t < 0.08) return Math.sin((t / 0.08) * (Math.PI / 2));
   if (t < 0.12) return 1;
   return 0.5 + 0.5 * Math.cos(((t - 0.12) / 0.18) * Math.PI);
+}
+
+/** Small jumps of the eye while it rests on one point: 0.2 to 1.1 s apart, a fraction of a degree to about one. */
+export function nextSaccade(random: () => number): { x: number; y: number; wait: number } {
+  const size = 0.004 + 0.018 * random() ** 2;
+  const angle = random() * Math.PI * 2;
+  return { x: Math.cos(angle) * size, y: Math.sin(angle) * size * 0.6, wait: 0.2 + 0.9 * random() };
+}
+
+export interface Spring {
+  at: number;
+  speed: number;
+}
+
+/** A weight on a soft spring: follows late, swings past, settles. Small fixed steps keep it stable after a slow frame. */
+export function swing(spring: Spring, to: number, dt: number): Spring {
+  let { at, speed } = spring;
+  const steps = Math.max(1, Math.ceil(dt / 0.008));
+  const h = dt / steps;
+  for (let i = 0; i < steps; i += 1) {
+    speed += ((to - at) * 11 - speed * 1.5) * h;
+    at += speed * h;
+  }
+  return { at, speed };
 }

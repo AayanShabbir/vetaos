@@ -2,7 +2,7 @@
 
 export const BITS_URL = '/assets/veta/veta.bin';
 
-export const KIND = { skin: 0, lip: 1, brow: 2, lash: 3, teeth: 4, collar: 5, cloth: 6, scalp: 7, lid: 8 } as const;
+export const KIND = { skin: 0, lip: 1, brow: 2, lash: 3, teeth: 4, collar: 5, cloth: 6, scalp: 7, lid: 8, lowlash: 9 } as const;
 
 export interface Eye {
   x: number;
@@ -11,29 +11,33 @@ export interface Eye {
   r: number;
 }
 
+/** `full` is for a page, `dock` for a small panel: fewer and larger grains, made for that size, not thinned out. */
+export type Level = 'full' | 'dock';
+
+export interface BitSet {
+  count: number;
+  position: Float32Array;
+  /** xyz normal, w spare. */
+  normal: Int8Array;
+  /** size step, kind, open sky, key light. */
+  data: Uint8Array;
+  morphs: Float32Array[];
+}
+
 export interface VetaBits {
   /** The solid under the bits: her head as a plain mesh. */
   solid: {
     count: number;
     position: Float32Array;
     normal: Float32Array;
-    /** Baked for the neutral face: open sky, key light. 0..255 */
+    /** Baked for the neutral face, 0..255: open sky, key light, how coarse the grains are here, 255 on the collar. */
     light: Uint8Array;
     index: Uint32Array;
-    /** First point of the collar. It does not turn with the head. */
-    collarFrom: number;
     morphs: Float32Array[];
   };
-  bits: {
-    count: number;
-    position: Float32Array;
-    /** xyz normal, w spare. */
-    normal: Int8Array;
-    /** size step, kind, open sky, key light. */
-    data: Uint8Array;
-    morphs: Float32Array[];
-    sizeStep: number;
-  };
+  sizeStep: number;
+  /** Spreads one set of bits over the solid. Costs some milliseconds; the scene keeps only what it draws. */
+  set: (level: Level) => BitSet;
   guides: { count: number; points: number; position: Float32Array; kind: Uint8Array };
   eyes: Eye[];
 }
@@ -42,7 +46,7 @@ interface Head {
   version: number;
   verts: number;
   quads: number;
-  bits: number;
+  sets: Record<Level, number>;
   guides: number;
   guidePoints: number;
   lo: [number, number, number];
@@ -87,7 +91,7 @@ export function decodeBits(raw: ArrayBuffer): VetaBits {
   if (raw.byteLength < 8 || view.getUint32(0) !== 0x56455441) throw new Error('veta.bin: not a Veta file');
   const textSize = view.getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 8, textSize))) as Head;
-  if (head.version !== 1) throw new Error(`veta.bin: version ${head.version} is not known`);
+  if (head.version !== 2) throw new Error(`veta.bin: version ${head.version} is not known`);
   const planes = new Map<string, Uint8Array>();
   let at = 8 + textSize;
   for (const [name, size] of head.planes) {
@@ -118,12 +122,12 @@ export function decodeBits(raw: ArrayBuffer): VetaBits {
     tris.set([a, b, c, a, c, d], q * 6);
   }
   const normal = smoothNormals(position, tris);
-  const light = new Uint8Array(verts * 2);
-  for (let c = 0; c < 2; c += 1) {
+  const light = new Uint8Array(verts * 4);
+  for (let c = 0; c < 3; c += 1) {
     let last = 0;
     for (let i = 0; i < verts; i += 1) {
       last = (last + plane('light')[c * verts + i]!) & 255;
-      light[i * 2 + c] = last;
+      light[i * 4 + c] = last;
     }
   }
   const morphs = head.shapes.map(([name, scale]) => {
@@ -140,11 +144,15 @@ export function decodeBits(raw: ArrayBuffer): VetaBits {
   index.set(tris.subarray(0, skinQuads * 6));
   index.set(tris.subarray(collarFrom * 6), skinQuads * 6);
 
+  // The collar is the last part of the mesh. It is marked, because it does not turn with the head.
+  for (let i = Math.min(...corner[0]!.subarray(collarFrom)); i < verts; i += 1) light[i * 4 + 3] = 255;
+
   const guideBytes = plane('guides');
   const guideCount = head.guides * head.guidePoints;
   return {
-    solid: { count: verts, position, normal, light, index, collarFrom: Math.min(...corner[0]!.subarray(collarFrom)), morphs },
-    bits: spread(head, plane, position, normal, light, tris, morphs),
+    solid: { count: verts, position, normal, light, index, morphs },
+    sizeStep: head.sizeStep,
+    set: (level) => spread(head.sets[level], (name) => plane(`${level}.${name}`), position, normal, light, tris, morphs),
     guides: {
       count: head.guides,
       points: head.guidePoints,
@@ -177,40 +185,31 @@ function smoothNormals(p: Float32Array, tris: Uint32Array): Float32Array {
   return n;
 }
 
-/** Puts every bit on its triangle. The order is shuffled so that any first part of the list is an even, thinner head. */
+/** Puts every bit on its triangle. */
 function spread(
-  head: Head,
+  count: number,
   plane: (name: string) => Uint8Array,
   position: Float32Array,
   normal: Float32Array,
   light: Uint8Array,
   tris: Uint32Array,
   morphs: Float32Array[],
-): VetaBits['bits'] {
-  const count = head.bits;
+): BitSet {
   const tri = undelta(plane('tri'), count);
   const uv = plane('uv');
   const kind = plane('kind');
   const size = plane('size');
-  const order = Uint32Array.from({ length: count }, (_, i) => i);
-  const random = seeded(7);
-  for (let i = count - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [order[i], order[j]] = [order[j]!, order[i]!];
-  }
   const out = {
     count,
     position: new Float32Array(count * 3),
     normal: new Int8Array(count * 4),
     data: new Uint8Array(count * 4),
     morphs: morphs.map(() => new Float32Array(count * 3)),
-    sizeStep: head.sizeStep,
   };
   for (let i = 0; i < count; i += 1) {
-    const from = order[i]!;
-    const [a, b, c] = [tris[tri[from]! * 3]!, tris[tri[from]! * 3 + 1]!, tris[tri[from]! * 3 + 2]!];
-    const u = uv[from]! / 255;
-    const v = uv[from + count]! / 255;
+    const [a, b, c] = [tris[tri[i]! * 3]!, tris[tri[i]! * 3 + 1]!, tris[tri[i]! * 3 + 2]!];
+    const u = uv[i]! / 255;
+    const v = uv[i + count]! / 255;
     const w = 1 - u - v;
     for (let k = 0; k < 3; k += 1) {
       const mix = (source: Float32Array) => source[a * 3 + k]! * w + source[b * 3 + k]! * u + source[c * 3 + k]! * v;
@@ -218,10 +217,10 @@ function spread(
       out.normal[i * 4 + k] = Math.round(mix(normal) * 127);
       morphs.forEach((morph, m) => (out.morphs[m]![i * 3 + k] = mix(morph)));
     }
-    out.data[i * 4] = size[from]!;
-    out.data[i * 4 + 1] = kind[from]!;
+    out.data[i * 4] = size[i]!;
+    out.data[i * 4 + 1] = kind[i]!;
     for (let k = 0; k < 2; k += 1) {
-      out.data[i * 4 + 2 + k] = Math.round(light[a * 2 + k]! * w + light[b * 2 + k]! * u + light[c * 2 + k]! * v);
+      out.data[i * 4 + 2 + k] = Math.round(light[a * 4 + k]! * w + light[b * 4 + k]! * u + light[c * 4 + k]! * v);
     }
   }
   return out;
