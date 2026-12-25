@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import { useCanvas, type Draw } from './canvas';
 import { useCursor, type Cell } from './cursor';
-import { isKnown, NOT_KNOWN, roundUp, say, whole, type Format } from './format';
+import { isKnown, NOT_KNOWN, roundUp, say, sayScale, whole, type Format } from './format';
 import { Frame } from './Frame';
 import { drawGap, heatColors, heatStep } from './heat';
 import { calendarModel, matrixModel, type HeatDay } from './heatgridModel';
@@ -31,21 +31,36 @@ export type HeatgridProps = {
 const CHARACTER = 7.25;
 
 /** Names that would run into each other are left out. The readout always has the full name. */
-export function columnHeads(names: readonly string[], cell: number, calendar = false) {
+export function columnHeads(
+  names: readonly string[],
+  cell: number,
+  calendar = false,
+  first = 0,
+  visible = names.length,
+) {
   const heads: Array<{ name: string; x: number }> = [];
   let free = -Infinity;
-  names.forEach((name, column) => {
+  const end = Math.min(names.length, first + visible);
+  for (let column = first; column < end; column += 1) {
+    // A calendar that is scrolled still says which month it starts in.
+    const name =
+      calendar && column === first
+        ? names
+            .slice(0, column + 1)
+            .filter(Boolean)
+            .pop()
+        : names[column];
     const x = column * cell;
-    const size = name.length * CHARACTER;
-    if (!name || x + size > names.length * cell + 1) return;
+    const size = (name?.length ?? 0) * CHARACTER;
+    if (!name || x + size > end * cell + 1) continue;
     if (x < free) {
       // The first month can be a few days only. The full month after it says more.
-      if (!calendar || heads.length !== 1) return;
+      if (!calendar || heads.length !== 1) continue;
       heads.pop();
     }
     heads.push({ name, x });
     free = x + size + 8;
-  });
+  }
   return heads;
 }
 
@@ -107,22 +122,38 @@ export function Heatgrid(props: HeatgridProps) {
   const canvas = useCanvas(gridWidth, gridHeight, draw);
 
   const describe = ({ row, column }: Cell) => {
-    const value = cells[row]?.[column];
-    const name = model.name(row, column);
-    return value === undefined
-      ? `${name}: outside the dates shown`
-      : `${name}: ${value === null ? 'no reading' : say(value, unit, format)}`;
+    const value = cells[row]![column];
+    return `${model.name(row, column)}: ${isKnown(value) ? say(value, unit, format) : 'no reading'}`;
   };
+  const exists = ({ row, column }: Cell) => cells[row]?.[column] !== undefined;
+  const newest = columns.length - 1;
   const { cell, field } = useCursor({
     label: `${label}, cursor`,
     rows: columns.length ? rows.length : 0,
     columns: columns.length,
     locate: (x, y) => {
       const at = { row: Math.floor(y / high), column: Math.floor(x / wide) };
-      return cells[at.row]?.[at.column] === undefined ? null : at;
+      return exists(at) ? at : null;
     },
     describe,
+    exists,
+    // The last day of a calendar; the first row of a table.
+    start: calendar
+      ? {
+          row: Math.max(0, cells.map((line) => line[newest] !== undefined).lastIndexOf(true)),
+          column: newest,
+        }
+      : undefined,
   });
+
+  // Only whole cells are shown, also when the grid scrolls.
+  const visible = Math.min(columns.length, Math.max(1, Math.floor((width - nameRoom) / wide)));
+  const [first, setFirst] = useState(0);
+  const settle = (event: UIEvent<HTMLElement>) => {
+    const box = event.currentTarget;
+    const whole = Math.round(box.scrollLeft / wide) * wide;
+    if (Math.abs(whole - box.scrollLeft) >= 1) box.scrollLeft = whole;
+  };
 
   // The newest days are at the right, so a calendar that does not fit opens there.
   const scroller = useRef<HTMLDivElement>(null);
@@ -195,9 +226,15 @@ export function Heatgrid(props: HeatgridProps) {
             </span>
           ))}
         </div>
-        <div ref={scroller} className={styles.scroller}>
+        <div
+          ref={scroller}
+          className={styles.scroller}
+          style={{ width: visible * wide }}
+          onScroll={(event) => setFirst(Math.round(event.currentTarget.scrollLeft / wide))}
+          onScrollEnd={settle}
+        >
           <div className={styles.heads} style={{ width: gridWidth }} aria-hidden="true">
-            {columnHeads(columns, wide, calendar).map((head) => (
+            {columnHeads(columns, wide, calendar, first, visible).map((head) => (
               <span key={head.x} style={{ left: head.x }}>
                 {head.name}
               </span>
@@ -231,7 +268,7 @@ export function Heatgrid(props: HeatgridProps) {
               ? `${whole(readings)} readings · ${whole(gaps)} missing`
               : NOT_KNOWN}
         </span>
-        <HeatKey top={known ? say(top, unit, format) : null} />
+        <HeatKey top={known ? sayScale(top, unit, format) : null} />
       </div>
     </Frame>
   );

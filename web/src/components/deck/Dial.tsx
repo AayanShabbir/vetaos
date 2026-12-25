@@ -1,4 +1,4 @@
-import { isKnown, NOT_KNOWN, say, share, whole, type Format } from './format';
+import { isKnown, NOT_KNOWN, say, sayScale, scaleText, share, whole, type Format } from './format';
 import { changeText, type Change } from './BigNumber';
 import { Frame } from './Frame';
 import { Tick } from './Tick';
@@ -65,7 +65,7 @@ export function Dial({
   const words = [
     known ? say(value, unit, format) : NOT_KNOWN,
     outside,
-    `scale ${format(min)} to ${say(max, unit, format)}`,
+    `scale ${scaleText(min, format)} to ${sayScale(max, unit, format)}`,
     isKnown(target) ? `target ${say(target, unit, format)}` : null,
     usual ? `usual ${format(usual[0])} to ${say(usual[1], unit, format)}` : null,
     trendWords,
@@ -104,8 +104,8 @@ export function Dial({
         </span>
         {known && unit && unit !== '%' ? <span className={styles.unit}>{unit}</span> : null}
         <span className={styles.ends}>
-          <span>{format(min)}</span>
-          <span>{format(max)}</span>
+          <span>{scaleText(min, format)}</span>
+          <span>{scaleText(max, format)}</span>
         </span>
       </div>
       <div className={styles.notes} aria-hidden="true">

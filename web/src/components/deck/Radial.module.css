@@ -119,17 +119,15 @@
   text-overflow: ellipsis;
 }
 
-/* In the small wheel the sectors are drawn, and the buttons over them only carry focus. */
-.radial[data-compact] .item {
-  pointer-events: none;
+/* The list under the small wheel: the number ties each label to its sector. */
+.radial[data-compact] .label {
+  justify-content: flex-start;
+  width: 100%;
+  max-width: none;
 }
 
-.radial[data-compact] .label {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
+.digit {
+  color: var(--text-secondary);
 }
 
 .caption {

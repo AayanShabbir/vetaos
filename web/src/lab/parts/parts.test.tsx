@@ -19,7 +19,7 @@ describe('/lab/parts', () => {
   it.each(STATES)('shows every part at three widths, state %s', (state) => {
     open(state);
     const rows = screen.getByRole('region', { name: 'Each part at three widths' });
-    expect(rows.querySelectorAll('section')).toHaveLength(36);
+    expect(rows.querySelectorAll('section')).toHaveLength(39);
     expect(screen.getByText(/^Example data/)).toBeInTheDocument();
   });
 

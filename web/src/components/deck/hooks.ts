@@ -61,10 +61,16 @@ let clock = Date.now();
 let timer: number | undefined;
 const listeners = new Set<() => void>();
 
+/** Nobody moves the clock while nobody watches it, so the first reader after that sets it. */
+function readClock(): number {
+  if (listeners.size === 0 && Math.abs(Date.now() - clock) >= 1000) clock = Date.now();
+  return clock;
+}
+
 function watchClock(onChange: () => void): () => void {
+  readClock();
   listeners.add(onChange);
   if (listeners.size === 1) {
-    clock = Date.now();
     timer = window.setInterval(() => {
       clock = Date.now();
       for (const listener of listeners) listener();
@@ -77,12 +83,15 @@ function watchClock(onChange: () => void): () => void {
 }
 
 export function useNow(): number {
-  return useSyncExternalStore(watchClock, () => clock);
+  return useSyncExternalStore(watchClock, readClock);
 }
 
-/** The inner width of an element in whole pixels. */
+/**
+ * The inner width of an element in whole pixels. `measured` is false in the very first render only,
+ * which is never painted: costly work can wait for the true width.
+ */
 export function useWidth<T extends HTMLElement>(fallback = 320) {
-  const [width, setWidth] = useState(fallback);
+  const [width, setWidth] = useState<number | null>(null);
   const ref = useCallback(
     (element: T | null) => {
       if (!element) return;
@@ -95,5 +104,5 @@ export function useWidth<T extends HTMLElement>(fallback = 320) {
     },
     [fallback],
   );
-  return [ref, width] as const;
+  return [ref, width ?? fallback, width !== null] as const;
 }

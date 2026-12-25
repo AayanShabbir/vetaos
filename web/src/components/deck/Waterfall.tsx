@@ -2,11 +2,18 @@ import { memo, useCallback, useMemo } from 'react';
 import { drawGap, HEAT_STEPS, heatColors, heatStep } from './heat';
 import { useCanvas, type Draw } from './canvas';
 import { useCursor, type Cell } from './cursor';
-import { NOT_KNOWN, roundUp, say, spanText, whole, type Format } from './format';
+import { NOT_KNOWN, roundUp, say, sayScale, spanText, whole, type Format } from './format';
 import { Frame } from './Frame';
 import { HeatKey } from './HeatKey';
 import { useWidth } from './hooks';
-import { binLanes, stepsIn, timeTicks, type Bins, type WaterfallLane } from './waterfallBins';
+import {
+  binLanes,
+  NO_BINS,
+  stepsIn,
+  timeTicks,
+  type Bins,
+  type WaterfallLane,
+} from './waterfallBins';
 import styles from './Waterfall.module.css';
 
 export type { WaterfallLane, WaterfallReading } from './waterfallBins';
@@ -107,7 +114,7 @@ export function Waterfall({
   /** IANA name. Without it, the time zone of the viewer. */
   timeZone?: string;
 }) {
-  const [ref, width] = useWidth<HTMLDivElement>(640);
+  const [ref, width, measured] = useWidth<HTMLDivElement>(640);
   const tight = width < TIGHT;
   const nameRoom = tight ? 0 : NAME;
   const above = tight ? 16 : 0;
@@ -119,8 +126,9 @@ export function Waterfall({
   // Few steps: cells with a line of ground between them. Many: one cell for each pixel.
   const spaced = slots * SMALLEST_CELL <= room;
   const bins = useMemo(
-    () => binLanes(lanes, from, to, step, spaced ? room / SMALLEST_CELL : room),
-    [lanes, from, to, step, spaced, room],
+    () =>
+      measured ? binLanes(lanes, from, to, step, spaced ? room / SMALLEST_CELL : room) : NO_BINS,
+    [lanes, from, to, step, spaced, room, measured],
   );
   const { columns } = bins;
   const known = bins.lanes.some((lane) => lane.readings > 0);
@@ -281,7 +289,7 @@ export function Waterfall({
               ? `${whole(readings)} readings · ${whole(missing)} missing · 1 cell = ${spanText(cellTime)}`
               : NOT_KNOWN}
         </span>
-        <HeatKey top={known ? say(top, unit, format) : null} />
+        <HeatKey top={known ? sayScale(top, unit, format) : null} />
       </div>
     </Frame>
   );

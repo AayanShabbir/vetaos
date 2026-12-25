@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -62,6 +63,64 @@ describe('Radial', () => {
     unmount();
     expect(button).toHaveFocus();
     button.remove();
+  });
+
+  it('closes on Escape when focus is no longer in the wheel', () => {
+    const { onClose } = open();
+    (document.activeElement as HTMLElement).blur();
+    expect(document.body).toHaveFocus();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when Tab leaves it, and Tab goes on from the button that opened it', async () => {
+    function Page() {
+      const [shown, setShown] = useState(false);
+      return (
+        <>
+          <button onClick={() => setShown(true)}>Open</button>
+          <button>Next</button>
+          {shown ? (
+            <Radial
+              at={{ x: 300, y: 300 }}
+              items={items}
+              label="Run"
+              onPick={vi.fn()}
+              onClose={() => setShown(false)}
+            />
+          ) : null}
+        </>
+      );
+    }
+    render(<Page />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(screen.getByRole('menuitem', { name: 'Pause' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+  });
+
+  it('describes a blocked action with text on the page, not only with aria-description', () => {
+    open();
+    const item = screen.getByRole('menuitem', { name: 'Approve' });
+    const text = document.getElementById(item.getAttribute('aria-describedby') ?? '');
+    expect(text).toHaveTextContent('Blocked: the tests have not passed');
+    expect(screen.getByRole('menuitem', { name: 'Stop' })).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('tells a screen reader that there are more actions than the wheel shows', () => {
+    open(
+      Array.from({ length: 10 }, (_, index) => ({ name: `n${index}`, label: `Action ${index}` })),
+    );
+    expect(screen.getByRole('menu', { name: 'Run, 8 of 10 actions shown' })).toBeInTheDocument();
+  });
+
+  it('shows every label in a small space too', () => {
+    vi.stubGlobal('innerWidth', 360);
+    open();
+    vi.unstubAllGlobals();
+    expect(screen.getByRole('menu')).toHaveAttribute('data-compact');
+    for (const { label } of items) expect(screen.getByText(label)).toBeInTheDocument();
   });
 
   it('holds eight actions and says when there are more', () => {

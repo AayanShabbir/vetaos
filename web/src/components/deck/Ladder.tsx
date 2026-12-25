@@ -1,4 +1,4 @@
-import { isKnown, roundUp, say, share, whole, type Format } from './format';
+import { isKnown, roundUp, say, scaleText, share, whole, type Format } from './format';
 import { Frame, Verdict } from './Frame';
 import { TONE_COLOR, type Range, type Reading, type Signal } from './types';
 import styles from './Ladder.module.css';
@@ -22,6 +22,15 @@ function scaleEnd(rows: readonly LadderRow[]): number {
     }
   }
   return roundUp(top);
+}
+
+/** The labels of the scale. The middle one goes when its words are not half of the end. */
+function scaleLabels(end: number, format: Format): string[] {
+  const digits = (text: string) => parseFloat(text.replace(/[^\d.]/g, ''));
+  const last = scaleText(end, format);
+  const middle = scaleText(end / 2, format);
+  const half = Math.abs(digits(middle) * 2 - digits(last)) <= digits(last) * 1e-6;
+  return half ? ['0', middle, last] : ['0', last];
 }
 
 const percent = (value: number, max: number) => `${(share(value, 0, max) * 100).toFixed(3)}%`;
@@ -144,9 +153,9 @@ export function Ladder({
         ))}
         {known ? (
           <div className={styles.scale}>
-            <span>0</span>
-            <span>{format(end / 2)}</span>
-            <span>{format(end)}</span>
+            {scaleLabels(end, format).map((text) => (
+              <span key={text}>{text}</span>
+            ))}
           </div>
         ) : null}
         {paired || hasTarget || hasUsual ? (

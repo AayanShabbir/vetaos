@@ -51,6 +51,14 @@
   height: 192px;
 }
 
+.small .wheel {
+  height: 400px;
+}
+
+.medium .wheel {
+  height: 272px;
+}
+
 .wheel[data-tall='true'],
 .full .wheel {
   height: 264px;

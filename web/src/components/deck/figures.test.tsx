@@ -106,7 +106,43 @@ describe('Ladder', () => {
   });
 });
 
+describe('scale labels', () => {
+  const scale = (value: number, format?: (value: number) => string) => {
+    const { container, unmount } = render(
+      <Ladder label="Runs" rows={[{ id: 'a', label: 'a', value }]} format={format} />,
+    );
+    // The scale is the last block of the drawing when there is no key.
+    const labels = [
+      ...container.querySelector('figure > [aria-hidden]')!.lastElementChild!.children,
+    ];
+    unmount();
+    return labels.map((label) => label.textContent);
+  };
+
+  it('names the true value at the middle and the end', () => {
+    expect(scale(0)).toEqual(['0', '0.5', '1']);
+    expect(scale(5)).toEqual(['0', '2.5', '5']);
+    expect(scale(2.2)).toEqual(['0', '1.25', '2.5']);
+    expect(scale(46)).toEqual(['0', '25', '50']);
+    expect(scale(1900)).toEqual(['0', '1,000', '2,000']);
+  });
+
+  it('leaves the middle out when the words of the screen would round it', () => {
+    const thousands = (value: number) => `${Math.round(value / 1000)}k`;
+    expect(scale(5000, thousands)).toEqual(['0', '5k']);
+    expect(scale(60_000, thousands)).toEqual(['0', '30k', '60k']);
+  });
+});
+
 describe('Spark', () => {
+  it('says the last value once', () => {
+    render(<Spark label="Reply" values={[3, 9, 296]} unit="ms" />);
+    const spoken = screen.getByRole('figure').cloneNode(true) as HTMLElement;
+    for (const hidden of spoken.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+    expect(spoken.textContent!.match(/296 ms/g)).toHaveLength(1);
+    expect(spoken).toHaveTextContent('last: 296 ms');
+  });
+
   it('lifts the pen over a gap and keeps a lonely reading visible', () => {
     const draw = (values: Array<number | null>) =>
       sparkPath(
@@ -122,7 +158,8 @@ describe('Spark', () => {
 
   it('does not show an older reading as the last one', () => {
     render(<Spark label="Reply" values={[3, 9, null]} unit="ms" />);
-    expect(screen.getByText('last not known, low 3, high 9, 1 missing')).toBeInTheDocument();
+    expect(screen.getByText('last: not known')).toBeInTheDocument();
+    expect(screen.getByText('low 3, high 9, 1 missing')).toBeInTheDocument();
   });
 
   it('says that there are no readings', () => {
