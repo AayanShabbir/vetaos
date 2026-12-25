@@ -191,11 +191,11 @@ describe('createVetaScene', () => {
     expect(stats.level).toBe('dock');
     expect(stats.bits).toBeLessThanOrEqual(40_000);
     expect(stats.gpuBytes).toBeLessThanOrEqual(20_000_000);
-    // The same sum by hand, with the samples this driver really takes: colour, depth, the read copy, bloom, the canvas,
+    // The same sum by hand, with the samples this driver really takes: colour, depth, the read copy, the canvas,
     // and at least 4 MB for her bits, hair and face shapes.
     const asked = renders[0]!.target!.samples;
     const real = Math.min(...driver.filter((count) => count >= asked));
-    expect(size[0]! * size[1]! * (real * 8 + 8 + 4 / 3 + 8) + 4_000_000).toBeLessThanOrEqual(20_000_000);
+    expect(size[0]! * size[1]! * (real * 8 + 8 + 8) + 4_000_000).toBeLessThanOrEqual(20_000_000);
     // Not paid for with a blurred picture: a driver that has two samples keeps more pixels than one that starts at four.
     if (h < 500 && driver.includes(4)) expect(size[0]).toBeGreaterThanOrEqual(w * Math.min(ratio, driver.includes(2) ? 1.5 : 1.25));
   });
@@ -241,10 +241,10 @@ describe('createVetaScene', () => {
       [380, 460],
     ] as const;
 
-    it.each(SIZES)('shows the whole ring and the whole head at %i x %i', (w, h) => {
+    it.each(SIZES)('shows where the threads end and the whole head at %i x %i', (w, h) => {
       const { show, ring } = frame(w, h);
-      // The ring at its widest: the loudest voice, the red line and a lit tick.
-      const widest = ring.radius + 0.104;
+      // Where the threads end: on the ring, in the places the ticks stand.
+      const widest = ring.radius;
       for (let deg = 0; deg < 360; deg += 5) {
         const at = show(Math.cos((deg * Math.PI) / 180) * widest, ring.y + Math.sin((deg * Math.PI) / 180) * widest, ring.z + 0.012);
         expect(Math.abs(at.x)).toBeLessThan(1);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ageText } from '../../components/deck/format';
 import { loadBits, type VetaBits } from './bits';
-import { MODULES, STATES, type ModuleId, type VetaState, type Visemes } from './model';
+import { heardLevel, MODULES, STATES, type ModuleId, type VetaState, type Visemes } from './model';
 import { createVetaScene, type VetaPalette, type VetaScene, type VetaStats } from './scene';
 import type { ThreeLike } from './three';
 import styles from './VetaAvatar.module.css';
@@ -254,6 +254,8 @@ export function VetaAvatar({
   const reading = state === 'offline' ? [] : MODULES.filter((m) => modules?.includes(m.id));
   const reads = reading.length ? reading.map((m) => m.label).join(', ') : modules || state === 'offline' ? 'Nothing' : 'Unknown';
   const voice = state === 'listening' || state === 'speaking';
+  // Only while she listens: the line shows the owner's voice, the same level the facts below read.
+  const heard = heardLevel({ state, level });
   return (
     <figure
       className={styles.avatar}
@@ -277,9 +279,14 @@ export function VetaAvatar({
               {GLYPH[state]}
             </span>
             <strong>{words.word}</strong>
+            {state === 'listening' ? (
+              <span className={styles.level} aria-hidden="true">
+                <span style={{ transform: `scaleX(${heard})` }} />
+              </span>
+            ) : null}
             <span>{label ?? words.says}</span>
           </p>
-          {/* The same facts the ring and the streams show. It takes focus so that a keyboard can reach and read it. */}
+          {/* The same facts the streams show. It takes focus so that a keyboard can reach and read it. */}
           <dl className={styles.facts} tabIndex={0} aria-label="What Veta is doing">
             <div>
               <dt>Reads</dt>

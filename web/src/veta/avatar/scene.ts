@@ -3,7 +3,6 @@ import { growFibres, growHair } from './hair';
 import {
   approach,
   blinkCurve,
-  heardLevel,
   MAX_STREAMS,
   mouthFor,
   nextBlink,
@@ -14,7 +13,6 @@ import {
   swing,
   TICK_DEG,
   trafficFor,
-  MODULES,
   type Pose,
   type VetaData,
 } from './model';
@@ -86,7 +84,6 @@ const PAGE_FRAMES = [
 const DOCK_BYTES = 19_500_000;
 /** About one 3440x1440 screen. A larger one is drawn at this size and scaled up. */
 const MAX_PIXELS = 5_200_000;
-const TRACE = 64;
 const ORBIT = 640;
 const STREAM_BITS = 110;
 const BLEND_MS = 450;
@@ -205,8 +202,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   };
   const eyes = bits.eyes.map((e) => new three.Vector3(e.x, e.y, e.z)) as [unknown, unknown];
   const shape = new Float32Array(SHAPE_NAMES.length);
-  const trace = new Float32Array(TRACE);
-  const ticks = new Float32Array(TICK_DEG.length);
   const streamOn = new Float32Array(MAX_STREAMS);
   const goals = Array.from({ length: MAX_STREAMS }, () => new three.Vector3());
   const ringSize: { y: number; radius: number } = { ...FRAME.full.ring };
@@ -248,10 +243,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     uPixel: { value: 0.001 },
     uRing: { value: new three.Vector3(0, ringSize.y, RING_Z) },
     uRadius: { value: ringSize.radius },
-    uTrace: { value: trace },
-    uListen: { value: 0 },
-    uTick: { value: ticks },
-    uAlert: { value: 0 },
     uOrbit: { value: ORBIT },
     uStream: { value: streamOn },
     uGoal: { value: goals },
@@ -353,7 +344,7 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   mind.instanceCount = ORBIT + MAX_STREAMS * STREAM_BITS;
   const mindMesh = add(mind, glsl.MIND_VERT, glsl.MIND_FRAG);
 
-  // Screen passes: the picture, four levels of bloom, the final mix.
+  // Screen passes: the picture, then the final mix.
   const screen = new three.BufferGeometry();
   screen.setAttribute('position', new three.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   own(screen);
@@ -392,17 +383,10 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     generateMipmaps: false,
   };
   const picture = own(new three.WebGLRenderTarget(4, 4, { ...linear, samples: 4, depthBuffer: true }));
-  const levels: Target[] = [0, 1, 2, 3, 4].map(() => own(new three.WebGLRenderTarget(4, 4, { ...linear, depthBuffer: false })));
-  const down = pass(glsl.DOWN_FRAG, { uSource: { value: null }, uTexel: { value: [1, 1] }, uCut: { value: 0 } });
-  const up = pass(
-    glsl.UP_FRAG,
-    { uSource: { value: null }, uTexel: { value: [1, 1] }, uGain: { value: 1 } },
-    three.AdditiveBlending,
-  );
-  const final = pass(glsl.FINAL_FRAG, { uSource: { value: picture.texture }, uBloom: { value: levels[0]!.texture }, uGlow: { value: 0 } });
+  const final = pass(glsl.FINAL_FRAG, { uSource: { value: picture.texture } });
   const air = {
     uGround: { value: color(palette.ground) },
-    uHaze: { value: color(palette.gun, 0.115) },
+    uHaze: { value: color(palette.gun, 0.06) },
     uCentre: { value: [0.5, 0.6] },
     uAspect: { value: 1 },
     uBreadth: { value: 1 },
@@ -431,8 +415,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
   const follow = { x: 0, y: 0 };
   const random = seeded(Math.floor(Math.random() * 2 ** 31));
   let blinkAt = 1.4;
-  let traceClock = 0;
-  let heard = 0;
   let traffic = 0;
   let lastKey = '';
   let targetBytes = 0;
@@ -460,7 +442,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     const said = mouthFor(data);
     // Fast enough for syllables, slow enough to hide the steps of a 30 Hz source.
     for (const key of ['open', 'wide', 'round'] as const) mouth[key] = move(mouth[key], said[key], 90);
-    heard = move(heard, heardLevel(data), 70);
     const want = trafficFor(data);
     traffic = move(traffic, want, 400);
 
@@ -539,8 +520,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     u.uAperture.value = now.aperture;
     u.uLid.value = closed * 0.7;
     u.uClosed.value = clamp((closed - 0.2) / 0.8, 1);
-    u.uListen.value = now.listen;
-    u.uAlert.value = now.alert;
     u.uPulse.value = traffic;
     if (!still) {
       u.uTime.value = clock;
@@ -548,17 +527,8 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
       u.uDrift.value += dt * awake * 0.085;
       u.uFall.value += dt * awake * (0.035 + 0.16 * traffic);
       u.uFlow.value = (u.uFlow.value + dt * traffic * 0.9) % 4096;
-      // The ring keeps the level of the last moments. It is what was heard, not a pattern.
-      traceClock += dt;
-      while (traceClock > 1 / 40) {
-        traceClock -= 1 / 40;
-        trace.copyWithin(1, 0);
-        trace[0] = heard;
-      }
-    } else trace.fill(heard);
+    }
 
-    const reading = data.state === 'offline' ? [] : (data.modules ?? []);
-    MODULES.forEach((m, i) => (ticks[i] = move(ticks[i]!, reading.includes(m.id) ? 1 : 0, 320)));
     const streams = streamsFor(data);
     for (let i = 0; i < MAX_STREAMS; i += 1) {
       const on = i < streams.length;
@@ -584,21 +554,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
     renderer.setRenderTarget(picture);
     renderer.clear();
     renderer.render(scene, camera);
-    // Bloom: down four times, up three times.
-    let [w, h] = [width, height];
-    levels.forEach((target, i) => {
-      down.uniforms.uSource!.value = i ? levels[i - 1]!.texture : picture.texture;
-      down.uniforms.uTexel!.value = [1 / w, 1 / h];
-      down.uniforms.uCut!.value = i ? 0 : 0.8;
-      blit(down, target, true);
-      [w, h] = [Math.max(1, w >> 1), Math.max(1, h >> 1)];
-    });
-    for (let i = levels.length - 1; i > 0; i -= 1) {
-      up.uniforms.uSource!.value = levels[i]!.texture;
-      up.uniforms.uTexel!.value = [2 ** (i + 1) / width, 2 ** (i + 1) / height];
-      up.uniforms.uGain!.value = 0.72;
-      blit(up, levels[i - 1]!, false);
-    }
     blit(final, null, true);
     drawn = { drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     if (!shown) {
@@ -678,7 +633,6 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
         picture.samples = samples;
       }
       picture.setSize(pw, ph);
-      levels.forEach((target, i) => target.setSize(Math.max(1, pw >> (i + 1)), Math.max(1, ph >> (i + 1))));
       const tall = Math.max(frame.height, frame.width / (pw / ph));
       const middle = Math.max(frame.top - tall / 2, -0.35);
       fitCamera(camera, pw / ph, tall, middle);
@@ -743,10 +697,10 @@ function realSamples(gl: WebGL2RenderingContext, format: number, wanted: number)
 
 /**
  * GPU memory for one pixel of the picture: colour and depth for each sample, the colour that is read and its own depth,
- * a third more for the bloom chain, and the two buffers of the canvas.
+ * and the two buffers of the canvas.
  */
 function pixelBytes(texel: number, colour: number, depth: number): number {
-  return colour * texel + depth * 4 + texel + 4 + texel / 3 + 8;
+  return colour * texel + depth * 4 + texel + 4 + 8;
 }
 
 function fitCamera(camera: Camera, aspect: number, tall: number, middle: number) {

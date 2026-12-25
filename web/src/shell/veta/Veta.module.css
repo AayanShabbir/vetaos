@@ -15,7 +15,7 @@
   pointer-events: auto;
 }
 
-/* Avatar: 40% of the height in the dock, whatever is drawn in it. The page is hers: 60%, and 38% beside a chat. */
+/* Avatar: 40% of the height in the dock, whatever is drawn in it. The page is hers at most 45%, and 38% beside a chat. */
 .stage {
   position: relative;
   flex: 0 0 40%;
@@ -26,7 +26,7 @@
 }
 
 .stage[data-size='page'] {
-  flex-basis: 60%;
+  flex-basis: 45%;
   transition: flex-basis var(--move-settle) var(--hv-ease, ease-out);
 }
 
@@ -297,13 +297,31 @@
   border-top: 1px solid var(--hv-edge-dim);
 }
 
+/* One filled field: the text and Send share its row. */
+.field {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 4px 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
+}
+
+.send {
+  flex: none;
+}
+
 .input {
   flex: 1 1 0;
   min-width: 0;
   height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--border-hairline-strong);
-  background: var(--hv-surface-obsidian);
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--hv-text-primary);
   caret-color: var(--hv-accent);
   font: 400 var(--type-body-size)/20px var(--font-ui);

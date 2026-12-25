@@ -69,8 +69,6 @@ export interface Pose {
   /** Radius of the aperture as a share of the iris. */
   aperture: number;
   eyes: number;
-  listen: number;
-  alert: number;
   power: number;
 }
 
@@ -90,18 +88,16 @@ const REST: Pose = {
   off: 0,
   aperture: 0.42,
   eyes: 0.8,
-  listen: 0,
-  alert: 0,
   power: 1,
 };
 
 const POSES: Record<VetaState, Partial<Pose>> = {
   offline: { blink: 0.64, browUp: 0, smile: 0, smirk: 0, yaw: -0.22, pitch: 0.12, roll: 0, off: 1, eyes: 0, aperture: 0.46, power: 0.85 },
   idle: {},
-  listening: { yaw: -0.17, pitch: 0.05, roll: 0.085, near: 0.42, browUp: 0.5, smile: 0.3, smirk: 0.4, blink: 0.12, aperture: 0.46, eyes: 1, listen: 1 },
+  listening: { yaw: -0.17, pitch: 0.05, roll: 0.085, near: 0.42, browUp: 0.5, smile: 0.3, smirk: 0.4, blink: 0.12, aperture: 0.46, eyes: 1 },
   thinking: { yaw: -0.26, pitch: -0.03, browUp: 0, browDown: 0.2, smile: 0.1, smirk: 0.4, blink: 0.27, open: 1, aperture: 0.24, eyes: 1 },
   speaking: { yaw: -0.21, browUp: 0.22, smile: 0.2, smirk: 0.25, eyes: 0.95, blink: 0.15, near: 0.12 },
-  alert: { yaw: -0.14, pitch: 0.05, roll: 0, near: 0.2, browUp: 0, browDown: 0.8, smile: 0, smirk: 0, blink: 0.16, hard: 1, alert: 1, eyes: 1, aperture: 0.32, power: 1.06 },
+  alert: { yaw: -0.14, pitch: 0.05, roll: 0, near: 0.2, browUp: 0, browDown: 0.8, smile: 0, smirk: 0, blink: 0.16, hard: 1, eyes: 1, aperture: 0.32, power: 1.06 },
 };
 
 export const poseFor = (state: VetaState): Pose => ({ ...REST, ...POSES[state] });
@@ -118,7 +114,7 @@ export function mouthFor(data: VetaData): Visemes {
   return { open: level ** 0.8 * 0.72, wide: level * 0.18, round: 0 };
 }
 
-/** Level that the ring may show: only the voice of the owner while she listens. */
+/** Level that the level line may show: only the voice of the owner while she listens. */
 export const heardLevel = (data: VetaData): number => (data.state === 'listening' ? unit(data.level) : 0);
 
 export const MAX_STREAMS = 12;

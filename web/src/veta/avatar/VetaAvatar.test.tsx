@@ -20,6 +20,13 @@ describe('VetaAvatar without WebGL2', () => {
     expect(screen.getByText(/3D is off here/)).toBeInTheDocument();
   });
 
+  it('draws the voice level beside the word only while she listens', () => {
+    const { container, rerender } = render(<VetaAvatar state="listening" level={0.4} />);
+    expect(container.querySelector('figcaption [aria-hidden="true"] > span')).toHaveStyle({ transform: 'scaleX(0.4)' });
+    rerender(<VetaAvatar state="speaking" level={0.4} />);
+    expect(container.querySelector('figcaption [style]')).toBeNull();
+  });
+
   it('never shows an unknown level as zero', () => {
     render(<VetaAvatar state="listening" />);
     const facts = screen.getByLabelText('What Veta is doing');

@@ -681,79 +681,6 @@ void main() {
 }
 `;
 
-/** The ring behind her head. Its outline is the last second and a half of `level`, newest at the bottom. */
-export const RING_VERT = /* glsl */ `
-precision highp float;
-precision highp int;
-uniform mat4 projectionMatrix;
-uniform mat4 viewMatrix;
-uniform vec3 uRing;
-uniform float uRadius;
-uniform float uTrace[64];
-uniform float uListen;
-uniform float uTick[7];
-uniform float uOff;
-in vec4 aRing;
-in vec3 aPart;
-out vec2 vAcross;
-out float vAngle;
-flat out float vKind;
-flat out float vLit;
-out float vLevel;
-void main() {
-  float a = aRing.x;
-  // 0 at the bottom, 1 at the top, on both sides.
-  float age = abs(atan(cos(a), -sin(a))) / 3.14159265;
-  float at = age * 62.0;
-  int i = int(floor(at));
-  float level = mix(uTrace[i], uTrace[i + 1], fract(at)) * uListen;
-  float lit = aPart.x > 0.5 && aPart.x < 1.5 ? uTick[int(aPart.y + 0.5)] : 0.0;
-  float r = uRadius + aRing.y * (1.0 + (aPart.x < 0.5 ? level * 0.7 : 0.0)) + (aPart.x < 0.5 ? level * 0.085 : 0.0);
-  r += aPart.x > 0.5 && aPart.x < 1.5 ? sign(aRing.y) * 0.022 * lit : 0.0;
-  vec3 p = uRing + vec3(cos(a) * r, sin(a) * r, aRing.z);
-  vAcross = vec2(aRing.w, aPart.z);
-  vAngle = a;
-  vKind = aPart.x;
-  vLit = lit;
-  vLevel = level;
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-}
-`;
-
-export const RING_FRAG = /* glsl */ `
-precision highp float;
-uniform vec3 uGun;
-uniform vec3 uSteel;
-uniform vec3 uIce;
-uniform vec3 uHot;
-uniform vec3 uRed;
-uniform float uAlert;
-uniform float uOff;
-uniform float uPower;
-in vec2 vAcross;
-in float vAngle;
-in float vLevel;
-flat in float vKind;
-flat in float vLit;
-out vec4 outColor;
-void main() {
-  // Brushed metal in a circle: the light runs around it.
-  float sweep = 0.30 + 0.70 * pow(0.5 + 0.5 * cos(vAngle - 2.35), 3.0) + 0.38 * pow(0.5 + 0.5 * cos(vAngle - 0.15), 8.0);
-  float edge = smoothstep(0.45, 1.0, abs(vAcross.x));
-  vec3 c = mix(uGun, uSteel, 0.04 + 0.66 * edge) * (0.07 + (0.34 + 0.44 * edge) * sweep);
-  c = mix(c, uIce * (0.34 + 0.72 * edge), clamp(vLevel * 1.7, 0.0, 0.92));
-  if (vKind > 0.5) c = mix(mix(uGun, uSteel, 0.35) * (0.22 + 0.5 * sweep), uIce * 1.9, vLit);
-  if (vKind > 1.5) {
-    if (uAlert < 0.01) discard;
-    // The red line draws itself from its middle.
-    if (abs(vAcross.y) > uAlert) discard;
-    c = uRed * 1.25;
-  }
-  c = mix(c, dot(c, vec3(0.33)) * vec3(0.49, 0.56, 0.62), uOff);
-  outColor = vec4(c * mix(1.0, uPower, 0.5), 1.0);
-}
-`;
-
 /** Bits that think: some circle inside the open skull, the rest stream to the module that is being read. */
 export const MIND_VERT = /* glsl */ `
 ${BODY}
@@ -836,47 +763,6 @@ void main() {
 }
 `;
 
-/** Bloom, down: 13 taps, so that single bright bits do not flicker. The first pass keeps only what is brighter than paper. */
-export const DOWN_FRAG = /* glsl */ `
-precision highp float;
-uniform sampler2D uSource;
-uniform vec2 uTexel;
-uniform float uCut;
-in vec2 vUv;
-out vec4 outColor;
-vec3 take(vec2 o) {
-  vec3 c = min(texture(uSource, vUv + o * uTexel).rgb, vec3(6.0));
-  if (uCut <= 0.0) return c;
-  float m = max(c.r, max(c.g, c.b));
-  return c * smoothstep(uCut, uCut + 0.55, m) / (1.0 + 0.25 * m);
-}
-void main() {
-  vec3 c = take(vec2(0.0)) * 0.125;
-  c += (take(vec2(-1.0, -1.0)) + take(vec2(1.0, -1.0)) + take(vec2(-1.0, 1.0)) + take(vec2(1.0, 1.0))) * 0.125;
-  c += (take(vec2(-2.0, 0.0)) + take(vec2(2.0, 0.0)) + take(vec2(0.0, -2.0)) + take(vec2(0.0, 2.0))) * 0.0625;
-  c += (take(vec2(-2.0, -2.0)) + take(vec2(2.0, -2.0)) + take(vec2(-2.0, 2.0)) + take(vec2(2.0, 2.0))) * 0.03125;
-  outColor = vec4(c, 1.0);
-}
-`;
-
-/** Bloom, up: a 9-tap tent added onto the next larger level. */
-export const UP_FRAG = /* glsl */ `
-precision highp float;
-uniform sampler2D uSource;
-uniform vec2 uTexel;
-uniform float uGain;
-in vec2 vUv;
-out vec4 outColor;
-void main() {
-  vec3 c = vec3(0.0);
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    float w = float((2 - abs(x)) * (2 - abs(y))) / 16.0;
-    c += texture(uSource, vUv + vec2(x, y) * uTexel).rgb * w;
-  }
-  outColor = vec4(c * uGain, 1.0);
-}
-`;
-
 /** Air behind her: a soft pool of cold light on her dark side, so that her outline is never lost in the ground. */
 export const BACK_FRAG = /* glsl */ `
 precision highp float;
@@ -903,8 +789,6 @@ void main() {
 export const FINAL_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uSource;
-uniform sampler2D uBloom;
-uniform float uGlow;
 in vec2 vUv;
 out vec4 outColor;
 vec3 toScreen(vec3 c) {
@@ -912,7 +796,7 @@ vec3 toScreen(vec3 c) {
 }
 float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 void main() {
-  vec3 c = texture(uSource, vUv).rgb + texture(uBloom, vUv).rgb * uGlow;
+  vec3 c = texture(uSource, vUv).rgb;
   // Soft shoulder: paper white stays, only light sources bend.
   vec3 over = max(c - 0.72, 0.0);
   c = min(c, 0.72) + 0.28 * (1.0 - exp(-over / 0.42));

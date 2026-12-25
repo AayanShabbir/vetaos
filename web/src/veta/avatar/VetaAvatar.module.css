@@ -79,6 +79,22 @@
   color: var(--hv-status-working);
 }
 
+/* The voice level: one solid 3px line on a quiet track. Only while she listens. */
+.level {
+  align-self: center;
+  width: 96px;
+  height: 3px;
+  background: var(--surface-control);
+}
+
+.level > span {
+  display: block;
+  height: 100%;
+  background: var(--hv-text-secondary);
+  transform-origin: left center;
+  transition: transform var(--move-snap) linear;
+}
+
 .avatar[data-state='offline'] .glyph {
   color: var(--hv-text-tertiary);
 }
@@ -127,7 +143,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .avatar[data-phase='ready'] .stage > canvas {
+  .avatar[data-phase='ready'] .stage > canvas,
+  .level > span {
     transition: none;
   }
 }
