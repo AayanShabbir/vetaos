@@ -3,8 +3,6 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from fastapi.testclient import TestClient
-
 WS = "ws-vetaos-2026"
 HEADERS_A = {
     "X-Session-Token": "sess-aayan-01",
@@ -47,21 +45,20 @@ def _detail(resp):
         return resp.text
 
 
-def test_concurrent_cross_workspace_command_id_approve_one_winner(backend, api_env):
-    api = api_env
+def test_concurrent_cross_workspace_command_id_approve_one_winner(backend, live_engine):
     failures = []
     for i in range(ITERATIONS):
         command_id = f"cmd-race-{uuid.uuid4().hex[:10]}"
         barrier = threading.Barrier(2)
 
         def approve(headers, digest, cid=command_id):
-            client = TestClient(api.app)
-            barrier.wait()
-            return client.post(
-                f"/engine/v1/commands/{cid}/approval",
-                json={"approved_digest": digest},
-                headers=headers,
-            )
+            with live_engine.new_client() as client:
+                barrier.wait()
+                return client.post(
+                    f"/engine/v1/commands/{cid}/approval",
+                    json={"approved_digest": digest},
+                    headers=headers,
+                )
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             future_a = pool.submit(approve, HEADERS_A, "a" * 64)

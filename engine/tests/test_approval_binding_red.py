@@ -6,7 +6,7 @@ The red assertion is the status-code check below (AssertionError on base).
 """
 import uuid
 
-from fastapi.testclient import TestClient
+from live_engine import executed_count
 
 AUTH_HEADERS = {
     "X-Session-Token": "sess-aayan-01",
@@ -36,12 +36,11 @@ def _approve_protocol(client, project_id):
     return info
 
 
-def test_p4b2_red_changed_content_after_approval_is_rejected(backend, api_env):
-    api = api_env
-    client = TestClient(api.app)
+def test_p4b2_red_changed_content_after_approval_is_rejected(backend, live_engine):
+    client = live_engine.client
     info = _approve_protocol(client, f"proj-p4b2-red-{uuid.uuid4().hex[:8]}")
     command_id = f"cmd-p4b2-red-{uuid.uuid4().hex[:8]}"
-    before = len(api.engine_protocol.executor.executed_runs)
+    before = executed_count(client, AUTH_HEADERS, info["protocol_id"])
     response = client.post(
         "/engine/v1/tasks/submit",
         json={
@@ -53,7 +52,7 @@ def test_p4b2_red_changed_content_after_approval_is_rejected(backend, api_env):
         },
         headers=AUTH_HEADERS,
     )
-    executed = len(api.engine_protocol.executor.executed_runs) - before
+    executed = executed_count(client, AUTH_HEADERS, info["protocol_id"]) - before
     assert response.status_code == 400, (
         f"execution of unapproved content B was accepted: {response.status_code} {response.text}"
     )

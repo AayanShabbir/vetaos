@@ -200,3 +200,14 @@ def api_env(backend, monkeypatch):
         for key in ("VETA_ENGINE_DSN", "VETA_ENGINE_DB", "VETA_ENGINE_LEDGER_DB"):
             monkeypatch.delenv(key, raising=False)
         importlib.reload(api)
+
+
+@pytest.fixture
+def live_engine(backend, monkeypatch):
+    """The engine as a separate process on the parametrized backend, reached over HTTP."""
+    from live_engine import STORE_SETTINGS, running_engine
+
+    backend.configure_env(monkeypatch)
+    settings = {key: os.environ[key] for key in STORE_SETTINGS if key in os.environ}
+    with running_engine(settings) as engine:
+        yield engine

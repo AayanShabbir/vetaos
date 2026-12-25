@@ -1,14 +1,18 @@
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
 from approval_support import approve_submit
-from veta_engine.api import app, store
-
-client = TestClient(app)
+from live_engine import running_engine
 
 
-def test_health_endpoints():
+@pytest.fixture(scope="module")
+def client():
+    """One engine for this file, on the default in-memory store."""
+    with running_engine() as engine:
+        yield engine.client
+
+
+def test_health_endpoints(client):
     r1 = client.get("/health/ready")
     assert r1.status_code == 200
     assert r1.json()["status"] == "ready"
@@ -17,7 +21,7 @@ def test_health_endpoints():
     assert r2.status_code == 200
     assert r2.json()["status"] == "live"
 
-def test_api_requires_session_and_workspace_auth():
+def test_api_requires_session_and_workspace_auth(client):
     payload = {
         "project_id": "proj-auth-1",
         "title": "Auth test",
@@ -32,7 +36,7 @@ def test_api_requires_session_and_workspace_auth():
     r2 = client.post("/engine/v1/projects/intake", json=payload, headers={"X-Veta-Session": "sess-123"})
     assert r2.status_code == 403
 
-def test_full_project_intake_approval_and_execution_lifecycle():
+def test_full_project_intake_approval_and_execution_lifecycle(client):
     headers = {
         "X-Veta-Session": "sess-aayan-01",
         "X-Workspace-Id": "ws-vetaos-2026"

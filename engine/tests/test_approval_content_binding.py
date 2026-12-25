@@ -3,7 +3,7 @@ import hashlib
 import json
 import uuid
 
-from fastapi.testclient import TestClient
+from live_engine import executed_count
 
 WS = "ws-vetaos-2026"
 AUTH_HEADERS = {
@@ -72,9 +72,8 @@ def _approval_rows(backend, command_id, columns):
         conn.close()
 
 
-def test_cross_workspace_approve_returns_404_and_writes_nothing(backend, api_env):
-    api = api_env
-    client = TestClient(api.app)
+def test_cross_workspace_approve_returns_404_and_writes_nothing(backend, live_engine):
+    client = live_engine.client
     info = _intake_and_approve_protocol(client, "proj-content-ws")
     command_id = f"cmd-ws-{uuid.uuid4().hex[:8]}"
     payload = {
@@ -107,12 +106,11 @@ def test_cross_workspace_approve_returns_404_and_writes_nothing(backend, api_env
 
     submitted = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
     assert submitted.status_code == 200, submitted.text
-    assert len(api.engine_protocol.executor.executed_runs) == 1
+    assert executed_count(client, AUTH_HEADERS, info["protocol_id"]) == 1
 
 
-def test_command_id_cannot_use_reserved_content_namespace(backend, api_env):
-    api = api_env
-    client = TestClient(api.app)
+def test_command_id_cannot_use_reserved_content_namespace(backend, live_engine):
+    client = live_engine.client
     info = _intake_and_approve_protocol(client, "proj-namespace")
     digest = _digest(TASK, "namespace-cmd", info["protocol_id"], info["protocol_digest"])
     key = f"content:{WS}:{digest}"
@@ -126,11 +124,11 @@ def test_command_id_cannot_use_reserved_content_namespace(backend, api_env):
     )
     assert "reserved" in resp.json()["detail"]
     assert _approval_rows(backend, key, ["command_id"]) == []
-    before = len(api.engine_protocol.executor.executed_runs)
+    before = executed_count(client, AUTH_HEADERS, info["protocol_id"])
     executed = client.post(
         f"/engine/v1/protocols/{info['protocol_id']}/tasks/{TASK}/execute",
         headers=AUTH_HEADERS,
     )
     assert executed.status_code == 410, executed.text
     assert executed.json()["detail"].startswith("legacy_route_removed:"), executed.text
-    assert len(api.engine_protocol.executor.executed_runs) == before
+    assert executed_count(client, AUTH_HEADERS, info["protocol_id"]) == before
