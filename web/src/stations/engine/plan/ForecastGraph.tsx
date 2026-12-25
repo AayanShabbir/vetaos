@@ -4,9 +4,9 @@
  * Without times it stays the same picture, in order only and without a finish.
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { Btn } from '../../../components/kit/kit';
-import { depths, ProofMarks, statusOf, type FlowTask } from '../shared/FlowGraph';
-import { doneBy, hoursText, type Forecast, type KnownForecast, type StepForecast } from './planForecast';
+import { Btn, Empty } from '../../../components/kit/kit';
+import { depths, ProofMarks, proofText, statusOf, type FlowTask } from '../shared/FlowGraph';
+import { doneBy, hoursText, loopsOf, type Forecast, type KnownForecast, type StepForecast } from './planForecast';
 import styles from './ForecastGraph.module.css';
 
 /** Room for the words, in pixels. The type is mono, so a line is as long as its letters. */
@@ -16,15 +16,33 @@ const NODE_H = 28;
 const LEFT_MIN = 264;
 const AXIS_H = 44;
 const LINE = 16;
-const WORDS_H = LINE * 2 + 8;
 const CAPTION_H = 24;
 const HEAD_H = 112;
 const HEAD_W = 300;
-const ROW_MIN = 58;
+/** The words of a step over its bar, and the least room one step needs: two lines, or one in a long plan. */
+const LOOSE = { words: LINE * 2 + 8, foot: 10, row: 58, thin: 12, hist: 0.21 };
+const DENSE = { words: LINE + 2, foot: 6, row: 29, thin: 6, hist: 0.14 };
 
 const lengthOf = (text: string) => Math.ceil(text.length * LETTER);
-const percent = (share: number) => `${Math.round(share * 100)}%`;
-const metOf = (task: FlowTask) => task.acceptance?.filter((item) => item.met).length ?? 0;
+/** Never 0% for something that happens, and never 100% for something that may not. */
+function percent(share: number): string {
+  const whole = Math.round(share * 100);
+  if (share > 0 && whole === 0) return '<1%';
+  return share < 1 && whole === 100 ? '>99%' : `${whole}%`;
+}
+
+/** How many lines the text takes in a mono column of `most` letters. */
+function linesOf(text: string, most: number): number {
+  let lines = 1;
+  let used = 0;
+  for (const word of text.split(' ')) {
+    if (used && used + 1 + word.length > most) {
+      lines += 1;
+      used = word.length;
+    } else used += (used ? 1 : 0) + word.length;
+  }
+  return lines;
+}
 
 interface Size {
   width: number;
@@ -70,7 +88,7 @@ interface Row {
 }
 
 /** Null when the room is too small for this picture. */
-function layout(tasks: readonly FlowTask[], forecast: Forecast, { width, height }: Size) {
+function layoutWith(tasks: readonly FlowTask[], forecast: Forecast, { width, height }: Size, room: typeof LOOSE) {
   const known = forecast.state === 'known' ? forecast : null;
   const finished = forecast.state === 'done';
   const byId = new Map(tasks.map((task) => [task.id, task]));
@@ -84,11 +102,21 @@ function layout(tasks: readonly FlowTask[], forecast: Forecast, { width, height 
 
   const longest = Math.max(0, ...done.map((task) => lengthOf(task.title)));
   const named = roomy || finished;
-  const nodeW = named ? Math.min(220, longest + 24, Math.floor(width / Math.max(1, columns.length)) - 20) : NODE_W;
-  const nodeH = named ? 64 : NODE_H;
+  const share = Math.floor(width / Math.max(1, columns.length));
+  const nodeW = finished
+    ? Math.min(320, share - 32)
+    : named
+      ? Math.min(220, longest + 24, share - 20)
+      : NODE_W;
+  /** A finished step is as tall as its words. With room it also says what it was for. */
+  const cardOf = (task: FlowTask, detail: boolean) => {
+    const most = Math.floor((nodeW - 18) / LETTER);
+    const more = detail ? linesOf(task.note ?? '', most) + 1 : roomy ? 1 : 0;
+    return (1 + linesOf(task.title, most) + more) * LINE + (detail ? 24 : 16);
+  };
   const right = width - 16;
-  const start = finished ? right : Math.max(LEFT_MIN, Math.round(width * 0.22), columns.length * (nodeW + 20) + 20);
-  if (right - (finished ? 0 : start) < 420) return null;
+  const start = finished ? right - 40 : Math.max(LEFT_MIN, Math.round(width * 0.22), columns.length * (nodeW + 20) + 20);
+  if (right - (finished ? 0 : start) < 420 || (done.length && nodeW < NODE_W)) return null;
 
   // Without times every step in the order gets the same width.
   const ranks = ranksOf(open);
@@ -99,17 +127,19 @@ function layout(tasks: readonly FlowTask[], forecast: Forecast, { width, height 
         .map((item) => ({ ...item, to: item.from + 0.8, late: item.from + 0.8 }))
         .sort((a, b) => a.from - b.from);
   const span = known ? known.finish.last * 1.02 : Math.max(1, ranks.length);
-  const hist = known ? Math.round(Math.min(280, Math.max(56, height * 0.21))) : 0;
+  const hist = known ? Math.round(Math.min(280, Math.max(56, height * room.hist))) : 0;
   const floor = height - (known ? AXIS_H : 16);
   const words = (task: FlowTask) => {
-    if (task.status === 'ready') return 'Ready, waits for you';
     const waits = task.dependsOn.filter((id) => byId.get(id)?.status !== 'complete');
-    return waits.length ? `waits for ${waits.join(', ')}` : statusOf(task.status).label;
+    if (waits.length) return `waits for ${waits.join(', ')}`;
+    return task.status === 'ready' ? 'Ready, waits for you' : statusOf(task.status).label;
   };
   const lines = shown.map(({ task, from }) => {
     const second = words(task);
     const marks = (task.acceptance?.length ?? 0) * 14 + 8;
-    const wide = Math.max(lengthOf(`${task.id} ${task.title}`), marks + lengthOf(`0/0  0 ${second}`)) + 16;
+    const name = lengthOf(`${task.id} ${task.title}`);
+    const state = marks + lengthOf(`${proofText(task)}  0 ${second}`);
+    const wide = (room === DENSE ? name + 8 + state : Math.max(name, state)) + 16;
     return { second, wide, most: from ? (width - wide - 8 - start) / from : Infinity };
   });
   // As wide as the room, and no wider than the words of the last steps allow.
@@ -119,8 +149,8 @@ function layout(tasks: readonly FlowTask[], forecast: Forecast, { width, height 
   const headAt = known ? Math.min(x(known.finish.early) + 16, right - HEAD_W) : right - HEAD_W;
   const place = (top: number): Row[] => {
     const pitch = (floor - hist - top) / shown.length;
-    const bar = Math.round(Math.min(56, Math.max(12, pitch * 0.26)));
-    return shown.map(({ task, step, from, to, late }, i) => {
+    const bar = Math.round(Math.min(56, Math.max(room.thin, pitch * 0.26)));
+    const placed = shown.map(({ task, step, from, to, late }, i) => {
       const { second, wide } = lines[i]!;
       return {
         task,
@@ -128,47 +158,99 @@ function layout(tasks: readonly FlowTask[], forecast: Forecast, { width, height 
         second,
         wide,
         bar,
-        y: Math.round(top + i * pitch) + WORDS_H,
+        y: Math.round(top + i * pitch) + room.words,
         x: x(from),
         end: x(to),
         late: x(late),
         text: x(from) + 8,
       };
     });
+    // The lit wire falls past the steps beside it. Their words stand clear of it, so it is never cut.
+    const lit = (known?.path ?? []).map((id) => placed.find((row) => row.task.id === id)!);
+    lit.slice(1).forEach((to, i) => {
+      for (const row of placed) {
+        const passes = row.y > lit[i]!.y && row.y < to.y && to.x > row.x && to.x < row.text + row.wide;
+        if (passes && to.x + 8 + row.wide <= width) row.text = to.x + 8;
+      }
+    });
+    return placed;
   };
   // The headline hangs in the empty corner over the last steps. Steps that reach into it move down.
   const free = (list: readonly Row[]) =>
     list.every(
       (row) =>
-        (row.y - WORDS_H >= HEAD_H || row.text + row.wide < headAt) && (row.y >= HEAD_H || row.late < headAt - 8),
+        (row.y - room.words >= HEAD_H || row.text + row.wide < headAt) && (row.y >= HEAD_H || row.late < headAt - 8),
     );
   let top = CAPTION_H;
   while (top < HEAD_H && !free(place(top))) top += 4;
   const rows = place(top);
-  if (rows.length && (floor - hist - top) / rows.length < ROW_MIN) return null;
+  if (rows.length && (floor - hist - top) / rows.length < room.row) return null;
 
   // Left of the start: one column for each step deep.
   const gate = rows[0] ? rows[0].y + rows[0].bar / 2 : Math.round(height * 0.45);
   const pitch = finished ? (start - nodeW) / Math.max(1, columns.length - 1) : (start - 20) / Math.max(1, columns.length);
-  const nodes = new Map<string, { x: number; y: number }>();
-  columns.forEach((at, column) => {
-    const same = done.filter((task) => depth.get(task.id) === at);
-    const block = same.length * nodeH + (same.length - 1) * 8;
-    const from = Math.max(CAPTION_H, gate - block / 2);
-    same.forEach((task, i) =>
-      nodes.set(task.id, { x: Math.round(column * pitch), y: Math.round(from + i * (nodeH + 8)) }),
-    );
+  const nodes = new Map<string, { x: number; y: number; h: number }>();
+  const heads = columns.map((at) => done.filter((task) => depth.get(task.id) === at));
+  const heightOf = (list: readonly FlowTask[], detail: boolean) =>
+    list.reduce((sum, task) => sum + (finished ? cardOf(task, detail) : named ? 64 : NODE_H) + 8, -8);
+  const lowest = height - 16;
+  // A finished plan steps down to its finish, the way an open one does. Under the headline it starts lower.
+  const topOf = (block: number, column: number) => {
+    if (!finished) return Math.max(CAPTION_H, gate - block / 2);
+    const least = column * pitch + nodeW > headAt - 16 ? HEAD_H : CAPTION_H;
+    const share = columns.length > 1 ? column / (columns.length - 1) : 0.5;
+    return Math.max(least, CAPTION_H + (lowest - CAPTION_H - block) * share);
+  };
+  const detail = finished && heads.every((list, i) => topOf(heightOf(list, true), i) + heightOf(list, true) <= lowest);
+  heads.forEach((same, column) => {
+    let y = Math.round(topOf(heightOf(same, detail), column));
+    for (const task of same) {
+      const h = heightOf([task], detail);
+      nodes.set(task.id, { x: Math.round(column * pitch), y, h });
+      y += h + 8;
+    }
   });
-  const doneFoot = Math.max(CAPTION_H, ...[...nodes.values()].map((node) => node.y + nodeH));
-  return { known, rows, nodes, nodeW, nodeH, start, right, x, span, hist, floor, headAt, gate, doneFoot, roomy, named, done };
+  // What stands under the steps that are done; in a finished plan, under the first ones.
+  const over = finished ? (heads[0] ?? []) : done;
+  const doneFoot = Math.max(CAPTION_H, ...over.map((task) => nodes.get(task.id)!.y + nodes.get(task.id)!.h));
+  const second = rows[1] ? rows[1].y - room.words : 0;
+  return {
+    known,
+    rows,
+    nodes,
+    nodeW,
+    start,
+    right,
+    x,
+    span,
+    hist,
+    floor,
+    headAt,
+    gate,
+    // With room, the list starts on the line of the second step.
+    sideTop: roomy ? Math.max(doneFoot + 24, second) : doneFoot + 24,
+    sideWidth: finished ? nodeW : Math.min(start, 640) - 32,
+    roomy,
+    named,
+    detail,
+    done,
+    dense: room === DENSE,
+    words: room.words,
+    foot: room.foot,
+  };
 }
+
+/** Two lines of words for a step where they fit, one in a long plan. */
+const layout = (tasks: readonly FlowTask[], forecast: Forecast, size: Size) =>
+  layoutWith(tasks, forecast, size, LOOSE) ?? layoutWith(tasks, forecast, size, DENSE);
 
 type Layout = NonNullable<ReturnType<typeof layout>>;
 
 /** One wire for each dependency. It runs level, then down where the next step starts. */
 function wire(from: string, to: string, at: Layout): string {
   const b = at.rows.find((row) => row.task.id === to);
-  const by = b ? b.y + b.bar / 2 : at.nodes.get(to)!.y + at.nodeH / 2;
+  const middleOf = (id: string) => at.nodes.get(id)!.y + at.nodes.get(id)!.h / 2;
+  const by = b ? b.y + b.bar / 2 : middleOf(to);
   const a = at.rows.find((row) => row.task.id === from);
   if (a && b) {
     const ay = a.y + a.bar / 2;
@@ -176,9 +258,10 @@ function wire(from: string, to: string, at: Layout): string {
     // Back to a step that stands before it: the two wait for each other.
     return `M${a.end} ${ay}h12V${a.y + a.bar + 14}H${b.x - 12}V${by}h12`;
   }
-  const node = at.nodes.get(from)!;
-  const x1 = node.x + at.nodeW;
-  const y1 = node.y + at.nodeH / 2;
+  // Done before what it should have waited for: back over the start.
+  if (a) return `M${a.x} ${a.y + a.bar / 2}H${at.start - 6}V${by}H${at.nodes.get(to)!.x + at.nodeW}`;
+  const x1 = at.nodes.get(from)!.x + at.nodeW;
+  const y1 = middleOf(from);
   const x2 = b ? b.x : at.nodes.get(to)!.x;
   const turn = b ? at.start - 10 : x2 - 10;
   return y1 === by ? `M${x1} ${y1}H${x2}` : `M${x1} ${y1}H${turn}V${by}H${x2}`;
@@ -215,22 +298,30 @@ function Finish({ forecast, at }: { forecast: KnownForecast; at: Layout }) {
   );
 }
 
-/** What stands beside a bar, when there is room for it. */
-function factsOf({ task, step }: Row, onPath: boolean, roomy: boolean): string {
+/** What stands beside a bar: as much of it as there is room for. */
+function factsOf({ task, step }: Row, onPath: boolean, room: 'all' | 'some' | 'least'): string {
   if (!step) return '';
+  const roomy = room === 'all';
   return [
     roomy ? [task.role, task.harness].filter(Boolean).join(' · ') : null,
     `takes ${hoursText(step.end - step.start)}`,
     roomy ? `slow run ${hoursText(step.late - step.start)}` : null,
     roomy ? `decides the finish in ${percent(step.critical)} of draws` : null,
-    step.spare > 0.08 && !onPath ? `${hoursText(step.spare)} spare` : null,
+    room !== 'least' && step.spare > 0.08 && !onPath ? `${hoursText(step.spare)} spare` : null,
   ]
     .filter(Boolean)
     .join(' · ');
 }
 
-const labelOf = (task: FlowTask) =>
-  `${task.id}: ${task.title}. ${statusOf(task.status).label}. ${metOf(task)} of ${task.acceptance?.length ?? 0} pass conditions met.`;
+function labelOf(task: FlowTask): string {
+  const all = task.acceptance;
+  const proof = !all
+    ? 'Pass conditions not known.'
+    : all.length
+      ? `${all.filter((item) => item.met).length} of ${all.length} pass conditions met.`
+      : 'No pass conditions.';
+  return `${task.id}: ${task.title}. ${statusOf(task.status).label}. ${proof}`;
+}
 
 export interface ForecastGraphProps {
   /** Keep the same array while the plan stays the same: a new one is a new layout. */
@@ -275,10 +366,43 @@ export function ForecastGraph({
       </div>
     );
 
+  if (!tasks.length)
+    return (
+      <div ref={ref} className={styles.room}>
+        <div className={styles.field} data-testid="plan-no-steps">
+          <svg className={styles.drawing} width={size.width} height={size.height} aria-hidden="true">
+            <path className={styles.gate} d={`M${at.start + 0.5} 0V${at.floor}`} />
+            <path className={styles.base} d={`M0 ${at.floor + 0.5}H${at.right}`} />
+            <path className={styles.wire} data-spare d={`M${at.start} ${at.gate}H${at.right}`} />
+            <path
+              className={styles.gateMark}
+              d={`M${at.start} ${at.gate - 8}l8 8l-8 8l-8 -8zM${at.right - 8} ${at.gate - 8}l8 8l-8 8l-8 -8z`}
+            />
+          </svg>
+          <span className={styles.caption} style={{ left: 0 }}>
+            No step is done
+          </span>
+          <span className={styles.caption} style={{ left: at.start + 16 }}>
+            No step is open
+          </span>
+          <div className={styles.headline} style={{ left: at.headAt }}>
+            {headline}
+          </div>
+          <div className={styles.void} style={{ left: at.start + 16, top: at.gate + 32 }}>
+            <Empty title="Nothing to finish yet">
+              <p>A plan puts its steps here, from the start on the left to the finish on the right.</p>
+              <p>The finish gets a time once every open step has past runs.</p>
+            </Empty>
+          </div>
+        </div>
+      </div>
+    );
+
   const { known, rows, nodes, x, floor, start } = at;
   const path = known?.path ?? [];
   const lit = new Set(path);
-  const loop = new Set(forecast.state === 'stuck' ? forecast.ids : []);
+  const loops = forecast.state === 'stuck' ? loopsOf(tasks) : [];
+  const loopOf = (id: string) => loops.find((ids) => ids.includes(id));
   const drawn = new Set([...nodes.keys(), ...rows.map((row) => row.task.id)]);
   const edges = tasks.flatMap((task) =>
     task.dependsOn.filter((from) => drawn.has(from)).map((from) => ({ from, to: task.id })),
@@ -293,6 +417,10 @@ export function ForecastGraph({
         `H${x(known.finish.middle)}V${floor - 1}`,
       ].join('')
     : '';
+  // Everything is done: what nothing waits for runs on to the finish.
+  const needed = new Set(tasks.flatMap((task) => task.dependsOn));
+  const ends = rows.length ? [] : at.done.filter((task) => !needed.has(task.id)).map((task) => nodes.get(task.id)!);
+  const finishY = Math.max(0, ...ends.map((node) => Math.round(node.y + node.h / 2)));
   const pace = tickStep(at.span, Math.floor((at.right - start) / 72));
   const ticks = known ? Array.from({ length: Math.floor(at.span / pace) + 1 }, (_, i) => i * pace) : [];
   const held = rows.some((row) => row.task.status === 'ready');
@@ -350,7 +478,7 @@ export function ForecastGraph({
             <g
               key={task.id}
               className={styles.bar}
-              data-tone={loop.has(task.id) ? 'fail' : statusOf(task.status).tone}
+              data-tone={loopOf(task.id) ? 'fail' : statusOf(task.status).tone}
               data-selected={selectedId === task.id}
               data-bare={!step || undefined}
             >
@@ -358,9 +486,9 @@ export function ForecastGraph({
                 <rect
                   className={styles.ground}
                   x={row.x}
-                  y={row.y - WORDS_H}
+                  y={row.y - at.words}
                   width={Math.max(row.late, row.text + row.wide) - row.x}
-                  height={WORDS_H + row.bar + 10}
+                  height={at.words + row.bar + at.foot}
                 />
               ) : null}
               <rect
@@ -380,7 +508,7 @@ export function ForecastGraph({
               {step ? (
                 <path
                   className={styles.runs}
-                  d={step.runs.map((hours) => `M${x(step.start + hours) + 0.5} ${row.y + row.bar + 3}v5`).join('')}
+                  d={step.runs.map((hours) => `M${x(step.start + hours) + 0.5} ${row.y + row.bar + (at.dense ? 1 : 3)}v${at.dense ? 4 : 5}`).join('')}
                 />
               ) : null}
             </g>
@@ -392,11 +520,24 @@ export function ForecastGraph({
                 className={styles.wire}
                 data-done={nodes.has(from)}
                 data-spare={(known && !nodes.has(from) && !follows(from, to)) || undefined}
-                data-loop={(loop.has(from) && loop.has(to)) || undefined}
+                data-loop={loopOf(from)?.includes(to) || undefined}
                 d={wire(from, to, at)}
               />
             </g>
           ))}
+          {ends.length ? (
+            <>
+              {ends.map((node) => (
+                <path
+                  key={`${node.x} ${node.y}`}
+                  className={styles.wire}
+                  data-done="true"
+                  d={`M${node.x + at.nodeW} ${Math.round(node.y + node.h / 2)}H${at.right - 20}V${finishY}H${at.right}`}
+                />
+              ))}
+              <path className={styles.finishMark} d={`M${at.right - 8} ${finishY - 8}l8 8l-8 8l-8 -8z`} />
+            </>
+          ) : null}
           {known ? (
             <>
               <path
@@ -430,7 +571,7 @@ export function ForecastGraph({
         </svg>
 
         <span className={styles.caption} style={{ left: 0 }}>
-          {at.done.length ? `${at.done.length} done, in order` : 'Nothing done yet'}
+          {at.done.length ? `${at.done.length} done, in order` : 'No step is done'}
         </span>
         {rows.length ? (
           <span className={styles.caption} style={{ left: start + 16 }}>
@@ -439,7 +580,7 @@ export function ForecastGraph({
         ) : null}
 
         {at.done.map((task) => {
-          const { x: left, y: top } = nodes.get(task.id)!;
+          const { x: left, y: top, h } = nodes.get(task.id)!;
           return (
             <Btn
               key={task.id}
@@ -447,13 +588,19 @@ export function ForecastGraph({
               className={styles.node}
               aria-label={labelOf(task)}
               title={at.named ? undefined : task.title}
-              style={{ left, top, width: at.nodeW, height: at.nodeH }}
+              style={{ left, top, width: at.nodeW, height: h }}
             >
               <span>
                 <span className={styles.tick}>✓</span> {task.id}
               </span>
               {at.named ? <span className={styles.nodeTitle}>{task.title}</span> : null}
-              {at.roomy ? <span>{`${task.role} · ${metOf(task)}/${task.acceptance?.length ?? 0} proven`}</span> : null}
+              {at.detail && task.note ? <span className={styles.nodeNote}>{task.note}</span> : null}
+              {at.roomy || at.detail ? (
+                <span className={styles.nodeFoot}>
+                  <ProofMarks of={task.acceptance ?? []} />
+                  {`${proofText(task)} · ${task.role}`}
+                </span>
+              ) : null}
             </Btn>
           );
         })}
@@ -470,12 +617,14 @@ export function ForecastGraph({
               {...nodeProps(task)}
               className={styles.step}
               data-tone={tone}
+              data-dense={at.dense || undefined}
               aria-label={`${labelOf(task)} ${row.second}. ${times}`}
               style={{
                 left: row.x,
-                top: row.y - WORDS_H,
+                top: row.y - at.words,
                 width: Math.max(row.late, row.text + row.wide) - row.x,
-                height: WORDS_H + row.bar + 10,
+                height: at.words + row.bar + at.foot,
+                paddingLeft: row.text - row.x,
               }}
             >
               <span className={styles.name}>
@@ -484,7 +633,7 @@ export function ForecastGraph({
               </span>
               <span className={styles.second}>
                 <ProofMarks of={task.acceptance ?? []} />
-                <span>{`${metOf(task)}/${task.acceptance?.length ?? 0}`}</span>
+                <span>{proofText(task)}</span>
                 <span className={styles.state}>{`${glyph} ${row.second}`}</span>
               </span>
             </Btn>
@@ -492,10 +641,12 @@ export function ForecastGraph({
         })}
 
         {rows.map((row) => {
-          const facts = factsOf(row, lit.has(row.task.id), at.roomy);
           const left = row.late + 10;
-          const end = left + lengthOf(facts);
-          if (!facts || end > at.right || (row.y < HEAD_H && end > at.headAt - 8)) return null;
+          const most = row.y < HEAD_H ? at.headAt - 8 : at.right;
+          const facts = (at.roomy ? (['all', 'some', 'least'] as const) : (['some', 'least'] as const))
+            .map((room) => factsOf(row, lit.has(row.task.id), room))
+            .find((text) => left + lengthOf(text) <= most);
+          if (!facts) return null;
           return (
             <span
               key={row.task.id}
@@ -514,8 +665,7 @@ export function ForecastGraph({
         </div>
         <div
           className={styles.side}
-          data-roomy={at.roomy || undefined}
-          style={{ top: at.doneFoot + 24, bottom: size.height - floor + 8, width: Math.min(start, 640) - 32 }}
+          style={{ top: at.sideTop, bottom: size.height - floor + 8, width: at.sideWidth }}
         >
           {reason}
           {known ? (

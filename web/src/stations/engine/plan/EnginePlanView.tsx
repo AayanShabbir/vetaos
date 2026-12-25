@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { registerActions, type NamedAction } from '../../../actions/namedActions';
 import { BigNumber, decimals, Ladder, Panel, type Source } from '../../../components/deck';
-import { useNow } from '../../../components/deck/hooks';
 import { Btn, Empty, Meta, Row, StateChip } from '../../../components/kit/kit';
 import {
   PLAN_ROLES,
@@ -14,10 +13,11 @@ import { EnginePageHeading } from '../../../shell/EnginePageHeading';
 import { LaneGraph, ProofMarks } from '../shared/FlowGraph';
 import { useWide } from '../shared/useWide';
 import { ForecastGraph } from './ForecastGraph';
-import { blockChain, forecastPlan, hoursText, quantile, type Forecast } from './planForecast';
+import { blockChain, forecastPlan, hoursText, loopsOf, quantile, type ChainLevel, type Forecast } from './planForecast';
 import { PlanRecord } from './PlanRecord';
 import { PAST_RUNS_SAMPLE } from './planRuns';
 import { StatusChip, StepPanel } from './StepPanel';
+import { useMinute } from './useMinute';
 import styles from './EnginePlanView.module.css';
 
 const SAMPLE: Source = { state: 'sample', asOf: null };
@@ -35,20 +35,32 @@ function clockText(time: number, now: number): string {
   }).format(time);
 }
 
+/** Clock times for the range. Apart, so that only this line is drawn again when the minute changes. */
+function IfItStartsNow({ early, late }: { early: number; late: number }) {
+  const now = useMinute();
+  const at = (hours: number) => clockText(now + hours * 3_600_000, now);
+  return <Meta>{`If it starts now: ${at(early)} to ${at(late)}`}</Meta>;
+}
+
+const isOpen = (task: PlanTask | undefined) => task !== undefined && task.status !== 'complete';
+
+/** Ready, with nothing open before it: the only thing missing is the owner. */
+const waitsForOwner = (task: PlanTask, plan: PlanDataset) =>
+  task.status === 'ready' && !task.dependsOn.some((id) => isOpen(plan.tasks.find((item) => item.id === id)));
+
 /** The answer: whether it finishes, how long that takes, and who has to move first. */
 function Headline({
   forecast,
-  steps,
+  plan,
   waiting,
 }: {
   forecast: Forecast;
-  steps: number;
+  plan: PlanDataset;
   waiting: readonly string[];
 }) {
-  const now = useNow();
+  const steps = plan.tasks.length;
   if (forecast.state === 'known') {
     const { early, middle, late } = forecast.finish;
-    const at = (hours: number) => clockText(now + hours * 3_600_000, now);
     return (
       <div className={styles.headline} data-testid="plan-finish">
         <BigNumber
@@ -62,7 +74,7 @@ function Headline({
           }
         />
         <p>{`8 of 10 draws: ${hoursText(early)} to ${hoursText(late)}`}</p>
-        <Meta>{`If it starts now: ${at(early)} to ${at(late)}`}</Meta>
+        <IfItStartsNow early={early} late={late} />
       </div>
     );
   }
@@ -77,20 +89,47 @@ function Headline({
         />
       </div>
     );
-  if (forecast.state === 'stuck')
+  if (forecast.state === 'stuck') {
+    const loops = loopsOf(plan.tasks);
     return (
       <div className={styles.headline} data-testid="plan-finish">
         <StateChip tone="fail">This plan cannot finish</StateChip>
-        <p>{`${listed(forecast.ids)} wait for each other.`}</p>
-        <Meta>Take one of the red links out.</Meta>
+        {loops.map((ids) => (
+          <p key={ids[0]}>{ids.length > 1 ? `${listed(ids)} wait for each other.` : `${ids[0]} waits for itself.`}</p>
+        ))}
+        <Meta>{loops.length > 1 ? 'Take one red link out of each loop.' : 'Take one of the red links out.'}</Meta>
       </div>
     );
+  }
   return (
     <div className={styles.headline} data-testid="plan-finish" data-known="false">
       <BigNumber label="Finishes in" value={null} />
     </div>
   );
 }
+
+/** What one level of the chain waits for, in words. Steps that wait for different things get their own line. */
+function wordsOf(level: ChainLevel, plan: PlanDataset): { tone: 'wait' | 'idle' | 'fail'; text: string }[] {
+  if (level.loop)
+    return [{ tone: 'fail', text: level.ids.length > 1 ? `${listed(level.ids)}: a loop` : `${level.ids[0]} waits for itself` }];
+  if (level.waitsFor.length) return [{ tone: 'idle', text: `${listed(level.ids)} after ${listed(level.waitsFor)}` }];
+  const owner = level.ids.filter((id) => waitsForOwner(plan.tasks.find((task) => task.id === id)!, plan));
+  const rest = level.ids.filter((id) => !owner.includes(id));
+  return [
+    ...(owner.length
+      ? [{ tone: 'wait' as const, text: `${listed(owner)} ${owner.length > 1 ? 'wait' : 'waits'} for you` }]
+      : []),
+    ...(rest.length
+      ? [{ tone: 'idle' as const, text: `${listed(rest)}: nothing before ${rest.length > 1 ? 'them' : 'it'}, not marked ready` }]
+      : []),
+  ];
+}
+
+const toProve = (task: PlanTask) => {
+  const open = task.acceptance.filter((item) => !item.met).length;
+  if (!task.acceptance.length) return 'no pass conditions';
+  return open ? `${open} to prove` : 'all proven';
+};
 
 /** What has to end first, the root cause on top. Follows the pointer; without it, the whole plan. */
 function InTheWay({
@@ -110,31 +149,32 @@ function InTheWay({
   const byId = new Map(plan.tasks.map((task) => [task.id, task]));
   const first = chain[0]?.ids[0];
   const own = target ? byId.get(target) : undefined;
+  const early = own?.status === 'complete' ? own.dependsOn.filter((id) => isOpen(byId.get(id))) : [];
   return (
     <section className={styles.way} aria-label="What is in the way" data-testid="plan-chain" data-target={target ?? 'finish'}>
       <h3>{own ? `What blocks ${own.id}` : 'In the way of the finish'}</h3>
       {own?.status === 'complete' ? (
-        <StateChip tone="ok">Nothing. It is done.</StateChip>
+        <>
+          <StateChip tone="ok">Nothing. It is done.</StateChip>
+          {early.length ? <Meta>{`${listed(early)} should have ended first, and ${early.length > 1 ? 'are' : 'is'} still open.`}</Meta> : null}
+        </>
       ) : chain.length ? (
         <ol>
           {chain.map((level) => {
-            const ready = level.ids.every((id) => byId.get(id)?.status === 'ready');
             const questions = plan.questions.filter(
               (item) => item.status === 'open' && level.ids.includes(item.linkedTaskId),
             );
             return (
               <li key={level.ids.join(' ')} data-own={level.ids.includes(target ?? '') || undefined}>
-                <StateChip tone={level.loop ? 'fail' : ready ? 'wait' : 'idle'}>
-                  {level.loop
-                    ? `${listed(level.ids)}: a loop`
-                    : ready
-                      ? `${listed(level.ids)} ${level.ids.length > 1 ? 'wait' : 'waits'} for you`
-                      : `${listed(level.ids)} after ${listed(level.waitsFor)}`}
-                </StateChip>
+                {wordsOf(level, plan).map(({ tone, text }) => (
+                  <StateChip key={text} tone={tone}>
+                    {text}
+                  </StateChip>
+                ))}
                 {wide
                   ? level.ids.map((id) => (
                       <Meta key={id} className={styles.wayNote}>
-                        {`${id} ${byId.get(id)!.title} · ${byId.get(id)!.acceptance.filter((item) => !item.met).length} to prove`}
+                        {`${id} ${byId.get(id)!.title} · ${toProve(byId.get(id)!)}`}
                       </Meta>
                     ))
                   : null}
@@ -148,7 +188,7 @@ function InTheWay({
           })}
         </ol>
       ) : (
-        <Meta>Nothing is open.</Meta>
+        <Meta>{plan.tasks.length ? 'Nothing. Every step is done.' : 'Nothing is open.'}</Meta>
       )}
       {first && first !== selectedId ? (
         <Btn className={styles.wayButton} action={show} arg={first}>
@@ -209,7 +249,7 @@ function ProofLedger({
                       data-testid={`plan-task-${task.id}`}
                       onClick={() => onPick(task.id)}
                     />
-                    <Conditions task={task} plan={plan} wide={wide} />
+                    <Conditions task={task} plan={plan} />
                     <span className={styles.proofState}>
                       <StatusChip status={task.status} />
                     </span>
@@ -223,9 +263,10 @@ function ProofLedger({
   );
 }
 
-function Conditions({ task, plan, wide }: { task: PlanTask; plan: PlanDataset; wide: boolean }) {
+function Conditions({ task, plan }: { task: PlanTask; plan: PlanDataset }) {
   const from = (text: string) =>
-    plan.findings.find((finding) => finding.linkedTaskId === task.id && finding.criterionAdded === text);
+    plan.findings.find((finding) => finding.linkedTaskId === task.id && finding.criterionAdded === text)?.id;
+  if (!task.acceptance.length) return <Meta className={styles.noCriteria}>No pass conditions</Meta>;
   return (
     <ul className={styles.criteria} aria-label={`Pass conditions of ${task.id}`}>
       {task.acceptance.map((criterion) => (
@@ -235,7 +276,12 @@ function Conditions({ task, plan, wide }: { task: PlanTask; plan: PlanDataset; w
             <span className="sr-only">{criterion.met ? 'Proven: ' : 'Open: '}</span>
             <span>{criterion.text}</span>
           </span>
-          {wide && from(criterion.text) ? <Meta>{`from ${from(criterion.text)!.id}`}</Meta> : null}
+          {from(criterion.text) ? (
+            <Meta>
+              <span className="sr-only">Added by finding </span>
+              {from(criterion.text)}
+            </Meta>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -249,7 +295,7 @@ function PastRuns({ plan, forecast }: { plan: PlanDataset; forecast: Forecast })
   if (!open.length)
     return (
       <Empty title="No step is open">
-        <Meta>Past runs are compared for open steps only.</Meta>
+        <p>Past runs are compared for open steps only.</p>
       </Empty>
     );
   return (
@@ -296,7 +342,7 @@ export function EnginePlanView() {
   const selected = plan.tasks.find((task) => task.id === selectedId) ?? null;
   const tasks = useMemo(() => plan.tasks.map((task) => ({ ...task, note: task.scope })), [plan]);
   const forecast = useMemo(() => forecastPlan(plan.tasks, PAST_RUNS_SAMPLE), [plan]);
-  const waiting = plan.tasks.filter((task) => task.status === 'ready').map((task) => task.id);
+  const waiting = plan.tasks.filter((task) => waitsForOwner(task, plan)).map((task) => task.id);
   const chain = useMemo(
     () => (pointedId ? new Set(blockChain(plan.tasks, pointedId).flatMap((level) => level.ids)) : null),
     [plan, pointedId],
@@ -336,7 +382,7 @@ export function EnginePlanView() {
   );
   useEffect(() => registerActions([show]), [show]);
 
-  const headline = <Headline forecast={forecast} steps={plan.tasks.length} waiting={waiting} />;
+  const headline = <Headline forecast={forecast} plan={plan} waiting={waiting} />;
   const way = <InTheWay plan={plan} target={pointedId} selectedId={selectedId} wide={wide} show={show} />;
   const order = (
     <LaneGraph
@@ -399,8 +445,8 @@ export function EnginePlanView() {
           {selected ? (
             <StepPanel plan={plan} task={selected} runs={PAST_RUNS_SAMPLE[selected.id]} wide={wide} />
           ) : (
-            <Empty title="No step picked">
-              <p>Pick a step in the graph.</p>
+            <Empty title={plan.tasks.length ? 'No step picked' : 'No step to show'}>
+              <p>{plan.tasks.length ? 'Pick a step in the graph.' : 'The plan has no steps.'}</p>
             </Empty>
           )}
         </Panel>
@@ -409,16 +455,26 @@ export function EnginePlanView() {
           title="Proof"
           source={SAMPLE}
           className={styles.proof}
-          actions={<Meta>{`${conditions.filter((item) => item.met).length} of ${conditions.length} proven`}</Meta>}
+          actions={
+            conditions.length ? (
+              <Meta>{`${conditions.filter((item) => item.met).length} of ${conditions.length} proven`}</Meta>
+            ) : null
+          }
         >
-          <ProofLedger
-            plan={plan}
-            role={role}
-            selectedId={selected?.id ?? null}
-            wide={wide}
-            onRole={pickRole}
-            onPick={pickTask}
-          />
+          {plan.tasks.length ? (
+            <ProofLedger
+              plan={plan}
+              role={role}
+              selectedId={selected?.id ?? null}
+              wide={wide}
+              onRole={pickRole}
+              onPick={pickTask}
+            />
+          ) : (
+            <Empty title="Nothing to prove">
+              <p>Each step brings its own pass conditions, and a mark here fills when one is proven.</p>
+            </Empty>
+          )}
         </Panel>
 
         {wide ? (

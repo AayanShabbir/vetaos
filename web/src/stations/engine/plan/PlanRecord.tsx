@@ -1,13 +1,15 @@
 /** What the whole plan rests on, for windows wide enough to keep it beside the graph. */
 import { KeyValue, Meta, Row, SectionTitle, StateChip } from '../../../components/kit/kit';
 import type { PlanDataset } from '../../../data/enginePlan';
-import { FindingBlock } from './StepPanel';
+import { FindingBlock, NoSource } from './StepPanel';
 import styles from './EnginePlanView.module.css';
 
 export function PlanRecord({ plan, onPick }: { plan: PlanDataset; onPick: (id: string) => void }) {
+  const checks = plan.tasks.flatMap((task) => (task.checks ?? []).map((check) => ({ ...check, task: task.id })));
   return (
     <div className={styles.record}>
       <SectionTitle>Questions</SectionTitle>
+      {plan.questions.length ? null : <Meta>No question asked</Meta>}
       <div>
         {plan.questions.map((question) => (
           <Row
@@ -24,6 +26,7 @@ export function PlanRecord({ plan, onPick }: { plan: PlanDataset; onPick: (id: s
         ))}
       </div>
       <SectionTitle>Findings and sources</SectionTitle>
+      {plan.findings.length ? null : <NoSource />}
       {plan.findings.map((finding) => (
         <FindingBlock
           key={finding.id}
@@ -32,21 +35,20 @@ export function PlanRecord({ plan, onPick }: { plan: PlanDataset; onPick: (id: s
         />
       ))}
       <SectionTitle>Verification checks</SectionTitle>
+      {checks.length ? null : <Meta>No check defined</Meta>}
       <ul className={styles.checks}>
-        {plan.tasks.flatMap((task) =>
-          (task.checks ?? []).map((check) => (
-            <li key={check.id}>
-              <strong>{`${check.id} · ${check.text}`}</strong>
-              <Meta>{`${task.id} · ${check.result ?? 'Not run yet'}`}</Meta>
-            </li>
-          )),
-        )}
+        {checks.map((check) => (
+          <li key={check.id}>
+            <strong>{`${check.id} · ${check.text}`}</strong>
+            <Meta>{`${check.task} · ${check.result ?? 'No result recorded'}`}</Meta>
+          </li>
+        ))}
       </ul>
       <SectionTitle>Dispatch</SectionTitle>
       <KeyValue
         rows={[
           ['State', 'Not dispatched'],
-          ['Next step', plan.dispatch.scopeTaskIds.join(' · ')],
+          ['Next step', plan.dispatch.scopeTaskIds.join(' · ') || 'No step yet'],
           ['Role', plan.dispatch.assignedRole],
           ['Harness', plan.dispatch.harness],
         ]}

@@ -1,8 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { listActions, pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
 import { PLAN_SAMPLE, planFixture, type PlanDataset, type PlanTask } from '../../../data/enginePlan';
+import { ForecastGraph } from '../plan/ForecastGraph';
+import { forecastPlan } from '../plan/planForecast';
+import { PAST_RUNS_SAMPLE } from '../plan/planRuns';
+import { useMinute } from '../plan/useMinute';
 
 function renderPlan() {
   return render(
@@ -14,12 +18,20 @@ function renderPlan() {
 
 const planWith = (tasks: PlanTask[]): PlanDataset => ({ ...PLAN_SAMPLE, tasks });
 
+/** The sample plan with some of its steps changed. */
+const change = (changes: Record<string, Partial<PlanTask>>, extra: PlanTask[] = []) =>
+  vi
+    .spyOn(planFixture, 'getPlan')
+    .mockReturnValue(planWith([...PLAN_SAMPLE.tasks.map((task) => ({ ...task, ...changes[task.id] })), ...extra]));
+
 const taskRows = () => document.querySelectorAll('[data-testid^="plan-task-"]');
 
 describe('Engine Plan', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it('registers the Plan tab and renders role groups, the flow graph and the inspector', () => {
@@ -192,6 +204,144 @@ describe('Engine Plan', () => {
     renderPlan();
     expect(screen.getByTestId('plan-finish')).toHaveTextContent('8 of 8 steps done');
     expect(document.querySelectorAll('[data-testid^="flow-node-"]')).toHaveLength(8);
+  });
+
+  it('marks only the loop red, not the step that waits for it', () => {
+    change({ 'P-06': { dependsOn: ['P-05', 'P-07'] }, 'P-07': { dependsOn: ['P-05', 'P-06'] } });
+    renderPlan();
+    expect(screen.getByTestId('plan-finish')).toHaveTextContent('P-06 and P-07 wait for each other');
+    expect(screen.getByTestId('plan-finish')).not.toHaveTextContent('P-08');
+    expect(document.querySelectorAll('svg g[data-tone="fail"]')).toHaveLength(2);
+    expect(screen.getByTestId('flow-edge-P-07-P-06').firstChild).toHaveAttribute('data-loop');
+    expect(screen.getByTestId('flow-edge-P-06-P-08').firstChild).not.toHaveAttribute('data-loop');
+    expect(screen.getByTestId('plan-chain')).toHaveTextContent('P-08 after P-06 and P-07');
+  });
+
+  it('draws a step that was done before what it depends on, and says so', () => {
+    change({ 'P-01': { dependsOn: ['P-05'] } });
+    renderPlan();
+    expect(screen.getByTestId('flow-edge-P-05-P-01').querySelector('path')!.getAttribute('d')).toMatch(/^M\d/);
+    fireEvent.pointerEnter(screen.getByTestId('flow-node-P-01'));
+    expect(screen.getByTestId('plan-chain')).toHaveTextContent('P-05 should have ended first, and is still open.');
+  });
+
+  it('does not count pass conditions that are not there as 0 of 0', () => {
+    change({ 'P-02': { acceptance: [] }, 'P-06': { acceptance: [] } });
+    renderPlan();
+    expect(screen.getByTestId('flow-node-P-06')).toHaveAccessibleName(/No pass conditions\./);
+    expect(screen.getByTestId('flow-node-P-06')).toHaveTextContent('no pass conditions');
+    fireEvent.click(screen.getByTestId('flow-node-P-06'));
+    expect(screen.getByTestId('panel-plan')).not.toHaveTextContent(/0\/0|0 of 0/);
+    cleanup();
+
+    const tasks = PLAN_SAMPLE.tasks.map((task) => ({ ...task, acceptance: undefined }));
+    render(
+      <ForecastGraph
+        tasks={tasks}
+        forecast={forecastPlan(tasks, PAST_RUNS_SAMPLE)}
+        selectedId={null}
+        chain={null}
+        onPick={() => {}}
+        onPoint={() => {}}
+        headline={null}
+        reason={null}
+        small={null}
+      />,
+    );
+    expect(screen.getByTestId('flow-node-P-06')).toHaveAccessibleName(/Pass conditions not known\./);
+    expect(screen.getByTestId('flow-node-P-06')).toHaveTextContent('conditions not known');
+  });
+
+  it('never leaves out what a step waits for', () => {
+    change({ 'P-05': { status: 'waiting' }, 'P-06': { status: 'ready' } });
+    renderPlan();
+    const chain = screen.getByTestId('plan-chain');
+    expect(chain).toHaveTextContent('P-05: nothing before it, not marked ready');
+    // Ready is not enough while something before it is open.
+    expect(chain).toHaveTextContent('P-06 and P-07 after P-05');
+    expect(screen.getByTestId('flow-node-P-06')).toHaveTextContent('waits for P-05');
+    expect(screen.getByTestId('plan-finish')).toHaveTextContent('from now');
+  });
+
+  it('names the pass condition that a finding added, and the steps on both sides', () => {
+    renderPlan();
+    fireEvent.click(screen.getByTestId('plan-task-P-03'));
+    expect(
+      screen.getByText('Adds a pass condition to P-05: List each included file and its purpose.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Pass conditions of P-05' })).toHaveTextContent('Added by finding F-01');
+    fireEvent.click(screen.getByTestId('plan-task-P-05'));
+    const panel = within(screen.getByTestId('plan-inspector'));
+    expect(panel.getByText('P-06 · Build export action')).toBeInTheDocument();
+    expect(panel.getByText('P-07 · Build review list')).toBeInTheDocument();
+    expect(panel.getByText('P-03 · Compare bundle contents')).toBeInTheDocument();
+  });
+
+  it('shows every panel of an ultrawide window as a sample too', () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      matches: media.includes('2400px'),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderPlan();
+    const panels = [...screen.getByTestId('panel-plan').querySelectorAll(':scope > section')];
+    expect(panels).toHaveLength(5);
+    expect(screen.getByRole('heading', { name: 'Past runs' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Plan record' })).toBeInTheDocument();
+    for (const panel of panels) expect(panel).toHaveAttribute('data-state', 'sample');
+  });
+
+  it('says what is missing when the plan has no steps, without a zero', () => {
+    vi.spyOn(planFixture, 'getPlan').mockReturnValue({ ...planWith([]), questions: [], findings: [], sources: [] });
+    renderPlan();
+    expect(screen.getByTestId('plan-finish')).toHaveTextContent('not known');
+    expect(screen.getByTestId('plan-no-steps')).toHaveTextContent('Nothing to finish yet');
+    expect(screen.getByText('Nothing to prove')).toBeInTheDocument();
+    expect(screen.getByTestId('panel-plan')).not.toHaveTextContent(/0 of 0|Every step is done/);
+  });
+
+  it('keeps the critical path in a plan with ten open steps', () => {
+    const extra = [9, 10, 11, 12, 13, 14].map((n) => ({
+      ...PLAN_SAMPLE.tasks[6]!,
+      id: `P-${String(n).padStart(2, '0')}`,
+      dependsOn: ['P-08'],
+    }));
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1151);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(460);
+    const tasks = [...PLAN_SAMPLE.tasks, ...extra];
+    const runs = { ...PAST_RUNS_SAMPLE, ...Object.fromEntries(extra.map((task) => [task.id, [1, 2]])) };
+    render(
+      <ForecastGraph
+        tasks={tasks}
+        forecast={forecastPlan(tasks, runs)}
+        selectedId={null}
+        chain={null}
+        onPick={() => {}}
+        onPoint={() => {}}
+        headline={null}
+        reason={null}
+        small={<p>too small</p>}
+      />,
+    );
+    expect(screen.queryByText('too small')).toBeNull();
+    expect(screen.getByTestId('plan-critical-path')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-testid^="flow-node-"]')).toHaveLength(14);
+  });
+
+  it('moves its clock once a minute, and not while the tab is hidden', () => {
+    vi.useFakeTimers({ now: new Date(2026, 0, 5, 9, 0, 30) });
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { unmount } = renderHook(() => useMinute());
+    expect(vi.getTimerCount()).toBe(1);
+    hidden.mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(vi.getTimerCount()).toBe(0);
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('exposes a typed data source a GitHub backend can replace', () => {
