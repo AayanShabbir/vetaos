@@ -31,13 +31,14 @@ import {
   engineNeeds,
   formatSavedClock,
   lifeBrief,
+  mixedSource,
   nextAction,
   SAMPLE,
   schoolSource,
   weekModel,
 } from './lifeHomeModel';
 import { selectLife } from './lifeSelection';
-import { computeDueUrgency } from './lifeTodayHelpers';
+import { computeDueUrgency, nextReasons } from './lifeTodayHelpers';
 import home from './LifeHome.module.css';
 import styles from './LifeStation.module.css';
 
@@ -66,7 +67,11 @@ function LifeNow({ now, actions }: { now: Date; actions: LifeActions }) {
     { id: 'glance-agents', value: String(engineNeeds().needs), unit: '', label: 'Need you' },
   ];
   return (
-    <Panel title="Now" source={schoolSource(schoolDueItems)} className={home.now}>
+    <Panel
+      title="Now"
+      source={mixedSource(SAMPLE, schoolSource(schoolDueItems))}
+      className={home.now}
+    >
       <div className={home.next}>
         <h3 data-testid="life-next-title" title={next.title}>
           {next.title}
@@ -82,6 +87,14 @@ function LifeNow({ now, actions }: { now: Date; actions: LifeActions }) {
       >
         Open School board
       </Btn>
+      <dl className={home.reasons} data-testid="life-next-reasons">
+        {nextReasons(weekModel(LIFE_WEEK_DAYS, now), now).map(([label, text]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
       <div className={`${home.glances} life-glance`} role="listbox" aria-label="Counts">
         {glances.map(({ id, value, unit, label }) => (
           <LifeOption key={id} id={id} label={label} className={`${home.glance} life-glance-stat`}>

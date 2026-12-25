@@ -169,7 +169,7 @@ function GoalLadders({ groups, now }: { groups: GoalGroup[]; now: Date }) {
   return (
     <Panel hero title="Ladders" source={goalsSource(groups)} className={styles.goalHero}>
       <header className={styles.paneHead}>
-        <div>
+        <div className={styles.paneName}>
           <h1 className={`${styles.paneTitle} life-section-title`}>Goals</h1>
           <span className={`${styles.muted} life-section-date`}>{formatLifeWeekRange(now)}</span>
         </div>

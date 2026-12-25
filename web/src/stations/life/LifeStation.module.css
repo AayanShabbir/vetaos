@@ -242,6 +242,16 @@
   color: var(--text-secondary);
 }
 
+/* The title can hold the focus after a change of tab. The frame goes round the title and its date, not between them. */
+.paneTitle:focus-visible {
+  outline: none;
+}
+
+.paneName:has(> .paneTitle:focus-visible) {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 3px;
+}
+
 .paneVerdict {
   flex: 1;
   min-width: 240px;
@@ -655,7 +665,9 @@ button.ladder:focus-visible {
 
 /* All rows are the same height, so the four lists share their lines and each one ends on a whole row. */
 .goalList {
-  --row: round(down, clamp(var(--least, 65px), 100cqh / var(--count, 1), 65px), 1px);
+  /* How many rows have room; tan(atan2()) divides two lengths. Whole rows then fill the list. */
+  --fit: round(down, tan(atan2(100cqh, var(--least, 65px))), 1);
+  --row: round(down, clamp(100cqh / var(--fit), 100cqh / var(--count, 1), 65px), 1px);
 
   display: grid;
   grid-auto-rows: var(--row);

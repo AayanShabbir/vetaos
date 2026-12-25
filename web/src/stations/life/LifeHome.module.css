@@ -18,11 +18,11 @@
 }
 
 .now {
-  grid-area: 1 / 1 / span 7 / span 1;
+  grid-area: 1 / 1 / span 8 / span 1;
 }
 
 .due {
-  grid-area: 8 / 1 / span 11 / span 1;
+  grid-area: 9 / 1 / span 10 / span 1;
 }
 
 .stations {
@@ -84,9 +84,33 @@
   width: 100%;
 }
 
+/* What speaks for doing it now: the week so far, and the time that is kept for it. The rows take the room that is left. */
+.reasons {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: minmax(20px, 1fr);
+  margin: 0 -8px;
+}
+
+.reasons > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  padding: 0 8px;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.reasons dt {
+  color: var(--text-secondary);
+}
+
+.reasons dd {
+  margin: 0;
+}
+
 .glances {
   display: flex;
-  margin: auto -8px -8px;
+  margin: -8px;
   border-top: 1px solid var(--hv-edge-dim);
 }
 
@@ -116,9 +140,10 @@
   container-type: size;
 }
 
-/* A row is cut at the end of a list only when it scrolls, so the list ends on a whole row. */
+/* Whole rows fill the list. `--fit` is how many rows of 45px have room; tan(atan2()) divides two lengths. */
 .dueList {
-  --row: round(down, clamp(45px, 100cqh / var(--count, 1), 72px), 1px);
+  --fit: round(down, tan(atan2(100cqh, 45px)), 1);
+  --row: round(down, clamp(100cqh / var(--fit), 100cqh / var(--count, 1), 72px), 1px);
 
   display: grid;
   grid-auto-rows: var(--row);
@@ -207,7 +232,9 @@
 }
 
 .stationRight {
+  max-width: 14ch;
   color: var(--text-tertiary);
+  text-align: right;
 }
 
 /* Body: the verdict over the figure, the chosen muscle under it */
@@ -494,11 +521,11 @@ button.region.region[aria-pressed='true'] {
 /* A tall screen has room for the lists, not for more air in the short panels. */
 @media (height >= 1200px) {
   .now {
-    grid-row: 1 / span 5;
+    grid-row: 1 / span 6;
   }
 
   .due {
-    grid-row: 6 / span 12;
+    grid-row: 7 / span 11;
   }
 
   .stations {
@@ -512,7 +539,13 @@ button.region.region[aria-pressed='true'] {
 }
 
 .home:not(:has(.dueList)) .stations {
-  grid-row: 12 / -1;
+  grid-row: 13 / -1;
+}
+
+@media (height >= 1200px) {
+  .home:not(:has(.dueList)) .stations {
+    grid-row: 11 / -1;
+  }
 }
 
 .home:not(:has(.dueList)) .stationList {
