@@ -34,8 +34,7 @@ export function EngineTabIcon({ tab }: { tab: EngineTabId }) {
   if (tab === 'orbital') {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <path d="M3 12h18M12 3c4 4 4 14 0 18M12 3c-4 4-4 14 0 18" />
+        <path d="M9 9h6v6H9zM3 3h4v4H3zM17 3h4v4h-4zM3 17h4v4H3zM17 17h4v4h-4zM7 7l2 2M17 7l-2 2M7 17l2-2M17 17l-2-2" />
       </svg>
     );
   }
@@ -70,6 +69,20 @@ export function EngineTabIcon({ tab }: { tab: EngineTabId }) {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4 20V11h4v9M10 20V4h4v16M16 20v-6h4v6M3 20h18" />
+      </svg>
+    );
+  }
+  if (tab === 'stream') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 5h7M14 5h7M3 10h12M19 10h2M3 15h4M11 15h10M3 20h9M16 20h5" />
+      </svg>
+    );
+  }
+  if (tab === 'github') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 3h4v4H4zM4 17h4v4H4zM16 17h4v4h-4zM6 7v10M18 17V9l-4-4h-3M13 2l-3 3 3 3" />
       </svg>
     );
   }

@@ -7,7 +7,7 @@ import styles from './EngineSidebar.module.css';
 import { useStation } from './useStation';
 
 export const SIDEBAR_GROUPS: ReadonlyArray<{ label: string; tabs: readonly EngineTabId[] }> = [
-  { label: 'Work', tabs: ['overview', 'plan', 'pipelines', 'approval'] },
+  { label: 'Work', tabs: ['overview', 'plan', 'pipelines', 'approval', 'stream', 'github'] },
   { label: 'Machines', tabs: ['orbital', 'fleet', 'system'] },
 ];
 const FLAT_TABS = SIDEBAR_GROUPS.flatMap((group) => group.tabs);

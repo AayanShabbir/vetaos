@@ -1,0 +1,566 @@
+/* Engine > Stream: the waterfall on top, the filter that changes both, the log below. */
+.screen {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 13fr) auto minmax(0, 12fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The key that does the same as the button */
+.screen kbd,
+:has(+ .screen) button kbd {
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Hero */
+.hero > div {
+  gap: 12px;
+  overflow: hidden;
+}
+
+.facts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 24px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.fact strong {
+  color: var(--text-primary);
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.fact[data-tone='run'] > :not(:last-child) {
+  color: var(--apple-blue-label);
+}
+
+.fact[data-tone='wait'] > :not(:last-child) {
+  color: var(--hv-status-attention);
+}
+
+.fact[data-tone='fail'] > :not(:last-child) {
+  color: var(--hv-status-offline);
+}
+
+.controls {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.stage {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 328px;
+  gap: 16px;
+  min-height: 0;
+}
+
+.fall {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fallIn {
+  position: relative;
+}
+
+.over {
+  position: absolute;
+  pointer-events: none;
+}
+
+.over > * {
+  position: absolute;
+}
+
+.over svg {
+  inset: 0;
+  overflow: visible;
+}
+
+/* The ground around a mark keeps it apart from a bright cell. */
+.failed,
+.waits {
+  stroke: var(--hv-surface);
+  stroke-width: 2px;
+  paint-order: stroke;
+}
+
+.failed {
+  fill: var(--hv-status-offline);
+}
+
+.waits {
+  fill: var(--hv-status-attention);
+}
+
+.veil {
+  right: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--hv-surface) 72%, transparent);
+}
+
+/* A call that is still open reaches the present: white-hot, at the end of its lane. */
+.edge {
+  right: 0;
+  z-index: 1;
+  width: 3px;
+  background: var(--apple-blue-label);
+  filter: var(--deck-glow, none);
+}
+
+.playhead {
+  top: 0;
+  background: var(--hv-accent);
+}
+
+/* A long part of the log is a frame, so the readings under it stay in sight */
+.playhead[data-wide] {
+  background: none;
+  border: solid var(--hv-accent);
+  border-width: 0 1px;
+}
+
+.playhead[data-wide]::after {
+  position: absolute;
+  inset: 0;
+  background: var(--hv-accent);
+  content: '';
+  opacity: 0.16;
+}
+
+.playhead::before {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  border: 5px solid transparent;
+  border-top-color: var(--hv-accent);
+  border-bottom: 0;
+  content: '';
+  transform: translateX(-50%);
+}
+
+.lanes {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lanes li {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  padding-bottom: 4px;
+}
+
+.lane {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 8px minmax(0, 1fr) auto 40px 56px;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-left-color: var(--border-hairline-strong);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lane:hover {
+  border-color: var(--border-hairline-strong);
+  background: var(--surface-control-hover);
+  color: var(--text-primary);
+}
+
+.lane[aria-pressed='true'] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+  color: var(--text-primary);
+}
+
+.lane:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.laneName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.laneName span {
+  color: var(--text-secondary);
+}
+
+.lane[data-doing='running'] :is(.laneMark, .laneState) {
+  color: var(--apple-blue-label);
+}
+
+.lane[data-doing='waits'] :is(.laneMark, .laneState) {
+  color: var(--hv-status-attention);
+}
+
+.laneLines,
+.laneFailed {
+  text-align: right;
+}
+
+.laneFailed {
+  color: var(--hv-status-offline);
+}
+
+/* Filter */
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filter > label {
+  flex: 1 1 240px;
+  max-width: 420px;
+  background: var(--hv-surface);
+}
+
+.matches {
+  margin-left: auto;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Below: the log, and what stands out in it */
+.below {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 328px;
+  gap: 8px;
+  min-height: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.failures {
+  flex: 1 1 0;
+}
+
+.detail {
+  flex: 1.4 1 0;
+}
+
+.log > div {
+  gap: 0;
+  padding: 4px 0 0;
+  overflow: hidden;
+}
+
+.log {
+  --columns: 88px 56px 88px 72px minmax(0, 1fr) 72px;
+}
+
+.log:has([data-wide]) {
+  --columns: 88px 56px 64px 88px 72px minmax(0, 1fr) 72px;
+}
+
+/* The reason of an unknown source, in a body without side space of its own */
+:where(.log, .failures) > :where(div) > span:first-child {
+  padding: 4px 16px 8px;
+}
+
+.columns,
+.row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: 12px;
+  padding: 0 16px;
+}
+
+.columns {
+  position: relative;
+  flex: none;
+  align-items: center;
+  height: 28px;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  color: var(--text-tertiary);
+}
+
+.end {
+  position: absolute;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+}
+
+.end button {
+  height: 22px;
+}
+
+.lines {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  outline: none;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.row {
+  height: 20px;
+  color: var(--text-secondary);
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row > span:first-child {
+  color: var(--text-tertiary);
+}
+
+.row:hover {
+  background: var(--surface-control-hover);
+}
+
+.row:hover > span:first-child,
+.row[aria-selected='true'] > span:first-child {
+  color: var(--text-secondary);
+}
+
+.row[aria-selected='true'] {
+  background: var(--surface-node-selected);
+  box-shadow: inset 2px 0 var(--hv-accent);
+}
+
+.row:not([data-kind='output']) .text,
+.row[aria-selected='true'] .text {
+  color: var(--text-primary);
+}
+
+.took {
+  text-align: right;
+}
+
+:is(.row, .full)[data-kind='done'] :is(.kind, .fullKind) {
+  color: var(--hv-status-working);
+}
+
+.row[data-running] .kind {
+  color: var(--apple-blue-label);
+}
+
+:is(.row, .full)[data-kind='waits'] :is(.kind, .fullKind),
+.around [data-kind='waits'] {
+  color: var(--hv-status-attention);
+}
+
+:is(.row, .full)[data-kind='failed'] :is(.kind, .fullKind),
+.around [data-kind='failed'] > span:nth-child(2) {
+  color: var(--hv-status-offline);
+}
+
+.screen mark {
+  background: transparent;
+  color: var(--hv-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Failures */
+.failures > div {
+  padding-inline: 0;
+}
+
+.failList,
+.around {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fail {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 0 8px;
+  width: 100%;
+  padding: 6px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fail:hover {
+  background: var(--surface-control-hover);
+}
+
+.fail:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.fail[aria-current] {
+  background: var(--surface-node-selected);
+  box-shadow: inset 2px 0 var(--hv-accent);
+}
+
+.failAbout {
+  grid-column: 2;
+}
+
+.failMark {
+  color: var(--hv-status-offline);
+}
+
+.failText {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* Chosen line */
+.detail > div {
+  gap: 8px;
+}
+
+.full {
+  margin: 0;
+  color: var(--text-primary);
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.aboutActions {
+  display: flex;
+  gap: 8px;
+}
+
+.around {
+  padding-top: 8px;
+  border-top: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+}
+
+.around li {
+  display: grid;
+  grid-template-columns: 88px 8px minmax(0, 1fr);
+  gap: 8px;
+  height: 20px;
+  line-height: 20px;
+}
+
+.aroundText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.around [data-here] {
+  color: var(--text-primary);
+}
+
+.around [data-here] > span:first-child {
+  color: var(--hv-accent);
+}
+
+/* An ultrawide window shows more: each failure in one line, and the chosen line with more around it. */
+@media (width >= 2400px) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr) 400px;
+  }
+
+  .below {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 13fr);
+  }
+
+  .side {
+    flex-direction: row;
+  }
+
+  .failures {
+    flex: 1 1 0;
+  }
+
+  .detail {
+    flex: 1.15 1 0;
+  }
+}
+
+/* A narrow window: the side goes under the log. */
+@media (width <= 1000px) {
+  .below {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .stage {
+    grid-template-columns: minmax(0, 1fr) 232px;
+  }
+
+  .facts {
+    gap: 12px;
+  }
+
+  .laneState {
+    display: none;
+  }
+
+  .lane {
+    grid-template-columns: 8px minmax(0, 1fr) 40px 56px;
+  }
+}
