@@ -1,0 +1,47 @@
+.truth {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentcolor;
+  shape-rendering: crispedges;
+}
+
+.solid {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.truth[data-state='live'] .mark {
+  color: var(--hv-accent);
+}
+
+.truth[data-state='stale'],
+.truth[data-state='sample'] {
+  color: var(--text-secondary);
+}
+
+.truth[data-state='unknown'] {
+  color: var(--text-tertiary);
+}
+
+.word,
+.age {
+  white-space: nowrap;
+}
+
+.reason {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

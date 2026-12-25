@@ -1,0 +1,116 @@
+.field {
+  position: relative;
+}
+
+.names {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--text-secondary);
+}
+
+.names span {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.names span[data-on] {
+  color: var(--text-primary);
+}
+
+.plot {
+  position: absolute;
+  top: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.plot canvas {
+  display: block;
+}
+
+.plot::after {
+  position: absolute;
+  inset: 0;
+  background-image: var(--deck-scan, none);
+  content: '';
+  pointer-events: none;
+}
+
+.hair {
+  position: absolute;
+  top: 0;
+  bottom: -4px;
+  width: 1px;
+  background: var(--hv-accent);
+  pointer-events: none;
+}
+
+.box {
+  position: absolute;
+  border: 1px solid var(--hv-accent);
+  pointer-events: none;
+}
+
+.axis {
+  position: relative;
+  height: 20px;
+  margin-top: -4px;
+  color: var(--text-tertiary);
+}
+
+.axis > span {
+  position: absolute;
+  top: 0;
+}
+
+.axis > span::before {
+  position: absolute;
+  width: 1px;
+  height: 4px;
+  background: var(--border-hairline-strong);
+  content: '';
+}
+
+.axis > span > span {
+  position: absolute;
+  top: 6px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.axis > [data-side='start'] > span {
+  left: 0;
+  transform: none;
+}
+
+.axis > [data-side='end'] > span {
+  right: -1px;
+  transform: none;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.readout {
+  color: var(--text-secondary);
+}
+
+.readout[data-on] {
+  color: var(--text-primary);
+}
+
+/* Room for a long readout, so that the page does not jump under the pointer. */
+.waterfall[data-tight] .readout {
+  width: 100%;
+  min-height: 32px;
+}

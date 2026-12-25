@@ -1,0 +1,146 @@
+/* A point. Everything else is placed around it. */
+.radial {
+  position: absolute;
+  width: 0;
+  height: 0;
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.radial[data-within='window'] {
+  position: fixed;
+  z-index: 80;
+}
+
+/* Over a page the wheel brings its own ground, so that nothing shows through. */
+.ground {
+  position: absolute;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--hv-surface);
+}
+
+.wheel {
+  position: absolute;
+  top: -72px;
+  left: -72px;
+  overflow: visible;
+}
+
+.hub {
+  fill: none;
+  stroke: var(--hv-edge-dim);
+}
+
+.cross {
+  stroke: var(--hv-accent);
+  shape-rendering: crispedges;
+}
+
+.sector {
+  cursor: pointer;
+}
+
+.sector path {
+  fill: var(--hv-panel-elevated);
+  stroke: var(--border-hairline-strong);
+}
+
+.sector text {
+  fill: var(--text-secondary);
+  font: 500 var(--type-label-size) var(--font-mono);
+  text-anchor: middle;
+}
+
+.sector[data-on] path {
+  fill: var(--surface-node-selected);
+  stroke: var(--hv-accent);
+}
+
+.sector[data-on] text {
+  fill: var(--text-primary);
+}
+
+.sector[data-blocked] {
+  cursor: not-allowed;
+}
+
+.sector[data-blocked] path {
+  fill: transparent;
+  stroke: var(--hv-edge-dim);
+}
+
+.sector[data-blocked] text {
+  fill: var(--text-tertiary);
+}
+
+.sector[data-blocked][data-on] path {
+  stroke: var(--border-hairline-strong);
+}
+
+.item {
+  position: absolute;
+  display: block;
+}
+
+.item[data-side='right'] {
+  transform: translateY(-50%);
+}
+
+.item[data-side='left'] {
+  transform: translate(-100%, -50%);
+}
+
+.item[data-side='middle'] {
+  transform: translate(-50%, -50%);
+}
+
+.label {
+  max-width: 128px;
+  padding: 0 8px;
+  border-color: var(--border-hairline-strong);
+  background: var(--hv-surface);
+  color: var(--text-primary);
+}
+
+.label[data-on] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.label[aria-disabled='true'][data-on] {
+  border-color: var(--border-hairline-strong);
+  background: var(--hv-surface);
+  color: var(--text-secondary);
+}
+
+.words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* In the small wheel the sectors are drawn, and the buttons over them only carry focus. */
+.radial[data-compact] .item {
+  pointer-events: none;
+}
+
+.radial[data-compact] .label {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.caption {
+  position: absolute;
+  left: -68px;
+  width: 136px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.radial:not([data-compact]) .caption {
+  left: -160px;
+  width: 320px;
+}
