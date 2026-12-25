@@ -1,0 +1,263 @@
+/* The body hologram: a large stage and the table with the same facts. */
+
+.hologram {
+  container-type: size;
+  width: 100%;
+  height: 100%;
+  min-height: 480px;
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--hv-text-primary);
+}
+
+.parts {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(352px, 21%, 640px);
+  gap: 8px;
+  height: 100%;
+}
+
+.stagePanel,
+.tablePanel {
+  min-height: 0;
+}
+
+.stageBody {
+  overflow: hidden;
+  padding: 0;
+}
+
+.stagePanel > .stageBody {
+  margin: -8px -12px;
+  padding: 0;
+}
+
+.facts,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.actions {
+  gap: 4px 8px;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-void);
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.overlay,
+.leader {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.leader path {
+  fill: none;
+  stroke: var(--hv-accent);
+  stroke-width: 1px;
+}
+
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  box-sizing: border-box;
+  width: 208px;
+  padding: 8px 12px;
+  background: var(--hv-surface);
+  border: 1px solid var(--hv-accent);
+}
+
+.label strong {
+  display: block;
+  font: 500 var(--type-heading-size)/16px var(--font-mono);
+}
+
+.label dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 8px 0 4px;
+}
+
+.label dt,
+.estimate {
+  color: var(--hv-text-secondary);
+}
+
+.label dd {
+  margin: 0;
+  text-align: right;
+}
+
+.label dd span {
+  color: var(--hv-text-secondary);
+}
+
+.injury {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  padding: 0 4px;
+  color: var(--apple-red-label);
+  white-space: nowrap;
+  background: var(--hv-surface);
+  border-left: 1px solid var(--apple-red-border);
+}
+
+.gauge {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 0;
+  color: var(--hv-text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -48px);
+}
+
+.gauge b {
+  font: 400 var(--type-display-size)/32px var(--font-mono);
+  color: var(--hv-text-primary);
+}
+
+.gauge b[data-unknown] {
+  font-size: var(--type-heading-size);
+  color: var(--hv-text-secondary);
+}
+
+.gauge small {
+  position: absolute;
+  font-size: var(--type-label-size);
+}
+
+.gauge[data-edge='right'] small {
+  right: -16px;
+}
+
+/* The room stays dark in the light theme, so words on it bring their own ground. */
+[data-theme='light'] .gauge > * {
+  padding: 0 4px;
+  background: var(--bg-void);
+}
+
+.heart {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--hv-text-secondary);
+  white-space: nowrap;
+  background: var(--bg-void);
+  transform: translateX(-50%);
+}
+
+.flat {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(440px, 48%);
+  color: var(--hv-text-secondary);
+  transform: translate(-50%, -50%);
+}
+
+.flat p {
+  margin: 0 0 24px;
+}
+
+.flat ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flat li {
+  display: grid;
+  grid-template-columns: 112px 1fr 56px;
+  gap: 8px;
+  align-items: center;
+}
+
+.flat li > :last-child {
+  text-align: right;
+}
+
+/* Thin bars, as on the ladders. */
+.flat i {
+  height: 16px;
+  background: repeating-linear-gradient(90deg, var(--hv-text-secondary) 0 1px, transparent 1px 4px) 0 0 / var(--load)
+    100% no-repeat;
+  border-left: 1px solid var(--hv-text-secondary);
+}
+
+.hurt {
+  color: var(--apple-red-label);
+}
+
+/* The three number columns line up on the right, also when one of them says Unknown. */
+.tablePanel :is(th, td):not(:first-child) {
+  text-align: right;
+}
+
+.legend {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 8px;
+  color: var(--hv-text-secondary);
+  list-style: none;
+}
+
+.legend li {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.legend i {
+  height: 8px;
+}
+
+/* Too narrow for two columns: the stage first, the table under it, and the part scrolls. */
+@container (width < 1000px) {
+  .parts {
+    grid-template: 76cqh auto / minmax(0, 1fr);
+    overflow: auto;
+  }
+}

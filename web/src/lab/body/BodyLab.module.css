@@ -1,0 +1,29 @@
+.lab {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  box-sizing: border-box;
+  height: 100dvh;
+  padding: 8px;
+  background: var(--bg-void);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.bar h1 {
+  margin: 0;
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.stats {
+  margin-left: auto;
+}
+
+.hero {
+  min-height: 0;
+}
