@@ -45,9 +45,22 @@ pub struct CommandConfig {
     pub env: Vec<String>,
     pub timeout_seconds: u64,
     pub max_output_bytes: usize,
+    /// Without its success there is no pass.
+    #[serde(default = "yes")]
+    pub required: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Config {
+    pub fn read(path: &Path) -> Result<Self, Error> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|err| Error::Config(format!("the file cannot be read: {err}")))?;
+        Self::parse(&text)
+    }
+
     pub fn parse(text: &str) -> Result<Self, Error> {
         let config: Self = toml::from_str(text).map_err(|err| Error::Config(err.to_string()))?;
         let bad = |why: &str| Err(Error::Config(why.to_string()));

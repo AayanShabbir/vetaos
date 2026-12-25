@@ -6,7 +6,8 @@
 max_diff_bytes = 2097152
 
 [agent]
-# {prompt} must be one whole argument. {schema} is the path of the answer's JSON schema.
+# {prompt} must be one whole argument. {schema} is the path of the answer's JSON schema, {work} the
+# throwaway folder the agent works in.
 # agy refuses --json-schema without --output-format json (seen with 1.6.4).
 argv = [
   "agy",
@@ -25,7 +26,8 @@ max_output_bytes = 1048576
 
 # Commands run in this order in one throwaway copy of head. They run code of the change:
 # keep every secret out of `env`. typecheck, lint, tests, contrast and sizes are always in the
-# result; one that is missing here is recorded as "not run".
+# result; one that is missing here is recorded as "not run". {work} is the root of the copy.
+# Without the success of every command here there is no pass. `required = false` turns that off for one.
 
 [[command]]
 name = "install"

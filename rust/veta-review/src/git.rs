@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
@@ -53,11 +54,18 @@ pub struct Changed {
 pub struct Git {
     program: PathBuf,
     git_dir: PathBuf,
+    /// The git folder that all working trees of the repo share.
+    common_dir: PathBuf,
     base: String,
     head: String,
     /// Every folder that belongs to the repo.
     folders: Vec<PathBuf>,
+    /// The folder with the working files, unless the repo is bare.
+    top: Option<PathBuf>,
 }
+
+/// Size and time of the files that a run must leave alone.
+pub type State = BTreeMap<PathBuf, (u64, SystemTime)>;
 
 impl Git {
     pub async fn open(repo: &Path, base: &str, head: &str) -> Result<Self, Error> {
@@ -71,28 +79,36 @@ impl Git {
         let mut git = Self {
             program: find_git()?,
             git_dir: PathBuf::new(),
+            common_dir: PathBuf::new(),
             base: base.into(),
             head: head.into(),
             folders: vec![repo.clone()],
+            top: None,
         };
-        let mut args = vec![OsString::from("-C"), repo.into()];
-        args.extend(
-            [
-                "rev-parse",
-                "--path-format=absolute",
-                "--git-dir",
-                "--git-common-dir",
-            ]
-            .map(OsString::from),
-        );
-        let found = git.call(&args, &[], Path::new("/"), 64 * 1024).await?;
+        let ask = |names: &[&str]| -> Vec<OsString> {
+            let mut args = vec!["-C".into(), repo.clone().into()];
+            args.extend(["rev-parse", "--path-format=absolute"].map(OsString::from));
+            args.extend(names.iter().map(OsString::from));
+            args
+        };
+        let folders = ask(&["--git-dir", "--git-common-dir"]);
+        let found = git.call(&folders, &[], Path::new("/"), 64 * 1024).await?;
         let found = String::from_utf8(found)
             .map_err(|_| Error::Request("the repo path is not valid UTF-8"))?;
         let [git_dir, common] = found.lines().collect::<Vec<_>>()[..] else {
             return Err(Error::Git("rev-parse gave an unexpected answer".into()));
         };
         git.git_dir = git_dir.into();
+        git.common_dir = common.into();
         git.folders.extend([git_dir.into(), common.into()]);
+        // Fails in a bare repo.
+        let top = git
+            .call(&ask(&["--show-toplevel"]), &[], Path::new("/"), 64 * 1024)
+            .await;
+        git.top = top.ok().map(|mut top| {
+            top.pop();
+            OsString::from_vec(top).into()
+        });
         let trees = git
             .read(&["worktree", "list", "--porcelain", "-z"], MAX_LIST_BYTES)
             .await?;
@@ -116,6 +132,49 @@ impl Git {
     /// `path` must be resolved, without links.
     pub fn owns(&self, path: &Path) -> bool {
         self.folders.iter().any(|folder| path.starts_with(folder))
+    }
+
+    /// Working files that are not ignored, and the files in the git folder that decide what git
+    /// does. The index is left out: a mere `git status` of somebody else rewrites it.
+    pub async fn state(&self) -> Result<State, Error> {
+        let mut paths: Vec<PathBuf> = ["HEAD", "config", "packed-refs", "hooks"]
+            .iter()
+            .flat_map(|name| [&self.git_dir, &self.common_dir].map(|dir| dir.join(name)))
+            .collect();
+        if let Ok(hooks) = fs::read_dir(self.common_dir.join("hooks")) {
+            paths.extend(hooks.flatten().map(|hook| hook.path()));
+        }
+        if let Some(top) = &self.top {
+            let mut args = self.common_args();
+            let mut tree = OsString::from("--work-tree=");
+            tree.push(top);
+            args.push(tree);
+            let list = [
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+            ];
+            args.extend(list.map(OsString::from));
+            let listing = self.call(&args, &[], top, MAX_LIST_BYTES).await?;
+            let names = listing.split(|byte| *byte == 0).filter(|n| !n.is_empty());
+            paths.extend(names.map(|name| top.join(OsStr::from_bytes(name))));
+        }
+        let look = |path: PathBuf| {
+            let info = path.symlink_metadata().ok()?;
+            Some((path, (info.len(), info.modified().ok()?)))
+        };
+        Ok(paths.into_iter().filter_map(look).collect())
+    }
+
+    /// Relative to the working files where possible.
+    pub fn short(&self, path: &Path) -> String {
+        let top = self.top.as_deref().unwrap_or(&self.git_dir);
+        path.strip_prefix(top)
+            .unwrap_or(path)
+            .to_string_lossy()
+            .into_owned()
     }
 
     pub async fn changed(&self) -> Result<Vec<Changed>, Error> {

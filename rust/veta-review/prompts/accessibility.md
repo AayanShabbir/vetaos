@@ -20,4 +20,5 @@ Your evidence: the changed components and styles, the kit in `head/web/src/compo
 
 It fails the change (block): somebody can no longer do a task that the screen offers, cannot tell what a control
 is or what state it has, or cannot read a text that matters; or something accessible became less so. Name the person
-and the step at which they are stuck. If the change has no interface, say so in `checked` and pass.
+and the step at which they are stuck. If the change has no interface, say so in
+`checked` next to the changed files, and pass.

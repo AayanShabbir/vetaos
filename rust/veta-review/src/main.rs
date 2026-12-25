@@ -41,7 +41,7 @@ async fn main() -> ExitCode {
 
 async fn run(request: &Request, config: Option<OsString>) -> Result<Overall, Error> {
     let config = match config {
-        Some(path) => Config::parse(&std::fs::read_to_string(path)?)?,
+        Some(path) => Config::read(path.as_ref())?,
         None => Config::parse(DEFAULT_CONFIG)?,
     };
     Ok(review(request, &config).await?.overall)

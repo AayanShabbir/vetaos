@@ -46,8 +46,10 @@ Answer with one JSON object and nothing around it:
 
 { "agent": "{agent}", "verdict": "pass" or "fail", "sha": "{head}", "findings": [], "checked": [], "not_checked": [] }
 
-- `verdict` is `fail` when you have at least one finding with severity `block`, otherwise `pass`.
+- `verdict` is `fail` when you have at least one finding with severity `block`, otherwise `pass`. A `fail`
+  without a block, or a block whose quote is not found, makes your whole review invalid.
 - `sha` is exactly the value above.
-- `checked` lists what you really read or compared, one short entry each.
+- `checked` lists what you really read or compared, one short entry each. Name every changed file with its full
+  path as in the diff, here or in `not_checked`. Without one changed file in `checked` your review does not count.
 - `not_checked` lists what belongs to your task but could not be judged from these files, and why. Naming a
   gap is right. Hiding one is the worst mistake you can make here.
