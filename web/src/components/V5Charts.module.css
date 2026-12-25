@@ -2,13 +2,12 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
+  padding: 12px;
   color-scheme: dark;
   color: var(--p2r3-ink-primary);
   background: var(--p2r3-surface-canvas);
   border: 1px solid var(--p2r3-edge);
-  border-radius: 6px;
-  font-family: var(--p2r3-font-ui);
+  font-family: var(--font-mono);
   font-size: var(--type-data-size);
   line-height: 18px;
   font-variant-numeric: tabular-nums;
@@ -24,8 +23,8 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: var(--type-heading-size);
-  line-height: 24px;
+  font-size: var(--type-body-size);
+  line-height: 20px;
   font-weight: 600;
 }
 
@@ -48,10 +47,9 @@
   gap: 8px;
   min-width: 0;
   margin: 0;
-  padding: 12px;
+  padding: 8px 12px;
   background: var(--p2r3-surface-panel);
   border: 1px solid var(--p2r3-edge);
-  border-radius: 6px;
 }
 
 .chartHead {
@@ -63,7 +61,7 @@
 
 .chartTitle {
   margin: 0;
-  font-size: var(--type-body-size);
+  font-size: var(--type-data-size);
   line-height: 20px;
   font-weight: 600;
 }
@@ -77,14 +75,11 @@
 
 .exampleTag {
   flex: none;
-  padding: 2px 6px;
-  color: var(--p2r3-ink-primary);
-  background: var(--p2r3-surface-raised);
+  padding: 0 4px;
+  color: var(--p2r3-ink-secondary);
   border: 1px solid var(--p2r3-edge-strong);
-  border-radius: 3px;
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
-  letter-spacing: 0.04em;
 }
 
 .answer {
@@ -115,9 +110,8 @@
   display: inline-block;
   flex: none;
   width: 14px;
-  height: 3px;
+  height: 2px;
   background: var(--p2r3-data-primary);
-  border-radius: 1px;
 }
 
 .swatchP50 {
@@ -129,18 +123,21 @@
 }
 
 .swatchP99 {
-  background: var(--p2r3-data-tertiary);
+  height: 0;
+  background: none;
+  border-top: 1px dotted var(--p2r3-data-tertiary);
 }
 
 .swatchSlo {
-  height: 2px;
-  background: repeating-linear-gradient(90deg, var(--p2r3-data-slo) 0 3px, transparent 3px 6px);
+  height: 0;
+  background: none;
+  border-top: 1px dashed var(--p2r3-data-slo);
 }
 
 .swatchGap {
   height: 9px;
-  background: repeating-linear-gradient(45deg, var(--p2r3-data-gap) 0 1px, transparent 1px 4px);
-  border: 1px solid var(--p2r3-edge-strong);
+  background: none;
+  border: 1px dashed var(--p2r3-edge-strong);
 }
 
 .swatchBar {
@@ -150,14 +147,14 @@
 
 .swatchBarPlanned {
   height: 8px;
-  background: repeating-linear-gradient(90deg, var(--p2r3-data-secondary) 0 3px, transparent 3px 6px);
-  border: 1px solid var(--p2r3-edge);
+  background: none;
+  border: 1px dashed var(--p2r3-data-secondary);
 }
 
 .swatchMarker {
-  width: 8px;
-  height: 8px;
-  background: var(--p2r3-cyan);
+  width: 7px;
+  height: 7px;
+  background: var(--p2r3-data-primary);
   transform: rotate(45deg);
 }
 
@@ -205,20 +202,20 @@
 
 .axisLabel {
   fill: var(--p2r3-ink-secondary);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 
 .axisNote {
   margin: 0;
   color: var(--p2r3-ink-secondary);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 
 .tick {
   fill: var(--p2r3-ink-tertiary);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 
@@ -235,40 +232,42 @@
 .seriesP50 {
   fill: none;
   stroke: var(--p2r3-data-secondary);
-  stroke-width: 1.8;
+  stroke-width: 1;
 }
 
 .seriesP95 {
   fill: none;
   stroke: var(--p2r3-data-primary);
-  stroke-width: 2;
+  stroke-width: 1;
 }
 
 .seriesP99 {
   fill: none;
   stroke: var(--p2r3-data-tertiary);
-  stroke-width: 1.6;
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
 }
 
 .seriesReq {
   fill: none;
   stroke: var(--p2r3-data-primary);
-  stroke-width: 2;
+  stroke-width: 1;
 }
 
 .sloLine {
   stroke: var(--p2r3-data-slo);
-  stroke-width: 1.5;
+  stroke-width: 1;
   stroke-dasharray: 5 4;
 }
 
 .sloText {
   fill: var(--p2r3-data-slo);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 
 .gapBand {
+  fill: var(--p2r3-surface-raised);
   stroke: var(--p2r3-edge-strong);
   stroke-width: 1;
   stroke-dasharray: 3 3;
@@ -276,7 +275,7 @@
 
 .gapText {
   fill: var(--p2r3-ink-primary);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
   font-weight: 600;
 }
@@ -284,12 +283,12 @@
 .zeroRing {
   fill: var(--p2r3-surface-panel);
   stroke: var(--p2r3-data-primary);
-  stroke-width: 2;
+  stroke-width: 1;
 }
 
 .markText {
   fill: var(--p2r3-ink-primary);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
   paint-order: stroke;
   stroke: var(--p2r3-chart-label-halo);
@@ -299,28 +298,18 @@
 .breachPoint {
   fill: var(--p2r3-state-danger);
   stroke: var(--p2r3-surface-panel);
-  stroke-width: 1.5;
+  stroke-width: 1;
 }
 
 .breachText {
   fill: var(--p2r3-state-danger-label);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
-}
-
-.hatchBg {
-  fill: var(--p2r3-surface-raised);
-  fill-opacity: 0.6;
-}
-
-.hatchLine {
-  stroke: var(--p2r3-data-gap);
-  stroke-width: 1.2;
 }
 
 .laneLabel {
   fill: var(--p2r3-ink-secondary);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 
@@ -328,26 +317,33 @@
   fill: var(--p2r3-data-primary);
 }
 
+.runBarRunning {
+  fill: var(--apple-blue-label);
+}
+
 .runBarPlanned {
-  fill: var(--p2r3-data-secondary);
-  fill-opacity: 0.5;
+  fill: none;
   stroke: var(--p2r3-data-secondary);
   stroke-dasharray: 3 2;
 }
 
 .runBarText {
   fill: var(--p2r3-ink-inverse);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 
+.runBarTextPlanned {
+  fill: var(--p2r3-ink-primary);
+}
+
 .runMarker {
-  fill: var(--p2r3-cyan);
+  fill: var(--p2r3-data-primary);
 }
 
 .runUnknownText {
   fill: var(--p2r3-ink-primary);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
   paint-order: stroke;
   stroke: var(--p2r3-chart-label-halo);
@@ -357,7 +353,7 @@
 .heatGrid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px;
+  gap: 2px;
 }
 
 .heatCell {
@@ -365,29 +361,23 @@
   flex-direction: column;
   gap: 2px;
   min-height: 42px;
-  padding: 5px 6px;
+  padding: 4px;
   border: 1px solid var(--p2r3-edge);
-  border-radius: 4px;
 }
 
 .heatHour {
-  color: var(--p2r3-ink-secondary);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 
 .heatValue {
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
   font-weight: 600;
 }
 
 .heatGap {
-  background: repeating-linear-gradient(
-    45deg,
-    var(--p2r3-data-gap) 0 1px,
-    transparent 1px 4px
-  );
+  background: none;
   border-style: dashed;
   border-color: var(--p2r3-edge-strong);
   color: var(--p2r3-ink-primary);
@@ -453,7 +443,6 @@
   overflow: hidden;
   background: var(--p2r3-surface-raised);
   border: 1px solid var(--p2r3-edge);
-  border-radius: 2px;
 }
 
 .budgetFill {
@@ -469,14 +458,13 @@
   width: 100%;
   height: 100%;
   color: var(--p2r3-ink-primary);
-  background: repeating-linear-gradient(45deg, var(--p2r3-data-gap) 0 1px, transparent 1px 4px);
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 
 .budgetValue {
   grid-area: value;
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
   white-space: nowrap;
 }
@@ -488,6 +476,7 @@
 }
 
 .calGap {
+  fill: none;
   stroke: var(--p2r3-edge-strong);
   stroke-width: 1;
   stroke-dasharray: 3 2;
@@ -521,7 +510,7 @@
 .calTextZero,
 .calTextLight,
 .calTextDark {
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 
@@ -538,7 +527,7 @@
 }
 
 .calTextDark {
-  fill: var(--p2r3-ink-inverse);
+  fill: var(--p2r3-data-heat-3-ink);
 }
 
 .table {
@@ -561,7 +550,7 @@
 .tableGrid {
   width: 100%;
   border-collapse: collapse;
-  font-family: var(--p2r3-font-mono);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
 }
 

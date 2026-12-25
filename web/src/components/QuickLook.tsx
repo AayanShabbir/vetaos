@@ -79,19 +79,19 @@ export function QuickLookArtwork({
 
   return (
     <svg viewBox="0 0 56 72" aria-hidden="true" focusable="false">
-      <rect x={0} y={0} width={56} height={72} fill="var(--apple-ql-paper)" />
+      <rect x={0} y={0} width={56} height={72} fill="var(--hv-panel-elevated)" />
       <rect x={0} y={0} width={56} height={4} fill={accent} />
-      <rect x={7} y={10} width={27} height={2} fill="var(--apple-ql-ink-strong)" />
-      <rect x={7} y={15} width={39} height={1} fill="var(--apple-ql-ink-faint)" />
+      <rect x={7} y={10} width={27} height={2} fill="var(--hv-text-secondary)" />
+      <rect x={7} y={15} width={39} height={1} fill="var(--hv-text-tertiary)" />
 
       {kind === 'lab' && (
         <>
-          <rect x={7} y={20} width={42} height={7} fill="var(--apple-ql-rule-bg)" />
+          <rect x={7} y={20} width={42} height={7} fill="var(--hv-card-border)" />
           {[30, 38, 46, 54, 62].map((y) => (
-            <line key={`h-${y}`} x1={7} y1={y} x2={49} y2={y} stroke="var(--apple-ql-rule)" strokeWidth="0.7" />
+            <line key={`h-${y}`} x1={7} y1={y} x2={49} y2={y} stroke="var(--hv-card-border-hover)" strokeWidth="0.7" />
           ))}
           {[7, 21, 35, 49].map((x) => (
-            <line key={`v-${x}`} x1={x} y1={30} x2={x} y2={62} stroke="var(--apple-ql-rule)" strokeWidth="0.7" />
+            <line key={`v-${x}`} x1={x} y1={30} x2={x} y2={62} stroke="var(--hv-card-border-hover)" strokeWidth="0.7" />
           ))}
         </>
       )}
@@ -101,7 +101,7 @@ export function QuickLookArtwork({
           const y = 23 + i * 11;
           return (
             <g key={`q-${i}`}>
-              <line x1={7} y1={y} x2={47} y2={y} stroke="var(--apple-ql-rule)" strokeWidth="0.7" />
+              <line x1={7} y1={y} x2={47} y2={y} stroke="var(--hv-card-border-hover)" strokeWidth="0.7" />
               {[0, 1, 2].map((j) => (
                 <circle
                   key={`c-${i}-${j}`}
@@ -109,7 +109,7 @@ export function QuickLookArtwork({
                   cy={y + 4}
                   r={1.3}
                   fill="none"
-                  stroke="var(--apple-ql-rule-mid)"
+                  stroke="var(--hv-card-border-hover)"
                   strokeWidth="0.6"
                 />
               ))}
@@ -121,13 +121,13 @@ export function QuickLookArtwork({
         [22, 34, 46, 58].map((y) =>
           [7, 29].map((x) => (
             <g key={`e-${x}-${y}`}>
-              <rect x={x} y={y} width={19} height={9} fill="var(--apple-ql-block)" />
+              <rect x={x} y={y} width={19} height={9} fill="var(--hv-card-border)" />
               <line
                 x1={x + 3}
                 y1={y + 4}
                 x2={x + 16}
                 y2={y + 4}
-                stroke="var(--apple-ql-rule)"
+                stroke="var(--hv-card-border-hover)"
                 strokeWidth="0.7"
               />
             </g>
@@ -155,20 +155,20 @@ export function QuickLookArtwork({
                 y1={23 + i * 8}
                 x2={29}
                 y2={23 + i * 8}
-                stroke="var(--apple-ql-rule)"
+                stroke="var(--hv-card-border-hover)"
                 strokeWidth="0.7"
               />
             </g>
           ))}
-          <rect x={34} y={27} width={14} height={20} fill="var(--apple-ql-block)" />
-          <line x1={36} y1={44} x2={46} y2={30} stroke="var(--apple-ql-rule)" strokeWidth="0.7" />
+          <rect x={34} y={27} width={14} height={20} fill="var(--hv-card-border)" />
+          <line x1={36} y1={44} x2={46} y2={30} stroke="var(--hv-card-border-hover)" strokeWidth="0.7" />
         </>
       )}
 
       {kind === 'calculus' && (
         <>
-          <line x1={10} y1={58} x2={48} y2={58} stroke="var(--apple-ql-axis)" strokeWidth="0.7" />
-          <line x1={14} y1={62} x2={14} y2={22} stroke="var(--apple-ql-axis)" strokeWidth="0.7" />
+          <line x1={10} y1={58} x2={48} y2={58} stroke="var(--hv-text-tertiary)" strokeWidth="0.7" />
+          <line x1={14} y1={62} x2={14} y2={22} stroke="var(--hv-text-tertiary)" strokeWidth="0.7" />
           <path
             d="M16 54 C24 54 24 43 30 42 S40 32 47 24"
             fill="none"
@@ -187,7 +187,7 @@ export function QuickLookArtwork({
               y1={y}
               x2={y === 52 ? 35 : 48}
               y2={y}
-              stroke="var(--apple-ql-rule)"
+              stroke="var(--hv-card-border-hover)"
               strokeWidth="0.7"
             />
           ))}
@@ -282,8 +282,6 @@ export function QuickLook({ item, dueDate, color, origin, onClose }: QuickLookPr
 
   if (!item) return null;
 
-  const accent = color || schoolCourseColor(item.course);
-
   return createPortal(
     <div
       className={[styles.scrim, 'school-ql-scrim', closing ? `${styles.isClosing} is-closing` : '']
@@ -300,7 +298,7 @@ export function QuickLook({ item, dueDate, color, origin, onClose }: QuickLookPr
         aria-labelledby="school-ql-title"
       >
         <header className={`${styles.header} school-ql-header`}>
-          <span className={`${styles.chip} school-ql-chip`} style={{ backgroundColor: accent }}>
+          <span className={`${styles.chip} school-ql-chip`}>
             {item.course || 'School'}
           </span>
           <h2 id="school-ql-title" className={styles.title}>
@@ -323,7 +321,10 @@ export function QuickLook({ item, dueDate, color, origin, onClose }: QuickLookPr
             aria-label="Close preview"
             onClick={triggerClose}
           >
-            ×
+            <span aria-hidden="true">×</span>
+            <kbd className={styles.key} aria-hidden="true">
+              Esc
+            </kbd>
           </button>
         </header>
         <div className={`${styles.preview} school-ql-preview`}>

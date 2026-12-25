@@ -101,7 +101,8 @@ export function Dialog({
       aria-modal="true"
       aria-label={title ? undefined : ariaLabel ?? 'Dialog'}
       aria-labelledby={title ? `${id ?? 'veta-dialog'}-title` : undefined}
-      className={[styles.dialog, surface === 'apple' ? styles.apple : styles.hud].join(' ')}
+      className={styles.dialog}
+      data-surface={surface}
       data-testid={testId}
       onCancel={(e) => {
         e.preventDefault();
@@ -131,7 +132,10 @@ export function Dialog({
               aria-label="Close dialog"
               onClick={onClose}
             >
-              ×
+              <span aria-hidden="true">×</span>
+              <kbd className={styles.key} aria-hidden="true">
+                Esc
+              </kbd>
             </button>
           </header>
         ) : null}

@@ -1,90 +1,30 @@
-/* Harness mascot motion. Transforms and opacity only; colours come from tokens. */
+/* Harness state mark: static, flat, one shape and one colour per state. */
 
 .sprite {
-  display: block;
-  position: relative;
-  z-index: 2;
+  display: grid;
+  place-items: center;
   flex: none;
   width: 100%;
   height: 100%;
-  pointer-events: auto;
+  color: var(--hv-text-tertiary);
 }
 
-.reactor,
-.body {
+.mark {
   display: block;
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 100%;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.25;
 }
 
-.body {
-  object-fit: contain;
+.sprite[data-state='working'] {
+  color: var(--apple-blue-label);
 }
 
-/* Working: busy bob. */
-.sprite[data-state='working'] .body {
-  animation: harness-sprite-busy 0.9s ease-in-out infinite;
+.sprite[data-state='attention'] {
+  color: var(--hv-status-attention);
 }
 
-/* Idle: slow breathe. */
-.sprite[data-state='idle'] .body {
-  animation: harness-sprite-breathe 3.2s ease-in-out infinite;
-}
-
-/* Attention: bounce twice, then wait. The status dot keeps the message. */
-.sprite[data-state='attention'] .body {
-  animation: harness-sprite-bounce 0.7s ease-in-out 2;
-}
-
-/* Offline: sleeping mascot, dimmed, very slow breathe. */
-.sprite[data-state='offline'] .body {
-  opacity: 0.55;
-  animation: harness-sprite-breathe 7s ease-in-out infinite;
-}
-
-/* Hover reaction: a one-shot squash and hop on the wrapper; the status never changes. */
-.sprite[data-state]:hover .reactor {
-  animation: harness-sprite-hop 0.45s ease-out 1;
-}
-
-@keyframes harness-sprite-busy {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6%); }
-}
-
-@keyframes harness-sprite-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.03); }
-}
-
-@keyframes harness-sprite-bounce {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10%); }
-}
-
-@keyframes harness-sprite-hop {
-  0% { transform: scale(1, 1) translateY(0); }
-  35% { transform: scale(1.06, 0.92) translateY(0); }
-  65% { transform: scale(0.97, 1.03) translateY(-10%); }
-  100% { transform: scale(1, 1) translateY(0); }
-}
-
-/* Paused offscreen or while the document is hidden (set by useSpritePlayback). */
-.sprite[data-state][data-paused='true'] *,
-.sprite[data-state][data-paused='true'] {
-  animation-play-state: paused;
-}
-
-/* Reduced motion freezes every mascot on its representative frame. Keep this block last. */
-@media (prefers-reduced-motion: reduce) {
-  .sprite[data-state] .reactor,
-  .sprite[data-state] .body {
-    animation: none;
-  }
-}
-
-:root[data-motion='reduced'] .sprite[data-state] .reactor,
-:root[data-motion='reduced'] .sprite[data-state] .body {
-  animation: none;
+.sprite:is([data-state='working'], [data-state='attention']) .mark {
+  fill: currentcolor;
+  stroke: none;
 }

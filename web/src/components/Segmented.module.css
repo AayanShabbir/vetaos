@@ -4,81 +4,68 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   align-items: center;
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--apple-segmented-bg);
-  font-family: var(--apple-font);
+  border: 1px solid var(--hv-card-border-hover);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-mono);
 }
 
-.inset {
-  border-radius: var(--apple-radius-6);
-  background: var(--apple-fill-tertiary);
-}
-
+/* The variants differ only where they are used; all three have one look. */
+.pill,
+.inset,
 .hud {
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: var(--glass-row-fill);
-  font-family: var(--font-ui);
+  border-radius: 0;
 }
 
 .indicator {
   position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 4px;
-  border-radius: inherit;
-  background: var(--apple-segmented-indicator-bg);
-  box-shadow: var(--apple-segmented-indicator-shadow);
-  transition: transform var(--motion-settle) var(--ease-settle);
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--hv-accent);
   pointer-events: none;
-}
-
-.hud .indicator {
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: var(--hv-glass-hover);
-  box-shadow: inset 0 0 0 1px var(--hv-edge);
 }
 
 .option {
   position: relative;
   z-index: 1;
-  min-height: 28px;
-  padding: 4px 12px;
+  min-height: 26px;
+  padding: 0 12px;
   border: 0;
-  border-radius: inherit;
+  border-radius: 0;
   background: transparent;
-  color: var(--apple-secondary-label);
+  color: var(--hv-text-secondary);
   font: inherit;
-  font-size: var(--apple-type-subhead-size);
-  line-height: var(--apple-type-subhead-line);
+  font-size: var(--type-label-size);
+  line-height: 16px;
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--motion-fast) var(--ease-settle);
+  transition: color 80ms linear;
 }
 
-.active {
-  color: var(--apple-label);
+.option:hover {
+  color: var(--hv-text-primary);
 }
 
-.hud .active {
-  color: var(--hv-accent);
+.active,
+.active:hover {
+  color: var(--hv-surface-obsidian);
+  font-weight: 600;
 }
 
 .option:disabled {
-  opacity: 0.45;
+  color: var(--hv-text-tertiary);
   cursor: not-allowed;
 }
 
 .option:focus-visible {
-  outline: 2px solid var(--apple-system-blue);
-  outline-offset: 2px;
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
 }
 
-.hud .option:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
+.active:focus-visible {
+  outline-color: var(--hv-surface-obsidian);
+  outline-offset: -3px;
 }
 
 .skeletonWrap {
@@ -86,13 +73,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .indicator,
   .option {
     transition: none;
   }
 }
 
-:root[data-motion='reduced'] .indicator,
 :root[data-motion='reduced'] .option {
   transition: none;
 }

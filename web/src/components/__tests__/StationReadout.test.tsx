@@ -11,20 +11,19 @@ const css = readFileSync(
 );
 
 describe('StationReadout shipped station frame CSS guards', () => {
-  it('uses a glass station surface, a solid state-card fallback, and a cut panel', () => {
-    expect(css).toMatch(
-      /\.station\s*\{[^}]*background:\s*color-mix\(in srgb,\s*var\(--hv-surface\)[^)]*transparent\)/s,
-    );
-    expect(css).toMatch(
-      /\.stateCard\s*\{[^}]*background:\s*color-mix\(in srgb,\s*var\(--hv-panel-solid\)/s,
-    );
-    expect(css).toMatch(/\.station\s*\{[^}]*border-radius:\s*var\(--cut-panel\) 0;/s);
-    expect(css).toMatch(/\.station\s*\{[^}]*corner-shape:\s*bevel;/s);
+  it('uses a solid square station surface and state card with 1px lines', () => {
+    for (const cls of ['station', 'stateCard']) {
+      const rule = new RegExp(`\\.${cls} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+      expect(rule).toMatch(/background:\s*var\(--hv-panel-solid\);/);
+      expect(rule).toMatch(/border:\s*1px solid var\(--hv-card-border\);/);
+    }
+    expect(css).toMatch(/\.station\s*\{[^}]*border-radius:\s*0;/s);
+    expect(css).not.toMatch(/corner-shape|backdrop-filter|box-shadow|gradient/);
   });
 
-  it('keeps a 2px --hv-focus-ring focus-visible ring on shipped controls', () => {
+  it('keeps a 1px --hv-focus-ring focus-visible ring on shipped controls', () => {
     expect(css).toMatch(
-      /\.back:focus-visible,\s*\n\.tab:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--hv-focus-ring\)/s,
+      /\.back:focus-visible,\s*\n\.tab:focus-visible\s*\{[^}]*outline:\s*1px solid var\(--hv-focus-ring\)/s,
     );
   });
 

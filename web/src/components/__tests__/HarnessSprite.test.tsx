@@ -66,12 +66,10 @@ describe('HarnessSprite via HarnessOrb', () => {
     expect(sprite).toHaveAttribute('data-state', 'attention');
   });
 
-  it('reduced motion freezes every sprite state (static CSS rule present)', () => {
+  it('has no motion in any state, so reduced motion has nothing left to freeze', () => {
     const css = readFileSync(`${process.cwd()}/src/components/HarnessSprite.module.css`, 'utf8');
-    const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
-    expect(block).toContain('.reactor');
-    expect(block).toContain('.body');
-    expect(block).toContain('animation: none');
+    expect(css).toContain('.mark');
+    expect(css).not.toMatch(/animation|transition|@keyframes/);
   });
 
   it('pauses offscreen sprites and while the document is hidden', () => {

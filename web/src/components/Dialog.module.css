@@ -3,107 +3,83 @@
   padding: 0;
   width: min(480px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
-  border: 1px solid var(--hv-border-ice-active);
-  border-radius: var(--hv-radius-sharp);
+  border: 1px solid var(--hv-card-border-hover);
+  border-radius: 0;
   background: var(--hv-panel-solid);
   color: var(--hv-text-primary);
-  box-shadow: var(--hv-glass-shadow);
-  font-family: var(--font-ui);
-  animation: dialog-in var(--hv-motion-open) var(--ease-settle) both;
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .dialog::backdrop {
   background: var(--bg-backdrop-modal);
 }
 
-.apple {
-  border: var(--apple-hairline);
-  border-radius: var(--apple-radius-16);
-  background: var(--apple-material-thick-fill);
-  color: var(--apple-label);
-  font-family: var(--apple-font);
-  box-shadow: var(--apple-ql-shadow);
-}
-
 .inner {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2);
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 12px;
+  min-height: 29px;
+  padding: 2px 4px 2px 12px;
+  border-bottom: 1px solid var(--hv-card-border);
 }
 
 .title {
   margin: 0;
-  font-size: var(--type-heading-size);
-  line-height: var(--type-heading-line);
-  font-weight: var(--type-heading-weight);
+  font: 600 var(--type-data-size)/20px var(--font-mono);
 }
 
 .closeBtn {
-  width: 32px;
-  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   background: transparent;
   color: var(--hv-text-secondary);
-  font-size: var(--type-title-size);
-  line-height: 1;
+  font: 400 var(--type-label-size)/16px var(--font-mono);
   cursor: pointer;
 }
 
 .closeBtn:hover {
-  background: var(--hv-glass-hover);
+  background: var(--hv-card-bg-hover);
   color: var(--hv-text-primary);
 }
 
 .closeBtn:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
 }
 
-.apple .closeBtn:focus-visible {
-  outline: 2px solid var(--apple-system-blue);
-  outline-offset: 2px;
+.key {
+  padding: 0 4px;
+  border: 1px solid var(--hv-card-border-hover);
+  color: var(--hv-text-tertiary);
+  font: 400 var(--type-label-size)/14px var(--font-mono);
 }
 
 .body {
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
+  padding: 12px;
 }
 
 .footer {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-1);
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--hv-card-border);
 }
 
 .skeletonWrap {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-}
-
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dialog {
-    animation: none;
-  }
+  gap: 8px;
 }

@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import {
   EVIDENCE_CHARTS_EXAMPLE,
   type CalendarCell,
@@ -78,22 +78,6 @@ function resetLabel(iso: string): string {
   if (!match) return String(iso);
   const month = MONTHS[Number(match[2]) - 1] ?? '';
   return `${Number(match[3])} ${month} · ${match[4]}:${match[5]} UTC`;
-}
-
-function useHatchId(kind: string): string {
-  const raw = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  return `v5hatch-${kind}-${raw}`;
-}
-
-function HatchPattern({ id }: { id: string }) {
-  return (
-    <defs>
-      <pattern id={id} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect width={8} height={8} className={styles.hatchBg} />
-        <line x1={0} y1={0} x2={0} y2={8} className={styles.hatchLine} />
-      </pattern>
-    </defs>
-  );
 }
 
 function ChartFrame({
@@ -179,7 +163,6 @@ function DataTable({
 const LATENCY_GEOMETRY = { width: 640, height: 240, left: 58, right: 18, top: 18, bottom: 36 };
 
 function LatencyChart({ data }: { data: EvidenceChartsData }) {
-  const hatchId = useHatchId('latency');
   const points = data.latency_throughput;
   const { width, height, left, right, top, bottom } = LATENCY_GEOMETRY;
   const plotW = width - left - right;
@@ -251,7 +234,6 @@ function LatencyChart({ data }: { data: EvidenceChartsData }) {
         ]}
       />
       <svg className={styles.svg} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Request latency in milliseconds by hour, ${data.window}; missing buckets are GAP and measured zero is marked.`}>
-        <HatchPattern id={hatchId} />
         <text x={left} y={top - 5} className={styles.axisLabel}>
           Latency (ms)
         </text>
@@ -288,7 +270,6 @@ function LatencyChart({ data }: { data: EvidenceChartsData }) {
                 y={top}
                 width={band}
                 height={plotH}
-                fill={`url(#${hatchId})`}
                 className={styles.gapBand}
               />
               <text x={x(index)} y={top + plotH / 2 + 3} textAnchor="middle" className={styles.gapText}>
@@ -346,7 +327,6 @@ function LatencyChart({ data }: { data: EvidenceChartsData }) {
 }
 
 function ThroughputChart({ data }: { data: EvidenceChartsData }) {
-  const hatchId = useHatchId('throughput');
   const points = data.latency_throughput;
   const width = 640;
   const height = 200;
@@ -404,7 +384,6 @@ function ThroughputChart({ data }: { data: EvidenceChartsData }) {
         ]}
       />
       <svg className={styles.svg} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Requests per second by hour, ${data.window}; missing buckets break the line.`}>
-        <HatchPattern id={hatchId} />
         <text x={left + plotW} y={top - 5} textAnchor="end" className={styles.axisLabel}>
           Requests (req/s)
         </text>
@@ -429,7 +408,6 @@ function ThroughputChart({ data }: { data: EvidenceChartsData }) {
                 y={top}
                 width={band}
                 height={plotH}
-                fill={`url(#${hatchId})`}
                 className={styles.gapBand}
               />
               <text x={x(index)} y={top + plotH / 2 + 3} textAnchor="middle" className={styles.gapText}>
@@ -571,8 +549,11 @@ function SwimlaneChart({ data }: { data: EvidenceChartsData }) {
                   d={`M${markerX},${centerY - 5} L${markerX + 5},${centerY} L${markerX},${centerY + 5} L${markerX - 5},${centerY} Z`}
                   className={styles.runMarker}
                 />
-                <text x={markerX + 10} y={centerY + 4} className={styles.runUnknownText}>
-                  {run.label} · duration unknown · GAP · no duration bar
+                <text x={markerX + 10} y={centerY - 3} className={styles.runUnknownText}>
+                  {run.label} · duration unknown ·{' '}
+                  <tspan x={markerX + 10} dy={15}>
+                    GAP · no duration bar
+                  </tspan>
                 </text>
               </g>
             );
@@ -589,10 +570,21 @@ function SwimlaneChart({ data }: { data: EvidenceChartsData }) {
                 y={barY}
                 width={barW}
                 height={16}
-                rx={2}
-                className={run.lane === 'queued' ? styles.runBarPlanned : styles.runBar}
+                className={
+                  run.lane === 'queued'
+                    ? styles.runBarPlanned
+                    : run.lane === 'running'
+                      ? styles.runBarRunning
+                      : styles.runBar
+                }
               />
-              <text x={barX + 5} y={barY + 12} className={styles.runBarText}>
+              <text
+                x={barX + 5}
+                y={barY + 12}
+                className={
+                  run.lane === 'queued' ? `${styles.runBarText} ${styles.runBarTextPlanned}` : styles.runBarText
+                }
+              >
                 {run.label}
               </text>
             </g>
@@ -781,13 +773,12 @@ function BudgetsChart({ data }: { data: EvidenceChartsData }) {
 }
 
 function CalendarChart({ data }: { data: EvidenceChartsData }) {
-  const hatchId = useHatchId('calendar');
   const cells = data.calendar_7x4;
   const width = 640;
-  const height = 244;
-  const left = 56;
-  const top = 28;
-  const cellW = 132;
+  const height = 252;
+  const left = 44;
+  const top = 36;
+  const cellW = 148;
   const cellH = 26;
   const byWeek = new Map<number, CalendarCell[]>();
   for (const cell of cells) {
@@ -829,8 +820,7 @@ function CalendarChart({ data }: { data: EvidenceChartsData }) {
         ]}
       />
       <svg className={styles.svg} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`7 by ${weeks.length} activity calendar in events per day; missing days are GAP and measured zero days say 0 recorded.`}>
-        <HatchPattern id={hatchId} />
-        <text x={left} y={top - 12} className={styles.axisLabel}>
+        <text x={left} y={top - 22} className={styles.axisLabel}>
           Day of week · week starting (UTC) · events per day
         </text>
         {DOWS.map((dow, index) => (
@@ -842,7 +832,7 @@ function CalendarChart({ data }: { data: EvidenceChartsData }) {
           <text
             key={week}
             x={left + weekIndex * cellW + cellW / 2}
-            y={top - 2}
+            y={top - 5}
             textAnchor="middle"
             className={styles.tick}
           >
@@ -869,9 +859,9 @@ function CalendarChart({ data }: { data: EvidenceChartsData }) {
             ? styles.calTextMissing
             : zero
               ? styles.calTextZero
-              : level === 1
-                ? styles.calTextLight
-                : styles.calTextDark;
+              : level === 3
+                ? styles.calTextDark
+                : styles.calTextLight;
           const label = missing
             ? `${shortDate(cell.date)} · GAP`
             : zero
@@ -884,9 +874,7 @@ function CalendarChart({ data }: { data: EvidenceChartsData }) {
                 y={y}
                 width={cellW - 2}
                 height={cellH - 2}
-                rx={2}
                 className={levelClass}
-                fill={missing ? `url(#${hatchId})` : undefined}
               />
               <text x={x + 5} y={y + cellH / 2 + 2} className={textClass}>
                 {label}

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CHART_PALETTE } from '../tokens/palette';
 import chamferStyles from './chamfer.module.css';
 import styles from './Chart.module.css';
@@ -121,13 +121,18 @@ declare global {
   }
 }
 
-const APPLE_BLUE = CHART_PALETTE.appleBlue;
-const INK = CHART_PALETTE.ink;
-const MUTED = CHART_PALETTE.muted;
-const GRID = CHART_PALETTE.grid;
-const AXIS_FONT = '12px Geist, system-ui, sans-serif';
+// SVG charts take the theme's own ink, so they follow dark and light.
+const SERIES = 'var(--hv-accent)';
+const INK = 'var(--hv-text-primary)';
+const MUTED = 'var(--hv-text-secondary)';
+const GRID = 'var(--hv-card-border)';
+const AXIS_FONT = "12px 'Geist Mono', ui-monospace, monospace";
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const RING_COLORS = CHART_PALETTE.ringColors;
+
+// uPlot draws on a canvas, which cannot read a CSS variable: take its value from the element.
+function themeInk(el: Element, name: string, fallback: string): string {
+  return getComputedStyle(el).getPropertyValue(name).trim() || fallback;
+}
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 
@@ -142,7 +147,7 @@ function formatNum(value: number | null | undefined, digits?: number): string {
 }
 
 function measureTextWidth(text: string): number {
-  if (typeof document === 'undefined') return text.length * 7;
+  if (typeof document === 'undefined') return text.length * 7.2;
   if (!measureCtx) {
     try {
       measureCtx = document.createElement('canvas').getContext('2d');
@@ -150,7 +155,7 @@ function measureTextWidth(text: string): number {
       measureCtx = null;
     }
   }
-  if (!measureCtx) return text.length * 7;
+  if (!measureCtx) return text.length * 7.2;
   measureCtx.font = AXIS_FONT;
   return Math.ceil(measureCtx.measureText(String(text)).width);
 }
@@ -283,6 +288,8 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
     if (!plotEl || !frameEl || !currentKnown.length || !hasUPlot || !window.uPlot) return;
 
     let chartInstance: { destroy: () => void } | null = null;
+    const muted = themeInk(plotEl, '--hv-text-secondary', CHART_PALETTE.muted);
+    const grid = themeInk(plotEl, '--hv-card-border', CHART_PALETTE.grid);
 
     if (spec.kind === 'line') {
       const min = Math.min(...currentKnown);
@@ -290,7 +297,7 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
       const preview = yTicks(min, max, 4).map((v) => formatNum(v, spec.digits));
       const ySize = axisSize(preview, 56);
       const box = plotBox(containerWidth, ySize);
-      const accent = spec.accent || APPLE_BLUE;
+      const accent = spec.accent || themeInk(plotEl, '--hv-accent', CHART_PALETTE.appleBlue);
       const opts = {
         width: box.width,
         height: box.height,
@@ -303,26 +310,26 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
             label: spec.label || 'Series',
             stroke: accent,
             fill: spec.area ? CHART_PALETTE.lineAreaFill : undefined,
-            width: 1.5,
+            width: 1,
             spanGaps: false,
           },
         ],
         axes: [
           {
-            stroke: MUTED,
+            stroke: muted,
             font: AXIS_FONT,
             grid: { show: false },
             ticks: { show: false },
             size: (_u: unknown, values: unknown[]) => axisSize(values, 28),
           },
           {
-            stroke: MUTED,
+            stroke: muted,
             font: AXIS_FONT,
             label: spec.unit || '',
             labelSize: 28,
             labelFont: AXIS_FONT,
             gap: 8,
-            grid: { stroke: GRID, width: 1 },
+            grid: { stroke: grid, width: 1 },
             size: (_u: unknown, values: unknown[]) => axisSize(values, ySize),
             splits: (_u: unknown, _idx: number, lo: number, hi: number) => yTicks(lo, hi, 4),
             values: (_u: unknown, vals: number[]) =>
@@ -357,12 +364,12 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
       const opts = {
         width: containerWidth,
         height,
-        cursor: { show: true, x: true, y: true, points: { show: true, size: 8, fill: accent, stroke: accent } },
+        cursor: { show: true, x: true, y: true, points: { show: true, size: 5, fill: accent, stroke: accent } },
         legend: { show: false },
         padding: [12, 8, 0, 24],
         series: [
           {},
-          { label: spec.label || 'Price', stroke: accent, fill, width: 1.75, points: { show: false }, spanGaps: false },
+          { label: spec.label || 'Price', stroke: accent, fill, width: 1, points: { show: false }, spanGaps: false },
           {
             label: 'Previous close',
             stroke: CHART_PALETTE.prevCloseStroke,
@@ -374,10 +381,10 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
         ],
         axes: [
           {
-            stroke: MUTED,
-            font: '12px -apple-system, BlinkMacSystemFont, system-ui, sans-serif',
+            stroke: muted,
+            font: AXIS_FONT,
             grid: { show: false },
-            ticks: { stroke: MUTED, size: 4, width: 1 },
+            ticks: { stroke: muted, size: 4, width: 1 },
             size: 28,
             space: 72,
             splits: spec.ticks ? () => spec.ticks : undefined,
@@ -385,9 +392,9 @@ function UPlotChart({ spec, classNames }: { spec: LineChartSpec | PriceChartSpec
           },
           {
             side: 1,
-            stroke: MUTED,
-            font: '12px -apple-system, BlinkMacSystemFont, system-ui, sans-serif',
-            grid: { stroke: GRID, width: 1 },
+            stroke: muted,
+            font: AXIS_FONT,
+            grid: { stroke: grid, width: 1 },
             ticks: { show: false },
             size: ySize,
             gap: 8,
@@ -542,7 +549,6 @@ function SvgLineChart({ spec, classNames }: { spec: SvgLineChartSpec; classNames
                 fill={MUTED}
                 textAnchor="end"
                 fontSize="12"
-                fontFamily="Geist, system-ui, sans-serif"
               >
                 {formatNum(val, digits)}
               </text>
@@ -562,7 +568,6 @@ function SvgLineChart({ spec, classNames }: { spec: SvgLineChartSpec; classNames
               fill={MUTED}
               textAnchor={anchor}
               fontSize="12"
-              fontFamily="Geist, system-ui, sans-serif"
             >
               {label}
             </text>
@@ -572,17 +577,16 @@ function SvgLineChart({ spec, classNames }: { spec: SvgLineChartSpec; classNames
         <path
           d={line.trim()}
           fill="none"
-          stroke={spec.accent || APPLE_BLUE}
-          strokeWidth="2"
-          strokeLinejoin="round"
-          strokeLinecap="round"
+          stroke={spec.accent || SERIES}
+          strokeWidth="1"
         />
         {lastIndex >= 0 && spec.values[lastIndex] != null ? (
-          <circle
-            cx={xAt(lastIndex)}
-            cy={yAt(spec.values[lastIndex]!)}
-            r="3.5"
-            fill={spec.accent || APPLE_BLUE}
+          <rect
+            x={xAt(lastIndex) - 2.5}
+            y={yAt(spec.values[lastIndex]!) - 2.5}
+            width="5"
+            height="5"
+            fill={spec.accent || SERIES}
           />
         ) : null}
       </svg>
@@ -660,7 +664,6 @@ function BarChart({ spec, classNames }: { spec: BarChartSpec; classNames?: Chart
                 fill={MUTED}
                 textAnchor="end"
                 fontSize="12"
-                fontFamily="Geist, system-ui, sans-serif"
               >
                 {formatNum(tick, 0)}
               </text>
@@ -679,7 +682,6 @@ function BarChart({ spec, classNames }: { spec: BarChartSpec; classNames?: Chart
                 fill={MUTED}
                 textAnchor="middle"
                 fontSize="12"
-                fontFamily="Geist, system-ui, sans-serif"
               >
                 {label}
               </text>
@@ -699,7 +701,6 @@ function BarChart({ spec, classNames }: { spec: BarChartSpec; classNames?: Chart
                     fill={MUTED}
                     textAnchor="middle"
                     fontSize="10"
-                    fontFamily="Geist, system-ui, sans-serif"
                   >
                     no data
                   </text>
@@ -711,8 +712,7 @@ function BarChart({ spec, classNames }: { spec: BarChartSpec; classNames?: Chart
                     y={value < 0 ? position(0) : position(0) - h}
                     width={barW}
                     height={h}
-                    fill={spec.accent || APPLE_BLUE}
-                    rx={spec.hud ? '0' : spec.lifeFocus ? '6' : '4'}
+                    fill={spec.accent || SERIES}
                     fillOpacity={
                       spec.lifeFocus
                         ? '0.7'
@@ -743,7 +743,7 @@ function BarChart({ spec, classNames }: { spec: BarChartSpec; classNames?: Chart
             x2={width - padR}
             y1={position(Number(spec.goal))}
             y2={position(Number(spec.goal))}
-            stroke={CHART_PALETTE.goalLineStroke}
+            stroke={MUTED}
             strokeDasharray="4 4"
             strokeWidth="1"
           />
@@ -776,18 +776,11 @@ function BulletChart({ spec }: { spec: BulletChartSpec }) {
       >
         <div className={styles.hudBulletLabel}>{summaryText}</div>
         <div className={styles.hudBulletBar}>
-          <div
-            className={`${styles.hudBulletTrack} ${chamferStyles.chamfer}`}
-            style={{ '--cut': '4px', background: CHART_PALETTE.bulletTrackFill } as CSSProperties}
-          >
+          <div className={styles.hudBulletTrack}>
             {spec.value != null && pct > 0 ? (
               <div
-                className={`${styles.hudBulletFill} ${chamferStyles.chamfer}`}
-                style={{
-                  '--cut': '4px',
-                  width: `${pct}%`,
-                  background: spec.accent || APPLE_BLUE,
-                } as CSSProperties}
+                className={styles.hudBulletFill}
+                style={{ width: `${pct}%`, background: spec.accent || SERIES }}
               />
             ) : null}
           </div>
@@ -800,21 +793,19 @@ function BulletChart({ spec }: { spec: BulletChartSpec }) {
   }
 
   const svgH = 72;
-  const barRx = '6';
   const fillW = spec.value == null ? 0 : spec.value === 0 ? 0 : Math.max(4, (spec.value / max) * track);
 
   return (
     <div ref={frameRef} className={styles.frame}>
       <svg viewBox={`0 0 ${width} ${svgH}`} width="100%" height={svgH} role="img" aria-label={spec.label || 'Bullet'}>
-        <rect x="8" y="28" width={track} height="10" rx={barRx} fill={CHART_PALETTE.bulletTrackFill} />
+        <rect x="8" y="28" width={track} height="10" fill={GRID} />
         {spec.value != null && fillW > 0 ? (
           <rect
             x="8"
             y="28"
             width={fillW}
             height="10"
-            rx={barRx}
-            fill={spec.accent || APPLE_BLUE}
+            fill={spec.accent || SERIES}
           />
         ) : null}
         {spec.target != null ? (
@@ -827,7 +818,7 @@ function BulletChart({ spec }: { spec: BulletChartSpec }) {
             strokeWidth="2"
           />
         ) : null}
-        <text x="8" y="16" fill={INK} fontSize="12" fontFamily="Geist, system-ui, sans-serif">
+        <text x="8" y="16" fill={INK} fontSize="12">
           {`${valueLabel} / ${targetLabel}${spec.target && spec.value != null ? ` · ${Math.round((spec.value / spec.target) * 100)}%` : ''}`}
         </text>
       </svg>
@@ -860,7 +851,6 @@ function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
             fill={MUTED}
             textAnchor="middle"
             fontSize="12"
-            fontFamily="Geist, system-ui, sans-serif"
           >
             {dateLabel(i, spec)}
           </text>
@@ -872,7 +862,6 @@ function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
             y={20 + i * cell + cell / 2}
             fill={MUTED}
             fontSize="12"
-            fontFamily="Geist, system-ui, sans-serif"
           >
             {rowLabels[i] || ''}
           </text>
@@ -881,13 +870,13 @@ function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
           const value = values[i];
           const x = labelW + (i % cols) * cell;
           const y = 20 + Math.floor(i / cols) * cell;
-          let fill: string = CHART_PALETTE.heatmapEmpty;
+          let fill: string = GRID;
           if (value != null) {
             const t = max ? value / max : 0;
             fill = CHART_PALETTE.heatmapFill(t);
           }
           return (
-            <rect key={`cell-${i}`} x={x} y={y} width={cell - 4} height={cell - 4} rx="4" fill={fill}>
+            <rect key={`cell-${i}`} x={x} y={y} width={cell - 4} height={cell - 4} fill={fill}>
               <title>{`${rowLabels[Math.floor(i / cols)] || ''} ${dateLabel(i % cols, spec)}: ${value == null ? 'No data' : formatNum(value, 0)}`}</title>
             </rect>
           );
@@ -911,36 +900,34 @@ function HeatmapChart({ spec }: { spec: HeatmapChartSpec }) {
   );
 }
 
+/** Progress toward each goal, one flat bar per ring, in the order of the list beside it. */
 function RingsChart({ spec, classNames }: { spec: RingsChartSpec; classNames?: ChartClassNames }) {
   return (
     <div className={[styles.frame, styles.rings, classNames?.frame ?? '', classNames?.rings ?? ''].filter(Boolean).join(' ')}>
-      <svg viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="Activity rings">
-        {spec.rings.slice(0, 3).map((ring, index) => {
-          const r = 64 - index * 16;
-          const c = 2 * Math.PI * r;
-          const ratio = ring.goal ? Math.min(ring.value / ring.goal, 1) : 0;
-          return (
-            <g key={ring.label}>
-              <circle cx="80" cy="80" r={r} fill="none" stroke={CHART_PALETTE.ringTrackStroke} strokeWidth="12" />
-              <circle
-                cx="80"
-                cy="80"
-                r={r}
-                fill="none"
-                stroke={RING_COLORS[index]}
-                strokeWidth="12"
-                strokeLinecap="round"
-                strokeDasharray={`${c * ratio} ${c}`}
-                transform="rotate(-90 80 80)"
-              />
-            </g>
-          );
-        })}
+      <svg
+        className={styles.ringBars}
+        viewBox="0 0 100 96"
+        preserveAspectRatio="none"
+        shapeRendering="crispEdges"
+        role="img"
+        aria-label="Activity rings"
+      >
+        {spec.rings.slice(0, 3).map((ring, index) => (
+          <g key={ring.label}>
+            <rect className={styles.ringTrack} x="0" y={index * 32 + 12} width="100" height="8" />
+            <rect
+              className={styles.ringFill}
+              x="0"
+              y={index * 32 + 12}
+              width={ring.goal ? Math.min(ring.value / ring.goal, 1) * 100 : 0}
+              height="8"
+            />
+          </g>
+        ))}
       </svg>
       <ul className={[styles.ringValues, classNames?.ringValues ?? ''].filter(Boolean).join(' ')}>
-        {spec.rings.map((ring, index) => (
+        {spec.rings.map((ring) => (
           <li key={ring.label}>
-            <span className={styles.swatch} style={{ background: RING_COLORS[index] || APPLE_BLUE }} />
             {`${ring.label} ${formatNum(ring.value, 0)} / ${formatNum(ring.goal, 0)}${ring.unit ? ` ${ring.unit}` : ''}`}
           </li>
         ))}

@@ -11,8 +11,8 @@ export interface HarnessSpriteProps {
   className?: string;
 }
 
-// Plush mascot images: one awake and one asleep per harness, same-origin static files.
-const MASCOT_IDS = new Set([
+// Harnesses in the roster. An id that is not here (for example the retired Cursor) draws nothing.
+const HARNESS_IDS = new Set([
   'claude',
   'codex',
   'perplexity',
@@ -22,19 +22,22 @@ const MASCOT_IDS = new Set([
   'opencode',
   'hermes',
 ]);
-const MASCOT_DIR = '/assets/sprites/mascots/plush';
 
-// Offline sleeps; every other status shows the awake mascot.
-export function mascotSrc(harnessId: string, state: SpriteState): string {
-  return `${MASCOT_DIR}/${harnessId}-${state === 'offline' ? 'asleep' : 'awake'}.webp`;
-}
+/** One flat shape per state on a 16 px grid, so a state reads without its colour. */
+export const STATE_MARK: Record<SpriteState, string> = {
+  working: 'M5 3.5 12 8 5 12.5Z',
+  idle: 'M8 4.5a3.5 3.5 0 1 1 0 7a3.5 3.5 0 1 1 0-7Z',
+  attention: 'M8 3 13 8 8 13 3 8Z',
+  offline: 'M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5',
+};
 
-// Motion is CSS only (HarnessSprite.module.css); the shared hook pauses it offscreen or when hidden.
-// The mascot fills its container, so a consumer's own orb size (for example Settings at 28 px) sets the box.
+// The name always stands beside the mark, so the mark only has to say the state.
+// It fills its container; the drawing itself never grows past 16 px.
 export function HarnessSprite({ harnessId, state, size = 32, className }: HarnessSpriteProps) {
   const ref = useRef<HTMLSpanElement>(null);
   useSpritePlayback(ref);
-  if (!MASCOT_IDS.has(harnessId)) return null;
+  if (!HARNESS_IDS.has(harnessId)) return null;
+  const px = Math.min(size, 16);
 
   return (
     <span
@@ -43,17 +46,9 @@ export function HarnessSprite({ harnessId, state, size = 32, className }: Harnes
       data-state={state}
       data-harness-sprite={harnessId}
     >
-      <span className={styles.reactor}>
-        <img
-          className={styles.body}
-          src={mascotSrc(harnessId, state)}
-          width={size}
-          height={size}
-          alt=""
-          decoding="async"
-          draggable={false}
-        />
-      </span>
+      <svg className={styles.mark} viewBox="0 0 16 16" width={px} height={px} aria-hidden="true">
+        <path d={STATE_MARK[state]} />
+      </svg>
     </span>
   );
 }
