@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RequestEvent, RequestRow, RequestRun } from '../../requests/requestContract';
 import { toEvent, toRun, toText } from '../adapters';
-import { createClient, moduleAddress, type WorkerLike } from '../client';
+import { createClient, moduleAddress, PATIENCE, type HeldEvents, type WorkerLike } from '../client';
 import type { Ask, Reply } from '../engine';
 import { fromDisk, localClient, localWorker, valueOf } from './local';
 
@@ -117,6 +117,19 @@ describe('held events', () => {
     expect((await valueOf(held.waterfall({ width: 1 }))).lanes[0]!.heat).toEqual([703]);
   });
 
+  it('are asked about the input as it was at that moment', async () => {
+    const held = localClient().client.holdEvents();
+    const added = held.add(events(2));
+    const requests = [{ ...ROW }];
+    const since = held.since(null, requests);
+    requests[0]!.state = 'done';
+    requests.length = 0;
+    await added;
+    expect((await valueOf(since)).needs_owner).toEqual([
+      { request_id: 'req-1', reason: 'repair_limit' },
+    ]);
+  });
+
   it('are kept apart, and are gone after close', async () => {
     const { client, asked } = localClient();
     const [one, two] = [client.holdEvents(), client.holdEvents()];
@@ -168,6 +181,96 @@ describe('held events', () => {
     // The next question gets a new worker.
     expect((await valueOf(client.criticalPath(PATH))).minutes).toBe(5);
     expect(await valueOf(client.holdEvents().add(events(2)))).toBe(2);
+  });
+});
+
+describe('stop', () => {
+  /** Counts the workers, so that one that starts after the end is seen. */
+  const counted = () => {
+    let started = 0;
+    const client = createClient({
+      connect: () => {
+        started += 1;
+        return localWorker().worker;
+      },
+    });
+    return { client, started: () => started };
+  };
+
+  it.each([
+    ['add', (held: HeldEvents) => held.add(events(3))],
+    ['since', (held: HeldEvents) => held.since(null)],
+  ])('ends an %s that was asked just before it, and starts no new worker', async (_, first) => {
+    const { client, started } = counted();
+    const held = client.holdEvents();
+    const answer = first(held);
+    client.stop();
+    expect(await answer).toMatchObject({ state: 'unavailable' });
+    expect(await held.since(null)).toMatchObject({ state: 'unavailable' });
+    expect(started()).toBe(0);
+    // A list that is opened after it works.
+    expect(await valueOf(client.holdEvents().add(events(3)))).toBe(3);
+    expect(started()).toBe(1);
+  });
+
+  it('a list that is closed before anything was sent starts no worker', async () => {
+    const { client, started } = counted();
+    const held = client.holdEvents();
+    const answer = held.add(events(3));
+    held.close();
+    expect(await answer).toMatchObject({ state: 'refused' });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(started()).toBe(0);
+  });
+});
+
+describe('a worker that says nothing', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** Loses the messages that `lost` picks, as a worker does that hangs in them. */
+  const deaf = (lost: (ask: Ask) => boolean) => {
+    const { worker } = localWorker();
+    const post = worker.postMessage.bind(worker);
+    worker.postMessage = (ask: Ask) => void (lost(ask) || post(ask));
+    return worker;
+  };
+
+  it('is ended after a while, and the next question gets a new one', async () => {
+    const first = deaf(() => true);
+    const workers = [first, localWorker().worker];
+    const client = createClient({ connect: () => workers.shift()! });
+    const answer = client.criticalPath(PATH);
+    await vi.advanceTimersByTimeAsync(PATIENCE * 2);
+    expect(await answer).toEqual({ state: 'unavailable', reason: 'The worker gave no answer.' });
+    expect(first.ended).toBe(true);
+    expect(await client.criticalPath(PATH)).toMatchObject({ state: 'ok' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('is found out by one lost message, also while later ones are answered', async () => {
+    const client = createClient({ connect: () => deaf((ask) => ask.id === 2) });
+    await client.criticalPath(PATH);
+    let lost: unknown = null;
+    void client.criticalPath(PATH).then((answer) => (lost = answer));
+    for (let time = 0; time < PATIENCE * 2; time += PATIENCE / 10) {
+      void client.criticalPath(PATH);
+      await vi.advanceTimersByTimeAsync(PATIENCE / 10);
+    }
+    expect(lost).toMatchObject({ state: 'unavailable' });
+  });
+
+  it('is not given up while it works through a long queue', async () => {
+    const { worker } = localWorker();
+    const post = worker.postMessage.bind(worker);
+    let turn = 0;
+    // Each answer takes half of the patience, one after the other.
+    worker.postMessage = (ask: Ask) =>
+      void setTimeout(() => post(ask), ((turn += 1) * PATIENCE) / 2);
+    const client = createClient({ connect: () => worker });
+    const answers = Promise.all(Array.from({ length: 8 }, () => client.criticalPath(PATH)));
+    await vi.advanceTimersByTimeAsync(PATIENCE * 5);
+    expect((await answers).map((answer) => answer.state)).toEqual(Array(8).fill('ok'));
   });
 });
 

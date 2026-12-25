@@ -13,6 +13,24 @@ export type Failure = Exclude<Answer<never>, { state: 'ok' }>;
 
 // rust/veta-fit. Null means not known, and then `reason` says why.
 
+/** A logged or planned set, as the Fitness screen keeps it. */
+export interface FitSet {
+  exercise: string;
+  /** All that was moved, both dumbbells together. For a body-weight lift: what was added. */
+  weight_g: number | null;
+  reps: number;
+  /** 1 to 10. */
+  effort: number | null;
+  time: string;
+}
+
+export interface FitLog {
+  sets: readonly FitSet[];
+  body_weight_g: number | null;
+  /** Hurt regions: 1 a little, 2 clearly, 3 badly. */
+  injuries: Partial<Record<RegionId, number>>;
+}
+
 export type FitReason = 'short_history' | 'no_body_weight' | 'no_weight' | 'unknown_exercise';
 
 /** Loads are in kilogram x reps. */
@@ -62,6 +80,45 @@ export interface FitPreview {
   overall: FitChange;
   injured: RegionId[];
   unknown_exercises: string[];
+}
+
+/** One region from close by. `index` is the place of a set in the log. Loads are in kilogram x reps. */
+export interface FitDetail {
+  region: RegionId;
+  /** Hours until an easy set is no longer felt. Null, like `sets`, only while there is no answer. */
+  hours: number | null;
+  /** Sets in the last 7 days, and in a usual week. */
+  sets: number | null;
+  sets_usual: number | null;
+  /** The lifts of the last 28 days, the largest load first. */
+  lifts: Array<{ exercise: string; week: number; usual: number | null }>;
+  /** Heaviest set of the first lift in each of the last 8 weeks, in gram. Null: not done, or not known. */
+  best: { exercise: string; body_weight: boolean; weeks_g: Array<number | null> } | null;
+  last: { index: number; load: number | null; reason: FitReason | null } | null;
+  /** `left` is what is still felt of `size`, the load against the usual week at that time. */
+  felt: Array<{ index: number; size: number; hours: number; age_hours: number; left: number }>;
+  /** When nothing is felt any more. Null when that is now, or not known. */
+  clear_at: string | null;
+  /** The last 28 days, oldest first. */
+  days: Array<{ to: string; load: number | null; exercises: string[] }>;
+  /** From 28 days before the moment to 4 days after it, as if nothing else is done. */
+  curve: { from: string; step_hours: number; recovery: Array<number | null> };
+}
+
+/** All that a screen shows of one log at one moment. */
+export interface FitOverview {
+  day: FitDay;
+  /** The last 12 weeks, oldest first. */
+  weeks: Array<{ to: string; strain: Record<RegionId, number | null> }>;
+  /** The middle half of the overall strain in the 12 weeks before this one. */
+  usual_strain: [number, number] | null;
+  /** Recovery on each of the last 14 days, oldest first. */
+  recent: Record<RegionId, Array<number | null>>;
+  /** The lift of `last_trained`. */
+  last_lift: Record<RegionId, string | null>;
+  detail: FitDetail;
+  /** Null without a plan. */
+  preview: FitPreview | null;
 }
 
 // rust/veta-analyze. Null means not known.

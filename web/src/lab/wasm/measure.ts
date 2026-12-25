@@ -87,8 +87,9 @@ export function toGraphic({ from, bin_ms: step, lanes }: EventWaterfall): Graphi
   const columns = lanes[0]?.heat.length ?? 0;
   return {
     from: start,
-    // Half a step less, so that rounding never makes one more column.
-    to: start + (columns - 0.5) * step,
+    // Readings are in the middle of their step and the end is after the last one, but short of the next step:
+    // a step can be a part of a millisecond, and rounding must not lose a column or make one more.
+    to: start + (columns - 0.25) * step,
     step,
     lanes: lanes.map(({ run_id, heat }) => ({
       id: run_id,
@@ -140,9 +141,14 @@ export async function measure(
 
   const events = manyEvents();
   const held = maths.holdEvents();
-  const stop = watchStill();
-  const sent = await timed(() => held.add(events));
-  const still = stop();
+  const watch = watchStill();
+  let sent: Awaited<ReturnType<typeof timed<number>>>;
+  let still: number;
+  try {
+    sent = await timed(() => held.add(events));
+  } finally {
+    still = watch();
+  }
   if (!alive()) return;
   if (sent.answer.state !== 'ok') return give(sent.answer);
   add({

@@ -16,8 +16,8 @@ describe('/lab/wasm', () => {
         <WasmLab />
       </MemoryRouter>,
     );
-    await waitFor(() => expect(screen.getAllByText('not available')).toHaveLength(11));
-    expect(screen.getByText('Functions, 0 of 11 answered')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('not available')).toHaveLength(12));
+    expect(screen.getByText('Functions, 0 of 12 answered')).toBeInTheDocument();
     expect(screen.queryByText('LIVE')).toBeNull();
     expect(screen.queryByLabelText(/^Answer of/)).toBeNull();
     // Nothing is broken here, so nothing is red.

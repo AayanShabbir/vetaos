@@ -6,7 +6,7 @@ use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 use veta_fit::{
     Error, LIFTS, Lift, Log, MAX_SETS, MAX_WEEKS, Reading, Reason, Region, Set, WeighIn, day,
-    history, json, preview,
+    history, json, overview, preview,
 };
 
 fn at(text: &str) -> OffsetDateTime {
@@ -372,7 +372,9 @@ fn the_largest_log_does_not_hang() {
         }));
         let log = log(sets);
         let result = (day(&log, now()), history(&log, now(), MAX_WEEKS));
-        send.send(result.0.is_ok() && result.1.is_ok()).unwrap();
+        let all = overview(&log, now(), Region::Hamstrings, &[]);
+        send.send(result.0.is_ok() && result.1.is_ok() && all.is_ok())
+            .unwrap();
     });
     // Takes about a second. When every set looked at every other set it took minutes.
     assert_eq!(
@@ -585,4 +587,96 @@ fn errors_never_quote_the_input() {
     }
     let err = json::day(r#"{"sets": []}"#, "sk-fake-secret").unwrap_err();
     assert!(!format!("{err} {err:?}").contains("secret"));
+}
+
+#[test]
+fn an_overview_has_the_numbers_of_the_day_and_what_they_are_made_of() {
+    let mut log = squats();
+    log.body_weight_g = Some(80_000);
+    log.sets.push(set("pull_up", 0, 8, None, 30));
+    let plan = [set("back_squat", 100, 10, None, 0)];
+    let all = overview(&log, now(), Region::Quads, &plan).unwrap();
+    assert_eq!(all.day, day(&log, now()).unwrap());
+    assert_eq!(all.preview, Some(preview(&log, &plan).unwrap()));
+    assert_eq!(all.last_lift[&Region::Lats].as_deref(), Some("pull_up"));
+    assert_eq!(all.last_lift[&Region::Neck], None);
+
+    let quads = &all.day.regions[&Region::Quads];
+    let detail = &all.detail;
+    assert_eq!((detail.region, detail.sets), (Region::Quads, 3));
+    // 9 sets in 28 days.
+    close(detail.sets_usual, 9.0 * 7.0 / 28.0);
+    assert_eq!(detail.lifts.len(), 1);
+    close(Some(detail.lifts[0].week), quads.load_7d.unwrap());
+    close(detail.lifts[0].usual, quads.load_28d_weekly.unwrap());
+    let last = detail.last.as_ref().unwrap();
+    assert_eq!((last.index, last.reason), (0, None));
+    close(last.load, 360.0);
+    // Only yesterday's set is still felt; the ones of 4 days ago are past their hours.
+    let left: Vec<_> = detail.felt.iter().filter(|set| set.left > 0.0).collect();
+    assert_eq!((left.len(), left[0].index), (1, 0));
+    close(quads.recovery, 1.0 - left[0].left);
+    assert_eq!(detail.clear_at, Some(now() + Duration::hours(96 - 24)));
+
+    assert_eq!(detail.days.len(), 28);
+    let loads: f64 = detail.days.iter().filter_map(|day| day.load).sum();
+    close(Some(loads), detail.lifts[0].usual.unwrap() * 4.0);
+    assert_eq!(detail.days[27].exercises, Vec::<String>::new());
+    assert_eq!(detail.days[26].exercises, ["back_squat"]);
+    let curve = &detail.curve;
+    assert_eq!(
+        (curve.recovery.len(), curve.recovery[168]),
+        (193, quads.recovery)
+    );
+    // The log is 2 days old there: nothing can be said yet.
+    assert_eq!(curve.recovery[0], None);
+    assert_eq!(curve.recovery[192], Some(1.0));
+    assert_eq!(detail.best.as_ref().unwrap().weeks_g[7], Some(100_000.0));
+
+    assert_eq!(all.weeks.len(), 12);
+    assert_eq!(all.weeks[11].strain[&Region::Quads], quads.strain);
+    assert_eq!(all.weeks[0].strain[&Region::Quads], None);
+    // Too few weeks to say what is usual.
+    assert_eq!(all.usual_strain, None);
+    assert_eq!(all.recent[&Region::Quads][13], quads.recovery);
+}
+
+#[test]
+fn an_overview_keeps_unknown_unknown() {
+    let empty = overview(&Log::default(), now(), Region::Lats, &[]).unwrap();
+    assert_eq!((empty.usual_strain, &empty.preview), (None, &None));
+    let detail = &empty.detail;
+    assert!(detail.days.iter().all(|day| day.load.is_none()));
+    assert!(detail.curve.recovery.iter().all(Option::is_none));
+    assert_eq!(
+        (detail.sets_usual, &detail.last, &detail.best),
+        (None, &None, &None)
+    );
+
+    // A body-weight lift without a body weight.
+    let mut log = squats();
+    log.sets.push(set("pull_up", 0, 8, Some(8.0), 24));
+    let detail = overview(&log, now(), Region::Lats, &[]).unwrap().detail;
+    assert_eq!(
+        (detail.days[26].load, detail.days[25].load),
+        (None, Some(0.0))
+    );
+    assert_eq!(detail.days[26].exercises, ["pull_up"]);
+    let last = detail.last.unwrap();
+    assert_eq!((last.load, last.reason), (None, Some(Reason::NoBodyWeight)));
+    assert_eq!(detail.best.unwrap().weeks_g, vec![None; 8]);
+    assert_eq!(detail.felt, []);
+}
+
+#[test]
+fn an_overview_in_json() {
+    let log = serde_json::to_string(&squats()).unwrap();
+    let at = "2026-03-30T18:00:00Z";
+    let text = json::overview(&log, at, "quads", "[]").unwrap();
+    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(value["day"]["at"], at);
+    assert_eq!(value["detail"]["region"], "quads");
+    assert!(value["preview"].is_null());
+    let error = json::overview(&log, at, "left_ear", "[]").unwrap_err();
+    assert_eq!(error.to_string(), "there is no such region");
 }

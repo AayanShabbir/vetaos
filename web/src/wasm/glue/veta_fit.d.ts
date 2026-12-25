@@ -7,6 +7,8 @@ export function history(log: string, at: string, weeks: number): string;
 
 export function lifts(): string;
 
+export function overview(log: string, at: string, region: string, plan: string): string;
+
 export function preview(log: string, plan: string): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -16,6 +18,7 @@ export interface InitOutput {
     readonly day: (a: any, b: any) => [number, number, number, number];
     readonly history: (a: any, b: any, c: number) => [number, number, number, number];
     readonly lifts: () => [number, number, number, number];
+    readonly overview: (a: any, b: any, c: any, d: any) => [number, number, number, number];
     readonly preview: (a: any, b: any) => [number, number, number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

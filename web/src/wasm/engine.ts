@@ -1,6 +1,6 @@
 /** The worker without the worker: it takes a question in text and gives an answer in text. */
 import startAnalyze, { answer, Events } from './glue/veta_analyze.js';
-import startFit, { day, history, preview } from './glue/veta_fit.js';
+import startFit, { day, history, overview, preview } from './glue/veta_fit.js';
 // By their own names, because check:src does not know that these belong to the two files above.
 import type { InitOutput as AnalyzeModule } from './glue/veta_analyze.d.ts';
 import type { InitOutput as FitModule } from './glue/veta_fit.d.ts';
@@ -11,6 +11,7 @@ type Call =
   | { call: 'day'; log: string; at: string }
   | { call: 'history'; log: string; at: string; weeks: number }
   | { call: 'preview'; log: string; plan: string }
+  | { call: 'overview'; log: string; at: string; region: string; plan: string }
   | { call: 'answer'; command: string; input: string }
   /** `list` is the number that the page gave to a list of events. */
   | { call: 'add'; list: number; events: string }
@@ -60,6 +61,8 @@ export function createEngine(load: (url: string) => Promise<BufferSource>) {
         return history(ask.log, ask.at, ask.weeks);
       case 'preview':
         return preview(ask.log, ask.plan);
+      case 'overview':
+        return overview(ask.log, ask.at, ask.region, ask.plan);
       case 'answer':
         return answer(ask.command, ask.input);
       case 'add':

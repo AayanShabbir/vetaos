@@ -12,10 +12,14 @@ use time::{Duration, OffsetDateTime, serde::rfc3339};
 
 pub mod json;
 mod lifts;
+mod overview;
 #[cfg(feature = "wasm")]
 mod wasm;
 
 pub use lifts::{LIFTS, Lift};
+pub use overview::{
+    Best, Curve, DayLoad, Detail, Felt, LastSet, LiftLoad, Overview, WeekStrain, overview,
+};
 
 pub const MAX_SETS: usize = 100_000;
 pub const MAX_WEEKS: u32 = 520;
@@ -317,6 +321,8 @@ fn index(part: Part) -> usize {
 /// A checked set.
 #[derive(Clone)]
 struct Row<'a> {
+    /// The place of the set in its list, from 0.
+    index: usize,
     set: &'a Set,
     seconds: i64,
     lift: Option<&'a Lift>,
@@ -609,7 +615,7 @@ impl<'a> Rules<'a> {
             return Err(Error::BadInput("more than 100000 sets"));
         }
         let row = |(index, set)| {
-            self.row(set).map_err(|why| Error::BadSet {
+            self.row(index, set).map_err(|why| Error::BadSet {
                 planned,
                 index,
                 why,
@@ -618,7 +624,7 @@ impl<'a> Rules<'a> {
         sets.iter().enumerate().map(row).collect()
     }
 
-    fn row(&self, set: &'a Set) -> Result<Row<'a>, &'static str> {
+    fn row(&self, index: usize, set: &'a Set) -> Result<Row<'a>, &'static str> {
         check_time(set.time)?;
         if !(1..=1000).contains(&set.reps) {
             return Err("reps must be 1 to 1000");
@@ -647,6 +653,7 @@ impl<'a> Rules<'a> {
             Ok((body + added).max(0).unsigned_abs() * u64::from(set.reps))
         });
         Ok(Row {
+            index,
             set,
             seconds,
             lift,

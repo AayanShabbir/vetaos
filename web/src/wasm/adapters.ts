@@ -1,8 +1,22 @@
 /** From the app's own types to the JSON of the two crates, and back. What is unknown stays null. */
-import { REGION_IDS, unknownBody, type BodyState, type Source } from '../body/bodyTypes';
+import {
+  REGION_IDS,
+  unknownBody,
+  type BodyState,
+  type RegionId,
+  type Source,
+} from '../body/bodyTypes';
 import type { RequestEvent, RequestRow, RequestRun } from '../requests/requestContract';
-import type { FitLog, FitSet } from '../stations/fitness/fit/fit';
-import type { Answer, FitDay, FitReason, RunState } from './types';
+import type {
+  Answer,
+  FitDay,
+  FitLog,
+  FitOverview,
+  FitReading,
+  FitReason,
+  FitSet,
+  RunState,
+} from './types';
 
 const RUN_STATES: readonly string[] = [
   'queued',
@@ -72,6 +86,66 @@ export function toBodyState(
     ) as BodyState['regions'],
     overall: { recovered: overall.recovery, strain: overall.strain, usual: null },
   };
+}
+
+/** For a screen that has no answer yet: every value is null, and nothing is 0. */
+export function unknownOverview(at: string, region: RegionId): FitOverview {
+  const each = <T>(value: T) =>
+    Object.fromEntries(REGION_IDS.map((id) => [id, value])) as Record<RegionId, T>;
+  const reading: FitReading = {
+    load_7d: null,
+    load_28d_weekly: null,
+    strain: null,
+    recovery: null,
+    effort_missing: false,
+    last_trained: null,
+    reason: null,
+  };
+  const end = Date.parse(at);
+  const day = 86_400_000;
+  const before = (days: number) => new Date(end - days * day).toISOString();
+  const from = (count: number, days: number) =>
+    Array.from({ length: count }, (_, i) => before((count - 1 - i) * days));
+  return {
+    day: { at, regions: each(reading), overall: reading, unknown_exercises: [] },
+    weeks: from(12, 7).map((to) => ({ to, strain: each(null) })),
+    usual_strain: null,
+    recent: each(Array<null>(14).fill(null)),
+    last_lift: each(null),
+    detail: {
+      region,
+      hours: null,
+      sets: null,
+      sets_usual: null,
+      lifts: [],
+      best: null,
+      last: null,
+      felt: [],
+      clear_at: null,
+      days: from(28, 1).map((to) => ({ to, load: null, exercises: [] })),
+      curve: { from: before(28), step_hours: 4, recovery: Array<null>(193).fill(null) },
+    },
+    preview: null,
+  };
+}
+
+/**
+ * The same from an overview, with the usual strain in it. `now` is the clock from which the hologram counts ages:
+ * a sample stands still at its own moment, so its times are moved by the same distance.
+ */
+export function overviewBody(
+  { day, usual_strain }: Pick<FitOverview, 'day' | 'usual_strain'>,
+  log: Pick<FitLog, 'injuries'>,
+  source: Source,
+  now: number,
+): BodyState {
+  const body = toBodyState({ state: 'ok', value: day, ms: 0 }, log, source);
+  const shift = source.state === 'sample' ? now - Date.parse(day.at) : 0;
+  for (const region of Object.values(body.regions)) {
+    if (region.lastTrained !== null)
+      region.lastTrained = new Date(Date.parse(region.lastTrained) + shift).toISOString();
+  }
+  return { ...body, source, overall: { ...body.overall, usual: usual_strain } };
 }
 
 /** Only the payload keys that the crate reads. The rest does not have to travel. */
