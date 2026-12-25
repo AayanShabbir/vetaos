@@ -2,6 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-hairline);
+  font-family: var(--font-mono);
 }
 
 .row {
@@ -9,7 +10,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-height: var(--apple-row-interactive);
+  min-height: 28px;
 }
 
 .copy {
@@ -19,85 +20,77 @@
 }
 
 .label {
-  font-family: var(--apple-font);
-  font-size: var(--apple-type-body-size);
-  line-height: var(--apple-type-body-line);
-  color: var(--apple-label);
+  font-size: var(--type-label-size);
+  line-height: 16px;
+  color: var(--hv-text-primary);
   cursor: pointer;
 }
 
 .subtitle {
-  font-size: var(--apple-type-footnote-size);
-  line-height: var(--apple-type-footnote-line);
-  color: var(--apple-secondary-label);
+  font-size: var(--type-label-size);
+  line-height: 16px;
+  color: var(--hv-text-secondary);
 }
 
+/* Off: an outlined box with the block on the left. On: a green box with the block on the right. */
 .track {
   position: relative;
   flex: none;
   width: 38px;
-  height: 22px;
+  height: 20px;
   padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--apple-switch-off);
+  border: 1px solid var(--hv-card-border-hover);
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-settle);
 }
 
-.apple.checked {
-  background: var(--apple-system-green);
+.track:hover {
+  border-color: var(--hv-accent);
 }
 
+.apple.checked,
 .hud.checked {
+  border-color: var(--hv-accent);
   background: var(--hv-accent);
 }
 
 .knob {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-pill);
-  background: var(--text-primary);
-  box-shadow: var(--apple-switch-knob-shadow);
-  transition: transform var(--motion-fast) var(--ease-settle);
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 12px;
+  background: var(--hv-text-secondary);
 }
 
 .checked .knob {
-  transform: translateX(16px);
+  left: 19px;
+  background: var(--hv-surface-obsidian);
 }
 
 .track:focus-visible {
-  outline: 2px solid var(--apple-system-blue);
-  outline-offset: 2px;
-}
-
-.hud:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
+  outline: 1px solid var(--hv-focus-ring);
   outline-offset: 2px;
 }
 
 .track:disabled {
-  opacity: 0.55;
+  border-color: var(--hv-card-border);
+  background: var(--hv-panel-elevated);
   cursor: not-allowed;
 }
 
-.loading {
+.track:disabled .knob {
+  background: var(--hv-text-tertiary);
+}
+
+.track.loading {
   cursor: progress;
 }
 
 .error {
   margin: 0;
-  font-size: var(--apple-type-footnote-size);
-  line-height: var(--apple-type-footnote-line);
+  font-size: var(--type-label-size);
+  line-height: 16px;
   color: var(--hv-status-offline);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .track,
-  .knob {
-    transition: none;
-  }
 }

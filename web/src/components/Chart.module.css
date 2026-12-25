@@ -2,6 +2,8 @@
 .frame {
   width: 100%;
   min-width: 240px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .plot {
@@ -13,35 +15,57 @@
 .summary {
   margin: 8px 0 0;
   max-width: 62ch;
-  color: var(--apple-secondary-label);
-  font-size: var(--apple-type-footnote-size);
-  line-height: var(--apple-type-footnote-line);
+  color: var(--hv-text-secondary);
+  font-size: var(--type-label-size);
+  line-height: 16px;
 }
 
 .empty {
-  margin: 16px 0;
-  color: var(--apple-secondary-label);
-  font-size: var(--apple-type-subhead-size);
-  line-height: var(--apple-type-subhead-line);
+  margin: 8px 0;
+  color: var(--hv-text-secondary);
+  font-size: var(--type-label-size);
+  line-height: 16px;
 }
 
 .rings {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 160px;
+  align-items: stretch;
+  gap: 12px;
 }
 
-.ringValues {
+/* The drawing is as high as the list and split in the same three parts,
+   so each bar stays level with its line. */
+.rings .ringBars {
+  flex: 1 1 48px;
+  min-width: 48px;
+  max-width: 160px;
+  height: auto;
+
+  /* Its own proportions must not make the row higher than the list. */
+  contain: size;
+}
+
+.ringTrack {
+  fill: var(--hv-card-border);
+}
+
+.ringFill {
+  fill: var(--hv-accent);
+}
+
+.rings .ringValues {
+  display: grid;
+  grid-auto-rows: minmax(24px, 1fr);
+  align-items: center;
+  flex: none;
+  gap: 0;
+  white-space: nowrap;
   margin: 0;
   padding: 0;
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  color: var(--apple-label);
-  font-size: var(--apple-type-subhead-size);
-  line-height: var(--apple-type-subhead-line);
+  color: var(--hv-text-primary);
+  font-size: var(--type-label-size);
+  line-height: 16px;
 }
 
 .ringValues li,
@@ -53,22 +77,21 @@
 
 .legend {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   margin-top: 8px;
-  color: var(--apple-secondary-label);
-  font-size: var(--apple-type-footnote-size);
-  line-height: var(--apple-type-footnote-line);
+  color: var(--hv-text-secondary);
+  font-size: var(--type-label-size);
+  line-height: 16px;
 }
 
 .swatch {
   width: 8px;
   height: 8px;
-  border-radius: 2px;
   flex: none;
 }
 
 .swatchEmpty {
-  background: var(--chart-heat-empty);
+  background: var(--hv-card-border);
 }
 
 .swatchLow {
@@ -84,13 +107,11 @@
   z-index: 3;
   pointer-events: none;
   padding: 4px 8px;
-  border-radius: var(--apple-radius-6);
-  background: var(--apple-material-thick-fill);
-  border: var(--station-card-border);
-  color: var(--apple-label);
-  font-size: var(--apple-type-footnote-size);
-  line-height: var(--apple-type-footnote-line);
-  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--hv-card-border-hover);
+  background: var(--hv-panel-elevated);
+  color: var(--hv-text-primary);
+  font-size: var(--type-label-size);
+  line-height: 16px;
   white-space: nowrap;
 }
 
@@ -105,7 +126,6 @@
   font-size: var(--type-label-size);
   line-height: 16px;
   color: var(--hv-text-primary);
-  font-variant-numeric: tabular-nums;
 }
 
 .hudBulletBar {
@@ -113,25 +133,25 @@
   display: flex;
   align-items: center;
   width: 100%;
-  height: 18px;
+  height: 12px;
 }
 
 .hudBulletTrack {
-  position: relative;
   width: 100%;
-  height: 10px;
+  height: 6px;
+  background: var(--hv-card-border);
 }
 
 .hudBulletFill {
   height: 100%;
-  min-width: 8px;
+  min-width: 1px;
 }
 
 .hudBulletTarget {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 2px;
+  width: 1px;
   background: var(--hv-text-primary);
   transform: translateX(-1px);
   pointer-events: none;

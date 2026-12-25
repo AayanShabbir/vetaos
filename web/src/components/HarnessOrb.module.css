@@ -1,81 +1,9 @@
 .orb {
-  position: relative;
   display: inline-grid;
 
-  /* Top-aligned: a baseline-aligned mascot sets the baseline at its bottom edge, adding a text descender gap. */
+  /* Top-aligned: a baseline-aligned mark sets the baseline at its bottom edge, adding a text descender gap. */
   vertical-align: top;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  font-family: var(--font-ui);
-  color: var(--hv-text-primary);
-}
-
-.orb > * {
-  grid-area: 1 / 1;
-}
-
-.is64 {
-  width: 64px;
-  height: 64px;
-}
-
-.isSmall {
   width: var(--orb-size);
   height: var(--orb-size);
-}
-
-/* Status glow behind the mascot, in the existing status token colour. */
-.glow {
-  display: block;
-  position: absolute;
-  inset: 14%;
-  border-radius: 50%;
-  background: var(--orb-glow);
-  filter: blur(calc(var(--orb-size) * 0.12));
-  opacity: 0.45;
-  z-index: 0;
-}
-
-.orb[data-state='working'] {
-  --orb-glow: var(--hv-status-working);
-}
-
-.orb[data-state='idle'] {
-  --orb-glow: var(--hv-status-idle);
-}
-
-.orb[data-state='attention'] {
-  --orb-glow: var(--hv-status-attention);
-}
-
-.orb[data-state='offline'] {
-  --orb-glow: var(--hv-status-offline);
-}
-
-.orb[data-state='offline'] .glow {
-  opacity: 0.2;
-}
-
-/* Light disc behind the offline-readable harnesses (Codex, Grok, OpenCode). */
-.disc {
-  display: block;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--hv-orb-disc-light);
-  border: 1px solid var(--hv-orb-disc-border);
-  box-sizing: border-box;
-  box-shadow: var(--hv-orb-disc-shadow);
-  z-index: 1;
-}
-
-.is64 .disc {
-  width: 44px;
-  height: 44px;
-}
-
-.isSmall .disc {
-  width: calc(var(--orb-size) * 0.69);
-  height: calc(var(--orb-size) * 0.69);
 }

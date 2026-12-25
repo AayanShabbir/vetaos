@@ -45,6 +45,15 @@ export function Btn({ variant = 'outline', icon, action, arg, className, ...rest
   return <button type="button" {...rest} className={classes} />;
 }
 
+/** The key that already does what the button does. Hidden from the button's accessible name. */
+function KeyHint({ children }: { children: string }) {
+  return (
+    <kbd className={styles.key} aria-hidden="true">
+      {children}
+    </kbd>
+  );
+}
+
 export interface SegmentOption<T extends string> {
   value: T;
   label: string;
@@ -147,7 +156,7 @@ export function Panel({
     <section {...rest} className={cx(styles.panel, styles.cutPanel, className)}>
       {title || actions ? (
         <header className={styles.panelHead}>
-          <div>
+          <div className={styles.panelNames}>
             {title ? <h2 className={styles.panelTitle}>{title}</h2> : null}
             {meta ? <p className={styles.meta}>{meta}</p> : null}
           </div>
@@ -205,6 +214,21 @@ export interface Column<T> {
   render: (row: T) => ReactNode;
 }
 
+const NUMBER = /^[+\-−$]?\d[\d.,]*\s?(%|[a-z]{1,3}|\/\s?\d[\d.,]*)?$/i;
+const NO_VALUE = /^(—|–|-|)$/;
+
+/** Plain numbers line up on the right. Anything drawn as an element keeps its own layout. */
+function isNumericColumn(cells: readonly ReactNode[]): boolean {
+  let numbers = 0;
+  for (const cell of cells) {
+    if (typeof cell !== 'number' && typeof cell !== 'string') return false;
+    const text = String(cell).trim();
+    if (NUMBER.test(text)) numbers += 1;
+    else if (!NO_VALUE.test(text)) return false;
+  }
+  return numbers > 0;
+}
+
 export function DataTable<T>({
   label,
   columns,
@@ -222,19 +246,26 @@ export function DataTable<T>({
   onSelect?: (key: string) => void;
   rowProps?: (row: T) => Record<`data-${string}`, string>;
 }) {
+  const cells = rows.map((row) => columns.map((column) => column.render(row)));
+  const numeric = columns.map((_, index) => isNumericColumn(cells.map((row) => row[index])));
   return (
     <table className={styles.table} aria-label={label}>
       <thead>
         <tr>
-          {columns.map((column) => (
-            <th key={column.key} scope="col" style={column.width ? { width: column.width } : undefined}>
+          {columns.map((column, index) => (
+            <th
+              key={column.key}
+              scope="col"
+              data-numeric={numeric[index] ? '' : undefined}
+              style={column.width ? { width: column.width } : undefined}
+            >
               {column.label}
             </th>
           ))}
         </tr>
       </thead>
       <tbody>
-        {rows.map((row) => {
+        {rows.map((row, rowIndex) => {
           const key = rowKey(row);
           return (
             <tr
@@ -245,13 +276,13 @@ export function DataTable<T>({
               onClick={onSelect ? () => onSelect(key) : undefined}
             >
               {columns.map((column, index) => (
-                <td key={column.key}>
+                <td key={column.key} data-numeric={numeric[index] ? '' : undefined}>
                   {index === 0 && onSelect ? (
                     <button type="button" className={styles.cellButton}>
-                      {column.render(row)}
+                      {cells[rowIndex]![index]}
                     </button>
                   ) : (
-                    column.render(row)
+                    cells[rowIndex]![index]
                   )}
                 </td>
               ))}
@@ -465,7 +496,7 @@ export function PageHeading({
         meta={`What ${title} reads`}
         actions={
           <Btn variant="quiet" action={named.close}>
-            Close
+            Close <KeyHint>Esc</KeyHint>
           </Btn>
         }
       >
@@ -490,10 +521,10 @@ export function PageHeading({
   );
 }
 
-/** The harness colour class: give any element `{...hueProps('codex')}` and use `var(--hue)`. */
+/** The harness ink class: give any element `{...hueProps('codex')}` and use `var(--hue)`. */
 export const hueProps = (harness: string) => ({ className: styles.hue!, 'data-harness': harness.toLowerCase() });
 
-/** Details that slide in from the right. Escape or Close puts them away. */
+/** Details at the right edge. Escape or Close puts them away. */
 export function SlideIn({
   open,
   onClose,
@@ -526,7 +557,7 @@ export function SlideIn({
       className={cx(styles.slide, styles.hue, className)}
       actions={
         <Btn variant="quiet" onClick={onClose}>
-          Close
+          Close <KeyHint>Esc</KeyHint>
         </Btn>
       }
     >

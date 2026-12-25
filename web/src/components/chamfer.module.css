@@ -1,27 +1,14 @@
+/* The old cut frame, now a plain square one. Class names stay: the stations use them. */
 .chamfer {
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
+  border-radius: 0;
   position: relative;
 }
 
-.chamfer.chSm,
-.chSm {
-  border-radius: var(--cut-control) 0;
-}
-
-.chamfer.chMd,
-.chMd {
-  border-radius: var(--cut-control) 0;
-}
-
-.chamfer.chLg,
-.chLg {
-  border-radius: var(--cut-panel) 0;
-}
-
-.chamfer.chXl,
+.chSm,
+.chMd,
+.chLg,
 .chXl {
-  border-radius: var(--cut-panel) 0;
+  border-radius: 0;
 }
 
 .chamfer::after {
@@ -29,49 +16,31 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: inherit;
-  corner-shape: bevel;
+  border: 1px solid var(--hv-card-border);
 }
 
 .isBright::after {
-  border-color: var(--hv-edge);
-  filter: drop-shadow(0 0 6px var(--hv-fringe-cyan));
+  border-color: var(--hv-card-border-hover);
 }
 
 .isSelected::after {
-  border-color: var(--hv-edge);
+  border-color: var(--hv-accent);
 }
 
 .skeleton {
   display: block;
   height: 12px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--hv-glass-hover), var(--hv-card-bg-hover), var(--hv-glass-hover));
-  background-size: 200% 100%;
-  animation: g-shimmer 1.4s linear infinite;
-}
-
-@keyframes g-shimmer {
-  to {
-    background-position: -200% 0;
-  }
+  background: var(--hv-card-border);
 }
 
 .emptyNote {
   margin: 0;
   color: var(--hv-text-tertiary);
-  font-size: var(--type-body-size);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
 }
 
 .errorNote {
   margin: 0;
   color: var(--hv-status-offline);
-  font-size: var(--type-label-size);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
-  }
+  font: 400 var(--type-label-size)/16px var(--font-mono);
 }

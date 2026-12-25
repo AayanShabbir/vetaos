@@ -37,15 +37,13 @@ export function HarnessOrb({
   const state = toSpriteState(status);
   const px = size >= 64 ? 64 : size <= 20 ? size : 32;
 
-  const sizeClass = px === 64 ? styles.is64 : px <= 20 ? styles.isSmall : '';
-
   const styleVars = {
     '--orb-size': `${px}px`,
   } as CSSProperties;
 
   return (
     <span
-      className={[styles.orb, sizeClass, className ?? ''].filter(Boolean).join(' ')}
+      className={[styles.orb, className ?? ''].filter(Boolean).join(' ')}
       style={styleVars}
       data-harness={harness.id}
       data-state={state}
@@ -54,8 +52,6 @@ export function HarnessOrb({
       aria-label={`${harness.name}, ${state}`}
       data-testid={testId}
     >
-      <span className={styles.glow} aria-hidden="true" />
-      {harness.disc ? <span className={styles.disc} aria-hidden="true" /> : null}
       <HarnessSprite harnessId={harness.id} state={state} size={px} />
     </span>
   );

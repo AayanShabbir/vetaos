@@ -1,3 +1,4 @@
+import { STATE_MARK } from './HarnessSprite';
 import styles from './ThinkingOrb.module.css';
 
 export interface ThinkingOrbProps {
@@ -10,9 +11,16 @@ export interface ThinkingOrbProps {
 }
 
 const STATE_CLASS = {
-  idle: styles.isIdle,
+  idle: '',
   thinking: styles.isThinking,
   alert: styles.isAlert,
+} as const;
+
+// The same shapes as the harness marks: running, idle, needs you.
+const MARK = {
+  idle: STATE_MARK.idle,
+  thinking: STATE_MARK.working,
+  alert: STATE_MARK.attention,
 } as const;
 
 export function ThinkingOrb({
@@ -23,8 +31,6 @@ export function ThinkingOrb({
   className,
   testId,
 }: ThinkingOrbProps) {
-  const outerStroke = state === 'alert' ? 'var(--hv-status-attention)' : 'var(--hv-accent)';
-
   return (
     <span
       className={[styles.orb, size === 24 ? styles.sm : '', STATE_CLASS[state], className ?? '']
@@ -35,26 +41,8 @@ export function ThinkingOrb({
       aria-hidden={decorative || undefined}
       data-testid={testId}
     >
-      <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
-        <circle
-          className={`${styles.spriteRing} ${styles.spriteRingOuter}`}
-          cx="16"
-          cy="16"
-          r="13"
-          fill="none"
-          stroke={outerStroke}
-          strokeWidth="1.5"
-        />
-        <circle
-          className={styles.spriteRing}
-          cx="16"
-          cy="16"
-          r="8"
-          fill="none"
-          stroke="var(--hv-fringe-magenta)"
-          strokeWidth="1"
-        />
-        <circle className={styles.spriteCore} cx="16" cy="16" r="2.4" fill="var(--hv-text-primary)" />
+      <svg className={styles.mark} viewBox="0 0 16 16" width={16} height={16} aria-hidden="true">
+        <path d={MARK[state]} />
       </svg>
     </span>
   );

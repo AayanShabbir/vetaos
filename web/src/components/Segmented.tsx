@@ -123,7 +123,7 @@ export function Segmented<T extends string>({
         className={styles.indicator}
         aria-hidden="true"
         style={{
-          width: `calc((100% - 8px) / ${count})`,
+          width: `${100 / count}%`,
           transform: `translateX(${selectedIndex * 100}%)`,
         }}
       />
