@@ -1,10 +1,13 @@
 use std::time::Duration;
 
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::time::timeout;
 
-use crate::{Backend, Delta, Error, Evidence, Pending, Screen, Spec, tools::Call};
+use crate::{
+    Backend, Delta, Error, Evidence, Pending, Screen, Spec,
+    tools::{Call, identifier},
+};
 
 const PROMPT: &str = include_str!("prompt.txt");
 const MAX_REPLY: usize = 16 * 1024;
@@ -18,6 +21,7 @@ pub enum Phase {
 /// A new, stateless exchange. Do not append chat history or log these fields.
 pub struct Request {
     approved: bool,
+    pub(crate) format: Value,
     pub phase: Phase,
     pub system: &'static str,
     pub input: String,
@@ -25,7 +29,15 @@ pub struct Request {
 
 impl Request {
     pub(crate) fn plan(question: &str, screen: &Screen, tools: &[&Spec], max_calls: usize) -> Self {
+        let names: Vec<_> = tools.iter().map(|tool| &tool.name).collect();
         Self {
+            format: json!({
+                "type":"object", "required":["calls"], "additionalProperties":false,
+                "properties":{"calls":{"type":"array","maxItems":max_calls,"items":{
+                    "type":"object","required":["name","args"],"additionalProperties":false,
+                    "properties":{"name":{"type":"string","enum":names},"args":{}}
+                }}}
+            }),
             phase: Phase::Plan,
             approved: false,
             system: PROMPT,
@@ -51,7 +63,25 @@ impl Request {
             .replace('>', "\\u003e")
             .replace('`', "\\u0060");
         let header = json!({"phase":"ANSWER", "question":question});
+        // Constrain generation, then validate again in Rust. The untrusted body
+        // never participates in the schema, only IDs supplied by the adapter.
+        let format = if evidence.is_empty() {
+            json!("json")
+        } else {
+            let mut ids: Vec<_> = evidence.iter().map(|e| Some(&e.source.id)).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            ids.push(None);
+            json!({
+                "type":"object","required":["claims"],"additionalProperties":false,
+                "properties":{"claims":{"type":"array","maxItems":64,"items":{
+                    "type":"object","required":["text","source"],"additionalProperties":false,
+                    "properties":{"text":{"type":"string"},"source":{"enum":ids}}
+                }}}
+            })
+        };
         Self {
+            format,
             phase: Phase::Answer,
             approved,
             system: PROMPT,
@@ -101,40 +131,28 @@ pub(crate) async fn answer(
 ) -> Result<Vec<Delta>, Error> {
     let Answer { claims } = query(backend, request, duration).await?;
     let mut deltas = Vec::new();
+    let refusal = matches!(claims.as_slice(), [Claim { text, source: None }]
+        if text.trim() == "I don't know.");
     for claim in claims {
-        // Inline citations have no authority. Don't let an invented [id] survive
-        // in prose, even alongside a real id in the typed field.
-        let mut text = String::new();
-        let mut depth = 0_usize;
-        let mut inline = false;
-        for c in claim.text.chars() {
-            match c {
-                '[' => {
-                    depth += 1;
-                    inline = true;
-                }
-                ']' => {
-                    depth = depth.saturating_sub(1);
-                    inline = true;
-                }
-                _ if depth == 0 => text.push(c),
-                _ => {}
-            }
-        }
-        let source_id = claim
-            .source
-            .filter(|id| !inline && evidence.iter().any(|e| e.source.id == *id));
-        for sentence in sentences(&text) {
+        for sentence in sentences(&claim.text) {
             if deltas.len() >= 64 {
                 return Err(Error::Limit);
             }
-            let mut text = sentence.to_owned();
-            if source_id.is_none() {
+            let mut text = strip_references(sentence);
+            let source_id = claim.source.as_ref().filter(|id| {
+                text == sentence
+                    && evidence.iter().any(|record| {
+                        record.source.id == **id
+                            && (!backend.requires_extract()
+                                || sentences(&record.text).any(|line| same_extract(line, sentence)))
+                    })
+            });
+            if source_id.is_none() && !refusal {
                 text.push_str(" (not checked)");
             }
             deltas.push(Delta::Text {
                 text,
-                source_id: source_id.clone(),
+                source_id: source_id.cloned(),
             });
         }
     }
@@ -145,6 +163,25 @@ pub(crate) async fn answer(
         });
     }
     Ok(deltas)
+}
+
+fn same_extract(line: &str, sentence: &str) -> bool {
+    line.strip_suffix('.').unwrap_or(line) == sentence.strip_suffix('.').unwrap_or(sentence)
+}
+
+// A standalone trailing [id] looks like a citation. A UI label in a sentence,
+// a subscript, a quoted code span or an unmatched bracket is ordinary prose.
+// Only the separate source field can *grant* a citation.
+fn strip_references(sentence: &str) -> String {
+    let body = sentence.trim_end_matches(['.', '!', '?', '。', '！', '？']);
+    let mut rest = body;
+    while let Some((prefix, id)) = rest.strip_suffix(']').and_then(|s| s.rsplit_once('[')) {
+        if !identifier(id) || !prefix.ends_with(char::is_whitespace) {
+            break;
+        }
+        rest = prefix.trim_end();
+    }
+    format!("{rest}{}", &sentence[body.len()..])
 }
 
 // Keep decimal points and times intact. Every fragment inherits its claim's provenance.

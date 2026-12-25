@@ -26,6 +26,11 @@ pub type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, Error>> + Send +
 /// Implementations must yield cooperatively and cancel on drop, not detach work.
 pub trait Backend: Send + Sync {
     fn complete(&self, request: Request) -> Pending<'_, String>;
+
+    /// Lookup backends can require exact extracts. Reviewed reports may paraphrase.
+    fn requires_extract(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Default, Serialize)]
@@ -307,31 +312,69 @@ impl Mind {
     }
 }
 
-/// Conservative, deterministic routing. No backend gets to escalate its own turn.
+/// Only owner text can request a report. Distinguish verbs from document names
+/// ("research this" versus "where is my research paper?").
 pub fn needs_report(question: &str) -> bool {
-    let words: Vec<_> = question
+    let lower = question.to_lowercase();
+    let words: Vec<_> = lower
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
-        .map(str::to_lowercase)
         .collect();
-    words.len() > 60
-        || words.iter().any(|w| {
-            matches!(
-                w.as_str(),
-                "analyze"
-                    | "analyse"
-                    | "analysis"
-                    | "compare"
-                    | "forecast"
-                    | "optimize"
-                    | "optimise"
-                    | "research"
-                    | "synthesize"
-                    | "investigate"
-                    | "report"
-                    | "strategy"
-            )
-        })
+    let mut request = words.as_slice();
+    while let ["please" | "veta", rest @ ..]
+    | ["can" | "could" | "would" | "will", "you", rest @ ..] = request
+    {
+        request = rest;
+    }
+    if request.iter().any(|word| {
+        matches!(
+            *word,
+            "analyze"
+                | "analyse"
+                | "compare"
+                | "optimize"
+                | "optimise"
+                | "synthesize"
+                | "synthesise"
+                | "investigate"
+                | "evaluate"
+                | "prioritize"
+                | "diagnose"
+                | "versus"
+                | "vs"
+        )
+    }) {
+        return true;
+    }
+    match request {
+        [
+            "why" | "research" | "forecast" | "report" | "plan" | "predict",
+            ..,
+        ]
+        | ["how" | "what" | "which", "should", ..] => true,
+        [
+            "show" | "read" | "open" | "find" | "list" | "when" | "where",
+            ..,
+        ]
+        | ["what", "is" | "s" | "was" | "are", ..] => false,
+        _ => {
+            request.len() > 60
+                || request.iter().any(|word| {
+                    matches!(
+                        *word,
+                        "analysis"
+                            | "report"
+                            | "strategy"
+                            | "plan"
+                            | "forecast"
+                            | "research"
+                            | "why"
+                            | "tradeoffs"
+                            | "comparison"
+                    )
+                })
+        }
+    }
 }
 
 async fn emit(tx: &mpsc::Sender<Delta>, delta: Delta) -> Result<(), Error> {
