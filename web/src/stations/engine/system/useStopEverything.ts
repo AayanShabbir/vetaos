@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Source } from '../../../components/deck';
 import { createRequestAdapter } from '../../../requests/requestAdapter';
 import type { RequestPage, RequestRow, RequestState } from '../../../requests/requestContract';
 import { noDataReason } from '../../../requests/useEngineData';
 
 const REREAD_MS = 15_000;
-const MAX_AGE_MS = 30_000;
+/** An answer older than this is no evidence for a stop. */
+export const MAX_AGE_MS = 30_000;
 /** Pages read before the confirm. The engine stops everything either way; this only bounds the list. */
 const MAX_PAGES = 20;
 
@@ -35,6 +36,22 @@ export interface StopList {
   asOf: string;
 }
 
+/**
+ * The open list against a newer read of the newest page. `changed` is true when the stop would now end a request
+ * that the list does not name, or no longer end one that it does. A page that shows everything also renews the list.
+ */
+export function recheck(list: StopList, page: RequestPage, readAt: string): { list: StopList; changed: boolean } {
+  if (!(Date.parse(readAt) > Date.parse(list.asOf))) return { list, changed: false };
+  const rows = page.requests.filter(willStop);
+  const now = new Set(rows.map((row) => row.request_id));
+  const named = new Set(list.rows.map((row) => row.request_id));
+  const read = new Set(page.requests.map((row) => row.request_id));
+  const added = rows.some((row) => !named.has(row.request_id));
+  const gone = list.rows.some(({ request_id: id }) => !now.has(id) && (page.next === null || read.has(id)));
+  if (added || gone) return { list, changed: true };
+  return { list: page.next === null ? { rows, more: false, asOf: readAt } : list, changed: false };
+}
+
 type Step = 'idle' | 'listing' | 'confirm' | 'sending';
 
 /**
@@ -60,6 +77,8 @@ export function useStopEverything() {
   // Two reads can overtake each other. An answer older than the one on screen is dropped.
   const asked = useRef(0);
   const shown = useRef(0);
+  // Closing the list also drops the read that was on its way for it.
+  const listing = useRef(0);
 
   const read = useCallback(async () => {
     if (!adapter) return;
@@ -117,9 +136,11 @@ export function useStopEverything() {
     return () => window.clearTimeout(timer);
   }, [source, awake]);
 
-  /** Reads the whole list again, because the one on screen can be seconds old. Without it nothing is asked. */
+  /** Reads the whole list, for the first time or again while it is open. Without a fresh one nothing is asked. */
   const prepare = useCallback(async () => {
     if (!adapter) return;
+    const run = ++listing.current;
+    const turn = ++asked.current;
     setStep('listing');
     setNote(null);
     const rows = new Map<string, RequestRow>();
@@ -127,14 +148,20 @@ export function useStopEverything() {
     let asOf = '';
     for (let count = 0; count < MAX_PAGES; count += 1) {
       const answer = await adapter.list(before);
-      if (!open.current) return;
+      if (!open.current || run !== listing.current) return;
       if (answer.state !== 'live') {
         setStep('idle');
+        setList(null);
         setNote('The engine did not answer with a fresh list. Nothing was stopped.');
         void read();
         return;
       }
       asOf ||= answer.fetched_at;
+      if (count === 0 && turn >= shown.current) {
+        shown.current = turn;
+        setSource({ state: 'live', asOf });
+        setPage(answer.data);
+      }
       for (const row of answer.data.requests) if (willStop(row)) rows.set(row.request_id, row);
       before = answer.data.next;
       if (before === null) break;
@@ -144,6 +171,7 @@ export function useStopEverything() {
   }, [adapter, read]);
 
   const cancel = useCallback(() => {
+    listing.current += 1;
     setStep('idle');
     setList(null);
     setNote('Cancelled. Nothing was stopped.');
@@ -175,6 +203,17 @@ export function useStopEverything() {
   }, [adapter, read]);
 
   const live = source.state === 'live';
+  // Without a live engine the list is no evidence any more, so the question goes away with it.
+  if (step === 'confirm' && !live) {
+    setStep('idle');
+    setList(null);
+    // Why stands over the button, as the reason of the panel.
+    setNote('The list was closed. Nothing was stopped.');
+  }
+  const checked = useMemo(
+    () => (list && step === 'confirm' && page && source.asOf ? recheck(list, page, source.asOf) : null),
+    [list, step, page, source.asOf],
+  );
   return {
     source,
     /** Why it cannot be used now, or null. */
@@ -182,7 +221,9 @@ export function useStopEverything() {
     linked: adapter !== null,
     /** What would stop, as far as the newest page shows. Null when that is not known now. */
     ahead: live && page ? { rows: page.requests.filter(willStop), more: page.next !== null } : null,
-    list,
+    list: checked?.list ?? list,
+    /** The stop would now end other requests than the open list names. */
+    changed: checked?.changed ?? false,
     step,
     note,
     setNote,
