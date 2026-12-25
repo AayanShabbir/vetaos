@@ -1,0 +1,46 @@
+.hold.hold {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--hv-accent);
+  color: var(--hv-accent);
+  font-weight: 500;
+  touch-action: none;
+  user-select: none;
+}
+
+.hold.hold:disabled,
+.hold.hold[aria-disabled='true'] {
+  border-color: var(--border-hairline-strong);
+  color: var(--text-tertiary);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-node-selected);
+  border-right: 2px solid var(--hv-accent);
+  transform: translateX(-101%);
+}
+
+.hold[data-holding] .fill {
+  transform: none;
+  transition: transform 800ms linear;
+}
+
+.words {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* No travel: the bar moves on in four steps, so the hold still shows how far it is. */
+:root[data-motion='reduced'] .hold[data-holding] .fill {
+  transition-timing-function: steps(4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hold[data-holding] .fill {
+    transition-timing-function: steps(4);
+  }
+}

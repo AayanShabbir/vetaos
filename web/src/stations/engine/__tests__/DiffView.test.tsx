@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DiffView, ReportView } from '../approval/DiffView';
+import { readLines, splitRows } from '../approval/lineMap';
 import { claimsOf, splitPatch, visible } from '../approval/resultText';
 
 const PATCH = `diff --git a/src/a.txt b/src/a.txt
@@ -53,6 +54,34 @@ describe('diff view', () => {
     expect(container.querySelector('img')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /src\/hidden\.sh/ }));
     expect(screen.getByLabelText('Diff of src/hidden.sh')).toHaveTextContent('+rm -rf /');
+  });
+
+  it('numbers the lines of both files and stands old beside new', () => {
+    const code = readLines(['--- a/x', '+++ b/x', '@@ -4,3 +4,4 @@', ' same', '-old', '+new', '+more', ' end']);
+    expect(code.map(({ kind, old, now }) => [kind, old, now])).toEqual([
+      ['head', null, null],
+      ['head', null, null],
+      ['hunk', null, null],
+      ['same', 4, 4],
+      ['del', 5, null],
+      ['add', null, 5],
+      ['add', null, 6],
+      ['same', 6, 7],
+    ]);
+    expect(splitRows(code).slice(3).map(({ left, right }) => [left, right])).toEqual([
+      [3, 3],
+      [4, 5],
+      [null, 6],
+      [7, 7],
+    ]);
+  });
+
+  it('marks a removed line with its sign and never as a failure', () => {
+    render(<DiffView label="Files changed" files={splitPatch(PATCH)} />);
+    const removed = screen.getByLabelText('Diff of src/a.txt').querySelector('[data-kind="del"]')!;
+    expect(removed.textContent).toContain('-');
+    expect(removed.querySelector('[data-tone="fail"]')).toBeNull();
+    expect(removed).not.toHaveAttribute('data-tone');
   });
 
   it('cuts a long diff until asked for all of it', () => {

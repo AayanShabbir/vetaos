@@ -1,80 +1,102 @@
+.requests {
+  flex: 0 1 auto;
+}
+
 .actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.ask,
-.result {
-  grid-column: 2 / -1;
+.aside {
+  grid-column: 3;
+  min-height: 0;
 }
 
-.result {
-  grid-column-start: 3;
+/* A patch is the subject once there is one, so it takes the middle and the order goes beside it. */
+.first {
+  grid-row: 1;
+  grid-column: 2;
 }
 
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-width: 720px;
-}
-
-.pair {
+.facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  flex: none;
+  grid-template-columns: repeat(auto-fit, minmax(256px, 1fr));
+  gap: 24px 48px;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--hv-text-secondary);
-  font: var(--type-label-size)/16px var(--font-ui);
-}
-
-.field input,
-.field textarea {
-  width: 100%;
-  padding: 8px 12px;
-  color: var(--hv-text-primary);
-  font: var(--type-body-size)/18px var(--font-ui);
-  background: color-mix(in srgb, var(--hv-surface) 92%, transparent);
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  resize: vertical;
-}
-
-.field input:focus-visible,
-.field textarea:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 1px;
-}
-
-.runs {
+.facts section {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.runs li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  min-width: 0;
 }
 
 .output {
   margin: 0;
   overflow: auto;
-  color: var(--hv-text-primary);
-  font: var(--type-label-size)/18px var(--font-mono);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/20px var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The two lists of words grow with the panel: they are what the owner writes. */
+.form {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-rows: minmax(136px, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px 48px;
+  max-height: 960px;
+}
+
+.choices,
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.field {
+  color: var(--text-secondary);
+}
+
+.field textarea {
+  flex: 1;
+}
+
+.field input,
+.field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border-hairline-strong);
+  border-radius: 0;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+  resize: vertical;
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 0;
+}
+
+@media (width < 1180px) {
+  .form,
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

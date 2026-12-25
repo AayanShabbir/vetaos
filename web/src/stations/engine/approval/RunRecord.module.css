@@ -1,0 +1,118 @@
+.trace {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.axis,
+.lanes li {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr) 144px;
+  gap: 0 16px;
+  align-items: center;
+}
+
+.axis {
+  color: var(--text-tertiary);
+}
+
+.axis div {
+  display: flex;
+  justify-content: space-between;
+  padding-right: 11%;
+}
+
+.lanes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  background: var(--deck-scan, none);
+  list-style: none;
+}
+
+.lanes li {
+  flex: 1 0 32px;
+  padding: 0 8px;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.lanes li[data-here] {
+  background: var(--surface-node-selected);
+}
+
+.run {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lanes li[data-here] .run {
+  color: var(--hv-accent);
+  font-weight: 500;
+}
+
+.lane {
+  position: relative;
+  height: 100%;
+  background: repeating-linear-gradient(
+    to right,
+    var(--hv-edge-dim) 0 1px,
+    transparent 1px calc((100% - 1px) / 8)
+  );
+}
+
+.lane i {
+  --ink: var(--hv-status-working);
+
+  position: absolute;
+  top: 50%;
+  min-width: 4px;
+  height: clamp(8px, 28%, 32px);
+  background: var(--ink);
+  transform: translateY(-50%);
+}
+
+/* No end is known: outline only, open on the right, with an arrow. */
+.lane i[data-open] {
+  border: solid var(--ink);
+  border-width: 1px 0 1px 4px;
+  background: none;
+}
+
+.lane i[data-open]::after {
+  position: absolute;
+  top: calc(50% - 4px);
+  right: 0;
+  border: 4px solid transparent;
+  border-left: 6px solid var(--ink);
+  content: '';
+}
+
+.lanes [data-tone='run'] .lane i {
+  --ink: var(--apple-blue-label);
+
+  filter: var(--deck-glow, none);
+}
+
+.lanes [data-tone='wait'] .lane i {
+  --ink: var(--hv-status-attention);
+}
+
+.lanes [data-tone='fail'] .lane i {
+  --ink: var(--hv-status-offline);
+}
+
+.lanes [data-tone='idle'] .lane i {
+  --ink: var(--text-tertiary);
+}
+
+.facts {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 720px;
+}
