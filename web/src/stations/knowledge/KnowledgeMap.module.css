@@ -1,0 +1,44 @@
+.map {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.field[data-over] {
+  cursor: pointer;
+}
+
+.field[data-dragging] {
+  cursor: grabbing;
+}
+
+.field:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.field canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.field::after {
+  position: absolute;
+  inset: 0;
+  background: var(--deck-scan, none);
+  pointer-events: none;
+  content: '';
+}

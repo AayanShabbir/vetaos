@@ -1,776 +1,409 @@
-/* Knowledge station Engine HUD styles — zero --apple-* or raw color literals. */
-
-
-
-.knShell {
-  flex: 1 1 auto;
-  min-height: 0;
-  pointer-events: none;
-}
-
-.knSide,
-  .knReader,
-  .knRail {
-  position: relative;
+/* The station brings its own ground: flat, dark, with the panels standing on it. */
+.host {
+  position: absolute;
+  inset: 0;
+  display: flex;
   min-width: 0;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-radius: 0;
-  box-shadow: none;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
 }
 
-.knRail {
-  flex: 1 1 auto;
-}
-
-.knSector,
-  .knSearchWrap,
-  .knTree,
-  .knMeasure,
-  .knPills,
-  .knStageTitle,
-  .knStage {
-  position: relative;
-  z-index: 1;
-}
-
-.knSector {
-  flex: none;
-  margin: 0;
-  min-height: 16px;
-  overflow: hidden;
-}
-
-.knSector > span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 500 var(--type-label-size)/16px var(--font-mono);
-  letter-spacing: 0.08em;
-  color: var(--hv-text-secondary);
-}
-
-.knSearchWrap {
-  flex: none;
-  margin: 2px 0;
-  width: 100%;
-}
-
-.knSearchIcon {
-  position: absolute;
-  left: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 14px;
-  height: 14px;
-  color: var(--hv-text-secondary);
-  pointer-events: none;
-}
-
-.knSearch {
-  display: block;
-  width: 100%;
-  height: 28px;
-  margin: 0;
-  box-sizing: border-box;
-  border: 1px solid var(--hud-card-border);
-  border-radius: 0;
-  background-color: var(--hud-card-bg);
-  color: var(--hv-text-primary);
-  font: inherit;
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  padding: 0 8px 0 28px;
-}
-
-.knSearch::placeholder {
-  color: var(--hv-text-secondary);
-}
-
-.knSearch:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-.knTree {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden auto;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.knFolder,
-  .knFile {
-  width: 100%;
-  height: 28px;
-  min-height: 28px;
-  box-sizing: border-box;
+/* The deck: a trail over three columns, four when there is room. The map takes what is left. */
+.deck {
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) 32px;
-  align-items: center;
-  column-gap: 8px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--hv-text-primary);
-  text-align: left;
-  font: 400 var(--type-label-size)/16px var(--font-ui);
-  cursor: pointer;
+  grid-template: auto minmax(0, 1fr) / clamp(248px, 18.5vw, 360px) minmax(0, 1fr) clamp(
+      296px,
+      21.5vw,
+      432px
+    );
+  gap: 8px 16px;
+  height: 100%;
+  min-height: 560px;
+  padding: 0 4px 4px;
 }
 
-.knFolder {
-  font-weight: 600;
-  color: var(--hv-text-secondary);
-}
-
-.knFolder:hover,
-  .knFile:hover {
-  background: var(--hud-card-bg-hover);
-}
-
-.knFolder[aria-pressed='true'] {
-  color: var(--planet-saturn);
-  background: var(--hv-prism-tab-active-bg);
-  border-color: var(--hud-card-border);
-}
-
-.knFile.isSelected {
-  background: var(--hv-prism-tab-active-bg);
-  border-color: var(--hv-selection-outline);
-  box-shadow: var(--hv-selection-glow);
-  color: var(--planet-saturn);
-}
-
-.knFolder:focus-visible,
-  .knFile:focus-visible,
-  .knFile.isSelected:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-.knChevron,
-  .knFileIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--hv-text-secondary);
-}
-
-.knFolder[aria-expanded='true'] .knChevron {
-  transform: rotate(90deg);
-}
-
-.knName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.knCount {
-  text-align: right;
-  font: 500 var(--type-label-size)/14px var(--font-mono);
-  color: var(--hv-text-secondary);
-}
-
-.knFiles {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-left: 8px;
-}
-
-.knFiles[hidden] {
-  display: none;
-}
-
-.knSavantRow {
-  border-left: 2px solid var(--planet-saturn);
-}
-
-/* Right Inspector Tabs */
-.knPills {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 2px;
-  border-radius: 0;
-  background: var(--hud-card-bg);
-  border: 1px solid var(--hud-card-border);
-}
-
-.knPillsIndicator {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: 0;
-  background: var(--hv-prism-tab-active-bg);
-  outline: 1px solid var(--hv-selection-outline);
-  box-shadow: var(--hv-selection-glow);
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.knPillTab {
-  position: relative;
-  z-index: 1;
-  height: 28px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--hv-text-secondary);
-  font: 500 var(--type-label-size)/16px var(--font-ui);
-  cursor: pointer;
-}
-
-.knPillTab[aria-selected='true'] {
-  color: var(--planet-saturn);
-  font-weight: 600;
-}
-
-.knPillTab:focus-visible,
-  .knPillTab[aria-selected='true']:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-.knStageTitle {
-  flex: none;
-  margin: 0;
-  padding: 4px 8px;
-  background: var(--surface-scrim-dark);
-  border: 1px solid var(--hud-card-border);
-  font: 600 var(--type-label-size)/15px var(--font-mono);
-  letter-spacing: 0.04em;
-  color: var(--planet-saturn);
-}
-
-.knStage {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.knPane {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* Graph Canvas */
-.knGraph {
-  position: relative;
-  width: 100%;
-  height: 210px;
-  min-height: 180px;
-  background: var(--hud-card-bg);
-  border: 1px solid var(--hud-card-border);
-  overflow: hidden;
-}
-
-.knGraphSvg {
-  display: block;
-  width: 100%;
+.frame {
   height: 100%;
 }
 
-.kgNodeCircle {
-  fill: var(--surface-scrim-dark);
-  stroke: var(--planet-saturn);
-  stroke-width: 1.5;
+/* The question about a change stands over the whole window, and nothing behind it can be pressed. */
+.confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: var(--bg-backdrop-modal);
 }
 
-.kgNodeSelected .kgNodeCircle {
-  fill: color-mix(in srgb, var(--planet-saturn) 24%, var(--surface-scrim-dark));
-  stroke: var(--planet-saturn);
-  stroke-width: 2;
-}
-
-.kgNodeRing {
-  fill: none;
-  stroke: color-mix(in srgb, var(--planet-saturn) 48%, var(--hv-surface));
-  stroke-width: 1.25;
-}
-
-.kgNodeSelected:focus-visible .kgNodeCircle {
-  stroke: var(--hv-focus-ring);
-  stroke-width: 3;
-}
-
-.knGraphLabel {
-  position: absolute;
-  height: 18px;
-  padding: 0 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface-scrim-dark);
-  border: 1px solid var(--hud-card-border);
-  border-radius: 0;
-  color: var(--hv-text-primary);
-  font: 500 var(--type-label-size)/14px var(--font-mono);
-  pointer-events: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.knGraphLabel[hidden] {
+.confirm[hidden] {
   display: none;
 }
 
-/* Backlinks */
-.knBacklinksWrap {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.deck > nav {
+  grid-column: 1 / -1;
 }
 
-.knBackLabel {
-  margin: 0;
-  padding: 2px 8px;
-  background: var(--surface-scrim-dark);
-  font: 600 var(--type-label-size)/14px var(--font-mono);
-  letter-spacing: 0.08em;
-  color: var(--hv-text-secondary);
-  align-self: flex-start;
+.deck[data-wide] {
+  grid-template-columns: 376px minmax(0, 1fr) 432px 360px;
+  gap: 8px 24px;
 }
 
-.knBacklinks {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.knBack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--hud-card-border);
-  border-radius: 0;
-  background: var(--hud-card-bg);
-  color: var(--hv-text-primary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.knBack:hover {
-  background: var(--hud-card-bg-hover);
-}
-
-.knBack:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-.knBackTitle {
-  font: 600 var(--type-label-size)/15px var(--font-ui);
-  color: var(--planet-saturn);
-}
-
-.knBackSnip {
-  font: 400 var(--type-label-size)/14px var(--font-ui);
-  color: var(--hv-text-secondary);
-}
-
-/* Outline & Properties */
-.knOutline,
-  .knProps {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  background: var(--hud-card-bg);
-  border: 1px solid var(--hud-card-border);
-}
-
-.knOutlineRow {
-  font: 500 var(--type-label-size)/16px var(--font-ui);
-  color: var(--hv-text-primary);
-  padding: 3px 0;
-  border-bottom: 1px solid var(--hud-row-divider);
-}
-
-.knOutlineRow:last-child {
-  border-bottom: 0;
-}
-
-.knPropKey {
-  font-family: var(--font-mono);
-  color: var(--hv-text-secondary);
-}
-
-.knPropVal {
-  color: var(--hv-text-primary);
-  overflow-wrap: anywhere;
-}
-
-.knAbilities {
-  align-self: flex-start;
-  padding: 4px 10px;
-  border: 1px solid var(--hv-edge);
-  border-radius: 0;
-  background: var(--hv-prism-tab-active-bg);
-  color: var(--planet-saturn);
-  font: 600 var(--type-label-size)/15px var(--font-mono);
-  cursor: pointer;
-}
-
-.knAbilities:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-/* Note Reader inside Right Inspector */
-.knReader {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 8px 10px;
-  background: var(--hud-card-bg);
-  border: 1px solid var(--hud-card-border);
-}
-
-.knMeasure {
-  flex: 1 1 auto;
-  min-height: 0;
+.side {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  min-height: 0;
 }
 
-.knCrumb {
+.hero {
+  min-height: 0;
+}
+
+.hero > div {
+  gap: 8px;
+  overflow: hidden;
+}
+
+.fill {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.fill > div {
+  gap: 8px;
+}
+
+.deck[data-wide] .fill {
+  flex-grow: 3;
+}
+
+.natural {
+  flex: 0 1 auto;
+}
+
+.natural > div {
+  gap: 8px;
+}
+
+/* What the marks mean, with their numbers. It is the short answer to "what is here". */
+.legend {
+  display: flex;
   flex: none;
-  margin: 0;
-  font: 500 var(--type-label-size)/14px var(--font-mono);
-  color: var(--hv-text-secondary);
-}
-
-.knBody {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: var(--type-label-size);
-  line-height: 17px;
-  color: var(--hv-text-primary);
-}
-
-.knTitle {
-  margin: 0;
-  font: 600 var(--type-heading-size)/20px var(--font-ui);
-  color: var(--hv-text-primary);
-}
-
-.knMeta {
-  margin: 0;
-  font: 500 var(--type-label-size)/15px var(--font-mono);
-  color: var(--hv-text-secondary);
-}
-
-.knBody h2 {
-  margin: 4px 0 0;
-  font: 600 var(--type-data-size)/18px var(--font-ui);
-  color: var(--planet-saturn);
-}
-
-.knBody h3 {
-  margin: 2px 0 0;
-  font: 600 var(--type-label-size)/15px var(--font-mono);
-  letter-spacing: 0.06em;
-  color: var(--hv-text-secondary);
-}
-
-.knBody p,
-  .knBody ul {
-  margin: 0;
-}
-
-.knBody ul {
-  padding-left: 16px;
-}
-
-.knLinks {
-  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 8px 16px;
 }
 
-.knWiki {
-  padding: 2px 6px;
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: 0;
-  background: var(--hv-prism-tab-active-bg);
-  color: var(--planet-saturn);
-  font: 500 var(--type-label-size)/14px var(--font-mono);
-  cursor: pointer;
-}
-
-.knWiki:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
-}
-
-.knTags {
+.legend ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-}
-
-.knTag {
-  padding: 2px 6px;
-  border: 1px solid var(--hud-card-border);
-  border-radius: 0;
-  background: var(--surface-scrim-dark);
-  color: var(--planet-saturn);
-  font: 500 var(--type-label-size)/14px var(--font-mono);
-}
-
-@media (height <= 700px) {
-  .knGraph {
-    height: 164px;
-    min-height: 150px;
-  }
-
-  .knReader {
-    flex: none;
-  }
-
-  .knBody {
-    overflow-y: visible;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .knPillsIndicator,
-  .knFolder,
-  .knFile,
-  .knPillTab {
-    transition: none;
-  }
-}
-
-:root[data-motion='reduced'] .knPillsIndicator,
-  :root[data-motion='reduced'] .knFolder,
-  :root[data-motion='reduced'] .knFile,
-  :root[data-motion='reduced'] .knPillTab {
-  transition: none;
-}
-
-/* G07 read-only Example slice */
-.sourcePanel,
-.panel,
-.reader,
-.withheld {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--hud-card-border);
-  border-radius: 0;
-  background: var(--surface-scrim-dark);
-  color: var(--hv-text-primary);
-}
-
-.withheld {
-  border-color: var(--hv-status-attention);
-}
-
-.eyebrow,
-.routeLabel {
+  gap: 4px 16px;
   margin: 0;
-  font: 500 var(--type-label-size)/16px var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--hv-text-secondary);
+  padding: 0;
+  color: var(--text-secondary);
+  list-style: none;
 }
 
-.panelTitle,
-.readerTitle {
-  margin: 0;
-  font: 600 var(--type-heading-size)/24px var(--font-ui);
-  color: var(--hv-text-primary);
-}
-
-.panelHead,
-.decisionRow,
-.stateLine,
-.routeLine,
-.chipRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-}
-
-.chip {
+.legend li {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border: 1px solid var(--hud-card-border);
-  border-radius: 0;
-  background: var(--hud-card-bg);
-  color: var(--hv-text-secondary);
-  font: 500 var(--type-label-size)/16px var(--font-mono);
-}
-
-.bodyCopy,
-.actionScope,
-.readerMeta {
-  margin: 0;
-  font: 400 var(--type-data-size)/20px var(--font-ui);
-  color: var(--hv-text-secondary);
-}
-
-.kv {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  margin: 0;
-}
-
-.kvRow {
-  display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
   gap: 8px;
-  font: 400 var(--type-data-size)/20px var(--font-ui);
+  white-space: nowrap;
 }
 
-.kvRow dt {
-  color: var(--hv-text-secondary);
+.legend li[data-tone='wait'] {
+  color: var(--hv-status-attention);
 }
 
-.kvRow dd {
-  margin: 0;
-  color: var(--hv-text-primary);
+.view {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
 }
 
-.routeBtn,
-.primaryBtn,
-.secondaryBtn {
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 1px solid var(--hud-card-border);
-  border-radius: 0;
-  background: var(--hud-card-bg);
-  color: var(--hv-text-primary);
-  font: 500 var(--type-data-size)/20px var(--font-ui);
-  cursor: pointer;
+.tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  gap: 8px;
 }
 
-.primaryBtn {
-  border-color: var(--hv-accent);
+.tools > button {
+  background: var(--hv-surface);
 }
 
-.routeBtn:hover,
-.primaryBtn:hover,
-.secondaryBtn:hover {
-  background: var(--hv-card-bg-hover);
-}
-
-.searchForm {
+.key {
+  position: absolute;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
+  padding: 0 8px 0 0;
+  background: var(--hv-surface);
+  color: var(--text-secondary);
+  pointer-events: none;
 }
 
-.searchInput {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 1px solid var(--hud-card-border);
-  border-radius: 0;
-  background: var(--hud-card-bg);
-  color: var(--hv-text-primary);
-  font: 400 var(--type-data-size)/20px var(--font-ui);
+.key svg {
+  width: 16px;
+  height: 10px;
+  fill: none;
+  stroke: var(--border-hairline-strong);
 }
 
-.groupTitle {
-  margin: 8px 0 4px;
-  font: 500 var(--type-label-size)/16px var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--hv-text-secondary);
+/* Outline and properties of the open note. */
+.subject {
+  margin: 0;
+  font: 500 var(--type-body-size)/20px var(--font-mono);
 }
 
-.rows {
+.outline {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.rowBtn {
+.outline button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.outline button > span:first-child {
+  color: var(--text-secondary);
+}
+
+.outline button > span:last-child {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline strong {
+  font-weight: 500;
+}
+
+.outline button:hover {
+  background: var(--surface-control-hover);
+}
+
+.outline button:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+/* Where the notes come from. */
+.stateLine {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  border-radius: 0;
+  gap: 8px 16px;
+}
+
+.line > p {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+.small {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
   background: transparent;
-  color: var(--hv-text-primary);
-  font: 400 var(--type-data-size)/20px var(--font-ui);
-  text-align: left;
+  color: var(--text-primary);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-hairline-strong);
+  text-underline-offset: 4px;
   cursor: pointer;
-  transition: background-color var(--hv-motion-intent);
 }
 
-.rowBtn:hover,
-.rowSelected {
-  background: var(--hud-card-bg);
-  border-color: var(--hud-card-border);
+.inlineLink:hover {
+  text-decoration-color: var(--hv-accent);
 }
 
-.rowChip,
-.rowMeta {
-  font: 500 var(--type-label-size)/16px var(--font-mono);
-  color: var(--hv-text-secondary);
+.inlineLink:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
 }
 
-.rowTitle {
-  flex: 1 1 auto;
+.confirmNote {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+}
+
+/* Nothing to show: the hero keeps its place, says why, and the way on stands in it. */
+.closed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(296px, 21.5vw, 432px);
+  gap: 16px;
+  align-items: start;
+  height: 100%;
+  min-height: 400px;
+  padding: 0 4px 4px;
+}
+
+.closed .hero {
+  height: 100%;
+}
+
+/* The same dashed frame as the mark of UNKNOWN. */
+.blank {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  border: 1px dashed var(--border-hairline-strong);
+}
+
+.verdict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: min(560px, calc(100% - 32px));
+  padding: 16px;
+  background: var(--surface-scrim-dark);
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+}
+
+.withheld {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.verdict h2 {
+  margin: 0;
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.verdict p {
+  margin: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--hv-status-attention);
+}
+
+/* One heading line: Back, the name, the four views, and where the notes come from. */
+.host [data-testid='knowledge-station'] {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / auto auto auto minmax(0, 1fr);
+  gap: 8px 16px;
+  padding: 8px 16px 16px;
+  border: 0;
+  background: transparent;
+}
+
+.host [data-testid='knowledge-station'] > header,
+.host [data-testid='knowledge-station'] > header > div {
+  display: contents;
+}
+
+.host
+  [data-testid='knowledge-station']
+  :is([data-testid='knowledge-back'], h1, header p, [role='tablist']) {
+  grid-row: 1;
+  align-self: center;
+}
+
+.host [data-testid='knowledge-station'] [role='tablist'] {
+  grid-column: 3;
+}
+
+.host [data-testid='knowledge-station'] header p {
+  grid-column: 4;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host [data-testid='knowledge-body'] {
+  grid-column: 1 / -1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden auto;
 }
 
-.routeBtn:focus-visible,
-.primaryBtn:focus-visible,
-.secondaryBtn:focus-visible,
-.searchInput:focus-visible,
-.rowBtn:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--hv-focus-ring);
+/* The shared parts use 600 here; this skin has 400 and 500 only. */
+.host h1,
+.verdict h3,
+.confirm h2 {
+  font-weight: 500;
+}
+
+/* Too narrow for three columns: the map comes first, the two side columns stand under it. */
+@media (width <= 1180px) {
+  .deck {
+    grid-template: auto minmax(440px, 62vh) auto / minmax(0, 1fr) minmax(0, 1fr);
+    height: auto;
+  }
+
+  .deck .hero {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .side {
+    min-height: 520px;
+  }
+}
+
+@media (width <= 720px) {
+  .deck,
+  .closed {
+    grid-template: none;
+    height: auto;
+  }
+
+  .deck .hero {
+    grid-row: auto;
+    height: 440px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rowBtn {
+  .outline button {
     transition: none;
   }
 }
 
-:root[data-motion='reduced'] .rowBtn {
+:root[data-motion='reduced'] .outline button {
   transition: none;
 }

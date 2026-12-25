@@ -1,15 +1,11 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActionButton } from '../../actions/ActionButton';
+import { registerActions, type NamedAction } from '../../actions/namedActions';
+import { Panel, type Source } from '../../components/deck';
+import { Btn, KeyValue, Meta } from '../../components/kit/kit';
 import {
   SourceLabel,
   StationPage,
-  StationRegion,
   StationStateView,
   resolveStationReadState,
   stationStateLabel,
@@ -17,12 +13,12 @@ import {
   type StationReadState,
 } from '../../components/StationReadout';
 import { useStation } from '../../shell';
-import {
-  clearKnowledgeAnchor,
-  focusKnowledgeAnchor,
-  useKnowledgeSelection,
-} from './knowledgeSelection';
+import { KnowledgeDeck, type KnowledgePane } from './KnowledgeDeck';
 import { resolveKnowledgeScope } from './knowledgeScope';
+import { clearTrail } from './knowledgeSelection';
+import { ESTUARY_VAULT, SAMPLE_VAULT } from './sampleVault';
+import { useWide } from '../engine/shared/useWide';
+import type { Change, Vault } from './vault';
 import styles from './KnowledgeStation.module.css';
 
 export interface KnowledgeStationProps {
@@ -34,9 +30,11 @@ export interface KnowledgeStationProps {
   selectedWorkspace?: string | null;
   /** Requested source workspace for the Olympus scope. */
   sourceWorkspace?: string;
+  /** What the hub read from Savant and Trilium. Without it the screen shows its sample. */
+  vault?: Vault;
+  /** Sends one confirmed change through the hub. */
+  onWrite?: (change: Change) => Promise<void>;
 }
-
-type KnowledgePaneId = 'search' | 'graph' | 'outline' | 'properties';
 
 const SOURCE = 'Savant Olympus';
 const UNAVAILABLE = 'Unavailable · Olympus read port not built';
@@ -44,104 +42,19 @@ const SOURCE_WORKSPACE = 'Veta OS';
 const EXAMPLE_STATUS = 'Example data · Not live / Not probed';
 const NO_TRANSPORT_NOTE = 'No read transport exists in this build. State is unchanged.';
 
-interface KnowledgeItem {
-  id: string;
-  label: string;
-  readerTitle: string;
-  body: string;
-  meta?: string;
-  group?: string;
-}
-
-const TABS: readonly { id: KnowledgePaneId; label: string }[] = [
+const TABS: readonly { id: KnowledgePane; label: string }[] = [
   { id: 'search', label: 'Search' },
   { id: 'graph', label: 'Graph' },
   { id: 'outline', label: 'Outline' },
   { id: 'properties', label: 'Properties' },
 ];
 
-const PANES: Record<KnowledgePaneId, { title: string; description: string; noun: string }> = {
-  search: {
-    title: 'Search',
-    description: 'Search example notes from the Savant Olympus read port.',
-    noun: 'search results',
-  },
-  graph: {
-    title: 'Olympus graph',
-    description: 'Neighbours and links from the Savant Olympus read port.',
-    noun: 'graph nodes',
-  },
-  outline: {
-    title: 'Outline',
-    description: 'Document outline from the Savant Olympus read port.',
-    noun: 'outline rows',
-  },
-  properties: {
-    title: 'Properties',
-    description: 'Document properties from the Savant Olympus read port.',
-    noun: 'properties',
-  },
+const NOUNS: Record<KnowledgePane, string> = {
+  search: 'search results',
+  graph: 'graph nodes',
+  outline: 'outline rows',
+  properties: 'properties',
 };
-
-const SEARCH_GROUPS: readonly { type: string; titles: readonly string[] }[] = [
-  { type: 'Decision', titles: ['Keep notes in Obsidian', 'Cap the graph at 30 nodes'] },
-  { type: 'Project', titles: ['Coastal estuary study', 'Estuary sensor log'] },
-  { type: 'Note', titles: ['Sediment budget notes', 'Estuary field data'] },
-];
-
-const GRAPH_LABELS: readonly string[] = [
-  'Summary',
-  'Estuary',
-  'Field data',
-  'Sediment budget',
-  'Method',
-  'Tidal gauge',
-  'Soil',
-  'Lab report',
-  'Open questions',
-  'Links',
-  'Coast',
-  'Estuary sensor log',
-  'Coastal estuary study',
-  'Sample site',
-  'Core sample',
-  'Grain size',
-  'Organic matter',
-  'Lab method',
-  'Tide table',
-  'Weather log',
-  'Field notes',
-  'Data dictionary',
-];
-
-const OUTLINE_SECTIONS: readonly string[] = [
-  'Summary',
-  'Field data',
-  'Sediment budget',
-  'Method',
-  'Open questions',
-  'Links',
-];
-
-function slug(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-}
-
-const GRAPH_ITEMS: readonly KnowledgeItem[] = GRAPH_LABELS.map((label) => ({
-  id: `node-${slug(label)}`,
-  label,
-  readerTitle: label === 'Sediment budget' ? 'Sediment budget notes' : label,
-  body: `Example graph node: ${label}. 22 of 30 nodes shown. Example data for layout only. Never accepted as live.`,
-  meta: 'Example node',
-}));
-
-const OUTLINE_ITEMS: readonly KnowledgeItem[] = OUTLINE_SECTIONS.map((label) => ({
-  id: `section-${slug(label)}`,
-  label,
-  readerTitle: 'Sediment budget notes',
-  body: `Example section: ${label}. Fixture content for layout only. Never accepted as live.`,
-  meta: 'Example note',
-}));
 
 // URL readState is a test scenario seam only; it cannot enable the local example slice.
 function resolveKnowledgeReadState(prop?: StationReadState): StationReadState {
@@ -150,539 +63,291 @@ function resolveKnowledgeReadState(prop?: StationReadState): StationReadState {
   return fromUrl === 'local' ? 'unavailable' : fromUrl;
 }
 
-function normalizeKnowledgePane(raw: string | undefined): KnowledgePaneId {
+function normalizeKnowledgePane(raw: string | undefined): KnowledgePane {
   const value = (raw ?? '').toLowerCase();
   if (value === 'search' || value === 'outline' || value === 'properties') return value;
   return 'graph';
 }
 
-function stateBody(state: StationDataState, noun: string): string {
-  if (state === 'denied') {
-    return 'Savant Olympus denied this read. No graph, outline, or properties are shown, and no cached knowledge is used.';
-  }
-  if (state === 'empty') {
-    return `Savant Olympus returned no ${noun}.`;
-  }
-  return 'The Savant Olympus read port is not built. No graph, outline, or properties are shown, and no mock knowledge is presented as real.';
-}
+const unknown = (reason: string): Source => ({ state: 'unknown', asOf: null, reason });
 
-/** Knowledge on Saturn: honest Olympus shell with a read-only Example slice gated by workspace scope. */
+/** Knowledge: the map of the notes, what they say about a question, and which ones need a look. */
 export function KnowledgeStation({
   isExiting,
   readState,
   selectedWorkspace,
   sourceWorkspace = SOURCE_WORKSPACE,
+  vault,
+  onWrite,
 }: KnowledgeStationProps) {
   const { activeSubTabs, selectSubTab, selectStation } = useStation();
-  const { selectedId: anchorSelectionId } = useKnowledgeSelection();
-  const resolved = resolveKnowledgeReadState(readState);
+  const wide = useWide();
+  const resolved = vault
+    ? vault.notes.length
+      ? 'local'
+      : 'empty'
+    : resolveKnowledgeReadState(readState);
   const state: StationDataState = resolved === 'local' ? 'unavailable' : resolved;
   const pane = normalizeKnowledgePane(activeSubTabs.knowledge);
-  const tabs = useMemo(() => TABS, []);
-  const meta = PANES[pane];
-  const stateLabel = stationStateLabel(
-    state === 'unavailable' ? 'unavailable' : state,
-    UNAVAILABLE,
-  );
-  const isLocal = resolved === 'local';
   const workspace = selectedWorkspace ?? null;
-  const scope = resolveKnowledgeScope(workspace, sourceWorkspace);
-  const showExamples = isLocal && scope === 'match';
-
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [recheckNote, setRecheckNote] = useState<string | null>(null);
-  const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const selectionKey = `${resolved}:${pane}:${scope}:${workspace ?? ''}`;
-  const [selectionResolved, setSelectionResolved] = useState(selectionKey);
-
-  // Reset on read-state, tab or scope change so hidden rows never retain selection or capture Escape.
-  if (selectionResolved !== selectionKey) {
-    setSelectionResolved(selectionKey);
-    setSelectedId(null);
-    setPanelOpen(false);
-    setSearchQuery('');
-    setRecheckNote(null);
-  }
-
-  const openConnections = () => {
-    selectSubTab('settings', 'connections');
-    selectStation('settings');
-  };
-
-  const closeDetails = () => {
-    setPanelOpen(false);
-    if (selectedId) rowRefs.current[selectedId]?.focus();
-  };
-
-  const query = searchQuery.trim().toLowerCase();
-  const searchItems: KnowledgeItem[] = SEARCH_GROUPS.flatMap((group) =>
-    group.titles
-      .filter((title) => !query || title.toLowerCase().includes(query))
-      .map((title) => ({
-        id: `result-${slug(title)}`,
-        label: title,
-        readerTitle: title,
-        body: `Example ${group.type.toLowerCase()} result: ${title}. Fixture content for layout only. Never accepted as live.`,
-        group: group.type,
-      })),
-  );
-  const filteredGroups = SEARCH_GROUPS.filter((group) =>
-    searchItems.some((item) => item.group === group.type),
-  );
-
-  const currentItems =
-    pane === 'search'
-      ? searchItems
-      : pane === 'graph'
-        ? GRAPH_ITEMS
-        : pane === 'outline'
-          ? OUTLINE_ITEMS
-          : [];
-  const selected = showExamples
-    ? (currentItems.find((item) => item.id === selectedId) ?? null)
-    : null;
-
-  useEffect(() => {
-    if (isExiting) return;
-    focusKnowledgeAnchor(anchorSelectionId);
-  }, [isExiting, anchorSelectionId]);
+  const scope = vault ? 'match' : resolveKnowledgeScope(workspace, sourceWorkspace);
+  const isLocal = resolved === 'local';
+  const withheld = isLocal && scope !== 'match';
+  const closed = state === 'denied' || state === 'empty' || withheld;
+  const [rechecked, setRechecked] = useState(false);
 
   useEffect(() => {
     if (isExiting) return;
     document.querySelector<HTMLElement>('[data-testid="knowledge-back"]')?.focus();
   }, [isExiting]);
 
-  useEffect(() => () => clearKnowledgeAnchor(), []);
-
+  // Nothing of a note stays behind when its source may no longer be read.
   useEffect(() => {
-    if (!showExamples || !panelOpen || !selectedId) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      setPanelOpen(false);
-      rowRefs.current[selectedId]?.focus();
-    };
-    window.addEventListener('keydown', onEscape, true);
-    return () => window.removeEventListener('keydown', onEscape, true);
-  }, [showExamples, panelOpen, selectedId]);
+    if (closed) clearTrail();
+  }, [closed]);
 
-  const handleItemKeyDown = (
-    event: ReactKeyboardEvent<HTMLButtonElement>,
-    index: number,
-    items: readonly KnowledgeItem[],
-  ) => {
-    const { key } = event;
-    if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
-      event.preventDefault();
-      const last = items.length - 1;
-      if (last < 0) return;
-      const nextIndex =
-        key === 'Home'
-          ? 0
-          : key === 'End'
-            ? last
-            : key === 'ArrowDown'
-              ? Math.min(index + 1, last)
-              : Math.max(index - 1, 0);
-      const next = items[nextIndex];
-      if (!next) return;
-      setSelectedId(next.id);
-      rowRefs.current[next.id]?.focus();
-      return;
-    }
-    if (key === 'Enter' || key === ' ') {
-      event.preventDefault();
-      const item = items[index];
-      if (!item) return;
-      setSelectedId(item.id);
-      setPanelOpen(true);
-    }
+  const connections: NamedAction = {
+    name: 'knowledge.openConnections',
+    label: () => 'Open Settings, Connections',
+    run: () => {
+      selectSubTab('settings', 'connections');
+      selectStation('settings');
+    },
   };
+  const recheck: NamedAction = {
+    name: 'knowledge.recheck',
+    label: () => 'Ask Savant Olympus again',
+    blocked: () => (isLocal && !vault && !withheld ? null : NO_TRANSPORT_NOTE),
+    run: () => setRechecked(true),
+  };
+  useEffect(() => (isExiting ? undefined : registerActions([connections, recheck])));
 
-  const routeRow = (
-    <p className={styles.routeLine}>
-      <span className={styles.routeLabel}>Route</span>{' '}
-      <button
-        type="button"
-        className={styles.routeBtn}
-        data-testid="knowledge-route-connections"
-        onClick={openConnections}
-      >
-        Settings, Connections
-      </button>
+  const route = (
+    <Btn variant="quiet" action={connections} data-testid="knowledge-route-connections">
+      Settings, Connections
+    </Btn>
+  );
+  const vaultNote = (
+    <p className={styles.small} data-testid="knowledge-obsidian-note">
+      Notes live in Trilium. VetaOS stores no notes.
     </p>
   );
-
-  const obsidianNote = (
-    <p data-testid="knowledge-obsidian-note">Notes live in Obsidian. VetaOS stores no notes.</p>
+  const label = (text: string, age?: null) => (
+    <SourceLabel
+      source={SOURCE}
+      stateLabel={text}
+      region={pane}
+      testId={`knowledge-${pane}-source`}
+      age={age}
+    />
   );
 
-  const renderItem = (item: KnowledgeItem, index: number, items: readonly KnowledgeItem[]) => {
-    const isSelected = selectedId === item.id;
-    const tabStop = isSelected || (!selectedId && index === 0);
-    return (
-      <li key={item.id}>
-        <button
-          type="button"
-          ref={(element) => {
-            rowRefs.current[item.id] = element;
-          }}
-          className={`${styles.rowBtn} ${isSelected ? styles.rowSelected : ''}`}
-          data-testid={`knowledge-item-${item.id}`}
-          tabIndex={tabStop ? 0 : -1}
-          aria-current={isSelected ? 'true' : undefined}
-          onClick={() => {
-            setSelectedId(item.id);
-            setPanelOpen(true);
-          }}
-          onKeyDown={(event) => handleItemKeyDown(event, index, items)}
-        >
-          <span className={styles.rowChip}>Example</span>
-          <span className={styles.rowTitle}>{item.label}</span>
-          {item.meta ? <span className={styles.rowMeta}>{item.meta}</span> : null}
-        </button>
-      </li>
-    );
-  };
-
-  const localPanels = (
-    <>
-      {pane === 'search' ? (
-        <section className={styles.panel} data-testid="knowledge-search-panel" aria-label="Search">
-          <form
-            className={styles.searchForm}
-            onSubmit={(event: FormEvent) => {
-              event.preventDefault();
-            }}
-          >
-            <input
-              className={styles.searchInput}
-              data-testid="knowledge-search-input"
-              type="search"
-              value={searchQuery}
-              aria-label="Search knowledge"
-              placeholder="Search example notes"
-              onChange={(event) => setSearchQuery(event.target.value)}
-            />
-            <button type="submit" className={styles.secondaryBtn} data-testid="knowledge-search-button">
-              Search
-            </button>
-          </form>
-          <div className={styles.panelHead}>
-            <h3 className={styles.panelTitle}>Results</h3>
-            <span className={styles.chip}>Example results</span>
-          </div>
-          <p className={styles.bodyCopy} data-testid="knowledge-search-provenance">
-            Example results are fixture content for layout only. Never accepted as live.
-          </p>
-          {searchItems.length === 0 ? (
-            <p className={styles.bodyCopy} data-testid="knowledge-search-empty">
-              No example results match this query.
-            </p>
-          ) : (
-            <div data-testid="knowledge-search-results">
-              {filteredGroups.map((group) => (
-                <section key={group.type} aria-label={group.type}>
-                  <h4 className={styles.groupTitle}>{group.type}</h4>
-                  <ul className={styles.rows}>
-                    {searchItems
-                      .filter((item) => item.group === group.type)
-                      .map((item) => renderItem(item, searchItems.indexOf(item), searchItems))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          )}
-        </section>
-      ) : null}
-
-      {pane === 'graph' ? (
-        <section className={styles.panel} data-testid="knowledge-graph-nodes" aria-label="Example graph">
-          <div className={styles.panelHead}>
-            <h3 className={styles.panelTitle}>Example graph</h3>
-            <span className={styles.chip} data-testid="knowledge-graph-cap">
-              22 of 30 nodes
-            </span>
-          </div>
-          <p className={styles.bodyCopy}>Example graph · cap 30 nodes · Example data.</p>
-          <ul className={styles.rows} aria-label="Example graph nodes">
-            {GRAPH_ITEMS.map((item, index) => renderItem(item, index, GRAPH_ITEMS))}
-          </ul>
-        </section>
-      ) : null}
-
-      {pane === 'outline' ? (
-        <section className={styles.panel} data-testid="knowledge-outline-panel">
-          <h3 className={styles.panelTitle}>Sediment budget notes</h3>
-          <p className={styles.bodyCopy}>Example note · 6 sections · Example data</p>
-          <ul className={styles.rows} data-testid="knowledge-outline-sections">
-            {OUTLINE_ITEMS.map((item, index) => renderItem(item, index, OUTLINE_ITEMS))}
-          </ul>
-        </section>
-      ) : null}
-
-      {pane === 'properties' ? (
-        <section className={styles.panel} data-testid="knowledge-properties-panel">
-          <dl className={styles.kv}>
-            <div className={styles.kvRow}>
-              <dt>Type</dt>
-              <dd>Example note</dd>
-            </div>
-            <div className={styles.kvRow}>
-              <dt>Source</dt>
-              <dd>{SOURCE} · post-X1 target</dd>
-            </div>
-            <div className={styles.kvRow}>
-              <dt>Links</dt>
-              <dd>2 links · Example data</dd>
-            </div>
-            <div className={styles.kvRow}>
-              <dt>Updated</dt>
-              <dd>Example clock 13:40</dd>
-            </div>
-            <div className={styles.kvRow}>
-              <dt>Scope</dt>
-              <dd>{sourceWorkspace}</dd>
-            </div>
-            <div className={styles.kvRow}>
-              <dt>Graph</dt>
-              <dd>22 of 30 nodes</dd>
-            </div>
-          </dl>
-          <p className={styles.bodyCopy}>Read-only properties. Example data.</p>
-        </section>
-      ) : null}
-
-      {selected && panelOpen && pane !== 'properties' ? (
-        <aside
-          className={styles.reader}
-          aria-labelledby="knowledge-reader-title"
-          data-testid="knowledge-reader"
-        >
-          <p className={styles.eyebrow}>Reader</p>
-          <h3 id="knowledge-reader-title" className={styles.readerTitle}>
-            {selected.readerTitle}
-          </h3>
-          <p className={styles.readerMeta}>Example data · post-X1 target · read only</p>
-          <p className={styles.bodyCopy}>{selected.body}</p>
-          <div className={styles.decisionRow}>
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              data-testid="knowledge-reader-close"
-              onClick={closeDetails}
-            >
-              Close details
-            </button>
-            <p className={styles.actionScope}>
-              Esc closes details. Focus returns to the selected row.
-            </p>
-          </div>
-        </aside>
-      ) : null}
-    </>
-  );
-
-  if (isLocal && !showExamples) {
+  let body: ReactNode;
+  if (closed) {
     const mismatch = scope === 'mismatch';
-    const selectedName = (workspace ?? '').trim();
     const chipWord = mismatch ? 'Workspace mismatch' : 'Workspace unknown';
     const reason = mismatch ? 'Wrong workspace' : 'Workspace unknown';
-    const heading = mismatch ? 'Workspace mismatch' : 'Workspace not confirmed';
-    const copy = mismatch
-      ? `Selected workspace ${selectedName} does not match requested source workspace ${sourceWorkspace}. Results are withheld.`
-      : `No selected workspace is confirmed for the ${sourceWorkspace} source scope. Results are withheld.`;
-    return (
-      <StationPage
-        station="knowledge"
-        title="Knowledge"
-        lede="Direct Savant Olympus view. Read only. Notes live in Obsidian."
-        tabs={tabs}
-        activeTab={pane}
-        onSelectTab={(id) => selectSubTab('knowledge', id)}
-        readState={resolved}
-      >
-        <StationRegion title={meta.title} description={meta.description}>
-          <section
-            className={styles.sourcePanel}
-            data-testid="knowledge-source-panel"
-            aria-label="Source"
-          >
-            <p className={styles.eyebrow}>Source</p>
-            <h3 className={styles.panelTitle}>{SOURCE}</h3>
-            <dl className={styles.kv}>
-              <div className={styles.kvRow}>
-                <dt>Last sync</dt>
-                <dd>UNKNOWN</dd>
-              </div>
-              <div className={styles.kvRow}>
-                <dt>Reason</dt>
-                <dd>{reason}</dd>
-              </div>
-              <div className={styles.kvRow}>
-                <dt>Route</dt>
-                <dd>{routeRow}</dd>
-              </div>
-            </dl>
-            <SourceLabel
-              source={SOURCE}
-              stateLabel={`${chipWord} · Results withheld`}
-              region={pane}
-              testId={`knowledge-${pane}-source`}
-              age={null}
-            />
-          </section>
-          <div className={styles.withheld} role="alert" data-testid="knowledge-scope-withheld">
-            <p className={styles.chipRow}>
-              <span className={styles.chip}>
-                <span aria-hidden="true">▲</span> {chipWord}
-              </span>
-              <span className={styles.chip}>
-                <span aria-hidden="true">▲</span> {reason}
-              </span>
-              <span className={styles.chip}>
-                <span aria-hidden="true">▲</span> Results withheld
-              </span>
-            </p>
-            <h3 className={styles.readerTitle}>{heading}</h3>
-            <p className={styles.bodyCopy}>{copy}</p>
-            <p className={styles.bodyCopy} data-testid="knowledge-withheld-meta">
-              Rows shown: none · Counts shown: none.
-            </p>
-            <div className={styles.decisionRow}>
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                data-testid="knowledge-change-scope"
-                onClick={openConnections}
-              >
-                Change scope
-              </button>
-              <p className={styles.actionScope} data-testid="knowledge-change-scope-caption">
-                Opens Settings, Connections: a read-only source list with no workspace scope control.
-                It does not change access.
-              </p>
+    const truth = withheld
+      ? unknown('results withheld until the workspace is right')
+      : state === 'denied'
+        ? unknown('Savant Olympus denied the read')
+        : unknown('Savant Olympus has nothing to show');
+    body = (
+      <div className={styles.closed}>
+        <Panel hero title="Map of the notes" source={truth} className={styles.hero}>
+          <div className={styles.blank}>
+            <div className={styles.verdict}>
+              {withheld ? (
+                <div
+                  role="alert"
+                  className={styles.withheld}
+                  data-testid="knowledge-scope-withheld"
+                >
+                  <p className={styles.chips}>
+                    {[chipWord, reason, 'Results withheld'].map((text, i) => (
+                      <span key={i}>
+                        <span aria-hidden="true">◆</span> {text}
+                      </span>
+                    ))}
+                  </p>
+                  <h2>{mismatch ? 'Workspace mismatch' : 'Workspace not confirmed'}</h2>
+                  <p>
+                    {mismatch
+                      ? `Selected workspace ${(workspace ?? '').trim()} does not match requested source workspace ${sourceWorkspace}. Results are withheld.`
+                      : `No selected workspace is confirmed for the ${sourceWorkspace} source scope. Results are withheld.`}
+                  </p>
+                  <p data-testid="knowledge-withheld-meta">
+                    Rows shown: none · Counts shown: none.
+                  </p>
+                  <Btn action={connections} data-testid="knowledge-change-scope">
+                    Change scope
+                  </Btn>
+                  <p className={styles.small} data-testid="knowledge-change-scope-caption">
+                    Opens Settings, Connections: a read-only source list with no workspace scope
+                    control. It does not change access.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <StationStateView
+                    state={state}
+                    source={SOURCE}
+                    stateLabel={stationStateLabel(state, UNAVAILABLE)}
+                    region={pane}
+                    testId={`knowledge-${pane}-state`}
+                    body={
+                      state === 'denied'
+                        ? 'Savant Olympus denied this read. No graph, outline, or properties are shown, and no cached knowledge is used.'
+                        : `Savant Olympus returned no ${NOUNS[pane]}.`
+                    }
+                  />
+                  {state === 'denied' ? (
+                    <p data-testid="knowledge-denied-cleared">
+                      No rows or cached fragments are shown.
+                    </p>
+                  ) : null}
+                  <Btn action={connections} data-testid="knowledge-open-connections">
+                    Open Connections
+                  </Btn>
+                  <p className={styles.small} data-testid="knowledge-scope-caption">
+                    {state === 'denied'
+                      ? 'Opening Connections shows the access route. It does not change Olympus permissions.'
+                      : 'Opening Connections shows the Olympus read route. Nothing installs on mount.'}
+                  </p>
+                </>
+              )}
             </div>
           </div>
-          {obsidianNote}
-        </StationRegion>
-      </StationPage>
+        </Panel>
+        <Panel
+          title="Source"
+          source={truth}
+          className={styles.natural}
+          data-testid="knowledge-source-panel"
+        >
+          <KeyValue
+            rows={[
+              ['Read from', SOURCE],
+              ['Last sync', 'UNKNOWN'],
+              [
+                'Reason',
+                withheld ? reason : state === 'denied' ? 'Access denied' : 'Nothing returned',
+              ],
+              ['Route', route],
+            ]}
+          />
+          {withheld ? label(`${chipWord} · Results withheld`, null) : null}
+          {vaultNote}
+        </Panel>
+      </div>
+    );
+  } else if (isLocal) {
+    const shown = vault ?? ESTUARY_VAULT;
+    const sample = shown.source.state === 'sample';
+    body = (
+      <KnowledgeDeck
+        key={`${shown.id}:${workspace ?? ''}`}
+        vault={shown}
+        pane={pane}
+        wide={wide}
+        live={!isExiting}
+        onPane={(next) => selectSubTab('knowledge', next)}
+        onWrite={onWrite}
+        sourcePanel={
+          <Panel
+            title="Source"
+            source={shown.source}
+            className={styles.natural}
+            data-testid="knowledge-source-panel"
+          >
+            <KeyValue
+              rows={[
+                ['Read from', sample ? SOURCE : 'Savant and Trilium, through the hub'],
+                ['Last sync', sample ? 'Not probed' : (shown.source.asOf ?? 'UNKNOWN')],
+                ...(sample ? ([['Reason', 'X1 not live']] as const) : []),
+                ['Scope', sourceWorkspace],
+                ['Route', route],
+              ]}
+            />
+            {sample ? label(EXAMPLE_STATUS, null) : null}
+            {sample ? (
+              <div className={styles.line}>
+                <Btn action={recheck} data-testid="knowledge-recheck-olympus">
+                  Recheck Olympus
+                </Btn>
+                {rechecked ? (
+                  <p role="status" className={styles.small} data-testid="knowledge-recheck-note">
+                    {NO_TRANSPORT_NOTE}
+                  </p>
+                ) : (
+                  <Meta>Nothing is written to Olympus.</Meta>
+                )}
+              </div>
+            ) : null}
+            {vaultNote}
+          </Panel>
+        }
+      />
+    );
+  } else {
+    body = (
+      <KnowledgeDeck
+        key={SAMPLE_VAULT.id}
+        vault={SAMPLE_VAULT}
+        pane={pane}
+        wide={wide}
+        live={!isExiting}
+        onPane={(next) => selectSubTab('knowledge', next)}
+        sourcePanel={
+          <Panel
+            title="Your notes"
+            source={unknown('Olympus read port not built')}
+            className={styles.natural}
+          >
+            <div
+              role="status"
+              className={styles.stateLine}
+              data-testid={`knowledge-${pane}-state`}
+              data-state={state}
+            >
+              <p className={styles.small}>The map is a sample. None of your notes was read.</p>
+              {label(UNAVAILABLE)}
+            </div>
+            <div className={styles.line}>
+              <Btn action={connections} data-testid="knowledge-open-connections">
+                Open Connections
+              </Btn>
+              <p className={styles.small} data-testid="knowledge-scope-caption">
+                Read route:{' '}
+                <ActionButton
+                  className={styles.inlineLink}
+                  action={connections}
+                  data-testid="knowledge-route-connections"
+                >
+                  Settings, Connections
+                </ActionButton>
+              </p>
+            </div>
+            {vaultNote}
+          </Panel>
+        }
+      />
     );
   }
 
   return (
-    <StationPage
-      station="knowledge"
-      title="Knowledge"
-      lede="Direct Savant Olympus view. Read only. Notes live in Obsidian."
-      tabs={tabs}
-      activeTab={pane}
-      onSelectTab={(id) => selectSubTab('knowledge', id)}
-      readState={resolved}
-    >
-      <StationRegion title={meta.title} description={meta.description}>
-        {showExamples ? (
-          <>
-            <section
-              className={styles.sourcePanel}
-              data-testid="knowledge-source-panel"
-              aria-label="Source"
-            >
-              <div className={styles.panelHead}>
-                <div>
-                  <p className={styles.eyebrow}>Source</p>
-                  <h3 className={styles.panelTitle}>{SOURCE}</h3>
-                </div>
-                <span className={styles.chip}>Example data</span>
-              </div>
-              <p className={styles.stateLine}>
-                <span aria-hidden="true">◇</span> {EXAMPLE_STATUS}
-              </p>
-              <dl className={styles.kv}>
-                <div className={styles.kvRow}>
-                  <dt>Last sync</dt>
-                  <dd>Not probed</dd>
-                </div>
-                <div className={styles.kvRow}>
-                  <dt>Reason</dt>
-                  <dd>X1 not live</dd>
-                </div>
-                <div className={styles.kvRow}>
-                  <dt>Scope</dt>
-                  <dd>{sourceWorkspace}</dd>
-                </div>
-                <div className={styles.kvRow}>
-                  <dt>Route</dt>
-                  <dd>{routeRow}</dd>
-                </div>
-              </dl>
-              <SourceLabel
-                source={SOURCE}
-                stateLabel={EXAMPLE_STATUS}
-                region={pane}
-                testId={`knowledge-${pane}-source`}
-                age={null}
-              />
-            </section>
-            <div className={styles.decisionRow}>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                data-testid="knowledge-recheck-olympus"
-                onClick={() => setRecheckNote(NO_TRANSPORT_NOTE)}
-              >
-                Recheck Olympus
-              </button>
-              <p className={styles.actionScope}>
-                No read transport exists in this build. Nothing is written to Olympus.
-              </p>
-              {recheckNote ? (
-                <p className={styles.actionScope} role="status" data-testid="knowledge-recheck-note">
-                  {recheckNote}
-                </p>
-              ) : null}
-            </div>
-            {localPanels}
-            {obsidianNote}
-          </>
-        ) : (
-          <>
-            <StationStateView
-              state={state}
-              source={SOURCE}
-              stateLabel={stateLabel}
-              region={pane}
-              testId={`knowledge-${pane}-state`}
-              body={stateBody(state, meta.noun)}
-            />
-            {state === 'denied' ? (
-              <p className={styles.bodyCopy} data-testid="knowledge-denied-cleared">
-                No rows or cached fragments are shown.
-              </p>
-            ) : null}
-            {routeRow}
-            <div className={styles.decisionRow}>
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                data-testid="knowledge-open-connections"
-                onClick={openConnections}
-              >
-                Open Connections
-              </button>
-              <p className={styles.actionScope} data-testid="knowledge-scope-caption">
-                {state === 'denied'
-                  ? 'Opening Connections shows the access route. It does not change Olympus permissions.'
-                  : 'Opening Connections shows the Olympus read route. Nothing installs on mount.'}
-              </p>
-            </div>
-            {obsidianNote}
-          </>
-        )}
-      </StationRegion>
-    </StationPage>
+    <div className={styles.host}>
+      <StationPage
+        station="knowledge"
+        title="Knowledge"
+        lede="Savant and the Trilium vault, read through the hub."
+        tabs={TABS}
+        activeTab={pane}
+        onSelectTab={(id) => selectSubTab('knowledge', id)}
+        readState={resolved}
+      >
+        {body}
+      </StationPage>
+    </div>
   );
 }
