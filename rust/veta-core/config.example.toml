@@ -1,0 +1,20 @@
+# veta-core CONFIG.toml
+# 127.0.0.1 only. The ports 3100, 4740, 7811, 7815, 8090 and 8768 are refused.
+listen = "127.0.0.1:7820"
+# Loopback or a Tailscale address (100.64.0.0/10), written as an address.
+engine_url = "http://127.0.0.1:8000"
+# Mode 0600 or 0400, a regular file of the same user. It holds one session token of the engine.
+engine_token_file = "/etc/veta/engine.token"
+workspace_id = "main"
+# JSON lines, made with mode 0600. The gateway only ever adds to it.
+audit_file = "/var/lib/veta/actions.jsonl"
+# Browser pages that may call, for example "http://127.0.0.1:5173". The desktop's main process needs none.
+allowed_origins = []
+# How often the engine is asked for runs and tools.
+poll_ms = 2000
+
+# How the token of this start reaches the desktop app. Choose one:
+# fd = 3          an inherited pipe or socket (3 or higher) that gets the token and a newline
+# file = "..."    a file with mode 0600, replaced at every start, in a folder only this user can write
+[handover]
+fd = 3
