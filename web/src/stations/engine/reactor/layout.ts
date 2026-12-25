@@ -1,0 +1,239 @@
+import type { ReactorStages, ReactorState, ReactorTool, ReactorToolState } from './types';
+
+/** Pure numbers and words behind the picture, so the canvas and the list can never disagree. */
+
+export const TAU = Math.PI * 2;
+export const MAX_TOOLS = 12;
+/** A tool shows one line for each active run up to here; the exact number is always in the text. */
+export const MAX_LINES = 8;
+const DEG = Math.PI / 180;
+const ZERO_SLOT = 7 * DEG;
+const UNKNOWN_SLOT = 11 * DEG;
+const GAP = 1.1 * DEG;
+
+export interface ArcSlot {
+  id: string;
+  /** Radians, clockwise from the top. */
+  from: number;
+  to: number;
+  /** False: the length says nothing, because the share is not known. */
+  measured: boolean;
+}
+
+export interface ArcLayout {
+  slots: ArcSlot[];
+  /** The part of the ring that stands for 100% of the day's work. 0: nothing is measured. */
+  scale: number;
+}
+
+const has = (value: number | null): value is number => value !== null && Number.isFinite(value);
+
+/**
+ * Shares run clockwise from the top, in the order given. Tools with no work today, or with an unknown share,
+ * get a small slot at the end, outside the scale, so that one tick on the ring is always 1%.
+ */
+export function layoutArcs(all: readonly ReactorTool[]): ArcLayout {
+  const tools = all.slice(0, MAX_TOOLS);
+  const worked = tools.filter((tool) => has(tool.share) && tool.share > 0);
+  const rest = tools.filter((tool) => !worked.includes(tool));
+  const allUnknown =
+    rest.length > 0 && rest.length === tools.length && rest.every((tool) => !has(tool.share));
+  const width = (tool: ReactorTool) =>
+    allUnknown ? TAU / rest.length : has(tool.share) ? ZERO_SLOT : UNKNOWN_SLOT;
+  const reserved = rest.reduce((sum, tool) => sum + width(tool), 0);
+  const sum = worked.reduce((total, tool) => total + tool.share!, 0);
+  const scale = worked.length ? TAU - reserved : 0;
+  const slots: ArcSlot[] = [];
+  const push = (tool: ReactorTool, at: number, size: number) => {
+    const gap = Math.min(has(tool.share) ? GAP : GAP * 2.4, size * 0.16);
+    slots.push({ id: tool.id, from: at + gap, to: at + size - gap, measured: has(tool.share) });
+  };
+  let at = 0;
+  for (const tool of worked) {
+    const size = (tool.share! / Math.max(1, sum)) * scale;
+    push(tool, at, size);
+    at += size;
+  }
+  at = TAU - reserved;
+  for (const tool of rest) {
+    push(tool, at, width(tool));
+    at += width(tool);
+  }
+  return { slots, scale };
+}
+
+/** 0 to 1. A log scale: one event a second must be visible beside forty. */
+export function brightness(eventsPerSecond: number): number {
+  if (!Number.isFinite(eventsPerSecond) || eventsPerSecond <= 0) return 0;
+  return Math.min(1, Math.log2(1 + eventsPerSecond) / Math.log2(1 + 24));
+}
+
+export const STAGES = [
+  { key: 'waiting', label: 'Waiting' },
+  { key: 'running', label: 'Running' },
+  { key: 'checking', label: 'Checking' },
+  { key: 'needsYou', label: 'Needs you' },
+  { key: 'doneToday', label: 'Done' },
+] as const satisfies readonly { key: keyof ReactorStages; label: string }[];
+
+export const CELLS = 18;
+
+/** A stage's marks: a long mark is ten requests, a short one is one. Full at 99; the number itself is always shown. */
+export function cellsFor(count: number): { tens: number; units: number } {
+  const n = Math.min(99, Math.max(0, Math.floor(count)));
+  return { tens: Math.floor(n / 10), units: n % 10 };
+}
+
+export type Mark = 'dot' | 'ring' | 'diamond' | 'triangle' | 'dash' | 'question';
+
+export const STATE_WORD: Record<ReactorToolState, string> = {
+  running: 'Running',
+  idle: 'Idle',
+  waiting: 'Needs you',
+  failed: 'Failed',
+  'signed-out': 'Signed out',
+  unknown: 'Not known',
+};
+
+/** Worst first. */
+const RANK: readonly ReactorToolState[] = [
+  'failed',
+  'waiting',
+  'signed-out',
+  'unknown',
+  'running',
+  'idle',
+];
+const CORE_WORD: Record<ReactorToolState, { word: string; mark: Mark }> = {
+  failed: { word: 'Failed', mark: 'triangle' },
+  waiting: { word: 'Waiting', mark: 'diamond' },
+  'signed-out': { word: 'Sign-in', mark: 'dash' },
+  unknown: { word: 'Unknown', mark: 'question' },
+  running: { word: 'Running', mark: 'dot' },
+  idle: { word: 'Idle', mark: 'ring' },
+};
+
+export interface Core {
+  state: ReactorToolState;
+  /** Runs alive, or a dash when that is not known. */
+  count: string;
+  word: string;
+  mark: Mark;
+}
+
+/** The worst state on the machine, from the tools and from the counts that no tool explains. */
+export function coreOf({ tools, stages, alive }: ReactorState): Core {
+  const present = new Set<ReactorToolState>(tools.map((tool) => tool.state));
+  if (stages && stages.needsYou > 0) present.add('waiting');
+  if (alive === null) present.add('unknown');
+  else present.add(alive > 0 ? 'running' : 'idle');
+  const state = RANK.find((item) => present.has(item)) ?? 'unknown';
+  return { state, count: alive === null ? '—' : String(alive), ...CORE_WORD[state] };
+}
+
+const list = (names: readonly string[]) =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export interface Fault {
+  state: ReactorToolState;
+  text: string;
+}
+
+/** The three answers in words: is it working, on what, is anything wrong. Worst first. */
+export function answerOf(state: ReactorState): { work: string; wrong: Fault[] } {
+  const { tools, alive, source, stages } = state;
+  const named = (kind: ReactorToolState) =>
+    tools.filter((tool) => tool.state === kind).map((tool) => tool.name);
+  const busy = tools.filter((tool) => tool.active > 0).map((tool) => tool.name);
+  let work: string;
+  if (alive === null) work = 'It is not known if anything is running.';
+  else if (alive === 0) work = 'Idle. Nothing is running.';
+  else work = `Working: ${plural(alive, 'run')}${busy.length ? ` on ${list(busy)}` : ''}.`;
+  if (source.state === 'stale')
+    work = `At the last reading: ${work.charAt(0).toLowerCase()}${work.slice(1)}`;
+
+  const wrong: Fault[] = [];
+  const failed = named('failed');
+  const waiting = named('waiting');
+  const out = named('signed-out');
+  const unknown = named('unknown');
+  if (failed.length) wrong.push({ state: 'failed', text: `${list(failed)} failed` });
+  if (waiting.length) {
+    wrong.push({
+      state: 'waiting',
+      text: `${list(waiting)} ${waiting.length === 1 ? 'needs' : 'need'} you`,
+    });
+  } else if (stages && stages.needsYou > 0) {
+    wrong.push({
+      state: 'waiting',
+      text: `${plural(stages.needsYou, 'request')} ${stages.needsYou === 1 ? 'needs' : 'need'} you`,
+    });
+  }
+  if (out.length)
+    wrong.push({
+      state: 'signed-out',
+      text: `${list(out)} ${out.length === 1 ? 'is' : 'are'} signed out`,
+    });
+  if (!tools.length) wrong.push({ state: 'unknown', text: 'No tools were read' });
+  else if (unknown.length === tools.length)
+    wrong.push({ state: 'unknown', text: 'No tool has reported its state' });
+  else if (unknown.length)
+    wrong.push({ state: 'unknown', text: `The state of ${list(unknown)} is not known` });
+  return { work, wrong };
+}
+
+/** The words need this much beside the machine, or above it. */
+const WORDS = { width: 288, height: 148 } as const;
+const TABLE_WIDTH = 664;
+/** Under this width there is no room for names beside the ring. */
+export const COMPACT = 520;
+const NAMES = { side: 134, top: 38 } as const;
+
+/** The ring's outer radius on a stage of this size, in CSS pixels. */
+export function ringRadius(width: number, height: number): number {
+  const small = width < COMPACT;
+  return Math.max(
+    72,
+    Math.min(width / 2 - (small ? 10 : NAMES.side), height / 2 - (small ? 8 : NAMES.top)),
+  );
+}
+
+/** Puts the words where the machine stays largest, and opens the table by itself only when that costs nothing. */
+export function arrange(width: number, height: number): { beside: boolean; table: boolean } {
+  const beside = ringRadius(width - WORDS.width, height);
+  const above = ringRadius(width, height - WORDS.height);
+  const left = beside >= above ? [width - WORDS.width, height] : [width, height - WORDS.height];
+  return {
+    beside: beside >= above,
+    table: ringRadius(left[0]! - TABLE_WIDTH, left[1]!) >= Math.max(beside, above) - 1,
+  };
+}
+
+export const NOT_KNOWN = 'Not known';
+export const countText = (value: number) => (Number.isFinite(value) ? String(value) : NOT_KNOWN);
+export const rateText = (value: number) =>
+  Number.isFinite(value)
+    ? `${value >= 10 ? Math.round(value) : Number(value.toFixed(1))}/s`
+    : NOT_KNOWN;
+export function percentText(value: number | null): string {
+  if (!has(value)) return NOT_KNOWN;
+  const pct = Math.max(0, value) * 100;
+  return pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
+}
+
+/** Local time; with the date when it is another day than the reading. */
+export function timeText(iso: string | null, reference: string | null): string {
+  const ms = iso === null ? Number.NaN : Date.parse(iso);
+  if (!Number.isFinite(ms)) return NOT_KNOWN;
+  const at = new Date(ms);
+  const time = at.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const day = reference === null ? null : new Date(Date.parse(reference)).toDateString();
+  return at.toDateString() === day
+    ? time
+    : `${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${time}`;
+}
