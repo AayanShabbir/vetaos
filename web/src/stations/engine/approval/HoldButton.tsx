@@ -40,15 +40,17 @@ export function HoldButton({
   const timer = useRef<number | undefined>(undefined);
   /** Set when the hold may no longer count, even if the reason goes away again. */
   const spoiled = useRef(false);
+  const heldFor = useRef(arg);
   const swallowClick = useRef(false);
   const latest = useRef(onHeld);
   const reason = action.blocked?.(arg) ?? null;
-  const active = holding && reason === null && !rest.disabled;
+  // The bar does not start again under the same press once the hold has stopped counting.
+  if (holding && (reason !== null || rest.disabled)) setHolding(false);
 
   // Before the draw is seen: a hold that ends now must meet the state that is on screen.
   useLayoutEffect(() => {
     latest.current = onHeld;
-    if (reason !== null || rest.disabled) spoiled.current = true;
+    if (reason !== null || rest.disabled || heldFor.current !== arg) spoiled.current = true;
   });
   useEffect(() => () => window.clearTimeout(timer.current), []);
   // A hold counts only while the owner can see the button.
@@ -68,6 +70,7 @@ export function HoldButton({
     if (reason !== null || rest.disabled) return;
     window.clearTimeout(timer.current);
     spoiled.current = false;
+    heldFor.current = arg;
     setHolding(true);
     timer.current = window.setTimeout(() => {
       timer.current = undefined;
@@ -92,7 +95,7 @@ export function HoldButton({
       arg={arg}
       className={[styles.hold, rest.className].filter(Boolean).join(' ')}
       data-look={rest.variant}
-      data-holding={active || undefined}
+      data-holding={holding || undefined}
       onPointerDown={(event: PointerEvent) => {
         if (event.button === 0) start();
       }}

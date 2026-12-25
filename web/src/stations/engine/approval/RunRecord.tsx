@@ -4,6 +4,7 @@ import { Panel, type Source } from '../../../components/deck';
 import { Verdict } from '../../../components/deck/Frame';
 import { Btn, GateLadder, KeyValue, Meta, type Tone } from '../../../components/kit/kit';
 import type { LedgerRun } from '../../../ledger/ledgerContract';
+import { HoldButton } from './HoldButton';
 import { barOf, lengthOf, MOST, scaleOf } from './runTime';
 import { runNotice, runStateView, runSteps, runTone } from './runState';
 import { useNamedActions } from './useNamedActions';
@@ -108,14 +109,16 @@ export function RunRecord({
     }
     setBusy(false);
   };
+  const [asked, setAsked] = useState(false);
   const stopRun: NamedAction = {
     name: 'approval.stopRun',
-    label: (id) => `Ask the Engine to stop ${id || run.run_id}`,
+    label: (id) => `Ask to cancel ${run.command_id}, only ${id || run.run_id}. It still needs your hold`,
     blocked: (id) => {
       if (id && id !== run.run_id) return `Open ${id} first`;
       return stopReason ?? (busy ? 'A stop request is on its way.' : null);
     },
-    run: () => void stop(),
+    // The desktop app does not ask before this one, so the hold is its only confirm.
+    run: () => setAsked(true),
   };
   useNamedActions([stopRun]);
 
@@ -140,7 +143,7 @@ export function RunRecord({
       </Panel>
       <div className={view.side}>
         <Panel title="Stop" source={source} className={view.fit}>
-          <Btn
+          <HoldButton
             // Red is for a stop that can be pressed.
             variant={stopReason ? 'outline' : 'danger'}
             className={view.bigBtn}
@@ -149,12 +152,17 @@ export function RunRecord({
             aria-describedby="g03-stop-reason"
             action={stopRun}
             arg={run.run_id}
+            onHeld={() => {
+              setAsked(false);
+              void stop();
+            }}
           >
-            Stop request
-          </Btn>
+            Stop this run
+          </HoldButton>
           <Meta>
             <span id="g03-stop-reason" data-testid="g03-stop-reason">
-              {stopReason ?? 'Stop asks the Engine to cancel this command. The ledger confirms the result.'}
+              {stopReason ??
+                `${asked ? 'Keep it pressed until the bar is full.' : 'Hold for 0.8 s.'} It asks the Engine to cancel ${run.command_id}: this run only, no other. The ledger confirms the result.`}
             </span>
           </Meta>
           {stopStatus ? (

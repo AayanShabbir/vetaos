@@ -38,7 +38,8 @@ export type DesktopRequestBridge = {
   list: (before: string | null) => Promise<unknown>;
   read: (requestId: string) => Promise<unknown>;
   result: (requestId: string) => Promise<unknown>;
-  approve: (requestId: string) => Promise<unknown>;
+  /** `digest` is the full hash the owner saw. The desktop app refuses when the request has another one by now. */
+  approve: (requestId: string, digest: string) => Promise<unknown>;
   watch: (requestId: string, after: string | null) => Promise<unknown>;
   stopBranch: (runId: string) => Promise<unknown>;
   stopRequest: (requestId: string) => Promise<unknown>;
@@ -60,6 +61,9 @@ export type RequestRead<T> =
 export type WatchUpdate =
   | { state: 'live'; events: RequestEvent[]; ended: boolean }
   | Exclude<RequestRead<never>, Snapshot<never>>;
+
+/** An Engine read that is older than this is an old copy: it can be shown, and nothing is approved on it. */
+export const REQUEST_MAX_AGE_MS = 30_000;
 
 export type RequestPolicy = { now: () => number; maxAgeMs: number; retryMs: number };
 
@@ -147,15 +151,31 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
     }
   }
 
+  const readOne = (requestId: string): Promise<RequestRead<RequestDetail>> =>
+    read(`read:${requestId}`, () => bridge.read(requestId), (raw) => parseRequestReply(raw, requestId));
+
+  /**
+   * Approves the request the owner saw, and no other: it is read once more, and sent only when it still is a
+   * draft with that digest. The digest goes along, so that the desktop app can hold its own read against it.
+   */
+  async function approve(requestId: string, digest: string): Promise<ActionReply | { state: 'indeterminate' }> {
+    const now = await readOne(requestId);
+    if (now.state === 'denied' || now.state === 'rejected') return now;
+    if (now.state === 'unreachable') return { state: 'unreachable' };
+    if (now.state !== 'live') return { state: 'unavailable' };
+    if (now.data.digest !== digest) return { state: 'rejected', code: 'digest_changed' };
+    if (now.data.state !== 'draft') return { state: 'rejected', code: 'not_draft' };
+    return act(() => bridge.approve(requestId, digest), parseActionReply);
+  }
+
   return {
     list: (before: string | null = null): Promise<RequestRead<RequestPage>> =>
       read(`list:${before ?? ''}`, () => bridge.list(before), parseListReply),
-    read: (requestId: string): Promise<RequestRead<RequestDetail>> =>
-      read(`read:${requestId}`, () => bridge.read(requestId), (raw) => parseRequestReply(raw, requestId)),
+    read: readOne,
     result: (requestId: string): Promise<RequestRead<RequestResult>> =>
       read(`result:${requestId}`, () => bridge.result(requestId), (raw) => parseResultReply(raw, requestId)),
     create: (request: NewRequest) => act<CreateReply>(() => bridge.create(request), parseCreateReply),
-    approve: (requestId: string) => act(() => bridge.approve(requestId), parseActionReply),
+    approve,
     stopBranch: (runId: string) => act(() => bridge.stopBranch(runId), parseActionReply),
     stopRequest: (requestId: string) => act(() => bridge.stopRequest(requestId), parseActionReply),
     stopAll: () => act(() => bridge.stopAll(), parseActionReply),

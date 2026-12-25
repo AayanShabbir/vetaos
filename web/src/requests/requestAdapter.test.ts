@@ -49,6 +49,7 @@ const DETAIL = {
   runs: [RUN],
   usage: ANSWERS.draft.usage,
 };
+const DRAFT = { ...DETAIL, state: 'draft', runs: [], runs_used: 0 };
 const EVENT = { run_id: 'run-1', seq: 1, type: 'output', state: null, at: FETCHED, payload: { data: 'hi' } };
 const listReply = (rows: unknown[] = [ROW]) => ({ state: 'live', fetched_at: FETCHED, requests: rows, next: null });
 const TOOL = {
@@ -247,16 +248,39 @@ describe('request adapter', () => {
   it('never reports an action as done without a valid answer', async () => {
     const { adapter } = setup({
       create: async () => ({ state: 'accepted' }),
+      read: async () => ({ state: 'live', fetched_at: FETCHED, request: DRAFT }),
       approve: async () => ({ state: 'accepted' }),
       stopBranch: async () => ({ state: 'rejected', code: 'run_not_found' }),
       stopRequest: async () => 'ok',
       stopAll: async () => Promise.reject(new Error('DENIED')),
     });
     expect(await adapter.create({} as never)).toEqual({ state: 'indeterminate' });
-    expect(await adapter.approve('req-1')).toEqual({ state: 'accepted' });
+    expect(await adapter.approve('req-1', DRAFT.digest)).toEqual({ state: 'accepted' });
     expect(await adapter.stopBranch('run-1')).toEqual({ state: 'rejected', code: 'run_not_found' });
     expect(await adapter.stopRequest('req-1')).toEqual({ state: 'indeterminate' });
     expect(await adapter.stopAll()).toEqual({ state: 'indeterminate' });
+  });
+
+  it('approves only the request that was seen: a draft, read just now, with that digest', async () => {
+    const live = (request: unknown) => ({ state: 'live', fetched_at: FETCHED, request });
+    const approve = vi.fn(async () => ({ state: 'accepted' }));
+    for (const [answer, expected] of [
+      [live({ ...DRAFT, digest: 'c'.repeat(64) }), { state: 'rejected', code: 'digest_changed' }],
+      [live(DETAIL), { state: 'rejected', code: 'not_draft' }],
+      [{ ...live(DRAFT), fetched_at: '2026-12-23T09:59:00.000Z' }, { state: 'unavailable' }],
+      [{ state: 'unavailable' }, { state: 'unavailable' }],
+      [{ state: 'unreachable' }, { state: 'unreachable' }],
+      [{ state: 'denied' }, { state: 'denied' }],
+    ] as const) {
+      const { adapter } = setup({ approve, read: async () => answer });
+      expect(await adapter.approve('req-1', DRAFT.digest)).toEqual(expected);
+    }
+    expect(approve).not.toHaveBeenCalled();
+
+    const { adapter } = setup({ approve, read: async () => live(DRAFT) });
+    expect(await adapter.approve('req-1', DRAFT.digest)).toEqual({ state: 'accepted' });
+    // The whole digest goes to the desktop app, so that it can refuse as well.
+    expect(approve.mock.calls).toEqual([['req-1', DRAFT.digest]]);
   });
 
   it('watches across an outage without a gap or a repeat, and stops at the end', async () => {

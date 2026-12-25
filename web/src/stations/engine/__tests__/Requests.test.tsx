@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pressAction } from '../../../actions/namedActions';
 import { HOLD_MS } from '../approval/HoldButton';
-import { exampleRequestBridge } from '../approval/requestExample';
+import { EXAMPLE_REQUESTS, exampleRequestBridge } from '../approval/requestExample';
 import { AskPane, formProblem, RequestPane, RequestQueue, useRequests } from '../approval/Requests';
 
 function Screen({ id }: { id: string | null }) {
@@ -14,6 +14,19 @@ function Screen({ id }: { id: string | null }) {
     </>
   );
 }
+
+const holdFor = async (button: HTMLElement, ms = HOLD_MS) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  fireEvent.pointerDown(button, { button: 0 });
+  await act(async () => void vi.advanceTimersByTime(ms));
+  vi.useRealTimers();
+  fireEvent.pointerUp(button, { button: 0 });
+  await act(async () => {});
+};
+
+const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+const draft = EXAMPLE_REQUESTS[0]!;
+const answer = (request: object = draft, fetched_at = ago(0)) => ({ state: 'live', fetched_at, request });
 
 const good = {
   goal: 'Fix it',
@@ -85,12 +98,9 @@ describe('request screen', () => {
     const button = await screen.findByTestId('request-approve');
     fireEvent.click(button);
     expect(approve).not.toHaveBeenCalled();
-    vi.useFakeTimers();
-    fireEvent.pointerDown(button, { button: 0 });
-    act(() => void vi.advanceTimersByTime(HOLD_MS));
-    vi.useRealTimers();
-    expect(approve).toHaveBeenCalledTimes(1);
-    expect(approve).toHaveBeenCalledWith('example-1');
+    await holdFor(button);
+    await vi.waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
+    expect(approve).toHaveBeenCalledWith('example-1', draft.digest);
     expect(await screen.findByTestId('request-note')).toHaveTextContent('Cancelled. Nothing was changed.');
   });
 
@@ -141,8 +151,120 @@ describe('request screen', () => {
     const path = await screen.findByRole('region', { name: 'The way of this request' });
     expect(path).toHaveTextContent('2 of 4 runs used, 2 left');
     const step = [...path.querySelectorAll('li')].find((item) => item.textContent?.includes('run-review'))!;
-    fireEvent.click(step.querySelector('button')!);
+    await holdFor(step.querySelector('button')!);
     await vi.waitFor(() => expect(stopBranch).toHaveBeenCalledWith('run-review'));
+  });
+
+  it('stops nothing by a short press or by name, and says what a hold would end', async () => {
+    const stopBranch = vi.fn().mockResolvedValue({ state: 'accepted' });
+    const stopRequest = vi.fn().mockResolvedValue({ state: 'accepted' });
+    window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, stopBranch, stopRequest } } as never;
+    render(<Screen id="example-2" />);
+    const path = await screen.findByRole('region', { name: 'The way of this request' });
+    const lead = [...path.querySelectorAll('li')].find((item) => item.textContent?.includes('run-lead'))!;
+    const branch = lead.querySelector('button')!;
+    expect(branch).toHaveTextContent('Stop 2 runs');
+    fireEvent.click(branch);
+    expect(screen.getByText('Keep Stop pressed for 0.8 s to stop run-lead and run-review, which it started.')).toBeInTheDocument();
+    const whole = screen.getByTestId('request-stop');
+    fireEvent.click(whole);
+    expect(screen.getByText('Keep Stop pressed for 0.8 s to stop example-2 and all its runs.')).toBeInTheDocument();
+    act(() => {
+      expect(pressAction('approval.stopBranch', 'run-lead')).toEqual({ ok: true });
+      expect(pressAction('approval.stopRequest')).toEqual({ ok: true });
+    });
+    await holdFor(whole, HOLD_MS - 1);
+    expect(stopBranch).not.toHaveBeenCalled();
+    expect(stopRequest).not.toHaveBeenCalled();
+    await holdFor(whole);
+    await vi.waitFor(() => expect(stopRequest).toHaveBeenCalledWith('example-2'));
+  });
+
+  it('sends no approval when the request got another digest during the hold', async () => {
+    const approve = vi.fn().mockResolvedValue({ state: 'accepted' });
+    const read = vi.fn(async (): Promise<unknown> => answer());
+    window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, read, approve } } as never;
+    render(<Screen id="example-1" />);
+    const button = await screen.findByTestId('request-approve');
+    // The page has not heard of it yet: only the read just before sending can tell.
+    read.mockImplementation(async () => answer({ ...draft, goal: 'Something else', digest: 'd'.repeat(64) }));
+    await holdFor(button);
+    expect(await screen.findByTestId('request-note')).toHaveTextContent('The request changed after you read it. Nothing was approved.');
+    expect(approve).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Locked: the request changed after you opened it.');
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent(draft.digest.slice(0, 7));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Judge ddddddd now' }));
+    await holdFor(button);
+    await vi.waitFor(() => expect(approve).toHaveBeenCalledWith('example-1', 'd'.repeat(64)));
+  });
+
+  it('approves nothing on an old copy, and can after it was read again', async () => {
+    const approve = vi.fn().mockResolvedValue({ state: 'accepted' });
+    const read = vi.fn(async (): Promise<unknown> => answer(draft, ago(61)));
+    window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, read, approve } } as never;
+    render(<Screen id="example-1" />);
+    const button = await screen.findByTestId('request-approve');
+    const detail = screen.getByTestId('request-detail');
+    expect(detail).toHaveTextContent('STALE');
+    expect(button).toBeDisabled();
+    expect(detail).toHaveTextContent('No approval on an old copy.');
+    expect(detail).not.toHaveTextContent('Keep Approve pressed');
+    expect(pressAction('approval.approveRequest')).toMatchObject({ ok: false });
+    await holdFor(button);
+
+    read.mockImplementation(async () => answer());
+    fireEvent.click(within(detail).getByRole('button', { name: 'Read again' }));
+    await vi.waitFor(() => expect(button).toBeEnabled());
+    // The read fails: what is shown is the copy from before.
+    read.mockImplementation(async () => ({ state: 'unavailable' }));
+    act(() => void pressAction('approval.readRequest'));
+    await vi.waitFor(() => expect(detail).toHaveTextContent('The Engine is not available.'));
+    expect(button).toBeDisabled();
+    await holdFor(button);
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('ends the approval, and a hold on it, when the read turns 30 seconds old on screen', async () => {
+    const approve = vi.fn().mockResolvedValue({ state: 'accepted' });
+    window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, read: async () => answer(), approve } } as never;
+    vi.useFakeTimers();
+    try {
+      render(<Screen id="example-1" />);
+      await act(async () => {});
+      const button = screen.getByTestId('request-approve');
+      await act(async () => void vi.advanceTimersByTime(29_500));
+      expect(button).toBeEnabled();
+      fireEvent.pointerDown(button, { button: 0 });
+      await act(async () => void vi.advanceTimersByTime(HOLD_MS));
+      expect(button).toBeDisabled();
+      expect(screen.getByTestId('request-detail')).toHaveTextContent('This read is more than 30 s old.');
+      expect(approve).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is as old as the oldest page on screen, and shows a request once', async () => {
+    const page = await exampleRequestBridge.list(null) as { requests: { request_id: string }[] };
+    const [first, second, third] = page.requests;
+    const list = vi.fn(async (before: string | null) =>
+      before === null
+        ? { ...page, requests: [first, second], next: 'example-2' }
+        : { ...page, fetched_at: ago(630), requests: [second, third], next: null },
+    );
+    window.vetaosDesktop = { dispatch: { ...exampleRequestBridge, list } } as never;
+    render(<Screen id={null} />);
+    const panel = await screen.findByRole('region', { name: 'Requests' });
+    await screen.findByTestId('request-row-example-1');
+    expect(panel).toHaveTextContent('LIVE');
+    fireEvent.click(screen.getByRole('button', { name: 'Older requests' }));
+    await screen.findByTestId('request-row-example-3');
+    expect(panel).toHaveTextContent('STALE');
+    expect(panel).toHaveTextContent('10m');
+    expect(panel).not.toHaveTextContent('LIVE');
+    expect(screen.getAllByTestId('request-row-example-2')).toHaveLength(1);
   });
 
   it('says when a running request can no longer be watched', async () => {

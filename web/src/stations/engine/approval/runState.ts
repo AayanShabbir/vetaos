@@ -78,7 +78,7 @@ export function runNotice(run: LedgerRun): string {
     case 'failed':
       return 'Error · the run failed. Check the run ledger before approving again.';
     case 'running':
-      return 'Working · the run is in progress. Stop requires a stop transport.';
+      return 'Working · the run is in progress.';
     case 'stopping':
       return 'Stopping · the run is ending. A stop is confirmed only by the Engine ledger.';
     case 'queued':

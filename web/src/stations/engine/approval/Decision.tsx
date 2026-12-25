@@ -5,6 +5,8 @@ import { Verdict } from '../../../components/deck/Frame';
 import { Btn, Meta, Segments, StateChip, type Tone } from '../../../components/kit/kit';
 import { mapTaskStage, type SavantTask } from '../../../data/savant';
 import type { CheckState, Pull } from '../github/githubContract';
+import { isOld } from '../github/freshness';
+import { pullKey } from '../github/pullStatus';
 import type { GitHubView } from '../github/useGitHub';
 import { RailGraph } from '../shared/FlowGraph';
 import { BlastRadius } from './BlastRadius';
@@ -16,9 +18,9 @@ import { Proof } from './Proof';
 import { Reviewers } from './Reviewers';
 import { answerOf, riskOf } from './risk';
 import { RiskScore } from './RiskScore';
-import { AWAITING, gateView, machineOf } from './gates';
-import { useCommitLock } from './useCommitLock';
+import { AWAITING, gateView, machineOf, pullsFor } from './gates';
 import { useNamedActions } from './useNamedActions';
+import { useSeen } from './useSeen';
 import { formatAge, formatUtcMinutes, shortSha } from './when';
 import styles from './EngineApprovalView.module.css';
 
@@ -72,7 +74,7 @@ function sitsTasks(tasks: readonly SavantTask[]) {
   }));
 }
 
-/** Why the verdict beside it stands as it does. */
+/** Why the verdict beside it stands as it does. A review on GitHub is not the verifier's own word. */
 function verdictText(task: SavantTask, pull: Pull | undefined): string {
   const { word } = gateView(task.gateState);
   if (word === 'Verified') return 'This gate is marked verified.';
@@ -80,9 +82,59 @@ function verdictText(task: SavantTask, pull: Pull | undefined): string {
   if (!pull) return 'No verdict is recorded in this sample.';
   const count = (state: CheckState) => pull.checks.filter((check) => check.state === state).length;
   const checks = (many: number, word: string) => `${many} ${word} ${many === 1 ? 'check' : 'checks'}`;
-  if (count('fail')) return `${checks(count('fail'), 'failing')} on pull request #${pull.number}.`;
-  if (count('running')) return `Waits on ${checks(count('running'), 'running')} before signoff.`;
-  return `No signoff is recorded on pull request #${pull.number}.`;
+  const signed = {
+    approved: `GitHub has an approval on #${pull.number}.`,
+    changes: `A review on GitHub asks for changes on #${pull.number}.`,
+    none: null,
+  }[pull.review];
+  const failing = count('fail') ? `${checks(count('fail'), 'failing')} on pull request #${pull.number}.` : null;
+  if (failing) return signed ? `${failing} ${signed}` : failing;
+  const running = count('running') ? checks(count('running'), 'running') : null;
+  if (signed) return `${signed} ${running ? `Still ${running}.` : `${task.verifier} itself gave no verdict.`}`;
+  return running ? `Waits on ${running} before signoff.` : `No signoff is recorded on pull request #${pull.number}.`;
+}
+
+/** The parts of a pull request the owner judges by, in one order, so that only a true change moves them. */
+const partsOf = (pull: Pull) => ({
+  target: pullKey(pull),
+  commit: pull.headSha,
+  checks: pull.checks.map((check) => `${check.name}:${check.state}`).sort(),
+  review: pull.review,
+  merge: [pull.mergeable, pull.behind],
+  files: pull.files.map((file) => `${file.path}:${file.additions}:${file.deletions}`).sort(),
+  rest: [pull.title, pull.branch, pull.base, pull.state, pull.canApprove],
+});
+
+/** What moved since the decision was opened, the weightiest part first. */
+function movedText(seen: Pull, now: Pull): string {
+  const [before, after] = [partsOf(seen), partsOf(now)];
+  const moved = (part: keyof typeof before) => JSON.stringify(before[part]) !== JSON.stringify(after[part]);
+  if (moved('target')) return `the pull request changed from ${before.target} to ${after.target}`;
+  if (moved('commit')) return `the commit changed from ${shortSha(seen.headSha)} to ${shortSha(now.headSha)}`;
+  if (moved('checks')) return 'its checks changed after you opened it';
+  if (moved('review')) return 'its review on GitHub changed after you opened it';
+  if (moved('merge')) return 'how it merges changed after you opened it';
+  if (moved('files')) return 'its files changed after you opened it';
+  return 'the pull request changed after you opened it';
+}
+
+const OLD_READ = 'This read of GitHub is too old to approve. Read GitHub again.';
+
+/** Why there is nothing here an approval could be sent for. An example sends nothing, so it needs less. */
+function noTarget(github: GitHubView, pull: Pull | undefined, fits: readonly Pull[]): string | null {
+  // GitHub refuses these: a draft, a closed one, the owner's own. The contract says so with each pull request.
+  if (pull && !pull.canApprove) return pull.approveReason ?? 'GitHub does not take an approval for this pull request.';
+  if (!github.bridge) return null;
+  if (!pull) {
+    if (fits.length > 1) return `${fits.map(pullKey).join(' and ')} both fit this gate. Approve the right one on GitHub.`;
+    return 'reason' in github
+      ? 'No pull request could be read, so there is nothing to approve.'
+      : 'No pull request is linked, so there is nothing to approve.';
+  }
+  if (github.source !== 'live') return OLD_READ;
+  if (!pull.files.length) return 'GitHub listed no changed file, so there is nothing to judge.';
+  if (!pull.checks.length) return 'GitHub listed no check, so nothing speaks for this commit.';
+  return null;
 }
 
 /** One gate: the answer, the change itself, and the evidence for and against it. */
@@ -107,7 +159,8 @@ export function Decision({
 }) {
   const sample = github.source === 'sample';
   const live = snapshot?.state === 'live';
-  const lock = useCommitLock(pull?.headSha ?? null);
+  // An approval goes out for what is kept here: one repository, number and commit, with the evidence shown.
+  const lock = useSeen(pull ?? null, pull ? JSON.stringify(partsOf(pull)) : null);
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState(false);
   const [result, setResult] = useState<{ text: string; tone: Tone } | null>(null);
@@ -122,7 +175,13 @@ export function Decision({
   const gate = gateView(task.gateState);
   const after = tasks.filter((other) => other.depends_on.includes(task.task_id));
   const pullSource = gitHubSource(github);
-  const noPull: Source = { state: 'unknown', asOf: null, reason: 'No pull request is linked to this gate.' };
+  const fits = pullsFor(task, github.pulls);
+  const several = !pull && fits.length > 1;
+  const noPull: Source = {
+    state: 'unknown',
+    asOf: null,
+    reason: several ? 'More than one pull request fits this gate.' : 'No pull request is linked to this gate.',
+  };
   /** Nobody could look, so "none" would be a guess. */
   const unread = !pull && pullSource.state === 'unknown';
   const changeSource: Source = pull || pullSource.state === 'unknown' ? pullSource : noPull;
@@ -134,10 +193,9 @@ export function Decision({
   const lockReason = !lock.changed
     ? null
     : pull
-      ? `Locked: the commit changed from ${shortSha(lock.seen!)} to ${shortSha(pull.headSha)}.`
-      : `Locked: commit ${shortSha(lock.seen!)} can no longer be read.`;
-  // GitHub refuses these: a draft, a closed one, the owner's own. The contract says so with each pull request.
-  const refused = pull && !pull.canApprove ? (pull.approveReason ?? 'GitHub does not take an approval for this pull request.') : null;
+      ? `Locked: ${movedText(lock.seen!, pull)}.`
+      : `Locked: commit ${shortSha(lock.seen!.headSha)} can no longer be read.`;
+  const refused = noTarget(github, pull, fits);
   const cachedReason =
     snapshot && !live
       ? `Cached · ${formatAge(snapshot.fetched_at, nowMs)}. Last confirmed ${formatUtcMinutes(
@@ -149,16 +207,19 @@ export function Decision({
     : (cachedReason ?? (busy ? 'An answer is on its way.' : null));
 
   const approve = async () => {
-    if (!live || busy || lock.changed || refused) return;
+    if (!live || closed || lockReason || refused) return;
+    // The timer that ends a read can be late, so the last word is the clock's.
+    if (github.source === 'live' && isOld(github.fetchedAt, Date.now())) return setResult({ text: OLD_READ, tone: 'wait' });
+    const target = lock.seen;
     setBusy(true);
     setAsked(false);
     setResult(null);
-    if (github.bridge && pull) {
+    if (github.bridge && target) {
       try {
-        const reply = await github.bridge.approve({ repo: pull.repo, number: pull.number, headSha: pull.headSha });
+        const reply = await github.bridge.approve({ repo: target.repo, number: target.number, headSha: target.headSha });
         if (reply.ok) {
-          recordChoice(task.task_id, 'approved', `github:${pull.repo}#${pull.number}`);
-          setResult({ text: `Sent to GitHub · approval of #${pull.number} accepted.`, tone: 'ok' });
+          recordChoice(task.task_id, 'approved', `github:${pullKey(target)}`);
+          setResult({ text: `Sent to GitHub · approval of #${target.number} accepted.`, tone: 'ok' });
         } else {
           setResult({ text: `GitHub refused. ${reply.reason}`, tone: 'fail' });
         }
@@ -166,14 +227,6 @@ export function Decision({
         // Nobody knows if it arrived. That waits for the owner; it is not a failure.
         setResult({ text: 'GitHub did not answer. Check the pull request before trying again.', tone: 'wait' });
       }
-    } else if (github.bridge) {
-      recordChoice(task.task_id, 'approved', 'local');
-      setResult({
-        text: unread
-          ? 'The pull request could not be read. Choice recorded locally; nothing was sent.'
-          : 'No linked pull request or Engine command for this request. Choice recorded locally; nothing was sent.',
-        tone: 'wait',
-      });
     } else {
       recordChoice(task.task_id, 'approved', 'local');
       setResult({ text: 'Example choice recorded locally · Approve. Nothing was sent.', tone: 'ok' });
@@ -184,7 +237,7 @@ export function Decision({
   const other = (id: string) => (id && id !== task.task_id ? `Open ${id} first` : null);
   const approveAction: NamedAction = {
     name: 'approval.approve',
-    label: () => `Ask to approve ${task.title}${pull ? ` at ${shortSha(pull.headSha)}` : ''}. It still needs your hold`,
+    label: () => `Ask to approve ${task.title}${pull ? `, ${pullKey(pull)} at ${shortSha(pull.headSha)}` : ''}. It still needs your hold`,
     blocked: (id) => other(id) ?? closed ?? lockReason ?? refused,
     // Pressing by name never approves. It brings the owner to the button, which wants the full hold.
     run: () => {
@@ -210,7 +263,7 @@ export function Decision({
   const takeCommit: NamedAction = {
     name: 'approval.takeCommit',
     label: () => (pull ? `Judge the new commit ${shortSha(pull.headSha)}` : 'Judge the new commit'),
-    blocked: () => (!lock.changed ? 'The commit did not change' : pull ? null : 'No new commit can be read'),
+    blocked: () => (!lock.changed ? 'Nothing changed since you opened it' : pull ? null : 'No new commit can be read'),
     run: () => {
       lock.take();
       setResult(null);
@@ -276,10 +329,10 @@ export function Decision({
             <Meta>{`${task.task_id} · ${task.elapsed} of ${task.budget}`}</Meta>
             {pull ? (
               <span title={pull.title}>
-                <Meta>{`#${pull.number} ${pull.branch} → ${pull.base}`}</Meta>
+                <Meta>{`${pullKey(pull)} ${pull.branch} → ${pull.base}`}</Meta>
               </span>
             ) : (
-              <Meta>{unread ? 'Pull request not known.' : 'No pull request is linked.'}</Meta>
+              <Meta>{unread ? 'Pull request not known.' : several ? `${fits.map(pullKey).join(', ')}: not known which.` : 'No pull request is linked.'}</Meta>
             )}
           </div>
           <div className={styles.decide} ref={approveRow}>
@@ -288,14 +341,14 @@ export function Decision({
                 <HoldButton
                   className={styles.bigBtn}
                   data-testid="g03-approve"
-                  disabled={busy || !live || lock.changed || refused !== null}
+                  disabled={closed !== null || lock.changed || refused !== null}
                   aria-describedby="g03-approve-reason"
                   action={approveAction}
                   arg={task.task_id}
                   onHeld={() => void approve()}
                 >
                   Approve
-                  {lock.seen ? <code className={styles.sha}>{shortSha(lock.seen)}</code> : null}
+                  {lock.seen ? <code className={styles.sha}>{shortSha(lock.seen.headSha)}</code> : null}
                 </HoldButton>
                 <Btn
                   className={styles.bigBtn}
@@ -309,6 +362,11 @@ export function Decision({
                 </Btn>
               </div>
             ) : null}
+            {result ? (
+              <p className={styles.result} data-tone={result.tone} role="status" data-testid="g03-choice-result">
+                {result.text}
+              </p>
+            ) : null}
             {lockReason ? (
               <div id="g03-approve-reason" className={styles.lock} role="alert" data-testid="g03-lock">
                 <StateChip tone="wait">
@@ -320,11 +378,7 @@ export function Decision({
                   </Btn>
                 ) : null}
               </div>
-            ) : result ? (
-              <p className={styles.result} data-tone={result.tone} role="status" data-testid="g03-choice-result">
-                {result.text}
-              </p>
-            ) : (
+            ) : result ? null : (
               <Meta>
                 <span id="g03-approve-reason" data-testid="g03-approve-reason" data-asked={asked || undefined}>
                   {closed ?? refused ?? (asked ? 'Keep Approve pressed until the bar is full.' : 'Keep Approve pressed for 0.8 s.')}
@@ -406,7 +460,9 @@ export function Decision({
             <Meta>
               {unread
                 ? 'The change was not read. Its map belongs here.'
-                : 'No files are attached to this request, so there is no change to draw.'}
+                : several
+                  ? 'More than one pull request fits this gate, so none is drawn.'
+                  : 'No files are attached to this request, so there is no change to draw.'}
             </Meta>
             <div className={styles.dark} aria-hidden="true" />
             {tabs ? null : context}

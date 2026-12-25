@@ -4,9 +4,9 @@ import type { RequestDetail, RequestRun, RequestUsage, RunUsage } from '../../..
 // Shown in a browser, where there is no desktop bridge. Actions always answer `unavailable`.
 const NO_USAGE: RunUsage = { tokens_in: null, tokens_out: null, tokens_cached: null, cost_usd: null, cost_source: null };
 
-const run = (run_id: string, harness: string, kind: string, state: string): RequestRun => ({
+const run = (run_id: string, harness: string, kind: string, state: string, parent: string | null = null): RequestRun => ({
   run_id,
-  parent_run_id: null,
+  parent_run_id: parent,
   harness,
   kind,
   state,
@@ -56,7 +56,7 @@ export const EXAMPLE_REQUESTS: readonly RequestDetail[] = [
     checked: false,
     kind: 'change',
     goal: 'Keep one run from overwriting another run’s sign-in',
-    runs: [run('run-lead', 'claude', 'lead', 'running'), run('run-review', 'codex', 'review', 'queued')],
+    runs: [run('run-lead', 'claude', 'lead', 'running'), run('run-review', 'codex', 'review', 'queued', 'run-lead')],
   }),
   detail({
     request_id: 'example-3',

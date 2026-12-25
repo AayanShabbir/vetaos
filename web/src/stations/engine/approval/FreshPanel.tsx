@@ -1,28 +1,24 @@
-import type { ReactNode } from 'react';
 import { Panel, type PanelProps } from '../../../components/deck';
 import { useNow } from '../../../components/deck/hooks';
-
-/** GitHub is read when the screen opens, when the window comes to the front, and on demand. */
-const FRESH_MS = 5 * 60_000;
+import { FRESH_MS } from '../github/freshness';
 
 /**
  * A panel whose LIVE wears off. A read that nobody repeats stays in memory for hours, so past
- * `FRESH_MS` it says STALE with its age. Only this frame follows the clock, not what stands in it.
+ * `maxAgeMs` it says STALE with its age. Only this frame follows the clock, not what stands in it.
  */
 export function FreshPanel({
   source,
-  whenOld,
+  maxAgeMs = FRESH_MS,
   children,
   ...rest
 }: PanelProps & {
-  /** The way to a new read. Shown once the old one has worn off. */
-  whenOld?: ReactNode;
+  /** How long a read counts as live. GitHub's limit when it is not given. */
+  maxAgeMs?: number;
 }) {
   const now = useNow();
-  const old = source.state === 'live' && source.asOf !== null && now - Date.parse(source.asOf) > FRESH_MS;
+  const old = source.state === 'live' && source.asOf !== null && now - Date.parse(source.asOf) > maxAgeMs;
   return (
     <Panel {...rest} source={old ? { ...source, state: 'stale' } : source}>
-      {old || source.state === 'stale' ? whenOld : null}
       {children}
     </Panel>
   );
