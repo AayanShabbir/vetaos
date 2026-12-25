@@ -18,8 +18,11 @@ function summary(answer: Answer, vault: Vault): string {
   else if (answer.topics[0]) parts.push(`in ${answer.topics[0]}`);
   const line = [parts.join(' ')];
   if (answer.newest)
-    line.push(`last check ${plural(daysBetween(answer.newest, vault.today), 'day')} ago`);
+    line.push(
+      `last check ${plural(Math.max(0, daysBetween(answer.newest, vault.today)), 'day')} ago`,
+    );
   if (answer.stale) line.push(`${answer.stale} to check`);
+  if (answer.undated) line.push(`${answer.undated} undated`);
   return line.join(' · ');
 }
 
@@ -82,13 +85,14 @@ export function AskPanel({
           Search
         </Btn>
       </form>
-      {full ? null : typed ? (
+      {typed && !full ? (
         <Meta>
           {answer.hits.length
             ? `${summary(answer, vault)} · Enter reads them`
             : 'No note has these words'}
         </Meta>
-      ) : (
+      ) : null}
+      {typed || (full && asked !== null) ? null : (
         <div className={styles.tries}>
           {vault.tries.map((word) => (
             <Btn key={word} variant="quiet" action={ask} arg={word}>
@@ -134,7 +138,9 @@ export function AskPanel({
           </section>
         ) : (
           <p className={styles.copy} data-testid="knowledge-search-empty">
-            No example results match this query.
+            {source.state === 'sample'
+              ? 'No example results match this query.'
+              : 'No note in this vault has all of these words.'}
           </p>
         )
       ) : null}

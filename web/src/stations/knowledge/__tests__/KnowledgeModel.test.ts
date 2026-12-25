@@ -202,8 +202,8 @@ describe('Knowledge map', () => {
       Array.from({ length: 6 }, (_, i) => ({ x: 10 + i, wide: 200 })),
       600,
     );
-    expect(lanes.filter(Boolean)).toHaveLength(3);
-    expect(new Set(lanes.filter(Boolean).map((spot) => spot!.lane)).size).toBe(3);
+    expect(lanes.filter(Boolean)).toHaveLength(4);
+    expect(new Set(lanes.filter(Boolean).map((spot) => spot!.lane)).size).toBe(4);
     expect(laneNames([{ x: 590, wide: 100 }], 600)[0]).toEqual({ lane: 0, left: true });
   });
 });

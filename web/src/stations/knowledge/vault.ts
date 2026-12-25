@@ -53,6 +53,8 @@ export interface VaultIndex {
   incoming: ReadonlyMap<string, readonly string[]>;
   topics: readonly { name: string; notes: readonly Note[] }[];
   linkCount: number;
+  /** Notes with no date of a check that can be counted from. They are neither fresh nor stale. */
+  undated: number;
   orphans: readonly Note[];
   decisions: readonly Note[];
 }
@@ -65,8 +67,17 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 }
 
+/** Days since the last check. Null when there is no date, or one that cannot be right. */
 export function ageOf(note: Note, today: string): number | null {
-  return note.checked === null ? null : daysBetween(note.checked, today);
+  const age = note.checked === null ? NaN : daysBetween(note.checked, today);
+  // One day ahead is another time zone. More than that is a wrong date, not a fresh check.
+  return age >= -1 ? Math.max(0, age) : null;
+}
+
+/** A note without a date is not stale and not fresh: count it with `VaultIndex.undated`. */
+export function isStale(note: Note, today: string, limit: number): boolean {
+  const age = ageOf(note, today);
+  return age !== null && age > limit;
 }
 
 export function indexVault(vault: Vault): VaultIndex {
@@ -77,7 +88,7 @@ export function indexVault(vault: Vault): VaultIndex {
   let ends = 0;
   for (const note of vault.notes) {
     if (note.topic) topics.set(note.topic, [...(topics.get(note.topic) ?? []), note]);
-    for (const to of note.links) {
+    for (const to of new Set(note.links)) {
       if (to === note.id || !byId.has(to)) continue;
       near.get(note.id)!.add(to);
       near.get(to)!.add(note.id);
@@ -94,6 +105,7 @@ export function indexVault(vault: Vault): VaultIndex {
       .map(([name, notes]) => ({ name, notes }))
       .sort((a, b) => b.notes.length - a.notes.length || a.name.localeCompare(b.name)),
     linkCount: ends / 2,
+    undated: vault.notes.filter((note) => ageOf(note, vault.today) === null).length,
     orphans: vault.notes.filter((note) => near.get(note.id)!.size === 0),
     decisions: vault.notes
       .filter((note) => note.decided)
@@ -111,8 +123,14 @@ export function applyChanges(vault: Vault, changes: readonly Change[]): Vault {
         .reduce<Note>(
           (now, change) =>
             change.kind === 'check'
-              ? { ...now, checked: change.on }
-              : { ...now, links: [...now.links, change.to] },
+              ? // The hub may have read a later check since.
+                {
+                  ...now,
+                  checked: now.checked && now.checked > change.on ? now.checked : change.on,
+                }
+              : change.to === now.id || now.links.includes(change.to)
+                ? now
+                : { ...now, links: [...now.links, change.to] },
           note,
         ),
     ),
@@ -126,7 +144,7 @@ export function applyChanges(vault: Vault, changes: readonly Change[]): Vault {
 export function findStale(index: VaultIndex, limit: number): Note[] {
   const { vault, near } = index;
   return vault.notes
-    .filter((note) => (ageOf(note, vault.today) ?? 0) > limit)
+    .filter((note) => isStale(note, vault.today, limit))
     .sort(
       (a, b) =>
         Number(near.get(b.id)!.size > 5) - Number(near.get(a.id)!.size > 5) ||
@@ -172,6 +190,7 @@ export interface Answer {
   quotes: readonly Quote[];
   topics: readonly string[];
   stale: number;
+  undated: number;
   newest: string | null;
 }
 
@@ -275,9 +294,11 @@ function answerFrom(
     hits,
     quotes,
     topics: [...new Set(hits.flatMap((note) => (note.topic ? [note.topic] : [])))],
-    stale: hits.filter((note) => (ageOf(note, today) ?? 0) > limit).length,
+    stale: hits.filter((note) => isStale(note, today, limit)).length,
+    undated: hits.filter((note) => ageOf(note, today) === null).length,
     newest: hits.reduce<string | null>(
-      (last, note) => (note.checked && (!last || note.checked > last) ? note.checked : last),
+      (last, note) =>
+        ageOf(note, today) !== null && (!last || note.checked! > last) ? note.checked : last,
       null,
     ),
   };

@@ -58,7 +58,7 @@ export function Reader({
 }) {
   const { vault, near, incoming, byId } = index;
   const age = ageOf(note, vault.today);
-  const out = note.links.filter((id) => byId.has(id));
+  const out = [...new Set(note.links)].filter((id) => byId.has(id));
   const back = incoming.get(note.id) ?? [];
   const suggested = near.get(note.id)!.size === 0 ? suggestLink(index, note) : null;
   const next = note.replacedBy ? byId.get(note.replacedBy) : undefined;

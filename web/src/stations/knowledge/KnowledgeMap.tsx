@@ -21,6 +21,7 @@ import {
   nodeTowards,
   toScreen,
   toWorld,
+  type Box,
   type Camera,
   type View,
 } from './mapDraw';
@@ -57,6 +58,16 @@ function useSize() {
     return () => observer.disconnect();
   }, []);
   return [ref, size] as const;
+}
+
+/** The parts beside the map that stand over it, in the pixels of the map. */
+function coveredBy(canvas: HTMLElement): Box[] {
+  const from = canvas.getBoundingClientRect();
+  const parts = canvas.closest('[data-map-view]')?.querySelectorAll('[data-over-map]') ?? [];
+  return [...parts].map((part) => {
+    const { left, top, width, height } = part.getBoundingClientRect();
+    return { x: left - from.left - 4, y: top - from.top - 4, w: width + 8, h: height + 8 };
+  });
 }
 
 function describe(index: VaultIndex, id: string): string {
@@ -242,6 +253,7 @@ export function KnowledgeMap({
     names.current = drawGround(ready.context, ready.ink, ready.ratio, font, model, camera, view, {
       quiet: hits !== null,
       topicCounts,
+      covered: coveredBy(ground.current),
     });
   }, [model, camera, view, hits, topicCounts, skin]);
 

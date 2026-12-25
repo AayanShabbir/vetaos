@@ -1,0 +1,157 @@
+/* The route stands across the hero; the verdict stands under the one that gave it. */
+.route {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(200px, auto);
+  gap: 48px 16px;
+  align-content: center;
+  min-height: 0;
+  padding: 24px 8%;
+}
+
+.line {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+
+.way {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.way svg {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  fill: none;
+  stroke: var(--border-hairline-strong);
+}
+
+.line strong {
+  color: var(--text-primary);
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.state {
+  color: var(--text-primary);
+}
+
+/* A link on the way: dashed, because nothing was seen to pass. */
+.link {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  margin-top: 32px;
+  text-align: center;
+}
+
+.link::before {
+  position: absolute;
+  top: -8px;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed var(--border-hairline-strong);
+  content: '';
+}
+
+/* Cut: the line has a gap between two bars, and the word under it says why. */
+.link[data-cut] {
+  color: var(--hv-status-attention);
+}
+
+.link[data-cut]::after {
+  position: absolute;
+  top: -16px;
+  left: calc(50% - 12px);
+  width: 24px;
+  height: 16px;
+  border: solid var(--hv-status-attention);
+  border-width: 0 1px;
+  background: var(--hv-surface);
+  content: '';
+}
+
+.verdict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  grid-column: 2 / -1;
+  max-width: 680px;
+  font: 400 var(--type-body-size)/20px var(--font-mono);
+}
+
+.verdict h2 {
+  margin: 0;
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.verdict h3 {
+  font-weight: 500;
+}
+
+.verdict p {
+  margin: 0;
+}
+
+/* A wide window reads from further away. */
+@media (width >= 2200px) {
+  .route {
+    gap: 80px 24px;
+  }
+
+  .way {
+    gap: 24px;
+    margin-bottom: 24px;
+  }
+
+  .way svg {
+    width: 96px;
+    height: 96px;
+  }
+
+  .link {
+    margin-top: 56px;
+  }
+
+  .line strong {
+    font: 500 var(--type-display-size)/40px var(--font-mono);
+  }
+
+  .line li > span {
+    font: 400 var(--type-body-size)/20px var(--font-mono);
+  }
+}
+
+@media (width <= 1180px) {
+  .route {
+    gap: 24px 16px;
+    padding: 24px 16px;
+  }
+
+  .verdict {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width <= 720px) {
+  .route {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .line {
+    gap: 16px;
+  }
+}

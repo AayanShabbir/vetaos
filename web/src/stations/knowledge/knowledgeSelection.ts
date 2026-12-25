@@ -58,10 +58,13 @@ export function useKnowledgeSelection(): { selectedId: string | null } {
   return { selectedId: useSyncExternalStore(subscribe, lastId) };
 }
 
-/** Opens a note from outside the screen. It takes a note id or its anchor id. */
+/** Opens a note from outside the screen, by note id or anchor id. Null closes and forgets it. */
 export function selectKnowledge(id: string | null): void {
-  if (id === null) clearTrail();
-  else setTrail({ steps: [...trail.steps, { id: noteIdOf(id), via: 'list' }], open: true });
+  if (id === null) {
+    // Null closes the reader too, or a vault that opens at its first note would open it again.
+    focusedId = null;
+    setTrail({ steps: [], open: false });
+  } else setTrail({ steps: [...trail.steps, { id: noteIdOf(id), via: 'list' }], open: true });
 }
 
 /** Asks the map to keep a note in view. */
