@@ -75,6 +75,12 @@
     radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px;
 }
 
+/* No words stand on these two. */
+.savedPlate,
+.frozenPlate {
+  background: radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px;
+}
+
 .statusRow {
   display: flex;
   flex: none;
