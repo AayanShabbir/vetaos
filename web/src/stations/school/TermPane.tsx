@@ -24,11 +24,14 @@ export function TermRunways({
   const today = dayStart(now);
   const x = (offset: number) => LEFT + ((offset - FIRST) / (LAST - FIRST)) * (width - LEFT - RIGHT);
   const weeks = Array.from({ length: Math.floor((LAST - FIRST) / 7) + 1 }, (_, index) => FIRST + index * 7);
-  const lanes = courses?.length || 1;
+  // Without courses the runways are drawn dark, so the empty screen keeps the shape of the full one.
+  const rows = courses ?? [null, null, null, null];
+  const letter = width > 1600 ? 8.45 : 7.25;
+  const lanes = rows.length || 1;
   const lane = (height - TOP) / lanes;
   const strip = Math.min(64, Math.max(40, lane * 0.28));
   return (
-    <div ref={ref} className={styles.plot}>
+    <div ref={ref} className={styles.plot} data-empty={courses ? undefined : ''}>
       <svg className={styles.art} width={width} height={height} aria-hidden="true">
         {weeks.map((offset, index) => {
           const date = new Date(addDays(today, offset));
@@ -44,7 +47,7 @@ export function TermRunways({
             </g>
           );
         })}
-        {(courses ?? [null]).map((course, row) => {
+        {rows.map((course, row) => {
           const top = TOP + row * lane;
           const ground = Math.round(top + lane - strip - 40);
           const middle = ground + strip / 2;
@@ -63,8 +66,22 @@ export function TermRunways({
             planned += `H${x(Math.max(0, piece.offset))}V${y((sum += piece.weight))}`;
           }
           const free = [-Infinity, -Infinity];
+          const plates = (course?.pieces ?? []).map((piece) => ({
+            piece,
+            side: Math.min(strip - 8, plateSide(piece.weight, (strip - 8) * 0.79)),
+            at: Math.round(x(piece.offset)),
+            lift: 0,
+          }));
+          // Two small landings a day apart stand over each other instead of in each other.
+          plates.forEach((plate, index) => {
+            const last = plates[index - 1];
+            if (!last || plate.at - last.at > (plate.side + last.side) / 2 + 2) return;
+            if (last.side + plate.side + 4 > strip) return;
+            last.lift = -Math.round(last.side / 2) - 2;
+            plate.lift = Math.round(plate.side / 2) + 1;
+          });
           return (
-            <g key={course?.id ?? 'none'} className={styles.course}>
+            <g key={course?.id ?? row} className={styles.course}>
               {course ? (
                 <>
                   <path className={styles.sum} d={`${solid}H${x(0)}V${ground}Z`} />
@@ -87,19 +104,22 @@ export function TermRunways({
                 strokeDasharray="12 12"
                 d={`M${x(0) + 12} ${Math.round(middle) + 0.5}H${width - RIGHT}`}
               />
-              {course?.pieces.map((piece) => {
-                const side = Math.min(strip - 8, plateSide(piece.weight, (strip - 8) * 0.79));
-                const at = Math.round(x(piece.offset));
+              {plates.map(({ piece, side, at, lift }) => {
                 const late = !piece.done && piece.offset < 0;
-                const size = piece.title.length * 7.25;
-                const start = Math.min(at - side / 2, width - size - 4);
+                const size = (piece.title.length + (late ? 2 : 0)) * letter;
+                // No name lies on the line of today: late work stands before it, the rest after it.
+                const start = late
+                  ? Math.min(at - side / 2, x(0) - size - 8)
+                  : piece.done || at - side / 2 > x(0) + 8
+                    ? Math.min(at - side / 2, width - size - 4)
+                    : x(0) + 8;
                 const line = free.findIndex((end) => end < start);
                 if (line >= 0) free[line] = start + size + 8;
                 return (
                   <g key={piece.title} className={styles.piece} data-done={piece.done || undefined} data-late={late || undefined}>
-                    <rect x={at - side / 2 + 0.5} y={Math.round(middle - side / 2) + 0.5} width={side} height={side} />
+                    <rect x={at - side / 2 + 0.5} y={Math.round(middle - side / 2) + lift + 0.5} width={side} height={side} />
                     {side >= 30 ? (
-                      <text className={styles.weight} x={at} y={middle + 4}>
+                      <text className={styles.weight} x={at} y={middle + lift + 4}>
                         {piece.weight}%
                       </text>
                     ) : null}

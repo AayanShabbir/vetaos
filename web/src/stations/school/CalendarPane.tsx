@@ -6,6 +6,8 @@ import {
   dayName,
   dayPosition,
   dayStart,
+  isFull,
+  shortName,
   type PlanRules,
   type SchoolPlan,
   type SchoolTask,
@@ -48,9 +50,11 @@ export function FreeHours({
   const landings = tasks.filter(
     (task) => task.due !== null && task.due > now && dayPosition(task.due, origin) < count && !task.practice,
   );
-  const letters = Math.floor((dayWidth - 16) / 7.25);
+  // The label size grows on a very wide screen, see SchoolStation.module.css.
+  const letter = count === 14 ? 8.45 : 7.25;
+  const letters = Math.floor((dayWidth - 16) / letter);
   return (
-    <div ref={ref} className={styles.plot}>
+    <div ref={ref} className={styles.plot} data-empty={plan ? undefined : ''}>
       <svg className={styles.art} width={width} height={height} aria-hidden="true">
         {hours.map((minute) => (
           <g key={minute} className={styles.hour}>
@@ -63,7 +67,7 @@ export function FreeHours({
         {Array.from({ length: count }, (_, index) => {
           const date = new Date(addDays(origin, index));
           const day = plan?.days[index];
-          const full = day && day.usable > 0 && day.planned >= day.usable - 0.5;
+          const full = day && isFull(day);
           return (
             <g key={index} className={styles.day}>
               <path d={`M${Math.round(x(index)) + 0.5} 0V${height}`} />
@@ -73,7 +77,7 @@ export function FreeHours({
               </text>
               {day ? (
                 <text x={x(index) + 8} y={height - 6} data-full={full || undefined}>
-                  {full ? '◆ full ' : ''}
+                  {full ? '■ full ' : ''}
                   {Number(day.planned.toFixed(1))}
                   {dayWidth > 160 ? ` of ${Number(day.usable.toFixed(1))}` : ''} h
                 </text>
@@ -93,6 +97,7 @@ export function FreeHours({
             height={fit}
             active={active}
             names={(id) => names.get(id) ?? ''}
+            letter={letter}
             quiet={(id) => drills.has(id)}
           />
         ) : null}
@@ -100,13 +105,14 @@ export function FreeHours({
           const date = new Date(task.due!);
           const at = Math.min(y(date.getHours() * 60 + date.getMinutes()), TOP + fit);
           const left = x(Math.floor(dayPosition(task.due!, origin)));
-          const text = `▼ ${clock(task.due!)} ${task.title}`;
+          const time = `▼ ${clock(task.due!)} `;
           return (
             <g key={task.id} className={styles.landing}>
               <rect x={left + 1} y={at - 20} width={dayWidth - 2} height="20" />
               <path d={`M${left + 1} ${Math.round(at)}h${dayWidth - 2}`} />
               <text x={left + 8} y={at - 6}>
-                {text.length > letters ? `${text.slice(0, letters - 1)}…` : text}
+                {time}
+                {shortName(task.title, letters - time.length)}
               </text>
             </g>
           );

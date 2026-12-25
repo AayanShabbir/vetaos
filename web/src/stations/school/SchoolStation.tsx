@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { registerActions, type NamedAction } from '../../actions/namedActions';
 import { Panel, type Source } from '../../components/deck';
-import { useNow } from '../../components/deck/hooks';
 import { Btn, StateChip } from '../../components/kit/kit';
 import {
   SourceLabel,
@@ -17,11 +16,13 @@ import { FreeHours } from './CalendarPane';
 import { FocusPane } from './FocusPane';
 import { endFocus, startFocus, useFocus } from './focus';
 import {
+  addDays,
   dayPosition,
   dayStart,
   laterTasks,
   makePlan,
   nextBlocks,
+  nextExam,
   toTask,
   type SchoolBoardRow,
   type SchoolCourse,
@@ -33,15 +34,16 @@ import {
   CourseDials,
   ExamCountdown,
   HeaviestLeft,
-  LoadByDay,
   NextActions,
   SourcePanel,
   StudyBlocks,
   TaskInspector,
+  WorkByTask,
   type CourseStanding,
 } from './panels';
 import { Runway } from './Runway';
 import { TermRunways } from './TermPane';
+import { useClock } from './useClock';
 import styles from './SchoolStation.module.css';
 
 export interface SchoolStationProps {
@@ -65,7 +67,8 @@ export interface SchoolStationProps {
 type SchoolPaneId = 'board' | 'calendar' | 'courses';
 
 const SOURCE = 'Brightspace via MCPHub';
-const QUARTER = 15 * 60_000;
+const MINUTE = 60_000;
+const QUARTER = 15 * MINUTE;
 const NO_ROWS: readonly SchoolBoardRow[] = [];
 const NO_IDS: readonly string[] = [];
 const NO_WEEK: SchoolWeek = {};
@@ -135,6 +138,7 @@ function standing(course: SchoolCourse): CourseStanding {
 
 /** The screen's question: does everything land on time? Read-only, and honest about its source. */
 export function SchoolStation({
+  isExiting = false,
   readState,
   rows = NO_ROWS,
   practice = NO_ROWS,
@@ -151,13 +155,15 @@ export function SchoolStation({
   const state: StationDataState = isLocal ? 'unavailable' : resolved;
   const pane = normalizeSchoolPane(activeSubTabs.school);
 
-  const now = useNow();
-  const minute = Math.floor(now / 60_000) * 60_000;
-  const quarter = Math.floor(now / QUARTER) * QUARTER;
+  // Nothing outside a focus lock is finer than a minute, so nothing here renders more often.
+  const minute = useClock(MINUTE);
+  const quarter = Math.floor(minute / QUARTER) * QUARTER;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [skipped, setSkipped] = useState<readonly Span[]>([]);
   const [asking, setAsking] = useState(false);
+  /** The tab that was pressed while focus was locked. It opens when the owner ends the lock. */
+  const [wanted, setWanted] = useState<SchoolPaneId | null>(null);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const { lock, worked } = useFocus();
 
@@ -189,8 +195,10 @@ export function SchoolStation({
     isLocal && panelOpen && pane === 'board' && !locked
       ? (tasks.find((task) => task.id === selectedId) ?? null)
       : null;
-  const exam = sample?.exams.find((item) => tasks.some((task) => task.id === item.taskId)) ?? null;
-  const examTask = exam ? (tasks.find((task) => task.id === exam.taskId) ?? null) : null;
+  const ahead = useMemo(
+    () => (sample ? nextExam(sample.exams, tasks, minute) : null),
+    [sample, tasks, minute],
+  );
 
   const examples = rows.filter((row) => row.provenance === 'example').length;
   const locals = rows.length - examples;
@@ -209,10 +217,28 @@ export function SchoolStation({
     if (selectedId) rowRefs.current[selectedId]?.focus();
   }, [selectedId]);
 
+  const unseen =
+    resolved === 'local' ? null : resolved === 'denied' ? 'Access denied' : 'Nothing was read';
+  const noSample: string | null =
+    given === 'unavailable' && !sampleShown
+      ? sample && rows.length
+        ? null
+        : 'There are no sample rows'
+      : given === 'denied'
+        ? unread('denied')
+        : 'The screen already shows what was read';
+
   const actions = useMemo(() => {
     const blockOf = (id: string) => plan?.blocks.find((block) => block.taskId === id) ?? null;
     const at = (start: string) => plan?.blocks.find((block) => String(block.start) === start) ?? null;
     const name = (id: string) => byId.get(id)?.title ?? 'this task';
+    // Veta presses these by name, so each one checks for itself what its button only shows.
+    const free = () => unseen ?? (locked ? 'A focus lock is running' : null);
+    const held = () => (locked ? null : 'No focus lock is running');
+    const stop = () => {
+      setAsking(false);
+      setWanted(null);
+    };
     return {
       connections: {
         name: 'school.openConnections',
@@ -225,42 +251,56 @@ export function SchoolStation({
       showSample: {
         name: 'school.showSample',
         label: () => 'Show the runway with sample data',
-        blocked: () => (rows.length ? null : 'There are no sample rows'),
+        blocked: () => noSample,
         run: () => setSampleShown(true),
       },
       hideSample: {
         name: 'school.hideSample',
         label: () => 'Hide the sample data',
+        blocked: () => (sampleShown ? free() : 'No sample is shown'),
         run: () => setSampleShown(false),
       },
       focus: {
         name: 'school.lockFocus',
         label: (id) => `Lock focus on ${name(id)}`,
-        blocked: (id) => (blockOf(id) ? null : 'No study block is planned for it'),
+        blocked: (id) => free() ?? (blockOf(id) ? null : 'No study block is planned for it'),
         run: (id) => {
           const block = blockOf(id)!;
-          setAsking(false);
+          stop();
           startFocus(id, (block.end - block.start) / 60_000, Date.now());
         },
       },
       ask: {
         name: 'school.askEndFocus',
         label: () => 'Ask before the focus lock ends',
+        blocked: held,
         run: () => setAsking(true),
       },
-      stay: { name: 'school.stayInFocus', label: () => 'Stay in focus', run: () => setAsking(false) },
+      stay: {
+        name: 'school.stayInFocus',
+        label: () => 'Stay in focus',
+        blocked: () => held() ?? (asking ? null : 'Nothing was asked'),
+        run: stop,
+      },
       end: {
         name: 'school.endFocus',
         label: () => 'End the focus lock',
+        // A block that ran its full time has nothing left to lose. Before that, the question comes first.
+        blocked: () =>
+          held() ??
+          (asking || (lock && Date.now() - lock.startedAt >= lock.minutes * MINUTE)
+            ? null
+            : 'The block is not over, so it asks first'),
         run: () => {
-          setAsking(false);
           endFocus(Date.now());
+          if (wanted) selectSubTab('school', wanted);
+          stop();
         },
       },
       skip: {
         name: 'school.moveBlock',
         label: (start) => `Do not study ${name(at(start)?.taskId ?? '')} then`,
-        blocked: (start) => (at(start) ? null : 'That block is not in the plan'),
+        blocked: (start) => free() ?? (at(start) ? null : 'That block is not in the plan'),
         run: (start) => {
           const block = at(start);
           if (block) setSkipped((old) => [...old, { start: block.start, end: block.end }]);
@@ -269,31 +309,62 @@ export function SchoolStation({
       restore: {
         name: 'school.restoreBlocks',
         label: () => 'Use the moved hours again',
+        blocked: () => free() ?? (skipped.length ? null : 'No block was moved'),
         run: () => setSkipped([]),
       },
-      close: { name: 'school.closeTask', label: () => 'Close the task details', run: closeDetails },
+      close: {
+        name: 'school.closeTask',
+        label: () => 'Close the task details',
+        blocked: () => (selected ? null : 'No task is open'),
+        run: closeDetails,
+      },
     } satisfies Record<string, NamedAction>;
-  }, [byId, closeDetails, plan, rows.length, selectStation, selectSubTab]);
+  }, [
+    asking,
+    byId,
+    closeDetails,
+    lock,
+    locked,
+    noSample,
+    plan,
+    sampleShown,
+    selectStation,
+    selectSubTab,
+    selected,
+    skipped.length,
+    unseen,
+    wanted,
+  ]);
 
-  useEffect(() => registerActions(Object.values(actions)), [actions]);
+  // The copy that fades out while another screen comes in has no say any more.
+  useEffect(
+    () => (isExiting ? undefined : registerActions(Object.values(actions))),
+    [actions, isExiting],
+  );
 
   useEffect(() => {
-    if (!selected && !locked) return;
+    if (isExiting || (!selected && !locked)) return;
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      // The key belongs to a dialog that lies over the screen.
+      if (event.target instanceof Element && event.target.closest('dialog, [role="dialog"]')) return;
       event.preventDefault();
       event.stopPropagation();
-      if (locked) setAsking((old) => !old);
-      else closeDetails();
+      if (!locked) closeDetails();
+      else if (asking) actions.stay.run();
+      else setAsking(true);
     };
     window.addEventListener('keydown', onEscape, true);
     return () => window.removeEventListener('keydown', onEscape, true);
-  }, [selected, locked, closeDetails]);
+  }, [actions, asking, isExiting, selected, locked, closeDetails]);
 
   const onSelectTab = (id: string) => {
-    // A lock asks before it lets go of the screen.
-    if (locked && id !== pane) setAsking(true);
-    else selectSubTab('school', id);
+    if (!locked) selectSubTab('school', id);
+    else if (id !== pane) {
+      // A lock asks before it lets go of the screen, and then goes where the owner wanted to go.
+      setWanted(normalizeSchoolPane(id));
+      setAsking(true);
+    }
   };
 
   const route = (
@@ -351,26 +422,14 @@ export function SchoolStation({
     <SourcePanel
       source={{ state: 'unknown', asOf: null, reason: unread(state) }}
       rows={[
+        ['Last sync', state === 'unavailable' ? 'Never' : 'not known'],
         ['Reader', reader],
         ['Route', route],
       ]}
-    >
-      {state === 'denied'
-        ? connect('Opening Connections shows the access route. It does not change Brightspace permissions.')
-        : state === 'unavailable'
-          ? connect('Connecting lets School read assignments. It never submits work.')
-          : null}
-      {state === 'unavailable' && sample ? (
-        <div className={styles.decision}>
-          <Btn action={actions.showSample} data-testid="school-show-sample">
-            Show sample
-          </Btn>
-          <p>Made-up courses, marked SAMPLE.</p>
-        </div>
-      ) : null}
-    </SourcePanel>
+    />
   );
 
+  // The way out of an empty screen stands where the eye is, not in a side panel.
   const stateCard = isLocal ? null : (
     <div className={styles.state}>
       <StationStateView
@@ -381,6 +440,23 @@ export function SchoolStation({
         testId={`school-${pane}-state`}
         body={stateBody(state, NOUNS[pane])}
       />
+      {state === 'empty' ? null : (
+        <div className={styles.ways}>
+          {connect(
+            state === 'denied'
+              ? 'Opening Connections shows the access route. It does not change Brightspace permissions.'
+              : 'Connecting lets School read assignments. It never submits work.',
+          )}
+          {state === 'unavailable' && sample ? (
+            <div className={styles.decision}>
+              <Btn action={actions.showSample} data-testid="school-show-sample">
+                Show sample
+              </Btn>
+              <p>Made-up courses, each panel marked SAMPLE.</p>
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 
@@ -396,22 +472,32 @@ export function SchoolStation({
     />
   );
   const examPanel = (
-    <ExamCountdown exam={isLocal ? exam : null} task={isLocal ? examTask : null} source={isLocal && sample && !exam ? { state: 'unknown', asOf: null, reason: 'No exam in the rows' } : quiet} now={minute} />
+    <ExamCountdown
+      exam={isLocal ? (ahead?.exam ?? null) : null}
+      task={isLocal ? (ahead?.task ?? null) : null}
+      source={
+        isLocal && sample && !ahead
+          ? { state: 'unknown', asOf: null, reason: 'No exam with a date in the example rows' }
+          : quiet
+      }
+      now={minute}
+    />
   );
   const dialPanel = (
     <CourseDials courses={isLocal && courses ? courses.map(standing) : null} source={quiet} />
   );
 
+  const today = dayStart(minute);
   const board = (
-    <div className={styles.board}>
+    <div className={styles.board} data-empty={isLocal ? undefined : ''}>
       <div className={styles.side}>
-        {nextPanel}
+        <div className={styles.grow}>{nextPanel}</div>
         {plan && isLocal ? (
-          <div className={styles.wideOnly}>
-            <LoadByDay days={plan.days.slice(0, 14)} source={quiet} />
+          <div className={`${styles.grow} ${styles.wideOnly}`}>
+            <WorkByTask title="Hours by task, 14 days" plan={plan} tasks={byId} from={today} to={addDays(today, 14)} source={quiet} />
           </div>
         ) : null}
-        {sourcePanel}
+        <div className={`${styles.cell} ${styles.last}`}>{sourcePanel}</div>
       </div>
       <Panel
         title="Runway"
@@ -463,10 +549,15 @@ export function SchoolStation({
             readerHref={readerHref?.(selected.id) ?? null}
           />
         ) : null}
-        <div className={selected ? styles.wideOnly : undefined}>{examPanel}</div>
-        <div className={selected ? styles.wideOnly : undefined}>{dialPanel}</div>
-        {plan && isLocal && !selected ? (
-          <div className={styles.wideOnly}>
+        {/* Beside an open task there is room for one more panel: the exam when it is one. */}
+        {selected && !selected.exam ? null : (
+          <div className={selected ? styles.wideOnly : styles.cell}>{examPanel}</div>
+        )}
+        {selected?.exam ? null : (
+          <div className={selected ? `${styles.grow} ${styles.wideOnly}` : styles.grow}>{dialPanel}</div>
+        )}
+        {plan && isLocal && (!selected || selected.exam) ? (
+          <div className={selected ? `${styles.grow} ${styles.wideOnly}` : styles.wideOnly}>
             <StudyBlocks blocks={plan.blocks.slice(0, 8)} tasks={byId} source={quiet} now={minute} skip={actions.skip} />
           </div>
         ) : null}
@@ -474,10 +565,9 @@ export function SchoolStation({
     </div>
   );
 
-  const today = dayStart(minute);
   const soon = plan?.blocks.filter((block) => dayPosition(block.start, today) < 7) ?? [];
   const calendar = (
-    <div className={styles.wing}>
+    <div className={styles.wing} data-empty={isLocal ? undefined : ''}>
       <Panel
         title="Free hours"
         source={shown('Example classes and fixed hours. Not from Brightspace.')}
@@ -498,21 +588,28 @@ export function SchoolStation({
       <div className={styles.side}>
         {plan && isLocal ? (
           <>
-            <LoadByDay days={plan.days.slice(0, 7)} source={quiet} title="Load this week" marks={false} />
+            <WorkByTask title="Hours by task, 7 days" plan={plan} tasks={byId} from={today} to={addDays(today, 7)} source={quiet} />
             <div className={styles.wideOnly}>
-              <LoadByDay days={plan.days.slice(7, 14)} source={quiet} title="Load next week" marks={false} />
+              <WorkByTask title="Hours by task, the 7 days after" plan={plan} tasks={byId} from={addDays(today, 7)} to={addDays(today, 14)} source={quiet} />
             </div>
-            <StudyBlocks blocks={soon.slice(0, 4)} tasks={byId} source={quiet} now={minute} skip={actions.skip} />
+            <div className={styles.grow}>
+              <StudyBlocks blocks={soon.slice(0, 12)} tasks={byId} source={quiet} now={minute} skip={actions.skip} />
+            </div>
             {skipped.length ? <Btn action={actions.restore}>Undo moved blocks</Btn> : null}
           </>
-        ) : null}
-        {sourcePanel}
+        ) : (
+          <>
+            <div className={styles.grow}>{nextPanel}</div>
+            <div className={styles.grow}>{examPanel}</div>
+          </>
+        )}
+        <div className={`${styles.cell} ${styles.last}`}>{sourcePanel}</div>
       </div>
     </div>
   );
 
   const term = (
-    <div className={styles.wing}>
+    <div className={styles.wing} data-empty={isLocal ? undefined : ''}>
       <Panel
         title="Term, one runway for each course"
         source={shown('Example course plans. The line is weight handed in, never a grade.')}
@@ -525,10 +622,12 @@ export function SchoolStation({
         </TermRunways>
       </Panel>
       <div className={styles.side}>
-        {examPanel}
-        <HeaviestLeft courses={isLocal ? courses : null} source={quiet} />
+        <div className={styles.cell}>{examPanel}</div>
+        <div className={styles.grow}>
+          <HeaviestLeft courses={isLocal ? courses : null} source={quiet} />
+        </div>
         <div className={styles.wideOnly}>{dialPanel}</div>
-        {sourcePanel}
+        <div className={`${styles.cell} ${styles.last}`}>{sourcePanel}</div>
       </div>
     </div>
   );
@@ -547,11 +646,11 @@ export function SchoolStation({
         {locked && lock ? (
           <FocusPane
             task={locked}
-            exam={exam?.taskId === locked.id ? exam : null}
+            exam={ahead?.task.id === locked.id ? ahead.exam : null}
             lock={lock}
             left={plan?.left[locked.id] ?? locked.hours ?? lock.minutes / 60}
             others={tasks.length - 1}
-            now={now}
+            blocks={plan?.blocks.filter((block) => block.taskId === locked.id) ?? []}
             source={shown('The clock is real. The task is example data.')}
             asking={asking}
             ask={actions.ask}

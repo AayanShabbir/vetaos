@@ -13,7 +13,7 @@
   stroke-dasharray: 1 3;
 }
 
-.busy text {
+.columns .busy text {
   fill: var(--text-tertiary);
 }
 
@@ -33,11 +33,15 @@
   stroke: var(--border-hairline-strong);
 }
 
+.columns .class text {
+  fill: var(--text-secondary);
+}
+
 .columns .block text {
   fill: var(--text-secondary);
 }
 
-.columns .block text[data-line='0'] {
+.columns .block text[data-strong] {
   fill: var(--text-primary);
 }
 
@@ -45,6 +49,6 @@
   fill: var(--hv-accent);
 }
 
-.columns .block[data-active] text[data-line] {
+.columns .block[data-active] text {
   fill: var(--text-inverse);
 }

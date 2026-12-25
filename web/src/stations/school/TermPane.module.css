@@ -4,6 +4,10 @@
   min-height: 560px;
 }
 
+.plot[data-empty] {
+  min-height: 320px;
+}
+
 .art {
   position: absolute;
   inset: 0;

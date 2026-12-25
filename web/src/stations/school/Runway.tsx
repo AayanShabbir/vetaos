@@ -11,10 +11,12 @@ import {
   dayStart,
   descent,
   hoursText,
+  isFull,
   leadDays,
   type PlanRules,
   type SchoolPlan,
   type SchoolTask,
+  uncounted,
 } from './model';
 import { useBox } from './useBox';
 import styles from './Runway.module.css';
@@ -33,7 +35,46 @@ function stateOf(task: SchoolTask, plan: SchoolPlan, now: number): string | null
   if (task.due === null) return 'holding';
   if (task.due <= now) return 'late';
   const short = plan.short[task.id];
-  return short ? `${hoursText(short)} short` : null;
+  if (short) return `${hoursText(short)} short`;
+  return task.hours === null ? 'hours not known' : null;
+}
+
+/** Where a slope begins: at its usual lead, or earlier when its first study block is. */
+function slopeStart(task: SchoolTask, plan: SchoolPlan, now: number): number {
+  const lead = addDays(dayStart(task.due!), -leadDays(task.hours!));
+  return Math.max(now, Math.min(lead, descent(task, plan)[0]?.at ?? Infinity));
+}
+
+interface SlopeName {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+}
+
+/** Puts a name at the head of each slope. One that would lie on another goes a line higher. */
+function placeNames(
+  heads: readonly SlopeName[],
+  letter: number,
+  bounds: { top: number; right: number },
+): SlopeName[] {
+  const placed: SlopeName[] = [];
+  const wide = (name: SlopeName) => name.text.length * letter + 8;
+  for (const head of heads) {
+    if (head.x + wide(head) > bounds.right) continue;
+    const y = [0, 1, 2]
+      .map((line) => head.y - line * 16)
+      .find(
+        (at) =>
+          at > bounds.top &&
+          !placed.some(
+            (other) =>
+              Math.abs(other.y - at) < 16 && head.x < other.x + wide(other) && other.x < head.x + wide(head),
+          ),
+      );
+    if (y !== undefined) placed.push({ ...head, y });
+  }
+  return placed;
 }
 
 export interface RunwayProps {
@@ -92,11 +133,14 @@ export function Runway({
   const outside = (at: number) => dayPosition(at, origin) > count || dayPosition(at, origin) < 0;
 
   const tall = height > 1000;
+  // The label size grows on a very wide screen, see SchoolStation.module.css.
+  const letter = width > 1600 ? 8.45 : 7.25;
   const lane = tall ? 32 : 26;
-  const strip = tall ? 88 : 64;
+  const strip = tall ? 88 : plan ? 64 : 48;
   const lanes = Math.min(tasks.length * lane, Math.round(height * 0.4));
-  const fit = Math.round(height * (tall ? 0.24 : 0.19));
-  const ground = height - strip - lanes - fit - 24 - (lanes ? 24 : 16);
+  // Without a plan there are no hours to draw, so the sky gets the room for its message.
+  const fit = plan ? Math.round(height * (tall ? 0.24 : 0.19)) : 32;
+  const ground = height - strip - lanes - fit - (plan ? 24 : 0) - (lanes ? 24 : 16);
   const skyTop = RULER;
   const laneTop = ground + strip + 8;
   const fitTop = laneTop + lanes + (lanes ? 16 : 8);
@@ -107,7 +151,7 @@ export function Runway({
   const drills = new Set(practice.map((task) => task.id));
   const heights = flights.map((task) => plan?.left[task.id] ?? 0);
   const top = roundUp(Math.max(4, ...heights));
-  const y = (hours: number) => ground - (hours / top) * (ground - skyTop - 8);
+  const y = (hours: number) => ground - (hours / top) * (ground - skyTop - 24);
   const step = top > 12 ? 4 : top > 5 ? 2 : 1;
   const levels = Array.from({ length: Math.floor(top / step) }, (_, index) => (index + 1) * step);
 
@@ -117,6 +161,20 @@ export function Runway({
   const crunchSpan = crunch
     ? { from: Math.max(nowX, xAt(crunch.from)), to: xAt(addDays(crunch.to, 1)) }
     : null;
+  const unknown = uncounted(tasks);
+  const short = crunch?.short ?? 0;
+  const names = plan
+    ? placeNames(
+        flights.flatMap((task) => {
+          const hours = plan.left[task.id];
+          if (task.due === null || task.hours === null || !hours || task.due <= now) return [];
+          const at = { id: task.id, x: xAt(slopeStart(task, plan, now)) + 6, y: Math.round(y(hours)) - 6 };
+          return at.y > ground - 40 ? [] : [{ ...at, text: `${task.title} ${hoursText(hours)}` }];
+        }),
+        letter,
+        { top: skyTop + 8, right: width - RIGHT },
+      )
+    : [];
   const landing = flights.filter((task) => task.due !== null && task.due > now && !outside(task.due));
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -146,14 +204,17 @@ export function Runway({
       <div className={styles.answer}>
         <BigNumber
           label="Work that does not fit"
-          value={plan ? (crunch?.short ?? 0) : null}
+          // With a task whose hours nobody knows, "nothing is left over" cannot be said.
+          value={plan && (short || !unknown) ? short : null}
           unit="h"
           format={one}
           signal={
             plan
               ? crunch
                 ? { tone: 'wait', word: 'crunch' }
-                : { tone: 'ok', word: 'clear' }
+                : unknown
+                  ? undefined
+                  : { tone: 'ok', word: 'clear' }
               : undefined
           }
         />
@@ -169,21 +230,31 @@ export function Runway({
                 {hoursText(crunch.need)} of work, {hoursText(crunch.free)} free.
               </span>
               <span>
-                {crunch.short > 0
+                {short > 0
                   ? 'Start earlier, or let something go.'
-                  : 'It fits, with no room to spare.'}
+                  : unknown
+                    ? 'What is counted fits, with no room to spare.'
+                    : 'It fits, with no room to spare.'}
               </span>
             </>
           ) : (
             <>
-              <strong>Every task lands on time.</strong>
+              <strong>
+                {unknown ? 'Every task that is counted lands on time.' : 'Every dated task lands on time.'}
+              </strong>
               <span>{hoursText(plan.spare)} stay free in the next 28 days.</span>
             </>
           )}
+          {plan && unknown ? (
+            <span data-testid="school-uncounted">
+              {unknown} {unknown === 1 ? 'task is' : 'tasks are'} not counted: the hours of work are not
+              known.
+            </span>
+          ) : null}
         </p>
       </div>
 
-      <div ref={ref} className={styles.plot}>
+      <div ref={ref} className={styles.plot} data-empty={plan ? undefined : ''}>
         <svg className={styles.art} width={width} height={height} aria-hidden="true">
           <defs>
             <clipPath id={clip}>
@@ -266,14 +337,7 @@ export function Runway({
                   if (task.due === null || task.hours === null || task.due <= now) return null;
                   const hours = plan.left[task.id] ?? 0;
                   const points = descent(task, plan);
-                  const start = Math.max(
-                    now,
-                    Math.min(
-                      addDays(dayStart(task.due), -leadDays(task.hours)),
-                      points[0]?.at ?? Infinity,
-                    ),
-                  );
-                  const from = x(dayPosition(start, origin));
+                  const from = x(dayPosition(slopeStart(task, plan, now), origin));
                   const to = x(dayPosition(task.due, origin));
                   const short = plan.short[task.id] ?? 0;
                   const path = [`M${from} ${y(hours)}`]
@@ -323,19 +387,31 @@ export function Runway({
               })
             : null}
 
+          {names.map((name) => (
+            <text
+              key={name.id}
+              className={styles.slopeName}
+              x={name.x}
+              y={name.y}
+              data-active={active === name.id || undefined}
+            >
+              {name.text}
+            </text>
+          ))}
+
           <g className={styles.strip}>
             <rect x={LEFT} y={ground} width={plotWidth} height={strip} />
             <path d={`M${LEFT} ${ground + 0.5}H${width - RIGHT}M${LEFT} ${ground + strip - 0.5}H${width - RIGHT}`} />
             <path
               className={styles.centre}
               strokeDasharray={`${dayWidth / 4} ${dayWidth / 4}`}
-              d={`M${nowX + 40} ${Math.round(middle) + 0.5}H${width - RIGHT}`}
+              d={`M${nowX + 32} ${Math.round(middle) + 0.5}H${width - RIGHT}`}
             />
             {/* The threshold: where the runway begins is now. */}
             <path
               className={styles.threshold}
               d={Array.from({ length: Math.floor((strip - 16) / 8) }, (_, index) =>
-                `M${nowX + 8} ${ground + 12 + index * 8}h20`,
+                `M${nowX + 8} ${ground + 12 + index * 8}h12`,
               ).join('')}
             />
             <path
@@ -440,12 +516,12 @@ export function Runway({
               />
               <g className={styles.loads}>
                 {plan.days.slice(0, count - before).map((day, index) => {
-                  const full = day.usable > 0 && day.planned >= day.usable - 0.5;
+                  const full = isFull(day);
                   return (
                     <text key={day.at} x={x(index + before + 0.5)} y={height - 6} data-full={full || undefined}>
-                      {full ? '◆' : ''}
+                      {full ? '■ ' : ''}
                       {Number(day.planned.toFixed(1))}
-                      {dayWidth > 72 ? `/${Number(day.usable.toFixed(1))}` : ''}
+                      {dayWidth > 11 * letter ? `/${Number(day.usable.toFixed(1))}` : ''}
                     </text>
                   );
                 })}
@@ -455,12 +531,12 @@ export function Runway({
               </g>
             </>
           ) : (
-            <text className={styles.missing} x={LEFT + plotWidth / 2} y={fitTop + fit / 2}>
+            <text className={styles.missing} x={LEFT + plotWidth / 2} y={fitTop + fit / 2 + 4}>
               free hours not known
             </text>
           )}
           {plan ? null : (
-            <text className={styles.missing} x={LEFT + plotWidth / 2} y={ground + strip - 12}>
+            <text className={styles.missing} data-on="strip" x={LEFT + plotWidth / 2} y={Math.round(middle) + 4}>
               landings not known
             </text>
           )}
@@ -492,10 +568,20 @@ export function Runway({
             {tasks.map((task, index) => {
               const chosen = selectedId === task.id;
               const at = task.due === null ? width - RIGHT : xAt(task.due);
-              const flip = at > LEFT + plotWidth / 2;
               const state = plan ? stateOf(task, plan, now) : null;
+              const label = [
+                task.title,
+                width > 780 ? task.course : '',
+                task.dueLabel,
+                task.timeKnown ? '00:00' : '',
+                task.weight === null ? 'weight not known' : '10%',
+                state ? `◆ ${state}` : '',
+                mixed ? 'Local item' : '',
+              ].filter(Boolean);
+              // To the right of its landing, and to the left only when there is no room.
+              const flip = at + 32 + (label.join('').length + label.length) * letter + label.length * 8 > width;
               const example = task.provenance === 'example';
-              const waits = state !== null && state !== 'holding';
+              const waits = task.due !== null && (task.due <= now || Boolean(plan?.short[task.id]));
               return (
                 <li key={task.id} style={{ height: lane }} data-testid={`school-row-${task.id}`}>
                   <button

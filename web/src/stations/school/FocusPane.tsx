@@ -1,9 +1,17 @@
 import { useEffect, useRef } from 'react';
 import type { NamedAction } from '../../actions/namedActions';
-import { BigNumber, Panel, type Source } from '../../components/deck';
-import { Btn, KeyValue, Meta } from '../../components/kit/kit';
-import { clock, hoursText, whenText, type SchoolExam, type SchoolTask } from './model';
+import { Panel, type Source } from '../../components/deck';
+import { Btn, Meta, StateChip } from '../../components/kit/kit';
+import {
+  clock,
+  hoursText,
+  whenText,
+  type SchoolExam,
+  type SchoolTask,
+  type StudyBlock,
+} from './model';
 import { useBox } from './useBox';
+import { useClock } from './useClock';
 import styles from './FocusPane.module.css';
 
 const MINUTE = 60_000;
@@ -13,67 +21,113 @@ const minuteText = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-/** One block, close up. The line falls with the real clock, from the work left now to the work left after. */
-function Approach({ passed, minutes, startedAt, left }: { passed: number; minutes: number; startedAt: number; left: number }) {
+/**
+ * One block, close up. One column is one minute, as high as the work that is left when it begins.
+ * Minutes that passed are solid, the one that runs is white-hot and fills up, the rest is open.
+ */
+function Approach({
+  passed,
+  minutes,
+  startedAt,
+  left,
+}: {
+  passed: number;
+  minutes: number;
+  startedAt: number;
+  left: number;
+}) {
   const [ref, { width, height }] = useBox<HTMLDivElement>({ width: 900, height: 480 });
   const after = Math.max(0, left - minutes / 60);
-  const lands = after === 0;
   const start = 64;
-  const end = width - 24;
-  const high = 56;
-  const ground = height - 64;
-  const low = lands ? ground : ground - (ground - high) * (after / left);
-  const x = (minute: number) => start + (minute / minutes) * (end - start);
-  const y = (minute: number) => high + (minute / minutes) * (low - high);
-  const at = Math.min(minutes, passed);
+  const end = width - 8;
+  const high = 48;
+  const ground = height - 40;
+  const slot = (end - start) / minutes;
+  const x = (minute: number) => start + minute * slot;
+  const y = (minute: number) =>
+    ground - ((ground - high) * Math.max(0, left - minute / 60)) / Math.max(left, 1 / 60);
   const labels = minutes > 60 ? 15 : minutes > 20 ? 5 : 1;
-  const ticks = Array.from({ length: Math.floor(minutes) + 1 }, (_, index) => index);
+  const whole = Math.ceil(minutes);
+  const columns = Array.from({ length: whole }, (_, minute) => {
+    const x0 = Math.round(x(minute)) + 1;
+    const x1 = Math.round(x(Math.min(minutes, minute + 1))) - (slot > 6 ? 2 : 1);
+    const top = Math.min(ground - 4, Math.round(y(minute)));
+    return { minute, x: x0, width: Math.max(1, x1 - x0), y: top, height: ground - top };
+  });
+  const running = passed < minutes ? columns[Math.floor(passed)] : undefined;
+  const part = passed - Math.floor(passed);
   return (
     <div ref={ref} className={styles.plot}>
       <svg className={styles.art} width={width} height={height} aria-hidden="true">
-        <path className={styles.passed} d={`M${start} ${high}L${x(at)} ${y(at)}V${ground}H${start}Z`} />
-        <path className={styles.plan} d={`M${start} ${high}L${end} ${low}`} />
-        {ticks
-          .filter((minute) => minute % labels === 0)
-          .map((minute) => (
+        {columns
+          .filter(({ minute }) => minute % labels === 0)
+          .map(({ minute }) => (
             <g key={minute} className={styles.tick}>
-              <path d={`M${Math.round(x(minute)) + 0.5} ${high - 16}V${ground}`} />
-              <text x={x(minute)} y="20">
+              <path d={`M${Math.round(x(minute)) + 0.5} ${high - 20}V${ground + 8}`} />
+              <text x={Math.round(x(minute)) + 6} y="16">
                 {clock(startedAt + minute * MINUTE)}
               </text>
             </g>
           ))}
-        <rect className={styles.strip} x={start} y={ground} width={end - start} height="32" />
-        <path
-          className={styles.minutes}
-          d={ticks.map((minute) => `M${x(minute)} ${ground + 32}v${minute % 5 ? -6 : -14}`).join('')}
-        />
-        <rect className={styles.done} x={start} y={ground} width={x(at) - start} height="8" />
-        <text className={styles.level} x={start - 8} y={high + 4}>
+        {columns.map((column) => (
+          <rect
+            key={column.minute}
+            className={column.minute < Math.floor(passed) ? styles.done : styles.open}
+            x={column.x + 0.5}
+            y={column.y + 0.5}
+            width={Math.max(1, column.width - 1)}
+            height={column.height - 1}
+          />
+        ))}
+        {running ? (
+          <g className={styles.running}>
+            <rect
+              className={styles.fill}
+              x={running.x}
+              y={Math.round(ground - running.height * part)}
+              width={running.width}
+              height={Math.round(running.height * part)}
+            />
+            <rect
+              className={styles.frame}
+              x={running.x + 0.5}
+              y={running.y + 0.5}
+              width={Math.max(1, running.width - 1)}
+              height={running.height - 1}
+            />
+          </g>
+        ) : null}
+        <path className={styles.ground} d={`M${start} ${ground + 0.5}H${end}`} />
+        <text className={styles.level} x={start - 12} y={high + 12}>
           {hoursText(left)}
         </text>
-        <text className={styles.level} x={start - 8} y={low + 4}>
-          {low - high > 20 ? hoursText(after) : ''}
+        <text className={styles.level} x={start - 12} y={ground + 4}>
+          0 h
         </text>
-        <text className={styles.end} x={end} y={ground + 52}>
-          {lands ? 'the work is done here' : `${hoursText(after)} left after this block`}
+        <text x={start} y={ground + 28}>
+          one column = one minute, height = work left
         </text>
-        <path className={styles.line} d={`M${start} ${high}L${x(at)} ${y(at)}`} />
-        <path className={styles.drop} d={`M${Math.round(x(at)) + 0.5} ${high - 16}V${ground + 32}`} />
-        <rect className={styles.marker} x={x(at) - 5} y={y(at) - 5} width="10" height="10" />
+        <text className={styles.level} x={end} y={ground + 28}>
+          {after === 0 ? 'the work is done here' : `${hoursText(after)} left after this block`}
+        </text>
       </svg>
-      <div className={styles.scan} style={{ left: start, right: 24, height: ground }} aria-hidden="true" />
+      <div
+        className={styles.scan}
+        style={{ top: high, left: start, right: 8, height: ground - high }}
+        aria-hidden="true"
+      />
     </div>
   );
 }
 
+/** Only this task is on the screen: the clock, the block, and what this task still needs. */
 export function FocusPane({
   task,
   exam,
   lock,
   left,
   others,
-  now,
+  blocks,
   source,
   asking,
   ask,
@@ -85,13 +139,18 @@ export function FocusPane({
   lock: { startedAt: number; minutes: number };
   left: number;
   others: number;
-  now: number;
+  /** The study blocks of this task. */
+  blocks: readonly StudyBlock[];
   source: Source;
   asking: boolean;
   ask: NamedAction;
   stay: NamedAction;
   end: NamedAction;
 }) {
+  const minute = useClock(MINUTE);
+  const ends = lock.startedAt + lock.minutes * MINUTE;
+  // When the block is over nothing counts any more, so the seconds stop.
+  const now = useClock(minute >= ends ? MINUTE : 1000);
   const passed = Math.max(0, (now - lock.startedAt) / MINUTE);
   const over = passed >= lock.minutes;
   const counted = Math.floor(Math.min(passed, lock.minutes));
@@ -104,16 +163,37 @@ export function FocusPane({
     asked.current = asking;
   }, [asking]);
   const open = exam?.topics.filter((topic) => !topic.covered) ?? [];
+  const coming = blocks.filter((block) => block.start >= ends).slice(0, 4);
+  const facts: Array<[string, string]> = [
+    ['Course', task.course],
+    ['Due', task.due === null ? 'No due date' : whenText(task.due, minute)],
+    ['Weight', task.weight === null ? 'not known' : `${task.weight}% of the course`],
+    ['Work left at the start', hoursText(left)],
+    [
+      'After this block',
+      coming.length
+        ? coming.map((block) => `${whenText(block.start, minute)}–${clock(block.end)}`).join(', ')
+        : 'no other block is planned',
+    ],
+    ...(open.length
+      ? [['Topics not covered yet', open.map((topic) => topic.name).join(', ')] as [string, string]]
+      : []),
+  ];
   return (
     <div className={styles.pane} data-testid="school-focus">
       <Panel title="Focus lock" source={source} hero className={styles.hero}>
         <div className={styles.head}>
-          <BigNumber
-            label="Time left"
-            value={Math.max(0, Math.round(lock.minutes * 60 - passed * 60))}
-            format={minuteText}
-            signal={over ? { tone: 'ok', word: 'block complete' } : { tone: 'run', word: 'running' }}
-          />
+          <div className={styles.time}>
+            <span className={styles.label}>
+              Time left{' '}
+              <span className={over ? undefined : styles.live}>
+                <StateChip tone="ok">{over ? 'block complete' : 'running'}</StateChip>
+              </span>
+            </span>
+            <span className={styles.clock} role="timer" aria-label="Time left">
+              {minuteText(lock.minutes * 60 - passed * 60)}
+            </span>
+          </div>
           <div className={styles.words}>
             <h2>{task.title}</h2>
             <span>
@@ -133,36 +213,28 @@ export function FocusPane({
               </Btn>
             </div>
           ) : (
-            <Btn ref={askRef} action={over ? end : ask} data-testid="school-focus-end">
-              {over ? 'Finish block' : 'End focus'}
-            </Btn>
+            <div className={styles.finish}>
+              {over ? <span>All {Math.round(lock.minutes)} min count as worked.</span> : null}
+              <Btn
+                ref={askRef}
+                variant={over ? 'chosen' : 'outline'}
+                action={over ? end : ask}
+                data-testid="school-focus-end"
+              >
+                {over ? 'Finish block' : 'End focus'}
+              </Btn>
+            </div>
           )}
         </div>
+        <dl className={styles.facts}>
+          {facts.map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
         <Approach passed={passed} minutes={lock.minutes} startedAt={lock.startedAt} left={left} />
-      </Panel>
-      <Panel title="This block" source={{ ...source, reason: undefined }}>
-        <KeyValue
-          rows={[
-            ['Course', task.course],
-            ['Due', task.due === null ? 'No due date' : whenText(task.due, now)],
-            ['Weight', task.weight === null ? 'not known' : `${task.weight}% of the course`],
-            ['Work left', hoursText(left)],
-            ['Started', clock(lock.startedAt)],
-          ]}
-        />
-        {open.length ? (
-          <div className={styles.open}>
-            <Meta>Topics not covered yet</Meta>
-            <ul>
-              {open.map((topic) => (
-                <li key={topic.name}>
-                  <span aria-hidden="true">□ </span>
-                  {topic.name}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
         <Meta>The lock covers School only. It does not silence other apps, and it hands nothing in.</Meta>
       </Panel>
     </div>

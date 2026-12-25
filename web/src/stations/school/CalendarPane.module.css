@@ -4,6 +4,10 @@
   min-height: 480px;
 }
 
+.plot[data-empty] {
+  min-height: 320px;
+}
+
 .art {
   position: absolute;
   inset: 0;
@@ -38,7 +42,7 @@
 }
 
 .art .day text[data-full] {
-  fill: var(--hv-status-attention);
+  fill: var(--text-primary);
 }
 
 .landing rect {

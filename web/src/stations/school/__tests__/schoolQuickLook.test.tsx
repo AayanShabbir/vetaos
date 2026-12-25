@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { QuickLook, QuickLookThumb, type QuickLookItem } from '../../../components/QuickLook';
+import {
+  getQuickLookPrompt,
+  QuickLook,
+  QuickLookThumb,
+  type QuickLookItem,
+} from '../../../components/QuickLook';
 import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
 
 const sch1: QuickLookItem = {
@@ -44,7 +49,7 @@ describe('School Quick Look (shipped component)', () => {
       'Harbour log 3',
     );
     expect(document.querySelector('.school-ql-date')).toHaveTextContent('Due Nov 28, 2026');
-    expect(document.querySelector('.school-ql-prompt')).toHaveTextContent(/^Review the reaction types/);
+    expect(document.querySelector('.school-ql-prompt')).toHaveTextContent(getQuickLookPrompt(sch1));
     expect(screen.getByTestId('school-ql-close')).toHaveFocus();
     expect(document.querySelector('.school-ql-scrim')?.parentElement).toBe(document.body);
     expect(document.querySelectorAll('.school-ql-card').length).toBeLessThanOrEqual(1);

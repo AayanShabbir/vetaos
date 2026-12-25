@@ -341,6 +341,11 @@ export function makePlan(
   };
 }
 
+/** A day is full when work fills it. A day with little free time and no work in it is not. */
+export function isFull(day: PlanDay): boolean {
+  return day.planned > 0 && day.planned >= day.usable - 0.5;
+}
+
 /** Days in a row that are full. It is a crunch when work is left over, or when it lasts three days. */
 function findCrunch(days: readonly PlanDay[]): Crunch | null {
   let best: Crunch | null = null;
@@ -361,11 +366,38 @@ function findCrunch(days: readonly PlanDay[]): Crunch | null {
     run = [];
   };
   for (const day of days) {
-    if (day.planned >= day.usable - 0.5 || day.short > 0) run.push(day);
+    if (isFull(day) || day.usable === 0 || day.short > 0) run.push(day);
     else close();
   }
   close();
   return best;
+}
+
+/** Dated tasks whose hours nobody gave. The plan cannot count them, so no answer may leave them out. */
+export function uncounted(tasks: readonly SchoolTask[]): number {
+  return tasks.filter((task) => task.due !== null && task.hours === null).length;
+}
+
+/** The first exam ahead. Its topics are sample data, so they never go with a row of the owner. */
+export function nextExam(exams: readonly SchoolExam[], tasks: readonly SchoolTask[], now: number) {
+  return exams
+    .flatMap((exam) => {
+      const task = tasks.find((item) => item.id === exam.taskId && item.provenance === 'example');
+      return task && task.due !== null && task.due > now ? [{ exam, task, due: task.due }] : [];
+    })
+    .sort((a, b) => a.due - b.due)[0] ?? null;
+}
+
+/** Hours planned in a span of time against the hours each task still needs, the most first. */
+export function hoursByTask(plan: SchoolPlan, from: number, to: number) {
+  const planned = new Map<string, number>();
+  for (const block of plan.blocks) {
+    if (block.start < from || block.start >= to) continue;
+    planned.set(block.taskId, (planned.get(block.taskId) ?? 0) + (block.end - block.start) / HOUR);
+  }
+  return [...planned]
+    .map(([id, hours]) => ({ id, planned: hours, left: plan.left[id] ?? hours, short: plan.short[id] ?? 0 }))
+    .sort((a, b) => b.planned - a.planned);
 }
 
 /** The next block of each task, the soonest first. */
@@ -429,4 +461,23 @@ export function untilText(ms: number): string {
 /** "1.5 h", "2 h". */
 export function hoursText(hours: number): string {
   return `${Number(hours.toFixed(1))} h`;
+}
+
+/** A name that fits: whole, or the part before its colon, or as many whole words as there is room for. */
+export function shortName(title: string, letters: number): string {
+  if (title.length <= letters) return title;
+  const head = title.split(':')[0]!;
+  if (head.length < title.length && head.length <= letters) return head;
+  const cut = title.slice(0, Math.max(1, letters - 1));
+  const space = cut.lastIndexOf(' ');
+  return `${cut.slice(0, space > 0 ? space : cut.length)}…`;
+}
+
+/** A name on two lines when one is too short for it. */
+export function wrapName(title: string, letters: number): string[] {
+  if (title.length <= letters) return [title];
+  const space = title.lastIndexOf(' ', letters);
+  return space > 0
+    ? [title.slice(0, space), shortName(title.slice(space + 1), letters)]
+    : [shortName(title, letters)];
 }

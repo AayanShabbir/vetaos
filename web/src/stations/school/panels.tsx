@@ -6,11 +6,11 @@ import {
   addDays,
   clock,
   dayName,
+  hoursByTask,
   hoursText,
   leadDays,
   untilText,
   whenText,
-  type PlanDay,
   type SchoolCourse,
   type SchoolExam,
   type SchoolPlan,
@@ -22,6 +22,22 @@ import styles from './panels.module.css';
 function whyNow(task: SchoolTask, now: number): string {
   if (task.due === null) return 'no due date';
   return task.due <= now ? `late by ${untilText(now - task.due)}` : `lands in ${untilText(task.due - now)}`;
+}
+
+/** Numbered places with nothing in them, so an empty screen keeps the shape of the full one. */
+function Blank({ count }: { count: number }) {
+  return (
+    <ol className={styles.next} data-empty="">
+      {Array.from({ length: count }, (_, index) => (
+        <li key={index}>
+          <span className={styles.order} aria-hidden="true">
+            {index + 1}
+          </span>
+          <span className={styles.blank}>not known</span>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 /** The first study block of three tasks. The first one can start now. */
@@ -78,7 +94,9 @@ export function NextActions({
             );
           })}
         </ol>
-      ) : source.state === 'unknown' ? null : (
+      ) : source.state === 'unknown' ? (
+        <Blank count={3} />
+      ) : (
         <Meta>Nothing is planned. No task has both a due date and its hours of work.</Meta>
       )}
       {skipped ? (
@@ -118,7 +136,8 @@ export function ExamCountdown({
       {exam && task && due !== null ? (
         <>
           <Meta>
-            {whenText(due, now)} · {task.weight}% of {task.course}
+            {whenText(due, now)} ·{' '}
+            {task.weight === null ? 'weight not known' : `${task.weight}% of ${task.course}`}
           </Meta>
           <div className={styles.topics}>
             <p>
@@ -157,6 +176,8 @@ export interface CourseStanding {
   expected: number;
 }
 
+const NO_COURSES = Array.from({ length: 4 }, () => ({ id: 'Course', done: null, expected: null }));
+
 /** Shows how much of each course is handed in. It never holds or shows a grade. */
 export function CourseDials({
   courses,
@@ -167,10 +188,10 @@ export function CourseDials({
 }) {
   return (
     <Panel title="Weight handed in" source={source} data-testid="school-dials">
-      <div className={styles.dials}>
-        {(courses ?? [{ id: 'Course', name: '', done: null, expected: null }]).map((course) => (
+      <div className={styles.dials} data-empty={courses ? undefined : ''}>
+        {(courses ?? NO_COURSES).map((course, index) => (
           <Dial
-            key={course.id}
+            key={index}
             label={course.id}
             value={course.done}
             max={100}
@@ -191,34 +212,47 @@ export function CourseDials({
   );
 }
 
-export function LoadByDay({
-  days,
+/** Where the hours go: what is planned for each task, against the hours it still needs. */
+export function WorkByTask({
+  title,
+  plan,
+  tasks,
+  from,
+  to,
   source,
-  title = 'Load by day',
-  marks = true,
 }: {
-  days: readonly PlanDay[];
+  title: string;
+  plan: SchoolPlan;
+  tasks: ReadonlyMap<string, SchoolTask>;
+  from: number;
+  to: number;
   source: Source;
-  title?: string;
-  /** Leave the word "full" out where the graphic beside it already says so. */
-  marks?: boolean;
 }) {
+  const rows = hoursByTask(plan, from, to);
+  const graded = rows.filter((row) => !tasks.get(row.id)?.practice);
+  const practice = rows
+    .filter((row) => tasks.get(row.id)?.practice)
+    .reduce((sum, row) => sum + row.planned, 0);
   return (
-    <Panel title={title} source={source} data-testid="school-load">
+    <Panel title={title} source={source} className={styles.load} data-testid="school-load">
       <Ladder
         label={title}
         unit="h"
         format={(value) => String(Number(value.toFixed(1)))}
-        rows={days.map((day) => ({
-          id: String(day.at),
-          label: dayName(day.at),
-          value: day.planned,
-          target: day.usable,
-          signal:
-            marks && day.usable > 0 && day.planned >= day.usable - 0.5 ? { tone: 'wait', word: 'full' } : undefined,
-        }))}
+        rows={[
+          ...graded.map((row) => ({
+            id: row.id,
+            label: tasks.get(row.id)?.title ?? '',
+            value: row.planned,
+            target: row.left,
+            signal: row.short
+              ? { tone: 'wait' as const, word: `${hoursText(row.short)} short` }
+              : { tone: 'ok' as const, word: 'fits' },
+          })),
+          ...(practice ? [{ id: 'practice', label: 'Ungraded practice', value: practice }] : []),
+        ]}
       />
-      {marks ? <Meta>Target is the free time of that day, up to the daily cap.</Meta> : null}
+      <Meta>The mark is the work that is left. A bar that stops before it goes on later, or is short.</Meta>
     </Panel>
   );
 }
@@ -234,7 +268,7 @@ export function HeaviestLeft({
   const open = (courses ?? [])
     .flatMap((course) => course.pieces.filter((piece) => !piece.done).map((piece) => ({ course, piece })))
     .sort((a, b) => b.piece.weight - a.piece.weight)
-    .slice(0, 6);
+    .slice(0, 9);
   return (
     <Panel title="Heaviest work left" source={source} data-testid="school-heaviest">
       {open.length ? (
@@ -244,7 +278,11 @@ export function HeaviestLeft({
             `${piece.weight}%`,
           ])}
         />
-      ) : null}
+      ) : courses ? (
+        <Meta>Nothing is left.</Meta>
+      ) : (
+        <Blank count={3} />
+      )}
     </Panel>
   );
 }
@@ -265,8 +303,8 @@ export function StudyBlocks({
   return (
     <Panel title="Study blocks" source={source} data-testid="school-blocks">
       <ul className={styles.blocks}>
-        {blocks.map((block) => (
-          <li key={block.start}>
+        {blocks.map((block, index) => (
+          <li key={block.start} data-wide={index >= 4 || undefined}>
             <span className={styles.when}>
               {whenText(block.start, now)}–{clock(block.end)}
             </span>
@@ -388,7 +426,11 @@ export function SourcePanel({
   return (
     <Panel title="Source" source={source} data-testid="school-source-panel">
       {children}
-      {rows ? <KeyValue rows={rows} /> : null}
+      {rows ? (
+        <div className={styles.foot}>
+          <KeyValue rows={rows} />
+        </div>
+      ) : null}
     </Panel>
   );
 }
