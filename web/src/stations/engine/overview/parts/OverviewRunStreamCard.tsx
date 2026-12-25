@@ -1,4 +1,5 @@
 import { Panel, type Source } from '../../../../components/deck';
+import { useNow } from '../../../../components/deck/hooks';
 import { Btn, DataTable, Empty, Meta } from '../../../../components/kit/kit';
 import { LEDGER_UNAVAILABLE_LABEL } from '../../../../ledger/ledgerContract';
 import { useLedger } from '../../../../ledger/ledgerStore';
@@ -16,16 +17,21 @@ function formatUtcStamp(iso: string): string {
   return `${yyyy}-${mm}-${dd} ${hh}:${min} UTC`;
 }
 
-function formatLedgerAge(iso: string): string {
+function formatLedgerAge(iso: string, now: number): string {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return 'unknown age';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  const diffSec = Math.max(0, Math.floor((now - ms) / 1000));
   if (diffSec < 60) return `${diffSec}s ago`;
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) return `${diffMin}m ago`;
   const diffHours = Math.floor(diffMin / 60);
   if (diffHours < 48) return `${diffHours}h ago`;
   return `${Math.floor(diffHours / 24)}d ago`;
+}
+
+/** Counts on by itself, on the clock of the badge above it, so the two always agree. */
+function LedgerAge({ iso }: { iso: string }) {
+  return <>{formatLedgerAge(iso, useNow())}</>;
 }
 
 /** Why there are no runs, in the words of the other panels. */
@@ -100,9 +106,8 @@ export function OverviewRunStreamCard() {
           <>
             <Meta>
               <span data-testid="ledger-as-of">
-                {`As of ${formatUtcStamp(snapshot.fetched_at)} · ${snapshot.source} · ${formatLedgerAge(
-                  snapshot.fetched_at,
-                )}`}
+                {`As of ${formatUtcStamp(snapshot.fetched_at)} · ${snapshot.source} · `}
+                <LedgerAge iso={snapshot.fetched_at} />
               </span>
             </Meta>
             {runs.length === 0 ? (

@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Panel, Tick, Truth } from '../../../../components/deck';
 import { Btn, Meta } from '../../../../components/kit/kit';
 import { useOnlyStage } from '../../../../components/stage/useOnlyStage';
@@ -8,7 +8,7 @@ import { useLedger } from '../../../../ledger/ledgerStore';
 import { useMotionLevel } from '../../../../motion';
 import { Reactor } from '../../reactor/Reactor';
 import { STATE_WORD } from '../../reactor/layout';
-import { heroReactorState, sampleToolStates, statusOf, type ToolStatus } from '../heroReactor';
+import { countsBeside, heroReactorState, sampleToolStates, statusOf, type ToolStatus } from '../heroReactor';
 import { clockText, isAlive, type DeckRun } from '../overviewRuns';
 import { SAMPLE } from '../overviewStory';
 import type { OverviewRuns } from '../useOverviewRuns';
@@ -33,6 +33,7 @@ const RUN_FIGURES: ReadonlyArray<{ id: string; mark: string; label: string; tone
 const TOOL_STATES: Record<ToolStatus, { mark: string; label: string; tone: string }> = {
   working: { mark: '▶', label: 'Running', tone: 'running' },
   attention: { mark: '◆', label: 'Needs you', tone: 'wait' },
+  failed: { mark: '▲', label: 'Failed', tone: 'fail' },
   idle: { mark: '○', label: 'Idle', tone: 'idle' },
   offline: { mark: '×', label: 'Signed out', tone: 'idle' },
 };
@@ -97,7 +98,7 @@ function Tools({ tools, tool, onTool }: Pick<HeroProps, 'tools' | 'tool' | 'onTo
       <ul className={styles.toolList}>
         {tools.map((item) => {
           const state = stateOf(item.id);
-          const { mark, tone } = state === 'failed' ? { mark: '▲', tone: 'fail' } : TOOL_STATES[statusOf(state)];
+          const { mark, tone } = TOOL_STATES[statusOf(state)];
           return (
             <li key={item.id} data-tone={tone}>
               <Btn
@@ -128,6 +129,17 @@ export function EngineHero({ actions, ...props }: HeroProps & { actions: ReactNo
   const { ledgerResult } = useLedger();
   const place = useRef<HTMLDivElement>(null);
   const on = useOnlyStage(place);
+  const [beside, setBeside] = useState(false);
+  useLayoutEffect(() => {
+    const box = place.current;
+    if (!box) return;
+    const fit = () => setBeside(countsBeside(box.clientWidth, box.clientHeight));
+    fit();
+    if (typeof ResizeObserver !== 'function') return;
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(box);
+    return () => sizes.disconnect();
+  }, []);
   const reduced = useMotionLevel() !== 'full';
   const { sample, source, runs: every } = read;
   const state = useMemo(
@@ -136,7 +148,7 @@ export function EngineHero({ actions, ...props }: HeroProps & { actions: ReactNo
   );
   return (
     <Panel hero title="Runs and tools" source={read.source} actions={actions} className={styles.hero} data-testid="engine-hero">
-      <div ref={place} className={styles.reactor} data-testid="engine-reactor">
+      <div ref={place} className={styles.reactor} data-beside={beside || undefined} data-testid="engine-reactor">
         {on ? <Reactor state={state} reduced={reduced} onSelect={onTool} /> : null}
         <Runs read={read} runs={runs} />
       </div>

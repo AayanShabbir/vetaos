@@ -2,8 +2,10 @@ import { DEMO_SNAPSHOT } from '../../../data/savant';
 import type { HarnessProvenance } from '../../../data/engineProvenance';
 import type { LedgerReadResult } from '../../../ledger/ledgerContract';
 import { buildAgents } from '../map/mapModel';
+import { arrange } from '../reactor/layout';
 import { reactorStateFrom } from '../reactor/reactorStateFrom';
 import type { ReactorState, ReactorToolState } from '../reactor/types';
+import { toolsThatNeedYou } from './overviewNeeds';
 import { tokensFor } from './overviewSample';
 import { HOUR, isAlive, runSignal, type DeckRun } from './overviewRuns';
 import { SAMPLE_NOW, SAMPLE_RUNS } from './overviewStory';
@@ -14,21 +16,25 @@ const ms = (run: DeckRun) => run.end ?? run.waitsFrom ?? run.start;
 
 /** What a tool's own runs say about it. A failure counts for an hour, or until the tool ran again. */
 function stateOf(own: readonly DeckRun[], now: number): ReactorToolState {
-  const alive = own.filter(isAlive);
-  if (alive.some((run) => run.waitsFrom !== undefined)) return 'waiting';
-  if (alive.length) return 'running';
+  if (own.some(isAlive)) return 'running';
   const last = own.filter((run) => run.end !== null).sort((a, b) => b.end! - a.end!)[0];
   return last?.state === 'failed' && last.end! >= now - HOUR ? 'failed' : 'idle';
 }
 
-/** The sample tools, read from the same example runs as every other panel of the Overview. */
-export const sampleToolStates = (): ReadonlyMap<string, ReactorToolState> =>
-  new Map(
+/** The sample tools, read from the same example runs and needs as every other panel of the Overview. */
+export function sampleToolStates(): ReadonlyMap<string, ReactorToolState> {
+  const waiting = toolsThatNeedYou();
+  return new Map(
     buildAgents().map((agent) => [
       agent.id,
-      agent.signedIn ? stateOf(SAMPLE_RUNS.filter((run) => run.tool === agent.id), SAMPLE_NOW) : 'signed-out',
+      !agent.signedIn
+        ? 'signed-out'
+        : waiting.has(agent.id)
+          ? 'waiting'
+          : stateOf(SAMPLE_RUNS.filter((run) => run.tool === agent.id), SAMPLE_NOW),
     ]),
   );
+}
 
 const count = (runs: readonly DeckRun[], fits: (run: DeckRun) => boolean) => runs.filter(fits).length;
 
@@ -50,7 +56,9 @@ export function heroReactorState(
   };
   if (!sampled || !runs) {
     const state = reactorStateFrom({ ...base, tasks: null, tasksAsOf: null, ledger: runs ? ledger : null });
-    return runs ? state : { ...state, source: { state: 'unknown', asOf: null, reason } };
+    if (!runs) return { ...state, source: { state: 'unknown', asOf: null, reason } };
+    // A lost run hides nothing about the ones that are known to run, which the counts beside it name.
+    return { ...state, alive: state.alive ?? (count(runs, (run) => run.state === 'running') || null) };
   }
   const sample = reactorStateFrom({
     ...base,
@@ -82,14 +90,27 @@ export function heroReactorState(
   };
 }
 
-export type ToolStatus = HarnessProvenance['holoStatus'];
+/** The Reactor's place around its frame, in the style sheet: the padding, and the least height with counts beside. */
+const EDGE = 24;
+const LOW = 376;
 
-/** The four words of the tool list, from the Reactor's six. */
+/**
+ * If the counts stand beside the machine, from the size of their panel alone. The Reactor then has the whole
+ * height and comes to the same answer. It never depends on what the answer changes, so it cannot swing.
+ */
+export const countsBeside = (width: number, height: number): boolean =>
+  arrange(width - EDGE, Math.max(LOW, height) - EDGE).beside;
+
+export type ToolStatus = HarnessProvenance['holoStatus'] | 'failed';
+
+/** The five words of the tool list, from the Reactor's six. */
 export const statusOf = (state: ReactorToolState): ToolStatus =>
   state === 'running'
     ? 'working'
-    : state === 'waiting' || state === 'failed'
+    : state === 'waiting'
       ? 'attention'
-      : state === 'signed-out'
-        ? 'offline'
-        : 'idle';
+      : state === 'failed'
+        ? 'failed'
+        : state === 'signed-out'
+          ? 'offline'
+          : 'idle';

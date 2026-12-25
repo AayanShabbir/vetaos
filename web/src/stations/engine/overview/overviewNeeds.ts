@@ -1,15 +1,18 @@
 import type { Source } from '../../../components/deck';
 import type { Tone } from '../../../components/kit/kit';
-import type { PlanDataset } from '../../../data/enginePlan';
+import { planFixture, type PlanDataset } from '../../../data/enginePlan';
+import { HARNESS_SPECS, canonicalHarnessName } from '../../../data/harnesses';
 import { DEMO_SNAPSHOT } from '../../../data/savant';
 import { ENGINE_TAB_LABELS, type EngineTabId } from '../../../data/shell';
 import type { GitHubView } from '../github/useGitHub';
 import { pullKey } from '../github/pullStatus';
 import { heldBy } from './overviewRuns';
-import { SAMPLE_WAITS } from './overviewStory';
+import { SAMPLE_RUNS, SAMPLE_WAITS } from './overviewStory';
 
 export interface Need {
   id: string;
+  /** Work stands still until the owner says yes or no. Without it, it is only something to look at. */
+  decision: boolean;
   number: string;
   /** What the owner does: approve, decide, sign in. */
   verb: string;
@@ -30,6 +33,8 @@ export interface Need {
   source?: Source;
   /** Chosen in the Approval tab when the need is opened. */
   pull?: string;
+  /** The task whose built work waits for a yes. */
+  task?: string;
 }
 
 const TASKS = DEMO_SNAPSHOT.tasks.map((task) => ({
@@ -45,6 +50,7 @@ function planNeed(plan: PlanDataset): Need {
   const ready = tasks.find((task) => task.status === 'ready');
   return {
     id: 'alert-01',
+    decision: true,
     number: '01',
     verb: 'Decide',
     title: 'Plan step 2 awaits approval',
@@ -71,6 +77,7 @@ function pullNeed(github: GitHubView): Need[] {
   return [
     {
       id: 'alert-03',
+      decision: true,
       number: '03',
       verb: 'Approve',
       title: `#${pull.number} ${pull.title}`,
@@ -81,6 +88,8 @@ function pullNeed(github: GitHubView): Need[] {
       target: 'approval',
       scope: 'Opens Run and approval on this pull request.',
       tool: sample ? 'claude' : null,
+      // The example pull request is the built work of this task, so the two are one need.
+      task: sample ? 'demo-t06' : undefined,
       holds: sample ? heldBy(TASKS, 'demo-t06').map(titleOf) : null,
       since: Number.isFinite(since) ? since : null,
       source:
@@ -92,9 +101,31 @@ function pullNeed(github: GitHubView): Need[] {
   ];
 }
 
-const FIXED: readonly Need[] = [
+const GATES = DEMO_SNAPSHOT.tasks.filter((task) => task.status !== 'done' && task.gateState === 'AWAITING APPROVAL');
+
+/** Built work that stands at its check until the owner says yes. */
+const gateNeeds: readonly Need[] = GATES.map((task, index) => ({
+  id: `gate-${task.task_id}`,
+  decision: true,
+  number: String(index + 7).padStart(2, '0'),
+  verb: 'Approve',
+  title: task.title,
+  state: 'Needs approval',
+  tone: 'wait',
+  reason: 'The work is built and waits for your yes.',
+  actionLabel: 'Open Approval',
+  target: 'approval',
+  scope: 'Opens Run and approval on this task.',
+  tool: HARNESS_SPECS.find((spec) => spec.name === canonicalHarnessName(task.harness))?.id ?? null,
+  holds: heldBy(TASKS, task.task_id).map(titleOf),
+  since: SAMPLE_RUNS.find((run) => run.taskId === task.task_id)?.waitsFrom ?? null,
+  task: task.task_id,
+}));
+
+const TO_LOOK_AT: readonly Need[] = [
   {
     id: 'alert-05',
+    decision: false,
     number: '05',
     verb: 'Sign in',
     title: 'OpenCode is signed out',
@@ -110,11 +141,13 @@ const FIXED: readonly Need[] = [
   },
   {
     id: 'alert-02',
+    decision: false,
     number: '02',
     verb: 'Repair',
     title: 'History read failed',
     state: 'Error',
-    tone: 'fail',
+    // Broken but safe: nothing is lost, so it is amber and not red.
+    tone: 'wait',
     reason: 'Nothing was cached. Recovery starts in System.',
     actionLabel: 'Open System',
     target: 'system',
@@ -125,6 +158,7 @@ const FIXED: readonly Need[] = [
   },
   {
     id: 'alert-04',
+    decision: false,
     number: '04',
     verb: 'Check',
     title: 'Codex summary is an old copy',
@@ -152,5 +186,23 @@ export function rankNeeds(needs: readonly Need[]): Need[] {
   );
 }
 
-export const overviewNeeds = (plan: PlanDataset, github: GitHubView): Need[] =>
-  rankNeeds([planNeed(plan), ...pullNeed(github), ...FIXED]);
+/**
+ * What waits for the owner's decision: a plan step, a pull request, or built work at its check. The one rule
+ * behind every "needs you". A tool that failed, is signed out or is ready to start waits for no decision.
+ * Without a GitHub view no pull request is claimed; the example work behind one still counts.
+ */
+export function needsYou(plan: PlanDataset = planFixture.getPlan(), github?: GitHubView): Need[] {
+  const pulls = github ? pullNeed(github) : [];
+  const gates = gateNeeds.filter((gate) => !pulls.some((pull) => pull.task === gate.task));
+  return rankNeeds([planNeed(plan), ...pulls, ...gates]);
+}
+
+/** The tools behind those needs, by harness id. A need about no tool, such as a plan step, adds none. */
+export const toolsThatNeedYou = (needs: readonly Need[] = needsYou()): ReadonlySet<string> =>
+  new Set(needs.flatMap((need) => (need.decision && need.tool ? [need.tool] : [])));
+
+/** What needs the owner, then what is wrong but asks for no decision. */
+export const overviewNeeds = (plan: PlanDataset, github: GitHubView): Need[] => [
+  ...needsYou(plan, github),
+  ...rankNeeds(TO_LOOK_AT),
+];

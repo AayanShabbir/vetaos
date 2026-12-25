@@ -13,7 +13,7 @@
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 4px;
   align-content: start;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-top: 1px solid var(--hv-edge-dim);
 }
 
@@ -74,7 +74,17 @@
 }
 
 .verb {
+  color: var(--text-secondary);
+}
+
+.need[data-decision] .verb {
   color: var(--hv-status-attention);
+}
+
+.sub {
+  margin: 0;
+  color: var(--text-secondary);
+  font: 500 var(--type-label-size)/16px var(--font-mono);
 }
 
 .why,
@@ -135,5 +145,16 @@
 
   .what {
     display: block;
+  }
+}
+
+/* A low window keeps the rows closer, so what runs below them still ends on a whole row. */
+@media (width >= 1280px) and (height < 1000px) {
+  .panel > div {
+    gap: 4px;
+  }
+
+  .need {
+    row-gap: 2px;
   }
 }

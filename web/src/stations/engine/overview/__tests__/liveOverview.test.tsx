@@ -119,6 +119,34 @@ describe('the Overview on a live ledger', () => {
     await waitFor(() => expect(panel(/^Since you left/)).toHaveTextContent('Only the newest 200 runs are read; older ones are not counted'));
   });
 
+  it('keeps that warning under a tool filter', async () => {
+    openLive(Array.from({ length: 200 }, (_, i) => run(`r${i}`, 'succeeded', 30, 20)));
+    await waitFor(() => expect(panel(/^Since you left/)).toHaveTextContent('Only the newest 200 runs'));
+    fireEvent.click(screen.getByTestId('hero-tool-codex'));
+    for (const title of [/^Since you left/, /^Runs and tools/, /^Running/, /^Runs, the last/])
+      expect(panel(title)).toHaveTextContent(
+        'Not filtered: the ledger does not name the tool of a run · Only the newest 200 runs are read; older ones are not counted',
+      );
+  });
+
+  it('answers for an empty ledger from the ledger, with or without a filter', async () => {
+    wideWindow();
+    openLive([run('a', 'succeeded', 30, 20)]);
+    await screen.findByTestId('ledger-run-a');
+    fireEvent.click(screen.getByTestId('hero-tool-codex'));
+    fireEvent.click(screen.getByTestId('ask-budget'));
+    expect(screen.getByTestId('ask-answer')).toHaveTextContent('No run is alive in the ledger.');
+    expect(screen.getByTestId('ask-source')).toHaveTextContent('Source: Running · engine ledger');
+  });
+
+  it('does not say that nothing runs while a run is lost', async () => {
+    wideWindow();
+    openLive([run('a', 'unknown', 30, null)]);
+    await screen.findByTestId('ledger-run-a');
+    fireEvent.click(screen.getByTestId('ask-budget'));
+    expect(screen.getByTestId('ask-answer')).toHaveTextContent('Not known. Nobody knows if the lost run in the ledger is still alive.');
+  });
+
   it('says that an approval may be missing when GitHub was not read', async () => {
     openLive([], {}, { github: { read: async () => ({ state: 'denied', reason: 'Sign in to GitHub.' }) } });
     await waitFor(() => expect(panel(/^Needs you/)).toHaveTextContent('Pull requests not read, so an approval may be missing · Sign in to GitHub.'));
@@ -139,7 +167,7 @@ describe('Ask Veta under a tool filter', () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByTestId('hero-tool-codex'));
-    expect(screen.getByTestId('ask-answer')).toHaveTextContent('Codex summary is an old copy');
+    expect(screen.getByTestId('ask-answer')).toHaveTextContent('Nothing about Codex needs you. To look at: Codex summary is an old copy');
     fireEvent.click(screen.getByTestId('ask-budget'));
     expect(screen.getByTestId('ask-answer')).toHaveTextContent('No Codex task is running.');
   });
@@ -173,8 +201,40 @@ describe('the ledger, before and without a read', () => {
   });
 });
 
+describe('the age on the ledger card', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('counts on after the read became an old copy', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 12) });
+    const body = JSON.stringify({ state: 'live', source: 'engine_ledger', fetched_at: new Date().toISOString(), runs: [] });
+    render(
+      <LedgerProvider transport={async () => ({ status: 200, body })}>
+        <OverviewRunStreamCard />
+      </LedgerProvider>,
+    );
+    await act(async () => void fireEvent.click(screen.getByTestId('ledger-refresh')));
+    const age = () => screen.getByTestId('ledger-as-of');
+    expect(age()).toHaveTextContent('0s ago');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(61_000)));
+    expect(age()).toHaveTextContent('1m ago');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2 * HOUR)));
+    expect(age()).toHaveTextContent('2h ago');
+  });
+});
+
 describe('a busy half hour', () => {
   afterEach(cleanup);
+
+  it.each([[1, 100], [100, 1], [1, 1000], [0, 100]])('keeps %i done and %i broken runs inside the picture', (done, broke) => {
+    const { container } = render(<HalfHours bins={[{ from: 0, done, broke }]} zone="UTC" edge="now" />);
+    const [, top, low] = /^M[\d.]+ (-?[\d.]+)H[\d.]+v([\d.]+)/.exec(container.querySelector('g path')!.getAttribute('d')!)!;
+    expect(Number(top)).toBeGreaterThanOrEqual(0.5);
+    expect(Number(low)).toBeGreaterThan(0);
+    expect(container.querySelectorAll('rect')).toHaveLength(done ? 1 : 0);
+  });
 
   it.each([1, 11, 12, 23, 24, 200])('draws every bar with %i runs in it', (count) => {
     const now = 12 * HOUR;

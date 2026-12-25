@@ -132,3 +132,10 @@ button.open:hover {
     max-height: 290px;
   }
 }
+
+/* Beside a list of needs a low window has no room for the step line; the run itself opens it. */
+@media (width >= 1280px) and (height < 1000px) {
+  .open .line {
+    display: none;
+  }
+}

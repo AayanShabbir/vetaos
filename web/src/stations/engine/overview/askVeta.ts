@@ -20,8 +20,10 @@ export interface AskRunning {
 }
 
 export interface AskData {
-  /** Ranked most urgent first. */
+  /** What waits for the owner's decision, the most urgent first. */
   alerts: readonly AskAlert[];
+  /** What is wrong but asks for no decision. */
+  toLookAt?: readonly AskAlert[];
   plan: PlanDataset;
   /** Null when the runs on screen have no budget, or were not read: then `noBudget` says why. */
   running: readonly AskRunning[] | null;
@@ -53,14 +55,14 @@ export function askAnswer(id: AskId, data: AskData): AskAnswer {
   const question = ASK_QUESTIONS.find((item) => item.id === id)?.question ?? '';
   if (id === 'needs') {
     const top = data.alerts[0];
+    const next = data.toLookAt?.[0];
+    const none = data.only ? `Nothing about ${data.only} needs you.` : 'Nothing needs you right now.';
     return {
       id,
       question,
       answer: top
         ? `${top.title} — ${top.state}. ${top.reason} Next: ${top.actionLabel}.`
-        : data.only
-          ? `Nothing about ${data.only} needs you.`
-          : 'Nothing needs you right now.',
+        : `${none}${next ? ` To look at: ${next.title} — ${next.state}.` : ''}`,
       source: 'Needs you · ranked alerts',
     };
   }
@@ -85,7 +87,14 @@ export function askAnswer(id: AskId, data: AskData): AskAnswer {
     };
   }
   if (id === 'budget') {
-    if (!data.running) return { id, question, answer: `Not known. ${data.noBudget ?? ''}`.trim(), source: 'Running · engine ledger' };
+    const ledger = 'Running · engine ledger';
+    if (!data.running) return { id, question, answer: `Not known. ${data.noBudget ?? ''}`.trim(), source: ledger };
+    // A ledger run does not name its tool, so an empty ledger is empty for all of them.
+    const read = data.trust?.budget?.state ?? 'sample';
+    if (read !== 'sample' && !data.running.length) {
+      const answer = read === 'live' ? 'No run is alive in the ledger.' : 'No run was alive when the ledger was last read.';
+      return { id, question, answer, source: ledger };
+    }
     const ranked = data.running
       .map((task) => ({
         task,
