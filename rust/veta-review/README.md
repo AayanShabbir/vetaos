@@ -18,17 +18,37 @@ the merge base when the branch is behind. `DIR` is new or empty and outside the 
 
 | Result | Exit | Meaning |
 | --- | --- | --- |
-| `pass` | 0 | every asked agent answered in the right form for this commit, and no block is open |
-| `fail` | 3 | at least one checked block is open |
-| `not_reviewed` | 4 | no open block, but an agent failed, timed out or answered badly. This is not a pass |
+| `pass` | 0 | every asked agent reviewed this commit, no block is open, every required command passed |
+| `fail` | 3 | at least one checked block is open, or a required command failed |
+| `not_reviewed` | 4 | nothing failed, but an agent or a required command gave no usable result. This is not a pass |
 
-Exit 1 is a system error and 2 wrong use or a bad config; then there is no `result.json`. What an agent says
-as its verdict is recorded, but only checked findings decide. A failed command does not decide either: it is
-shown in the result and given to the agents. All text in the results that comes from agents or the repo is data.
+Exit 1 is a system error and 2 wrong use or a bad config; then there is no `result.json`, and a refused request
+creates nothing. All text in the results that comes from agents or the repo is data.
+
+An agent did not review when it failed, timed out or answered in the wrong form or for another commit. It also
+did not when a block it reported has no real place, when it says fail without a block, or when it names no
+changed file that it checked. Its verdict alone never makes a pass.
+
+Every configured command is required unless it says `required = false`. A usual command without any
+configuration is shown as "not run" and does not decide.
+
+`repo_changed` lists files of the repo that changed while this ran. It does not decide, because you may
+have been working there yourself.
 
 Without `--config` the built-in [config.default.toml](config.default.toml) is used; copy it to change it. The
 tasks of the agents are in [prompts/](prompts/).
 
-Limits: the commands run code of the change with your rights, and the read-only mode of an agent is a promise of
-its tool. The copies and the short list of environment names keep accidents away from the repo, not an attacker.
-For changes of strangers, run all of it in a container.
+## Limits
+
+The commands run code of the change with your rights, and the read-only mode of an agent is a promise of its
+tool. The copies and the short list of environment names keep accidents away from the repo, not an attacker.
+A process that leaves its group is found and killed as long as it still has its parent when this looks, once
+a second.
+
+On Linux, bubblewrap closes both gaps. Put this in front of any `argv`; `{work}` becomes the throwaway folder:
+
+    "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", "{work}", "{work}",
+    "--unshare-pid", "--die-with-parent",
+
+The program can then write nowhere else, so give it what it needs with one more `--bind` each, such as the
+folder where an agent keeps its sign-in or npm its cache. It can still read your files and use the network.

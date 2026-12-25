@@ -8,7 +8,7 @@ mod git;
 mod process;
 mod report;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
@@ -26,7 +26,7 @@ pub use report::{
     AgentResult, CommandResult, CommandState, Dropped, Evidence, Kept, Overall, Place, Report,
 };
 
-use git::Git;
+use git::{Git, State};
 use process::{End, Job, Ran, run};
 
 const FRAME: &str = include_str!("../prompts/frame.md");
@@ -139,15 +139,11 @@ pub async fn review(request: &Request, config: &Config) -> Result<Report, Error>
         return Err(Error::Request("name each agent once, and at least one"));
     }
     let git = Git::open(&request.repo, &request.base, &request.head).await?;
-    let out = new_folder(&request.out, &git)?;
+    let out = check_out(&request.out, &git)?;
     let temp = fs::canonicalize(std::env::temp_dir())?;
     if git.owns(&temp) {
         return Err(Error::Request("the temp folder must be outside the repo"));
     }
-    let work = tempfile::Builder::new()
-        .prefix("veta-review-")
-        .tempdir_in(temp)?;
-
     let changed = git.changed().await?;
     if changed.is_empty() {
         return Err(Error::Request("there is no change between base and head"));
@@ -156,6 +152,13 @@ pub async fn review(request: &Request, config: &Config) -> Result<Report, Error>
         "diff.patch".to_string(),
         git.diff(config.max_diff_bytes).await?,
     )];
+    let state = git.state().await?;
+    // Nothing is created for a request that is refused.
+    fs::create_dir_all(&out)?;
+    let work = tempfile::Builder::new()
+        .prefix("veta-review-")
+        .tempdir_in(temp)?;
+
     let commands = run_commands(&git, config, work.path(), &mut files).await?;
     let evidence = Evidence { changed, commands };
     let about = json!({
@@ -172,6 +175,7 @@ pub async fn review(request: &Request, config: &Config) -> Result<Report, Error>
         git: &git,
         work: work.path(),
         evidence: &files,
+        changed: &evidence.changed,
         head_files: git.files().await?,
         queue: Mutex::new(agents.iter().copied().enumerate().rev().collect()),
     };
@@ -187,15 +191,19 @@ pub async fn review(request: &Request, config: &Config) -> Result<Report, Error>
         printed.extend(answered.printed);
     }
     let places = report::join(kept);
+    let (overall, reasons) = report::decide(&results, &evidence.commands, &places);
     let not_asked = Agent::ALL.iter().filter(|agent| !agents.contains(agent));
     let report = Report {
-        overall: report::decide(&results, &places),
+        overall,
+        reasons,
         base: request.base.clone(),
         head: request.head.clone(),
         not_asked: not_asked.map(|agent| agent.name()).collect(),
         evidence,
         agents: results,
         places,
+        // A repo that can no longer be read has changed as a whole. The review is not lost for that.
+        repo_changed: changed_files(&git, &state, &git.state().await.unwrap_or_default()),
     };
     // Two runs with the same folder both found it empty: the first one to finish owns it.
     if fs::read_dir(&out)?.next().is_some() {
@@ -211,8 +219,8 @@ pub async fn review(request: &Request, config: &Config) -> Result<Report, Error>
     Ok(report)
 }
 
-/// Creates `path`, after it is known that this does not write into the repo.
-fn new_folder(path: &Path, git: &Git) -> Result<PathBuf, Error> {
+/// The full path, when it is new or empty and writing there does not write into the repo.
+fn check_out(path: &Path, git: &Git) -> Result<PathBuf, Error> {
     let path = std::path::absolute(path)?;
     if path.components().any(|part| part == Component::ParentDir) {
         return Err(Error::Request("the out folder may not contain .."));
@@ -223,11 +231,20 @@ fn new_folder(path: &Path, git: &Git) -> Result<PathBuf, Error> {
     if git.owns(&real) {
         return Err(Error::Request("the out folder must be outside the repo"));
     }
-    fs::create_dir_all(&path)?;
-    if fs::read_dir(&path)?.next().is_some() {
+    if existing == path && fs::read_dir(&path)?.next().is_some() {
         return Err(Error::Request("the out folder must be new or empty"));
     }
-    Ok(fs::canonicalize(path)?)
+    let rest = path.strip_prefix(existing).unwrap_or(Path::new(""));
+    Ok(real.join(rest))
+}
+
+fn changed_files(git: &Git, before: &State, after: &State) -> Vec<String> {
+    let paths: BTreeSet<&PathBuf> = before.keys().chain(after.keys()).collect();
+    paths
+        .into_iter()
+        .filter(|path| before.get(*path) != after.get(*path))
+        .map(|path| git.short(path))
+        .collect()
 }
 
 fn write_files(folder: &Path, files: &Files) -> Result<(), Error> {
@@ -270,7 +287,8 @@ async fn run_commands(
             argv: command.argv.clone(),
             exit_code: None,
             signal: None,
-            seconds: 0.0,
+            seconds: None,
+            required: command.required,
             output_cut: false,
             reason: None,
         };
@@ -281,7 +299,9 @@ async fn run_commands(
             results.push(result);
             continue;
         };
-        let argv: Vec<OsString> = command.argv.iter().map(OsString::from).collect();
+        let place = root.to_string_lossy();
+        let argv = command.argv.iter().map(|arg| arg.replace("{work}", &place));
+        let argv: Vec<OsString> = argv.map(OsString::from).collect();
         let ran = run(&Job {
             argv: &argv,
             dir: &dir,
@@ -315,7 +335,9 @@ async fn run_commands(
                 argv: Vec::new(),
                 exit_code: None,
                 signal: None,
-                seconds: 0.0,
+                seconds: None,
+                // Whoever wrote the config left it out on purpose. It is shown, it does not decide.
+                required: false,
                 output_cut: false,
                 reason: Some("no command is configured".into()),
             });
@@ -339,6 +361,7 @@ struct Asked<'a> {
     git: &'a Git,
     work: &'a Path,
     evidence: &'a Files,
+    changed: &'a [Changed],
     head_files: BTreeMap<String, String>,
     queue: Mutex<Vec<(usize, Agent)>>,
 }
@@ -379,7 +402,9 @@ impl Asked<'_> {
             if arg == "{prompt}" {
                 agent.prompt(base, head).into()
             } else {
-                arg.replace("{schema}", &schema.to_string_lossy()).into()
+                arg.replace("{schema}", &schema.to_string_lossy())
+                    .replace("{work}", &home.to_string_lossy())
+                    .into()
             }
         };
         let argv: Vec<OsString> = config.argv.iter().map(fill).collect();
@@ -412,6 +437,7 @@ impl Asked<'_> {
             dropped: Vec::new(),
             checked: Vec::new(),
             not_checked: Vec::new(),
+            not_named: Vec::new(),
             exit_code: exit_of(&ran.end).0,
             seconds: ran.seconds,
         };
@@ -419,11 +445,35 @@ impl Asked<'_> {
         match answer {
             Err(reason) => result.reason = Some(reason),
             Ok(answer) => {
+                let says_block = answer
+                    .findings
+                    .iter()
+                    .any(|f| f.severity == Severity::Block);
+                let names = |list: &[String], file: &Changed| {
+                    list.iter().any(|entry| entry.contains(&file.path))
+                };
+                let checked_one = self.changed.iter().any(|f| names(&answer.checked, f));
+                let not_named = self.changed.iter().filter(|file| {
+                    !names(&answer.checked, file) && !names(&answer.not_checked, file)
+                });
+                result.not_named = not_named.map(|file| file.path.clone()).collect();
+                (kept, result.dropped) = self.check(agent, answer.findings).await?;
+                result.kept = kept.len();
+                // The form is right, but an answer like this proves no review.
+                let blocks = result.dropped.iter().filter(|d| d.is_block()).count();
+                result.reason = if blocks > 0 {
+                    Some(format!("{blocks} of its blocks have no real place"))
+                } else if answer.verdict == Verdict::Fail && !says_block {
+                    Some("it said fail but named no block".into())
+                } else if !checked_one {
+                    Some("it named no changed file that it checked".into())
+                } else {
+                    None
+                };
+                result.reviewed = result.reason.is_none();
                 result.claimed = Some(answer.verdict);
                 result.checked = answer.checked;
                 result.not_checked = answer.not_checked;
-                (kept, result.dropped) = self.check(agent, answer.findings).await?;
-                result.kept = kept.len();
             }
         }
         Ok(Answered {

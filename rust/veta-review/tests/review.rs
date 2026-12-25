@@ -321,8 +321,10 @@ async fn invented_places_are_dropped_and_counted() {
     assert!(agent.dropped[0].why.contains("3 lines"));
     assert!(agent.dropped[3].why.contains("does not exist"));
     assert_eq!(report.places.len(), 1);
-    // No block that is real is left.
-    assert_eq!(report.overall, Overall::Pass);
+    // Invented blocks do not count as blocks, but nobody can call this a review.
+    assert_eq!(report.overall, Overall::NotReviewed);
+    assert_eq!(report.reasons, ["correctness is not reviewed"]);
+    assert!(setup.markdown().contains("## Dropped blocks"));
     assert!(
         setup
             .markdown()
@@ -416,6 +418,121 @@ async fn bad_answers_are_not_a_review() {
         .replace("/bin/sh", "/no/such/tool");
     let report = setup.run(&[Agent::Design], &config).await;
     assert_eq!(report.overall, Overall::NotReviewed);
+    assert_eq!(report.agents[0].seconds, None);
+}
+
+#[tokio::test]
+async fn answers_that_prove_no_review_do_not_pass() {
+    let setup = Setup::new("no-review");
+    let ask = async |verdict: &str, checked: &[&str], not_checked: &[&str]| {
+        let answer = json!({
+            "agent": "truth", "verdict": verdict, "sha": setup.head, "findings": [],
+            "checked": checked, "not_checked": not_checked,
+        });
+        setup.raw_answer("truth", &answer.to_string());
+        setup.ask(Agent::Truth).await
+    };
+    let all = ["src/main.rs: read in full", "gone.txt"];
+    let report = ask("pass", &all, &[]).await;
+    assert_eq!(report.overall, Overall::Pass);
+    assert!(report.agents[0].not_named.is_empty());
+    let report = ask("pass", &all[..1], &[]).await;
+    assert_eq!(report.overall, Overall::Pass);
+    assert_eq!(report.agents[0].not_named, ["gone.txt"]);
+    assert!(setup.markdown().contains("1 of 2 changed files not named"));
+
+    for (verdict, checked, not_checked, why) in [
+        ("pass", &[][..], &[][..], "no changed file"),
+        ("pass", &["everything"][..], &[][..], "no changed file"),
+        ("pass", &[][..], &all[..], "no changed file"),
+        ("fail", &all[..], &[][..], "named no block"),
+    ] {
+        let report = ask(verdict, checked, not_checked).await;
+        assert_eq!(report.overall, Overall::NotReviewed);
+        assert!(report.agents[0].reason.as_ref().unwrap().contains(why));
+    }
+}
+
+#[tokio::test]
+async fn no_pass_without_the_required_commands() {
+    let setup = Setup::new("required");
+    setup.answer("truth", &json!([]));
+    let slow = command("tests", "sleep 300", "").replace("= 20", "= 1");
+    let missing = command("tests", "", "").replace("/bin/sh", "no-such-program");
+    let failed = command("tests", "false", "");
+    let optional = command("tests", "false", "required = false");
+    let cases: [(String, Overall, &[&str]); 5] = [
+        (command("tests", "true", ""), Overall::Pass, &[]),
+        (failed, Overall::Fail, &["tests failed"]),
+        (slow, Overall::NotReviewed, &["tests timed out"]),
+        (missing, Overall::NotReviewed, &["tests was not run"]),
+        (optional, Overall::Pass, &[]),
+    ];
+    for (commands, overall, reasons) in cases {
+        let config = setup.config_text(ANSWER, 20, &commands);
+        let report = setup.run(&[Agent::Truth], &config).await;
+        assert_eq!(report.overall, overall, "{commands}");
+        assert_eq!(report.reasons, reasons);
+    }
+}
+
+#[tokio::test]
+async fn changes_in_the_repo_are_reported() {
+    let setup = Setup::new("repo-changed");
+    setup.answer("truth", &json!([]));
+    let report = setup.ask(Agent::Truth).await;
+    assert!(report.repo_changed.is_empty(), "{:?}", report.repo_changed);
+    let script = format!(
+        "{ANSWER}\ncd '{}'\necho more >> src/main.rs\necho x > new.txt\necho x > .git/hooks/pre-commit",
+        setup.repo.display()
+    );
+    let config = setup.config_text(&script, 20, "");
+    let report = setup.run(&[Agent::Truth], &config).await;
+    for path in [".git/hooks/pre-commit", "new.txt", "src/main.rs"] {
+        assert!(report.repo_changed.iter().any(|p| p == path), "{path}");
+    }
+    assert!(setup.markdown().contains("files of the repo changed"));
+}
+
+#[tokio::test]
+async fn the_work_folder_can_be_given_to_a_wrapper() {
+    let setup = Setup::new("work-folder");
+    setup.answer("truth", &json!([]));
+    let script = format!("test \"$3\" = \"in:$PWD\" || exit 9\n{ANSWER}");
+    let tests = command("tests", "test \"$0/src\" = \"$PWD\"", "dir = 'src'")
+        .replace("''']", "''', '{work}']");
+    let config = setup
+        .config_text(&script, 20, &tests)
+        .replace("'{schema}']", "'{schema}', 'in:{work}']");
+    let report = setup.run(&[Agent::Truth], &config).await;
+    assert_eq!(report.overall, Overall::Pass, "{report:?}");
+}
+
+/// Starts a process in a session of its own, which a kill of the group does not reach.
+fn apart(pid: &Path) -> String {
+    format!(
+        "perl -MPOSIX -e 'POSIX::setsid(); exec \"sleep\", \"300\"' &\necho $! > '{}'",
+        pid.display()
+    )
+}
+
+#[tokio::test]
+async fn processes_that_left_the_group_are_killed_too() {
+    let setup = Setup::new("left-the-group");
+    setup.answer("design", &json!([]));
+    let pid = setup.path("pid");
+    // Once cut off by the time limit, once after a normal end.
+    for (last, seconds, overall) in [
+        ("sleep 300", 1, Overall::NotReviewed),
+        ("sleep 2.5", 20, Overall::Pass),
+    ] {
+        let script = format!("{}\n{ANSWER}\n{last}", apart(&pid));
+        let config = setup.config_text(&script, seconds, "");
+        let report = setup.run(&[Agent::Design], &config).await;
+        assert_eq!(report.overall, overall);
+        let pid = fs::read_to_string(&pid).unwrap();
+        wait_for("the process lives on", || is_gone(&pid));
+    }
 }
 
 #[tokio::test]
@@ -555,6 +672,11 @@ async fn commands_are_recorded_as_they_ended() {
         ]
     );
     assert!(found[3].output_cut);
+    // What never ran has no duration, not one of zero.
+    for command in found {
+        let ran = command.state != CommandState::NotRun;
+        assert_eq!(command.seconds.is_some(), ran, "{}", command.name);
+    }
     let output = fs::read(setup.path("out/evidence/contrast.stdout.txt")).unwrap();
     assert_eq!(output.len(), 1000);
     assert!(output.ends_with(b"the end\n"));
@@ -708,9 +830,10 @@ async fn unsafe_or_unclear_requests_are_refused() {
     ];
     for request in requests {
         assert!(review(&request, &config).await.is_err(), "{request:?}");
+        // A refused request leaves nothing behind.
+        assert!(!setup.path("out").exists(), "{request:?}");
     }
     assert_eq!(snapshot(&setup.repo), before);
-    assert!(!setup.path("out/result.json").exists());
 
     // A diff over the limit is refused as a whole, never cut and passed.
     let small = setup
@@ -719,6 +842,7 @@ async fn unsafe_or_unclear_requests_are_refused() {
     let small = Config::parse(&small).unwrap();
     let refused = review(&setup.request(&[Agent::Truth]), &small).await;
     assert!(matches!(refused, Err(Error::TooLarge)));
+    assert!(!setup.path("out").exists());
 }
 
 #[test]
@@ -737,13 +861,22 @@ fn the_program_tells_the_result_by_its_exit_code() {
     assert_eq!(code(&config, "truth,unknown"), 2);
     assert_eq!(code(&config, ""), 2);
     assert_eq!(code("max_diff_bytes = 1", "truth"), 2);
+    let mut command = setup.binary(&config, "truth");
+    fs::remove_file(setup.path("config.toml")).unwrap();
+    let output = command.output().unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
 }
 
 #[test]
 fn a_stop_from_outside_kills_the_agents_and_leaves_no_result() {
     let setup = Setup::new("stopped");
     let pid = setup.path("pid");
-    let script = format!("sleep 300 &\necho $! > '{}'\nwait", pid.display());
+    let pid_apart = setup.path("pid-apart");
+    let script = format!(
+        "{}\nsleep 300 &\necho $! > '{}'\nwait",
+        apart(&pid_apart),
+        pid.display()
+    );
     let config = setup.config_text(&script, 60, "");
     let mut child = setup.binary(&config, "truth").spawn().unwrap();
     let written = || fs::read_to_string(&pid).unwrap_or_default().ends_with('\n');
@@ -753,5 +886,7 @@ fn a_stop_from_outside_kills_the_agents_and_leaves_no_result() {
     assert_eq!(child.wait().unwrap().code(), Some(1));
     let pid = fs::read_to_string(&pid).unwrap();
     wait_for("the agent's child lives on", || is_gone(&pid));
+    let pid = fs::read_to_string(&pid_apart).unwrap();
+    wait_for("the process apart lives on", || is_gone(&pid));
     assert!(!setup.path("out/result.json").exists());
 }
