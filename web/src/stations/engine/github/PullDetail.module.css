@@ -1,0 +1,140 @@
+.head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.head strong {
+  font: 500 var(--type-heading-size)/20px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.head > span {
+  overflow-wrap: anywhere;
+}
+
+.stations {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  padding: 8px 0;
+  border-block: 1px solid var(--hv-edge-dim);
+  list-style: none;
+}
+
+.stations li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.files {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.map {
+  position: relative;
+  flex: 1 1 96px;
+  min-height: 96px;
+  max-height: 480px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map > li {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 4px 6px;
+  border: 1px solid var(--hv-surface);
+  background: var(--hv-edge-dim);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+.map > li[data-test] {
+  border-left: 2px solid var(--border-hairline-strong);
+}
+
+.map b,
+.map small {
+  position: relative;
+  overflow: hidden;
+  font-size: var(--type-label-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map b {
+  font-weight: 500;
+}
+
+.map small {
+  color: var(--text-secondary);
+}
+
+/* The share of a tile that was removed is hatched, from its foot up. */
+.removed {
+  position: absolute;
+  inset: auto 0 0;
+}
+
+.removed,
+.key i[data-removed] {
+  background: repeating-linear-gradient(135deg, var(--border-hairline-strong) 0 1px, var(--hv-panel-elevated) 1px 6px);
+}
+
+.key.key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.key i {
+  width: 12px;
+  height: 12px;
+  background: var(--hv-edge-dim);
+}
+
+.key i + i,
+.key i[data-removed] {
+  margin-left: 8px;
+}
+
+.acts {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.why {
+  flex: 1 1 160px;
+}
+
+.notice {
+  flex: none;
+  margin: 0;
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.state[data-wait] {
+  color: var(--hv-status-attention);
+}

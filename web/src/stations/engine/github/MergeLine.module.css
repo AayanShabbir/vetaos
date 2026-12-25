@@ -1,0 +1,370 @@
+.field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Scanlines lie on the drawing only, under the words. */
+.field::before {
+  position: absolute;
+  inset: 0;
+  background-image: var(--deck-scan, none);
+  content: '';
+  pointer-events: none;
+}
+
+.drawing {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.drawing path {
+  fill: none;
+}
+
+.drawing [data-state] {
+  fill: currentcolor;
+}
+
+.drawing [data-state][data-line] {
+  fill: var(--hv-surface);
+}
+
+.guide {
+  stroke: var(--hv-edge-dim);
+  stroke-dasharray: 1 5;
+}
+
+.head {
+  fill: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  text-anchor: middle;
+}
+
+.ahead {
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 2 6;
+}
+
+.done,
+.next,
+.rest,
+.home {
+  stroke: var(--border-hairline-strong);
+  stroke-width: 2;
+}
+
+.rest {
+  stroke-width: 1;
+  stroke-dasharray: 2 6;
+}
+
+[data-tone='fail'] > .next {
+  stroke: var(--hv-status-offline);
+}
+
+[data-tone='wait'] > .next {
+  stroke: var(--hv-status-attention);
+}
+
+/* A check that runs now moves along its own part of the line, and nowhere else. */
+[data-tone='run'] > .next {
+  stroke: var(--apple-blue-label);
+  stroke-dasharray: 8 4;
+  animation: travel 900ms linear infinite;
+}
+
+@keyframes travel {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* The one thing that glows: a way that is open to the end. */
+[data-tone='ready'] > :is(.done, .next, .home) {
+  stroke: var(--hv-accent);
+}
+
+[data-tone='ready'] {
+  filter: var(--deck-glow, none);
+}
+
+[data-on] > .done {
+  stroke: var(--text-primary);
+}
+
+[data-tone='ready'][data-on] > .done {
+  stroke: var(--hv-accent);
+}
+
+.arrow.arrow {
+  fill: var(--hv-accent);
+}
+
+.word {
+  fill: var(--text-tertiary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  text-anchor: middle;
+}
+
+.word[data-state='fail'] {
+  fill: var(--hv-status-offline);
+}
+
+.word[data-state='running'] {
+  fill: var(--apple-blue-label);
+}
+
+.word[data-state='wait'] {
+  fill: var(--hv-status-attention);
+}
+
+.word[data-state='ready'] {
+  fill: var(--hv-accent);
+}
+
+[data-on] .word:is([data-state='pass'], [data-state='skipped'], [data-state='unknown']) {
+  fill: var(--text-secondary);
+}
+
+.trunk {
+  stroke: var(--hv-status-working);
+  stroke-width: 3;
+}
+
+.tag {
+  stroke: var(--text-primary);
+  stroke-width: 3;
+}
+
+.gap {
+  stroke: var(--hv-surface);
+  stroke-width: 4;
+}
+
+.commit {
+  fill: var(--text-primary);
+  stroke: var(--hv-surface);
+}
+
+.commit[data-who='agent'] {
+  fill: var(--hv-surface);
+  stroke: var(--text-primary);
+}
+
+.commit[data-on] {
+  fill: var(--hv-accent);
+  stroke: var(--hv-accent);
+}
+
+.newest {
+  fill: none;
+  stroke: var(--text-primary);
+}
+
+.facts {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 160px;
+}
+
+.second {
+  padding-top: 16px;
+}
+
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.verdict[data-tone='fail'] {
+  color: var(--hv-status-offline);
+}
+
+.verdict[data-tone='wait'] {
+  color: var(--hv-status-attention);
+}
+
+.verdict[data-tone='run'] {
+  color: var(--apple-blue-label);
+}
+
+.verdict[data-tone='ready'] {
+  color: var(--hv-accent);
+}
+
+.verdict[data-broke] {
+  animation: glitch 180ms steps(3) 1;
+}
+
+@keyframes glitch {
+  0% {
+    transform: translateX(-3px);
+    clip-path: inset(0 0 55%);
+  }
+
+  50% {
+    transform: translateX(3px);
+    clip-path: inset(45% 0 0);
+  }
+
+  100% {
+    transform: none;
+    clip-path: none;
+  }
+}
+
+/* The whole lane is the button. Its line is drawn above it. */
+.lane.lane {
+  position: absolute;
+  right: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 0 16px;
+  padding: 2px 24px 0 8px;
+  border-color: transparent;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.lane.lane:hover {
+  border-color: var(--border-hairline-strong);
+  background: transparent;
+}
+
+.lane.lane[aria-pressed='true'] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title b,
+.release b {
+  font-weight: 500;
+}
+
+.age {
+  color: var(--text-secondary);
+}
+
+.more.more {
+  position: absolute;
+  z-index: 2;
+  height: 26px;
+}
+
+.release {
+  position: absolute;
+  z-index: 1;
+  color: var(--text-secondary);
+}
+
+.release b {
+  color: var(--text-primary);
+}
+
+.cursor {
+  position: absolute;
+  z-index: 2;
+  height: 24px;
+  cursor: crosshair;
+}
+
+.box {
+  position: absolute;
+  top: 3px;
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--hv-accent);
+  pointer-events: none;
+}
+
+.under,
+.readout {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 16px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tagName {
+  position: absolute;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nowName {
+  position: absolute;
+  color: var(--text-primary);
+  transform: translateX(-50%);
+}
+
+.nextName {
+  position: absolute;
+  right: 0;
+  color: var(--text-tertiary);
+}
+
+.readout {
+  display: flex;
+  gap: 24px;
+}
+
+.reading {
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-tertiary);
+}
+
+.key i {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--text-primary);
+}
+
+.key i[data-who='person'] {
+  background: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tone='run'] > .next {
+    animation: none;
+  }
+}
+
+:root[data-motion='reduced'] [data-tone='run'] > .next {
+  animation: none;
+}
+
+/* Below this the stations would lie on each other: the drawing keeps its size and its panel scrolls. */
+@media (width < 760px) {
+  .field {
+    min-width: 640px;
+  }
+}

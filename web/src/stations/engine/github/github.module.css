@@ -1,39 +1,14 @@
 .dots {
   display: inline-flex;
-  gap: 4px;
-  vertical-align: middle;
+  gap: 2px;
 }
 
-[data-check] {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--hv-text-primary) 18%, transparent);
-}
-
-[data-check='pass'] {
-  background: var(--hv-status-working);
-}
-
-[data-check='fail'] {
-  background: var(--hv-status-offline);
-}
-
-[data-check='running'] {
-  background: var(--hv-status-idle);
-  animation: blink 1.2s var(--ease-settle) infinite alternate;
-}
-
-@keyframes blink {
-  to {
-    opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-check='running'] {
-    animation: none;
-  }
+.top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .meta {
@@ -42,23 +17,16 @@
   gap: 8px;
 }
 
-.commits {
+/* The room of the Engine's own screens: beside the sidebar, from top to bottom. */
+.over {
+  position: fixed;
+  inset: 0 0 0 var(--engine-side, 0);
+  z-index: 40;
   display: flex;
-  flex: none;
-  align-items: flex-end;
-  gap: 2px;
-  height: 28px;
-  margin-top: 8px;
+  padding: 8px;
+  background: var(--bg-void);
 }
 
-@media (width >= 2400px) {
-  .commits {
-    flex: 1 0 56px;
-  }
-}
-
-.commits > span {
-  flex: 1;
-  min-height: 2px;
-  background: color-mix(in srgb, var(--hv-accent) 60%, transparent);
+.over:focus-visible {
+  outline: none;
 }

@@ -1,0 +1,251 @@
+/* Actions */
+.actions {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 328px minmax(208px, 272px);
+  gap: 16px 32px;
+  min-height: 0;
+}
+
+.matrix {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  margin: 0;
+}
+
+.names span {
+  display: block;
+  overflow: hidden;
+  padding-right: 8px;
+  color: var(--text-primary);
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.names i {
+  color: var(--text-tertiary);
+  font-style: normal;
+}
+
+.names span[data-on] {
+  background: var(--hv-panel-elevated);
+}
+
+.names span[data-on] i {
+  color: var(--text-secondary);
+}
+
+.runs {
+  cursor: crosshair;
+}
+
+.runs svg {
+  display: block;
+}
+
+.rail {
+  fill: none;
+  stroke: var(--hv-edge-dim);
+}
+
+.chosen {
+  fill: var(--surface-node-selected);
+  stroke: var(--hv-accent);
+}
+
+.cursor {
+  fill: none;
+  stroke: var(--hv-accent);
+}
+
+.caption {
+  grid-column: 1 / -1;
+  padding-top: 8px;
+  color: var(--text-secondary);
+}
+
+.slow,
+.flaky {
+  min-width: 0;
+  min-height: 0;
+}
+
+.flaky,
+.issueList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Issues */
+.issues {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 16px 32px;
+  min-height: 0;
+}
+
+.issueList {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.field {
+  min-width: 0;
+  margin: 0;
+}
+
+.field svg {
+  display: block;
+}
+
+.guide {
+  stroke: var(--hv-edge-dim);
+  stroke-dasharray: 1 5;
+}
+
+.tick,
+.lane {
+  fill: var(--text-tertiary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  text-anchor: middle;
+}
+
+.tick[data-end] {
+  text-anchor: end;
+}
+
+.lane {
+  fill: var(--text-primary);
+  text-anchor: start;
+}
+
+.dot {
+  cursor: pointer;
+}
+
+.hit {
+  fill: transparent;
+}
+
+.dot:hover .hit {
+  stroke: var(--hv-accent);
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  color: var(--text-secondary);
+}
+
+.legend svg + svg,
+.legend svg:not(:first-child) {
+  margin-left: 16px;
+}
+
+.idle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.idle[data-stale] {
+  color: var(--hv-status-attention);
+}
+
+/* The year */
+.year {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 16px 32px;
+}
+
+.calendar {
+  min-width: 0;
+}
+
+.yearSide {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+/* Commits: one line of history, a full mark for a person and an open one for an agent */
+.commitHead {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.graph {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 16px;
+  list-style: none;
+}
+
+.graph::before {
+  position: absolute;
+  inset: 12px auto 12px 5px;
+  width: 1px;
+  background: var(--border-hairline-strong);
+  content: '';
+}
+
+.graph li {
+  position: relative;
+}
+
+.graph li::before {
+  position: absolute;
+  top: 8px;
+  left: -14px;
+  z-index: 1;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--text-primary);
+  background: var(--hv-surface);
+  outline: 2px solid var(--hv-surface);
+  content: '';
+}
+
+.graph li[data-who='person']::before {
+  background: var(--text-primary);
+}
+
+@container (width < 920px) {
+  .actions {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .matrix {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (width < 720px) {
+  .year,
+  .issues {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (width < 480px) {
+  .actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
