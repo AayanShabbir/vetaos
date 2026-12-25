@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import { pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
 import { HOLD_MS } from '../approval/HoldButton';
+import { HARNESS_SPECS } from '../../../data/harnesses';
 import { buildTopologicalFlowLayout, DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
 
 function NavHelper({ to }: { to: string }) {
@@ -130,7 +131,7 @@ describe('EnginePipelines (T1–T8)', () => {
     expect(document.getElementById('pipeline-run-log')).toHaveTextContent('[sim:approve]');
   });
 
-  it('T5: Reassign cycles demo-t06 harness through HARNESS_SPECS and updates harness note', () => {
+  it('T5: Reassign names the next harness first, and only its confirm changes demo-t06', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1920 });
     render(
       <MemoryRouter initialEntries={['/engine/pipelines']}>
@@ -140,6 +141,12 @@ describe('EnginePipelines (T1–T8)', () => {
 
     expect(document.getElementById('pipeline-task-harness-note')).toHaveTextContent('Claude');
     fireEvent.click(document.getElementById('btn-pipeline-reassign')!);
+    expect(screen.getByTestId('pipelines-reassign')).toHaveTextContent('Has it nowClaude · Claude OpusGets itCodex');
+    expect(document.getElementById('pipeline-task-harness-note')).toHaveTextContent('Claude');
+    expect(document.getElementById('pipeline-run-log')).not.toHaveTextContent('[sim:reassign]');
+
+    fireEvent.click(screen.getByTestId('pipelines-reassign-confirm'));
+    expect(screen.queryByTestId('pipelines-reassign')).toBeNull();
     expect(document.getElementById('pipeline-task-harness-note')).toHaveTextContent('Codex');
     expect(document.getElementById('pipeline-run-log')).toHaveTextContent('[sim:reassign]');
   });
@@ -885,5 +892,187 @@ describe('EnginePipelines, inside the run', () => {
       delete document.documentElement.dataset.motion;
       vi.useRealTimers();
     }
+  });
+});
+
+describe('EnginePipelines: a decision belongs to one task', () => {
+  const open = () =>
+    render(
+      <MemoryRouter initialEntries={['/engine/pipelines']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+  const phaseOf = (id: string) =>
+    document.querySelector(`.pipeline-node[data-task-node="${id}"]`)!.getAttribute('data-phase');
+  const select = (id: string) =>
+    fireEvent.click(document.querySelector(`.pipeline-node[data-task-node="${id}"]`)!);
+  const press = (name: string, id?: string) => {
+    let answer: ReturnType<typeof pressAction>;
+    act(() => {
+      answer = pressAction(name, id);
+    });
+    return answer!;
+  };
+  const approve = () => document.getElementById('btn-pipeline-approve')!;
+  const reassign = () => document.getElementById('btn-pipeline-reassign')!;
+  const harness = () => document.getElementById('pipeline-task-harness-note')!.textContent;
+  const shownTask = () => document.getElementById('pipeline-task-id')!.textContent;
+  const inspector = () => document.getElementById('pipeline-task-inspector')!;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(['pointer', 'keyboard'])('drops a %s hold when another task is selected on the way', (by) => {
+    open();
+    select('demo-t06');
+    vi.useFakeTimers();
+    approve().focus();
+    if (by === 'pointer') fireEvent.pointerDown(approve(), { button: 0 });
+    else fireEvent.keyDown(approve(), { key: 'Enter' });
+    act(() => void vi.advanceTimersByTime(HOLD_MS / 2));
+    select('demo-t07');
+    // The key is still down, so the keyboard goes on repeating it.
+    fireEvent.keyDown(approve(), { key: 'Enter', repeat: true });
+    act(() => void vi.advanceTimersByTime(HOLD_MS * 2));
+    expect(shownTask()).toBe('demo-t07');
+    expect(phaseOf('demo-t06')).toBe('approval');
+    expect(phaseOf('demo-t07')).toBe('ready');
+    expect(document.getElementById('pipeline-run-log')).not.toHaveTextContent('[sim:approve]');
+  });
+
+  it('drops a hold when the task itself changes on the way', () => {
+    open();
+    select('demo-t06');
+    press('pipelines.reassign', 'demo-t06');
+    vi.useFakeTimers();
+    act(() => approve().focus());
+    const before = approve();
+    fireEvent.keyDown(before, { key: 'Enter' });
+    act(() => void vi.advanceTimersByTime(HOLD_MS / 2));
+    // The same task gets news: another harness.
+    press('pipelines.confirmReassign', 'demo-t06');
+    act(() => approve().focus());
+    act(() => void vi.advanceTimersByTime(HOLD_MS * 2));
+    expect(harness()).toBe('Codex');
+    expect(approve()).not.toBe(before);
+    expect(phaseOf('demo-t06')).toBe('approval');
+  });
+
+  it('keeps the focus on Approve after a finished keyboard hold', () => {
+    open();
+    select('demo-t06');
+    act(() => approve().focus());
+    vi.useFakeTimers();
+    fireEvent.keyDown(approve(), { key: 'Enter' });
+    act(() => void vi.advanceTimersByTime(HOLD_MS));
+    expect(phaseOf('demo-t06')).toBe('done');
+    expect(approve()).toHaveFocus();
+    expect(approve()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('keeps the harness of a task that is over', () => {
+    open();
+    select('demo-t07');
+    holdApprove();
+    expect(phaseOf('demo-t07')).toBe('done');
+    const before = harness();
+    expect(reassign()).toBeDisabled();
+    fireEvent.click(reassign());
+    expect(press('pipelines.reassign', 'demo-t07')).toEqual({
+      ok: false,
+      reason: 'This task is over, so it keeps its harness.',
+    });
+    expect(press('pipelines.confirmReassign', 'demo-t07').ok).toBe(false);
+    expect(harness()).toBe(before);
+    expect(inspector()).toHaveTextContent('It is over, so it keeps its harness.');
+  });
+
+  it('gives a task to exactly the harness it named, all the way round the list', () => {
+    open();
+    select('demo-t06');
+    const seen = new Set<string>();
+    for (let turn = 0; turn < HARNESS_SPECS.length; turn += 1) {
+      fireEvent.click(reassign());
+      const named = screen.getByTestId('pipelines-reassign-confirm').textContent!.replace('Give it to ', '');
+      fireEvent.click(screen.getByTestId('pipelines-reassign-confirm'));
+      expect(harness()).toBe(named);
+      seen.add(named);
+    }
+    expect([...seen].sort()).toEqual(HARNESS_SPECS.map((item) => item.name).sort());
+  });
+
+  it('forgets the new harness when it is cancelled, or another task is shown', () => {
+    open();
+    select('demo-t06');
+    fireEvent.click(reassign());
+    fireEvent.click(within(screen.getByTestId('pipelines-reassign')).getByText('Cancel'));
+    expect(screen.queryByTestId('pipelines-reassign')).toBeNull();
+    expect(reassign()).toHaveFocus();
+
+    fireEvent.click(reassign());
+    expect(press('pipelines.confirmReassign', 'demo-t07').ok).toBe(false);
+    select('demo-t07');
+    expect(screen.queryByTestId('pipelines-reassign')).toBeNull();
+    expect(press('pipelines.confirmReassign', 'demo-t07').ok).toBe(false);
+    select('demo-t06');
+    expect(screen.queryByTestId('pipelines-reassign')).toBeNull();
+    expect(harness()).toBe('Claude');
+  });
+
+  it('opens the detail and goes to Approve when it is asked for by name, and still wants the hold', () => {
+    open();
+    expect(inspector()).not.toBeVisible();
+    expect(press('pipelines.approve', 'demo-t06')).toEqual({ ok: true });
+    expect(inspector()).toBeVisible();
+    expect(approve()).toHaveFocus();
+    expect(phaseOf('demo-t06')).toBe('approval');
+
+    // Another task by name: that one is shown, not the one that was there.
+    expect(press('pipelines.approve', 'demo-t07')).toEqual({ ok: true });
+    expect(shownTask()).toBe('demo-t07');
+    expect(approve()).toHaveFocus();
+    expect(phaseOf('demo-t07')).toBe('ready');
+    holdApprove();
+    expect(phaseOf('demo-t07')).toBe('done');
+    expect(phaseOf('demo-t06')).toBe('approval');
+  });
+
+  it('refuses to approve by name what it cannot show, and what is approved', () => {
+    open();
+    for (const wrong of [undefined, 'demo-t99', 'demo-t01']) {
+      expect(press('pipelines.approve', wrong).ok).toBe(false);
+    }
+    expect(inspector()).not.toBeVisible();
+  });
+
+  it('does not show another task in place of one that the filters hide', () => {
+    render(
+      <MemoryRouter initialEntries={['/engine/workspaces']}>
+        <NavHelper to="/engine/pipelines" />
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(document.querySelector('[data-pipeline-priority="critical"]')!);
+    fireEvent.click(screen.getByTestId('nav-helper'));
+    const hidden = 'The filters hide this task. Change them first';
+    expect(press('pipelines.approve', 'demo-t07')).toEqual({ ok: false, reason: hidden });
+    expect(press('pipelines.reassign', 'demo-t07')).toEqual({ ok: false, reason: hidden });
+    expect(press('pipelines.approve', 'demo-t06')).toEqual({ ok: true });
+    expect(shownTask()).toBe('demo-t06');
+  });
+
+  it('goes to Approve from the command line too', () => {
+    open();
+    press('shell.command');
+    const dialog = document.querySelector<HTMLDialogElement>('#command-palette')!;
+    expect(dialog).toHaveAttribute('open');
+    press('pipelines.approve', 'demo-t06');
+    expect(approve()).not.toHaveFocus();
+    act(() => {
+      dialog.removeAttribute('open');
+      dialog.dispatchEvent(new Event('close'));
+    });
+    expect(approve()).toHaveFocus();
   });
 });

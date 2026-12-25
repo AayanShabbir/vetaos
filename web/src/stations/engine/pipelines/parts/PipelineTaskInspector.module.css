@@ -53,6 +53,32 @@
   padding-top: 8px;
 }
 
+/* Approve has an ice border already, so the focus gets a second line around it. */
+.actions [data-action='pipelines.approve']:focus-visible {
+  outline-offset: 2px;
+}
+
+/* A date has its own line, so that it is not cut in two. */
+.moment {
+  display: block;
+}
+
+/* The change before it is made: who has the task, and who would get it. */
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--hv-panel-elevated);
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .log {
   margin: 0;
   padding: 8px;
