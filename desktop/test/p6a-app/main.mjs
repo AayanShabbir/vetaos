@@ -301,7 +301,9 @@ if (scenario) {
         engineBackLabel: backBtn ? backBtn.getAttribute('aria-label') : null,
         harnessDock: !!document.getElementById('harness-dock'),
         harnessInspector: !!document.getElementById('harness-inspector'),
-        mapTimeline: !!document.getElementById('map-timeline'),
+        places: [...document.querySelectorAll('#harness-dock-list > [data-place]')].filter(visible).length,
+        activity: visible(document.querySelector('[aria-label="Activity across machines"]')),
+        wide: matchMedia('(width >= 2400px)').matches,
       };
     });
     assert(surface.shellDomain === 'engine', `Earth domain must be engine, got ${surface.shellDomain}`);
@@ -313,8 +315,13 @@ if (scenario) {
       `engine-back label must be "Back to Life", got ${surface.engineBackLabel}`,
     );
     assert(
-      surface.harnessDock && surface.harnessInspector && surface.mapTimeline,
-      'Earth tool list, details and timeline must be present',
+      surface.harnessDock && surface.harnessInspector && surface.places === 3,
+      `Map must show its tool list, details and three machines, got ${surface.places} machines`,
+    );
+    // The activity timeline has room only on an ultrawide window.
+    assert(
+      surface.activity === surface.wide,
+      `Map activity timeline must be ${surface.wide ? 'shown' : 'left out'} at this width`,
     );
 
     await waitFor(win, 'live ledger on Earth', ledgerLive, [], 12000);

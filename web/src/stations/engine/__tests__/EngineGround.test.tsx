@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -38,7 +38,6 @@ describe('the ground under the Engine', () => {
       expect(document.getElementById('v4-viewport-shell')).toHaveAttribute('data-backdrop-owner', 'none');
       expect(document.getElementById('solar-stage')).toBeNull();
       expect(document.querySelector('canvas')).toBeNull();
-      expect(document.querySelector('script[src*="earth"]')).toBeNull();
     }
     window.removeEventListener('error', onError);
     expect(getContext).not.toHaveBeenCalled();
@@ -74,7 +73,19 @@ describe('the ground under the Engine', () => {
     expect(cycle()).toEqual(first);
   });
 
-  it('keeps the protected public earth.js byte-identical, though nothing loads it', () => {
+  // An import() of a public file leaves no trace in jsdom, so the sources are read instead.
+  it('names no Earth file to load, in the page or in any source file', () => {
+    const sources = (readdirSync('src', { recursive: true }) as string[])
+      .filter((path) => /\.(tsx?|css)$/.test(path) && !path.includes('__tests__') && !path.includes('.test.'))
+      .map((path) => `src/${path}`);
+    expect(sources).toContain('src/shell/ViewportShellCore.tsx');
+    const loaders = [...sources, 'index.html'].filter((path) =>
+      /\/js\/earth|\/assets\/earth\/|OrbitControls/.test(readFileSync(path, 'utf8')),
+    );
+    expect(loaders).toEqual([]);
+  });
+
+  it('keeps the protected public earth.js byte-identical', () => {
     expect(createHash('sha256').update(readFileSync('public/js/earth.js')).digest('hex')).toBe(
       '2d04c441bc4258f9bfcc1924d5d5e7692cea478e5928ede0f376f8154c3dd72f',
     );

@@ -236,6 +236,13 @@ function frameRate(sampleStart, sampleEnd) {
   };
 }
 
+/** Holds for every CSS animation on the page, whichever screen draws it. */
+function assertCssClockStopped(start, end, label) {
+  assert.equal(typeof start.renderer.cssClock, 'number', `${label}: the CSS animation clock was not read`);
+  const delta = end.renderer.cssClock - start.renderer.cssClock;
+  assert.ok(Math.abs(delta) <= 1, `${label}: hidden CSS animation clock advanced by ${delta}ms`);
+}
+
 function assertSingleLoop(sampleStart, sampleEnd, label) {
   const { frames, rafTicks, fps } = frameRate(sampleStart, sampleEnd);
   assert.ok(frames > 0, `${label}: Solar frames should advance`);
@@ -250,7 +257,7 @@ function assertSingleLoop(sampleStart, sampleEnd, label) {
 }
 
 test(
-  'real Electron hidden boot keeps frames and glass animations paused until restore',
+  'real Electron hidden boot keeps frames and CSS animations paused until restore',
   { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 90000 },
   async () => {
     await withUpstream(async ({ port }) => {
@@ -264,20 +271,7 @@ test(
       assert.equal(result.hiddenEnd.window.visible, false);
       assert.equal(result.hiddenStart.renderer.stageMode, 'fallback');
 
-      if (result.hiddenStart.renderer.cssAnimation) {
-        const cssTimeDelta =
-          result.hiddenEnd.renderer.cssAnimation.currentTime -
-          result.hiddenStart.renderer.cssAnimation.currentTime;
-        assert.ok(
-          Math.abs(cssTimeDelta) <= 1,
-          `hidden frames continue: hidden glass CSS animation advanced by ${cssTimeDelta}ms`,
-        );
-        assert.equal(
-          result.hiddenEnd.renderer.cssAnimation.transform,
-          result.hiddenStart.renderer.cssAnimation.transform,
-          'hidden frames continue: hidden glass CSS transform advanced',
-        );
-      }
+      assertCssClockStopped(result.hiddenStart, result.hiddenEnd, 'hidden boot');
       const hiddenRafDelta =
         result.hiddenEnd.renderer.rafTicks - result.hiddenStart.renderer.rafTicks;
       assert.equal(
@@ -314,7 +308,7 @@ test(
 );
 
 test(
-  'real Electron lifecycle pauses hidden Solar and glass animations then restores one loop over two cycles',
+  'real Electron lifecycle pauses hidden Solar and CSS animations then restores one loop over two cycles',
   { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 90000 },
   async () => {
     await withUpstream(async ({ port }) => {
@@ -354,23 +348,17 @@ test(
           0,
           `${label}: hidden rAF ticks should stop`,
         );
-        assert.ok(hiddenStart.renderer.cssAnimation, `${label}: expected the glass ambient CSS animation`);
-        const cssTimeDelta = hiddenEnd.renderer.cssAnimation.currentTime - hiddenStart.renderer.cssAnimation.currentTime;
-        assert.ok(
-          Math.abs(cssTimeDelta) <= 1,
-          `${label}: hidden glass CSS animation advanced by ${cssTimeDelta}ms`,
-        );
-        assert.equal(
-          hiddenEnd.renderer.cssAnimation.transform,
-          hiddenStart.renderer.cssAnimation.transform,
-          `${label}: hidden glass CSS transform advanced`,
-        );
+        assertCssClockStopped(hiddenStart, hiddenEnd, label);
         assert.deepEqual(hiddenEnd.renderer.errors, [], `${label}: hidden errors`);
 
         assert.equal(visibleEnd.window.visible, true, `${label}: window should be restored`);
         assert.equal(visibleStart.renderer.visibilityState, 'visible');
         assert.equal(visibleStart.renderer.solar.mode, 'webgl');
         assertSingleLoop(visibleStart, visibleEnd, `${label} restored`);
+        assert.ok(
+          visibleEnd.renderer.cssClock > visibleStart.renderer.cssClock,
+          `${label}: the CSS animation clock should run again when visible`,
+        );
         assert.deepEqual(visibleEnd.renderer.errors, [], `${label}: restored errors`);
       }
 
@@ -436,7 +424,7 @@ test(
         0,
         'reduced-motion idle should not schedule animation frames',
       );
-      assert.equal(result.idleEnd.renderer.cssAnimationCount, 0);
+      assert.equal(result.idleEnd.renderer.cssRunning, 0);
       assert.deepEqual(result.idleEnd.renderer.errors, []);
 
       assert.equal(result.resumedStart.renderer.motion, null);
