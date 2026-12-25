@@ -8,6 +8,7 @@ import {
   type DecodedBody,
   type Skin,
 } from './bodyAsset';
+import { plain } from '../look/look';
 import { createBodyBloom } from './bodyBloom';
 import { findEmitters, shine, type Emitter } from './bodyLight';
 import { bodyLayout, rungs, type Box } from './bodyLayout';
@@ -195,10 +196,10 @@ export function createBodyScene(
   const scene = new three.Scene();
   const camera = new three.PerspectiveCamera(FOV, 1, 1, 400);
   let order = 0;
-  const put = (mesh: Object3D): Object3D => {
+  const put = (mesh: Object3D, fact = false): Object3D => {
     mesh.frustumCulled = false;
     mesh.renderOrder = order++;
-    scene.add(mesh);
+    if (fact || !plain) scene.add(mesh);
     return mesh;
   };
   const flat = { depthTest: false };
@@ -233,9 +234,10 @@ export function createBodyScene(
       ),
     ),
   );
+  if (plain) scene.add(cover);
   // The inner body must not hide the skin.
   cover.onBeforeRender = (r) => r.clearDepth();
-  const front = put(new three.Mesh(empty, material(shaders.BODY_VERT, shaders.SURFACE_FRAG, {}, shell(0))));
+  const front = put(new three.Mesh(empty, material(shaders.BODY_VERT, plain ? shaders.PLATE_FRAG : shaders.SURFACE_FRAG, {}, shell(0))), true);
   const dots = put(new three.Points(empty, material(shaders.DOT_VERT, shaders.DOT_FRAG, {}, shell(0))));
   put(new three.Points(dustShape, material(shaders.DUST_VERT, shaders.DUST_FRAG)));
   beam(three.FrontSide, 0);

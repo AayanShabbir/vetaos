@@ -8,6 +8,7 @@ import {
   type PointerEvent,
   type Ref,
 } from 'react';
+import { plain } from '../../../look/look';
 import { Btn, DataTable, StateChip, type Tone } from '../../../components/kit/kit';
 import { TURN_3D, use3dTurn } from '../../../hooks/use3dTurn';
 import {
@@ -103,7 +104,7 @@ export function Reactor({
   const turn = use3dTurn(TURN_3D.hero);
   const [picked, setPicked] = useState<string | null>(null);
   const [space, setSpace] = useState({ width: 0, height: 0 });
-  const [wanted, setWanted] = useState<boolean | null>(null);
+  const [wanted, setWanted] = useState<boolean | null>(plain || null);
   const frame = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);

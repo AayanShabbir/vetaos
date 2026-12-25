@@ -336,6 +336,32 @@ export const SURFACE_FRAG = /* glsl */ `
 `;
 
 /** The far side of the mesh, seen through the body. */
+/** An anatomical plate: matt grey under one soft light, colour only where a muscle is loaded. */
+export const PLATE_FRAG = /* glsl */ `
+  ${PRECISION}
+  ${RELIEF}
+  ${SURFACE_IN}
+  uniform mat4 modelViewMatrix;
+  uniform float uPicking, uPixel;
+  uniform vec3 uRed;
+  out vec4 color;
+  void main() {
+    vec3 rest = normalize(vRest.xyz);
+    float high;
+    vec3 slope = relief(vPlace, rest, vRest.w, high) * uReliefOn;
+    vec3 n = normalize(normalize(vNormal) - mat3(modelViewMatrix) * (slope - rest * dot(rest, slope)));
+    float key = clamp(dot(n, normalize(vec3(-0.45, 0.65, 0.62))) * 0.5 + 0.5, 0.0, 1.0);
+    float edge = clamp(dot(normalize(vNormal), normalize(-vView)), 0.0, 1.0);
+    float shade = (0.05 + 0.62 * key * key) * mix(0.55, 1.0, smoothstep(0.38, 0.55, vLook.w)) * mix(0.35, 1.0, smoothstep(0.0, 0.55, edge));
+    float strain = clamp(vState.x, 0.0, 1.0), pick = clamp(vPick.x, 0.0, 1.0);
+    vec3 skin = mix(vec3(0.60), vec3(0.86, 0.36, 0.13), smoothstep(0.45, 0.85, strain) * 0.85);
+    skin = mix(skin, uRed, clamp(vPick.z, 0.0, 1.0) * 0.8);
+    float g = max(length(vec2(dFdx(pick), dFdy(pick))), 1e-5);
+    float outline = clamp(uPixel * 0.7 + 0.5 - abs(pick - 0.5) / g, 0.0, 1.0) * step(g, 0.6) * uPicking;
+    color = vec4(mix(skin * shade, vec3(0.92), outline), 1.0);
+  }
+`;
+
 export const BACK_FRAG = /* glsl */ `
   ${PRECISION}
   ${LINES}

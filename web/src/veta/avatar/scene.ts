@@ -1,3 +1,4 @@
+import { plain } from '../../look/look';
 import { seeded, type Level, type VetaBits } from './bits';
 import { growFibres, growHair } from './hair';
 import {
@@ -387,7 +388,8 @@ export function createVetaScene(three: ThreeLike, canvas: HTMLCanvasElement, opt
 
   const ring = ringGeometry(three);
   counted += ring.bytes;
-  add(ring.geometry, glsl.RING_VERT, glsl.RING_FRAG);
+  const halo = add(ring.geometry, glsl.RING_VERT, glsl.RING_FRAG);
+  if (plain) halo.visible = false;
 
   const mind = cubeCorner(three);
   mind.instanceCount = ORBIT + MAX_STREAMS * STREAM_BITS;
