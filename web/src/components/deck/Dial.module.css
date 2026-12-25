@@ -1,0 +1,94 @@
+.dial {
+  position: relative;
+  align-self: center;
+  width: 100%;
+  max-width: 224px;
+  container-type: inline-size;
+}
+
+.gauge {
+  display: block;
+  width: 100%;
+  fill: none;
+}
+
+.gauge path {
+  vector-effect: non-scaling-stroke;
+}
+
+.edge {
+  stroke: var(--hv-edge-dim);
+}
+
+.major {
+  stroke: var(--border-hairline-strong);
+}
+
+.track {
+  stroke: var(--hv-edge-dim);
+}
+
+.track[data-known='false'] {
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 2 4;
+}
+
+.usual {
+  stroke: var(--border-hairline-strong);
+  stroke-width: 3;
+}
+
+/* pathLength and a non-scaling stroke do not go together, so this stroke scales with the arc. */
+.gauge .value {
+  stroke-width: 5;
+  vector-effect: none;
+  transition: stroke-dasharray var(--motion-settle) var(--ease-settle);
+  filter: var(--deck-glow, none);
+}
+
+.target {
+  stroke: var(--text-primary);
+  stroke-width: 2;
+}
+
+.figure {
+  --deck-unknown-size: var(--type-heading-size);
+
+  position: absolute;
+  top: 66%;
+  right: 0;
+  left: 0;
+  font: 500 var(--type-display-size)/32px var(--font-mono);
+  text-align: center;
+  transform: translateY(-50%);
+}
+
+.unit {
+  position: absolute;
+  top: calc(66% + 16px);
+  right: 0;
+  left: 0;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4%;
+  color: var(--text-tertiary);
+}
+
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 16px;
+  color: var(--text-secondary);
+}
+
+@container (width < 176px) {
+  .figure {
+    font-size: var(--type-title-size);
+  }
+}

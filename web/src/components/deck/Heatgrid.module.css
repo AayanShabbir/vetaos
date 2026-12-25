@@ -1,0 +1,88 @@
+.grid {
+  display: flex;
+}
+
+.names {
+  flex: none;
+  padding-top: 20px;
+  color: var(--text-tertiary);
+}
+
+/* Small rows are lower than their letters, so only the width is cut. */
+.names span {
+  display: block;
+  overflow: clip visible;
+  padding-right: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.names span[data-on] {
+  color: var(--text-primary);
+}
+
+.scroller {
+  flex: 1;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.heads {
+  position: relative;
+  height: 20px;
+  color: var(--text-tertiary);
+}
+
+.heads span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.plot {
+  position: relative;
+  cursor: crosshair;
+}
+
+/* The scroller would cut an outline that lies outside the field. */
+.plot:focus-visible {
+  outline-offset: -1px;
+}
+
+.plot canvas {
+  display: block;
+}
+
+.plot::after {
+  position: absolute;
+  inset: 0;
+  background-image: var(--deck-scan, none);
+  content: '';
+  pointer-events: none;
+}
+
+.box {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid var(--hv-accent);
+  pointer-events: none;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.readout {
+  min-height: 16px;
+  color: var(--text-secondary);
+}
+
+.readout[data-on] {
+  color: var(--text-primary);
+}

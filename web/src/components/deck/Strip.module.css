@@ -1,0 +1,23 @@
+.strip {
+  display: block;
+  max-width: 100%;
+  shape-rendering: crispedges;
+}
+
+.base {
+  stroke: var(--hv-edge-dim);
+}
+
+.ends {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  max-width: 100%;
+  color: var(--text-tertiary);
+}
+
+.unknown {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}

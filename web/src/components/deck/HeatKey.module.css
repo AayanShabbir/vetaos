@@ -1,0 +1,35 @@
+.key {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  color: var(--text-tertiary);
+}
+
+.steps {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.steps > span {
+  width: 8px;
+  height: 8px;
+}
+
+.gap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.gap::before {
+  width: 12px;
+  height: 1px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--border-hairline-strong) 0 2px,
+    transparent 2px 5px
+  );
+  content: '';
+}

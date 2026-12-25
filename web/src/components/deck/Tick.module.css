@@ -1,0 +1,44 @@
+.tick {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tick[data-known='false'] {
+  color: var(--text-tertiary);
+  font-size: var(--deck-unknown-size, var(--type-label-size));
+  font-weight: 400;
+}
+
+.unit {
+  color: var(--text-secondary);
+  font-size: var(--type-label-size);
+  font-weight: 400;
+}
+
+.broke {
+  display: inline-block;
+  animation: broke 180ms steps(1) 1;
+}
+
+@keyframes broke {
+  0% {
+    clip-path: inset(0 0 55%);
+    transform: translateX(-3px);
+  }
+
+  35% {
+    clip-path: inset(45% 0 0);
+    transform: translateX(3px);
+  }
+
+  70% {
+    clip-path: inset(25% 0 30%);
+    transform: translateX(-1px);
+  }
+
+  100% {
+    clip-path: none;
+    transform: none;
+  }
+}
