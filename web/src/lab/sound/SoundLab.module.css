@@ -1,0 +1,142 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100vh;
+  padding: 8px;
+}
+
+.hero {
+  flex: 1;
+  min-height: 280px;
+}
+
+.wave {
+  position: relative;
+  flex: 1;
+  min-height: 200px;
+  overflow: hidden;
+}
+
+.wave svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.wave path {
+  fill: none;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.wave .trace {
+  stroke: var(--hv-accent);
+  stroke-width: 1.5;
+}
+
+.ceiling {
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 4 4;
+}
+
+.zero {
+  stroke: var(--hv-edge-dim);
+}
+
+.head {
+  position: absolute;
+  inset: 0;
+  border-left: 1px solid var(--apple-blue);
+  transform: translateX(100%);
+  animation: run linear;
+}
+
+.limit,
+.end {
+  position: absolute;
+  right: 0;
+  padding: 0 4px;
+  background: var(--hv-panel-solid);
+  color: var(--hv-text-secondary);
+}
+
+.limit {
+  top: calc(8% + 4px);
+}
+
+.end {
+  bottom: calc(8% + 8px);
+}
+
+.none {
+  margin: 0;
+  color: var(--hv-text-secondary);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--screen-rail);
+  gap: 8px;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.volume input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.volume input::-webkit-slider-runnable-track {
+  height: 8px;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--surface-control);
+}
+
+.volume input::-webkit-slider-thumb {
+  width: 8px;
+  height: 20px;
+  margin-top: -7px;
+  appearance: none;
+  background: var(--hv-accent);
+}
+
+.volume input::-moz-range-track {
+  height: 6px;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--surface-control);
+}
+
+.volume input::-moz-range-thumb {
+  width: 8px;
+  height: 20px;
+  border: 0;
+  border-radius: 0;
+  background: var(--hv-accent);
+}
+
+@media (width <= 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@keyframes run {
+  from {
+    transform: none;
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}

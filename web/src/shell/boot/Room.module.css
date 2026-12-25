@@ -1,0 +1,96 @@
+.room {
+  display: block;
+  width: 100%;
+  height: 100%;
+  mask-image: radial-gradient(72% 82% at 50% 50%, var(--color-black) 40%, transparent);
+}
+
+.sideFar {
+  stop-color: color-mix(in srgb, var(--hv-status-working) 30%, var(--hv-surface));
+}
+
+.sideNear {
+  stop-color: var(--hv-surface);
+}
+
+.floorFar {
+  stop-color: color-mix(in srgb, var(--hv-status-working) 14%, var(--bg-void));
+}
+
+.floorNear {
+  stop-color: var(--bg-void);
+}
+
+.floor {
+  fill: var(--floor);
+}
+
+.frame,
+.shelves {
+  fill: none;
+  stroke: var(--hv-edge-dim);
+  stroke-width: 1;
+  transition: stroke var(--move-draw) linear;
+}
+
+.cabinet,
+.cheek {
+  fill: var(--bg-void);
+  stroke: var(--hv-edge-dim);
+  stroke-width: 1;
+  transition: fill var(--move-draw) linear, stroke var(--move-draw) linear;
+}
+
+.cheek {
+  stroke: none;
+}
+
+.lamp {
+  fill: var(--bg-void);
+  stroke: var(--hv-edge-dim);
+  stroke-width: 1;
+}
+
+.gleam {
+  fill: transparent;
+}
+
+/* Running: the lamp is white-hot, the cabinets are still dark. */
+.bay[data-state='pending'] .lamp {
+  fill: var(--apple-blue);
+}
+
+/* Answered: steel light, and the cabinets of the bay come out of the dark. */
+.bay[data-state='ok'] .lamp {
+  fill: var(--hv-status-working);
+}
+
+.bay[data-state='ok'] .gleam {
+  fill: color-mix(in srgb, var(--hv-status-working) 14%, transparent);
+}
+
+.bay[data-state='ok'] .cabinet {
+  fill: var(--side);
+  stroke: var(--border-hairline-strong);
+}
+
+.bay[data-state='ok'] .cheek {
+  fill: var(--hv-surface);
+}
+
+.bay[data-state='ok'] .shelves {
+  stroke: color-mix(in srgb, var(--bg-void) 70%, var(--border-hairline-strong));
+}
+
+/* Failed: red lamp and red edges, dark cabinets. */
+.bay[data-state='off'] .lamp {
+  fill: var(--hv-status-offline);
+}
+
+.bay[data-state='off'] .gleam {
+  fill: color-mix(in srgb, var(--hv-status-offline) 14%, transparent);
+}
+
+.bay[data-state='off'] .cabinet {
+  stroke: var(--hv-status-offline);
+}
