@@ -14,6 +14,8 @@ services:
       - ${HOME}/veta-ops/engine.env
     ports:
       - "127.0.0.1:${VETA_ENGINE_PORT}:8000"
+      # Docker's default bridge, so the proxy of a run reaches the engine. Never 0.0.0.0.
+      - "172.17.0.1:${VETA_ENGINE_PORT}:8000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

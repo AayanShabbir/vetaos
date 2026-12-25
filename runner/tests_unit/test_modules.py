@@ -1,5 +1,6 @@
 """The tool folders in modules/harnesses and their validator."""
 import json
+import re
 import shutil
 import tomllib
 from pathlib import Path
@@ -14,11 +15,18 @@ HARNESSES = Path(__file__).resolve().parents[2] / "modules" / "harnesses"
 DIGEST = "sha256:" + "ab" * 32
 
 
+def _copy_unbuilt(name, path):
+    """A copy of a tool folder without the image id that a host's build put in it."""
+    shutil.copytree(HARNESSES / name, path)
+    toml = path / "module.toml"
+    toml.write_text(re.sub(r'^image = ".*"$', 'image = ""', toml.read_text(), flags=re.M))
+
+
 @pytest.fixture
 def folder(tmp_path):
     """A copy of the codex folder that is complete, proven and enabled."""
     path = tmp_path / "codex"
-    shutil.copytree(HARNESSES / "codex", path)
+    _copy_unbuilt("codex", path)
     _edit(path, "enabled = false", "enabled = true")
     _edit(path, 'image = ""', f'image = "{DIGEST}"')
     for feature in SAFETY_FEATURES:
@@ -61,8 +69,10 @@ def test_the_package_lock_holds_the_version_and_a_hash_for_every_package(name):
 
 @pytest.mark.parametrize("name", ["claude", "codex", "deepseek"])
 def test_the_runner_refuses_a_disabled_module_even_with_an_image(name, tmp_path):
-    shutil.copytree(HARNESSES / name, tmp_path / name)
+    _copy_unbuilt(name, tmp_path / name)
     _edit(tmp_path / name, 'image = ""', f'image = "{DIGEST}"')
+    toml = tmp_path / name / "module.toml"  # a tool that is switched on is switched off in the copy
+    toml.write_text(toml.read_text().replace("\nenabled = true\n", '\nenabled = false\ndisabled_reason = "off"\n'))
     with pytest.raises(ConfigError, match="disabled"):
         parse_module(str(tmp_path / name / "module.toml"))
 
@@ -80,7 +90,7 @@ def test_an_unlocked_image_is_refused(folder, image):
 
 
 def test_a_disabled_module_may_not_name_an_unlocked_image_or_hide_its_reason(tmp_path):
-    shutil.copytree(HARNESSES / "codex", tmp_path / "codex")
+    _copy_unbuilt("codex", tmp_path / "codex")
     _edit(tmp_path / "codex", 'image = ""', 'image = "veta-codex:latest"')
     with pytest.raises(ConfigError, match="image"):
         validate_folder(tmp_path / "codex")

@@ -795,7 +795,9 @@ def _needs_owner(conn, request_id: str, reason: str) -> None:
 def _claims_of(report_text):
     """The claims of a report as [{claim, source}], or None unless every claim names a source."""
     report = _parse_json(report_text)
-    claims = report.get("claims") if isinstance(report, dict) else None
+    if not isinstance(report, dict) or not isinstance(report.get("text"), str) or not report["text"].strip():
+        return None
+    claims = report.get("claims")
     if not isinstance(claims, list) or not 1 <= len(claims) <= MAX_CLAIMS:
         return None
     if not all(
@@ -1311,6 +1313,7 @@ class Usage(BaseModel):
     tokens_cached: Optional[int] = Field(None, strict=True, ge=0, le=10**12)
     cost_usd: Optional[Decimal] = Field(None, ge=0, le=10**6)
     cost_source: Optional[str] = Field(None, pattern=r"^[a-z_]{1,32}$")
+    model: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9._:\[\]-]{1,64}$")
 
     @model_validator(mode="after")
     def _cost_names_its_source(self):
@@ -1624,7 +1627,8 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             updated = conn.execute(
                 "UPDATE engine.engine_runs SET state = %s, ended_at = %s, updated_at = %s, "
                 "artifact_sha256 = %s, error_text = %s, receipt_json = %s, tokens_in = %s, "
-                "tokens_out = %s, tokens_cached = %s, cost_usd = %s, cost_source = %s "
+                "tokens_out = %s, tokens_cached = %s, cost_usd = %s, cost_source = %s, "
+                "model = %s "
                 "WHERE run_id = %s AND lease_epoch = 0 AND state IN ('running','stopping') "
                 "AND (owner_epoch IS NULL OR owner_epoch = "
                 "(SELECT epoch FROM engine.dispatcher_owner WHERE id = 1)) "
@@ -1638,6 +1642,7 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
                     error_text,
                     receipt,
                     *(getattr(req.usage, field) for field in USAGE_FIELDS),
+                    req.usage.model,
                     run_id,
                     req.outcome,
                 ),
@@ -1761,68 +1766,6 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             "next": page[-1]["request_id"] if len(rows) > limit else None,
         }
 
-    @router.get("/engine/v1/usage/daily")
-    def usage_daily(days: int = 30, auth: dict = Depends(session_auth)):
-        """What the runs of the workspace used, by UTC day and harness. A run belongs to the day it started on."""
-        if not dsn:
-            raise HTTPException(
-                503, "dispatch_requires_postgres: request routes need Postgres"
-            )
-        if not 1 <= days <= MAX_USAGE_DAYS:
-            raise HTTPException(400, f"bad_days: days must be 1..{MAX_USAGE_DAYS}")
-        last = datetime.now(timezone.utc).date()
-        first = last - timedelta(days=days - 1)
-        # The same runs as in `_runs_of`. A run that has not ended counts too, and its use is unknown.
-        # `started_at` is ISO text in UTC, so its order is the order of time.
-        counted = (
-            "FROM engine.engine_runs WHERE workspace_id = %s AND started_at >= %s AND started_at < %s "
-            "AND harness IS NOT NULL AND runner_id IS NOT NULL AND kind IS DISTINCT FROM 'check'"
-        )
-        window = (auth["workspace_id"], first.isoformat(), (last + timedelta(days=1)).isoformat())
-        sums = ", ".join(f"sum({name}) AS {name}, count({name}) AS {name}_runs" for name in USAGE_FIELDS[:4])
-        with _connect(dsn) as conn:
-            conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ  # one picture for both reads
-            rows = conn.execute(
-                f"SELECT left(started_at, 10) AS day, harness, count(*) AS runs, {sums}, "
-                "coalesce(array_agg(DISTINCT cost_source ORDER BY cost_source) "
-                "FILTER (WHERE cost_source IS NOT NULL), '{}') AS cost_sources "
-                f"{counted} GROUP BY day, harness ORDER BY day, harness",
-                window,
-            ).fetchall()
-            longest = conn.execute(
-                "SELECT max(extract(epoch FROM ended_at::timestamptz - started_at::timestamptz)) AS seconds "
-                f"{counted} AND ended_at IS NOT NULL",
-                window,
-            ).fetchone()["seconds"]
-
-        def total(row, name, number):
-            known = row[name]
-            return {
-                "known": None if known is None else number(known),
-                "unknown_runs": row["runs"] - row[f"{name}_runs"],
-            }
-
-        return {
-            "days": days,
-            "from": first.isoformat(),
-            "to": last.isoformat(),
-            "longest_run_seconds": None if longest is None else max(0.0, float(longest)),
-            "totals": [
-                {
-                    "day": row["day"],
-                    "harness": row["harness"],
-                    "model": None,  # no run says which model it used
-                    "runs": row["runs"],
-                    "tokens_in": total(row, "tokens_in", int),
-                    "tokens_out": total(row, "tokens_out", int),
-                    "tokens_cached": total(row, "tokens_cached", int),
-                    "cost_usd": total(row, "cost_usd", float),
-                    "cost_sources": row["cost_sources"],
-                }
-                for row in rows
-            ],
-        }
-
     @router.get("/engine/v1/requests/{request_id}/result")
     def request_result(request_id: str, auth: dict = Depends(session_auth)):
         """What the last lead run delivered, once the request has ended."""
@@ -1853,8 +1796,12 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             ).fetchone()
             runs, usage = _runs_of(conn, request_id)
         receipt = _receipt_of(lead) if lead else {}
-        # only a run that succeeded delivered a patch
-        patch = receipt.get("patch") if lead and lead["state"] == "succeeded" else None
+        # only a succeeded change run delivered a patch; a report never delivers one
+        patch = (
+            receipt.get("patch")
+            if lead and lead["state"] == "succeeded" and req["kind"] == "change"
+            else None
+        )
         patch_sha256 = _sha256_text(patch) if patch else None
         checked = req["checked"]
         if patch and (
@@ -1931,6 +1878,115 @@ def build_router(dsn: Optional[str], ledger, session_auth) -> APIRouter:
             "runs": runs,
             "usage": usage,
         }
+
+    @router.get("/engine/v1/usage/daily")
+    def usage_daily(days: Optional[str] = None, auth: dict = Depends(session_auth)):
+        """Token use by UTC day, harness and model. A run belongs to the day it started on."""
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: request routes need Postgres"
+            )
+        if days is None:
+            days = 30
+        elif re.fullmatch(r"\d+", days) and 1 <= int(days) <= MAX_USAGE_DAYS:
+            days = int(days)
+        else:
+            raise HTTPException(400, f"bad_days: days must be 1..{MAX_USAGE_DAYS}")
+        today = datetime.now(timezone.utc).date()
+        start = today - timedelta(days=days - 1)
+        start_at = datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc)
+        end_at = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        with _connect(dsn) as conn:
+            conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ  # one picture for both reads
+            longest = conn.execute(
+                "SELECT MAX(EXTRACT(EPOCH FROM (ended_at::timestamptz - started_at::timestamptz)))::float8 "
+                "AS longest FROM engine.engine_runs WHERE workspace_id = %s "
+                "AND kind IS DISTINCT FROM 'check' AND ended_at IS NOT NULL AND state = ANY(%s) "
+                "AND started_at::timestamptz >= %s AND started_at::timestamptz < %s",
+                (auth["workspace_id"], list(FINISHED_STATES), start_at, end_at),
+            ).fetchone()["longest"]
+            rows = conn.execute(
+                "SELECT (started_at::timestamptz AT TIME ZONE 'UTC')::date AS day, harness, model, "
+                "COUNT(*) AS runs, "
+                "SUM(tokens_in)::bigint AS tokens_in, COUNT(tokens_in) AS tokens_in_known, "
+                "SUM(tokens_out)::bigint AS tokens_out, COUNT(tokens_out) AS tokens_out_known, "
+                "SUM(tokens_cached)::bigint AS tokens_cached, COUNT(tokens_cached) AS tokens_cached_known, "
+                "SUM(cost_usd) AS cost_usd, COUNT(cost_usd) AS cost_usd_known, "
+                "array_agg(DISTINCT cost_source) FILTER (WHERE cost_source IS NOT NULL) AS cost_sources "
+                "FROM engine.engine_runs WHERE workspace_id = %s AND runner_id IS NOT NULL "
+                "AND harness IS NOT NULL AND kind IS DISTINCT FROM 'check' "
+                "AND started_at::timestamptz >= %s AND started_at::timestamptz < %s "
+                "GROUP BY 1, harness, model ORDER BY 1, harness, model NULLS LAST",
+                (auth["workspace_id"], start_at, end_at),
+            ).fetchall()
+        totals = []
+        for row in rows:
+            runs = row["runs"]
+            item = {
+                "day": row["day"].isoformat(),
+                "harness": row["harness"],
+                "model": row["model"],
+                "runs": runs,
+            }
+            for field in ("tokens_in", "tokens_out", "tokens_cached", "cost_usd"):
+                known_runs = row[field + "_known"]
+                item[field] = {
+                    "known": row[field] if known_runs else None,
+                    "unknown_runs": runs - known_runs,
+                }
+            item["cost_sources"] = sorted(row["cost_sources"] or [])
+            totals.append(item)
+        return {
+            "days": days,
+            "from": start.isoformat(),
+            "to": today.isoformat(),
+            "longest_run_seconds": None if longest is None else max(0.0, longest),
+            "totals": totals,
+        }
+
+    @router.get("/engine/v1/tools")
+    def list_tools(auth: dict = Depends(session_auth)):
+        """One entry per harness in the roles file: on/off, version, queue and its last ended run."""
+        if not dsn:
+            raise HTTPException(
+                503, "dispatch_requires_postgres: request routes need Postgres"
+            )
+        harnesses = list(ROLES)
+        with _connect(dsn) as conn:
+            counts = conn.execute(
+                "SELECT harness, COUNT(*) FILTER (WHERE state = 'queued') AS queued "
+                "FROM engine.engine_runs WHERE workspace_id = %s "
+                "AND kind IS DISTINCT FROM 'check' AND harness = ANY(%s) GROUP BY harness",
+                (auth["workspace_id"], harnesses),
+            ).fetchall()
+            ended = conn.execute(
+                "SELECT DISTINCT ON (harness) harness, state, ended_at, error_text "
+                "FROM engine.engine_runs WHERE workspace_id = %s "
+                "AND kind IS DISTINCT FROM 'check' AND harness = ANY(%s) "
+                "AND ended_at IS NOT NULL AND state = ANY(%s) "
+                "ORDER BY harness, ended_at::timestamptz DESC, run_id DESC",
+                (auth["workspace_id"], harnesses, list(FINISHED_STATES)),
+            ).fetchall()
+        queued = {row["harness"]: row["queued"] for row in counts}
+        last = {row["harness"]: row for row in ended}
+        tools = []
+        for harness in harnesses:
+            status, data = _module_status(harness)
+            version = data.get("version") if status == "ok" else None
+            # The app refuses long text (256 UTF-16 units), so cut it here.
+            version = (version.strip()[:128] or None) if isinstance(version, str) else None
+            run = last.get(harness)
+            ok = None if run is None else run["state"] == "succeeded"
+            tools.append({
+                "harness": harness,
+                "enabled": _enabled(harness),
+                "version": version,
+                "queued": queued.get(harness, 0),
+                "last_run_at": None if run is None else run["ended_at"],
+                "last_run_ok": ok,
+                "last_error": None if run is None or ok else (run["error_text"] or "").strip()[:128] or None,
+            })
+        return {"tools": tools}
 
     @router.post("/engine/v1/requests/{request_id}/approve")
     def approve_request(

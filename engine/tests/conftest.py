@@ -102,11 +102,10 @@ def pg_cluster(tmp_path_factory):
     try:
         yield {"host": "127.0.0.1", "port": port}
     finally:
-        subprocess.run(
-            [pg_ctl, "-D", str(data), "-m", "immediate", "-w", "stop"],
-            capture_output=True,
-            text=True,
-        )
+        # "immediate" leaves shared memory blocks behind on macOS
+        stop = [pg_ctl, "-D", str(data), "-w", "stop", "-m"]
+        if subprocess.run(stop + ["fast"], capture_output=True).returncode != 0:
+            subprocess.run(stop + ["immediate"], capture_output=True)
 
 
 @pytest.fixture

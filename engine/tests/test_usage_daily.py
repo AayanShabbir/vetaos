@@ -105,10 +105,9 @@ def test_only_runs_that_used_a_model_in_the_asked_days_of_this_workspace_count(e
 
 
 def test_a_bad_number_of_days_and_a_stranger_are_refused(env):
-    for days in (0, 401, -1):
+    for days in (0, 401, -1, "x"):
         answer = env.client.get(USAGE, params={"days": days}, headers=SESSION)
         assert (answer.status_code, answer.json()["detail"].split(":")[0]) == (400, "bad_days")
-    assert env.client.get(USAGE, params={"days": "x"}, headers=SESSION).status_code == 422
     for days in (1, 400):
         answer = usage(env, days)
         assert (answer["days"], answer["from"]) == (days, day(days - 1))
