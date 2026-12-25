@@ -48,8 +48,9 @@ export function HalfHours({
           {bins.map((bin, i) => {
             const x = Math.round(i * step);
             if (!boxes) {
-              // Never under a few pixels, so that one run among many still shows.
-              const broke = bin.broke ? Math.max(5, Math.round(bin.broke * unit)) : 0;
+              // Never under a few pixels, so that one run among many still shows; the broken ones leave room for that.
+              const most = HEIGHT - 2 - (bin.done ? 2 : 0);
+              const broke = bin.broke ? Math.min(most, Math.max(5, Math.round(bin.broke * unit))) : 0;
               const done = bin.done ? Math.max(2, Math.min(HEIGHT - 2 - broke, Math.round(bin.done * unit))) : 0;
               return (
                 <g key={bin.from}>

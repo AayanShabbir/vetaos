@@ -55,6 +55,17 @@ describe('Ask Veta answers', () => {
     expect(budget.source).toBe('Running · engine ledger');
   });
 
+  it('names the ledger when it is empty, and claims no tool the ledger does not name', () => {
+    const empty = (state: 'live' | 'stale') => ({ ...data, running: [], only: 'Codex', trust: { budget: { state, asOf: '2026-12-23T12:00:00Z' } } });
+    expect(askAnswer('budget', empty('live'))).toMatchObject({ answer: 'No run is alive in the ledger.', source: 'Running · engine ledger' });
+    expect(askAnswer('budget', empty('stale')).answer).toBe('No run was alive when the ledger was last read.');
+  });
+
+  it('keeps what needs a decision apart from what is only wrong', () => {
+    const wrong = { ...data, alerts: [], toLookAt: [data.alerts[1]!] };
+    expect(askAnswer('needs', wrong).answer).toBe('Nothing needs you right now. To look at: History read failed — Error.');
+  });
+
   it('names the tool when the filter leaves nothing', () => {
     const nothing = { ...data, alerts: [], running: [], only: 'Codex' };
     expect(askAnswer('needs', nothing).answer).toBe('Nothing about Codex needs you.');

@@ -38,6 +38,7 @@ const read = (id: string) => number(id).querySelector('.sr-only')!;
 describe('Engine Overview hero slot', () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     delete window.vetaosDesktop;
   });
 
@@ -86,10 +87,33 @@ describe('Engine Overview hero slot', () => {
   it('counts every tool once and marks the counts SAMPLE', () => {
     const hero = openOverview({ state: 'unavailable' });
     const total = HARNESS_SPECS.length;
-    const sum = ['working', 'attention', 'idle', 'offline'].reduce((all, id) => all + Number(number(`tools-${id}`).textContent), 0);
+    const sum = ['working', 'attention', 'failed', 'idle', 'offline'].reduce((all, id) => all + Number(number(`tools-${id}`).textContent), 0);
     expect(sum).toBe(total);
     expect(hero).toHaveTextContent('SAMPLE');
     expect(hero).toHaveTextContent(`${total} tools`);
+  });
+
+  it.each([
+    [900, 546, true, true],
+    // Here the Reactor puts its words beside the machine only while the counts take height from it.
+    [894, 586, false, true],
+    [614, 522, false, true],
+    [520, 560, false, false],
+  ])('places the counts by the size of the panel alone, %i by %i', async (width, height, beside, words) => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    // The Reactor sees less height than the panel whenever the counts stand under it.
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      const place = this.closest<HTMLElement>('[data-testid="engine-reactor"]');
+      return this === place ? height : height - 24 - (place?.dataset.beside ? 0 : 49);
+    });
+    openOverview({ state: 'unavailable' });
+    const place = screen.getByTestId('engine-reactor');
+    expect(place.dataset.beside).toBe(beside ? 'true' : undefined);
+    // It stays so after the Reactor has measured itself and chosen.
+    fireEvent(window, new Event('resize'));
+    await waitFor(() => expect(within(place).getByTestId('reactor')).toHaveAttribute('data-phase', 'failed'));
+    expect(place.dataset.beside).toBe(beside ? 'true' : undefined);
+    expect(within(place).getByTestId('reactor').dataset.beside !== undefined).toBe(words);
   });
 
   it('keeps the two ways out, to active work and to the plan', () => {

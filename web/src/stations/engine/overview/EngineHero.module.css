@@ -93,8 +93,8 @@
   background: var(--bg-void);
 }
 
-/* The words, the button and the counts share one side here, so a low window needs the height. */
-.reactor:has([data-beside]) {
+/* The words, the button and the counts share one side here, so a low window needs the height: LOW in heroReactor.ts. */
+.reactor[data-beside] {
   min-height: 376px;
 }
 
@@ -103,8 +103,9 @@
   min-height: 0;
 }
 
-/* With the words beside the machine, the counts stand under them and the machine gets the height. */
-.reactor:has([data-beside]) > .runs {
+/* With the words beside the machine, the counts stand under them and the machine gets the height. The panel's own
+   size decides it, not what the Reactor decided: their heights would answer each other for ever. */
+.reactor[data-beside] > .runs {
   position: absolute;
   bottom: 8px;
   left: 12px;
@@ -113,12 +114,12 @@
   width: 240px;
 }
 
-.reactor:has([data-beside]) .figures {
+.reactor[data-beside] .figures {
   flex-direction: column;
   gap: 0;
 }
 
-.reactor:has([data-beside]) .figures > div {
+.reactor[data-beside] .figures > div {
   justify-content: space-between;
   padding: 3px 0 4px;
   border-bottom: 1px solid var(--hv-edge-dim);
@@ -172,6 +173,7 @@
   width: 100%;
   height: 24px;
   min-height: 24px;
+  gap: 4px;
   padding: 0 8px;
   overflow: hidden;
   background: var(--bg-void);

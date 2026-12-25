@@ -57,7 +57,8 @@ export function TaskFirstOverview() {
   );
   const note = tool && !sample && every ? 'Not filtered: the ledger does not name the tool of a run' : null;
   // Said as the reason of the source, so each panel that shows runs says it.
-  const shown = note ? { ...read, source: { ...read.source, reason: note } } : read;
+  const reason = [note, read.source.reason].filter(Boolean).join(' · ') || undefined;
+  const shown = note ? { ...read, source: { ...read.source, reason } } : read;
 
   const allNeeds = overviewNeeds(plan, github);
   const needs = tool ? allNeeds.filter((need) => need.tool === tool) : allNeeds;
@@ -76,6 +77,11 @@ export function TaskFirstOverview() {
   };
   const go = (need: Need) => {
     if (need.pull) pullPick.key = need.pull;
+    // Approval lists one pipeline at a time, so the right one is chosen first.
+    else if (need.task) {
+      const task = DEMO_SNAPSHOT.tasks.find((item) => item.task_id === need.task)!;
+      jumpToPipelineWorkspace(task.workspace_id, task.task_id);
+    }
     selectEngineTab(need.target);
   };
   const openRun = (taskId: string) => {

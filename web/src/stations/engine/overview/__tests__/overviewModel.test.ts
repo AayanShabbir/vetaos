@@ -1,6 +1,11 @@
 import { planFixture } from '../../../../data/enginePlan';
 import { HOUR, MINUTE, endedSince, heldBy, runSignal, runsFromLedger, runway, spanShort, worstRun, type DeckRun } from '../overviewRuns';
-import { overviewNeeds, rankNeeds, type Need } from '../overviewNeeds';
+import { DEMO_SNAPSHOT } from '../../../../data/savant';
+import { GITHUB_SAMPLE } from '../../github/githubSample';
+import type { GitHubView } from '../../github/useGitHub';
+import { heroReactorState, sampleToolStates, statusOf } from '../heroReactor';
+import { needsYou, overviewNeeds, rankNeeds, toolsThatNeedYou, type Need } from '../overviewNeeds';
+import { SAMPLE_RUNS } from '../overviewStory';
 import { beatCells, drawnTo, runLanes } from '../runWaterfallModel';
 
 const NOW = Date.UTC(2026, 11, 23, 12);
@@ -60,6 +65,57 @@ describe('what a need holds up', () => {
     // Nobody knows what it holds up, so it is not put under the example that is known to hold up nothing.
     const order = overviewNeeds(plan, github({ pulls: [pull] })).map((need) => need.number);
     expect(order.indexOf('03')).toBeLessThan(order.indexOf('02'));
+  });
+});
+
+describe('what needs the owner', () => {
+  const plan = planFixture.getPlan();
+  const sample = { ...GITHUB_SAMPLE, source: 'sample', fetchedAt: null, bridge: null } as GitHubView;
+
+  it('is a decision and nothing else: not a failure, a sign-in or an old copy', () => {
+    expect(needsYou(plan, sample).map((need) => [need.verb, need.tool])).toEqual([
+      ['Decide', null],
+      ['Approve', 'claude'],
+      ['Approve', 'hermes'],
+    ]);
+    const all = overviewNeeds(plan, sample);
+    expect(all.filter((need) => need.decision)).toEqual(needsYou(plan, sample));
+    expect(all.filter((need) => !need.decision).map((need) => need.number)).toEqual(['05', '02', '04']);
+  });
+
+  it('counts built work once, with its pull request or without one', () => {
+    const tasks = DEMO_SNAPSHOT.tasks.filter((task) => task.status !== 'done' && task.gateState === 'AWAITING APPROVAL');
+    for (const needs of [needsYou(), needsYou(plan, sample)])
+      expect(needs.flatMap((need) => need.task ?? []).sort()).toEqual(tasks.map((task) => task.task_id).sort());
+  });
+
+  it('gives the hero, the tool list and the runs the same tools', () => {
+    const tools = [...toolsThatNeedYou()].sort();
+    expect(tools).toEqual(['claude', 'hermes']);
+    const marked = [...sampleToolStates()].filter(([, state]) => statusOf(state) === 'attention').map(([id]) => id);
+    expect(marked.sort()).toEqual(tools);
+    expect(SAMPLE_RUNS.flatMap((item) => (item.waitsFrom && item.end === null ? [item.tool] : [])).sort()).toEqual(tools);
+    expect(statusOf('failed')).toBe('failed');
+  });
+});
+
+describe('the hero on a live ledger', () => {
+  const ledger = (...states: string[]) =>
+    ({
+      state: 'live',
+      source: 'engine_ledger',
+      fetched_at: new Date(NOW).toISOString(),
+      runs: states.map((state, i) => ({ run_id: `r${i}`, command_id: 'c', state, started_at: new Date(NOW).toISOString(), ended_at: null, receipt_ref: null })),
+    }) as unknown as NonNullable<Parameters<typeof heroReactorState>[3]> & { runs: Parameters<typeof runsFromLedger>[0] };
+  const alive = (...states: string[]) => {
+    const read = ledger(...states);
+    return heroReactorState(false, runsFromLedger(read.runs), undefined, read).alive;
+  };
+
+  it('counts the runs that are known to run, and says not known only when none is', () => {
+    expect(alive('running', 'running', 'unknown')).toBe(2);
+    expect(alive('succeeded', 'unknown')).toBeNull();
+    expect(alive('succeeded')).toBe(0);
   });
 });
 

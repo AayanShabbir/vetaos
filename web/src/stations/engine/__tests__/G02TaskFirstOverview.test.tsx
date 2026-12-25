@@ -28,15 +28,16 @@ describe('G02 task-first Engine overview', () => {
     vi.unstubAllGlobals();
   });
 
-  it('defaults to the task-first layout with five ranked alerts and only enabled actions', () => {
+  it('defaults to the task-first layout with the ranked needs, then what is only wrong, and only enabled actions', () => {
     renderOverview();
 
     expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
     expect(screen.getByTestId('g02-provenance')).toHaveTextContent('Example data');
     const rows = screen.getAllByTestId(/^g02-alert-row-/);
-    expect(rows).toHaveLength(5);
-    // By how much other work each one holds up, not by age: the failed read of three hours ago is fourth.
-    expect(order()).toEqual(['01', '03', '05', '02', '04']);
+    expect(rows).toHaveLength(6);
+    // The decisions by how much other work each one holds up, not by age; then the rest in the same way.
+    expect(order()).toEqual(['01', '03', '08', '05', '02', '04']);
+    expect(rows[2]).toHaveTextContent('Boost night-side city lights falloff');
     expect(rows[0]!.closest('li')).toHaveTextContent('3');
     expect(screen.getByTestId('g02-alert-row-01')).toHaveAttribute('aria-current', 'true');
     expect(screen.getByTestId('g02-alert-row-01')).toHaveTextContent('Plan step 2 awaits approval');
@@ -107,6 +108,27 @@ describe('G02 task-first Engine overview', () => {
     expect(document.getElementById('panel-overview')).toHaveClass('is-active');
   });
 
+  it('says one number for what needs the owner', () => {
+    renderOverview();
+    expect(screen.getByRole('heading', { level: 2, name: 'Needs you · 3' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'To look at · 3' })).toBeInTheDocument();
+    // Of the three, two are about a tool, and the hero names the same two.
+    expect(screen.getByTestId('hero-tools-attention')).toHaveTextContent('Needs you2');
+    expect(screen.getByTestId('hero-tools-failed')).toHaveTextContent('Failed1');
+    expect(screen.getByTestId('engine-reactor')).toHaveTextContent('Claude and Hermes need you');
+    expect(screen.getByTestId('engine-reactor')).toHaveTextContent('2 of the running wait for you');
+    // Broken but safe is amber, not red.
+    expect(screen.getByTestId('g02-alert-state-02')).toHaveTextContent('◆');
+  });
+
+  it('opens the approval of built work on its own task', () => {
+    renderOverview();
+    fireEvent.click(screen.getByTestId('g02-alert-action-08'));
+    const approval = document.getElementById('panel-approval')!;
+    expect(approval).toHaveClass('is-active');
+    expect(approval).toHaveTextContent('Boost night-side city lights falloff');
+  });
+
   it('uses existing Engine routes for supported alert actions', () => {
     renderOverview();
     fireEvent.click(screen.getByTestId('g02-alert-action-01'));
@@ -161,7 +183,7 @@ describe('G02 task-first Engine overview', () => {
     expect(screen.getByTestId('g02-task-first')).toHaveAttribute('data-tool', 'codex');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByTestId('g02-task-first')).not.toHaveAttribute('data-tool');
-    expect(order()).toHaveLength(5);
+    expect(order()).toHaveLength(6);
     expect(document.getElementById('panel-overview')).toHaveClass('is-active');
   });
 
@@ -170,13 +192,13 @@ describe('G02 task-first Engine overview', () => {
     act(() => void pressAction('overview.filterTool', 'codex'));
     expect(order()).toEqual(['04']);
     act(() => void pressAction('overview.clearFilter'));
-    expect(order()).toHaveLength(5);
+    expect(order()).toHaveLength(6);
 
     // An alert that the filter hides lets the filter go.
     act(() => void pressAction('overview.filterTool', 'codex'));
     act(() => void pressAction('overview.openNeed', '01'));
     expect(screen.getByTestId('g02-alert-detail')).toHaveTextContent('Plan step 2 awaits approval');
-    expect(order()).toHaveLength(5);
+    expect(order()).toHaveLength(6);
 
     expect(pressAction('overview.filterTool', 'nothing')).toEqual({ ok: false, reason: 'There is no such tool' });
     expect(pressAction('overview.openNeed', '99')).toEqual({ ok: false, reason: 'There is no such alert' });
