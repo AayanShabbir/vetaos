@@ -19,7 +19,7 @@
 
 .map {
   position: relative;
-  flex: 1 1 200px;
+  flex: 1000 1 200px;
   min-height: 176px;
   max-height: 600px;
   overflow: hidden;
@@ -108,6 +108,11 @@
 }
 
 .none {
+  display: flex;
+
+  /* It gets room only after the squares have reached their full height. */
+  flex: 1 0 auto;
+  flex-direction: column;
   padding-top: 16px;
   border-top: 1px solid var(--border-hairline-strong);
   color: var(--text-secondary);
@@ -121,8 +126,10 @@
 
 .none ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+  flex: 1;
   gap: 4px 24px;
+  align-content: space-evenly;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -137,18 +144,18 @@
   overflow-wrap: anywhere;
 }
 
-.none[data-alone] {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-
 .none[data-alone] ul {
-  flex: 1;
   grid-template-columns: repeat(auto-fill, minmax(max(240px, 30%), 1fr));
   align-content: space-around;
 }
 
 .none[data-alone] li > :first-child {
   color: var(--text-primary);
+}
+
+/* A tall window: fewer and longer columns, so that the list reaches the foot of the panel. */
+@media (height >= 1200px) {
+  .none:not([data-alone]) ul {
+    grid-template-columns: repeat(auto-fill, minmax(max(208px, 22%), 1fr));
+  }
 }

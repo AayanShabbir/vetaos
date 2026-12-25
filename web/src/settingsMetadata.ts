@@ -115,8 +115,12 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
   },
 ];
 
-/** The rows of a page that state a fact of this build. */
-export const settingsFacts = (id: SettingsPageId): readonly LegacySettingsRowMeta[] =>
+/** The rows of a page that state a fact of this build, or of the desktop app when it is the one that asks. */
+export const settingsFacts = (id: SettingsPageId, desktop = false): readonly LegacySettingsRowMeta[] =>
   SETTINGS_PAGE_GROUPS[id]
     .flatMap((group) => group.rows)
-    .map((row) => ({ id: row.id, label: row.label, value: row.control.text }));
+    .map(({ id: row, label, control }) => ({
+      id: row,
+      label,
+      value: (desktop && control.kind === 'value' && control.desktop) || control.text,
+    }));

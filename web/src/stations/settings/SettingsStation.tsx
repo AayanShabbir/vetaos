@@ -102,7 +102,7 @@ const COPY: Record<SettingsPaneId, PageCopy> = {
 const NOTES = {
   wallpaper: 'The ground is flat. There is no picture, sky or planet behind the work, and nothing to choose.',
   notifications: 'No alert is built yet, so there is nothing to allow. Sounds are real: use the mixer.',
-  privacy: 'Names and sizes only. The values stay in the browser and are not shown here.',
+  privacy: 'Names, sizes and times only. No value is shown on this page.',
   about: 'The notices of the parts others made. No release number is read here.',
 };
 

@@ -14,7 +14,7 @@ export function Register() {
   const systemStill = useSystemStill();
   const effects = useEffectLevel();
   const sound = useSound();
-  // Said, not shown: this list is also on the page that promises to show no value.
+  // Said, not shown: the name itself stands on the General page only.
   const named = readOwnerName() !== null;
   const volume = Math.round(sound.volume * 100);
   const rows = [

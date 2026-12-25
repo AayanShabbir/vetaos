@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Panel, type Source } from '../../../components/deck';
 import { whole } from '../../../components/deck/format';
+import { hasDesktopLocalStoreBridge } from '../../../desktop/bridge';
 import { settingsFacts } from '../../../settingsMetadata';
 import { Facts, PaneLayout, useBox, type PaneProps } from '../parts';
-import { ABOUT, readStorageMap } from '../storageMap';
+import { ABOUT, useStorageMap } from '../storageMap';
+import { Places } from './Places';
 import styles from './Privacy.module.css';
 
 const GAP = 2;
@@ -57,24 +59,13 @@ function layBlocks(keys: readonly { key: string; size: number }[], width: number
 }
 
 export function Privacy({ note, ...pane }: PaneProps & { note: string }) {
-  const [reading, setReading] = useState(readStorageMap);
+  const { keys, readAt } = useStorageMap();
   const [on, setOn] = useState<string | null>(null);
   const [ref, box] = useBox(720, 240);
 
-  useEffect(() => {
-    const read = () => setReading(readStorageMap());
-    window.addEventListener('storage', read);
-    window.addEventListener('focus', read);
-    return () => {
-      window.removeEventListener('storage', read);
-      window.removeEventListener('focus', read);
-    };
-  }, []);
-
-  const { keys } = reading;
   const total = keys?.reduce((sum, key) => sum + key.size, 0) ?? null;
   const source: Source = keys
-    ? { state: 'live', asOf: reading.readAt }
+    ? { state: 'live', asOf: readAt }
     : { state: 'unknown', asOf: null, reason: 'The browser blocks its storage' };
 
   const kept = keys ?? [];
@@ -92,9 +83,10 @@ export function Privacy({ note, ...pane }: PaneProps & { note: string }) {
           <p className={styles.note} data-testid="settings-privacy-note">
             {note}
           </p>
-          <Facts testId="settings-privacy-rows" rowTestId="settings-privacy-row" rows={settingsFacts('privacy')} />
+          <Facts testId="settings-privacy-rows" rowTestId="settings-privacy-row" rows={settingsFacts('privacy', hasDesktopLocalStoreBridge())} />
         </>
       }
+      detail={<Places keys={keys} />}
       hero={
         <Panel hero title="What this browser keeps" source={source}>
           <p className={styles.sum}>

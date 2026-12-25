@@ -8,8 +8,9 @@ export interface SourceLine {
   name: string;
   /** What VetaOS reads there. */
   gives: string;
-  state: 'connected' | 'old' | 'denied' | 'not connected' | 'unknown';
-  /** ISO time of the last answer. Null: it never answered, as far as this page knows. */
+  /** `silent`: it answered before in this session, and not the last time it was asked. */
+  state: 'connected' | 'old' | 'silent' | 'denied' | 'not connected' | 'unknown';
+  /** ISO time of the last answer, kept when a later read fails. Null: this page has seen none. */
   answeredAt: string | null;
   /** Why it is not connected or not known. */
   reason: string | null;
@@ -41,10 +42,31 @@ export interface Sources {
   reread: () => void;
 }
 
+/**
+ * The time of the last answer of each reader. It belongs to the link that gave it, so it lasts as long as the window
+ * does, also when this page closes, and a read that fails does not take it away.
+ */
+const ANSWERS = new WeakMap<object, Map<string, string>>();
+const lastAnswer = (link: object | undefined, id: string) => (link && ANSWERS.get(link)?.get(id)) ?? null;
+function keepAnswer(link: object | undefined, id: string, at: string): void {
+  if (!link) return;
+  const kept = ANSWERS.get(link) ?? new Map<string, string>();
+  ANSWERS.set(link, kept.set(id, at));
+}
+
+/** A reader that did not answer: one that did so before is silent now, not unknown to us. */
+const noAnswer = (before: string | null) => ({
+  state: before ? ('silent' as const) : ('not connected' as const),
+  reason: 'It did not answer',
+});
+
 /** Every source, with the time of its last answer where this page can know one. */
 export function useSources(): Sources {
   const { ledgerReadStatus, ledgerResult, refreshLedger } = useLedger();
-  const [store, setStore] = useState(readStorageMap);
+  const [store, setStore] = useState(() => {
+    const { keys, readAt } = readStorageMap();
+    return { open: keys !== null, openAt: keys ? readAt : null };
+  });
   // Null: asked, no answer yet. A browser has no machine to ask.
   const [machine, setMachine] = useState<Awaited<ReturnType<typeof readDesktopMachine>> | null>(null);
   const [asked, setAsked] = useState(0);
@@ -60,7 +82,9 @@ export function useSources(): Sources {
 
   useEffect(() => {
     let left = false;
+    const link = window.vetaosDesktop;
     void readDesktopMachine().then((result) => {
+      if (result.state === 'live') keepAnswer(link, 'this-machine', result.machine.checkedAt);
       if (!left) setMachine(result);
     });
     return () => {
@@ -68,13 +92,19 @@ export function useSources(): Sources {
     };
   }, [asked]);
 
-  const answered = ledgerResult && 'fetched_at' in ledgerResult ? ledgerResult.fetched_at : null;
+  const fetchedAt = ledgerResult && 'fetched_at' in ledgerResult ? ledgerResult.fetched_at : null;
+  useEffect(() => {
+    if (fetchedAt) keepAnswer(window.vetaosDesktop, 'run-ledger', fetchedAt);
+  }, [fetchedAt]);
+
+  const ledgerAt = fetchedAt ?? lastAnswer(bridge, 'run-ledger');
+  const machineAt = machine?.state === 'live' ? machine.machine.checkedAt : lastAnswer(bridge, 'this-machine');
   const ledger: SourceLine = {
     id: 'run-ledger',
     name: 'Run ledger',
     gives: 'What each agent ran',
     planned: false,
-    answeredAt: answered,
+    answeredAt: ledgerAt,
     ...(!hasLedger
       ? { state: 'not connected' as const, reason: absent }
       : ledgerReadStatus === 'live'
@@ -84,7 +114,7 @@ export function useSources(): Sources {
           : ledgerReadStatus === 'denied'
             ? { state: 'denied' as const, reason: 'It refused this read' }
             : ledgerReadStatus === 'unavailable'
-              ? { state: 'not connected' as const, reason: 'It did not answer' }
+              ? noAnswer(ledgerAt)
               : { state: 'unknown' as const, reason: 'Asked, no answer yet' }),
   };
   const settings: SourceLine = {
@@ -92,9 +122,9 @@ export function useSources(): Sources {
     name: 'Settings store',
     gives: 'Every choice on this screen',
     planned: false,
-    state: store.keys ? 'connected' : 'denied',
-    answeredAt: store.keys ? store.readAt : null,
-    reason: store.keys ? null : 'The browser blocks storage. Choices last until you close the page',
+    state: store.open ? 'connected' : 'denied',
+    answeredAt: store.openAt,
+    reason: store.open ? null : 'The browser blocks storage. Choices last until you close the page',
   };
   const engine: SourceLine = {
     id: 'engine-workspaces',
@@ -103,7 +133,7 @@ export function useSources(): Sources {
     planned: false,
     state: 'unknown',
     answeredAt: null,
-    reason: 'Engine reads it and does not pass its time to Settings',
+    reason: 'Engine reads it, and sends no time here',
   };
   /** Another screen reads it. Asking again from here could start a sign-in, so this page only says who does. */
   const elsewhere = (id: string, name: string, gives: string, there: boolean, screen: string): SourceLine => ({
@@ -113,21 +143,21 @@ export function useSources(): Sources {
     planned: false,
     state: there ? 'unknown' : 'not connected',
     answeredAt: null,
-    reason: there ? `${screen} reads it and does not pass its time to Settings` : absent,
+    reason: there ? `${screen} reads it, and sends no time here` : absent,
   });
   const box: SourceLine = {
     id: 'this-machine',
     name: 'This machine',
     gives: 'Processor, memory, system',
     planned: false,
-    answeredAt: machine?.state === 'live' ? machine.machine.checkedAt : null,
+    answeredAt: machineAt,
     ...(typeof bridge?.machine !== 'function'
       ? { state: 'not connected' as const, reason: absent }
       : machine === null
         ? { state: 'unknown' as const, reason: 'Asked, no answer yet' }
         : machine.state === 'live'
           ? { state: 'connected' as const, reason: null }
-          : { state: 'not connected' as const, reason: 'It did not answer' }),
+          : noAnswer(machineAt)),
   };
   const app: SourceLine = {
     id: 'desktop-app',
@@ -140,7 +170,8 @@ export function useSources(): Sources {
   };
 
   const reread = useCallback(() => {
-    setStore(readStorageMap());
+    const { keys, readAt } = readStorageMap();
+    setStore((before) => ({ open: keys !== null, openAt: keys ? readAt : before.openAt }));
     setAsked((count) => count + 1);
     if (hasLedger) void refreshLedger();
   }, [hasLedger, refreshLedger]);
