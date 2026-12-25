@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import mapStyles from '../stations/engine/map/EngineMapView.module.css';
-import earthStyles from './EarthStage.module.css';
-import './earthInjected.css';
 import { facingLon, lifePlanetFrame, pillText, projectPin } from './planetAnchor';
 import styles from './PlanetAnchor.module.css';
 import { curve } from './tetherCurve';
@@ -155,7 +153,7 @@ export function PlanetAnchorLayer({
       <svg id={`${prefix}-tether-svg`} className={styles.tether} aria-hidden="true">
         {box ? (
           <>
-            <path className={`${earthStyles.tetherPath} tetherPath`} d={box.path} />
+            <path className={`${styles.tetherPath} tetherPath`} d={box.path} />
           </>
         ) : null}
       </svg>
@@ -163,9 +161,9 @@ export function PlanetAnchorLayer({
         {box && !box.hide ? (
           pinDetail ? (
             <>
-              <span className={`earth-marker-dot ${styles.pinDot}`} style={{ left: box.x, top: box.y }} />
+              <span className={`earth-marker-dot ${styles.dot} ${styles.pinDot}`} style={{ left: box.x, top: box.y }} />
               <div
-                className={`earth-marker-btn ${styles.callout}`}
+                className={`earth-marker-btn ${styles.marker} ${styles.callout}`}
                 style={{ left: box.calloutX, top: box.calloutY }}
               >
                 <span className={styles.calloutBadge}>{pinDetail.badge ?? text}</span>
@@ -191,8 +189,8 @@ export function PlanetAnchorLayer({
               </div>
             </>
           ) : (
-            <div className={`earth-marker-btn ${styles.pill}`} style={{ left: box.x, top: box.y }}>
-              <span className="earth-marker-dot" />
+            <div className={`earth-marker-btn ${styles.marker} ${styles.pill}`} style={{ left: box.x, top: box.y }}>
+              <span className={`earth-marker-dot ${styles.dot}`} />
               <span className="earth-marker-name">{text}</span>
             </div>
           )

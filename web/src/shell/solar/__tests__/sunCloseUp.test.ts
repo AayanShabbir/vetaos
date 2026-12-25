@@ -24,7 +24,7 @@ function diskCoverage(width: number, height: number, step = 2): number {
 describe('Life solar focus mapping', () => {
   it('gives Life the Sun close-up and leaves the other stations without a solar view', () => {
     const owner = (domain: 'life' | 'school' | 'fitness' | 'money' | 'knowledge' | 'settings' | 'engine') =>
-      resolveBackdropOwner({ domain, engineTab: 'overview', documentHidden: false, earthBackdrop: 'on' });
+      resolveBackdropOwner({ domain, documentHidden: false });
     expect(SOLAR_FOCUS).toBe('sun');
     expect(owner('life')).toBe('solar');
     for (const station of ['school', 'fitness', 'money', 'knowledge', 'settings', 'engine'] as const) {

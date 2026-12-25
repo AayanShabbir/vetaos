@@ -1,10 +1,10 @@
-/* Layout: Needs you over Fleet health, the Earth with one floating panel, Running now over Ask Veta. */
+/* Layout: Needs you over Fleet health, the hero over GitHub and Tokens, Running now over Ask Veta. */
 .overview {
   display: grid;
   flex: 1;
   grid-column: 1 / -1;
   grid-row: 1 / -1;
-  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(420px, 540px);
+  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) clamp(420px, 30vw, 540px);
   grid-template-rows: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
@@ -21,16 +21,17 @@
 
 .needs {
   flex: 1 1 0;
-  min-height: 0;
+  min-height: 240px;
 }
 
 .fleet {
   flex: none;
 }
 
+/* A long ledger scrolls in its own panel. It never pushes Needs you off the screen. */
 .ledgerSlot {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
 }
@@ -51,7 +52,7 @@
   display: grid;
   flex: 1 0 auto;
   grid-template-areas:
-    'head action'
+    'head head'
     'row action'
     'why why';
   grid-template-columns: minmax(0, 1fr) 108px;
@@ -137,21 +138,6 @@ button.alertBtn {
   min-height: 0;
 }
 
-.earthPanel {
-  flex: 1;
-  min-height: 0;
-}
-
-.overview .earthPanel {
-  padding: 0;
-}
-
-.overview .earthBody {
-  position: relative;
-  gap: 0;
-  overflow: hidden;
-}
-
 .toolbar {
   display: flex;
   flex: none;
@@ -161,18 +147,7 @@ button.alertBtn {
   gap: 8px;
 }
 
-.earthBody > .toolbar {
-  position: absolute;
-  inset: 8px 8px auto;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.earthBody > .toolbar > * {
-  pointer-events: auto;
-}
-
-/* GitHub or Tokens, under the globe. */
+/* GitHub or Tokens, under the hero. */
 .float {
   display: flex;
   flex: none;
@@ -184,17 +159,16 @@ button.alertBtn {
   min-height: 0;
 }
 
+/* Ultrawide: both, side by side. */
 .data {
-  overflow: hidden;
+  display: flex;
+  flex: 1 1 0;
+  gap: 8px;
+  min-height: 0;
 }
 
 .dataPanel {
   flex: 1 1 0;
-  min-height: 0;
-}
-
-.data > .dataPanel:first-child {
-  flex-grow: 1.4;
 }
 
 .pullDetail {
@@ -595,9 +569,8 @@ li > .tight > span:nth-child(3) {
     flex: none;
   }
 
-  .earthPanel {
-    flex: none;
-    height: 480px;
+  .ledgerSlot {
+    max-height: 320px;
   }
 
   .float {
@@ -607,7 +580,12 @@ li > .tight > span:nth-child(3) {
 
 @media (width >= 2400px) {
   .overview {
-    grid-template-columns: var(--screen-list) clamp(480px, 17vw, 680px) minmax(0, 1fr) var(--screen-rail);
+    grid-template-columns: var(--screen-list) minmax(0, 1fr) var(--screen-rail);
+  }
+
+  /* The room under the flow belongs to the chosen task. */
+  .flowDetail {
+    flex: 1 0 auto;
   }
 }
 

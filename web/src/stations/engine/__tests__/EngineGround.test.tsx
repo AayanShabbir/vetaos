@@ -1,0 +1,82 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../../../App';
+import { ENGINE_TAB_ORDER } from '../../../data/shell';
+
+const open = (path: string) =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+const click = (testId: string) => fireEvent.click(document.querySelector(`[data-testid="${testId}"]`)!);
+
+describe('the ground under the Engine', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('starts no solar stage, no canvas and no WebGL on any tab, even with the old settings stored', async () => {
+    localStorage.setItem('vetaos.v4.earthBackdrop', 'on');
+    localStorage.setItem('vetaos.h8.skyMode', 'deep');
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    open('/engine/map');
+    for (const tab of ENGINE_TAB_ORDER) {
+      click(`engine-tab-${tab}`);
+      await act(async () => {
+        await vi.dynamicImportSettled();
+      });
+      expect(document.getElementById('v4-viewport-shell')).toHaveAttribute('data-backdrop-owner', 'none');
+      expect(document.getElementById('solar-stage')).toBeNull();
+      expect(document.querySelector('canvas')).toBeNull();
+      expect(document.querySelector('script[src*="earth"]')).toBeNull();
+    }
+    window.removeEventListener('error', onError);
+    expect(getContext).not.toHaveBeenCalled();
+    expect(errors).toEqual([]);
+  });
+
+  it('has no planet words on the Overview or on the Map', () => {
+    for (const path of ['/engine/overview', '/engine/map']) {
+      open(path);
+      const panel = document.querySelector(path.endsWith('map') ? '#panel-orbital' : '#panel-overview')!;
+      expect(panel).toHaveClass('is-active');
+      // "Earth Shader Calibration" is the title of a sample task, not a name of this screen.
+      expect(panel.textContent!.replaceAll('Earth Shader Calibration', '')).not.toMatch(/earth|globe|planet|orbit/i);
+      cleanup();
+    }
+  });
+
+  it('leaves zero accumulated listeners or timers across Engine -> Life -> Engine', () => {
+    vi.useFakeTimers();
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    open('/engine/map');
+    const cycle = () => {
+      for (const target of ['engine-back', 'dock-engine']) {
+        click(target);
+        act(() => {
+          vi.advanceTimersByTime(500);
+        });
+      }
+      return { open: add.mock.calls.length - remove.mock.calls.length, timers: vi.getTimerCount() };
+    };
+    const first = cycle();
+    expect(cycle()).toEqual(first);
+  });
+
+  it('keeps the protected public earth.js byte-identical, though nothing loads it', () => {
+    expect(createHash('sha256').update(readFileSync('public/js/earth.js')).digest('hex')).toBe(
+      '2d04c441bc4258f9bfcc1924d5d5e7692cea478e5928ede0f376f8154c3dd72f',
+    );
+  });
+});

@@ -280,11 +280,6 @@ function pairContrast(vars: DeclMap, fgVar: string, bgVar: string): number {
 const ENGINE_DARK_ROOT: Record<string, string> = {
   'data-theme': 'dark',
   'data-space': 'engine',
-  'data-glass': 'crystal',
-  'data-fringe': 'subtle',
-  'data-tilt': 'flat',
-  'data-sky': 'studio',
-  'data-earth-backdrop': 'on',
 };
 const ENGINE_LIGHT_ROOT: Record<string, string> = { ...ENGINE_DARK_ROOT, 'data-theme': 'light' };
 const LIFE_LIGHT_ROOT: Record<string, string> = {

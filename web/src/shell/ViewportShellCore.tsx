@@ -4,7 +4,6 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { AthenaDrawer } from './AthenaDrawer';
 import { type BackdropOwner, resolveBackdropOwner, SOLAR_FOCUS, type SolarFocusTarget } from './backdropArbiter';
 import { CommandPalette } from './CommandPalette';
-import { EarthStage, type EarthImportState, type EarthStageHandle } from './EarthStage';
 import { EngineChrome } from './EngineChrome';
 import { MarsTarget } from './MarsTarget';
 import { type SolarStageHandle } from './SolarStage';
@@ -35,27 +34,23 @@ export interface SolarSlotRenderArgs {
 export interface ViewportShellCoreProps {
   scheduler?: SolarScheduler;
   loadThree?: () => Promise<unknown>;
-  loadEarthEngine?: () => Promise<unknown>;
   renderSolar: (args: SolarSlotRenderArgs) => ReactNode;
 }
 
 export function ViewportShellCore({
   scheduler: schedulerProp,
   loadThree,
-  loadEarthEngine,
   renderSolar,
 }: ViewportShellCoreProps) {
   const scheduler = schedulerProp ?? DEFAULT_HANDOFF_SCHEDULER;
   const { optics } = useOptics();
   useKeyboardShortcuts();
-  const { activeDomain, activeTab, activeEngineTab } = useStation();
+  const { activeDomain, activeTab } = useStation();
   const [documentHidden, setDocumentHidden] = useState<boolean>(
     () => typeof document !== 'undefined' && Boolean(document.hidden),
   );
-  const [earthImportState, setEarthImportState] = useState<EarthImportState>('idle');
 
   const solarRef = useRef<SolarStageHandle>(null);
-  const earthRef = useRef<EarthStageHandle>(null);
   const projectMars = useCallback(() => solarRef.current?.projectBody('mars') ?? null, []);
 
   useEffect(() => {
@@ -68,21 +63,15 @@ export function ViewportShellCore({
     };
   }, []);
 
-  const owner = resolveBackdropOwner({
-    domain: activeDomain,
-    engineTab: activeEngineTab,
-    documentHidden,
-    earthBackdrop: optics.earthBackdrop,
-  });
+  const owner = resolveBackdropOwner({ domain: activeDomain, documentHidden });
   const solarFocus = SOLAR_FOCUS;
 
   // The solar stage is mounted by the first visit to Life, then kept (stopped) for a quick return.
   const [solarMounted, setSolarMounted] = useState(activeDomain === 'life');
   if (activeDomain === 'life' && !solarMounted) setSolarMounted(true);
 
-  // Deferred-start handoff (R1 / B2):
-  // Synchronously stop the outgoing producer, then start the incoming producer on the next rAF
-  // with generation cancellation so no frame interval ever shows both producers drawing.
+  // Deferred start (R1 / B2): the solar stage stops at once when Life loses the screen, and starts on
+  // the next rAF. A start that is still waiting is cancelled when the owner changes back.
   const [prevOwner, setPrevOwner] = useState<BackdropOwner>(owner);
   const [settledOwner, setSettledOwner] = useState<BackdropOwner>(owner);
   if (prevOwner !== owner) {
@@ -96,9 +85,6 @@ export function ViewportShellCore({
   useLayoutEffect(() => {
     if (owner !== 'solar') {
       solarRef.current?.stop();
-    }
-    if (owner !== 'earth') {
-      earthRef.current?.pause();
     }
     if (handoffRafRef.current !== null) {
       scheduler.cancelAnimationFrame(handoffRafRef.current);
@@ -127,9 +113,7 @@ export function ViewportShellCore({
     };
   }, [owner, scheduler]);
 
-  // The Map draws its own Earth, so the backdrop Earth rests there.
-  const earthActive = owner === 'earth' && settledOwner === 'earth' && activeEngineTab !== 'orbital';
-  const solarActive = owner === 'solar' && settledOwner === 'solar' && earthImportState !== 'loading';
+  const solarActive = owner === 'solar' && settledOwner === 'solar';
 
   return (
     <div
@@ -153,12 +137,6 @@ export function ViewportShellCore({
       {activeDomain === 'life' && solarActive && solarFocus === 'overview' ? (
         <MarsTarget projectMars={projectMars} />
       ) : null}
-      <EarthStage
-        ref={earthRef}
-        active={earthActive}
-        onImportStateChange={setEarthImportState}
-        loadEarthEngine={loadEarthEngine}
-      />
       <main id="v4-stage-viewport" className={`v4-stage-viewport ${styles.stageViewport}`}>
         <StationSwitcher />
       </main>

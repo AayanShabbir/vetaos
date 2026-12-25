@@ -1,0 +1,119 @@
+/* The hero slot fills its place in the grid. The cells share the room, so no part of it is left over. */
+.hero {
+  flex: 1;
+  container-type: inline-size;
+}
+
+.hero .body {
+  gap: 0;
+  padding: 0;
+}
+
+.group {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.group + .group {
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 16px;
+  padding: 8px 12px;
+}
+
+.head h3 {
+  margin: 0;
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.source {
+  color: var(--hv-text-secondary);
+}
+
+.group[data-source='LIVE'] .source {
+  color: var(--hv-accent);
+}
+
+.figures {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border-top: 1px solid var(--hv-edge-dim);
+  background: var(--hv-edge-dim);
+}
+
+.figures > div {
+  --mark: var(--hv-text-secondary);
+
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 12px;
+  background: var(--hv-panel-solid);
+}
+
+.figures dt {
+  color: var(--hv-text-secondary);
+}
+
+.figures dt > span {
+  color: var(--mark);
+}
+
+.figures dd {
+  margin: 0;
+  color: var(--hv-text-primary);
+  font-family: var(--font-mono);
+  font-size: calc(2 * var(--type-display-size));
+  font-weight: 400;
+  line-height: 56px;
+  font-variant-numeric: tabular-nums;
+}
+
+.figures > [data-tone='running'] {
+  --mark: var(--apple-blue);
+}
+
+.figures > [data-tone='wait'] {
+  --mark: var(--hv-status-attention);
+}
+
+.figures > [data-tone='done'] {
+  --mark: var(--hv-status-working);
+}
+
+.figures > [data-tone='fail'] {
+  --mark: var(--hv-status-offline);
+}
+
+@container (width < 480px) {
+  .figures > div {
+    padding-inline: 8px;
+  }
+
+  .figures dd {
+    font-size: calc(1.25 * var(--type-display-size));
+    line-height: 40px;
+  }
+}
+
+@container (width >= 1200px) {
+  .figures > div {
+    padding-inline: 24px;
+  }
+
+  .figures dd {
+    font-size: calc(4 * var(--type-display-size));
+    line-height: 112px;
+  }
+}

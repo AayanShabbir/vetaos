@@ -69,7 +69,7 @@ describe('Settings legacy panes (restored)', () => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-motion');
     document.documentElement.removeAttribute('data-theme');
-    document.documentElement.removeAttribute('data-glass');
+    document.documentElement.removeAttribute('data-theme');
     window.history.replaceState({}, '', '/');
   });
 
@@ -115,7 +115,7 @@ describe('Settings legacy panes (restored)', () => {
   });
 
   it('selects legacy panes from tabs, writes ?settings=, updates menu words, and preserves URL and optics state', () => {
-    localStorage.setItem('vetaos.v5.glassMode', 'solid');
+    localStorage.setItem('vetaos.v4.theme', 'light');
     localStorage.setItem('vetaos.v3.reducedMotion', 'true');
     window.history.replaceState({}, '', '/settings?life=today&foo=bar');
     renderAt('/settings?settings=general&life=today&foo=bar');
@@ -133,9 +133,9 @@ describe('Settings legacy panes (restored)', () => {
       }
       expect(new URLSearchParams(window.location.search).get('life')).toBe('today');
       expect(new URLSearchParams(window.location.search).get('foo')).toBe('bar');
-      expect(document.documentElement.dataset.glass).toBe('solid');
+      expect(document.documentElement.dataset.theme).toBe('light');
       expect(document.documentElement.dataset.motion).toBe('reduced');
-      expect(localStorage.getItem('vetaos.v5.glassMode')).toBe('solid');
+      expect(localStorage.getItem('vetaos.v4.theme')).toBe('light');
       expect(localStorage.getItem('vetaos.v3.reducedMotion')).toBe('true');
     }
   });

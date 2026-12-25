@@ -96,7 +96,7 @@ export function settingsPinDetail(pageId: SettingsPageId, optics: OpticsState): 
   if (pageId === 'appearance') {
     return {
       badge: 'OPTICS',
-      value: optics.glass.toUpperCase(),
+      value: optics.theme.toUpperCase(),
       delta: optics.reducedMotion ? 'REDUCED' : 'ON',
       tone: optics.reducedMotion ? 'neutral' : 'up',
     };
@@ -104,7 +104,7 @@ export function settingsPinDetail(pageId: SettingsPageId, optics: OpticsState): 
   return {
     badge: pageId.slice(0, 3).toUpperCase(),
     value: `${rowCount} ITEMS`,
-    delta: optics.glass.toUpperCase(),
+    delta: optics.theme.toUpperCase(),
     tone: 'neutral',
   };
 }

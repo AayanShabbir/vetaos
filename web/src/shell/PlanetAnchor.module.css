@@ -1,4 +1,4 @@
-/* Pin and tether for the planet stations (Life, School). */
+/* Pin and tether for the planet stations. The earth-marker-* names in the markup are only hooks for tests. */
 .anchorLayer,
 .tether {
   position: fixed;
@@ -14,9 +14,38 @@
   z-index: 11;
 }
 
+.tetherPath {
+  fill: none;
+  stroke: var(--hv-accent);
+  stroke-width: 1;
+}
+
+.marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  padding: 2px var(--space-1);
+  background: var(--hv-surface);
+  border: 1px solid var(--hv-edge-dim);
+  color: var(--hv-text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  white-space: nowrap;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
 .pill {
   pointer-events: none;
-  transform: none;
 }
 
 .pinDot {

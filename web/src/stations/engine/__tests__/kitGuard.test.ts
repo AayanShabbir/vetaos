@@ -15,7 +15,6 @@ const sources = Object.fromEntries(
  */
 const BUTTONS: Record<string, number> = {
   'map/EngineMapView.tsx': 2, // place header and agent card
-  'overview/EarthGlobe.tsx': 3, // markers on the globe
   'overview/parts/OverviewWorkstreamsCard.tsx': 1, // table header cell
   'overview/parts/RunningNow.tsx': 1, // task row
   'overview/parts/TokenHeatmap.tsx': 1, // day cell

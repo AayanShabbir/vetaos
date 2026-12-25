@@ -99,7 +99,7 @@ export function OverviewRunStreamCard() {
               <span data-testid="ledger-state">No runs in ledger</span>
             </Empty>
           ) : (
-            <div className={styles.clipSecond}>
+            <div className={styles.clipThird}>
               <DataTable
                 label="Ledger runs"
                 rows={runs}
@@ -107,9 +107,9 @@ export function OverviewRunStreamCard() {
                 rowProps={(run) => ({ 'data-testid': `ledger-run-${run.run_id}` })}
                 columns={[
                   { key: 'at', label: 'Started', render: (run) => formatUtcStamp(run.started_at) },
+                  { key: 'state', label: 'State', render: (run) => run.state },
                   { key: 'run', label: 'Run', render: (run) => run.run_id },
                   { key: 'cmd', label: 'Command', render: (run) => run.command_id },
-                  { key: 'state', label: 'State', render: (run) => run.state },
                   { key: 'receipt', label: 'Receipt', render: (run) => run.receipt_ref ?? '—' },
                 ]}
               />

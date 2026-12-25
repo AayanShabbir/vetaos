@@ -4,7 +4,6 @@ import { AppRoutes } from '../../App';
 import { DomainsProvider } from '../../data/domainsStore';
 import { EngineProvider } from '../../data/engineStore';
 import { SolarStage } from '../SolarStage';
-import { EarthStage } from '../EarthStage';
 import { ViewportShell } from '../ViewportShell';
 import { StationProvider } from '../useStation';
 import type { SolarScheduler, ThreeModuleLike } from '../solar/solarScene';
@@ -261,10 +260,8 @@ function createFakeThree(opts?: { rendererThrows?: boolean }): FakeThreeControls
 describe('SolarStage + backdrop arbiter lifecycle', () => {
   beforeEach(() => {
     localStorage.clear();
-    document.documentElement.classList.remove('is-earth-paused-hidden');
     document.documentElement.removeAttribute('data-motion');
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
-    delete window.__vetaEngine;
     delete window.__vetaSolar;
   });
 
@@ -441,41 +438,15 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
     expect(marsStill.parentElement?.querySelector('source')).toBeNull();
   });
 
-  it('enforces stop-before-start, document.hidden pause/resume, and last-route-wins during Earth import', async () => {
-    const simulateMock = vi.fn();
-    let resolveEarthImport!: () => void;
-    const earthLoader = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveEarthImport = () => {
-            window.__vetaEngine = {
-              getState: () => ({ mode: 'webgl' }),
-              simulateWebGLFallback: simulateMock,
-            };
-            resolve();
-          };
-        }),
+  it('stops Solar while the document is hidden and gives it back when the document shows again', () => {
+    render(
+      <MemoryRouter initialEntries={['/life']}>
+        <AppRoutes />
+      </MemoryRouter>,
     );
-
-    const Harness = () => {
-      return (
-        <MemoryRouter initialEntries={['/life']}>
-          <DomainsProvider>
-            <EngineProvider>
-              <StationProvider>
-                <AppRoutes />
-              </StationProvider>
-            </EngineProvider>
-          </DomainsProvider>
-        </MemoryRouter>
-      );
-    };
-
-    render(<Harness />);
     const shell = document.getElementById('v4-viewport-shell')!;
     expect(shell).toHaveAttribute('data-backdrop-owner', 'solar');
 
-    // Hidden document pauses active producer; visible resumes only current owner
     act(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, value: true });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -487,75 +458,9 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(shell).toHaveAttribute('data-backdrop-owner', 'solar');
-
-    // Also verify EarthStage defers import until first activation and reconciles last-route-wins
-    let importState = 'idle';
-    const { rerender: rerenderEarth } = render(
-      <MemoryRouter initialEntries={['/life']}>
-        <EngineProvider>
-          <StationProvider>
-            <EarthStage
-              active={false}
-              loadEarthEngine={earthLoader}
-              onImportStateChange={(s) => {
-                importState = s;
-              }}
-            />
-          </StationProvider>
-        </EngineProvider>
-      </MemoryRouter>,
-    );
-    expect(earthLoader).not.toHaveBeenCalled();
-
-    // Activate Earth (import starts)
-    rerenderEarth(
-      <MemoryRouter initialEntries={['/life']}>
-        <EngineProvider>
-          <StationProvider>
-            <EarthStage
-              active={true}
-              loadEarthEngine={earthLoader}
-              onImportStateChange={(s) => {
-                importState = s;
-              }}
-            />
-          </StationProvider>
-        </EngineProvider>
-      </MemoryRouter>,
-    );
-    expect(earthLoader).toHaveBeenCalledTimes(1);
-    expect(importState).toBe('loading');
-
-    // Quick reversal back to Solar while Earth import is still in flight
-    rerenderEarth(
-      <MemoryRouter initialEntries={['/life']}>
-        <EngineProvider>
-          <StationProvider>
-            <EarthStage
-              active={false}
-              loadEarthEngine={earthLoader}
-              onImportStateChange={(s) => {
-                importState = s;
-              }}
-            />
-          </StationProvider>
-        </EngineProvider>
-      </MemoryRouter>,
-    );
-
-    await act(async () => {
-      resolveEarthImport();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // Earth was immediately paused on import completion (last-route-wins)
-    expect(importState).toBe('ready');
-    expect(simulateMock).toHaveBeenCalledWith(true);
-    expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(true);
   });
 
-  it('gives Life the Sun, leaves the other stations on plain ground, and hands off to Earth on the Map', () => {
+  it('gives Life the Sun, leaves the other stations and the Engine on plain ground', () => {
     render(
       <MemoryRouter initialEntries={['/life']}>
         <AppRoutes />
@@ -574,26 +479,20 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
     expect(solar).toHaveAttribute('data-focus', 'sun');
 
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
-    expect(shell).toHaveAttribute('data-backdrop-owner', 'earth');
+    expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
     expect(solar).toHaveAttribute('data-active', 'false');
   });
 
-  it('stops Solar at once on leaving Life, loads no Earth behind Engine, and cancels a deferred start on reversal', async () => {
-    localStorage.setItem('vetaos.v4.earthBackdrop', 'on');
+  it('stops Solar at once on leaving Life, draws nothing behind Engine, and cancels a deferred start on reversal', async () => {
     const scheduler = new FakeScheduler();
     const fake = createFakeThree();
-    const earthLoader = vi.fn(async () => undefined);
 
     render(
       <MemoryRouter initialEntries={['/life']}>
         <DomainsProvider>
           <EngineProvider>
             <StationProvider>
-              <ViewportShell
-                scheduler={scheduler}
-                loadThree={async () => fake.three}
-                loadEarthEngine={earthLoader}
-              />
+              <ViewportShell scheduler={scheduler} loadThree={async () => fake.three} />
             </StationProvider>
           </EngineProvider>
         </DomainsProvider>
@@ -620,7 +519,6 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
       await Promise.resolve();
     });
     expect(fake.renderCalls).toBe(drawnInLife);
-    expect(earthLoader).not.toHaveBeenCalled();
 
     // Back to Life, then reverse to Engine before the deferred Solar start fires: the start is cancelled
     fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
@@ -632,7 +530,6 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
       await Promise.resolve();
     });
     expect(fake.renderCalls).toBe(drawnInLife);
-    expect(earthLoader).not.toHaveBeenCalled();
 
     // Staying in Life: Solar starts again on a later frame, never in the click itself
     fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
@@ -649,15 +546,12 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
     async function mountShell(entry: string, fake: FakeThreeControls) {
       const scheduler = new FakeScheduler();
       const raf = installManualRaf();
-      const earthLoader = async () => {
-        window.__vetaEngine = { getState: () => ({ mode: 'webgl' }), simulateWebGLFallback: vi.fn() };
-      };
       render(
         <MemoryRouter initialEntries={[entry]}>
           <DomainsProvider>
             <EngineProvider>
               <StationProvider>
-                <ViewportShell scheduler={scheduler} loadThree={async () => fake.three} loadEarthEngine={earthLoader} />
+                <ViewportShell scheduler={scheduler} loadThree={async () => fake.three} />
               </StationProvider>
             </EngineProvider>
           </DomainsProvider>
@@ -765,7 +659,7 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
       expect(document.getElementById('solar-stage')).toHaveTextContent('Orbital overview · not to scale');
     });
 
-    it('preserves the Engine Earth handoff', async () => {
+    it('stops the Sun when the Engine opens', async () => {
       const fake = createFakeThree();
       const { scheduler } = await mountShell('/life', fake);
       const shell = document.getElementById('v4-viewport-shell')!;
@@ -777,7 +671,7 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(shell).toHaveAttribute('data-backdrop-owner', 'earth');
+      expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
       expect(solar).toHaveAttribute('data-active', 'false');
     });
 

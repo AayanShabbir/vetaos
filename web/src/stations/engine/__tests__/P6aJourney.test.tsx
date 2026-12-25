@@ -89,11 +89,11 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
       lifeEarthBtn.focus();
       fireEvent.click(lifeEarthBtn);
 
-      // 3. Earth (Engine Map) opens with Earth backdrop owner
+      // 3. Earth (Engine Map) opens on plain ground, with nothing drawn behind it
       expect(document.getElementById('panel-orbital')).toBeInTheDocument();
       expect(document.getElementById('v4-viewport-shell')).toHaveAttribute(
         'data-backdrop-owner',
-        'earth',
+        'none',
       );
 
       // Select Claude on Earth to verify Earth context preservation across Engine workspace -> Back
@@ -113,7 +113,7 @@ describe('P6a web journey: Horizon -> Life -> Earth -> Engine workspace -> Back'
       expect(wsPanel).toBeInTheDocument();
       expect(document.getElementById('v4-viewport-shell')).toHaveAttribute(
         'data-backdrop-owner',
-        'earth',
+        'none',
       );
       // Simulated preview is explicitly marked, never faked as live
       expect(wsPanel).toHaveTextContent(/Simulated preview/i);
