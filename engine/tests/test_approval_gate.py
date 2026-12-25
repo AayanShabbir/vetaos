@@ -7,10 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi.testclient import TestClient
 
 from veta_engine import api
-from veta_engine.api import ApprovalRequest, app
 from veta_engine.auth import VetaSessionService
 from veta_engine.executor import MockExecutor
 from approval_support import approve_submit
+from live_engine import running_engine
 
 
 def _intake(client, headers, prefix):
@@ -29,12 +29,28 @@ def _intake(client, headers, prefix):
     return resp.json()
 
 
+def _approval_body_fields(client):
+    """The fields the published API description gives for the body of a protocol approval."""
+    spec = client.get("/openapi.json").json()
+    route = spec["paths"]["/engine/v1/protocols/{protocol_id}/approval"]["post"]
+    schema = route["requestBody"]["content"]["application/json"]["schema"]
+    if "$ref" in schema:
+        schema = spec["components"]["schemas"][schema["$ref"].rsplit("/", 1)[1]]
+    assert "approved_digest" in schema["properties"]
+    return schema["properties"]
+
+
 def test_t1_fresh_service_has_no_sessions_without_demo_env(monkeypatch):
     monkeypatch.delenv("VETA_ENGINE_DEMO_SESSIONS", raising=False)
     monkeypatch.delenv("VETA_ENGINE_SESSIONS", raising=False)
-    service = VetaSessionService()
-    assert service.verify_token("sess-aayan-01") is None
-    assert service.verify_token("veta-sk-valid-token-12345") is None
+    with running_engine() as engine:
+        for token in ("sess-aayan-01", "veta-sk-valid-token-12345"):
+            resp = engine.client.get(
+                "/api/ledger/runs",
+                headers={"X-Session-Token": token, "X-Workspace-Id": "ws-vetaos-2026"},
+            )
+            assert resp.status_code == 401, resp.text
+            assert resp.json()["detail"] == "Invalid session token: identity not recognized"
 
 
 def test_t2_demo_flag_creates_no_session(monkeypatch):
@@ -79,8 +95,8 @@ def test_t3_env_sessions_json_registers_token(monkeypatch):
     assert identity.can_access_workspace("ws-other") is False
 
 
-def test_t4_contributor_cannot_approve(api_env):
-    client = TestClient(api_env.app)
+def test_t4_contributor_cannot_approve(live_engine):
+    client = live_engine.client
     headers = {
         "X-Session-Token": "sess-restricted-worker",
         "X-Workspace-Id": "ws-restricted-alpha",
@@ -98,8 +114,8 @@ def test_t4_contributor_cannot_approve(api_env):
     assert after.json()["approved_by"] is None
 
 
-def test_t5_engineer_cannot_approve(api_env):
-    client = TestClient(api_env.app)
+def test_t5_engineer_cannot_approve(live_engine):
+    client = live_engine.client
     headers = {
         "X-Session-Token": "sess-docker-test",
         "X-Workspace-Id": "ws-vetaos-2026",
@@ -117,9 +133,9 @@ def test_t5_engineer_cannot_approve(api_env):
     assert after.json()["approved_by"] is None
 
 
-def test_t6_lead_engineer_approval_records_auth_principal(api_env):
-    client = TestClient(api_env.app)
-    assert "approver" not in ApprovalRequest.model_fields
+def test_t6_lead_engineer_approval_records_auth_principal(live_engine):
+    client = live_engine.client
+    assert "approver" not in _approval_body_fields(client)
     headers = {
         "X-Session-Token": "sess-aayan-01",
         "X-Workspace-Id": "ws-vetaos-2026",
@@ -137,8 +153,8 @@ def test_t6_lead_engineer_approval_records_auth_principal(api_env):
     assert after.json()["approved_by"] == "aayan"
 
 
-def test_t7_architect_can_approve(api_env):
-    client = TestClient(api_env.app)
+def test_t7_architect_can_approve(live_engine):
+    client = live_engine.client
     headers = {
         "X-Session-Token": "veta-sk-valid-token-12345",
         "X-Workspace-Id": "ws-vetaos-2026",
@@ -156,8 +172,8 @@ def test_t7_architect_can_approve(api_env):
     assert after.json()["approved_by"] == "aayan"
 
 
-def test_t8_succeeded_task_cannot_execute_twice(api_env):
-    client = TestClient(api_env.app)
+def test_t8_succeeded_task_cannot_execute_twice(live_engine):
+    client = live_engine.client
     headers = {
         "X-Session-Token": "sess-aayan-01",
         "X-Workspace-Id": "ws-vetaos-2026",

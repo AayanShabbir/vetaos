@@ -1,4 +1,3 @@
-import importlib
 import os
 import sqlite3
 import time
@@ -9,7 +8,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from approval_support import approve_submit
-from veta_engine.ledger import SQLiteCommandLedger
+from live_engine import (
+    ENGINE_ROOT,
+    last_line,
+    refused_start,
+    running_engine,
+    store_settings,
+)
 
 AUTH_HEADERS = {
     "X-Session-Token": "sess-aayan-01",
@@ -90,126 +95,116 @@ def test_validation_rejection_persists_nothing_and_resubmit_runs_once(backend, a
     assert rows[0][1] == receipt["run_id"]
 
 
-def test_same_file_db_and_ledger_db_fails_fast_naming_env_vars(tmp_path, monkeypatch):
-    import veta_engine.api as api
+def _timed_start(settings):
+    started = time.monotonic()
+    refusal = refused_start(settings)
+    return refusal, time.monotonic() - started
 
+
+def _start_with_db_paths(main_db, ledger_db):
+    """Start the engine on two paths. Returns its refusal (None if it came up) and the seconds it took.
+
+    The time an engine needs to refuse a configuration without any database is taken off, so the
+    seconds are the construction and not the start of the process.
+    """
+    no_store, process_start = _timed_start({"VETA_ENGINE_FIXTURE": "0"})
+    assert no_store is not None, "an engine without a store and without the fixture flag came up"
+    refusal, elapsed = _timed_start(
+        {"VETA_ENGINE_DB": str(main_db), "VETA_ENGINE_LEDGER_DB": str(ledger_db)}
+    )
+    return refusal, elapsed - process_start
+
+
+def test_same_file_db_and_ledger_db_fails_fast_naming_env_vars(tmp_path):
     shared_file = tmp_path / "engine.db"
     alias = tmp_path / "ledger-alias.db"
     alias.symlink_to(shared_file)
 
-    with monkeypatch.context() as patch_env:
-        patch_env.setenv("VETA_ENGINE_DB", str(shared_file))
-        patch_env.setenv("VETA_ENGINE_LEDGER_DB", str(alias))
-        started = time.monotonic()
-        raised = None
-        try:
-            importlib.reload(api)
-        except Exception as exc:
-            raised = exc
-        elapsed = time.monotonic() - started
-    importlib.reload(api)
+    refusal, elapsed = _start_with_db_paths(shared_file, alias)
 
-    assert raised is not None, "same-file VETA_ENGINE_DB/VETA_ENGINE_LEDGER_DB was accepted"
+    assert refusal is not None, "same-file VETA_ENGINE_DB/VETA_ENGINE_LEDGER_DB was accepted"
     assert elapsed < 2.0, f"construction took {elapsed:.2f}s"
-    message = str(raised)
+    message = last_line(refusal[1])
     assert "VETA_ENGINE_DB" in message and "VETA_ENGINE_LEDGER_DB" in message
 
 
-def _reload_with_db_paths(monkeypatch, main_db, ledger_db):
-    import veta_engine.api as api
-
-    with monkeypatch.context() as patch_env:
-        patch_env.setenv("VETA_ENGINE_DB", str(main_db))
-        patch_env.setenv("VETA_ENGINE_LEDGER_DB", str(ledger_db))
-        started = time.monotonic()
-        raised = None
-        try:
-            importlib.reload(api)
-        except Exception as exc:
-            raised = exc
-        elapsed = time.monotonic() - started
-    importlib.reload(api)
-    return raised, elapsed
-
-
-def test_same_file_hardlink_ledger_db_fails_fast(tmp_path, monkeypatch):
+def test_same_file_hardlink_ledger_db_fails_fast(tmp_path):
     shared_file = tmp_path / "engine.db"
     shared_file.write_bytes(b"")
     alias = tmp_path / "ledger-hardlink.db"
     os.link(shared_file, alias)
 
-    raised, elapsed = _reload_with_db_paths(monkeypatch, shared_file, alias)
+    refusal, elapsed = _start_with_db_paths(shared_file, alias)
 
-    assert raised is not None, "hardlink VETA_ENGINE_LEDGER_DB to VETA_ENGINE_DB was accepted"
+    assert refusal is not None, "hardlink VETA_ENGINE_LEDGER_DB to VETA_ENGINE_DB was accepted"
     assert elapsed < 2.0, f"construction took {elapsed:.2f}s"
-    message = str(raised)
+    message = last_line(refusal[1])
     assert "VETA_ENGINE_DB" in message and "VETA_ENGINE_LEDGER_DB" in message
 
 
-def test_same_file_case_variant_ledger_db_depends_on_volume(tmp_path, monkeypatch):
+def test_same_file_case_variant_ledger_db_depends_on_volume(tmp_path):
     shared_file = tmp_path / "engine.db"
     shared_file.write_bytes(b"")
     variant = tmp_path / "ENGINE.DB"
     case_insensitive = variant.exists() and os.path.samefile(shared_file, variant)
 
-    raised, elapsed = _reload_with_db_paths(monkeypatch, shared_file, variant)
+    refusal, elapsed = _start_with_db_paths(shared_file, variant)
 
     if case_insensitive:
-        assert raised is not None, (
+        assert refusal is not None, (
             "case-variant VETA_ENGINE_LEDGER_DB on a case-insensitive volume was accepted"
         )
         assert elapsed < 2.0, f"construction took {elapsed:.2f}s"
-        message = str(raised)
+        message = last_line(refusal[1])
         assert "VETA_ENGINE_DB" in message and "VETA_ENGINE_LEDGER_DB" in message
     else:
-        assert raised is None, f"distinct case-variant file was rejected: {raised}"
+        assert refusal is None, f"distinct case-variant file was rejected: {refusal}"
         assert variant.exists()
         assert not os.path.samefile(shared_file, variant)
 
 
-def test_default_ledger_path_is_memory(monkeypatch):
-    import veta_engine.api as api
+def test_default_ledger_path_is_memory():
+    """Without a path the ledger lives in memory: a restart begins an empty one and no file appears."""
+    files_before = sorted(os.listdir(ENGINE_ROOT))
+    for _ in range(2):
+        with running_engine() as engine:
+            assert engine.client.get("/health/ready").json()["checks"]["owner"]["epoch"] == 1
+            empty = engine.client.get("/api/ledger/runs", headers=AUTH_HEADERS)
+            assert empty.status_code == 200 and empty.json()["runs"] == [], empty.text
+            cancel = engine.client.post("/engine/v1/commands/cmd-memory/cancel", headers=AUTH_HEADERS)
+            assert cancel.status_code == 200, cancel.text
+            stored = engine.client.get("/api/ledger/runs", headers=AUTH_HEADERS).json()["runs"]
+            assert [run["command_id"] for run in stored] == ["cmd-memory"]
+    assert sorted(os.listdir(ENGINE_ROOT)) == files_before
 
-    monkeypatch.delenv("VETA_ENGINE_DB", raising=False)
-    monkeypatch.delenv("VETA_ENGINE_LEDGER_DB", raising=False)
-    importlib.reload(api)
-    assert api.command_ledger.db_path == ":memory:"
 
-
-def test_file_ledger_survives_app_recreation(backend, tmp_path, monkeypatch):
-    import veta_engine.api as api
-
+def test_file_ledger_survives_app_recreation(backend):
     command_id = f"cmd-durable-{uuid.uuid4().hex[:8]}"
-    try:
-        with monkeypatch.context() as patch_env:
-            backend.configure_env(patch_env)
-            importlib.reload(api)
-            client = TestClient(api.app)
-            info = _approve_protocol(client, f"proj-durable-{uuid.uuid4().hex[:8]}")
-            payload = {
-                "task_key": "context_repo_inventory",
-                "protocol_id": info["protocol_id"],
-                "protocol_digest": info["protocol_digest"],
-                "command_id": command_id,
-            }
-            approve_submit(client, command_id, payload)
-            first = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
-            assert first.status_code == 200, first.text
-            receipt = first.json()["receipt"]
+    with running_engine(store_settings(backend)) as engine:
+        client = engine.client
+        info = _approve_protocol(client, f"proj-durable-{uuid.uuid4().hex[:8]}")
+        payload = {
+            "task_key": "context_repo_inventory",
+            "protocol_id": info["protocol_id"],
+            "protocol_digest": info["protocol_digest"],
+            "command_id": command_id,
+        }
+        approve_submit(client, command_id, payload)
+        first = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
+        assert first.status_code == 200, first.text
+        receipt = first.json()["receipt"]
 
-            importlib.reload(api)
-            recreated = TestClient(api.app)
-            replay = recreated.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
-            assert replay.status_code == 200, replay.text
-            assert replay.json()["receipt"] == receipt
+    with running_engine(store_settings(backend)) as engine:
+        recreated = engine.client
+        replay = recreated.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["receipt"] == receipt
 
-            listing = recreated.get("/api/ledger/runs?limit=200", headers=AUTH_HEADERS)
-            assert listing.status_code == 200, listing.text
-            matching = [run for run in listing.json()["runs"] if run["command_id"] == command_id]
-            assert len(matching) == 1
-            assert matching[0]["state"] == "succeeded"
-    finally:
-        importlib.reload(api)
+        listing = recreated.get("/api/ledger/runs?limit=200", headers=AUTH_HEADERS)
+        assert listing.status_code == 200, listing.text
+        matching = [run for run in listing.json()["runs"] if run["command_id"] == command_id]
+        assert len(matching) == 1
+        assert matching[0]["state"] == "succeeded"
 
 
 def test_readme_documents_ledger_durability():

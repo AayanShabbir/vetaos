@@ -7,6 +7,7 @@ import uuid
 from fastapi.testclient import TestClient
 
 from approval_support import approve_submit
+from live_engine import executed_count
 from veta_engine.protocol import ProtocolValidationError
 
 AUTH_HEADERS = {
@@ -122,9 +123,8 @@ def test_pre_run_store_validation_rejection_releases_claim_and_resubmit_runs_onc
     assert final_row[0][1] == resubmit.json()["receipt"]["run_id"]
 
 
-def test_rejected_submit_leaves_every_ledger_table_unchanged(backend, api_env):
-    api = api_env
-    client = TestClient(api.app)
+def test_rejected_submit_leaves_every_ledger_table_unchanged(backend, live_engine):
+    client = live_engine.client
     info = _approve_protocol(client, f"proj-f2-{uuid.uuid4().hex[:8]}")
     command_id = f"cmd-f2-{uuid.uuid4().hex[:8]}"
     payload = {
@@ -138,7 +138,7 @@ def test_rejected_submit_leaves_every_ledger_table_unchanged(backend, api_env):
     before = _ledger_snapshot(backend)
     rejected = client.post("/engine/v1/tasks/submit", json=payload, headers=AUTH_HEADERS)
     after = _ledger_snapshot(backend)
-    calls = len(api.engine_protocol.executor.executed_runs)
+    calls = executed_count(client, AUTH_HEADERS, info["protocol_id"])
 
     assert rejected.status_code == 400, rejected.text
     assert calls == 0, "executor ran on a rejected submit"

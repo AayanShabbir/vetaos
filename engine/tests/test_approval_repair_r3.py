@@ -1,12 +1,9 @@
 """P4b-2 repair r3: bad approval TTL refuses startup; reserved content: command_id refused on submit."""
 import hashlib
-import importlib
 import json
 import uuid
 
-from fastapi.testclient import TestClient
-
-from veta_engine.protocol import ProtocolValidationError
+from live_engine import executed_count, last_line, refused_start, store_settings
 
 WS = "ws-vetaos-2026"
 AUTH_HEADERS = {
@@ -71,40 +68,23 @@ def _approval_rows(backend, command_id, columns):
         conn.close()
 
 
-def test_invalid_approval_ttl_refuses_startup(backend, monkeypatch):
-    import veta_engine.api as api
-
-    backend.configure_env(monkeypatch)
+def test_invalid_approval_ttl_refuses_startup(backend):
     bad = []
-    try:
-        for raw in ("inf", "-inf", "nan", "0", "-5", "abc"):
-            monkeypatch.setenv("VETA_APPROVAL_TTL_S", raw)
-            raised = None
-            try:
-                importlib.reload(api)
-            except Exception as exc:
-                raised = exc
-            if not (
-                isinstance(raised, ProtocolValidationError)
-                and "VETA_APPROVAL_TTL_S" in str(raised)
-            ):
-                bad.append((raw, repr(raised)))
-    finally:
-        monkeypatch.delenv("VETA_APPROVAL_TTL_S", raising=False)
-        for key in ("VETA_ENGINE_DSN", "VETA_ENGINE_DB", "VETA_ENGINE_LEDGER_DB"):
-            monkeypatch.delenv(key, raising=False)
-        importlib.reload(api)
+    for raw in ("inf", "-inf", "nan", "0", "-5", "abc"):
+        refusal = refused_start({**store_settings(backend), "VETA_APPROVAL_TTL_S": raw})
+        code, line = (0, "started") if refusal is None else (refusal[0], last_line(refusal[1]))
+        if not (code != 0 and "ProtocolValidationError" in line and "VETA_APPROVAL_TTL_S" in line):
+            bad.append((raw, code, line))
     assert not bad, f"VETA_APPROVAL_TTL_S values not refused at startup: {bad}"
 
 
-def test_command_id_submit_rejects_reserved_content_namespace(backend, api_env):
-    api = api_env
-    client = TestClient(api.app)
+def test_command_id_submit_rejects_reserved_content_namespace(backend, live_engine):
+    client = live_engine.client
     info = _intake_and_approve_protocol(client, "proj-submit-ns")
     digest = _digest(TASK, None, info["protocol_id"], info["protocol_digest"])
     reserved_key = f"content:{WS}:{digest}"
 
-    before = len(api.engine_protocol.executor.executed_runs)
+    before = executed_count(client, AUTH_HEADERS, info["protocol_id"])
     response = client.post(
         "/engine/v1/tasks/submit",
         json={
@@ -119,6 +99,6 @@ def test_command_id_submit_rejects_reserved_content_namespace(backend, api_env):
         f"reserved content: command_id accepted on submit: {response.status_code} {response.text}"
     )
     assert response.json()["detail"].startswith("command_id prefix 'content:' is reserved")
-    assert len(api.engine_protocol.executor.executed_runs) - before == 0
+    assert executed_count(client, AUTH_HEADERS, info["protocol_id"]) - before == 0
     rows = _approval_rows(backend, reserved_key, ["consumed_at"])
     assert rows == [], f"reserved content: command_id created an approval row: {rows}"

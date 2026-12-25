@@ -1,16 +1,12 @@
 """P2 (phase 06 R): fail-closed startup config, fixture flag, mock gate, health, compose, docs.
 
 Contract: ENGINE-R-AND-IPC-CONTRACT.md 2.4 and 2.5, RULINGS P2-a..g, addendum A6.
-Config rules are proven in a fresh interpreter, because they must fail at import.
+Config rules are proven with a new engine process, because they must fail at start.
 Dispatch and health rules are proven through HTTP and SQL on both backends.
 """
 import importlib
-import json
 import os
-import re
 import sqlite3
-import subprocess
-import sys
 import uuid
 from pathlib import Path
 
@@ -18,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from approval_support import AUTH_HEADERS, approve_submit
+from live_engine import executed_count, last_line, refused_start, running_engine, watched_engine
 
 REPO = Path(__file__).resolve().parents[1]
 TASK = "context_repo_inventory"
@@ -28,35 +25,37 @@ ENV_KEYS = (
     "VETA_ENGINE_LEDGER_DB",
     "VETA_ENGINE_FIXTURE",
 )
+MOCK = [{"name": "mock", "version": "1", "ready": True}]
+DISABLED = [{"name": "none", "version": "0", "ready": False, "reason": "executor_disabled"}]
 
 
 # --------------------------------------------------------------------------- helpers
-def _import_api(tmp_path, **overrides):
-    """Import veta_engine.api in a clean interpreter with only the given VETA_* variables."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VETA_")}
-    env["PYTHONPATH"] = str(REPO)
-    env.update(overrides)
-    code = (
-        "import veta_engine.api as a; "
-        "print('IMPORTED', type(a.engine_protocol.executor).__name__)"
-    )
-    return subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=str(tmp_path),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+@pytest.fixture
+def bare_env(monkeypatch):
+    """The engine gets only the VETA_* variables a test passes (and its address)."""
+    for key in list(os.environ):
+        if key.startswith("VETA_") and key != "VETA_ENGINE_TEST_CMD":
+            monkeypatch.delenv(key)
 
 
-def _assert_runtime_error(proc, *must_name):
-    assert proc.returncode != 0, f"import must fail closed; stdout={proc.stdout!r}"
-    last = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else ""
+def _adapters(**settings):
+    """The adapters of an engine that must come up with these settings."""
+    with running_engine(settings) as engine:
+        return engine.client.get("/health/ready").json()["adapters"]
+
+
+def _assert_refused(settings, *must_name):
+    files_before = sorted(os.listdir(REPO))
+    refusal = refused_start(settings)
+    assert refusal is not None, "the start must fail closed; the engine came up"
+    code, output = refusal
+    assert code != 0, f"the start must fail closed; output={output!r}"
+    last = last_line(output)
     assert last.startswith("RuntimeError"), f"expected RuntimeError, got: {last!r}"
     for name in must_name:
         assert name in last, f"message must name {name}: {last!r}"
-    assert SECRET not in proc.stderr
+    assert SECRET not in output
+    assert sorted(os.listdir(REPO)) == files_before, "a refused start left files in its folder"
 
 
 def _good_paths(tmp_path):
@@ -147,61 +146,66 @@ def _approval_consumed(backend, command_id):
     return rows[0][0] is not None
 
 
+def _stored_owner_epoch(backend):
+    if backend.name == "postgres":
+        import psycopg
+
+        with psycopg.connect(backend.dsn) as conn:
+            return conn.execute("SELECT epoch FROM engine.dispatcher_owner WHERE id = 1").fetchone()[0]
+    conn = sqlite3.connect(backend.ledger_db)
+    try:
+        return conn.execute("SELECT epoch FROM dispatcher_owner WHERE id = 1;").fetchone()[0]
+    finally:
+        conn.close()
+
+
 def _detail(response):
     return response.json()["detail"]
 
 
 # --------------------------------------------------------------------------- 2.4 config
-def test_import_without_environment_or_flag_fails_closed(tmp_path):
-    proc = _import_api(tmp_path)
-    _assert_runtime_error(proc, "VETA_ENGINE_FIXTURE")
+def test_import_without_environment_or_flag_fails_closed(tmp_path, bare_env):
+    _assert_refused({}, "VETA_ENGINE_FIXTURE")
 
 
 @pytest.mark.parametrize("value", ["true", "0", "yes", "2", "on"])
-def test_only_exactly_one_turns_the_fixture_on(tmp_path, value):
-    proc = _import_api(tmp_path, VETA_ENGINE_FIXTURE=value)
-    _assert_runtime_error(proc, "VETA_ENGINE_FIXTURE")
+def test_only_exactly_one_turns_the_fixture_on(tmp_path, bare_env, value):
+    _assert_refused({"VETA_ENGINE_FIXTURE": value}, "VETA_ENGINE_FIXTURE")
 
 
-def test_fixture_on_with_nothing_else_keeps_memory_and_mock(tmp_path):
-    proc = _import_api(tmp_path, VETA_ENGINE_FIXTURE="1")
-    assert proc.returncode == 0, proc.stderr
-    assert "IMPORTED MockExecutor" in proc.stdout
+def test_fixture_on_with_nothing_else_keeps_memory_and_mock(tmp_path, bare_env):
+    assert _adapters(VETA_ENGINE_FIXTURE="1") == MOCK
 
 
-def test_fixture_on_treats_blank_db_variables_as_unset(tmp_path):
-    proc = _import_api(
-        tmp_path,
+def test_fixture_on_treats_blank_db_variables_as_unset(tmp_path, bare_env):
+    adapters = _adapters(
         VETA_ENGINE_FIXTURE="1",
         VETA_ENGINE_DB="   ",
         VETA_ENGINE_LEDGER_DB="",
         VETA_ENGINE_DSN="  ",
     )
-    assert proc.returncode == 0, proc.stderr
-    assert "IMPORTED MockExecutor" in proc.stdout
+    assert adapters == MOCK
 
 
 @pytest.mark.parametrize("fixture", ["1", None])
-def test_dsn_with_a_db_variable_fails_before_any_connection(tmp_path, fixture):
+def test_dsn_with_a_db_variable_fails_before_any_connection(tmp_path, bare_env, fixture):
     dsn = f"postgresql://veta:{SECRET}@127.0.0.1:1/veta"
     overrides = {"VETA_ENGINE_DSN": dsn, "VETA_ENGINE_DB": str(tmp_path / "engine.db")}
     if fixture:
         overrides["VETA_ENGINE_FIXTURE"] = fixture
-    _assert_runtime_error(_import_api(tmp_path, **overrides), "VETA_ENGINE_DSN", "VETA_ENGINE_DB")
+    _assert_refused(overrides, "VETA_ENGINE_DSN", "VETA_ENGINE_DB")
     overrides.pop("VETA_ENGINE_DB")
     overrides["VETA_ENGINE_LEDGER_DB"] = str(tmp_path / "ledger.db")
-    _assert_runtime_error(
-        _import_api(tmp_path, **overrides), "VETA_ENGINE_DSN", "VETA_ENGINE_LEDGER_DB"
-    )
+    _assert_refused(overrides, "VETA_ENGINE_DSN", "VETA_ENGINE_LEDGER_DB")
 
 
 @pytest.mark.parametrize("missing", ["VETA_ENGINE_DB", "VETA_ENGINE_LEDGER_DB"])
-def test_without_fixture_both_db_variables_are_required(tmp_path, missing):
+def test_without_fixture_both_db_variables_are_required(tmp_path, bare_env, missing):
     paths = _good_paths(tmp_path)
     paths.pop(missing)
-    _assert_runtime_error(_import_api(tmp_path, **paths), missing)
+    _assert_refused(paths, missing)
     blank = dict(_good_paths(tmp_path), **{missing: "   "})
-    _assert_runtime_error(_import_api(tmp_path, **blank), missing)
+    _assert_refused(blank, missing)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -219,30 +223,26 @@ def test_without_fixture_both_db_variables_are_required(tmp_path, missing):
     ],
 )
 def test_without_fixture_db_paths_must_be_absolute_file_paths_in_existing_dirs(
-    tmp_path, var, value
+    tmp_path, bare_env, var, value
 ):
     paths = _good_paths(tmp_path)
     paths[var] = value.format(tmp=tmp_path)
-    _assert_runtime_error(_import_api(tmp_path, **paths), var)
+    _assert_refused(paths, var)
     assert list(tmp_path.iterdir()) == [], "no file or directory may be created before the rules pass"
 
 
-def test_without_fixture_same_file_is_still_refused(tmp_path):
+def test_without_fixture_same_file_is_still_refused(tmp_path, bare_env):
     same = str(tmp_path / "same.db")
-    proc = _import_api(tmp_path, VETA_ENGINE_DB=same, VETA_ENGINE_LEDGER_DB=same)
-    _assert_runtime_error(proc, "VETA_ENGINE_DB", "VETA_ENGINE_LEDGER_DB")
+    settings = {"VETA_ENGINE_DB": same, "VETA_ENGINE_LEDGER_DB": same}
+    _assert_refused(settings, "VETA_ENGINE_DB", "VETA_ENGINE_LEDGER_DB")
 
 
-def test_without_fixture_valid_files_disable_the_executor(tmp_path):
-    proc = _import_api(tmp_path, **_good_paths(tmp_path))
-    assert proc.returncode == 0, proc.stderr
-    assert "IMPORTED NoneType" in proc.stdout
+def test_without_fixture_valid_files_disable_the_executor(tmp_path, bare_env):
+    assert _adapters(**_good_paths(tmp_path)) == DISABLED
 
 
-def test_blank_dsn_counts_as_unset(tmp_path):
-    proc = _import_api(tmp_path, VETA_ENGINE_DSN="   ", **_good_paths(tmp_path))
-    assert proc.returncode == 0, proc.stderr
-    assert "IMPORTED NoneType" in proc.stdout
+def test_blank_dsn_counts_as_unset(tmp_path, bare_env):
+    assert _adapters(VETA_ENGINE_DSN="   ", **_good_paths(tmp_path)) == DISABLED
 
 
 # --------------------------------------------------------------------------- adapter pieces
@@ -264,9 +264,9 @@ def test_executor_disabled_is_a_pre_execution_error():
 
 
 # --------------------------------------------------------------------------- R13 mock gate
-def test_r13_fixture_off_refuses_new_dispatch_and_replays_finished_run(backend, reload_api):
-    api = reload_api(backend, fixture=True)
-    client = TestClient(api.app)
+def test_r13_fixture_off_refuses_new_dispatch_and_replays_finished_run(backend, start_engine):
+    engine = start_engine(backend, fixture=True)
+    client = engine.client
     info_a = _protocol(client, "r13-a")
     c0 = f"cmd-r13-c0-{uuid.uuid4().hex[:8]}"
     p0 = _payload(info_a, c0, "echo c0")
@@ -275,9 +275,9 @@ def test_r13_fixture_off_refuses_new_dispatch_and_replays_finished_run(backend, 
     assert first.status_code == 200, first.text
     receipt = first.json()["receipt"]
 
-    api = reload_api(backend, fixture=False)
-    client = TestClient(api.app)
-    assert api.engine_protocol.executor is None
+    engine = start_engine(backend, fixture=False)
+    client = engine.client
+    assert client.get("/health/ready").json()["adapters"] == DISABLED
     info_b = _protocol(client, "r13-b")  # read and approve keep working
     c1 = f"cmd-r13-c1-{uuid.uuid4().hex[:8]}"
     p1 = _payload(info_b, c1, "echo c1")
@@ -304,21 +304,22 @@ def test_r13_fixture_off_refuses_new_dispatch_and_replays_finished_run(backend, 
     )
     assert task["status"] == "pending"
 
-    api = reload_api(backend, fixture=True)  # same approval still works once the fixture is on
-    client = TestClient(api.app)
+    engine = start_engine(backend, fixture=True)  # same approval still works once the fixture is on
+    client = engine.client
+    before = executed_count(client, AUTH_HEADERS, info_b["protocol_id"])
     done = _submit(client, p1)
     assert done.status_code == 200, done.text
-    assert len(api.engine_protocol.executor.executed_runs) == 1
+    assert executed_count(client, AUTH_HEADERS, info_b["protocol_id"]) - before == 1
 
 
 def test_fixture_off_refuses_execute_and_commandless_submit_without_consuming_approval(
-    backend, reload_api
+    backend, start_engine
 ):
     # P4 retires both routes: R05 answers 410 legacy_route_removed and 400 command_id_required,
     # whatever the fixture flag says. No run row, approval not consumed. The 503 executor_disabled
     # rule stays tested through a submit with a command_id (R13 above and the last lines here).
-    api = reload_api(backend, fixture=False)
-    client = TestClient(api.app)
+    engine = start_engine(backend, fixture=False)
+    client = engine.client
     info = _protocol(client, "r13-legacy")
 
     c1 = f"cmd-r13-legacy-{uuid.uuid4().hex[:8]}"
@@ -351,9 +352,9 @@ def test_fixture_off_refuses_execute_and_commandless_submit_without_consuming_ap
 
 
 # --------------------------------------------------------------------------- 2.5 health
-def test_health_fixture_on_reports_mock_store_schema_and_owner(reload_api):
-    api = reload_api(None, fixture=True)
-    r = TestClient(api.app).get("/health/ready")
+def test_health_fixture_on_reports_mock_store_schema_and_owner(start_engine):
+    engine = start_engine(fixture=True)
+    r = engine.client.get("/health/ready")
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["status"] == "ready"
@@ -362,8 +363,8 @@ def test_health_fixture_on_reports_mock_store_schema_and_owner(reload_api):
     assert "engine_url" in body and "router_url" in body
     assert body["fixture"] is True
     assert set(body["checks"]) == {"store", "schema", "owner"}
-    epoch = api.command_ledger.owner_epoch
-    assert isinstance(epoch, int) and epoch >= 1
+    epoch = body["checks"]["owner"]["epoch"]
+    assert isinstance(epoch, int) and epoch == 1  # the first owner of a new in-memory ledger
     assert body["checks"] == {
         "store": {"ok": True, "backend": "sqlite"},
         "schema": {"ok": True, "expected": 2, "found": 2},
@@ -372,15 +373,15 @@ def test_health_fixture_on_reports_mock_store_schema_and_owner(reload_api):
     assert body["adapters"] == [{"name": "mock", "version": "1", "ready": True}]
 
 
-def test_health_fixture_off_reports_disabled_adapter(backend, reload_api):
-    api = reload_api(backend, fixture=False)
-    r = TestClient(api.app).get("/health/ready")
+def test_health_fixture_off_reports_disabled_adapter(backend, start_engine):
+    engine = start_engine(backend, fixture=False)
+    r = engine.client.get("/health/ready")
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["status"] == "ready"
     assert body["fixture"] is False
     assert set(body["checks"]) == {"store", "schema", "owner"}
-    epoch = api.command_ledger.owner_epoch
+    epoch = _stored_owner_epoch(backend)
     assert isinstance(epoch, int) and epoch >= 1
     assert body["checks"] == {
         "store": {"ok": True, "backend": backend.name},
@@ -427,9 +428,9 @@ def _break_store(backend, which="ledger"):
             os.remove(target + suffix)
 
 
-def test_health_not_ready_when_the_ledger_store_is_lost(backend, reload_api):
-    api = reload_api(backend, fixture=False)
-    client = TestClient(api.app)
+def test_health_not_ready_when_the_ledger_store_is_lost(backend, start_engine):
+    engine = start_engine(backend, fixture=False)
+    client = engine.client
     assert client.get("/health/ready").status_code == 200
     _break_store(backend, "ledger")
     r = client.get("/health/ready")
@@ -444,17 +445,17 @@ def test_health_not_ready_when_the_ledger_store_is_lost(backend, reload_api):
     assert body["service"] == "veta-engine" and "engine_url" in body and "router_url" in body
     assert "adapters" in body and body["fixture"] is False
     for leak in (str(backend.ledger_db), str(backend.engine_db), "postgres@", "127.0.0.1:"):
-        assert leak not in r.text
+        assert leak not in r.text.replace(engine.base_url, "")  # its own address is no leak
     if backend.name == "sqlite":
         assert not os.path.exists(backend.ledger_db), "health must never recreate a lost file"
 
 
-def test_health_not_ready_when_the_protocol_store_file_is_lost(tmp_path, reload_api):
+def test_health_not_ready_when_the_protocol_store_file_is_lost(tmp_path, start_engine):
     from conftest import _Backend
 
     backend = _Backend("sqlite", tmp_path, None)
-    api = reload_api(backend, fixture=False)
-    client = TestClient(api.app)
+    engine = start_engine(backend, fixture=False)
+    client = engine.client
     assert client.get("/health/ready").status_code == 200
     _break_store(backend, "protocol")
     r = client.get("/health/ready")
@@ -468,9 +469,9 @@ def test_health_not_ready_when_the_protocol_store_file_is_lost(tmp_path, reload_
     assert not os.path.exists(backend.engine_db)
 
 
-def test_health_live_is_unchanged(reload_api):
-    api = reload_api(None, fixture=True)
-    r = TestClient(api.app).get("/health/live")
+def test_health_live_is_unchanged(start_engine):
+    engine = start_engine(fixture=True)
+    r = engine.client.get("/health/live")
     assert r.status_code == 200
     assert r.json()["status"] == "live"
 
@@ -509,13 +510,14 @@ def test_readmes_describe_the_fail_closed_config():
     assert "VETA_ENGINE_LEDGER_DB" in readme and "127.0.0.1" in readme
 
 
-def test_health_ready_has_zero_side_effects_on_sqlite_files(tmp_path, reload_api):
+def test_health_ready_has_zero_side_effects_on_sqlite_files(tmp_path, start_engine):
     """Contract 2.5: no file is created or touched by a probe (WAL sidecars included)."""
     from conftest import _Backend
 
     backend = _Backend("sqlite", tmp_path, None)
-    api = reload_api(backend, fixture=False)
-    client = TestClient(api.app)
+    engine = start_engine(backend, fixture=False, run=watched_engine)  # not probed before the snapshot
+    assert engine.returncode is None, "the engine did not start"
+    client = engine.client
 
     def snapshot():
         return {
@@ -529,13 +531,14 @@ def test_health_ready_has_zero_side_effects_on_sqlite_files(tmp_path, reload_api
 
 
 @pytest.mark.parametrize("present", ["-shm", "-wal"])
-def test_health_ready_leaves_a_partial_sidecar_pair_alone(tmp_path, reload_api, present):
+def test_health_ready_leaves_a_partial_sidecar_pair_alone(tmp_path, start_engine, present):
     """Contract 2.5: with only one WAL sidecar left over, a probe must not create the other."""
     from conftest import _Backend
 
     backend = _Backend("sqlite", tmp_path, None)
-    api = reload_api(backend, fixture=False)
-    client = TestClient(api.app)
+    engine = start_engine(backend, fixture=False, run=watched_engine)  # not probed before the snapshot
+    assert engine.returncode is None, "the engine did not start"
+    client = engine.client
     for target in (backend.engine_db, backend.ledger_db):
         open(target + present, "ab").close()  # a leftover half of the pair
 

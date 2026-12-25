@@ -125,3 +125,74 @@ def running_engine(settings=None):
             yield engine
         finally:
             _stop(process)
+
+
+def store_settings(backend):
+    """The settings that put an engine on the store of a conftest backend."""
+    if backend.name == "postgres":
+        return {"VETA_ENGINE_DSN": backend.dsn}
+    return {"VETA_ENGINE_DB": backend.engine_db, "VETA_ENGINE_LEDGER_DB": backend.ledger_db}
+
+
+class WatchedEngine(LiveEngine):
+    returncode = None  # set if the engine ended before it answered
+    output = ""  # what the engine printed; complete after the with block
+
+
+@contextlib.contextmanager
+def watched_engine(settings=None, probe="/health/live"):
+    """Start one engine; yield it as soon as it answers `probe` with 200 or has exited.
+
+    For tests about the start itself. Unlike running_engine, a refusal to start is a result and
+    not an error, and nothing calls /health/ready before the test does.
+    """
+    port = _free_port()
+    engine = WatchedEngine(f"http://127.0.0.1:{port}")
+    env = {key: value for key, value in os.environ.items() if key not in STORE_SETTINGS}
+    env.update(settings or {})
+    env["VETA_ENGINE_URL"] = engine.base_url
+    override = os.environ.get("VETA_ENGINE_TEST_CMD")
+    command = shlex.split(override) if override else [
+        sys.executable, "-m", "uvicorn", "veta_engine.api:app",
+        "--host", "127.0.0.1", "--port", str(port),
+    ]
+    with engine.client, tempfile.TemporaryFile() as log:
+        process = subprocess.Popen(
+            command,
+            cwd=ENGINE_ROOT,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            deadline = time.monotonic() + START_TIMEOUT_S
+            while True:
+                engine.returncode = process.poll()
+                if engine.returncode is not None:
+                    break
+                with contextlib.suppress(httpx.HTTPError):
+                    if engine.client.get(probe, timeout=2).status_code == 200:
+                        break
+                if time.monotonic() > deadline:
+                    raise RuntimeError(
+                        f"engine neither answered {probe} nor exited in {START_TIMEOUT_S} s\n{_output(log)}"
+                    )
+                time.sleep(0.05)
+            yield engine
+        finally:
+            _stop(process)
+            engine.output = _output(log)
+
+
+def refused_start(settings=None):
+    """(exit code, output) of an engine that refuses to start, or None if it came up."""
+    with watched_engine(settings) as engine:
+        pass
+    return None if engine.returncode is None else (engine.returncode, engine.output)
+
+
+def last_line(output):
+    lines = output.strip().splitlines()
+    return lines[-1] if lines else ""
