@@ -1,5 +1,5 @@
 import type { PlanDay, PlanRules, StudyBlock } from './model';
-import { clock, dayPosition } from './model';
+import { clock, dayPosition, shortName, wrapName } from './model';
 import styles from './DayColumns.module.css';
 
 /**
@@ -17,6 +17,7 @@ export function DayColumns({
   height,
   active,
   names,
+  letter = 7.25,
   quiet,
 }: {
   days: readonly PlanDay[];
@@ -31,6 +32,8 @@ export function DayColumns({
   active: string | null;
   /** Writes names into the boxes. Leave it out where a column is too narrow to read. */
   names?: (taskId: string) => string;
+  /** The width of one letter, in pixels. */
+  letter?: number;
   /** Blocks of practice, which has no weight, step back. */
   quiet: (taskId: string) => boolean;
 }) {
@@ -47,15 +50,14 @@ export function DayColumns({
     width: Math.max(1, Math.round(wide) - 1),
     height: Math.max(2, Math.round(y(end) - y(start)) - 1),
   });
-  const letters = Math.floor((wide - 12) / 7.25);
-  const fit = (text: string) => (text.length > letters ? `${text.slice(0, letters - 1)}…` : text);
-  const title = (place: { x: number; y: number; height: number }, lines: string[]) => {
+  const letters = Math.floor((wide - 12) / letter);
+  const title = (place: { x: number; y: number; height: number }, lines: string[], strong = 1) => {
     if (!names || letters < 6) return null;
     return lines
       .filter((_, index) => place.height >= 18 + index * 16)
       .map((line, index) => (
-        <text key={index} x={place.x + 6} y={place.y + 14 + index * 16} data-line={index}>
-          {fit(line)}
+        <text key={index} x={place.x + 6} y={place.y + 14 + index * 16} data-strong={index < strong || undefined}>
+          {shortName(line, letters)}
         </text>
       ));
   };
@@ -85,6 +87,9 @@ export function DayColumns({
       ))}
       {blocks.map((block) => {
         const place = box(block.start, block.end);
+        const name = names?.(block.taskId) ?? '';
+        const lines = place.height >= 50 ? wrapName(name, letters) : [name];
+        const time = `${clock(block.start)}–${clock(block.end)}`;
         return (
           <g
             key={`${block.taskId}-${block.start}`}
@@ -93,7 +98,7 @@ export function DayColumns({
             data-active={active === block.taskId || undefined}
           >
             <rect {...place} />
-            {title(place, [names?.(block.taskId) ?? '', `${clock(block.start)}–${clock(block.end)}`])}
+            {title(place, [...lines, time], lines.length)}
           </g>
         );
       })}

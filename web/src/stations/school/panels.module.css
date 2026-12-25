@@ -9,8 +9,10 @@
 
 .next {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 16px;
+  justify-content: space-between;
 }
 
 .next li {
@@ -106,12 +108,22 @@
 
 .dials {
   display: grid;
+  flex: 1;
+  align-content: space-evenly;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
+.blocks {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
 .blocks li {
   display: grid;
+  flex: 1;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   padding: 4px 0;
@@ -145,7 +157,7 @@
 
 .planned li {
   display: grid;
-  grid-template-columns: 80px minmax(0, 1fr);
+  grid-template-columns: 11ch minmax(0, 1fr);
   gap: 8px;
   padding: 4px 0;
 }
@@ -185,4 +197,49 @@
 
 .next [data-first] .when {
   color: var(--text-primary);
+}
+
+.foot {
+  margin-top: auto;
+}
+
+.next[data-empty] {
+  color: var(--text-tertiary);
+}
+
+.next[data-empty] > * + * {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.blank {
+  border-bottom: 1px dashed var(--border-hairline-strong);
+  line-height: 24px;
+}
+
+/* Without courses the dials stand in one row, see SchoolStation.module.css. */
+@media (width > 1180px) {
+  .dials[data-empty] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (width < 2400px) {
+  .blocks li[data-wide] {
+    display: none;
+  }
+}
+
+@media (width >= 2400px) {
+  .load figure {
+    flex: 1;
+  }
+
+  .load figure > [aria-hidden] {
+    --name: 200px;
+    --figure: 56px;
+
+    flex: 1;
+    align-content: space-between;
+  }
 }

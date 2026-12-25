@@ -76,8 +76,23 @@ describe('School runway', () => {
   it('does not offer the sample over a denied read', () => {
     show({ readState: 'denied' });
     expect(screen.queryByTestId('school-show-sample')).toBeNull();
-    press('school.showSample');
+    expect(press('school.showSample')).toEqual({ ok: false, reason: 'Access denied' });
     expect(screen.queryByTestId('school-rows')).toBeNull();
+  });
+
+  it.each([
+    ['denied', 'Access denied'],
+    ['unavailable', 'Nothing was read'],
+    ['empty', 'Nothing was read'],
+  ] as const)('starts and moves nothing by name while the screen is %s', (readState, reason) => {
+    show({ readState });
+    expect(press('school.lockFocus', 'sch-1')).toEqual({ ok: false, reason });
+    expect(press('school.moveBlock', '0')).toEqual({ ok: false, reason });
+    expect(press('school.restoreBlocks')).toEqual({ ok: false, reason });
+    for (const name of ['askEndFocus', 'stayInFocus', 'endFocus', 'closeTask', 'hideSample']) {
+      expect(press(`school.${name}`), name).toMatchObject({ ok: false });
+    }
+    expect(sessionStorage.getItem('vetaos.school.focus')).toBeNull();
   });
 
   it('gives a row of the owner no invented weight, hours or time', () => {
@@ -96,6 +111,33 @@ describe('School runway', () => {
       ok: false,
       reason: 'No study block is planned for it',
     });
+  });
+
+  const importDue = (schoolDueItems: unknown[]) =>
+    act(() => {
+      (window.__vetaDomains as { importSnapshot: (s: unknown) => void }).importSnapshot({ schoolDueItems });
+    });
+  const mine = { course: 'ZZ-900', text: 'My task', meta: 'ZZ-900', done: false, dueOffset: 2 };
+
+  it('never says that all lands on time while a task has unknown hours', () => {
+    show();
+    importDue([{ ...mine, id: 'mine' }]);
+    const runway = screen.getByTestId('school-runway');
+    const answer = within(runway).getByRole('figure', { name: 'Work that does not fit' });
+    expect(answer).toHaveTextContent('not known');
+    expect(answer).not.toHaveTextContent(/\d|clear/);
+    expect(screen.getByTestId('school-forecast')).not.toHaveTextContent('Every dated task lands on time');
+    expect(screen.getByTestId('school-uncounted')).toHaveTextContent('1 task is not counted');
+    expect(screen.getByTestId('school-row-mine')).toHaveTextContent('hours not known');
+  });
+
+  it('keeps the sample exam and its topics away from a row of the owner with the same id', () => {
+    show();
+    importDue([{ ...mine, id: 'sch-6' }]);
+    const exam = screen.getByTestId('school-exam');
+    expect(exam).toHaveAttribute('data-state', 'unknown');
+    expect(exam).toHaveTextContent('No exam with a date in the example rows');
+    expect(exam).not.toHaveTextContent(/Kraken|My task|%/);
   });
 
   it('moves a block out of an hour the owner refuses, and undoes it', () => {
@@ -134,6 +176,69 @@ describe('School runway', () => {
     expect(screen.queryByTestId('school-focus')).toBeNull();
     fireEvent.click(within(screen.getByTestId('school-rows')).getByText(task));
     expect(screen.getByTestId('school-inspector')).toHaveTextContent('Work left0.8 h');
+  });
+
+  it('asks also when the end of the lock is pressed by name', () => {
+    show();
+    press('school.lockFocus', 'sch-4');
+    const stored = sessionStorage.getItem('vetaos.school.focus');
+    expect(press('school.endFocus')).toEqual({
+      ok: false,
+      reason: 'The block is not over, so it asks first',
+    });
+    expect(press('school.lockFocus', 'sch-1')).toEqual({ ok: false, reason: 'A focus lock is running' });
+    expect(sessionStorage.getItem('vetaos.school.focus')).toBe(stored);
+    expect(press('school.askEndFocus')).toEqual({ ok: true });
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(press('school.endFocus')).toEqual({ ok: true });
+    expect(screen.queryByTestId('school-focus')).toBeNull();
+  });
+
+  it('finishes a block that ran its full time in one press, and says what counts', () => {
+    show();
+    fireEvent.click(screen.getByTestId('school-focus-start'));
+    act(() => {
+      vi.advanceTimersByTime(61 * 60_000);
+    });
+    const focus = screen.getByTestId('school-focus');
+    expect(focus).toHaveTextContent('block complete');
+    expect(focus).toHaveTextContent('All 60 min count as worked.');
+    fireEvent.click(screen.getByTestId('school-focus-end'));
+    expect(screen.queryByTestId('school-focus')).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem('vetaos.school.focus')!).worked).toEqual({ 'sch-4': 60 });
+  });
+
+  it('opens the tab that was pressed once the lock is ended, and forgets it after Stay', () => {
+    show();
+    fireEvent.click(screen.getByTestId('school-focus-start'));
+    fireEvent.click(screen.getByTestId('school-tab-calendar'));
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+    fireEvent.click(screen.getByTestId('school-focus-end'));
+    fireEvent.click(screen.getByTestId('school-focus-confirm'));
+    expect(screen.getByTestId('school-runway')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('school-focus-start'));
+    fireEvent.click(screen.getByTestId('school-tab-calendar'));
+    fireEvent.click(screen.getByTestId('school-focus-confirm'));
+    expect(screen.getByTestId('school-calendar')).toBeInTheDocument();
+  });
+
+  it('leaves Escape to a dialog that lies over the screen', () => {
+    show();
+    fireEvent.click(screen.getByTestId('school-row-sch-6').querySelector('button')!);
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    const field = dialog.appendChild(document.createElement('input'));
+    // fireEvent gives false when somebody prevented the default, which is what closes a dialog.
+    expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(true);
+    expect(screen.getByTestId('school-inspector')).toBeInTheDocument();
+    dialog.remove();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByTestId('school-inspector')).toBeNull();
+  });
+
+  it('has no named actions in the copy that fades out', () => {
+    show({ readState: 'local', isExiting: true });
+    expect(listActions().filter((name) => name.startsWith('school.'))).toEqual([]);
   });
 
   it('keeps the lock when the screen is left and opened again, with ids and times only', () => {

@@ -12,12 +12,18 @@ import {
   dayPosition,
   dayStart,
   descent,
+  hoursByTask,
+  isFull,
   laterTasks,
   leadDays,
   makePlan,
   nextBlocks,
+  nextExam,
+  shortName,
   toTask,
+  uncounted,
   untilText,
+  wrapName,
   type PlanRules,
   type SchoolTask,
 } from '../model';
@@ -177,5 +183,47 @@ describe('School sample data', () => {
     );
     expect(plan.crunch!.short).toBeGreaterThan(0);
     expect(new Set(nextBlocks(plan, tasks).map((next) => next.task.id)).size).toBe(3);
+  });
+
+  it('does not call a day full, or a crunch, when no work is in it', () => {
+    // Half an hour a day is free, and nothing is due.
+    const narrow: PlanRules = { ...RULES, from: 540, to: 570 };
+    const plan = makePlan([], {}, narrow, NOW);
+    expect(plan.days[1]).toMatchObject({ usable: 0.5, planned: 0 });
+    expect(isFull(plan.days[1]!)).toBe(false);
+    expect(plan.crunch).toBeNull();
+  });
+
+  it('takes the first exam ahead, and only one of the example rows', () => {
+    const exams = [
+      { taskId: 'past', topics: [] },
+      { taskId: 'far', topics: [] },
+      { taskId: 'near', topics: [] },
+      { taskId: 'mine', topics: [] },
+    ];
+    const tasks = [
+      task('past', -1, 1),
+      task('far', 9, 1),
+      task('near', 3, 1),
+      task('mine', 1, null, { provenance: 'local' }),
+    ];
+    expect(nextExam(exams, tasks, NOW)?.task.id).toBe('near');
+    expect(nextExam(exams, [tasks[0]!, tasks[3]!], NOW)).toBeNull();
+  });
+
+  it('counts dated tasks without hours, and sums the planned hours by task', () => {
+    const tasks = [task('a', 2, 3), task('b', 2, null), task('c', null, null)];
+    expect(uncounted(tasks)).toBe(1);
+    const plan = makePlan(tasks, {}, RULES, NOW);
+    expect(hoursByTask(plan, dayStart(NOW), addDays(dayStart(NOW), 7))).toEqual([
+      { id: 'a', planned: 3, left: 3, short: 0 },
+    ]);
+  });
+
+  it('shortens a name at its colon or at a word, never inside one', () => {
+    expect(shortName('Map 5: Isle of Nowhere', 30)).toBe('Map 5: Isle of Nowhere');
+    expect(shortName('Map 5: Isle of Nowhere', 12)).toBe('Map 5');
+    expect(shortName('Box kite build report', 12)).toBe('Box kite…');
+    expect(wrapName('Map 5: Isle of Nowhere', 18)).toEqual(['Map 5: Isle of', 'Nowhere']);
   });
 });

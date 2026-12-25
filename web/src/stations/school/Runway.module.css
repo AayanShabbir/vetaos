@@ -39,6 +39,10 @@
   min-height: 560px;
 }
 
+.plot[data-empty] {
+  min-height: 320px;
+}
+
 .art {
   position: absolute;
   inset: 0;
@@ -134,6 +138,18 @@
   filter: var(--deck-glow, none);
 }
 
+/* Each slope carries its own name, on the ground of the panel so that no line runs through it. */
+.art .slopeName {
+  fill: var(--text-secondary);
+  stroke: var(--hv-surface);
+  stroke-width: 4;
+  paint-order: stroke;
+}
+
+.art .slopeName[data-active] {
+  fill: var(--hv-accent);
+}
+
 .slope .short {
   stroke: var(--hv-status-attention);
   stroke-width: 2;
@@ -191,8 +207,15 @@
 }
 
 .art .missing {
-  fill: var(--text-tertiary);
+  fill: var(--text-secondary);
+  stroke: var(--hv-surface);
+  stroke-width: 12;
   text-anchor: middle;
+  paint-order: stroke;
+}
+
+.art .missing[data-on='strip'] {
+  stroke: var(--hv-panel-elevated);
 }
 
 .art .laterName {
@@ -242,8 +265,9 @@
   text-anchor: middle;
 }
 
+/* A full day is not a question to the owner, so it is not amber. The crunch is. */
 .art .loads text[data-full] {
-  fill: var(--hv-status-attention);
+  fill: var(--text-primary);
 }
 
 .now path {
@@ -402,14 +426,42 @@
 }
 
 .key [data-mark='full']::before {
-  color: var(--hv-status-attention);
+  color: var(--text-primary);
   line-height: 12px;
-  content: '◆';
+  content: '■';
 }
 
 .key .count {
   display: none;
   margin-left: auto;
+}
+
+/* The answer is the largest thing on the screen. When it is not known it does not shout. */
+.answer > figure > span {
+  --deck-unknown-size: var(--type-display-size);
+
+  font-size: calc(var(--type-display-size) * 1.6);
+  line-height: 48px;
+}
+
+@media (width >= 2400px) {
+  .answer > figure {
+    flex-basis: 304px;
+  }
+
+  .answer > figure > span {
+    font-size: calc(var(--type-display-size) * 2.4);
+    line-height: 72px;
+  }
+
+  .words strong {
+    font-size: var(--type-title-size);
+  }
+}
+
+.answer > figure > span[data-known='false'] {
+  line-height: 32px;
+  filter: none;
 }
 
 @container (width > 860px) {
