@@ -1,4 +1,5 @@
-Body mesh for the VetaOS body hologram: body.json, body-low.bin, body-mid.bin, body-high.bin
+Body mesh for the VetaOS body hologram: body.json, body-low.bin, body-mid.bin, body-high.bin,
+body-relief.webp
 
 Made by scripts/assets/body/build_body.py from data of the MakeHuman project:
   makehuman/data/3dobjs/base.obj, makehuman/data/targets/**/*.target (the ones named in cage.py),

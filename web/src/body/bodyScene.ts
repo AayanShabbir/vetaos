@@ -3,15 +3,19 @@ import {
   fetchBodyHead,
   fetchBodyLevel,
   NONE_REGION,
+  RELIEF_CHARTS,
   type BodyHead,
   type DecodedBody,
   type Skin,
 } from './bodyAsset';
 import { createBodyBloom } from './bodyBloom';
+import { findEmitters, shine, type Emitter } from './bodyLight';
 import { bodyLayout, rungs, type Box } from './bodyLayout';
 import { beatAt, stanceAt, stand, type Vec3 } from './bodyMotion';
 import { BODY_COLORS, linear } from './bodyPalette';
+import { fetchRelief } from './bodyRelief';
 import * as shaders from './bodyShaders';
+import { share } from './bodyFacts';
 import { REGION_IDS, type BodyState, type BodyView, type RegionId } from './bodyTypes';
 import type { Disposable, Geometry, Material, Object3D, ThreeLike } from './threeLike';
 
@@ -20,6 +24,9 @@ const SLOTS = NONE_REGION + 1;
 const MAX_PIXELS = 3440 * 1440;
 const SAMPLES = 4;
 const SWEEP_MS = 2600;
+const DUST = 1100;
+const CONE_SIDES = 72;
+const FLOOR_CELLS = 48;
 const TURN = { front: 0, side: -Math.PI / 2, back: Math.PI } as const;
 const VIEWS = ['front', 'side', 'back'] as const;
 const HEART: Vec3 = [0.28, 12.75, 1.1];
@@ -49,6 +56,7 @@ export interface BodyStats {
   points: number;
   targetBytes: number;
   meshBytes: number;
+  textureBytes: number;
   level: string;
   pixels: [number, number];
 }
@@ -104,7 +112,10 @@ export function createBodyScene(
   const now = new Float32Array(SLOTS * 4);
   const was = new Float32Array(SLOTS * 4);
   const picks = new Float32Array(SLOTS);
-  now.set([0, 0, 1, 0], NONE_REGION * 4);
+  const hurt = new Float32Array(SLOTS * 2);
+  const spots = new Float32Array(shaders.EMITTERS * 4);
+  const tints = new Float32Array(shaders.EMITTERS * 3);
+  now.set([0, 0, 1, 1], NONE_REGION * 4);
   was.set(now);
   const u = {
     uReach: { value: 10 },
@@ -114,6 +125,15 @@ export function createBodyScene(
     uNow: { value: now },
     uWas: { value: was },
     uPick: { value: picks },
+    uHurt: { value: hurt },
+    uEmit: { value: spots },
+    uEmitColor: { value: tints },
+    uEye: { value: [0, 8, 50] as Vec3 },
+    uTime: { value: 0 },
+    tRelief: { value: null as unknown },
+    uChart: { value: new Float32Array(12) },
+    uReliefSize: { value: [1, 1, 1] as Vec3 },
+    uReliefOn: { value: 0 },
     uPicking: { value: 0 },
     uLevel: { value: 0 },
     uPixel: { value: 1 },
@@ -164,6 +184,12 @@ export function createBodyScene(
     'position',
     new three.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), 2),
   );
+  const floorShape = own(new three.BufferGeometry());
+  floorShape.setAttribute('position', new three.BufferAttribute(tiles(FLOOR_CELLS), 2));
+  const coneShape = own(new three.BufferGeometry());
+  coneShape.setAttribute('position', new three.BufferAttribute(tube(CONE_SIDES), 3));
+  const dustShape = own(new three.BufferGeometry());
+  dustShape.setAttribute('position', new three.BufferAttribute(scatter(DUST), 4));
   const bloom = own(createBodyBloom(three, renderer, screen, SAMPLES));
 
   const scene = new three.Scene();
@@ -177,7 +203,17 @@ export function createBodyScene(
   };
   const flat = { depthTest: false };
   put(new three.Mesh(screen, material(shaders.SCREEN_VERT, shaders.ROOM_FRAG, flat)));
-  put(new three.Mesh(plane, material(shaders.FLOOR_VERT, shaders.FLOOR_FRAG, { ...flat, side: three.DoubleSide })));
+  put(
+    new three.Mesh(floorShape, material(shaders.FLOOR_VERT, shaders.FLOOR_FRAG, { ...flat, side: three.DoubleSide })),
+  );
+  const beam = (side: unknown, volume: number, extra = {}) =>
+    put(
+      new three.Mesh(
+        coneShape,
+        material(shaders.CONE_VERT, shaders.CONE_FRAG, { side, ...extra }, { uVolume: { value: volume } }),
+      ),
+    );
+  beam(three.BackSide, 1, flat);
   const empty = own(new three.BufferGeometry());
   const shell = (value: number) => ({ uShell: { value } });
   const back = put(
@@ -201,6 +237,8 @@ export function createBodyScene(
   cover.onBeforeRender = (r) => r.clearDepth();
   const front = put(new three.Mesh(empty, material(shaders.BODY_VERT, shaders.SURFACE_FRAG, {}, shell(0))));
   const dots = put(new three.Points(empty, material(shaders.DOT_VERT, shaders.DOT_FRAG, {}, shell(0))));
+  put(new three.Points(dustShape, material(shaders.DUST_VERT, shaders.DUST_FRAG)));
+  beam(three.FrontSide, 0);
   const sweep = put(
     new three.Mesh(plane, material(shaders.SWEEP_VERT, shaders.SWEEP_FRAG, { side: three.DoubleSide })),
   );
@@ -216,9 +254,13 @@ export function createBodyScene(
   let shapes: Geometry[] = [];
   let shapesOwned: Disposable[] = [];
   let meshBytes = 0;
+  let reliefBytes = 0;
+  let emitters: Emitter[] = [];
   let level = -1;
   const blobs: ArrayBuffer[] = [];
   let loading = false;
+  /** A finer level could not be read: stay with what is there and do not ask again each frame. */
+  let stuck = false;
 
   let data: BodyState | null = null;
   let picked: RegionId | null = null;
@@ -264,12 +306,57 @@ export function createBodyScene(
       return made;
     });
     const dotShape = body.dots ? shape(attributes(body.dots)) : empty;
-    if (body.dots) dots.geometry = dotShape;
+    if (body.dots) {
+      dots.geometry = dotShape;
+      emitters = findEmitters(body.dots, head.reach, head.ground);
+      light();
+    }
     shapesOwned = [...shapes, dotShape];
     meshBytes =
       skin.count * 24 + body.levels.reduce((sum, l) => sum + l.index.byteLength, 0) + (body.dots?.count ?? 0) * 24;
     level = -1;
     dirty = true;
+  };
+
+  const loadRelief = async (from: BodyHead) => {
+    try {
+      const map = await fetchRelief(from, stop.signal);
+      if (gone) return;
+      const texture = own(new three.DataTexture(map.data, map.width, map.height));
+      texture.generateMipmaps = true;
+      texture.minFilter = three.LinearMipmapLinearFilter;
+      texture.magFilter = three.LinearFilter;
+      texture.anisotropy = 4;
+      texture.needsUpdate = true;
+      reliefBytes = Math.round((map.data.length * 4) / 3);
+      u.tRelief.value = texture;
+      u.uChart.value.set(RELIEF_CHARTS.flatMap((name) => from.relief.charts[name]));
+      u.uReliefSize.value = [map.width, map.height, from.relief.density];
+      u.uReliefOn.value = 1;
+      dirty = true;
+    } catch (error) {
+      // Tendons and grain are extra: without them the body still shows every fact.
+      if (!stop.signal.aborted) console.warn('The relief map did not load', error);
+    }
+  };
+
+  /** Sets what the hot muscles throw on the floor, the dust and each other. */
+  const light = () => {
+    const passed = (y: number) => clamp((y - u.uSweep.value + 0.25) / 0.5, 0, 1);
+    shine(
+      emitters,
+      (region, y) => {
+        const t = passed(y);
+        const mix = (a: number, b: number) => a + (b - a) * t;
+        return {
+          strain: mix(was[region * 4]! * was[region * 4 + 2]!, now[region * 4]! * now[region * 4 + 2]!),
+          injured: mix(hurt[region * 2 + 1]!, hurt[region * 2]!),
+        };
+      },
+      { ember: u.uEmber.value, emberHot: u.uEmberHot.value, red: u.uRed.value },
+      spots,
+      tints,
+    );
   };
 
   /** How much detail the figure needs at its height on the screen. */
@@ -278,13 +365,14 @@ export function createBodyScene(
     return tall < 260 ? 0 : tall < 620 ? 1 : 2;
   };
   const load = async () => {
-    if (loading || gone) return;
+    if (loading || gone || stuck) return;
     loading = true;
     try {
       if (!head) {
         head = await fetchBodyHead(stop.signal);
         if (picked) bringIntoView(picked); // chosen before the shape was known
         eye.yaw = eye.yawTo;
+        void loadRelief(head);
       }
       u.uReach.value = head.reach;
       u.uGround.value = head.ground;
@@ -296,7 +384,13 @@ export function createBodyScene(
         }
       }
     } catch (error) {
-      if (!stop.signal.aborted) options.onFail?.(error);
+      if (stop.signal.aborted) return;
+      if (!shapes.length) {
+        options.onFail?.(error);
+        return;
+      }
+      stuck = true;
+      console.warn('A finer body did not load; the coarser one stays', error);
     } finally {
       loading = false;
     }
@@ -306,16 +400,21 @@ export function createBodyScene(
   const place = () => {
     const h = tall();
     const half = Math.tan((FOV * Math.PI) / 360);
-    const distance = (h * 0.585) / half / eye.zoom;
+    // The label strip under the feet and the words above the head take their height from the figure.
+    const { dock, crown: above } = bodyLayout(width, height);
+    const free = 1 - (dock + above) / height;
+    const distance = (h * 0.585) / half / eye.zoom / free;
     const near = clamp((eye.zoom - 1) / 1.6, 0, 1);
     const mark = picked && head ? head.anchors[picked].at[1] - head.ground : h * 0.62;
-    const y = h * 0.475 * (1 - near) + clamp(mark, h * 0.18, h * 0.88) * near;
+    const lift = ((dock - above) / height) * half * distance;
+    const y = h * 0.475 * (1 - near) + clamp(mark, h * 0.18, h * 0.88) * near - lift;
     const pitch = TILT + eye.pitch;
-    camera.position.set(
+    u.uEye.value = [
       Math.sin(-eye.yaw) * Math.cos(pitch) * distance,
       y + Math.sin(pitch) * distance,
       Math.cos(eye.yaw) * Math.cos(pitch) * distance,
-    );
+    ];
+    camera.position.set(...u.uEye.value);
     camera.lookAt(0, y, 0);
     camera.updateMatrixWorld();
     u.uDepthMid.value = distance;
@@ -352,10 +451,10 @@ export function createBodyScene(
       .sort((a, b) => b.face + (b.x > width / 2 ? 0.05 : 0) - a.face - (a.x > width / 2 ? 0.05 : 0))[0]!;
   };
 
-  const drawGauges = (share: number) => {
+  const drawGauges = (part: number) => {
     const layout = bodyLayout(width, height);
     const from = gaugeFrom;
-    const to: [number | null, number | null] = [data?.overall.recovered ?? null, data?.overall.strain ?? null];
+    const to: [number | null, number | null] = [share(data?.overall.recovered), share(data?.overall.strain)];
     const spots: number[] = [];
     const paint: number[] = [];
     const px = (v: number) => Math.round(v * dpr) / dpr;
@@ -366,20 +465,20 @@ export function createBodyScene(
       spots.push(l, b, r, b, r, t, l, b, r, t, l, t);
       for (let i = 0; i < 6; i += 1) paint.push(...color, light);
     };
-    const one = 1;
+    const one = Math.max(1, Math.round(height / 700)); // rungs grow with the stage
     const gauge = (area: Box, value: number | null, before: number | null, hot: boolean, inward: 1 | -1) => {
-      const shown = value === null ? null : (before ?? 0) + (value - (before ?? 0)) * share;
+      const shown = value === null ? null : (before ?? 0) + (value - (before ?? 0)) * part;
       const outer = inward === 1 ? area.x : area.x + area.width;
       const line = (reach: number, y: number, h: number, color: Vec3, light: number, skip = 0) =>
         box(inward === 1 ? outer + skip : outer - skip - reach, y, reach, h, color, light);
-      rungs().forEach((v, i) => {
+      rungs(layout.rungs).forEach((v, i) => {
         const y = area.y + area.height * (1 - v);
         const long = i % 8 === 0;
         const reach = area.width * (long ? 1 : 0.72);
         if (shown === null) {
           // Unknown: only a sparse row of dots, no level.
           if (i % 3 === 0)
-            for (let k = 0; k < 4; k += 1) line(1.5, y, 1.5, u.uSteel.value, 0.22, k * area.width * 0.24);
+            for (let k = 0; k < 4; k += 1) line(one * 1.5, y, one * 1.5, u.uSteel.value, 0.22, k * area.width * 0.24);
           return;
         }
         const lit = v <= shown + 1e-6;
@@ -414,6 +513,12 @@ export function createBodyScene(
     gaugeShape.setAttribute('paint', new three.BufferAttribute(new Float32Array(paint), 4));
   };
 
+  /** The new values become the old ones. */
+  const settle = () => {
+    was.set(now);
+    for (let i = 0; i < SLOTS; i += 1) hurt[i * 2 + 1] = hurt[i * 2]!;
+  };
+
   let gaugeKey = '';
   const tick = (time: number) => {
     if (gone || !running) return;
@@ -423,6 +528,7 @@ export function createBodyScene(
     if (!width || !height || (reduced && !dirty)) return;
     dirty = false;
     if (!reduced) clock += step;
+    u.uTime.value = clock;
 
     const follow = reduced ? 1 : 1 - Math.exp(-step * 7);
     eye.yaw += (eye.yawTo - eye.yaw) * follow;
@@ -434,17 +540,18 @@ export function createBodyScene(
     pickLight += ((picked ? 1 : 0) - pickLight) * (reduced ? 1 : 1 - Math.exp(-step * 12));
     u.uPicking.value = pickLight;
 
-    let share = 1;
+    let part = 1;
     if (sweepAt !== null) {
       const t = reduced ? 1 : clamp(((clock - sweepAt) * 1000) / SWEEP_MS, 0, 1);
-      share = ease(t);
+      part = ease(t);
       const h = tall();
       u.uSweep.value = h + 0.8 - (h + 1.6) * (t * t * (3 - 2 * t));
       u.uSweepOn.value = reduced ? 0 : Math.min(1, Math.min(t, 1 - t) * 8);
+      light();
       if (t >= 1) {
         sweepAt = null;
-        was.set(now);
-        gaugeFrom = [data?.overall.recovered ?? null, data?.overall.strain ?? null];
+        settle();
+        gaugeFrom = [share(data?.overall.recovered), share(data?.overall.strain)];
       }
     } else {
       u.uSweepOn.value = 0;
@@ -469,10 +576,10 @@ export function createBodyScene(
       skinned.forEach((mesh) => (mesh.visible = true));
     }
     if (body && wanted() >= blobs.length) void load();
-    const key = `${width}x${height}@${dpr}:${share}:${data?.overall.recovered}:${data?.overall.strain}:${data?.overall.usual}`;
+    const key = `${width}x${height}@${dpr}:${part}:${data?.overall.recovered}:${data?.overall.strain}:${data?.overall.usual}`;
     if (key !== gaugeKey) {
       gaugeKey = key;
-      drawGauges(share);
+      drawGauges(part);
     }
     core.visible = level >= 0 && data !== null;
 
@@ -515,22 +622,20 @@ export function createBodyScene(
     update(next) {
       const before = data;
       data = next;
+      dirty = true; // the usual range and the pulse are drawn from it, also when no muscle changed
       if (before && before.source.asOf === next.source.asOf && sameFacts(before, next)) return;
       // A sweep that was still running ends here, so no value is shown half old.
-      if (sweepAt !== null) was.set(now);
-      gaugeFrom = [before?.overall.recovered ?? null, before?.overall.strain ?? null];
+      if (sweepAt !== null) settle();
+      gaugeFrom = [share(before?.overall.recovered), share(before?.overall.strain)];
       let warm = 0;
       REGION_IDS.forEach((id, i) => {
-        const { strain, recovery, injured } = next.regions[id];
-        now.set(
-          [clamp(strain ?? 0, 0, 1), clamp(recovery ?? 0, 0, 1), strain === null && !injured ? 0 : 1, injured ? 1 : 0],
-          i * 4,
-        );
-        warm += clamp(strain ?? 0, 0, 1) / REGION_IDS.length;
+        const [strain, recovery] = [share(next.regions[id].strain), share(next.regions[id].recovery)];
+        now.set([strain ?? 0, recovery ?? 0, strain === null ? 0 : 1, recovery === null ? 0 : 1], i * 4);
+        hurt[i * 2] = next.regions[id].injured ? 1 : 0;
+        warm += (strain ?? 0) / REGION_IDS.length;
       });
       u.uWarm.value = u.uEmber.value.map((c) => c * warm) as Vec3;
       sweepAt = clock;
-      dirty = true;
     },
     setReducedMotion(on) {
       reduced = on;
@@ -561,7 +666,8 @@ export function createBodyScene(
       dirty = true;
       raf = requestAnimationFrame(tick);
     },
-    select(id) {
+    select(asked) {
+      const id = asked && REGION_IDS.includes(asked) ? asked : null;
       picked = id;
       picks.fill(0);
       if (id) {
@@ -616,6 +722,7 @@ export function createBodyScene(
         points,
         targetBytes: bloom.bytes(),
         meshBytes,
+        textureBytes: reliefBytes,
         level: ['low', 'mid', 'high'][level] ?? 'none',
         pixels: [canvas.width, canvas.height],
       };
@@ -645,4 +752,33 @@ function sameFacts(a: BodyState, b: BodyState): boolean {
       return x.strain === y.strain && x.recovery === y.recovery && Boolean(x.injured) === Boolean(y.injured);
     })
   );
+}
+
+/** Two triangles for each cell of a square from -1 to 1. */
+function tiles(cells: number): Float32Array {
+  const out = new Float32Array(cells * cells * 12);
+  const at = (i: number) => (i / cells) * 2 - 1;
+  for (let i = 0; i < cells; i += 1)
+    for (let j = 0; j < cells; j += 1) {
+      const [l, r, b, t] = [at(i), at(i + 1), at(j), at(j + 1)];
+      out.set([l, b, r, b, r, t, l, b, r, t, l, t], (i * cells + j) * 12);
+    }
+  return out;
+}
+
+/** An open tube of radius 1 from y = 0 to 1, faces outward. */
+function tube(sides: number): Float32Array {
+  const out = new Float32Array(sides * 18);
+  for (let i = 0; i < sides; i += 1) {
+    const [a, b] = [(i / sides) * Math.PI * 2, ((i + 1) / sides) * Math.PI * 2];
+    const [ax, az, bx, bz] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b)];
+    out.set([ax, 0, az, bx, 0, bz, bx, 1, bz, ax, 0, az, bx, 1, bz, ax, 1, az], i * 18);
+  }
+  return out;
+}
+
+/** Evenly spread numbers 0..1, the same on every run. */
+function scatter(count: number): Float32Array {
+  const steps = [0.8566749, 0.7338919, 0.628706, 0.5385973];
+  return Float32Array.from({ length: count * 4 }, (_, i) => (0.5 + Math.floor(i / 4) * steps[i % 4]!) % 1);
 }

@@ -9,6 +9,14 @@ export interface BodyHead {
   top: number;
   regions: string[];
   levels: { file: string; first: number; vertices: number; indices: number; dots: number; bytes: number }[];
+  relief: {
+    file: string;
+    width: number;
+    height: number;
+    density: number;
+    span: number;
+    charts: Record<(typeof RELIEF_CHARTS)[number], [number, number]>;
+  };
   anchors: Record<RegionId, { at: [number, number, number]; normal: [number, number, number]; view: BodyView }>;
 }
 
@@ -28,6 +36,8 @@ export interface BodyLevel {
   index: Uint32Array;
 }
 
+/** The views in the relief picture, in the order the shader counts them. */
+export const RELIEF_CHARTS = ['front', 'back', 'trunk_out', 'leg_in', 'arm_out', 'arm_in'] as const;
 export const BODY_ASSETS = '/assets/body/';
 export const NONE_REGION = REGION_IDS.length;
 
@@ -81,7 +91,7 @@ export interface DecodedBody {
 export function decodeBody(head: BodyHead, blobs: readonly ArrayBuffer[]): DecodedBody {
   const used = head.levels.slice(0, blobs.length);
   const last = used.at(-1);
-  if (head.format !== 1 || !last) throw new Error('Unknown body file format');
+  if (head.format !== 2 || !last) throw new Error('Unknown body file format');
   const half = last.first + last.vertices;
   const skin = emptySkin(half * 2);
   let dots: Skin | null = null;

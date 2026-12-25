@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { decodeBody, NONE_REGION, type BodyHead } from '../bodyAsset';
+import { decodeBody, NONE_REGION, RELIEF_CHARTS, type BodyHead } from '../bodyAsset';
 import { REGION_IDS } from '../bodyTypes';
 
 const folder = path.resolve(import.meta.dirname, '../../../public/assets/body');
@@ -81,6 +81,53 @@ describe('body asset', () => {
     expect(left).toBeCloseTo(right, 3);
     expect(left + right).toBeGreaterThan(55);
     expect(left + right).toBeLessThan(110);
+  });
+
+  it('blends neighbours over 3 to 5.5 cm, with no hard border at knee and shoulder', () => {
+    const half = skin.count / 2;
+    const dm = (v: number, k: number) => (skin.place[v * 4 + k]! / 32767) * head.reach;
+    for (const [one, other] of [
+      ['quads', 'tibialis'],
+      ['hamstrings', 'calves'],
+      ['delt_front', 'chest_upper'],
+      ['delt_front', 'biceps'],
+      ['delt_side', 'biceps'],
+      ['delt_side', 'triceps'],
+      ['delt_rear', 'triceps'],
+      ['biceps', 'forearms'],
+    ] as const) {
+      const [a, b] = [REGION_IDS.indexOf(one), REGION_IDS.indexOf(other)];
+      const early: number[] = [];
+      const late: number[] = [];
+      for (let v = 0; v < half; v += 1) {
+        const [p, q] = [share(v, a), share(v, b)];
+        if (p + q < 204) continue; // only where the two make up nearly all of it
+        const t = q / (p + q);
+        if (Math.abs(t - 0.1) < 0.05) early.push(v);
+        else if (Math.abs(t - 0.9) < 0.05) late.push(v);
+      }
+      // The way from 10 % to 90 %, for the middle one of all the points on the border.
+      const ways = early
+        .map((v) => Math.min(...late.map((w) => Math.hypot(...[0, 1, 2].map((k) => dm(v, k) - dm(w, k))))) * 10)
+        .sort((x, y) => x - y);
+      const middle = ways[ways.length >> 1]!;
+      expect(middle, `${one} to ${other}`).toBeGreaterThan(3);
+      expect(middle, `${one} to ${other}`).toBeLessThan(5.5);
+    }
+  });
+
+  it('has a relief picture of the size the page expects, and marks the arm for its own views', () => {
+    const { file, width, height, charts } = head.relief;
+    const webp = read(file);
+    expect(webp.toString('latin1', 8, 16)).toBe('WEBPVP8L');
+    const bits = webp.readUInt32LE(21);
+    expect([(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1]).toEqual([width, height]);
+    expect(Object.keys(charts)).toEqual([...RELIEF_CHARTS]);
+    const isArm = (v: number) => (skin.look[v * 4]! & 16) !== 0;
+    for (let v = 0; v < skin.count; v += 1) {
+      if (share(v, REGION_IDS.indexOf('forearms')) > 200) expect(isArm(v)).toBe(true);
+      if (share(v, REGION_IDS.indexOf('quads')) > 200) expect(isArm(v)).toBe(false);
+    }
   });
 
   it('refuses a cut file', () => {

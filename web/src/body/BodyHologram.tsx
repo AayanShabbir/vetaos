@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Btn, DataTable, Panel, Segments, StateChip, type Column, type Tone } from '../components/kit/kit';
-import { ago, overallText, percent, sourceWord, strainWord } from './bodyFacts';
+import { ago, overallText, percent, share, sourceWord, strainWord } from './bodyFacts';
 import { bodyLayout } from './bodyLayout';
 import { BODY_COLORS } from './bodyPalette';
 import { createBodyScene, type BodyFrame, type BodyScene, type BodySceneOptions, type BodyStats } from './bodyScene';
-import { REGION_IDS, REGION_NAMES, type BodyState, type BodyView, type RegionId, type Source } from './bodyTypes';
+import {
+  isRegion,
+  REGION_IDS,
+  REGION_NAMES,
+  type BodyState,
+  type BodyView,
+  type RegionId,
+  type Source,
+} from './bodyTypes';
 import type { ThreeLike } from './threeLike';
 import styles from './BodyHologram.module.css';
 
@@ -25,6 +33,8 @@ export interface BodyHologramProps {
   reduced: boolean;
   /** The muscle chosen when the screen opens. */
   initial?: RegionId | null;
+  /** Only the figure, its label and the two gauges, for a panel of 500 to 900 px that has its own frame and table. */
+  compact?: boolean;
   onSelect?: (id: RegionId | null) => void;
   /** For the lab page and tests. */
   onStats?: (stats: BodyStats) => void;
@@ -56,6 +66,7 @@ export function BodyHologram({
   state,
   reduced,
   initial = null,
+  compact = false,
   onSelect,
   onStats,
   loadThree = loadVendoredThree,
@@ -63,21 +74,25 @@ export function BodyHologram({
 }: BodyHologramProps) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const [chosen, setChosen] = useState<RegionId | null>(initial);
+  const [chosen, setChosen] = useState<RegionId | null>(isRegion(initial) ? initial : null);
   const [view, setView] = useState<BodyView | null>('front');
+  /** A view asked for before the scene was there. */
+  const asked = useRef<BodyView | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const now = useNow(30_000);
   const root = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const scene = useRef<BodyScene | null>(null);
-  const live = useRef({ state, reduced, chosen, onStats });
+  // The compact form has no room to write the age of the pulse, so it does not draw the pulse either.
+  const drawn = useMemo(() => (compact ? { ...state, heart: undefined } : state), [state, compact]);
+  const live = useRef({ drawn, reduced, chosen, onStats, compact });
   const drag = useRef<{ x: number; y: number; moved: number } | null>(null);
 
   useEffect(() => {
-    live.current = { state, reduced, chosen, onStats };
+    live.current = { drawn, reduced, chosen, onStats, compact };
   });
-  useEffect(() => scene.current?.update(state), [state]);
+  useEffect(() => scene.current?.update(drawn), [drawn]);
   useEffect(() => scene.current?.setReducedMotion(reduced), [reduced]);
   useEffect(() => scene.current?.select(chosen), [chosen]);
 
@@ -92,25 +107,28 @@ export function BodyHologram({
     let onScreen = true;
     const fail = (error?: unknown) => {
       if (gone) return;
+      // Nothing may keep drawing behind the words that say 3D is off.
+      made?.dispose();
+      made = null;
+      scene.current = null;
       if (error) console.warn('The body picture did not start', error);
       setPhase('failed');
     };
     const flow = () => (onScreen && !document.hidden ? made?.resume() : made?.pause());
     const lost = (event: Event) => {
       event.preventDefault(); // without this the browser never gives the context back
-      // Let go now: once the context is back, the old objects no longer belong to it.
-      made?.dispose();
-      made = null;
-      scene.current = null;
-      fail();
+      fail(); // lets go now: once the context is back, the old objects no longer belong to it
     };
     const again = () => {
       setPhase('loading');
       setAttempt((n) => n + 1);
     };
     const wheel = (event: WheelEvent) => {
+      // Without a scene there is nothing to zoom, and inside another page the wheel scrolls that page
+      // until the figure has the focus.
+      if (!made || (live.current.compact && !root.current?.contains(document.activeElement))) return;
       event.preventDefault();
-      made?.zoomBy(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0012)));
+      made.zoomBy(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0012)));
     };
     canvas.addEventListener('webglcontextlost', lost);
     canvas.addEventListener('webglcontextrestored', again);
@@ -154,8 +172,10 @@ export function BodyHologram({
           });
           scene.current = made;
           measure();
-          made.update(live.current.state);
+          made.update(live.current.drawn);
           made.select(live.current.chosen);
+          if (asked.current) made.look(asked.current);
+          asked.current = null;
           flow();
         })
         .catch(fail);
@@ -184,7 +204,8 @@ export function BodyHologram({
   );
   const show = (next: BodyView) => {
     setView(next);
-    scene.current?.look(next);
+    if (scene.current) scene.current.look(next);
+    else asked.current = next;
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -238,17 +259,96 @@ export function BodyHologram({
   const region = chosen ? state.regions[chosen] : null;
   const injured = REGION_IDS.filter((id) => state.regions[id].injured);
 
+  const stage = (
+    <div className={styles.stage}>
+      <div
+        ref={slot}
+        className={styles.canvas}
+        aria-hidden="true"
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+      />
+      <p className="sr-only" aria-live="polite">
+        {overallText(state)}
+      </p>
+      <Gauge name="Recovered" value={recovered} box={layout.recovered} edge="left" note={null} />
+      <Gauge
+        name="Strain"
+        value={strain}
+        box={layout.strain}
+        edge="right"
+        note={usual ? `usual ${percent(usual[0])} to ${percent(usual[1])}` : 'usual range unknown'}
+      />
+      {compact ? (
+        <p className={styles.heart} data-testid="body-source">
+          {sourceWord(state.source)} · estimate
+        </p>
+      ) : state.heart ? (
+        <Heart heart={state.heart} />
+      ) : null}
+      {phase === 'failed' ? (
+        <Flat state={state} />
+      ) : (
+        <div
+          ref={overlay}
+          className={styles.overlay}
+          data-gap={layout.labelGap}
+          data-end={layout.labelEnd}
+          data-dock={layout.dock || undefined}
+        >
+          <svg className={styles.leader} aria-hidden="true">
+            <path data-leader="" />
+            <path data-corner="" />
+          </svg>
+          {injured.map((id) => (
+            <span key={id} className={styles.injury} data-injury={id}>
+              ▲ {REGION_NAMES[id]} injured<span data-away=""> · on the far side</span>
+            </span>
+          ))}
+          {chosen && region ? (
+            <div className={styles.label} data-label="" data-testid="body-label">
+              <strong>{REGION_NAMES[chosen]}</strong>
+              <dl>
+                <dt>Strain</dt>
+                <dd>
+                  {percent(region.strain)}{' '}
+                  <span>{share(region.strain) === null && !region.injured ? '' : strainWord(region)}</span>
+                </dd>
+                <dt>Recovery</dt>
+                <dd>{percent(region.recovery)}</dd>
+                <dt>Trained</dt>
+                <dd>{ago(region.lastTrained, now)}</dd>
+              </dl>
+              <span className={styles.estimate}>estimate</span>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+  const frame = {
+    ref: root,
+    className: styles.hologram,
+    'data-phase': phase,
+    'data-testid': 'body-hologram',
+    role: 'group',
+    'aria-label': 'Training load by muscle',
+    tabIndex: 0,
+    onKeyDown,
+  };
+
+  if (compact)
+    return (
+      <div {...frame} data-compact="">
+        {stage}
+        <PlainTable state={state} now={now} />
+      </div>
+    );
+
   return (
-    <div
-      ref={root}
-      className={styles.hologram}
-      data-phase={phase}
-      data-testid="body-hologram"
-      role="group"
-      aria-label="Training load by muscle"
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-    >
+    <div {...frame}>
       <div className={styles.parts}>
         <Panel
           className={styles.stagePanel}
@@ -275,61 +375,7 @@ export function BodyHologram({
             </span>
           }
         >
-          <div className={styles.stage}>
-            <div
-              ref={slot}
-              className={styles.canvas}
-              aria-hidden="true"
-              onPointerDown={onDown}
-              onPointerMove={onMove}
-              onPointerUp={onUp}
-              onPointerCancel={onUp}
-            />
-            <p className="sr-only" aria-live="polite">
-              {overallText(state)}
-            </p>
-            <Gauge name="Recovered" value={recovered} box={layout.recovered} edge="left" note={null} />
-            <Gauge
-              name="Strain"
-              value={strain}
-              box={layout.strain}
-              edge="right"
-              note={usual ? `usual ${percent(usual[0])} to ${percent(usual[1])}` : 'usual range unknown'}
-            />
-            {state.heart ? <Heart heart={state.heart} /> : null}
-            {phase === 'failed' ? (
-              <Flat state={state} />
-            ) : (
-              <div ref={overlay} className={styles.overlay} data-gap={layout.labelGap} data-end={layout.labelEnd}>
-                <svg className={styles.leader} aria-hidden="true">
-                  <path data-leader="" />
-                  <path data-corner="" />
-                </svg>
-                {injured.map((id) => (
-                  <span key={id} className={styles.injury} data-injury={id}>
-                    ▲ {REGION_NAMES[id]} injured<span data-away=""> · on the far side</span>
-                  </span>
-                ))}
-                {chosen && region ? (
-                  <div className={styles.label} data-label="" data-testid="body-label">
-                    <strong>{REGION_NAMES[chosen]}</strong>
-                    <dl>
-                      <dt>Strain</dt>
-                      <dd>
-                        {percent(region.strain)}{' '}
-                        <span>{region.strain === null && !region.injured ? '' : strainWord(region)}</span>
-                      </dd>
-                      <dt>Recovery</dt>
-                      <dd>{percent(region.recovery)}</dd>
-                      <dt>Trained</dt>
-                      <dd>{ago(region.lastTrained, now)}</dd>
-                    </dl>
-                    <span className={styles.estimate}>estimate</span>
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </div>
+          {stage}
         </Panel>
         <Panel className={styles.tablePanel} title="Every muscle" meta="[ and ] step">
           <Legend injured={injured.length > 0} />
@@ -350,7 +396,7 @@ export function BodyHologram({
 
 function Load({ region }: { region: BodyState['regions'][RegionId] }) {
   if (region.injured)
-    return <span className={styles.hurt}>▲ {region.strain === null ? 'Injured' : percent(region.strain)}</span>;
+    return <span className={styles.hurt}>▲ {share(region.strain) === null ? 'Injured' : percent(region.strain)}</span>;
   return <span>{percent(region.strain)}</span>;
 }
 
@@ -371,12 +417,46 @@ function Gauge({
     <div
       className={styles.gauge}
       data-edge={edge}
-      style={{ left: box.x + box.width / 2, top: box.y - 16, width: box.width }}
+      style={{ left: box.x + box.width / 2, top: box.y - 12, width: box.width }}
     >
       <span>{name}</span>
       <b data-unknown={value === null ? '' : undefined}>{percent(value)}</b>
-      {note ? <small style={{ top: box.height + 32 + 56 }}>{note}</small> : null}
+      {note ? <small style={{ top: `calc(100% + ${box.height + 24}px)` }}>{note}</small> : null}
     </div>
+  );
+}
+
+/** The same facts for a screen reader, where the panel around the figure draws its own table or none. */
+function PlainTable({ state, now }: { state: BodyState; now: number }) {
+  return (
+    <table className="sr-only">
+      <caption>Strain and recovery for each muscle, estimate</caption>
+      <thead>
+        <tr>
+          {['Muscle', 'Strain', 'Recovery', 'Trained'].map((name) => (
+            <th key={name} scope="col">
+              {name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {REGION_IDS.map((id) => {
+          const { strain, recovery, lastTrained, injured } = state.regions[id];
+          return (
+            <tr key={id}>
+              <th scope="row">{REGION_NAMES[id]}</th>
+              <td>
+                {percent(strain)}
+                {injured ? ' Injured' : ''}
+              </td>
+              <td>{percent(recovery)}</td>
+              <td>{ago(lastTrained, now)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -384,7 +464,7 @@ const FLAT_ROWS = 10;
 
 /** The picture without 3D: the most strained muscles as bars. The table has all of them. */
 function Flat({ state }: { state: BodyState }) {
-  const known = REGION_IDS.filter((id) => state.regions[id].strain !== null)
+  const known = REGION_IDS.filter((id) => share(state.regions[id].strain) !== null)
     .sort((a, b) => state.regions[b].strain! - state.regions[a].strain!)
     .slice(0, FLAT_ROWS);
   return (
@@ -418,7 +498,11 @@ function Legend({ injured }: { injured: boolean }) {
       </li>
       <li>
         <i style={{ background: `radial-gradient(circle, ${steel} 1px, transparent 1.6px) 0 0 / 7px 8px` }} />
-        <span>dots only: unknown</span>
+        <span>dots only: strain unknown</span>
+      </li>
+      <li>
+        <i style={{ background: `radial-gradient(circle, ${ice} 1px, transparent 1.6px) 0 0 / 7px 8px` }} />
+        <span>blue dots on skin: recovery unknown</span>
       </li>
       {injured ? (
         <li>
@@ -440,6 +524,20 @@ function follow(root: HTMLElement, frame: BodyFrame) {
   const { pick } = frame;
   if (label && pick) {
     const [w, h] = [label.offsetWidth, label.offsetHeight];
+    if (root.dataset.dock) {
+      // No room beside the figure: the label lies under the feet and the line comes down to it.
+      const [x, y] = [Math.round((wide - w) / 2), high - h - 8];
+      label.style.transform = `translate(${x}px, ${y}px)`;
+      label.style.visibility = 'visible';
+      const turn = wide / 2 + pick.side * Math.min(w / 2 - 12, high * 0.145 * Math.max(1, frame.zoom));
+      line?.setAttribute(
+        'd',
+        `M${pick.x.toFixed(1)} ${pick.y.toFixed(1)}L${turn.toFixed(1)} ${(pick.y + 24).toFixed(1)}V${y}`,
+      );
+      line?.setAttribute('stroke-dasharray', pick.hidden ? '3 4' : 'none');
+      corner?.setAttribute('d', brackets(pick.x, pick.y));
+      return injuries(root, frame, y - 8);
+    }
     // Close beside the figure; when it is zoomed in, out toward the gauge.
     const edge = Math.min(
       Number(root.dataset.gap) * Math.max(1, frame.zoom),
@@ -451,27 +549,35 @@ function follow(root: HTMLElement, frame: BodyFrame) {
     label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     label.style.visibility = 'visible';
     const end = pick.side === 1 ? x : x + w;
-    const [ax, ay, ly] = [pick.x, pick.y, Math.round(y) + 16.5];
+    const title = label.querySelector('strong')!;
+    const [ax, ay, ly] = [pick.x, pick.y, Math.round(y + title.offsetTop + title.offsetHeight / 2) + 0.5];
     const bend = end - pick.side * Math.min(24, Math.abs(end - ax) * 0.4);
     line?.setAttribute('d', `M${ax.toFixed(1)} ${ay.toFixed(1)}L${bend.toFixed(1)} ${ly}L${end.toFixed(1)} ${ly}`);
     line?.setAttribute('stroke-dasharray', pick.hidden ? '3 4' : 'none');
-    corner?.setAttribute(
-      'd',
-      [-1, 1].map((s) => `M${(ax + s * 4).toFixed(1)} ${(ay - 7).toFixed(1)}h${s * 3}v14h${-s * 3}`).join(''),
-    );
+    corner?.setAttribute('d', brackets(ax, ay));
   } else {
     line?.setAttribute('d', '');
     corner?.setAttribute('d', '');
   }
+  injuries(root, frame, high - 8);
+}
+
+const brackets = (x: number, y: number) =>
+  [-1, 1].map((s) => `M${(x + s * 4).toFixed(1)} ${(y - 7).toFixed(1)}h${s * 3}v14h${-s * 3}`).join('');
+
+/** Names every injured muscle: beside it, or, when it is turned away, in a row that ends at `floor`. */
+function injuries(root: HTMLElement, { pick, injured }: BodyFrame, floor: number) {
   let away = 0;
-  for (const { id, x, y, hidden } of frame.injured) {
-    const mark = q<HTMLElement>(`[data-injury="${id}"]`);
+  for (const { id, x, y, hidden } of injured) {
+    const mark = root.querySelector<HTMLElement>(`[data-injury="${id}"]`);
     if (!mark) continue;
     const covered = pick && Math.abs(pick.x - x) < 2 && Math.abs(pick.y - y) < 2;
     mark.style.visibility = covered ? 'hidden' : 'visible';
     mark.querySelector<HTMLElement>('[data-away]')!.hidden = !hidden;
-    // What is turned away is still named, in a row under the feet.
-    const place = hidden ? [(wide - mark.offsetWidth) / 2, high - 32 - 24 * away++] : [x + 12, y - 8];
+    const [w, h] = [mark.offsetWidth, mark.offsetHeight];
+    const place = hidden
+      ? [(root.clientWidth - w) / 2, floor - (h + 4) * ++away]
+      : [Math.min(x + 12, root.clientWidth - w - 8), y - h / 2];
     mark.style.transform = `translate(${Math.round(place[0]!)}px, ${Math.round(place[1]!)}px)`;
   }
 }

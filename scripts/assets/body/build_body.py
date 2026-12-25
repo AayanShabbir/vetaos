@@ -4,7 +4,7 @@
     git clone --depth 1 https://github.com/makehumancommunity/makehuman.git
     python3 scripts/assets/body/build_body.py makehuman/makehuman/data
 
-Needs numpy and scipy. The result is the same on every run. See README.md for the file format.
+Needs numpy, scipy and Pillow. The result is the same on every run. See README.md for the file format.
 """
 from __future__ import annotations
 
@@ -17,11 +17,13 @@ from scipy.spatial import cKDTree
 
 import cage
 import pose
+import relief_map
 import sculpt as sc
 from makehuman import Base
 from muscles import NONE, REGIONS
 
 OUT = Path(__file__).resolve().parents[3] / "web/public/assets/body"
+LEAN = 0.9  # how far drawn normals exaggerate the relief
 REACH = 10.0  # dm, the value of a full int16
 VERTEX = np.dtype([
     ("position", "<i2", 3), ("fibre", "<i2"), ("normal", "<i2", 2),
@@ -86,7 +88,8 @@ def main() -> None:
     v1, q1, t1 = pose.subdivide(mesh.v, q0, table)
     v2, q2, t2 = pose.subdivide(v1, q1, t1)
     part = dict(zip(names, t2.T))
-    skin, weight, fibre, depth = sc.sculpt(v2, q2, part)
+    made = sc.sculpt(v2, q2, part)
+    skin, weight, fibre, depth = made.v, made.weight, made.side, made.depth
     n1 = len(v1)
 
     # Hands and feet are already dense: they stop one level earlier.
@@ -111,6 +114,10 @@ def main() -> None:
     mean = sc.relax_field(skin, npairs, count, 3, 0.7)
     cavity = np.clip(0.5 + ((skin - mean) * normal).sum(1) / 0.05, 0, 1)
     cavity = sc.relax_field(cavity, npairs, count, 1)
+
+    arm = part["arm"] + part["forearm"] + part["hand"] > 0.5
+    OUT.mkdir(parents=True, exist_ok=True)
+    relief = relief_map.bake(made, q2, normal, v2, sc.normals(v2, q2), part, weight[:, NONE], OUT / "body-relief.webp")
 
     f0, e0 = n0 + np.arange(len(q0)), np.arange(n0 + len(q0), n1)
     kind = np.zeros(len(v2), int)
@@ -144,7 +151,14 @@ def main() -> None:
         rows = np.flatnonzero(code == extra)
         place[level, order[rows]] = rows
 
-    data = pack(skin[order], normal[order], fibre[order], kind[order] + code, light[order], depth[order],
+    # Light reads small forms by their normals. These lean a little farther than the mesh does, so ribs and
+    # tendons show at the size of a screen.
+    calm = sc.relax_field(normal, npairs, count, 60)
+    lean = normal + LEAN * (normal - calm)
+    lean[skin[:, 0] == 0, 0] = 0
+    lean /= np.linalg.norm(lean, axis=1, keepdims=True)
+
+    data = pack(skin[order], lean[order], fibre[order], kind[order] + code + 16 * arm[order], light[order], depth[order],
                 cavity[order], weight[order])
     split = lambda q: np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])  # noqa: E731
     fan = lambda q, f: np.concatenate([np.stack([q[:, k], q[:, (k + 1) % 4], f], 1) for k in range(4)])  # noqa: E731
@@ -165,7 +179,6 @@ def main() -> None:
 
     check(data, index[2])
     anchors = {name: anchor(skin, normal, weight[:, r], depth) for r, name in enumerate(REGIONS)}
-    OUT.mkdir(parents=True, exist_ok=True)
     starts = [0, steps[0], steps[1]]
     files = []
     for name, start, end, tri, extra in zip(("low", "mid", "high"), starts, steps, index, (dot_data, None, None)):
@@ -180,11 +193,11 @@ def main() -> None:
         files.append(entry)
     ground = float(skin[:, 1].min())
     head = {
-        "format": 1, "reach": REACH, "stride": VERTEX.itemsize, "ground": round(ground, 4), "top": round(float(skin[:, 1].max()), 4),
-        "regions": [*REGIONS, "none"], "levels": files, "anchors": anchors,
+        "format": 2, "reach": REACH, "stride": VERTEX.itemsize, "ground": round(ground, 4), "top": round(float(skin[:, 1].max()), 4),
+        "regions": [*REGIONS, "none"], "levels": files, "relief": relief, "anchors": anchors,
     }
     (OUT / "body.json").write_text(json.dumps(head, indent=1) + "\n")
-    print(json.dumps({"levels": files, "bytes": sum(f["bytes"] for f in files), "height_dm": round(head["top"] - ground, 2)}, indent=1))
+    print(json.dumps({"levels": files, "bytes": sum(f["bytes"] for f in files) + (OUT / relief["file"]).stat().st_size, "height_dm": round(head["top"] - ground, 2)}, indent=1))
 
 
 def anchor(skin, normal, w, depth) -> dict:
