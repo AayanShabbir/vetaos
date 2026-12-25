@@ -30,7 +30,15 @@ Everybody on the internet can open the site, also when the repository is private
 
 The repository is public already, so these texts can be read there too. A website is much easier to find.
 
-`scripts/check-public.sh` runs at the end of every build and stops it when the site holds a home-folder path, a private network address, an e-mail address, a password or a token. It looks for patterns. It does not know names, places or timetables, and it cannot see text that is drawn in a picture or packed inside a compressed part of a file.
+`scripts/check-public.sh` runs at the end of every build and stops it when the site holds a home-folder path, a private network address, an e-mail address, a password or a token. It shows a find only by kind, place and length, because everybody can read the logs.
+
+It looks for patterns, so it does not know a name, a room or a street by itself. Give it your own words, one on each line, and it fails on them too:
+
+```bash
+VETA_PRIVATE_WORDS=$'First Last\nRoom 12' scripts/pages/build.sh
+```
+
+Do not write these words into a file of this repository. It cannot see text that is drawn in a picture, or packed inside a font.
 
 ## Switch it on
 
@@ -55,6 +63,6 @@ To remove it for good, also delete `.github/workflows/pages.yml`. Copies that ot
 - **Live data.** When a visitor asks for live data, the page answers "unavailable" by itself. No request is sent.
 - **Saved settings.** The site keeps a visitor's look settings in their own browser. All Pages sites of one owner share that store.
 - **Another name.** The workflow takes the base from the repository name. By hand: `scripts/pages/build.sh /other-name/`. For a custom domain the base is `/`, so change that line in the workflow.
-- **New files in `web/public`.** Write `publicUrl('/assets/x.webp')` from `web/src/publicPath.ts`. Plain strings that begin with `/assets/`, `/js/`, `/vendor/` or `/LICENSES/` also work: the build adds the base.
+- **New files in `web/public`.** Write `publicUrl('/assets/x.webp')` from `web/src/publicPath.ts`. Plain strings that begin with `/assets/`, `/js/`, `/vendor/` or `/LICENSES/` also work: the build adds the base. A path that is put together from pieces needs `publicUrl`. `smoke.mjs` opens every screen and every lab page and finds a link that leads out of the site.
 
 Sources: [publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site), [unpublish a site](https://docs.github.com/en/pages/getting-started-with-github-pages/unpublishing-a-github-pages-site), [deploy-pages permissions](https://github.com/actions/deploy-pages/blob/368f82528645a54fb793d4d04e342629a3f51346/README.md).

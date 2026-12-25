@@ -1,6 +1,7 @@
 // Opens the built site in a headless browser the way GitHub Pages serves it: below its base, with 404.html
 // (and status 404) for every path that is not a file. Fails on any failed request, any request that leaves
-// the base, any page error, and any page that does not show the right screen.
+// the base, any link that leads out of the base or to a missing file, any page error, and any page that does
+// not show the right screen. Every folder in web/src/lab is opened too, so a new lab page needs no change here.
 //   node scripts/pages/smoke.mjs [base] [picture folder]     after scripts/pages/build.sh with the same base
 // Needs a browser once: cd web && npx playwright-core install chromium
 import fs from 'node:fs';
@@ -35,6 +36,9 @@ await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
 const domain = (name) => `html[data-domain="${name}"]`;
+const lab = path.join(root, 'web/src/lab');
+const labPages = fs.readdirSync(lab).filter((name) => fs.existsSync(path.join(lab, name, 'index.tsx')));
+const LAB_LIST = 'main > h1:text-is("Lab") + ul';
 const PAGES = [
   { name: 'home', path: '', shows: domain('life'), status: 200 },
   { name: 'life', path: 'life', shows: '#panel-life' },
@@ -43,7 +47,7 @@ const PAGES = [
   { name: 'engine-map', path: 'engine/map', shows: '#panel-orbital' },
   { name: 'engine-overview', path: 'engine/overview', shows: '#panel-overview' },
   { name: 'engine-fleet', path: 'engine/fleet', shows: '#panel-fleet' },
-  { name: 'settings-about', path: 'settings?settings=about', shows: '#panel-settings' },
+  { name: 'settings-about', path: 'settings?settings=about', shows: '#panel-settings a[href$="THIRD_PARTY.md"]' },
   { name: 'gallery', path: 'gallery', shows: '[data-testid="route-gallery"]' },
   {
     name: 'live-refused', path: 'engine/workspace', shows: '[data-testid="workspace-mode-live"]',
@@ -63,8 +67,32 @@ const PAGES = [
       await page.locator('#panel-life').waitFor({ timeout: 10_000 }).catch(() => bad('Back did not work'));
     },
   },
-  { name: 'lab', path: 'lab', shows: 'main h1:text-is("Lab")' },
+  {
+    name: 'lab', path: 'lab', shows: LAB_LIST,
+    async act(page, bad) {
+      const count = await page.locator(`${LAB_LIST} a`).count();
+      if (count !== labPages.length) bad(`the lab lists ${count} pages, web/src/lab has ${labPages.length}`);
+    },
+  },
+  ...labPages.map((name) => ({
+    name: `lab-${name}`, path: `lab/${name}`, shows: '#root > :not([aria-busy])',
+    async act(page, bad) {
+      if (await page.locator(LAB_LIST).count()) bad('the lab list is shown and not the page');
+    },
+  })),
 ];
+
+/** A link is only tried when somebody clicks it, so a page without failed requests can still hold a dead one. */
+async function checkLinks(page, bad) {
+  const links = await page.locator('a[href]').evaluateAll((all) => [...new Set(all.map((a) => a.href))]);
+  for (const link of links.filter((url) => new URL(url).origin === origin)) {
+    const { pathname } = new URL(link);
+    if (!pathname.startsWith(base)) bad(`link out of the base: ${link}`);
+    // A path without a file ending is a screen of the app. The router answers it, not the server.
+    else if (path.extname(pathname) && !(await fetch(link)).ok) bad(`link to a missing file: ${link}`);
+  }
+  return links.length;
+}
 const SIZES = [{ width: 1440, height: 900 }, { width: 3440, height: 1440 }];
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -92,6 +120,7 @@ for (const viewport of shots ? SIZES : SIZES.slice(0, 1)) {
     if (answer.status() !== (target.status ?? 404)) bad(`page status ${answer.status()}`);
     await page.locator(target.shows).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => bad(`not shown: ${target.shows}`));
     await target.act?.(page, bad).catch((error) => bad(error.message));
+    const links = await checkLinks(page, bad);
     await page.waitForTimeout(shots ? 15_000 : 500);
     if (shots) {
       fs.mkdirSync(shots, { recursive: true });
@@ -99,7 +128,7 @@ for (const viewport of shots ? SIZES : SIZES.slice(0, 1)) {
     }
     total += requests;
     problems.push(...here.map((text) => `${target.name}: ${text}`));
-    console.log(`${here.length ? 'FAIL' : 'ok  '} ${viewport.width} ${base}${target.path} page=${answer.status()} requests=${requests} problems=${here.length}`);
+    console.log(`${here.length ? 'FAIL' : 'ok  '} ${viewport.width} ${base}${target.path} page=${answer.status()} requests=${requests} links=${links} problems=${here.length}`);
     await page.close();
   }
 }

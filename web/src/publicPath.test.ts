@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import config from '../vite.config';
 import { publicUrl, refuseApiCalls, routerBase, SAMPLE_ONLY } from './publicPath';
@@ -82,7 +84,19 @@ describe('public-base build step', () => {
     expect(transform('/vetaos/', code)?.code).toBe(
       "a('/vetaos/assets/a.webp'); b(\"/vetaos/vendor/t.js\"); c(`/vetaos/js/e.js`); d('/engine/map'); e('./assets/x'); f('/api/x');",
     );
-    expect(transform('/vetaos/', code, '/repo/web/node_modules/p/src/a.js')).toBeNull();
+    expect(transform('/vetaos/', code, '/repo/web/node_modules/p/src/a.ts')).toBeNull();
+    expect(transform('/vetaos/', code, '/repo/web/scripts/a.ts')).toBeNull();
+  });
+
+  it('gives the notice link in Settings the base, before and after it uses publicUrl', () => {
+    const id = fileURLToPath(new URL('./settingsMetadata.ts', import.meta.url));
+    const source = readFileSync(id, 'utf8');
+    expect(source).toMatch(/return (?:publicUrl\()?`\/\$\{href/);
+    const code = transform('/vetaos/', source, id)?.code ?? source;
+    expect(code).toMatch(/return (?:`\/vetaos\/|publicUrl\(`\/)\$\{href/);
+    const wired = 'return publicUrl(`/${href.slice(2)}`);';
+    expect(transform('/vetaos/', wired, id)).toBeNull();
+    expect(transform('/vetaos/', 'return `/${href.slice(2)}`;')).toBeNull();
   });
 
   it('gives the import map the base and leaves the rest of the page to Vite', () => {
