@@ -1,0 +1,364 @@
+/* The frame the three pinned projects share: Cameras, Clipping, Workshop. */
+
+/* The button in Life that opens a bay. A host can set --life-pin-position: static to lay the pins out itself. */
+.pin {
+  position: var(--life-pin-position, fixed);
+  top: 64px;
+  left: calc(88px + var(--engine-roster, 280px) + 16px + var(--pin-slot, 0) * 216px);
+  z-index: 16;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  width: 208px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-hairline-strong);
+  border-radius: 0;
+  background: var(--hv-surface);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pin:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+.pin:disabled {
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+}
+
+.pin:hover:not(:disabled) {
+  border-color: var(--hv-accent);
+  background: var(--surface-control-hover);
+}
+
+.pinName {
+  font-weight: 500;
+}
+
+.pinKind {
+  grid-row: 1;
+  grid-column: 2;
+  color: var(--text-tertiary);
+}
+
+.pinStatus {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin:disabled .pinStatus {
+  color: var(--text-tertiary);
+}
+
+/* The bay covers the whole work area with its own flat ground, so nothing behind it shows. */
+.surface {
+  position: fixed;
+  inset: var(--shell-top, 24px) 0 0 var(--shell-rail, 56px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  pointer-events: auto;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.surface:focus-visible {
+  outline: none;
+}
+
+.bay {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 16px 16px;
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  container: bay / inline-size;
+}
+
+.bay p {
+  margin: 0;
+}
+
+/* It stays while the bay scrolls: Close and the recording light are always there. */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 48px;
+  margin: 0 -16px;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  background: var(--bg-void);
+}
+
+.title {
+  margin: 0;
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  padding-left: 16px;
+  border-left: 1px solid var(--hv-edge-dim);
+}
+
+.facts > :last-child {
+  color: var(--text-tertiary);
+}
+
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.light {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+}
+
+.light svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  shape-rendering: crispedges;
+}
+
+.light > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.lightName {
+  color: var(--text-tertiary);
+}
+
+.lightWord {
+  color: var(--text-primary);
+}
+
+.light[data-on] {
+  border-color: var(--hv-status-attention);
+  background: var(--apple-amber-soft);
+}
+
+.light[data-on] svg {
+  stroke: var(--hv-status-attention);
+}
+
+.light[data-on] .lightName {
+  color: var(--text-primary);
+}
+
+.light[data-on] .lightWord {
+  color: var(--hv-status-attention);
+  font-weight: 500;
+}
+
+.lit {
+  fill: var(--hv-status-attention);
+  stroke: none;
+}
+
+/* Viewfinder with no picture */
+.finder {
+  position: relative;
+  display: flex;
+  flex: 1 1 128px;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 128px;
+  max-height: 360px;
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid var(--hv-edge-dim);
+  background:
+    radial-gradient(circle at 2px 8px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 16px,
+    var(--bg-void);
+}
+
+.finderMarks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: var(--border-hairline-strong);
+  shape-rendering: crispedges;
+}
+
+.finderTag {
+  position: relative;
+  align-self: flex-start;
+  padding: 0 4px;
+  background: var(--bg-void);
+  color: var(--text-tertiary);
+}
+
+.finderText {
+  position: relative;
+  align-self: flex-start;
+  padding: 4px 8px;
+  background: var(--bg-void);
+  color: var(--text-secondary);
+}
+
+.finderTitle {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.low {
+  color: var(--text-tertiary);
+}
+
+/* Stop and its lamp */
+.stopRow {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.stop {
+  height: 40px;
+}
+
+.indicator {
+  color: var(--text-secondary);
+}
+
+.lamp {
+  color: var(--text-primary);
+}
+
+/* Nothing to show */
+.state {
+  flex: 1;
+  min-height: 480px;
+}
+
+.dead {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  border: 1px solid var(--hv-edge-dim);
+  background:
+    radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px,
+    var(--bg-void);
+}
+
+.stateText {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 960px);
+  padding: 24px 24px 16px;
+  background: var(--bg-void);
+  color: var(--text-secondary);
+}
+
+.stateText > p {
+  max-width: 72ch;
+}
+
+.chain {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 960px);
+  padding: 16px 24px 24px;
+  background: var(--bg-void);
+}
+
+.stateHeading {
+  margin: 0;
+  color: var(--text-primary);
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.recover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-top: 8px;
+}
+
+/* Small table */
+.kv {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin: 0;
+}
+
+.kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 3px 0 4px;
+  border-bottom: 1px solid var(--hv-edge-dim);
+}
+
+.kv > div:last-child {
+  border-bottom: 0;
+}
+
+.kv dt {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.kv dd {
+  margin: 0;
+  text-align: right;
+}
+
+@media (width <= 1240px) {
+  .pin {
+    top: calc(64px + var(--pin-slot, 0) * 60px);
+    left: calc(88px + var(--engine-roster, 280px) + 16px);
+  }
+}
+
+@media (width <= 720px) {
+  .pin {
+    top: calc(24px + var(--pin-slot, 0) * 60px);
+    right: 16px;
+    left: auto;
+  }
+}

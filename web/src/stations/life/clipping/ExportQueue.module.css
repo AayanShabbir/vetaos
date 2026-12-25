@@ -1,0 +1,83 @@
+.queue {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hv-edge-dim);
+}
+
+.item:first-child {
+  padding-top: 0;
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.item > :last-child {
+  grid-column: 1 / -1;
+  align-items: flex-start;
+}
+
+.title {
+  font-weight: 500;
+}
+
+.length {
+  color: var(--text-secondary);
+}
+
+.waits {
+  white-space: normal;
+}
+
+/* One rail through the five steps; the part that is behind the clip is brighter. */
+.stages {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stages li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  color: var(--text-tertiary);
+}
+
+.stages li:not(:last-child)::before {
+  position: absolute;
+  top: 8px;
+  right: 4px;
+  left: 14px;
+  height: 1px;
+  background: var(--hv-edge-dim);
+  content: '';
+}
+
+.stages li[data-state='done'] {
+  color: var(--text-secondary);
+}
+
+.stages li[data-state='done']::before {
+  background: var(--hv-status-working);
+}
+
+.stages li[data-state='waits'] {
+  color: var(--text-primary);
+}
+
+.stages li[data-state='waits'] .mark {
+  color: var(--hv-status-attention);
+}

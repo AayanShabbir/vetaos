@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 /** Camera UI states. 'off' is the deny-by-default resting state; nothing auto-arms. */
 export type WorkshopCaptureState =
@@ -85,4 +85,6 @@ export interface WorkshopProjectProps extends Omit<WorkshopCaptureProps, 'classN
   onHoldEnd?: () => void;
   onDraftDiscard?: (id: string) => void;
   onClose?: () => void;
+  /** A button that leads back to the example view. The mount leaves it out while a device is open. */
+  viewSwitch?: ReactNode;
 }

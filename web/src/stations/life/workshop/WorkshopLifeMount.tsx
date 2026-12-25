@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { NamedAction } from '../../../actions/namedActions';
+import { Btn } from '../../../components/kit/kit';
 import { closeLifeOverlay, LIFE_OVERLAY_NAMES, openLifeOverlay, useActiveLifeOverlay } from '../lifeOverlay';
 import { G10WorkshopExample } from './G10WorkshopExample';
 import { WorkshopProject } from './WorkshopProject';
 import type { WorkshopCaptureState, WorkshopProjectProps } from './types';
-import styles from './Workshop.module.css';
+import bay from './bay/Bay.module.css';
+import { useActions } from './bay/useActions';
 
 function statusLabel(state: WorkshopCaptureState): string {
   if (state === 'off') return 'Camera off';
@@ -37,6 +40,22 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
   const active = captureState === 'live' || captureState === 'arming' || captureState === 'frozen';
   const busy = active || props.pttState === 'holding';
 
+  const exampleView = useMemo<NamedAction>(
+    () => ({
+      name: 'workshop.exampleView',
+      label: () => 'Show the Workshop example',
+      blocked: () =>
+        busy
+          ? 'A camera or microphone is open. Stop it first.'
+          : open && view === 'live'
+            ? null
+            : 'The Workshop example is not behind another view now.',
+      run: () => setView('example'),
+    }),
+    [busy, open, view],
+  );
+  useActions(useMemo(() => [exampleView], [exampleView]));
+
   useEffect(() => () => closeLifeOverlay('workshop'), []);
 
   useEffect(() => {
@@ -60,7 +79,7 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
       <button
         ref={triggerRef}
         type="button"
-        className={styles.pinnedTrigger}
+        className={bay.pin}
         data-testid="workshop-pinned-project"
         aria-expanded={open}
         disabled={blocked}
@@ -71,9 +90,9 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
           setOpen(true);
         }}
       >
-        <span className={styles.pinnedEyebrow}>Pinned project</span>
-        <span className={styles.pinnedName}>Workshop</span>
-        <span className={styles.pinnedStatus}>
+        <span className={bay.pinKind}>Pinned project</span>
+        <span className={bay.pinName}>Workshop</span>
+        <span className={bay.pinStatus}>
           {blockedBy ? `Unavailable · ${blockedBy} open` : statusLabel(captureState)}
         </span>
       </button>
@@ -82,7 +101,7 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
         <div
           ref={surfaceRef}
           tabIndex={-1}
-          className={styles.surface}
+          className={bay.surface}
           data-testid="workshop-surface"
           role="dialog"
           aria-modal="true"
@@ -94,21 +113,17 @@ export function WorkshopLifeMount(props: WorkshopProjectProps = {}) {
               onClose={closeSurface}
             />
           ) : (
-            <>
-              {!busy ? (
-                <div className={styles.modeBar}>
-                  <button
-                    type="button"
-                    className={styles.closeButton}
-                    data-testid="workshop-view-example"
-                    onClick={() => setView('example')}
-                  >
+            <WorkshopProject
+              {...props}
+              onClose={closeSurface}
+              viewSwitch={
+                busy ? null : (
+                  <Btn action={exampleView} data-testid="workshop-view-example">
                     Example view
-                  </button>
-                </div>
-              ) : null}
-              <WorkshopProject {...props} onClose={closeSurface} />
-            </>
+                  </Btn>
+                )
+              }
+            />
           )}
         </div>
       ) : null}

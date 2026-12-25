@@ -1,0 +1,182 @@
+.strip {
+  position: relative;
+  flex: 1;
+  min-height: 264px;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.strip:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 4px;
+}
+
+.strip > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.strip::after {
+  position: absolute;
+  inset: 24px 0 28px;
+  background-image: var(--deck-scan, none);
+  content: '';
+  pointer-events: none;
+}
+
+.ruler {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  shape-rendering: crispedges;
+}
+
+.base {
+  fill: var(--hv-panel-elevated);
+}
+
+.holes {
+  fill: var(--bg-void);
+}
+
+.frame > rect {
+  fill: var(--bg-void);
+}
+
+.frame > path {
+  fill: var(--bg-void);
+  stroke: var(--hv-status-working);
+}
+
+.frame > .land {
+  fill: var(--hv-panel-elevated);
+  stroke: var(--text-primary);
+}
+
+.cut {
+  stroke: var(--border-hairline-strong);
+}
+
+.middle {
+  stroke: var(--border-hairline);
+}
+
+.quiet {
+  fill: var(--border-hairline-strong);
+}
+
+.mid {
+  fill: var(--hv-status-working);
+}
+
+.loud {
+  fill: var(--text-primary);
+  filter: var(--deck-glow, none);
+}
+
+.outside rect {
+  fill: var(--hv-surface);
+  opacity: 0.74;
+}
+
+.range {
+  stroke: var(--text-primary);
+  shape-rendering: crispedges;
+}
+
+.words {
+  position: absolute;
+  inset: 0;
+  color: var(--text-secondary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  pointer-events: none;
+}
+
+.words > span {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.time {
+  top: 0;
+  color: var(--text-tertiary);
+  transform: translateX(-50%);
+}
+
+.time[data-side='start'] {
+  transform: none;
+}
+
+.time[data-side='end'] {
+  transform: translateX(-100%);
+}
+
+.shot {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.caption {
+  padding: 0 4px;
+  overflow: hidden;
+  border-left: 1px solid var(--border-hairline-strong);
+  background: var(--hv-panel-elevated);
+  text-overflow: ellipsis;
+}
+
+.caption[data-chosen] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+  color: var(--text-primary);
+}
+
+.flag {
+  width: 1px;
+  background: var(--text-primary);
+}
+
+.flag > span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--hv-panel-elevated);
+  color: var(--text-primary);
+}
+
+.head > span {
+  position: absolute;
+  top: -16px;
+  left: 0;
+  padding: 0 4px;
+  background: var(--hv-accent);
+  color: var(--text-inverse);
+  font-weight: 500;
+}
+
+.flag[data-side='end'] > span {
+  right: 0;
+  left: auto;
+}
+
+.flag[data-chosen] {
+  background: var(--hv-accent);
+}
+
+.flag[data-chosen] > span {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.head {
+  width: 1px;
+  background: var(--hv-accent);
+}
+
+.head > [data-side='end'] {
+  right: 0;
+  left: auto;
+}

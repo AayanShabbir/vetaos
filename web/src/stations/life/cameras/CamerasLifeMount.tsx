@@ -6,6 +6,7 @@ import {
   useActiveLifeOverlay,
 } from '../lifeOverlay';
 import { G13CamerasExample } from './G13CamerasExample';
+import bay from '../workshop/bay/Bay.module.css';
 import styles from './Cameras.module.css';
 
 export function CamerasLifeMount() {
@@ -109,7 +110,7 @@ export function CamerasLifeMount() {
       <button
         ref={triggerRef}
         type="button"
-        className={styles.pinnedTrigger}
+        className={`${bay.pin} ${styles.slot}`}
         data-testid="cameras-pinned-project"
         aria-expanded={open}
         disabled={blocked}
@@ -119,9 +120,9 @@ export function CamerasLifeMount() {
           setOpen(true);
         }}
       >
-        <span className={styles.pinnedEyebrow}>Pinned project</span>
-        <span className={styles.pinnedName}>Cameras</span>
-        <span className={styles.pinnedStatus}>
+        <span className={bay.pinKind}>Pinned project</span>
+        <span className={bay.pinName}>Cameras</span>
+        <span className={bay.pinStatus}>
           {blockedBy ? `Unavailable · ${blockedBy} open` : 'Example · Read-only'}
         </span>
       </button>
@@ -130,7 +131,7 @@ export function CamerasLifeMount() {
         <div
           ref={surfaceRef}
           tabIndex={-1}
-          className={styles.surface}
+          className={bay.surface}
           data-testid="cameras-surface"
           role="dialog"
           aria-modal="true"

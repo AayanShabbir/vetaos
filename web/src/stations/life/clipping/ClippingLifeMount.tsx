@@ -6,6 +6,7 @@ import {
   useActiveLifeOverlay,
 } from '../lifeOverlay';
 import { G11ClippingExample } from './G11ClippingExample';
+import bay from '../workshop/bay/Bay.module.css';
 import styles from './Clipping.module.css';
 
 export function ClippingLifeMount() {
@@ -109,7 +110,7 @@ export function ClippingLifeMount() {
       <button
         ref={triggerRef}
         type="button"
-        className={styles.pinnedTrigger}
+        className={`${bay.pin} ${styles.slot}`}
         data-testid="clipping-pinned-project"
         aria-expanded={open}
         disabled={blocked}
@@ -119,9 +120,9 @@ export function ClippingLifeMount() {
           setOpen(true);
         }}
       >
-        <span className={styles.pinnedEyebrow}>Pinned project</span>
-        <span className={styles.pinnedName}>Clipping</span>
-        <span className={styles.pinnedStatus}>
+        <span className={bay.pinKind}>Pinned project</span>
+        <span className={bay.pinName}>Clipping</span>
+        <span className={bay.pinStatus}>
           {blockedBy ? `Unavailable · ${blockedBy} open` : 'Example · Read-only'}
         </span>
       </button>
@@ -130,7 +131,7 @@ export function ClippingLifeMount() {
         <div
           ref={surfaceRef}
           tabIndex={-1}
-          className={styles.surface}
+          className={bay.surface}
           data-testid="clipping-surface"
           role="dialog"
           aria-modal="true"

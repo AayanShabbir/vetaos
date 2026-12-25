@@ -1,41 +1,61 @@
-/* P8 Workshop: camera-as-screen and push-to-talk states. Tokens only. */
+/* Camera Workshop: the bench camera and the voice note. The capture parts keep their own markup and states. */
 
-.capture {
+.project {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) clamp(360px, 28cqw, 560px);
+  gap: 8px 16px;
+  min-height: 0;
+  color: var(--text-secondary);
+}
+
+.side {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
   min-width: 0;
 }
 
+.voice {
+  flex: 1;
+}
+
+.capture,
+.ptt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The picture takes what is left, so Stop and the light under it are never pushed out. */
 .bench {
   position: relative;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 280px;
-  max-height: 60vh;
-  padding: var(--space-3);
+  flex: 1 1 320px;
+  align-items: stretch;
+  min-height: 240px;
   overflow: hidden;
-  color: var(--hv-text-tertiary);
-  background: var(--surface-recessed-bg);
   border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--radius-panel);
+  background: var(--bg-void);
+}
+
+.capture[data-capture-state='live'] .bench {
+  border-color: var(--hv-status-attention);
 }
 
 .video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  min-height: 240px;
-  object-fit: cover;
-  background: var(--hv-panel-solid);
-  border-radius: var(--radius-sm);
+  object-fit: contain;
 }
 
 .savedImage {
   width: 100%;
-  height: 100%;
-  max-height: 50vh;
   object-fit: contain;
   opacity: 0.5;
 }
@@ -44,34 +64,19 @@
 .frozenPlate,
 .plate {
   display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  min-height: 240px;
-  padding: var(--space-2);
-  color: var(--hv-text-tertiary);
-  font-family: var(--font-mono);
-  font-size: var(--type-data-size);
-  line-height: var(--type-data-line);
-  text-align: center;
-  background: var(--surface-content-regular);
-  border: 1px dashed var(--hv-edge-dim);
-  border-radius: var(--radius-sm);
-}
-
-.savedPlate {
-  opacity: 0.45;
-}
-
-.frozenPlate {
-  opacity: 0.3;
+  color: var(--text-secondary);
+  background: radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px;
 }
 
 .statusRow {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: 8px;
   min-height: 24px;
 }
 
@@ -79,386 +84,182 @@
 .savedLabel {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  color: var(--hv-text-secondary);
-  font-family: var(--font-ui);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
-  line-height: var(--type-label-line);
-  letter-spacing: var(--type-label-tracking);
+  gap: 8px;
+  color: var(--text-primary);
 }
 
-.savedLabel {
-  color: var(--hv-text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--type-data-size);
-  line-height: var(--type-data-line);
-}
-
+/* The light in the capture itself. It is steady: a light that blinks is off half of the time. */
 .liveIndicator {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
   flex: none;
-  background: var(--apple-red);
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--apple-red-soft);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .liveIndicator {
-    animation: workshop-live-pulse 1.4s ease-in-out infinite;
-  }
-}
-
-@keyframes workshop-live-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  50% {
-    opacity: 0.45;
-    transform: scale(0.82);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .liveIndicator {
-    animation: none;
-  }
-}
-
-.frozenLabel,
-.frameTime {
-  font-family: var(--font-mono);
-  font-size: var(--type-data-size);
-  line-height: var(--type-data-line);
+  width: 12px;
+  height: 12px;
+  background: var(--hv-status-attention);
+  outline: 1px solid var(--hv-status-attention);
+  outline-offset: 2px;
+  margin: 3px;
 }
 
 .frozenLabel {
-  color: var(--hv-status-idle);
+  color: var(--hv-status-attention);
 }
 
-.frameTime {
-  color: var(--hv-text-secondary);
+.frameTime,
+.suppressed,
+.settingsPath {
+  color: var(--text-secondary);
 }
 
-.suppressed {
-  margin: 0;
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: var(--type-label-line);
+.settingsPath {
+  overflow-wrap: anywhere;
+}
+
+.deniedReason::before,
+.unavailableReason::before {
+  color: var(--hv-status-attention);
+  content: '◆ ';
 }
 
 .deniedReason,
 .unavailableReason {
-  margin: 0;
-  color: var(--hv-text-primary);
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
-}
-
-.settingsPath {
-  margin: 0;
-  color: var(--hv-text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--type-data-size);
-  line-height: var(--type-data-line);
-  overflow-wrap: anywhere;
+  color: var(--text-primary);
 }
 
 .actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: 44px;
+  gap: 8px;
 }
 
 .goLiveButton,
 .stopButton,
-.closeButton,
 .discardButton,
-.pinnedTrigger,
 .pttPad {
-  font-family: var(--font-ui);
+  border: 1px solid var(--border-hairline-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: 500 var(--type-label-size)/16px var(--font-mono);
   cursor: pointer;
-  transition:
-    background-color var(--hv-motion-lock) var(--hv-ease-boot),
-    border-color var(--hv-motion-intent) var(--hv-ease-boot),
-    color var(--hv-motion-intent) var(--hv-ease-boot);
+}
+
+.goLiveButton,
+.stopButton {
+  min-width: 160px;
+  height: 44px;
+  padding: 0 24px;
 }
 
 .goLiveButton {
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  color: var(--hv-surface);
-  font-size: var(--type-body-size);
-  font-weight: var(--type-label-weight);
-  line-height: var(--type-body-line);
-  background: var(--hv-accent);
-  border: 1px solid var(--hv-edge);
-  border-radius: var(--radius-row);
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+  color: var(--text-inverse);
 }
 
-.goLiveButton:hover {
-  background: var(--hv-edge);
-}
-
+/* Stop is one of the three things red is for. */
 .stopButton {
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  color: var(--apple-red-label);
-  font-size: var(--type-body-size);
-  font-weight: var(--type-label-weight);
-  line-height: var(--type-body-line);
+  border-color: var(--hv-status-offline);
   background: var(--apple-red-soft);
-  border: 1px solid var(--apple-red-border);
-  border-radius: var(--radius-row);
+  color: var(--hv-status-offline);
 }
 
-.stopButton:hover {
-  background: var(--apple-red-soft-subtle);
-}
-
-.closeButton,
-.discardButton {
-  min-height: 40px;
-  padding: 0 var(--space-2);
-  color: var(--hv-text-primary);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
-  line-height: var(--type-label-line);
-  background: transparent;
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--radius-row);
+.stopButton::before {
+  content: '■ ';
 }
 
 .discardButton {
   align-self: flex-start;
+  height: 28px;
+  padding: 0 12px;
+  font-weight: 400;
 }
 
-.closeButton:hover,
-.discardButton:hover {
-  background: var(--glass-row-fill);
-}
-
-.note {
-  margin: 0;
-  color: var(--hv-text-tertiary);
-  font-family: var(--font-ui);
-  font-size: var(--type-label-size);
-  line-height: var(--type-label-line);
-}
-
-.project {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-height: 100%;
-  color: var(--hv-text-primary);
-  font-family: var(--font-ui);
-}
-
-.modeBar {
-  display: flex;
-  justify-content: flex-start;
-}
-
-.projectHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
+.note,
 .eyebrow {
-  margin: 0;
-  color: var(--hv-text-tertiary);
-  font-family: var(--font-mono);
-  font-size: var(--type-micro-size);
-  font-weight: var(--type-micro-weight);
-  line-height: var(--type-micro-line);
-  letter-spacing: var(--type-micro-tracking);
-  text-transform: uppercase;
-}
-
-.title {
-  margin: 0;
-  color: var(--hv-text-primary);
-  font-family: var(--font-ui);
-  font-size: var(--type-title-size);
-  font-weight: var(--type-title-weight);
-  line-height: var(--type-title-line);
-  letter-spacing: var(--type-title-tracking);
-}
-
-.ptt {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: var(--space-2);
-  background: var(--glass-card-fill);
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--radius-panel);
+  color: var(--text-tertiary);
 }
 
 .pttPad {
   display: flex;
+  flex: 1 1 128px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
+  gap: 4px;
   width: 100%;
-  min-height: 88px;
-  padding: var(--space-2);
-  color: var(--hv-text-primary);
-  background: var(--glass-row-fill);
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--radius-panel);
+  min-height: 112px;
+  max-height: 560px;
   touch-action: none;
   user-select: none;
 }
 
-.pttPad[aria-pressed='true'] {
-  background: var(--hud-badge-bg);
+.discardButton:hover,
+.pttPad:hover {
   border-color: var(--hv-accent);
+  background: var(--surface-control-hover);
+}
+
+.goLiveButton:focus-visible,
+.stopButton:focus-visible,
+.discardButton:focus-visible,
+.pttPad:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+.pttPad[aria-pressed='true'] {
+  border-color: var(--hv-status-attention);
+  background: var(--apple-amber-soft);
 }
 
 .pttPadLabel {
-  font-size: var(--type-heading-size);
-  font-weight: var(--type-heading-weight);
-  line-height: var(--type-heading-line);
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
 }
 
 .pttPadHint {
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: var(--type-label-line);
+  color: var(--text-secondary);
+  font-weight: 400;
 }
 
 .listening {
-  margin: 0;
-  color: var(--hv-status-working);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
-  line-height: var(--type-label-line);
+  color: var(--hv-status-attention);
+}
+
+.listening::before {
+  content: '■ ';
 }
 
 .draft {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  background: var(--surface-content-regular);
+  gap: 4px;
+  padding: 8px;
   border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--radius-row);
 }
 
 .draftTitle {
-  margin: 0;
-  color: var(--hv-text-primary);
-  font-family: var(--font-mono);
-  font-size: var(--type-data-size);
-  line-height: var(--type-data-line);
+  color: var(--text-primary);
+  font-weight: 500;
 }
 
 .draftNote,
 .draftMeta {
-  margin: 0;
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: var(--type-label-line);
+  color: var(--text-secondary);
 }
 
-.pinnedTrigger {
-  position: fixed;
-  top: 64px;
-  left: calc(88px + var(--engine-roster) + 16px);
-  z-index: 16;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-hairline);
-  min-height: 44px;
-  padding: var(--space-1) var(--space-2);
-  color: var(--hv-text-primary);
-  text-align: left;
-  background: var(--glass-liquid-bg);
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--radius-row);
-  backdrop-filter: blur(14px);
+/* Very wide: the pad fills its column down to the panel under it. */
+@container bay (width >= 2400px) {
+  .pttPad {
+    max-height: none;
+  }
 }
 
-.pinnedTrigger:hover {
-  background: var(--glass-liquid-hover);
-}
-
-.pinnedEyebrow {
-  color: var(--hv-text-tertiary);
-  font-family: var(--font-mono);
-  font-size: var(--type-micro-size);
-  font-weight: var(--type-micro-weight);
-  line-height: var(--type-micro-line);
-  letter-spacing: var(--type-micro-tracking);
-  text-transform: uppercase;
-}
-
-.pinnedName {
-  font-size: var(--type-body-size);
-  font-weight: var(--type-heading-weight);
-  line-height: var(--type-body-line);
-}
-
-.pinnedStatus {
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: var(--type-label-line);
-}
-
-.surface {
-  position: fixed;
-  inset: 64px 16px 44px 88px;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-2);
-  overflow: auto;
-  color: var(--hv-text-primary);
-  background: var(--hv-panel-solid);
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-elevation);
-}
-
-:root[data-motion='reduced'] .liveIndicator {
-  animation: none;
-}
-
-.goLiveButton:focus-visible,
-.stopButton:focus-visible,
-.closeButton:focus-visible,
-.discardButton:focus-visible,
-.pinnedTrigger:focus-visible,
-.pttPad:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
-}
-
-@media (width <= 720px) {
-  .surface {
-    inset: 16px 16px 44px 80px;
+@container bay (width < 1000px) {
+  .project {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .pinnedTrigger {
-    inset: auto 16px 52px auto;
-  }
-
-  .bench {
-    min-height: 200px;
+  .camera {
+    min-height: 480px;
   }
 }

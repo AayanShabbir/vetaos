@@ -1,10 +1,14 @@
 import {
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
+import type { NamedAction } from '../../../actions/namedActions';
+import { Panel, type Source } from '../../../components/deck';
+import { Btn, Meta, Row, StateChip } from '../../../components/kit/kit';
 import {
   resolveStationReadState,
   type StationDataState,
@@ -12,6 +16,17 @@ import {
 } from '../../../components/StationReadout';
 import { StationContext } from '../../../shell/useStation';
 import '../../../tokens/v4r4-dark.css';
+import {
+  Bay,
+  BayState,
+  Facts,
+  OpenSettings,
+  Recheck,
+  RecordingLight,
+  StopRow,
+  Viewfinder,
+} from './bay/Bay';
+import { pressProps, useActions } from './bay/useActions';
 import { G14ElectronicsBenchExample } from './G14ElectronicsBenchExample';
 import styles from './G10WorkshopExample.module.css';
 
@@ -97,11 +112,10 @@ const LOCAL_COPY: StateCopy = {
 
 const NO_PROBE_REASON = 'Disabled · no device probe exists in this build.';
 
-export function G10WorkshopExample({
-  readState,
-  onOpenLive,
-  onClose,
-}: G10WorkshopExampleProps) {
+const SAMPLE: Source = { state: 'sample', asOf: null };
+const NO_CAMERA: Source = { state: 'unknown', asOf: null, reason: 'no camera is open in this view' };
+
+export function G10WorkshopExample({ readState, onOpenLive, onClose }: G10WorkshopExampleProps) {
   const station = useContext(StationContext);
   const resolved = resolveStationReadState(readState, 'local');
   const dataState: StationDataState | null = resolved === 'local' ? null : resolved;
@@ -109,6 +123,8 @@ export function G10WorkshopExample({
   const [selectedId, setSelectedId] = useState(EXAMPLE_FRAMES[0]!.id);
   const [inspectedId, setInspectedId] = useState<string | null>(null);
   const [selectionResolved, setSelectionResolved] = useState(resolved);
+  // The row that gets the focus back when its details close.
+  const [returnTo, setReturnTo] = useState<{ id: string } | null>(null);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   // Reset on read-state change so denial or unavailable keeps no selection or detail.
@@ -122,10 +138,52 @@ export function G10WorkshopExample({
     ? null
     : (EXAMPLE_FRAMES.find((frame) => frame.id === inspectedId) ?? null);
 
-  const closeDetail = () => {
-    setInspectedId(null);
-    rowRefs.current[selectedId]?.focus();
-  };
+  const actions = useMemo(() => {
+    const openFrame: NamedAction = {
+      name: 'workshop.openFrame',
+      label: () => 'Show the details of a saved example frame',
+      blocked: (id) =>
+        dataState === null && EXAMPLE_FRAMES.some((frame) => frame.id === id)
+          ? null
+          : 'There is no such saved frame.',
+      run: (id) => {
+        setSelectedId(id);
+        setInspectedId(id);
+      },
+    };
+    const closeFrame: NamedAction = {
+      name: 'workshop.closeFrame',
+      label: () => 'Close the details of the saved frame',
+      blocked: () => (inspectedId ? null : 'No details are open.'),
+      run: () => {
+        setInspectedId(null);
+        setReturnTo({ id: selectedId });
+      },
+    };
+    const cameraView: NamedAction = {
+      name: 'workshop.cameraView',
+      label: () => 'Show Camera Workshop. The camera stays off until you choose Go live',
+      blocked: () => (onOpenLive ? null : 'Camera Workshop cannot be opened from here.'),
+      run: () => onOpenLive?.(),
+    };
+    const openSettings: NamedAction = {
+      name: 'workshop.openSettings',
+      label: () => 'Open Settings. No permission changes',
+      run: () => station?.selectStation('settings'),
+    };
+    const close: NamedAction = {
+      name: 'workshop.close',
+      label: () => 'Close Workshop',
+      blocked: () => (onClose ? null : 'Workshop is not open over another screen.'),
+      run: () => onClose?.(),
+    };
+    return { openFrame, closeFrame, cameraView, openSettings, close };
+  }, [dataState, inspectedId, selectedId, station, onOpenLive, onClose]);
+  useActions(useMemo(() => Object.values(actions), [actions]));
+
+  useEffect(() => {
+    if (returnTo) rowRefs.current[returnTo.id]?.focus();
+  }, [returnTo]);
 
   useEffect(() => {
     if (!inspectedId) return;
@@ -140,10 +198,7 @@ export function G10WorkshopExample({
     return () => window.removeEventListener('keydown', onEscape, true);
   }, [inspectedId, selectedId]);
 
-  const handleRowKeyDown = (
-    event: ReactKeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) => {
+  const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const { key } = event;
     if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
       event.preventDefault();
@@ -172,246 +227,159 @@ export function G10WorkshopExample({
     }
   };
 
-  const openSettings = () => {
-    station?.selectStation('settings');
-  };
+  const camera = (
+    <Panel title="Camera" source={NO_CAMERA} className={styles.camera} headingLevel={3} data-testid="g10-camera">
+      <Viewfinder
+        testId="g10-placeholder"
+        tag="Placeholder · camera work area"
+        title={copy.placeholderTitle}
+        copy={copy.placeholderCopy}
+        note={copy.placeholderNote}
+      />
+      <StopRow prefix="g10" reason="No capture is active in this example view." reasonId="g10-stop-note" />
+      <div data-testid="g10-privacy">
+        <p>Privacy default</p>
+        <p className={styles.strong}>Never auto-starts · Never shares remotely</p>
+        <p>No frames, no inference, no stored photos.</p>
+        <p>Token or retention changes need owner approval.</p>
+      </div>
+    </Panel>
+  );
 
   return (
-    <div className={styles.root} data-testid="g10-workshop">
-      <header className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Life · Pinned project</p>
-          <h2 className={styles.title}>Workshop</h2>
-          <p className={styles.metaLine}>Camera fills the work area. The answer sits beside it.</p>
-        </div>
-        <div className={styles.headerMeta}>
-          <span
-            className={styles.chip}
-            data-testid="g10-provenance"
-            role="status"
-            aria-live="polite"
-          >
+    <Bay
+      title="Workshop"
+      facts={[
+        [
+          'Life · Pinned project',
+          dataState === 'denied'
+            ? 'Route Life › Workshop · Source simulated example'
+            : 'Route Life › Workshop · Source Example data',
+        ],
+        [
+          <span key="provenance" data-testid="g10-provenance" role="status" aria-live="polite">
             {copy.provenance}
-          </span>
-          <span className={styles.chip}>Design target, not implemented</span>
-          <span className={styles.chip}>Read-only</span>
+          </span>,
+          'Design target, not implemented · Read-only',
+        ],
+      ]}
+      light={<RecordingLight testId="g10-light" light={{ on: false, word: 'off · nothing records' }} />}
+      tools={
+        <>
           {onOpenLive ? (
-            <button
-              type="button"
-              className={styles.primaryBtn}
-              data-testid="workshop-view-live"
-              onClick={onOpenLive}
-            >
+            <Btn variant="chosen" action={actions.cameraView} data-testid="workshop-view-live">
               Camera Workshop
-            </button>
+            </Btn>
           ) : null}
-          {onClose ? (
-            <button type="button" className={styles.plainBtn} onClick={onClose}>
-              Close Workshop
-            </button>
-          ) : null}
-        </div>
-      </header>
-
-      <p className={styles.route}>
-        {dataState === 'denied'
-          ? 'Route Life › Workshop · Source simulated example'
-          : 'Route Life › Workshop · Source Example data'}
-      </p>
-
+          {onClose ? <Btn action={actions.close}>Close Workshop</Btn> : null}
+        </>
+      }
+      data-testid="g10-workshop"
+    >
       <div className={styles.body}>
-        <section
-          className={styles.cameraPanel}
-          aria-label="Camera work area"
-          data-testid="g10-camera"
-        >
-          <header className={styles.panelHead}>
-            <h3 className={styles.panelTitle}>Camera</h3>
-            <span className={styles.chip}>{copy.cameraChip}</span>
-          </header>
+        {dataState === null ? (
+          <G14ElectronicsBenchExample />
+        ) : (
+          <BayState
+            state={dataState}
+            title="Workshop"
+            heading={copy.heading}
+            source={SAMPLE}
+            testId="g10-state"
+            footer={copy.footer}
+          >
+            <p className={styles.strong}>{copy.meta}</p>
+            <p>{copy.body}</p>
+            <p data-testid="g10-state-source">
+              {`Simulated example ${dataState} state · not a real device or permission result`}
+            </p>
+            {dataState === 'unavailable' ? (
+              <Recheck label="Recheck camera" testId="g10-recheck" reason={NO_PROBE_REASON} />
+            ) : null}
+            {dataState === 'denied' ? (
+              <OpenSettings action={actions.openSettings} testId="g10-open-settings" />
+            ) : null}
+          </BayState>
+        )}
 
-          <div className={styles.placeholder} data-testid="g10-placeholder">
-            <span className={styles.placeholderTag}>Placeholder · camera work area</span>
-            <p className={styles.placeholderTitle}>{copy.placeholderTitle}</p>
-            <p className={styles.placeholderCopy}>{copy.placeholderCopy}</p>
-            <p className={styles.placeholderNote}>{copy.placeholderNote}</p>
-          </div>
-
-          <div className={styles.stopRow}>
-            <button
-              type="button"
-              className={styles.stopBtn}
-              data-testid="g10-stop"
-              disabled
-              aria-describedby="g10-stop-note"
-            >
-              <span aria-hidden="true">■</span> Stop
-            </button>
-            <div className={styles.indicatorBlock} data-testid="g10-indicator">
-              <span className={styles.chip}>
-                <span className={styles.dot} aria-hidden="true" /> Indicator off
-              </span>
-              <p className={styles.caption}>
-                Indicator lamp beside Stop. On only while capturing.
-              </p>
-              <p className={styles.caption} id="g10-stop-note">
-                No capture is active in this example view.
-              </p>
-            </div>
-          </div>
-
-          <div className={styles.privacy} data-testid="g10-privacy">
-            <p className={styles.eyebrow}>Privacy default</p>
-            <p className={styles.privacyRule}>Never auto-starts · Never shares remotely</p>
-            <p className={styles.bodyCopy}>No frames, no inference, no stored photos.</p>
-            <p className={styles.caption}>Token or retention changes need owner approval.</p>
-          </div>
-        </section>
-
-        <section className={styles.answerPanel} aria-label="Answer" data-testid="g10-answer">
-          <header className={styles.panelHead}>
-            <h3 className={styles.panelTitle}>Answer</h3>
-            <span className={styles.chip}>
-              {dataState === 'denied' ? 'Simulated example' : 'Example data'}
-            </span>
-          </header>
-
+        <div className={styles.side}>
+          {camera}
           {dataState === null ? (
-            <>
-              <p className={styles.answerTitle}>{copy.heading}</p>
-              <p className={styles.metaLine}>{copy.meta}</p>
-              <p className={styles.bodyCopy}>{copy.body}</p>
-
-              <ul className={styles.rows} aria-label="Saved frames - Example data">
+            <Panel
+              title="Build log · Example data"
+              source={SAMPLE}
+              className={styles.log}
+              headingLevel={3}
+              data-testid="g10-answer"
+            >
+              <div>
+                <p className={styles.strong}>{copy.heading}</p>
+                <p>{copy.meta}</p>
+                <p>{copy.body}</p>
+              </div>
+              <ol className={styles.entries} aria-label="Saved frames - Example data">
                 {EXAMPLE_FRAMES.map((frame, index) => {
                   const isSelected = frame.id === selectedId;
                   return (
-                    <li key={frame.id}>
-                      <button
-                        type="button"
+                    <li key={frame.id} data-on={isSelected || undefined}>
+                      <Row
                         ref={(element) => {
                           rowRefs.current[frame.id] = element;
                         }}
-                        className={`${styles.rowBtn} ${isSelected ? styles.rowBtnSelected : ''}`}
                         data-testid={`g10-row-${frame.id}`}
                         tabIndex={isSelected ? 0 : -1}
                         aria-current={isSelected ? 'true' : undefined}
-                        onClick={() => {
-                          setSelectedId(frame.id);
-                          setInspectedId(frame.id);
-                        }}
+                        selected={isSelected}
+                        title="Saved frame"
+                        trailing={`Answer · ${frame.timeLabel}`}
+                        meta="Example data · Resting"
+                        {...pressProps(actions.openFrame, frame.id)}
                         onKeyDown={(event) => handleRowKeyDown(event, index)}
-                      >
-                        <span className={styles.rowTitle}>Saved frame</span>
-                        <span className={styles.rowMain}>{`Answer · ${frame.timeLabel}`}</span>
-                        <span className={styles.rowMeta}>Example data · Resting</span>
-                      </button>
+                      />
+                      {index === 0 ? (
+                        <p className={styles.logLine}>
+                          <StateChip>Bench test 14:02 · unverified</StateChip>
+                        </p>
+                      ) : null}
+                      {inspected?.id === frame.id ? (
+                        <div
+                          className={styles.detail}
+                          data-testid="g10-detail"
+                          role="region"
+                          aria-label="Saved frame detail"
+                        >
+                          <div className={styles.detailHead}>
+                            <h4 className={styles.strong}>
+                              {`Saved frame ${inspected.timeLabel} · Example data`}
+                            </h4>
+                            <Btn action={actions.closeFrame} data-testid="g10-detail-close">
+                              Close detail
+                            </Btn>
+                          </div>
+                          <Facts
+                            rows={[
+                              ['Saved frame', inspected.timeLabel],
+                              ['State', 'Resting'],
+                              ['Stored photos', 'None'],
+                              ['Inference', 'Off'],
+                              ['Remote share', 'Never'],
+                              ['Content binding', `Frame beside Stop at ${inspected.timeLabel}`],
+                            ]}
+                          />
+                          <Meta>
+                            Selection kept. Esc closes details and returns focus to the selected row.
+                          </Meta>
+                        </div>
+                      ) : null}
                     </li>
                   );
                 })}
-              </ul>
-
-              {inspected ? (
-                <div
-                  className={styles.detail}
-                  data-testid="g10-detail"
-                  role="region"
-                  aria-label="Saved frame detail"
-                >
-                  <h4 className={styles.detailTitle}>
-                    {`Saved frame ${inspected.timeLabel} · Example data`}
-                  </h4>
-                  <dl className={styles.kv}>
-                    <div>
-                      <dt>Saved frame</dt>
-                      <dd>{inspected.timeLabel}</dd>
-                    </div>
-                    <div>
-                      <dt>State</dt>
-                      <dd>Resting</dd>
-                    </div>
-                    <div>
-                      <dt>Stored photos</dt>
-                      <dd>None</dd>
-                    </div>
-                    <div>
-                      <dt>Inference</dt>
-                      <dd>Off</dd>
-                    </div>
-                    <div>
-                      <dt>Remote share</dt>
-                      <dd>Never</dd>
-                    </div>
-                    <div>
-                      <dt>Content binding</dt>
-                      <dd>{`Frame beside Stop at ${inspected.timeLabel}`}</dd>
-                    </div>
-                  </dl>
-                  <p className={styles.note}>
-                    Selection kept. Esc closes details and returns focus to the selected row.
-                  </p>
-                  <div className={styles.actions}>
-                    <button
-                      type="button"
-                      className={styles.plainBtn}
-                      data-testid="g10-detail-close"
-                      onClick={closeDetail}
-                    >
-                      Close detail
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <div
-              className={styles.stateCard}
-              data-testid="g10-state"
-              data-state={dataState}
-              role={dataState === 'denied' ? 'alert' : 'status'}
-            >
-              <h4 className={styles.answerTitle}>{copy.heading}</h4>
-              <p className={styles.metaLine}>{copy.meta}</p>
-              <p className={styles.bodyCopy}>{copy.body}</p>
-              <p className={styles.note} data-testid="g10-state-source">
-                {`Simulated example ${dataState} state · not a real device or permission result`}
-              </p>
-              {dataState === 'unavailable' ? (
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.plainBtn}
-                    data-testid="g10-recheck"
-                    disabled
-                  >
-                    Recheck camera
-                  </button>
-                  <p className={styles.note} data-testid="g10-recheck-reason">
-                    {NO_PROBE_REASON}
-                  </p>
-                </div>
-              ) : null}
-              {dataState === 'denied' ? (
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.primaryBtn}
-                    data-testid="g10-open-settings"
-                    onClick={openSettings}
-                  >
-                    Open Settings
-                  </button>
-                  <p className={styles.note}>Opens Settings · no permission change.</p>
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          <p className={styles.defaultLine}>No frames, no inference, no stored photos.</p>
-          <p className={styles.footerNote}>{copy.footer}</p>
-        </section>
+              </ol>
+              <Meta>{copy.footer}</Meta>
+            </Panel>
+          ) : null}
+        </div>
       </div>
-      {dataState === null ? <G14ElectronicsBenchExample /> : null}
-    </div>
+    </Bay>
   );
 }
