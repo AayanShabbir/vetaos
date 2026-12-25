@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
 
 function renderOverview() {
@@ -11,9 +12,20 @@ function renderOverview() {
   );
 }
 
+function renderDashboard() {
+  const view = renderOverview();
+  fireEvent.click(screen.getByTestId('overview-view-dashboard'));
+  return view;
+}
+
+/** The titles of the panels, without the counts after the dot. */
+const panels = () => screen.getAllByRole('heading', { level: 2 }).map((title) => title.textContent!.split(' · ')[0]);
+const order = () => screen.getAllByTestId(/^g02-alert-row-/).map((row) => row.dataset.testid!.slice(-2));
+
 describe('G02 task-first Engine overview', () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('defaults to the task-first layout with five ranked alerts and only enabled actions', () => {
@@ -23,8 +35,9 @@ describe('G02 task-first Engine overview', () => {
     expect(screen.getByTestId('g02-provenance')).toHaveTextContent('Example data');
     const rows = screen.getAllByTestId(/^g02-alert-row-/);
     expect(rows).toHaveLength(5);
-    expect(rows[0]).toHaveAttribute('data-testid', 'g02-alert-row-01');
-    expect(rows[1]).toHaveAttribute('data-testid', 'g02-alert-row-02');
+    // By how much other work each one holds up, not by age: the failed read of three hours ago is fourth.
+    expect(order()).toEqual(['01', '03', '05', '02', '04']);
+    expect(rows[0]!.closest('li')).toHaveTextContent('3');
     expect(screen.getByTestId('g02-alert-row-01')).toHaveAttribute('aria-current', 'true');
     expect(screen.getByTestId('g02-alert-row-01')).toHaveTextContent('Plan step 2 awaits approval');
     expect(screen.getByTestId('g02-alert-state-01')).toHaveTextContent('Needs approval');
@@ -44,16 +57,31 @@ describe('G02 task-first Engine overview', () => {
     expect(screen.queryByText('Step log')).toBeNull();
     expect(screen.queryByTestId('overview-signal')).toBeNull();
 
-    // Left: Needs you over Fleet health. Middle: the hero slot over GitHub | Tokens. Right: Running now over Ask Veta.
-    expect(screen.getByRole('heading', { name: 'Needs you' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Fleet health' })).toBeInTheDocument();
-    expect(screen.getByTestId('overview-center-github')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('overview-center-tokens')).toHaveTextContent('Tokens');
-    expect(screen.getByRole('heading', { name: 'Running now' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Ask Veta' })).toBeInTheDocument();
+    // The screen's question on the left and the right of the hero, the last hour under it.
+    for (const name of ['Since you left', 'Limits', 'Runs and tools', 'Needs you', 'Running', 'Runs, the last 60 minutes']) {
+      expect(panels()).toContain(name);
+    }
+    // The lists behind it are one press away, in Dashboard.
+    expect(panels()).not.toContain('GitHub');
+    fireEvent.click(screen.getByTestId('overview-view-dashboard'));
+    for (const name of ['GitHub', 'Tokens per day', 'Ask Veta', 'Fleet health', 'Step log']) expect(panels()).toContain(name);
     expect(screen.getByTestId('overview-running-flow')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('flow-graph')).toBeInTheDocument();
     expect(screen.getAllByTestId(/^ask-(needs|ready|budget|checks)$/)).toHaveLength(4);
+  });
+
+  it('shows the plan and Ask Veta on the first view of an ultrawide window', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('2400px'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+    }));
+    renderOverview();
+    expect(screen.getByTestId('flow-graph')).toBeInTheDocument();
+    expect(panels()).toContain('Ask Veta');
   });
 
   it('moves selection with arrow keys, opens the inspector with Enter, and closes it on Escape', () => {
@@ -62,14 +90,14 @@ describe('G02 task-first Engine overview', () => {
     row1.focus();
 
     fireEvent.keyDown(row1, { key: 'ArrowDown' });
-    const row2 = screen.getByTestId('g02-alert-row-02');
+    const row2 = screen.getByTestId('g02-alert-row-03');
     expect(row2).toHaveFocus();
     expect(row2).toHaveAttribute('aria-current', 'true');
     expect(row1).toHaveAttribute('tabindex', '-1');
 
     fireEvent.keyDown(row2, { key: 'Enter' });
-    expect(screen.getByTestId('g02-alert-detail')).toHaveTextContent('History read failed');
-    expect(screen.getByTestId('g02-alert-detail')).toHaveTextContent('Error');
+    expect(screen.getByTestId('g02-alert-detail')).toHaveTextContent('#41 Engine worker core');
+    expect(screen.getByTestId('g02-alert-detail')).toHaveTextContent('Holds upVerifier: independent check');
     expect(screen.queryByTestId('g02-approve-step')).toBeNull();
     expect(row2).toHaveFocus();
 
@@ -92,12 +120,12 @@ describe('G02 task-first Engine overview', () => {
 
     cleanup();
     renderOverview();
-    fireEvent.click(screen.getByTestId('g02-alert-action-03'));
+    fireEvent.click(screen.getByTestId('g02-alert-action-05'));
     expect(document.getElementById('panel-orbital')).toHaveClass('is-active');
   });
 
-  it('switches GitHub to Tokens and opens pull request details', () => {
-    renderOverview();
+  it('opens pull request details from GitHub', () => {
+    renderDashboard();
     expect(screen.getByText('Commits per day · Sample year')).toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: /types pass/ }).length).toBeGreaterThan(0);
 
@@ -106,15 +134,60 @@ describe('G02 task-first Engine overview', () => {
     expect(screen.getByTestId('pull-merge')).toBeDisabled();
   });
 
-  it('switches the middle panel to the token heatmap', () => {
+  it('opens the approval alert on its pull request', () => {
     renderOverview();
-    fireEvent.click(screen.getByTestId('overview-center-tokens'));
-    expect(screen.getByRole('heading', { name: 'Tokens per day' })).toBeInTheDocument();
-    expect(screen.getByTestId('overview-center-tokens')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByTestId('g02-alert-action-03'));
+    expect(document.getElementById('panel-approval')).toHaveClass('is-active');
   });
 
-  it('switches Running now between Flow and Tasks and picks a flow node', () => {
+  it('filters every panel by one tool, and lets it go on Escape', () => {
     renderOverview();
+    expect(screen.getByTestId('hero-runs-running')).toHaveTextContent('2');
+    fireEvent.click(screen.getByTestId('hero-tool-codex'));
+
+    expect(screen.getByTestId('g02-task-first')).toHaveAttribute('data-tool', 'codex');
+    expect(screen.getByTestId('hero-tool-codex')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('fleet-card-codex')).toHaveAttribute('aria-pressed', 'true');
+    expect(order()).toEqual(['04']);
+    expect(screen.getByTestId('hero-runs-running').querySelector('.sr-only')).toHaveTextContent(/^0$/);
+    expect(screen.getByTestId('overview-running')).toHaveTextContent('Nothing runs');
+    // Every tool stays there to be picked next.
+    expect(screen.getAllByTestId(/^hero-tool-/)).toHaveLength(8);
+
+    // The detail lies on top, so Escape closes it before it lets the filter go.
+    fireEvent.click(screen.getByTestId('g02-alert-row-04'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('g02-alert-detail')).toBeNull();
+    expect(screen.getByTestId('g02-task-first')).toHaveAttribute('data-tool', 'codex');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByTestId('g02-task-first')).not.toHaveAttribute('data-tool');
+    expect(order()).toHaveLength(5);
+    expect(document.getElementById('panel-overview')).toHaveClass('is-active');
+  });
+
+  it('does the same by name: filter, clear, open an alert, open a run', () => {
+    renderOverview();
+    act(() => void pressAction('overview.filterTool', 'codex'));
+    expect(order()).toEqual(['04']);
+    act(() => void pressAction('overview.clearFilter'));
+    expect(order()).toHaveLength(5);
+
+    // An alert that the filter hides lets the filter go.
+    act(() => void pressAction('overview.filterTool', 'codex'));
+    act(() => void pressAction('overview.openNeed', '01'));
+    expect(screen.getByTestId('g02-alert-detail')).toHaveTextContent('Plan step 2 awaits approval');
+    expect(order()).toHaveLength(5);
+
+    expect(pressAction('overview.filterTool', 'nothing')).toEqual({ ok: false, reason: 'There is no such tool' });
+    expect(pressAction('overview.openNeed', '99')).toEqual({ ok: false, reason: 'There is no such alert' });
+    expect(pressAction('overview.openRun', 'nothing')).toEqual({ ok: false, reason: 'There is no such task' });
+
+    act(() => void pressAction('overview.openRun', 'demo-t06'));
+    expect(document.getElementById('panel-pipelines')).toHaveClass('is-active');
+  });
+
+  it('switches the plan between Flow and Tasks and picks a flow node', () => {
+    renderDashboard();
     fireEvent.click(screen.getByTestId('flow-node-P-05'));
     expect(screen.getByText('P-05 · Define export contract')).toBeInTheDocument();
     expect(screen.getByText(/0\/2 pass conditions met/)).toBeInTheDocument();
@@ -125,7 +198,7 @@ describe('G02 task-first Engine overview', () => {
   });
 
   it('answers the Ask Veta presets from on-screen data and names the source', () => {
-    renderOverview();
+    renderDashboard();
     expect(screen.getByTestId('ask-answer')).toHaveTextContent('Plan step 2 awaits approval');
     expect(screen.getByTestId('ask-source')).toHaveTextContent('Source: Needs you');
 

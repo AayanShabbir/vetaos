@@ -1,14 +1,16 @@
-import { DataTable, Panel, StateChip, type Tone } from '../../../../components/kit/kit';
+import { Panel } from '../../../../components/deck';
+import { DataTable, Meta, StateChip, type Tone } from '../../../../components/kit/kit';
 import { HarnessOrb } from '../../../../components/HarnessOrb';
 import { type HarnessProvenance } from '../../../../data/engineProvenance';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
+import { SAMPLE } from '../overviewStory';
 import styles from '../EngineOverviewView.module.css';
 
 const TONES: Record<HarnessProvenance['holoStatus'], Tone> = {
   working: 'ok',
   idle: 'idle',
   attention: 'wait',
-  offline: 'fail',
+  offline: 'idle',
 };
 
 export interface OverviewHarnessMatrixCardProps {
@@ -23,10 +25,10 @@ export function OverviewHarnessMatrixCard({
   return (
     <Panel
       id="overview-harness-matrix"
-      aria-label="Harness utilization matrix"
       title="Fleet health"
-      meta={`${allHarnesses.length} configured · state and load`}
+      source={SAMPLE}
     >
+      <Meta>{`${allHarnesses.length} configured · state and load`}</Meta>
       <div className={styles.clipFirstColumn}>
         <DataTable
           label="Fleet health"

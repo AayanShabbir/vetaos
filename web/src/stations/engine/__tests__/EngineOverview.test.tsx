@@ -141,7 +141,7 @@ describe('Engine Overview', () => {
     expect(pillFor('Plan: lock goal and scope')?.textContent).toBe('●VERIFIED');
   });
 
-  it('T10: Overview stands on the plain ground, high-contrast scrims, and compact 1024x600 rules', () => {
+  it('T10: Overview stands on the plain opaque ground, with compact 1024x600 rules', () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/engine/overview']}>
         <AppRoutes />
@@ -155,7 +155,8 @@ describe('Engine Overview', () => {
     const overviewCss = readFileSync(join(here, '../overview/EngineOverviewView.module.css'), 'utf8');
     expect(overviewCss).not.toMatch(new RegExp('!' + 'important', 'i'));
     expect(overviewCss).not.toMatch(/#0a84ff/i);
-    expect(overviewCss).toMatch(/color-mix\(in srgb, var\(--hv-surface\) (8\d|9\d)%/);
+    // The ground is opaque, so no scrim is needed to read text on it.
+    expect(overviewCss).toMatch(/\.body\s*\{[^}]*background: var\(--bg-void\);/);
     expect(overviewCss).toMatch(/@media\s*\([^)]*(700px|1120px)/);
 
     const shellCss = readFileSync(join(here, '../../../shell/ViewportShell.module.css'), 'utf8');

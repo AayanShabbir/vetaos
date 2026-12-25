@@ -1,4 +1,5 @@
-import { Btn, DataTable, Empty, Meta, Panel } from '../../../../components/kit/kit';
+import { Panel, type Source } from '../../../../components/deck';
+import { Btn, DataTable, Empty, Meta } from '../../../../components/kit/kit';
 import { LEDGER_UNAVAILABLE_LABEL } from '../../../../ledger/ledgerContract';
 import { useLedger } from '../../../../ledger/ledgerStore';
 import styles from '../EngineOverviewView.module.css';
@@ -63,64 +64,68 @@ export function OverviewRunStreamCard() {
           ? 'Unprobed · no ledger read has run.'
           : LEDGER_UNAVAILABLE_LABEL;
 
+  const source: Source = snapshot
+    ? { state: snapshot.state === 'cached' ? 'stale' : 'live', asOf: snapshot.fetched_at }
+    : { state: 'unknown', asOf: null, reason: 'No ledger read to show' };
+
   return (
     <Panel
       id="overview-run-stream"
-      data-testid="engine-ledger-panel"
-      data-ledger-state={snapshotState}
-      className={styles.ledger}
-      aria-label="Execution ledger"
       title="Ledger"
+      source={source}
       actions={
-        <>
-          <Meta className={styles.push}>{badgeText}</Meta>
-          <Btn
-            data-testid="ledger-refresh"
-            onClick={() => {
-              void refreshLedger();
-            }}
-          >
-            Refresh
-          </Btn>
-        </>
+        <Btn
+          className={styles.inLine}
+          data-testid="ledger-refresh"
+          onClick={() => {
+            void refreshLedger();
+          }}
+        >
+          Refresh
+        </Btn>
       }
     >
-      {snapshot ? (
-        <>
-          <Meta>
-            <span data-testid="ledger-as-of">
-              {`As of ${formatUtcStamp(snapshot.fetched_at)} · ${snapshot.source} · ${formatLedgerAge(
-                snapshot.fetched_at,
-              )}`}
-            </span>
-          </Meta>
-          {runs.length === 0 ? (
-            <Empty title="No runs shown">
-              <span data-testid="ledger-state">No runs in ledger</span>
-            </Empty>
-          ) : (
-            <div className={styles.clipThird}>
-              <DataTable
-                label="Ledger runs"
-                rows={runs}
-                rowKey={(run) => run.run_id}
-                rowProps={(run) => ({ 'data-testid': `ledger-run-${run.run_id}` })}
-                columns={[
-                  { key: 'at', label: 'Started', render: (run) => formatUtcStamp(run.started_at) },
-                  { key: 'state', label: 'State', render: (run) => run.state },
-                  { key: 'run', label: 'Run', render: (run) => run.run_id },
-                  { key: 'cmd', label: 'Command', render: (run) => run.command_id },
-                  { key: 'receipt', label: 'Receipt', render: (run) => run.receipt_ref ?? '—' },
-                ]}
-              />
-            </div>
-          )}
-        </>
-      ) : (
-        <Empty title="No runs shown">
-          <span data-testid="ledger-state">{emptyLine}</span>
-        </Empty>
-      )}
+      <div className={styles.ledger} data-testid="engine-ledger-panel" data-ledger-state={snapshotState}>
+        <header>
+          <Meta>{badgeText}</Meta>
+        </header>
+        {snapshot ? (
+          <>
+            <Meta>
+              <span data-testid="ledger-as-of">
+                {`As of ${formatUtcStamp(snapshot.fetched_at)} · ${snapshot.source} · ${formatLedgerAge(
+                  snapshot.fetched_at,
+                )}`}
+              </span>
+            </Meta>
+            {runs.length === 0 ? (
+              <Empty title="No runs shown">
+                <span data-testid="ledger-state">No runs in ledger</span>
+              </Empty>
+            ) : (
+              <div className={styles.clipThird}>
+                <DataTable
+                  label="Ledger runs"
+                  rows={runs}
+                  rowKey={(run) => run.run_id}
+                  rowProps={(run) => ({ 'data-testid': `ledger-run-${run.run_id}` })}
+                  columns={[
+                    { key: 'at', label: 'Started', render: (run) => formatUtcStamp(run.started_at) },
+                    { key: 'state', label: 'State', render: (run) => run.state },
+                    { key: 'run', label: 'Run', render: (run) => run.run_id },
+                    { key: 'cmd', label: 'Command', render: (run) => run.command_id },
+                    { key: 'receipt', label: 'Receipt', render: (run) => run.receipt_ref ?? '—' },
+                  ]}
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          <Empty title="No runs shown">
+            <span data-testid="ledger-state">{emptyLine}</span>
+          </Empty>
+        )}
+      </div>
     </Panel>
   );
 }

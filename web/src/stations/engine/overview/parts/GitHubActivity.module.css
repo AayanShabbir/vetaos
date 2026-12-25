@@ -1,0 +1,65 @@
+.yearBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.commitBars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 32px;
+}
+
+.commitBars > span {
+  flex: 1;
+  min-height: 1px;
+  background: var(--hv-status-working);
+}
+
+.githubMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pullDetail {
+  padding: 4px 8px 8px;
+}
+
+.pullDetail ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pullDetail li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 40px;
+  text-align: right;
+}
+
+.pullDetail li > :first-child {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A removed line is not a failure: the sign says it, the ink is the quiet one. */
+.added {
+  color: var(--text-primary);
+}
+
+.removed {
+  color: var(--text-secondary);
+}
+
+/* The shared check squares, in the look of this screen. */
+.githubMeta [data-check] {
+  border-radius: 0;
+}
+
+.githubMeta [data-check='running'] {
+  background: var(--apple-blue-label);
+}

@@ -1,0 +1,174 @@
+.panel {
+  flex: 1 1 0;
+}
+
+.panel > div {
+  gap: 8px;
+}
+
+.panel ul {
+  margin: 0 -8px;
+}
+
+.item {
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.item .row {
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 0;
+}
+
+.gauge > span {
+  display: block;
+  height: 100%;
+  background: var(--hv-status-working);
+}
+
+.item .row > span:first-child {
+  font-weight: 400;
+}
+
+.end {
+  display: grid;
+  grid-template-columns: 70px 80px;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Ten blocks, a tenth of the plan each. */
+.gauge {
+  position: relative;
+  height: 8px;
+  background: var(--hv-edge-dim);
+}
+
+.gauge::after {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to right,
+    var(--bg-transparent) 0 calc(10% - 1px),
+    var(--hv-surface) calc(10% - 1px) 10%
+  );
+  content: '';
+}
+
+.gauge[data-known='false'] {
+  height: 1px;
+  background: repeating-linear-gradient(to right, var(--border-hairline-strong) 0 2px, var(--bg-transparent) 2px 5px);
+}
+
+.gauge[data-known='false']::after {
+  content: none;
+}
+
+.word {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.item[data-tone='wait'] .gauge > span {
+  background: var(--hv-status-attention);
+}
+
+.item[data-tone='wait'] .word {
+  color: var(--hv-status-attention);
+}
+
+.item[data-tone='ok'] .word {
+  color: var(--hv-status-working);
+}
+
+.item[data-tone='none'] .word {
+  color: var(--text-secondary);
+}
+
+.item .row > span:nth-child(3) {
+  display: none;
+}
+
+.ahead {
+  display: none;
+  width: 100%;
+  margin-top: 8px;
+  overflow: visible;
+  shape-rendering: crispedges;
+}
+
+.day {
+  stroke: var(--hv-edge-dim);
+}
+
+.lasts {
+  stroke: var(--hv-status-working);
+}
+
+.again {
+  stroke: var(--hv-status-working);
+  stroke-dasharray: 2 4;
+}
+
+.reset {
+  fill: var(--text-tertiary);
+}
+
+.item[data-tone='wait'] .lasts {
+  stroke: var(--hv-status-attention);
+}
+
+.out {
+  fill: var(--hv-status-attention);
+}
+
+.scale {
+  display: none;
+  justify-content: space-between;
+  color: var(--text-tertiary);
+}
+
+.detail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-hairline-strong);
+}
+
+.detail > button {
+  align-self: flex-start;
+}
+
+@media (height >= 1000px) {
+  .panel ul {
+    flex: 1 0 auto;
+  }
+
+  .item {
+    flex: 1;
+    max-height: 88px;
+  }
+
+  .item .row {
+    align-content: center;
+    height: 100%;
+    padding-block: 8px;
+  }
+
+  .item .row > span:nth-child(3) {
+    display: block;
+  }
+}
+
+/* The line of the next 24 hours needs a tall window. */
+@media (height >= 1200px) {
+  .ahead {
+    display: block;
+  }
+
+  .scale {
+    display: flex;
+  }
+}

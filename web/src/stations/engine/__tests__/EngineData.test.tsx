@@ -82,7 +82,7 @@ describe('Engine numbers on screen', () => {
   it('shows no sample number when the Engine cannot be read', async () => {
     desktop(refused, refused);
     render(<TokenHeatmap />);
-    expect(await screen.findByText('The Engine is not available.')).toBeInTheDocument();
+    expect((await screen.findAllByText('The Engine is not available.')).length).toBeGreaterThan(0);
     expect(screen.queryByText('Lifetime tokens')).toBeNull();
   });
 

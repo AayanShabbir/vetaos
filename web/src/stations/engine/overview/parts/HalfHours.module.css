@@ -1,0 +1,29 @@
+.figure {
+  margin: 0;
+}
+
+.bars {
+  display: block;
+  max-width: 100%;
+  shape-rendering: crispedges;
+}
+
+.base {
+  stroke: var(--border-hairline-strong);
+}
+
+.done {
+  fill: var(--hv-status-working);
+}
+
+.broke {
+  fill: none;
+  stroke: var(--hv-status-offline);
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 4px;
+  color: var(--text-tertiary);
+}

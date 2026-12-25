@@ -1,0 +1,160 @@
+.panel {
+  flex: none;
+}
+
+.note {
+  color: var(--hv-status-attention);
+}
+
+.field {
+  position: relative;
+}
+
+.names {
+  position: absolute;
+  inset: 0 auto 0 0;
+  color: var(--text-secondary);
+}
+
+.names span {
+  position: absolute;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.names span[data-on] {
+  color: var(--hv-accent);
+}
+
+.plot {
+  position: absolute;
+  top: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.plot svg {
+  display: block;
+  overflow: visible;
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  shape-rendering: crispedges;
+}
+
+.grid,
+.track {
+  fill: none;
+  stroke: var(--hv-edge-dim);
+}
+
+.title {
+  fill: var(--text-secondary);
+}
+
+.plain {
+  fill: var(--hv-status-working);
+}
+
+[data-tone='run'] .plain {
+  fill: var(--apple-blue-label);
+}
+
+[data-tone='fail'] .plain {
+  fill: var(--border-hairline-strong);
+}
+
+[data-tone='run'] .title {
+  fill: var(--apple-blue-label);
+}
+
+.head {
+  fill: var(--apple-blue-label);
+}
+
+.queued {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 2 2;
+}
+
+.waits {
+  fill: none;
+  stroke: var(--hv-status-attention);
+  stroke-dasharray: 4 4;
+}
+
+.waitMark,
+.waitWord {
+  fill: var(--hv-status-attention);
+}
+
+.gone {
+  fill: var(--hv-surface);
+}
+
+.break {
+  fill: none;
+  stroke: var(--hv-status-offline);
+  shape-rendering: geometricprecision;
+}
+
+.breakMark,
+.breakWord {
+  fill: var(--hv-status-offline);
+}
+
+.hair {
+  position: absolute;
+  top: 0;
+  bottom: -4px;
+  width: 1px;
+  background: var(--hv-accent);
+  pointer-events: none;
+}
+
+.box {
+  position: absolute;
+  border: 1px solid var(--hv-accent);
+  pointer-events: none;
+}
+
+.none {
+  color: var(--text-secondary);
+}
+
+.axis {
+  position: relative;
+  height: 16px;
+  margin-top: -4px;
+  color: var(--text-tertiary);
+}
+
+.axis > span {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.axis > [data-side='start'] {
+  transform: none;
+}
+
+.axis > [data-side='end'] {
+  transform: translateX(-100%);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.readout {
+  color: var(--text-secondary);
+}
+
+.readout[data-on] {
+  color: var(--text-primary);
+}

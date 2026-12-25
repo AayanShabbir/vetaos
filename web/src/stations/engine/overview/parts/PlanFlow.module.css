@@ -1,0 +1,40 @@
+.panel > div {
+  gap: 8px;
+}
+
+.progress {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bar {
+  height: 4px;
+  background: var(--hv-edge-dim);
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--hv-status-working);
+}
+
+.picked {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline-strong);
+}
+
+.picked strong {
+  font-weight: 500;
+}
+
+.picked ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

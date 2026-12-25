@@ -1,17 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Btn, Segments, type DiagnosticSource } from '../../../components/kit/kit';
-import { resolveHarness, useEngineMap } from '../../../data/engineMapStore';
-import { harnessRecords } from '../../../data/engineProvenance';
+import { useState } from 'react';
+import { Segments, type DiagnosticSource } from '../../../components/kit/kit';
 import { useEngine, type WorkspaceReadStatus } from '../../../data/engineStore';
-import { DEMO_SNAPSHOT } from '../../../data/savant';
 import { EnginePageHeading } from '../../../shell/EnginePageHeading';
-import { useStation } from '../../../shell/useStation';
 import styles from './EngineOverviewView.module.css';
+import { OverviewRecords } from './OverviewRecords';
 import { TaskFirstOverview } from './TaskFirstOverview';
-import { SideColumn, WorkColumns } from './parts/OverviewColumns';
-import { OverviewScheduleCard } from './parts/OverviewScheduleCard';
-import { OverviewStatusQueueCard } from './parts/OverviewStatusQueueCard';
-import { OverviewWorkstreamsCard } from './parts/OverviewWorkstreamsCard';
 
 type View = 'task-first' | 'dashboard';
 
@@ -53,68 +46,9 @@ function rosterStatusLabel(status: WorkspaceReadStatus, fetchedAt: string | null
   return 'Not probed';
 }
 
-function DashboardOverview({ sideOpen }: { sideOpen: boolean }) {
-  const { workspaces, jumpToPipelineWorkspace, liveHarnessNames } = useEngine();
-  const { overrides } = useEngineMap();
-  const { selectEngineTab } = useStation();
-
-  const allHarnesses = useMemo(
-    () => harnessRecords(liveHarnessNames).map((h) => resolveHarness(h.id, overrides)),
-    [overrides, liveHarnessNames],
-  );
-
-  const jump = (workspaceId: string, taskId?: string) => {
-    jumpToPipelineWorkspace(workspaceId, taskId);
-    selectEngineTab('pipelines');
-  };
-
-  return (
-    <>
-      <div className={styles.list}>
-        <OverviewStatusQueueCard
-          workspacesTotal={workspaces.length}
-          workspacesOpen={workspaces.filter((w) => w.isOpen).length}
-          tasksTotal={workspaces.reduce((sum, w) => sum + (w.taskCount || 0), 0)}
-          edgesTotal={workspaces.reduce((sum, w) => sum + (w.edgeCount || 0), 0)}
-          allHarnesses={allHarnesses}
-          onJumpToTask={jump}
-        />
-        <OverviewScheduleCard />
-      </div>
-      <WorkColumns
-        primary={
-          <OverviewWorkstreamsCard
-            className={styles.primary}
-            workspaces={workspaces}
-            allTasks={DEMO_SNAPSHOT.tasks}
-            onJumpToWorkspace={jump}
-          />
-        }
-      />
-      <SideColumn open={sideOpen} />
-    </>
-  );
-}
-
 export function EngineOverviewView() {
   const { workspaceReadStatus, liveFetchedAt, activeWorkspace } = useEngine();
   const [view, setView] = useState<View>('task-first');
-  const [sideOpen, setSideOpen] = useState(false);
-  const sideToggle = useRef<HTMLButtonElement>(null);
-
-  // Below 1600px the side column lies over the work area; Escape closes it before the shell leaves Engine.
-  useEffect(() => {
-    if (!sideOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      setSideOpen(false);
-      sideToggle.current?.focus();
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [sideOpen]);
 
   const sourceLabel = sourceStatusLabel(workspaceReadStatus, liveFetchedAt);
   const lastSync =
@@ -174,37 +108,19 @@ export function EngineOverviewView() {
         }
         sources={sources}
         actions={
-          <>
-            <Segments<View>
-              ariaLabel="Overview view"
-              value={view}
-              onSelect={setView}
-              options={[
-                { value: 'task-first', label: 'Task-first', testId: 'overview-view-task-first' },
-                { value: 'dashboard', label: 'Dashboard', testId: 'overview-view-dashboard' },
-              ]}
-            />
-            {view === 'dashboard' ? (
-            <Btn
-              ref={sideToggle}
-              className={styles.sideToggle}
-              variant={sideOpen ? 'chosen' : 'outline'}
-              aria-expanded={sideOpen}
-              aria-controls="overview-side"
-              onClick={() => setSideOpen((open) => !open)}
-            >
-              Fleet and limits
-            </Btn>
-            ) : null}
-          </>
+          <Segments<View>
+            ariaLabel="Overview view"
+            value={view}
+            onSelect={setView}
+            options={[
+              { value: 'task-first', label: 'Task-first', testId: 'overview-view-task-first' },
+              { value: 'dashboard', label: 'Dashboard', testId: 'overview-view-dashboard' },
+            ]}
+          />
         }
       />
       <div className={styles.body}>
-        {view === 'dashboard' ? (
-          <DashboardOverview sideOpen={sideOpen} />
-        ) : (
-          <TaskFirstOverview onInspect={() => setSideOpen(false)} />
-        )}
+        {view === 'dashboard' ? <OverviewRecords /> : <TaskFirstOverview />}
       </div>
     </>
   );

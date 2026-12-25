@@ -1,62 +1,39 @@
-.headActions {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-width: 0;
-}
-
 .stats {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 12px;
+  gap: 8px 32px;
   margin: 0;
 }
 
 .stats > div {
   display: flex;
-  align-items: baseline;
-  gap: 4px;
+  flex-direction: column;
 }
 
 .stats dd {
   margin: 0;
-  font: 600 var(--type-data-size)/18px var(--font-ui);
+  font: 500 var(--type-title-size)/24px var(--font-mono);
 }
 
 .stats dt {
-  font: var(--type-label-size)/14px var(--font-ui);
-  color: var(--hv-text-secondary);
+  color: var(--text-secondary);
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
 }
 
 .filters button {
-  min-height: 22px;
-  padding: 0 6px;
-}
-
-.swatch {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 4px;
-  background: var(--hue);
+  height: 26px;
+  padding: 0 8px;
 }
 
 .year {
   position: relative;
-  max-width: 860px;
   width: 100%;
-  margin: 0 auto;
 }
 
 .grid,
@@ -69,43 +46,51 @@
 .grid {
   grid-auto-flow: column;
   grid-template-rows: repeat(7, auto);
+  background-image: var(--deck-scan, none);
 }
 
+/* The heat scale of the deck: from the raised ground through the strong line to full ink. */
 .cell {
-  aspect-ratio: 1;
   width: 100%;
+  height: clamp(4px, 1.1cqi, 20px);
   padding: 0;
   border: 0;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--hv-text-primary) 9%, transparent);
-  cursor: pointer;
-  transition: transform var(--motion-fast) var(--ease-settle);
+  border-radius: 0;
+  background: var(--hv-panel-elevated);
 }
 
-.cell:hover {
-  transform: scale(1.5);
+button.cell {
+  cursor: pointer;
+}
+
+button.cell:hover {
+  outline: 1px solid var(--hv-accent);
 }
 
 .cell[data-level='1'] {
-  background: color-mix(in srgb, var(--hue, var(--hv-accent)) 30%, transparent);
+  background: color-mix(in srgb, var(--border-hairline-strong) 50%, var(--hv-panel-elevated));
 }
 
 .cell[data-level='2'] {
-  background: color-mix(in srgb, var(--hue, var(--hv-accent)) 52%, transparent);
+  background: var(--border-hairline-strong);
 }
 
 .cell[data-level='3'] {
-  background: color-mix(in srgb, var(--hue, var(--hv-accent)) 76%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 50%, var(--border-hairline-strong));
 }
 
 .cell[data-level='4'] {
-  background: var(--hue, var(--hv-accent));
+  background: var(--text-primary);
+}
+
+/* A day with runs whose tokens were not reported is not an empty day. */
+.cell[data-unknown] {
+  border: 1px dashed var(--text-secondary);
 }
 
 .months {
   margin-top: 4px;
-  font: var(--type-label-size)/14px var(--font-ui);
-  color: var(--hv-text-secondary);
+  color: var(--text-tertiary);
   white-space: nowrap;
 }
 
@@ -121,13 +106,15 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: 0 auto;
-  padding: 8px 12px;
   width: fit-content;
+  margin: 0 auto;
+  padding: 8px 16px;
+  border: 1px solid var(--hv-accent);
   background: var(--hv-surface);
-  border: 1px solid color-mix(in srgb, var(--hv-accent) 50%, transparent);
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--hv-accent) 20%, transparent);
-  font-size: var(--type-label-size);
+}
+
+.split strong {
+  font-weight: 500;
 }
 
 .split ul {
@@ -138,6 +125,10 @@
   list-style: none;
 }
 
+.split b {
+  font-weight: 500;
+}
+
 .donut {
   flex: none;
   width: 84px;
@@ -146,52 +137,47 @@
 
 .donut circle {
   fill: none;
-  stroke: var(--hue);
+  stroke: var(--hv-status-working);
   stroke-width: 12;
 }
 
+.donut g:nth-child(even) circle {
+  stroke: var(--border-hairline-strong);
+}
+
 .donut text {
-  fill: var(--hv-text-primary);
-  font: 600 var(--type-data-size) var(--font-ui);
+  fill: var(--text-primary);
+  font: 500 var(--type-data-size) var(--font-mono);
 }
 
 .totals {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  justify-content: space-around;
-  gap: 4px;
-  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 8px 32px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .total {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) 112px;
+  grid-template-columns: 88px minmax(0, 1fr) 96px;
   align-items: center;
-  gap: 12px;
-  min-height: 24px;
+  gap: 8px;
 }
 
 .total > :last-child {
-  font-family: var(--font-mono);
-  color: var(--hv-text-secondary);
+  color: var(--text-secondary);
   text-align: right;
 }
 
 .totalTrack {
-  height: 6px;
-  background: color-mix(in srgb, var(--hv-text-primary) 10%, transparent);
+  height: 4px;
+  background: var(--hv-edge-dim);
 }
 
 .totalTrack > span {
   display: block;
   height: 100%;
-  background: var(--hue, var(--hv-accent));
-}
-
-/* A day with runs whose tokens were not reported is not an empty day. */
-.cell[data-unknown] {
-  border: 1px dashed var(--hv-text-secondary);
+  background: var(--hv-status-working);
 }

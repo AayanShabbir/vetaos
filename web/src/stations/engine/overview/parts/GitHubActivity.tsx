@@ -1,27 +1,19 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Meta, Panel, Row, RowList, StateChip } from '../../../../components/kit/kit';
+import { useMemo, useState } from 'react';
+import { Panel, type Source } from '../../../../components/deck';
+import { Verdict } from '../../../../components/deck/Frame';
+import { Meta, Row, RowList, StateChip } from '../../../../components/kit/kit';
 import { CheckDots } from '../../github/CheckDots';
 import { GITHUB_COMMITS_YEAR } from '../../github/githubSample';
 import { PullSlide } from '../../github/PullSlide';
 import { listedPulls, pullKey, pullPick, pullStatus } from '../../github/pullStatus';
 import type { useGitHub } from '../../github/useGitHub';
 import { HISTORY_DAYS, historyDate } from '../overviewSample';
+import { SAMPLE } from '../overviewStory';
 import heat from './TokenHeatmap.module.css';
-import styles from '../TaskFirst.module.css';
+import styles from './GitHubActivity.module.css';
 
 /** A year of commits in the token heatmap style, plus open pull requests and their details. */
-export function GitHubActivity({
-  github,
-  switcher,
-  className,
-  detail,
-}: {
-  github: ReturnType<typeof useGitHub>;
-  switcher?: ReactNode;
-  className?: string;
-  /** Lists each pull request's checks and files where the panel has the height for them. */
-  detail?: boolean;
-}) {
+export function GitHubActivity({ github }: { github: ReturnType<typeof useGitHub> }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   const { open, list } = listedPulls(github.pulls);
   const failed = github.source === 'denied' || github.source === 'unavailable';
@@ -38,19 +30,20 @@ export function GitHubActivity({
       : '',
   );
 
+  const source: Source =
+    github.source === 'sample'
+      ? SAMPLE
+      : github.source === 'live' || github.source === 'cached'
+        ? { state: github.source === 'live' ? 'live' : 'stale', asOf: github.fetchedAt }
+        : { state: 'unknown', asOf: null, reason: 'reason' in github ? github.reason : undefined };
+
   return (
     <>
       <Panel
-        className={className}
-        aria-label="GitHub"
         title="GitHub"
-        actions={switcher}
-        meta={
-          failed
-            ? github.reason
-            : `${open ? `${list.length} open pull requests` : 'No open pull requests'}${sample ? '' : ` · ${github.source}`}`
-        }
+        source={source}
       >
+        {failed ? null : <Meta>{open ? `${list.length} open pull requests` : 'No open pull requests'}</Meta>}
         {sample ? (
           <div className={styles.yearBlock}>
             <Meta>Commits per day · Sample year</Meta>
@@ -106,14 +99,20 @@ export function GitHubActivity({
                       {pull.behind ? `${pull.behind} behind` : pull.branch}
                     </span>
                   }
-                  trailing={<StateChip tone={pullState.tone}>{pullState.label}</StateChip>}
+                  trailing={
+                    // Running checks wait for nobody, so they are not amber.
+                    pullState.label === 'Running' ? (
+                      <Verdict signal={{ tone: 'run', word: 'Running' }} />
+                    ) : (
+                      <StateChip tone={pullState.tone}>{pullState.label}</StateChip>
+                    )
+                  }
                   onClick={() => {
                     pullPick.key = pullKey(pull);
                     setChosenKey(pullKey(pull));
                   }}
                 />
-                {detail ? (
-                  <div className={styles.pullDetail}>
+                <div className={styles.pullDetail}>
                     <Meta>{`${pull.branch} → ${pull.base} · ${pull.checks.map((check) => `${check.name} ${check.state}`).join(' · ') || 'No checks'}`}</Meta>
                     <ul aria-label={`Files in pull request ${pull.number}`}>
                       {pull.files.map((file) => (
@@ -124,8 +123,7 @@ export function GitHubActivity({
                         </li>
                       ))}
                     </ul>
-                  </div>
-                ) : null}
+                </div>
               </li>
             );
           })}
