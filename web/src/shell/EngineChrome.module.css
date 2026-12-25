@@ -1,71 +1,39 @@
+/* Back control on its own. The Engine sidebar draws its own Back row. */
 .engineBack {
   position: fixed;
-  top: 16px;
-  left: 16px;
+  top: 0;
+  left: 0;
   z-index: 90;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: var(--shell-top);
   padding: 0 8px;
-  border: 0;
-  background: var(--hv-engine-back-bg);
+  border: 1px solid var(--hv-edge-dim);
+  background: var(--hv-surface);
   color: var(--hv-text-primary);
-  font-family: var(--font-ui);
-  font-size: var(--type-label-size);
-  line-height: 16px;
+  font: 400 var(--type-label-size)/16px var(--font-mono);
   cursor: pointer;
-  border-radius: var(--hv-chamfer-md);
-  corner-shape: bevel;
 }
 
 .engineBack:hover {
-  background: var(--hv-engine-back-hover);
+  background: var(--hv-card-bg-hover);
 }
 
 .engineBack:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: -2px;
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
 }
 
-.engineBack:not([data-space='engine']) {
-  display: none;
-}
-
-.engineBackArrow {
-  display: block;
-  flex: none;
-}
-
-.engineBackLabel {
-  font-weight: 600;
-}
-
-.engineBackEsc {
-  margin-left: 4px;
-  padding: 0 4px;
-  border-radius: 0;
-  border: var(--hv-engine-back-kbd-border);
-  color: var(--hv-text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--type-label-size);
-  line-height: 16px;
-}
-
+/* Station rail: a box down the left side, under the status line. */
 .prismDockWrap {
   position: fixed;
-  left: 16px;
-  top: 16px;
-  bottom: 44px;
-  width: 56px;
-  transform: none;
+  top: var(--shell-top);
+  bottom: 0;
+  left: 0;
   z-index: 50;
+  width: var(--shell-rail);
   contain: strict;
-}
-
-.prismDockWrap[data-space='engine'] {
-  top: 56px;
-  bottom: 56px;
 }
 
 .prismDockWrap[hidden] {
@@ -73,144 +41,122 @@
 }
 
 .prismDock {
-  position: relative;
-  isolation: isolate;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  width: 56px;
   height: 100%;
-  padding: 8px 4px;
-  gap: 4px;
-  background-color: var(--hv-dock-bg);
-  backdrop-filter: blur(var(--hv-glass-blur-fast)) saturate(1.15);
-  border: 1px solid var(--hv-edge-dim);
-  box-shadow: var(--hv-dock-shadow);
-  text-shadow: var(--glass-text-shadow);
-  border-radius: var(--hv-chamfer-lg) var(--hv-chamfer-lg) var(--hv-chamfer-md) var(--hv-chamfer-md);
-  corner-shape: bevel;
-}
-
-.prismDock::after,
-.engineStatusbar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--glass-sheen);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.prismDock > *,
-.engineStatusbar > * {
-  position: relative;
-  z-index: 1;
+  overflow: hidden auto;
+  background: var(--hv-surface);
+  border-right: 1px solid var(--hv-edge-dim);
+  scrollbar-width: none;
 }
 
 .dockTab {
-  position: relative;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 44px;
+  width: 100%;
+  height: 40px;
   padding: 0;
-  color: var(--hv-text-secondary);
-  background: transparent;
   border: 0;
-  font-family: var(--font-ui);
-  font-size: var(--type-label-size);
-  letter-spacing: -0.01em;
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
+  border-bottom: 1px solid var(--hv-edge-dim);
+  background: transparent;
+  color: var(--hv-text-secondary);
   cursor: pointer;
 }
 
 .dockTab:hover {
+  background: var(--hv-card-bg-hover);
   color: var(--hv-text-primary);
 }
 
 .dockTab svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentcolor;
   stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
-.dockTabActive {
-  color: var(--hv-accent);
-  border-radius: var(--hv-chamfer-sm);
-  corner-shape: bevel;
-  background: var(--hv-prism-tab-active-bg);
-  font-weight: 600;
-  outline: 1px solid var(--hv-selection-outline);
-  outline-offset: -1px;
-  box-shadow: var(--hv-selection-glow);
-}
-
-.dockTabActive::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 2px;
+.dockTabActive,
+.dockTabActive:hover {
   background: var(--hv-accent);
+  color: var(--hv-surface-obsidian);
 }
 
 .dockTab:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
+  outline: 1px solid var(--hv-focus-ring);
   outline-offset: -1px;
 }
 
-.engineStatusbar {
-  --statusbar-cell-gap: 12px;
-
-  position: fixed;
-  isolation: isolate;
-  z-index: 55;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  padding: 0 16px;
-  border-radius: 0;
-  font-family: var(--font-ui);
-  font-size: var(--type-label-size);
-  font-variant-numeric: tabular-nums;
-  color: var(--hv-text-primary);
-  overflow: auto hidden;
-  white-space: nowrap;
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  background-color: var(--hv-glass-active-bg);
-  border: 1px solid var(--hv-edge-dim);
-  box-shadow: inset 0 1px 0 var(--hv-edge-inner), var(--hv-glass-shadow);
-  text-shadow: var(--glass-text-shadow);
+.dockTabActive:focus-visible {
+  outline-color: var(--hv-surface-obsidian);
+  outline-offset: -3px;
 }
 
-.engineStatusbar > span {
-  padding: 0 var(--statusbar-cell-gap);
+/* Status line of every station but Engine: one line along the top of the window. */
+.engineStatusbar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 55;
+  display: flex;
+  align-items: stretch;
+  height: var(--shell-top);
+  overflow: auto hidden;
+  background: var(--hv-surface);
+  border-bottom: 1px solid var(--hv-edge-dim);
+  color: var(--hv-text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.statusZone {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
   border-right: 1px solid var(--hv-edge-dim);
 }
 
-.engineStatusbar > span:first-child {
-  padding-left: 0;
+.statusZoneRight {
+  margin-left: auto;
+  padding-right: 0;
+  border-right: 0;
+  border-left: 1px solid var(--hv-edge-dim);
 }
 
-.engineStatusbar > span.footerClock,
-.engineStatusbar > span:last-of-type {
-  border-right: 0;
-  padding-right: 0;
+.zoneLabel {
+  color: var(--hv-text-tertiary);
+}
+
+.statusZone [data-ledger-state='live'] {
+  color: var(--hv-status-working);
+}
+
+.statusZone [data-ledger-state='cached'] {
+  color: var(--hv-status-attention);
+}
+
+.statusZone [data-ledger-state='unavailable'],
+.statusZone [data-ledger-state='denied'] {
+  color: var(--hv-status-offline);
 }
 
 .footerStation {
+  display: inline-flex;
+  align-items: center;
+}
+
+.footerLabel {
+  font-weight: 600;
+}
+
+.footerClock {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -218,38 +164,22 @@
 
 .footerActions {
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.footerClock {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.engineStatusbar time {
-  margin-left: 0;
-  padding-left: 0;
-  color: var(--text-primary);
-}
-
-.footerLabel {
-  padding: 0;
+  align-items: stretch;
+  align-self: stretch;
 }
 
 .footerBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-left: 0;
-  padding: 0;
+  gap: 8px;
+  min-width: 32px;
+  padding: 0 8px;
   border: 0;
+  border-left: 1px solid var(--hv-edge-dim);
   background: transparent;
   color: var(--hv-text-primary);
+  font: inherit;
   cursor: pointer;
 }
 
@@ -262,85 +192,44 @@
 }
 
 .footerBtn:hover {
-  color: var(--hv-accent);
+  background: var(--hv-card-bg-hover);
 }
 
-.footerBtn:active {
-  transform: scale(0.97);
+.footerBtn[aria-expanded='true'] {
+  background: var(--hv-accent);
+  color: var(--hv-surface-obsidian);
 }
 
 .footerBtn:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 1px;
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
 }
 
-:root[data-motion='reduced'] .footerBtn:active {
-  transform: none;
-}
-
-.statusZone {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: 8px;
-  height: 100%;
-  padding: 0 16px;
-  border-left: 1px solid var(--hv-edge-dim);
-  color: var(--hv-text-primary);
-}
-
-.statusZone:first-child {
-  padding-left: 0;
-  border-left: 0;
-}
-
-.statusZoneRight {
-  margin-left: auto;
-  padding-right: 0;
-}
-
-.zoneLabel {
+.footerKey {
   color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  letter-spacing: 0;
+  font: inherit;
 }
 
-.statusZone .footerClock {
-  margin-left: 0;
+/* In the Engine page heading: which key opens the command palette. */
+.searchHint {
+  padding: 0 8px;
+  color: var(--hv-text-tertiary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  white-space: nowrap;
 }
 
-/* The engine rail shows its words, so nobody has to guess an icon. */
-.prismDockWrap[data-space='engine'],
-.prismDockWrap[data-space='engine'] .prismDock {
-  width: 68px;
-}
-
-.prismDockWrap[data-space='engine'] .dockTab {
-  flex-direction: column;
-  gap: 4px;
-  width: 58px;
-  height: 56px;
-}
-
-.dockLabel {
-  font-size: var(--type-label-size);
-  line-height: 16px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .footerBtn:active {
-    transform: none;
-  }
+.searchHint kbd {
+  color: var(--hv-text-secondary);
+  font: inherit;
 }
 
 @media (width <= 1200px) {
-  .engineStatusbar {
-    padding: 0 12px;
+  .statusZone {
+    padding: 0 8px;
   }
 
-  .statusZone {
-    padding: 0 10px;
-    gap: 8px;
+  .statusZoneRight {
+    padding-right: 0;
   }
 
   .zoneLabel {
@@ -349,63 +238,16 @@
 }
 
 @media (width <= 1000px) {
-  .statusZone {
-    padding: 0 8px;
-    gap: 4px;
-  }
-
   .footerClock time:first-child,
-  .footerStation {
+  .footerStation,
+  .searchHint {
     display: none;
   }
 }
 
 @media (width <= 720px) {
-  .backBtn {
-    top: 10px;
-    min-height: 36px;
-    padding: 0 12px;
-  }
-
-  /* Narrow statusbar: wrap into two compact rows inside the same 44px band so
-     nothing is clipped and the bar never grows over the workspace. Zone labels
-     are dropped; the ledger label and local clock stay visible. */
-  .engineStatusbar {
-    flex-wrap: wrap;
-    align-content: center;
-    overflow: visible;
-    padding: 0 10px;
-    row-gap: 0;
-  }
-
-  .engineStatusbar > span {
-    padding: 0 6px;
-  }
-
-  .statusZone {
-    flex: 1 1 auto;
-    min-width: 0;
-    flex-wrap: nowrap;
-    height: auto;
-    padding: 0 6px;
-    gap: 8px;
-  }
-
-  .statusZone:nth-child(2) {
+  .statusZone:nth-child(2),
+  .footerKey {
     display: none;
-  }
-
-  .statusZone .zoneLabel {
-    display: none;
-  }
-
-  .statusZoneRight {
-    margin-left: auto;
-    padding-right: 0;
-  }
-
-  .footerBtn {
-    width: 24px;
-    height: 24px;
   }
 }

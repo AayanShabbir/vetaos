@@ -1,18 +1,15 @@
 .vetaStationWindow {
   position: absolute;
   inset: 0;
-  height: auto;
-  border-radius: 24px;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
+  height: auto;
   min-height: 0;
-  font-family: var(--apple-font);
-  color: var(--apple-label);
-  background: var(--station-window-fill);
-  border: var(--station-window-border);
-  box-shadow: var(--station-window-shadow);
-  backdrop-filter: var(--station-window-filter);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  color: var(--hv-text-primary);
+  background: var(--hv-surface);
+  border: 1px solid var(--hv-edge-dim);
 }
 
 .vetaStationTabs {
@@ -20,16 +17,12 @@
   isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 4px;
   width: fit-content;
-  max-width: calc(100% - 32px);
-  margin: 16px 16px 0;
-  padding: 4px;
-  border-radius: 999px;
-  font-family: var(--apple-font);
+  max-width: 100%;
+  font-family: var(--font-mono);
   font-size: var(--type-data-size);
-  background: var(--apple-segmented-bg);
-  box-shadow: var(--apple-segmented-shadow);
+  background: transparent;
+  border-bottom: 1px solid var(--hv-edge-dim);
 }
 
 .motionIndicator {
@@ -37,134 +30,74 @@
   top: 0;
   left: 0;
   z-index: 0;
+  background: var(--hv-accent);
   pointer-events: none;
-  border-radius: 999px;
-  background: var(--apple-station-tab-active-bg);
-  box-shadow: var(--apple-station-tab-active-shadow);
-  transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform 80ms linear;
 }
 
 .vetaStationTab {
   position: relative;
   z-index: 1;
-  min-height: 32px;
-  padding: 8px 16px;
+  min-height: 28px;
+  padding: 4px 12px;
   border: 0;
-  border-radius: 999px;
   background: transparent;
-  color: var(--apple-station-tab-color);
+  color: var(--hv-text-secondary);
   font: inherit;
   font-size: var(--type-data-size);
-  line-height: 16px;
+  line-height: 20px;
   cursor: pointer;
-  transition: transform 120ms ease;
-}
-
-.vetaStationTab:active {
-  transform: scale(0.97);
+  transition: color 80ms linear;
 }
 
 .vetaStationTab[aria-selected='true'] {
-  color: var(--apple-focus-white);
-  background: transparent;
-  box-shadow: none;
+  color: var(--hv-surface-obsidian);
+  font-weight: 600;
 }
 
 .vetaStationTabFallbackActive[aria-selected='true'] {
-  background: var(--apple-station-tab-active-bg);
-  box-shadow: var(--apple-station-tab-active-shadow);
+  background: var(--hv-accent);
 }
 
 .vetaStationTab:focus-visible {
-  outline: 2px solid var(--apple-system-blue);
-  outline-offset: 2px;
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
 }
 
 .vetaPillarShell {
   flex: 1 1 auto;
-  height: calc(100% - 64px);
   min-height: 0;
-  overflow: hidden auto;
-  margin: 0;
   max-width: none;
-  padding: 16px 24px 32px;
+  margin: 0;
+  padding: 16px;
+  overflow: hidden auto;
 }
 
-[data-motion='reduced'] .motionIndicator {
-  transition: none;
-}
-
+[data-motion='reduced'] .motionIndicator,
 [data-motion='reduced'] .vetaStationTab {
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .motionIndicator {
-    transition: none;
-  }
-
+  .motionIndicator,
   .vetaStationTab {
     transition: none;
   }
-
-  .vetaStationTab:active {
-    transform: none;
-  }
 }
 
-.vetaStationWindow[data-hud='on'] {
-  position: absolute;
-  border-radius: 0;
+/* Stations that draw their own panels get no window of their own: the ground shows between them. */
+.vetaStationWindow[data-hud='on'],
+.vetaStationWindow[data-station='engine-map'] {
   border: 0;
-  box-shadow: none;
-  font-family: var(--font-ui);
-  color: var(--hv-text-primary);
-  background: var(--hud-window-bg);
-  backdrop-filter: var(--hud-window-filter);
-}
-
-.vetaStationWindow[data-hud='on'] .vetaStationTabs {
-  border-radius: 0;
-  font-family: var(--font-ui);
-  background: var(--hud-card-bg);
-  box-shadow: none;
-}
-
-.vetaStationWindow[data-hud='on'] .motionIndicator {
-  position: absolute;
-  border-radius: 0;
-  background: var(--hv-prism-tab-active-bg);
-  border: 0;
-  box-shadow: var(--hv-selection-glow);
-}
-
-.vetaStationWindow[data-hud='on'] .vetaStationTab {
-  border-radius: 0;
-  color: var(--hv-text-secondary);
-}
-
-[data-motion='reduced'] .vetaStationTab:active {
-  transform: none;
-}
-
-.vetaStationWindow[data-hud='on'] .vetaStationTab[aria-selected='true'] {
-  color: var(--hv-accent);
-  font-weight: 600;
-}
-
-.vetaStationWindow[data-hud='on'] .vetaStationTabFallbackActive[aria-selected='true'] {
-  background: var(--hv-prism-tab-active-bg);
-  box-shadow: var(--hv-selection-glow);
+  background: transparent;
 }
 
 .vetaStationWindow[data-station='life'],
 .vetaStationWindow[data-station='school'],
 .vetaStationWindow[data-station='knowledge'],
 .vetaStationWindow[data-station='settings'] {
-  background: transparent;
-  pointer-events: none;
-  backdrop-filter: none;
   overflow: visible;
+  pointer-events: none;
 }
 
 .lifeFrame .vetaPillarShell {
@@ -172,20 +105,6 @@
   padding: 0;
   overflow: visible;
   pointer-events: none;
-}
-
-.vetaStationWindow[data-hud='on'] .vetaStationTab:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
-}
-
-/* The Map is full screen and draws its own glass. A blur here would also blur its planet. */
-.vetaStationWindow[data-station='engine-map'] {
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  backdrop-filter: none;
 }
 
 .vetaStationWindow[data-station='engine-map'] .vetaPillarShell {

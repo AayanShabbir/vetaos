@@ -1,5 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import chamferStyles from '../components/chamfer.module.css';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   STATION_WINDOW_TABS,
   type AppleStationId,
@@ -78,7 +77,7 @@ export function StationWindow({ station, shellClassName, children }: StationWind
   return (
     <div
       className={`veta-station-window liquid-glass ${styles.vetaStationWindow} ${
-        isHud ? `${chamferStyles.chamfer} ${chamferStyles.chXl} ${styles.lifeFrame}` : ''
+        isHud ? styles.lifeFrame : ''
       }`.trim()}
       data-hud={isHud ? 'on' : undefined}
       data-planet={planet}
@@ -86,18 +85,13 @@ export function StationWindow({ station, shellClassName, children }: StationWind
     >
       {showTabs && tabConfig && (
         <div
-          className={`veta-station-tabs liquid-glass motion-segmented ${styles.vetaStationTabs} ${
-            isHud ? `${chamferStyles.chamfer} ${chamferStyles.chSm}` : ''
-          }`.trim()}
+          className={`veta-station-tabs liquid-glass motion-segmented ${styles.vetaStationTabs}`}
           role="tablist"
           aria-label={tabConfig.ariaLabel}
         >
           <span
             ref={indicatorRef}
-            className={`motion-indicator ${styles.motionIndicator} ${
-              isHud ? chamferStyles.chamfer : ''
-            }`.trim()}
-            style={isHud ? ({ '--cut': '4px' } as CSSProperties) : undefined}
+            className={`motion-indicator ${styles.motionIndicator}`}
             aria-hidden="true"
           />
           {tabConfig.tabs.map((tab, idx) => {

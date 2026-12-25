@@ -67,17 +67,19 @@ export function DeferredViewportShell({
     <ViewportShellCore
       {...props}
       scheduler={paintGatedScheduler}
-      renderSolar={({ solarRef, active, focus, reducedMotion, loadThree, scheduler: solarScheduler }) => (
-        <DeferredSolarStage
-          stageRef={solarRef}
-          active={active}
-          focus={focus}
-          reducedMotion={reducedMotion}
-          loadThree={loadThree}
-          scheduler={solarScheduler}
-          loadSolarStage={loadSolarStage}
-        />
-      )}
+      renderSolar={({ mounted, solarRef, active, focus, reducedMotion, loadThree, scheduler: solarScheduler }) =>
+        mounted ? (
+          <DeferredSolarStage
+            stageRef={solarRef}
+            active={active}
+            focus={focus}
+            reducedMotion={reducedMotion}
+            loadThree={loadThree}
+            scheduler={solarScheduler}
+            loadSolarStage={loadSolarStage}
+          />
+        ) : null
+      }
     />
   );
 }

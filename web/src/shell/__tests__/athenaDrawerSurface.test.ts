@@ -7,7 +7,7 @@ describe('Veta drawer surface', () => {
     const hud = css.match(/\.vetaAiDrawer\[data-hud='on'\]\s*\{([^}]*)\}/);
     expect(hud).not.toBeNull();
     const body = hud?.[1] ?? '';
-    expect(body).toMatch(/background-color:\s*var\(--apple-drawer-bg\)/);
+    expect(body).toMatch(/background-color:\s*var\(--hv-surface\);/);
     expect(body).not.toContain('--hud-window-bg');
   });
 });

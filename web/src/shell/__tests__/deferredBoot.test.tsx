@@ -186,6 +186,9 @@ describe('production boot and deferred SolarStage', () => {
     expect(document.getElementById('panel-school')).toBeInTheDocument();
     expect(document.documentElement.dataset.domain).toBe('school');
     expect(document.getElementById('solar-webgl-canvas')).toBeNull();
+    // No solar stage and no still picture is fetched for a station that does not show one.
+    expect(document.getElementById('solar-stage')).toBeNull();
+    expect(document.getElementById('solar-fallback-still')).toBeNull();
 
     fireEvent.click(document.querySelector('[data-testid="dock-life"]')!);
     expect(document.getElementById('panel-life')).toBeInTheDocument();

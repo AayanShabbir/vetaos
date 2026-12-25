@@ -1,27 +1,28 @@
+/* One 24px line on top of the tab, above the page heading. It comes last in the markup, so `order` lifts it. */
 .bar {
   display: flex;
   flex: none;
-  align-items: center;
-  gap: 24px;
+  order: -1;
+  align-items: stretch;
   min-width: 0;
-  padding: 4px 12px;
-  border: 1px solid var(--edge-hairline);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: var(--plate-glass);
-  color: var(--ink-secondary);
-  font-family: var(--type-data-family);
-  font-size: var(--type-label-size);
+  height: 24px;
+  overflow: hidden;
+  border: 1px solid var(--hv-edge-dim);
+  background: var(--hv-surface);
+  color: var(--hv-text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .item {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 0;
+  padding: 0 12px;
   border: 0;
-  background: none;
+  border-right: 1px solid var(--hv-edge-dim);
+  background: transparent;
   color: inherit;
   font: inherit;
   white-space: nowrap;
@@ -32,13 +33,37 @@ button.item {
 }
 
 button.item:hover {
-  color: var(--ink-primary);
+  background: var(--hv-card-bg-hover);
+}
+
+button.item:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
 }
 
 .label {
-  color: var(--ink-tertiary);
+  color: var(--hv-text-tertiary);
 }
 
 .end {
   margin-left: auto;
+  border-right: 0;
+  border-left: 1px solid var(--hv-edge-dim);
+}
+
+.running {
+  color: var(--apple-blue-label);
+}
+
+.ledger[data-state='live'] {
+  color: var(--hv-status-working);
+}
+
+.ledger[data-state='cached'] {
+  color: var(--hv-status-attention);
+}
+
+.ledger[data-state='unavailable'],
+.ledger[data-state='denied'] {
+  color: var(--hv-status-offline);
 }

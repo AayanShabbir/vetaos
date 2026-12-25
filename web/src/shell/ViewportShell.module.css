@@ -1,3 +1,9 @@
+/* The frame's own sizes. Stations can use them instead of repeating the numbers. */
+:root {
+  --shell-top: 24px;
+  --shell-rail: 56px;
+}
+
 .viewportShell {
   position: relative;
   width: 100%;
@@ -16,20 +22,3 @@
   pointer-events: none;
   z-index: auto;
 }
-
-.earthStage {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  contain: strict;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.earthStage[data-space='engine'] {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-}
-

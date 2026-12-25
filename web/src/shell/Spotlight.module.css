@@ -1,17 +1,16 @@
+/* Ask Veta: the same command line as the palette. */
 .vetaSpotlight {
   position: fixed;
+  top: 96px;
   left: 50%;
-  top: 128px;
-  transform: translateX(-50%);
   z-index: 100;
   width: 640px;
   max-width: calc(100vw - 32px);
-  padding: 16px;
-  border-radius: 16px;
-  background: var(--apple-spotlight-fill);
-  backdrop-filter: var(--apple-spotlight-blur);
-  border: var(--apple-hairline);
-  box-shadow: var(--shadow-elevation);
+  transform: translateX(-50%);
+  border: 1px solid var(--hv-card-border-hover);
+  background: var(--hv-surface);
+  color: var(--hv-text-primary);
+  font: 400 var(--type-data-size)/20px var(--font-mono);
 }
 
 .vetaSpotlight[hidden] {
@@ -19,110 +18,75 @@
 }
 
 .vetaSpotlightField {
-  position: relative;
   display: flex;
   align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--hv-edge-dim);
 }
 
 .vetaSpotlightIcon {
-  position: absolute;
-  left: 16px;
-  width: 16px;
-  height: 16px;
-  color: var(--apple-secondary-label);
-  pointer-events: none;
+  flex: none;
+  color: var(--hv-accent);
+  font-weight: 600;
 }
 
 .vetaSpotlightInput {
-  width: 100%;
-  height: 52px;
-  box-sizing: border-box;
-  border-radius: 12px;
-  border: 1px solid var(--apple-separator-opaque);
-  background: var(--apple-bg-elevated);
-  color: var(--apple-label);
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--hv-text-primary);
+  caret-color: var(--hv-accent);
   font: inherit;
-  font-size: var(--type-heading-size);
-  line-height: 24px;
-  padding: 0 16px 0 40px;
 }
 
-.vetaSpotlightInput:focus-visible {
-  outline: 2px solid var(--apple-system-blue);
-  outline-offset: 2px;
+.vetaSpotlightInput::placeholder {
+  color: var(--hv-text-tertiary);
+  opacity: 1;
 }
 
 .vetaSpotlightResults {
-  margin: 8px 0 0;
-  padding: 0;
+  margin: 0;
+  padding: 4px 0;
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 
 .vetaSpotlightAsk {
   width: 100%;
-  min-height: 32px;
-  padding: 8px 12px;
+  min-height: 24px;
+  padding: 2px 12px;
   border: 0;
-  border-radius: 8px;
   background: transparent;
-  color: var(--apple-label);
+  color: var(--hv-text-primary);
   font: inherit;
-  font-size: var(--type-data-size);
-  line-height: 16px;
   text-align: left;
   cursor: pointer;
 }
 
-.vetaSpotlightAsk:hover,
+.vetaSpotlightAsk:hover {
+  background: var(--hv-card-bg-hover);
+}
+
 .vetaSpotlightAsk:focus-visible {
-  background: var(--apple-fill-tertiary);
+  outline: none;
+  background: var(--hv-accent);
+  color: var(--hv-surface-obsidian);
 }
 
 .vetaSpotlightNote {
-  margin: 8px 0 0;
-  color: var(--apple-secondary-label);
+  margin: 0;
+  padding: 4px 12px;
+  border-top: 1px solid var(--hv-edge-dim);
+  color: var(--hv-text-secondary);
   font-size: var(--type-label-size);
   line-height: 16px;
 }
 
 .vetaSpotlightNoteError {
-  color: var(--apple-system-red);
-}
-
-.vetaSpotlight[data-hud='on'] {
-  border-radius: 0;
-  background: var(--hud-window-bg);
-  backdrop-filter: var(--hud-window-filter);
-  border: 1px solid var(--hv-edge-dim);
-  font-family: var(--font-ui);
-  color: var(--hv-text-primary);
-}
-
-.vetaSpotlight[data-hud='on'] .vetaSpotlightInput,
-.vetaSpotlight[data-hud='on'] .vetaSpotlightAsk {
-  border-radius: 0;
-}
-
-.vetaSpotlight[data-hud='on'] .vetaSpotlightInput {
-  border: 1px solid var(--hv-edge-dim);
-  background: var(--hud-card-bg);
-  color: var(--hv-text-primary);
-}
-
-.vetaSpotlight[data-hud='on'] .vetaSpotlightAsk {
-  color: var(--hv-text-primary);
-}
-
-.vetaSpotlight[data-hud='on'] .vetaSpotlightInput:focus-visible,
-.vetaSpotlight[data-hud='on'] .vetaSpotlightAsk:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
-}
-
-.vetaSpotlight[data-hud='on'] .vetaSpotlightAsk:hover,
-.vetaSpotlight[data-hud='on'] .vetaSpotlightAsk:focus-visible {
-  background: var(--hv-prism-tab-active-bg);
+  color: var(--hv-status-offline);
 }

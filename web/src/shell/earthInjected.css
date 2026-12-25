@@ -6,33 +6,30 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: 28px;
+  min-height: 24px;
   padding: 2px var(--space-1);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--hv-surface-obsidian) 92%, transparent);
-  border: 1px solid color-mix(in srgb, var(--hv-accent-ice) 45%, transparent);
-  color: var(--text-primary);
-  font-size: var(--type-label-size);
-  font-weight: 500;
+  background: var(--hv-surface);
+  border: 1px solid var(--hv-edge-dim);
+  color: var(--hv-text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
   white-space: nowrap;
   transform: translate(-50%, -100%);
 }
 
 .earth-marker-btn.is-selected {
-  border-color: var(--apple-amber-border);
-  color: var(--apple-amber-label);
+  background: var(--hv-accent);
+  border-color: var(--hv-accent);
+  color: var(--hv-surface-obsidian);
 }
 
 .earth-marker-dot {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
-  background: var(--hv-accent);
+  border-radius: 50%;
+  background: currentcolor;
   flex: none;
 }
 
 .earth-marker-city {
-  font-family: var(--font-mono);
-  font-size: var(--type-label-size);
-  color: var(--text-tertiary);
+  color: var(--hv-text-tertiary);
 }

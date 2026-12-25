@@ -11,28 +11,7 @@
   pointer-events: none;
 }
 
-.earthStage[data-space='engine'] {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-}
-
-/* The Map tab has its own Earth. */
-.earthStage[data-space='engine'][data-tab='orbital'] {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.earthStage[data-space='engine']:not([data-tab='orbital']) {
-  filter: brightness(0.76);
-}
-
-.earthStage[data-space='engine'][data-earth-backdrop='off']:not([data-tab='orbital']) {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
+/* No tab shows this stage: Overview and Map draw their own Earth, the others stand on the plain ground. */
 .webglCanvas {
   position: absolute;
   inset: 0;
@@ -64,10 +43,11 @@
   gap: 8px;
   align-items: center;
   padding: 6px 10px;
-  color: var(--text-secondary);
+  color: var(--hv-text-secondary);
+  font-family: var(--font-mono);
   font-size: var(--type-label-size);
-  background: color-mix(in srgb, var(--hv-surface) 72%, transparent);
-  border: 1px solid color-mix(in srgb, var(--hv-accent) 24%, transparent);
+  background: var(--hv-surface);
+  border: 1px solid var(--hv-edge-dim);
 }
 
 .fallbackVisual {
@@ -83,20 +63,11 @@
 .fallbackSvg ellipse,
 .fallbackSvg line {
   fill: none;
-  stroke: color-mix(in srgb, var(--hv-accent) 35%, transparent);
+  stroke: var(--hv-edge-dim);
 }
 
 .tetherPath {
   fill: none;
   stroke: var(--hv-accent);
-  stroke-width: 1.75;
-  stroke-opacity: 0.82;
-  stroke-linecap: round;
-}
-
-.tetherFringe {
-  fill: none;
-  stroke: var(--hv-fringe-magenta);
   stroke-width: 1;
-  stroke-opacity: 0.45;
 }

@@ -10,7 +10,7 @@ describe('ViewportShell visibilitychange pause/resume (V1c)', () => {
   it('sets data-backdrop-owner to none when document.hidden becomes true and restores solar on false', () => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     const { container } = render(
-      <MemoryRouter initialEntries={['/?tab=fitness']}>
+      <MemoryRouter initialEntries={['/life']}>
         <AppRoutes />
       </MemoryRouter>,
     );

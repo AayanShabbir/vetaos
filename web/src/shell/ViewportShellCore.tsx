@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { useOptics } from '../hooks/useOptics';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { AthenaDrawer } from './AthenaDrawer';
-import { type BackdropOwner, resolveBackdropOwner, resolveSolarFocus, type SolarFocusTarget } from './backdropArbiter';
+import { type BackdropOwner, resolveBackdropOwner, SOLAR_FOCUS, type SolarFocusTarget } from './backdropArbiter';
 import { CommandPalette } from './CommandPalette';
 import { EarthStage, type EarthImportState, type EarthStageHandle } from './EarthStage';
 import { EngineChrome } from './EngineChrome';
@@ -22,6 +22,8 @@ const DEFAULT_HANDOFF_SCHEDULER: SolarScheduler = {
 };
 
 export interface SolarSlotRenderArgs {
+  /** False until the first visit to Life: nothing is loaded for a view that is not shown. */
+  mounted: boolean;
   solarRef: RefObject<SolarStageHandle | null>;
   active: boolean;
   focus: SolarFocusTarget;
@@ -72,7 +74,11 @@ export function ViewportShellCore({
     documentHidden,
     earthBackdrop: optics.earthBackdrop,
   });
-  const solarFocus = resolveSolarFocus(activeDomain);
+  const solarFocus = SOLAR_FOCUS;
+
+  // The solar stage is mounted by the first visit to Life, then kept (stopped) for a quick return.
+  const [solarMounted, setSolarMounted] = useState(activeDomain === 'life');
+  if (activeDomain === 'life' && !solarMounted) setSolarMounted(true);
 
   // Deferred-start handoff (R1 / B2):
   // Synchronously stop the outgoing producer, then start the incoming producer on the next rAF
@@ -136,6 +142,7 @@ export function ViewportShellCore({
     >
       <Wallpaper />
       {renderSolar({
+        mounted: solarMounted,
         solarRef,
         active: solarActive,
         focus: solarFocus,

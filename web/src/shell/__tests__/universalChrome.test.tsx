@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../App';
@@ -149,5 +150,40 @@ describe('universal Engine chrome', () => {
       'aria-selected',
       'true',
     );
+  });
+});
+
+describe('frame lines sit at the top, and nothing is fixed along the bottom', () => {
+  const css = (rel: string) => readFileSync(`${process.cwd()}/src/${rel}`, 'utf8');
+  const rule = (sheet: string, name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? '';
+
+  it('puts the status line of the stations at the top, one 24px line', () => {
+    const bar = rule(css('shell/EngineChrome.module.css'), 'engineStatusbar');
+    expect(bar).toMatch(/top:\s*0/);
+    expect(bar).not.toMatch(/(^|[;\s])bottom:/);
+    expect(bar).toMatch(/height:\s*var\(--shell-top\)/);
+    expect(css('shell/ViewportShell.module.css')).toMatch(/--shell-top:\s*24px/);
+  });
+
+  it('lifts the Engine status line above the page heading, one 24px line', () => {
+    const bar = rule(css('stations/engine/shared/EngineStatusBar.module.css'), 'bar');
+    expect(bar).toMatch(/order:\s*-1/);
+    expect(bar).toMatch(/height:\s*24px/);
+  });
+
+  it('shows the key that opens the command palette on both kinds of heading', () => {
+    const view = render(
+      <MemoryRouter initialEntries={['/life']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(document.getElementById('command-palette-trigger')).toHaveTextContent(/^(Cmd|Ctrl)\+K$/);
+    view.unmount();
+    render(
+      <MemoryRouter initialEntries={['/engine/fleet']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(document.querySelector('[data-testid="search-key"]')).toHaveTextContent(/^Search (Cmd|Ctrl)\+K$/);
   });
 });

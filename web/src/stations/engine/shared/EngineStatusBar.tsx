@@ -7,7 +7,7 @@ import { formatLedgerFooter } from '../../../shell/ledgerStatusLine';
 import { useStation } from '../../../shell/useStation';
 import styles from './EngineStatusBar.module.css';
 
-/** The same bottom bar on every Engine tab: which workspace, how much is in it, and the ledger. */
+/** The same status line on top of every Engine tab: which workspace, how much is in it, and the ledger. */
 export function EngineStatusBar() {
   const { activeWorkspace } = useEngine();
   const { activeEngineTab, selectEngineTab } = useStation();
@@ -37,11 +37,13 @@ export function EngineStatusBar() {
         <span className={styles.label}>{onPlan ? 'Plan steps' : 'Pipeline tasks'}</span>
         {onPlan
           ? `${PLAN_SAMPLE.project.name} · ${planDone} of ${PLAN_SAMPLE.tasks.length} done`
-          : `${done} of ${tasks.length} done · ${running} running`}
+          : <>{done} of {tasks.length} done · <span className={running ? styles.running : undefined}>{running} running</span></>}
       </span>
       <button type="button" className={`${styles.item} ${styles.end}`} onClick={() => void refreshLedger()}>
         <span className={styles.label}>Ledger</span>
-        {formatLedgerFooter(ledgerReadStatus, ledgerResult, now)}
+        <span className={styles.ledger} data-state={ledgerReadStatus}>
+          {formatLedgerFooter(ledgerReadStatus, ledgerResult, now)}
+        </span>
       </button>
     </footer>
   );

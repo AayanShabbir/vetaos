@@ -4,7 +4,7 @@ import { AppRoutes } from '../../App';
 import * as knowledgeSelection from '../../stations/knowledge/knowledgeSelection';
 import * as settingsSelection from '../../stations/settings/settingsSelection';
 
-describe('StationSwitcher unmount & crossfade-scale contract', () => {
+describe('StationSwitcher unmount & short fade contract', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.clear();
@@ -39,7 +39,7 @@ describe('StationSwitcher unmount & crossfade-scale contract', () => {
     expect(document.querySelectorAll('[data-v4-panel]').length).toBe(1);
   });
 
-  it('animates outgoing (160ms) and incoming (260ms) then unmounts outgoing panel', () => {
+  it('fades outgoing and incoming (80ms, nothing moves) then unmounts outgoing panel', () => {
     const animateMock = vi.fn(() => ({
       cancel: vi.fn(),
       onfinish: null as (() => void) | null,
@@ -56,21 +56,21 @@ describe('StationSwitcher unmount & crossfade-scale contract', () => {
 
     expect(animateMock).toHaveBeenCalledWith(
       [
-        { opacity: 1, transform: 'scale(1)' },
-        { opacity: 0, transform: 'scale(0.97)' },
+        { opacity: 1 },
+        { opacity: 0 },
       ],
-      expect.objectContaining({ duration: 160 }),
+      expect.objectContaining({ duration: 80 }),
     );
     expect(animateMock).toHaveBeenCalledWith(
       [
-        { opacity: 0, transform: 'scale(1.03)' },
-        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0 },
+        { opacity: 1 },
       ],
-      expect.objectContaining({ duration: 260 }),
+      expect.objectContaining({ duration: 80 }),
     );
 
     act(() => {
-      vi.advanceTimersByTime(160);
+      vi.advanceTimersByTime(80);
     });
 
     expect(document.getElementById('panel-life')).not.toBeInTheDocument();

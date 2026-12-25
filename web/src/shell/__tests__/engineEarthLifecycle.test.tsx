@@ -1,14 +1,29 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../App';
+import { EngineProvider } from '../../data/engineStore';
+import { EarthStage } from '../EarthStage';
+import { StationProvider } from '../useStation';
 
-describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () => {
+// The app gives this stage no turn any more: no tab has an Earth behind its content.
+// Its own pause and resume are tested on the stage itself.
+const stage = (active: boolean) => (
+  <MemoryRouter initialEntries={['/engine/fleet']}>
+    <EngineProvider>
+      <StationProvider>
+        <EarthStage active={active} loadEarthEngine={loadEarth} />
+      </StationProvider>
+    </EngineProvider>
+  </MemoryRouter>
+);
+const loadEarth = () => Promise.resolve();
+
+describe('Engine Earth pause/resume lifecycle', () => {
   let simulateMock: ReturnType<typeof vi.fn>;
   let rafQueue: Array<(t: number) => void>;
 
   beforeEach(() => {
     localStorage.clear();
-    // The Map draws its own Earth, so the backdrop Earth is tested behind Fleet.
     localStorage.setItem('vetaos.v4.earthBackdrop', 'on');
     document.documentElement.classList.remove('is-earth-paused-hidden');
     document.documentElement.removeAttribute('data-motion');
@@ -41,44 +56,46 @@ describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () =
     vi.restoreAllMocks();
   });
 
-  it('synchronously pauses WebGL Earth on leaving Engine and resumes on next rAF on re-entry', () => {
+  it('never resumes the backdrop Earth behind an Engine tab, even with the old setting on', () => {
     render(
       <MemoryRouter initialEntries={['/engine/fleet']}>
         <AppRoutes />
       </MemoryRouter>,
     );
+    const shell = document.getElementById('v4-viewport-shell')!;
+    for (const tab of ['fleet', 'system', 'pipelines', 'plan', 'approval', 'overview']) {
+      fireEvent.click(document.querySelector(`[data-testid="engine-tab-${tab}"]`)!);
+      flushRaf();
+      expect(shell).toHaveAttribute('data-backdrop-owner', 'none');
+    }
+    expect(simulateMock).not.toHaveBeenCalledWith(false);
+    expect(document.querySelector('#solar-stage')).toBeNull();
+  });
+
+  it('synchronously pauses WebGL Earth when it loses its turn and resumes when it gets it back', () => {
+    const { rerender } = render(stage(true));
     expect(simulateMock).not.toHaveBeenCalled();
 
-    fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
+    rerender(stage(false));
     expect(simulateMock).toHaveBeenCalledTimes(1);
     expect(simulateMock).toHaveBeenCalledWith(true);
     expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(true);
 
-    fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
-    fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
-    // Deferred start: must not resume synchronously in the click frame
-    expect(simulateMock).toHaveBeenCalledTimes(1);
-    flushRaf();
+    rerender(stage(true));
     expect(simulateMock).toHaveBeenCalledTimes(2);
     expect(simulateMock).toHaveBeenLastCalledWith(false);
     expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(false);
   });
 
-  it('keeps pause/resume balanced across rapid Engine -> Life -> Engine reversals', () => {
-    render(
-      <MemoryRouter initialEntries={['/engine/fleet']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
-    expect(simulateMock).toHaveBeenLastCalledWith(true);
-    expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(true);
-
-    fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
-    fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
-    flushRaf();
-    expect(simulateMock).toHaveBeenLastCalledWith(false);
+  it('keeps pause/resume balanced across rapid reversals', () => {
+    const { rerender } = render(stage(true));
+    for (let i = 0; i < 3; i += 1) {
+      rerender(stage(false));
+      expect(simulateMock).toHaveBeenLastCalledWith(true);
+      rerender(stage(true));
+      expect(simulateMock).toHaveBeenLastCalledWith(false);
+    }
+    expect(simulateMock).toHaveBeenCalledTimes(6);
     expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(false);
   });
 
@@ -87,18 +104,11 @@ describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () =
       getState: vi.fn(() => ({ mode: 'fallback' })),
       simulateWebGLFallback: simulateMock as unknown as (enable: boolean) => unknown,
     };
-    render(
-      <MemoryRouter initialEntries={['/engine/fleet']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(document.querySelector('[data-testid="engine-back"]')!);
+    const { rerender } = render(stage(true));
+    rerender(stage(false));
     expect(simulateMock).not.toHaveBeenCalled();
     expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(false);
-
-    fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
-    fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
+    rerender(stage(true));
     expect(simulateMock).not.toHaveBeenCalled();
   });
 });

@@ -346,8 +346,8 @@ describe('Solar 4K Upgrade', () => {
     expect(cfg.RING_RADIAL_SEGMENTS).toBe(128);
     expect(cfg.TONE_MAPPING_EXPOSURE).toBeCloseTo(1.08, 2);
     expect(cfg.STAR_COUNT).toBe(2400);
-    expect(Number(cfg.SKY_EXPOSURE)).toBeGreaterThanOrEqual(0.15);
-    expect(Number(cfg.SKY_EXPOSURE)).toBeLessThanOrEqual(0.26);
+    // The terminal skin shows no sky picture.
+    expect(cfg.SKY_EXPOSURE).toBe(0);
     expect(cfg.SPHERE_SEGMENTS).toEqual({
       planet: [96, 64],
       sun: [128, 64],
@@ -518,6 +518,9 @@ describe('Solar 4K Upgrade', () => {
     expect(byId.get('venus')?.atmoColor?.[0]).toBeGreaterThan(byId.get('venus')?.atmoColor?.[2] ?? 1);
     expect(byId.get('mars')?.atmoColor?.[0]).toBeGreaterThan(byId.get('mars')?.atmoColor?.[2] ?? 1);
     expect(byId.get('saturn')?.atmoStrength).toBeLessThanOrEqual(0.2);
+    // The Earth, which Overview draws with these values, has no air glow and no lit rim.
+    expect(byId.get('earth')?.atmoStrength).toBe(0);
+    expect(solarConfig.OVERVIEW_PLANET_STYLES.earth?.rimStrength).toBe(0);
 
     ctrl.dispose();
   });
@@ -1025,6 +1028,26 @@ describe('Solar 4K Upgrade', () => {
     ctrl.dispose();
   });
 
+  it('draws the Sun close-up flat: no corona, limb plasma, stars or bloom, and no backdrop of its own', () => {
+    expect(solarConfig.SUN_GLOW).toBe(false);
+    const inspector = createInspectorThree();
+    const ctrl = createSolarController({
+      three: inspector.three,
+      canvas: document.createElement('canvas'),
+      initialFocus: 'sun',
+      reducedMotion: true,
+      scheduler: new FakeScheduler(),
+      onFallback: () => {},
+    });
+    const corona = inspector.shaderMaterials.find((m) => 'uHasNoiseMap' in m.uniforms)!;
+    expect(corona.uniforms.uIntensity!.value).toBe(0);
+    ctrl.setFocus('overview');
+    expect(corona.uniforms.uIntensity!.value).toBe(1);
+    ctrl.setFocus('sun');
+    expect(corona.uniforms.uIntensity!.value).toBe(0);
+    ctrl.dispose();
+  });
+
   it('rejects sunspot fragments outside the widest penumbra reach before their noise work', () => {
     const inspector = createInspectorThree();
     const ctrl = createSolarController({
@@ -1079,7 +1102,7 @@ describe('Solar 4K Upgrade', () => {
     ctrl.dispose();
   });
 
-  it('holds non-hero 4k planet texture loads until after first paint while hero sun and sky load immediately', async () => {
+  it('loads only the Sun for the Sun close-up, and the sky and planets once another view needs them', async () => {
     const inspector = createInspectorThree();
     const scheduler = new FakeScheduler();
     let resolveFirstPaint!: () => void;
@@ -1098,7 +1121,7 @@ describe('Solar 4K Upgrade', () => {
 
     try {
       const urls = () => inspector.loadedTextures.map((t) => t.url);
-      const hero = ['/assets/planets/4k_sun.webp', '/assets/planets/4k_stars_milky_way.webp'];
+      const hero = ['/assets/planets/4k_sun.webp'];
       ctrl.start();
       expect(urls()).toEqual(hero);
 
@@ -1111,6 +1134,14 @@ describe('Solar 4K Upgrade', () => {
         await Promise.resolve();
         scheduler.step(16);
       }
+      expect(urls()).toEqual(hero);
+
+      ctrl.setFocus('overview');
+      for (let i = 0; i < 200; i += 1) {
+        await Promise.resolve();
+        scheduler.step(16);
+      }
+      expect(urls()).toContain('/assets/planets/4k_stars_milky_way.webp');
       expect(urls()).toContain('/assets/planets/4k_earth_day.webp');
       expect(urls()).toContain('/assets/planets/4k_saturn_ring_alpha.webp');
       expect(inspector.loadedTextures).toHaveLength(18);
@@ -1119,7 +1150,7 @@ describe('Solar 4K Upgrade', () => {
     }
   });
 
-  it('holds the reduced-motion drain until first paint, then loads all 18 with frozen Sun uTime', async () => {
+  it('holds the reduced-motion drain while the Sun fills the view, then loads all 18 with frozen Sun uTime', async () => {
     const inspector = createInspectorThree();
     const scheduler = new FakeScheduler();
     let resolveFirstPaint!: () => void;
@@ -1138,7 +1169,7 @@ describe('Solar 4K Upgrade', () => {
 
     try {
       const urls = () => inspector.loadedTextures.map((t) => t.url);
-      const hero = ['/assets/planets/4k_sun.webp', '/assets/planets/4k_stars_milky_way.webp'];
+      const hero = ['/assets/planets/4k_sun.webp'];
       ctrl.start();
       expect(urls()).toEqual(hero);
       expect(ctrl.getState().texturedFrames).toBe(0);
@@ -1157,6 +1188,8 @@ describe('Solar 4K Upgrade', () => {
       resolveFirstPaint();
       await Promise.resolve();
       await Promise.resolve();
+      expect(urls()).toEqual(hero);
+      ctrl.setFocus('overview');
       expect(urls()).toHaveLength(18);
       expect(ctrl.getState().texturedFrames).toBeGreaterThan(0);
       expect(Number(sunMat.uniforms.uTime!.value)).toBe(t0);
@@ -1166,7 +1199,7 @@ describe('Solar 4K Upgrade', () => {
   });
 
   it('does not resume a gated reduced-motion drain after stop, dispose, or switch to motion', async () => {
-    const hero = ['/assets/planets/4k_sun.webp', '/assets/planets/4k_stars_milky_way.webp'];
+    const hero = ['/assets/planets/4k_sun.webp'];
     const make = () => {
       const inspector = createInspectorThree();
       let resolveFirstPaint!: () => void;
@@ -1202,6 +1235,8 @@ describe('Solar 4K Upgrade', () => {
     await Promise.resolve();
     expect(unstarted.inspector.loadedTextures.map((t) => t.url)).toEqual(hero);
     unstarted.ctrl.start();
+    expect(unstarted.inspector.loadedTextures.map((t) => t.url)).toEqual(hero);
+    unstarted.ctrl.setFocus('overview');
     expect(unstarted.inspector.loadedTextures).toHaveLength(18);
     unstarted.ctrl.dispose();
 
@@ -1227,7 +1262,8 @@ describe('Solar 4K Upgrade', () => {
       await Promise.resolve();
       await Promise.resolve();
       expect(inspector.loadedTextures.map((t) => t.url)).toEqual(hero);
-      for (let i = 0; i < 80; i += 1) {
+      ctrl.setFocus('overview');
+      for (let i = 0; i < 200; i += 1) {
         await Promise.resolve();
         scheduler.step(16);
       }
