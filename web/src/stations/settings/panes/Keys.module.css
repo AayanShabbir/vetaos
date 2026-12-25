@@ -94,13 +94,6 @@ kbd {
   flex: none;
 }
 
-.board::after {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  content: '';
-}
-
 .boardRow {
   display: grid;
   grid-template-columns: repeat(60, minmax(0, 1fr));
@@ -143,13 +136,11 @@ kbd {
 }
 
 .cap[data-held] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
-  color: var(--hv-accent);
+  color: var(--text-primary);
 }
 
 .cap[data-pressed] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
 }
 

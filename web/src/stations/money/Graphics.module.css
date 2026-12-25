@@ -304,7 +304,9 @@
   --shade: var(--hv-panel-elevated);
   --ink: var(--text-primary);
 
-  border-color: var(--border-hairline-strong);
+  /* The 1px border is the panel colour, so the tiles read as filled areas with a gap. */
+  border: 1px solid var(--hv-surface);
+  border-radius: var(--radius-row);
   background: var(--shade);
   color: var(--ink);
 }
@@ -341,14 +343,13 @@
 }
 
 .tiles .tile:hover {
-  border-color: var(--hv-accent);
-  background: var(--shade);
+  background: color-mix(in srgb, var(--shade) 85%, var(--text-primary));
 }
 
+/* Chosen is a lighter fill, never a coloured line. */
 .tiles .tile[aria-pressed='true'] {
   z-index: 1;
-  outline: 1px solid var(--hv-accent);
-  border-color: var(--hv-accent);
+  background: color-mix(in srgb, var(--shade) 60%, var(--surface-node-selected));
 }
 
 .tileName {
@@ -403,7 +404,9 @@
 }
 
 .cash {
-  border: 1px dashed var(--border-hairline-strong);
+  border: 1px solid var(--hv-surface);
+  border-radius: var(--radius-row);
+  background: var(--hv-panel-elevated);
   color: var(--text-secondary);
 }
 
@@ -728,47 +731,35 @@
   font: 400 var(--type-label-size)/16px var(--font-ui);
 }
 
-.ring,
-.ringBare,
-.cross {
-  fill: none;
-  stroke: var(--hv-edge-dim);
+.axis,
+.axisBare {
+  stroke: var(--border-hairline-strong);
 }
 
-.ringBare {
+.axisBare {
   stroke-dasharray: 2 4;
 }
 
-.ringText {
+.tick line {
+  stroke: var(--border-hairline-strong);
+}
+
+.scope .tick text {
+  fill: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.renew rect,
+.renew path {
   fill: var(--text-secondary);
-  stroke: var(--hv-surface);
-  stroke-width: 6;
-  paint-order: stroke;
 }
 
-.centre {
-  fill: var(--text-primary);
-}
-
-.centreBare {
-  fill: var(--border-hairline-strong);
-}
-
-.spot line {
-  stroke: var(--hv-edge-dim);
-}
-
-.spot rect,
-.spot path {
-  fill: var(--hv-status-working);
-}
-
-.spot[data-trial] path {
+.renew[data-trial] path {
   fill: var(--hv-status-attention);
 }
 
-.spot[data-trial] line {
-  stroke: var(--hv-status-attention);
+.scope .renew text {
+  fill: var(--text-primary);
 }
 
 .due {

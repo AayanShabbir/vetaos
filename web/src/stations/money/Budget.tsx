@@ -99,30 +99,17 @@ export function BudgetLadder({
 }
 
 const REACH = 30;
-const RINGS = [7, 14, 21, 30];
+const TICKS = [0, 7, 14, 21, 30];
 
-/** Renewals come in from the rim: the closer to the centre, the sooner. A bigger mark costs more. */
-export function SubscriptionRadar({ items }: { items: readonly Subscription[] | null }) {
-  const [ref, { width, height }] = useBox<HTMLDivElement>(200, 200);
+/** One straight line of the next 30 days. Each renewal is a mark on it: size is the monthly cost, a diamond is a trial. */
+export function SubscriptionLine({ items }: { items: readonly Subscription[] | null }) {
+  const [ref, { width, height }] = useBox<HTMLDivElement>(200, 120);
   const label = 'Subscriptions';
-  const size = Math.max(96, Math.min(width, height));
-  const middle = size / 2;
-  const out = middle - 14;
-  const radius = (days: number) => 10 + (Math.min(days, REACH) / REACH) * (out - 10);
   const list = [...(items ?? [])].sort((a, b) => a.due - b.due);
   const most = Math.max(...list.map((item) => item.monthly), 1);
-  const spots = list.map((item, index) => {
-    const angle = (index / Math.max(1, list.length)) * 2 * Math.PI - Math.PI / 3;
-    const far = radius(item.due);
-    return {
-      ...item,
-      x: middle + far * Math.cos(angle),
-      y: middle + far * Math.sin(angle),
-      half: 3 + Math.sqrt(item.monthly / most) * (size > 260 ? 8 : 5),
-      cos: Math.cos(angle),
-      sin: Math.sin(angle),
-    };
-  });
+  const pad = 14;
+  const x = (days: number) => pad + (Math.min(days, REACH) / REACH) * (width - pad * 2);
+  const base = Math.max(40, height - 30);
   const sum = list.reduce((total, item) => total + item.monthly, 0);
   return (
     <Frame
@@ -136,69 +123,36 @@ export function SubscriptionRadar({ items }: { items: readonly Subscription[] | 
     >
       <div className={styles.radar}>
         <div ref={ref} className={styles.scope} aria-hidden="true">
-          <svg width={size} height={size}>
-            {RINGS.map((days) => (
-              <circle
-                key={days}
-                className={items ? styles.ring : styles.ringBare}
-                cx={middle}
-                cy={middle}
-                r={radius(days)}
-              />
-            ))}
-            <path
-              className={styles.cross}
-              d={`M${middle} ${middle - out}V${middle + out}M${middle - out} ${middle}H${middle + out}`}
-            />
-            {spots.map((spot, index) => (
-              <g key={spot.id} className={styles.spot} data-trial={spot.trial}>
-                <line
-                  x1={middle + 6 * spot.cos}
-                  y1={middle + 6 * spot.sin}
-                  x2={spot.x - spot.half * spot.cos}
-                  y2={spot.y - spot.half * spot.sin}
-                />
-                {spot.trial ? (
-                  <path
-                    d={`M${spot.x} ${spot.y - spot.half - 1}l${spot.half + 1} ${spot.half + 1}l${-spot.half - 1} ${spot.half + 1}l${-spot.half - 1} ${-spot.half - 1}z`}
-                  />
-                ) : (
-                  <rect
-                    x={spot.x - spot.half}
-                    y={spot.y - spot.half}
-                    width={spot.half * 2}
-                    height={spot.half * 2}
-                  />
-                )}
+          <svg width={width} height={height}>
+            <line className={items ? styles.axis : styles.axisBare} x1={pad} x2={width - pad} y1={base} y2={base} />
+            {items ? TICKS.map((days) => (
+              <g key={days} className={styles.tick}>
+                <line x1={x(days)} x2={x(days)} y1={base} y2={base + 4} />
                 <text
-                  x={spot.x + (spot.cos < -0.2 ? -1 : 1) * (spot.half + 5)}
-                  y={spot.y + 4}
-                  textAnchor={spot.cos < -0.2 ? 'end' : 'start'}
+                  x={x(days)}
+                  y={base + 18}
+                  textAnchor={days === 0 ? 'start' : days === REACH ? 'end' : 'middle'}
                 >
-                  {index + 1}
+                  {days === 0 ? 'today' : `${days} d`}
                 </text>
               </g>
-            ))}
-            {items && size > 260
-              ? RINGS.map((days) => (
-                  <text
-                    key={days}
-                    className={styles.ringText}
-                    x={middle}
-                    y={middle + radius(days) + 4}
-                    textAnchor="middle"
-                  >
-                    {days} d
+            )) : null}
+            {list.map((item, index) => {
+              const cx = x(item.due);
+              const half = 3 + Math.sqrt(item.monthly / most) * (width > 260 ? 7 : 4);
+              return (
+                <g key={item.id} className={styles.renew} data-trial={item.trial}>
+                  {item.trial ? (
+                    <path d={`M${cx} ${base - half - 1}L${cx + half + 1} ${base}L${cx} ${base + half + 1}L${cx - half - 1} ${base}Z`} />
+                  ) : (
+                    <rect x={cx - half} y={base - half} width={half * 2} height={half * 2} />
+                  )}
+                  <text x={cx} y={base - half - 5} textAnchor="middle">
+                    {index + 1}
                   </text>
-                ))
-              : null}
-            <rect
-              className={items ? styles.centre : styles.centreBare}
-              x={middle - 2.5}
-              y={middle - 2.5}
-              width="5"
-              height="5"
-            />
+                </g>
+              );
+            })}
           </svg>
         </div>
         {items ? (
@@ -222,7 +176,7 @@ export function SubscriptionRadar({ items }: { items: readonly Subscription[] | 
               </span>
               <span className={styles.dueCost}>{whole(sum)}</span>
             </li>
-            <li className={styles.dueNote}>rings {RINGS.join(', ')} d · size is cost</li>
+            <li className={styles.dueNote}>30 days, one line · size is cost</li>
           </ol>
         ) : (
           <p className={styles.noDue}>no renewals to draw</p>

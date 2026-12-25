@@ -276,7 +276,6 @@ export function KnowledgeMap({
         hover,
         hits,
         trail,
-        accent: style.getPropertyValue('--hv-accent').trim(),
       },
     );
   }, [index, model, camera, view, chosen, hover, hits, trail, skin]);

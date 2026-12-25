@@ -138,7 +138,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--hv-accent);
+  color: var(--text-primary);
   font: inherit;
   text-align: left;
   text-decoration: underline;
@@ -165,7 +165,7 @@
 
 .state {
   width: min(640px, 100%);
-  border: 1px solid var(--border-hairline-strong);
+  border-radius: var(--radius-panel);
   background: var(--hv-surface);
 }
 
@@ -185,8 +185,8 @@
 .empty {
   margin: 0;
   padding: 8px 16px;
-  border: 1px solid var(--hv-edge-dim);
-  background: var(--hv-surface);
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--text-secondary);
 }
 

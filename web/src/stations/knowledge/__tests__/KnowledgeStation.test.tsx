@@ -138,7 +138,8 @@ describe('P6b KnowledgeStation honest Olympus shell', () => {
       expect(css, file).not.toMatch(/behavior\s*:/);
       expect(css, file).not.toMatch(/@import\b/);
       const radii = Array.from(css.matchAll(/border-radius:\s*([^;]+);/g)).map((m) => m[1]!.trim());
-      expect(radii.filter((value) => value !== '0'), `${file} unexpected border-radius`).toEqual([]);
+      const tokens = ['0', 'var(--radius-row)', 'var(--radius-sm)', 'var(--radius-panel)'];
+      expect(radii.filter((value) => !tokens.includes(value)), `${file} unexpected border-radius`).toEqual([]);
     }
     const station = sheets.find(([file]) => file === 'KnowledgeStation.module.css')![1];
     expect(station).toContain('--surface-scrim-dark');

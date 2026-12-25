@@ -177,7 +177,10 @@ describe('P6b MoneyStation read-only shell', () => {
             val !== '4px' &&
             val !== '50%' &&
             val !== 'var(--cut-panel) 0' &&
-            val !== 'var(--cut-control) 0',
+            val !== 'var(--cut-control) 0' &&
+            val !== 'var(--radius-row)' &&
+            val !== 'var(--radius-sm)' &&
+            val !== 'var(--radius-panel)',
         );
       expect(nonZeroRadii, `${cssFile} unexpected border-radius`).toEqual([]);
     }
