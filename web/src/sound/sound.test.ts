@@ -68,22 +68,22 @@ afterEach(() => {
 describe('sound', () => {
   it('makes no context and no sound before the first key or click, then one context', async () => {
     const { play, readSound } = await load();
-    expect(play('tick')).toBe(false);
+    expect(play('alert')).toBe(false);
     expect(contexts).toHaveLength(0);
     await press();
     await press();
     expect(contexts).toHaveLength(1);
     expect(readSound().awake).toBe(true);
-    expect(play('tick')).toBe(true);
+    expect(play('alert')).toBe(true);
     expect(contexts[0]!.started).toBeGreaterThan(0);
   });
 
   it('plays for the very key that wakes it, whichever listener runs first', async () => {
     const { play } = await load();
     vi.stubGlobal('navigator', { userActivation: { hasBeenActive: false } });
-    expect(play('powerUp')).toBe(false);
+    expect(play('done')).toBe(false);
     vi.stubGlobal('navigator', { userActivation: { hasBeenActive: true } });
-    expect(play('powerUp')).toBe(true);
+    expect(play('done')).toBe(true);
     await press();
     expect(contexts).toHaveLength(1);
     expect(contexts[0]!.started).toBeGreaterThan(0);
@@ -92,12 +92,12 @@ describe('sound', () => {
   it('never plays the same sound twice within 60 ms, and lets another one through', async () => {
     const { play } = await load();
     await press();
-    expect(play('tick')).toBe(true);
+    expect(play('alert')).toBe(true);
     clock += 59;
-    expect(play('tick')).toBe(false);
-    expect(play('confirm')).toBe(true);
+    expect(play('alert')).toBe(false);
+    expect(play('done')).toBe(true);
     clock += 1;
-    expect(play('tick')).toBe(true);
+    expect(play('alert')).toBe(true);
   });
 
   it('drops a sound that the browser holds back too long', async () => {
@@ -134,7 +134,7 @@ describe('sound', () => {
     vi.stubGlobal('AudioContext', undefined);
     const { play } = await load();
     await press();
-    expect(play('tick')).toBe(false);
+    expect(play('alert')).toBe(false);
   });
 });
 

@@ -1,31 +1,11 @@
-/* Back control on its own. The Engine sidebar draws its own Back row. */
-.engineBack {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 90;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--shell-top);
-  padding: 0 8px;
-  border: 1px solid var(--hv-edge-dim);
-  background: var(--hv-surface);
-  color: var(--hv-text-primary);
-  font: 400 var(--type-label-size)/16px var(--font-ui);
-  cursor: pointer;
-}
+/* Station rail: a plane down the left side, under the status line. */
 
-.engineBack:hover {
-  background: var(--hv-card-bg-hover);
-}
-
+/* Kept for the focus contract of the journey screens: the inset ring of a clipped control. */
 .engineBack:focus-visible {
   outline: 1px solid var(--hv-focus-ring);
   outline-offset: -1px;
 }
 
-/* Station rail: a box down the left side, under the status line. */
 .prismDockWrap {
   position: fixed;
   top: var(--shell-top);
@@ -43,10 +23,12 @@
 .prismDock {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  gap: 4px;
   height: 100%;
+  padding: 8px 0;
   overflow: hidden auto;
   background: var(--hv-surface);
-  border-right: 1px solid var(--hv-edge-dim);
   scrollbar-width: none;
 }
 
@@ -55,11 +37,11 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--hv-edge-dim);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--hv-text-secondary);
   cursor: pointer;
@@ -101,7 +83,6 @@
   height: var(--shell-top);
   overflow: auto hidden;
   background: var(--hv-surface);
-  border-bottom: 1px solid var(--hv-edge-dim);
   color: var(--hv-text-primary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
   font-variant-numeric: tabular-nums;
@@ -115,14 +96,11 @@
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  border-right: 1px solid var(--hv-edge-dim);
 }
 
 .statusZoneRight {
   margin-left: auto;
   padding-right: 0;
-  border-right: 0;
-  border-left: 1px solid var(--hv-edge-dim);
 }
 
 .zoneLabel {
@@ -153,6 +131,11 @@
   gap: 8px;
 }
 
+/* Clock and date are numbers: mono. */
+.footerClock time {
+  font-family: var(--font-mono);
+}
+
 .footerActions {
   display: inline-flex;
   align-items: stretch;
@@ -165,9 +148,10 @@
   justify-content: center;
   gap: 8px;
   min-width: 32px;
+  margin: 2px;
   padding: 0 8px;
   border: 0;
-  border-left: 1px solid var(--hv-edge-dim);
+  border-radius: var(--radius-row);
   background: transparent;
   color: var(--hv-text-primary);
   font: inherit;

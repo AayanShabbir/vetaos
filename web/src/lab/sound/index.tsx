@@ -40,7 +40,7 @@ export default function SoundLab() {
   useOptics();
   const sound = useSound();
   const [readings, setReadings] = useState<Partial<Record<SoundName | 'all', Measured | 'unknown'>>>({});
-  const [chosen, setChosen] = useState<SoundName>('powerUp');
+  const [chosen, setChosen] = useState<SoundName>('done');
   const [run, setRun] = useState(0);
 
   useEffect(() => armSound(), []);
