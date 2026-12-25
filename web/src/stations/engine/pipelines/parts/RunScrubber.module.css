@@ -1,0 +1,186 @@
+.scrubber {
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--run-left) minmax(0, 1fr) var(--run-right);
+  align-items: center;
+  gap: 4px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.none {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.buttons {
+  display: flex;
+  gap: 4px;
+  padding-right: 16px;
+}
+
+.buttons > * {
+  background: var(--hv-panel-elevated);
+}
+
+.play {
+  flex: 1;
+}
+
+.play svg {
+  width: 10px;
+  height: 10px;
+  fill: currentcolor;
+}
+
+.track {
+  position: relative;
+  height: 32px;
+  border-bottom: 1px solid var(--border-hairline-strong);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.track:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 4px;
+}
+
+.sky {
+  position: absolute;
+  inset: 0 0 8px;
+  width: 100%;
+  height: 24px;
+}
+
+.skyLine {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  vector-effect: non-scaling-stroke;
+}
+
+.skyFill {
+  fill: color-mix(in srgb, var(--hv-status-working) 40%, var(--hv-surface));
+}
+
+.ticks {
+  position: absolute;
+  inset: auto 0 0;
+  height: 6px;
+}
+
+.tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 6px;
+  background: var(--text-primary);
+}
+
+.tick[data-tone='approval'] {
+  width: 3px;
+  background: var(--hv-status-attention);
+}
+
+.tick[data-tone='warn'],
+.tick[data-tone='fail'] {
+  width: 3px;
+  background: var(--hv-status-offline);
+}
+
+.tick[data-tone='warn'] {
+  height: 3px;
+}
+
+.tick[data-future] {
+  opacity: 0.45;
+}
+
+.handle {
+  position: absolute;
+  top: -8px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--hv-accent);
+  pointer-events: none;
+}
+
+.handle::after {
+  position: absolute;
+  bottom: -4px;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  background: var(--hv-accent);
+  content: '';
+}
+
+.end {
+  display: flex;
+  justify-content: flex-end;
+  padding-left: 16px;
+}
+
+.end > * {
+  flex: 1;
+  background: var(--hv-panel-elevated);
+}
+
+.second {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.moment,
+.line {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.moment {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag {
+  padding: 0 8px;
+  border: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* The past is the one thing here in inverse video. */
+.scrubber[data-past] .tag {
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+  color: var(--hv-surface-obsidian);
+}
+
+.clock {
+  font-weight: 500;
+}
+
+.line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+}
+
+.who {
+  color: var(--text-primary);
+}
+
+.speeds {
+  flex: none;
+}
+
+.speeds button {
+  height: 22px;
+}

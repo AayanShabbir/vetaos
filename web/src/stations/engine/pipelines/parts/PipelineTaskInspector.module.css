@@ -1,0 +1,113 @@
+.empty[hidden] {
+  display: none;
+}
+
+.empty p,
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.part {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The log of the whole run takes the room that is left in the column. */
+.whole {
+  flex: 1 0 240px;
+  min-height: 240px;
+}
+
+.title {
+  margin: 0;
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  color: var(--text-secondary);
+}
+
+.gate[data-waits] {
+  color: var(--hv-status-attention);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.log {
+  margin: 0;
+  padding: 8px;
+  background: var(--hv-panel-elevated);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/20px var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-hairline-strong);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.link:disabled {
+  border-color: var(--hv-edge-dim);
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.link:hover:not(:disabled) {
+  border-color: var(--hv-accent);
+  background: var(--surface-control-hover);
+}
+
+.linkName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linkState {
+  flex: none;
+  color: var(--text-secondary);
+}

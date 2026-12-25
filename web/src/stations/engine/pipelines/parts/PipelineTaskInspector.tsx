@@ -1,380 +1,344 @@
-import { useCallback } from 'react';
-import { Btn, GateLadder, KeyValue, SlideIn, type GateStep } from '../../../../components/kit/kit';
+import type { NamedAction } from '../../../../actions/namedActions';
+import { decimals, Ladder, type Source } from '../../../../components/deck';
+import {
+  Btn,
+  GateLadder,
+  KeyValue,
+  SectionTitle,
+  type GateStep,
+} from '../../../../components/kit/kit';
 import { useEngine } from '../../../../data/engineStore';
 import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
 import {
   formatPriorityLabel,
-  formatStatusLabel,
   formatTimestamp,
   gateBadgeInfo,
-  mapTaskStage,
-  stageDisplayLabel,
   type SavantTask,
 } from '../../../../data/savant';
 import { HARNESS_SAMPLE } from '../../overview/overviewSample';
-import styles from '../EnginePipelinesView.module.css';
-
-interface PipelineTaskInspectorProps {
-  open: boolean;
-  docked?: boolean;
-  onClose: () => void;
-  onSelectDepTask: (taskId: string) => void;
-}
-
-const STAGE_CLASS_MAP = {
-  done: styles.isDone,
-  blocked: styles.isBlocked,
-  active: styles.isActive,
-  todo: styles.isTodo,
-} as const;
-
-const GATE_CLASS_MAP = {
-  'is-green': styles.isGreen,
-  'is-amber': styles.isAmber,
-  'is-red': styles.isRed,
-  'is-neutral': styles.isNeutral,
-} as const;
+import { PHASE } from '../run/phases';
+import { clockText, eventsUntil, phaseAt, spentAt, type Phase, type Run } from '../run/runModel';
+import { DetailPanel } from './DetailPanel';
+import { fmtDuration, parseElapsed } from './runTimelineModel';
+import { RunLog } from './RunLog';
+import { StateMark, StateWord } from './StateMark';
+import styles from './PipelineTaskInspector.module.css';
 
 const GATE_LABELS = ['Planned', 'Built', 'Verifying', 'Signoff'] as const;
 
-/** The four gates come from the real status and gate state only. */
-function gateSteps(task: SavantTask | null): GateStep[] {
-  const stage = mapTaskStage(task?.status);
-  const gate = String(task?.gateState ?? '').toUpperCase();
-  let states: GateStep['state'][];
-  if (stage === 'blocked' || gate === 'BLOCKED') {
-    states = ['done', 'done', 'fail', 'next'];
-  } else if (stage === 'todo') {
-    states = ['now', 'next', 'next', 'next'];
-  } else if (stage === 'done' && gate === 'VERIFIED') {
-    states = ['done', 'done', 'done', 'done'];
-  } else if (gate === 'VERIFIED') {
-    states = ['done', 'done', 'done', 'now'];
-  } else if (stage === 'done' || gate === 'AWAITING APPROVAL') {
-    states = ['done', 'done', 'now', 'next'];
-  } else {
-    states = ['done', 'now', 'next', 'next'];
-  }
-  return GATE_LABELS.map((label, index) => ({ label, state: states[index]! }));
+/** The four gates come from the state at the moment that is shown, and from the gate, only. */
+function gateSteps(phase: Phase, gateState: string | undefined, past: boolean): GateStep[] {
+  const verified = String(gateState ?? '').toUpperCase() === 'VERIFIED';
+  const states: Record<Phase, GateStep['state'][]> = {
+    waiting: ['now', 'next', 'next', 'next'],
+    queued: ['done', 'next', 'next', 'next'],
+    running: ['done', 'now', 'next', 'next'],
+    approval: ['done', 'done', 'now', 'next'],
+    ready: ['done', 'done', 'now', 'next'],
+    // The record keeps no time for the gate checks, so in the past only the last state is sure.
+    done: verified && !past ? ['done', 'done', 'done', 'done'] : ['done', 'done', 'now', 'next'],
+    blocked: ['done', 'next', 'next', 'next'],
+    failed: ['done', 'fail', 'next', 'next'],
+    unknown: ['next', 'next', 'next', 'next'],
+  };
+  return GATE_LABELS.map((label, index) => ({ label, state: states[phase][index]! }));
+}
+
+const cleanName = (raw: string | undefined, fallback: string) =>
+  canonicalHarnessName(
+    String(raw || fallback)
+      .replace(/\s*\(Design Sample\)/i, '')
+      .trim(),
+  );
+
+export interface PipelineTaskInspectorProps {
+  open: boolean;
+  docked?: boolean;
+  source: Source;
+  run: Run;
+  task: SavantTask | null;
+  /** The moment that is shown, or null at the latest one. */
+  at: number | null;
+  /** Why nothing can be approved now. Null when it can. */
+  locked: string | null;
+  autopsy: NamedAction;
+  nameOf: (taskId: string) => string;
+  onClose: () => void;
+  onSelectDepTask: (taskId: string) => void;
 }
 
 export function PipelineTaskInspector({
   open,
   docked = false,
+  source,
+  run,
+  task,
+  at,
+  locked,
+  autopsy,
+  nameOf,
   onClose,
   onSelectDepTask,
 }: PipelineTaskInspectorProps) {
-  // A docked inspector is a column; Escape and Close must not collapse it.
-  const handleClose = useCallback(() => {
-    if (!docked) onClose();
-  }, [docked, onClose]);
-  const {
-    mode,
-    activeWorkspace,
-    allWorkspaceTasks,
-    selectedTask,
-    layout,
-    approveSelectedTask,
-    reassignSelectedTask,
-  } = useEngine();
-
-  const task = mode === 'demo' && activeWorkspace ? selectedTask : null;
+  const { mode, activeWorkspace, layout, approveSelectedTask, reassignSelectedTask } = useEngine();
+  const past = at !== null;
   const tid = task ? String(task.task_id) : '';
-  const stageKey = task ? mapTaskStage(task.status) : 'todo';
+  const phase = task ? phaseAt(run, tid, at) : 'unknown';
   const depth = tid ? layout.depthMap.get(tid) : undefined;
   const gate = gateBadgeInfo(task?.gateState);
-  const cleanHarness = task
-    ? canonicalHarnessName(
-        String(task.harness || 'AGY').replace(/\s*\(Design Sample\)/i, '').trim(),
-      )
-    : '';
-  const hSpec =
-    HARNESS_SPECS.find((item) => item.name === cleanHarness) ??
-    HARNESS_SPECS.find((item) => item.id === cleanHarness.toLowerCase());
-  const harnessId = hSpec?.id ?? (cleanHarness.toLowerCase() || 'antigravity');
-  const model = hSpec?.model ?? '—';
-  const machine = HARNESS_SAMPLE[harnessId]?.machine ?? '—';
-  const statusGlyph =
-    stageKey === 'done' ? '✓' : stageKey === 'blocked' ? '▲' : stageKey === 'active' ? '●' : '○';
+  const harness = task ? cleanName(task.harness, 'AGY') : '';
+  const spec = HARNESS_SPECS.find((item) => item.name === harness);
+  const harnessId = spec?.id ?? (harness.toLowerCase() || 'antigravity');
 
-  const logLines = (Array.isArray(task?.stepLog) ? task.stepLog : []).slice(-6);
+  const spent = task ? spentAt(run, tid, at) : null;
+  const budget = parseElapsed(task?.budget ?? '');
+  const lines = task ? eventsUntil(run, at).shown.filter((event) => event.taskId === tid) : [];
+  const own = task ? run.events.filter((event) => event.taskId === tid).length : 0;
 
-  const byId = new Map<string, SavantTask>(
-    allWorkspaceTasks.map((t) => [String(t.task_id), t]),
-  );
-  const deps = task && Array.isArray(task.depends_on) ? task.depends_on : [];
-  const downstream = task
-    ? allWorkspaceTasks.filter(
-        (candidate) =>
-          Array.isArray(candidate.depends_on) && candidate.depends_on.map(String).includes(tid),
-      )
+  const deps = task?.depends_on ?? [];
+  const next = task
+    ? run.tasks.filter((other) => (other.depends_on ?? []).map(String).includes(tid))
     : [];
+  const link = (other: SavantTask) => {
+    const id = String(other.task_id);
+    const now = phaseAt(run, id, at);
+    return (
+      <>
+        <StateMark phase={now} />
+        <span className={styles.linkName}>{other.title}</span>
+        <span
+          className={styles.linkState}
+        >{`${cleanName(other.harness, 'Engine')} · ${PHASE[now].word}`}</span>
+      </>
+    );
+  };
 
   return (
-    <SlideIn
+    <DetailPanel
       id="pipeline-task-inspector"
       open={docked || (open && Boolean(task))}
-      onClose={handleClose}
-      className={docked ? styles.inspectorDocked : undefined}
-      harness={harnessId}
-      aria-label="Task detail"
-      title={task?.title || tid || 'Task detail'}
-      meta={mode === 'demo' ? 'Task detail · Interactive' : 'Offline preview · Zero network'}
+      docked={docked}
+      // A docked inspector is a column; Escape and Close must not collapse it.
+      onClose={docked ? ignore : onClose}
+      data-harness={harnessId}
+      title="Task detail"
+      source={source}
     >
-      <div id="pipeline-inspector-body" className={styles.inspectorBody}>
-        <div
-          id="pipeline-inspector-empty"
-          className={`pipeline-list-state ${styles.pipelineListState}`}
-          hidden={Boolean(task && activeWorkspace)}
-        >
-          <p>
-            Select a task node on the spatial topology canvas to inspect its metadata and upstream
-            dependencies.
-          </p>
-        </div>
+      <div
+        id="pipeline-inspector-empty"
+        className={styles.empty}
+        hidden={Boolean(task && activeWorkspace)}
+      >
+        <p>
+          {mode === 'demo'
+            ? 'Pick a task in the graph to look inside it.'
+            : 'Nothing to look into while the live read is off.'}
+        </p>
+      </div>
 
-        <div
-          id="pipeline-inspector-content"
-          className={`v4-inspector-sections ${styles.v4InspectorSections}`}
-          hidden={!task || !activeWorkspace}
-        >
-          <section className={`inspector-well ${styles.inspectorWell}`} aria-label="Task summary">
-            <h3
-              id="pipeline-task-title"
-              className={`pipeline-task-title ${styles.pipelineTaskTitle}`}
-            >
-              {task?.title || tid}
+      {task && activeWorkspace ? (
+        <div id="pipeline-inspector-content" className={styles.content}>
+          <section className={styles.part} aria-label="Task summary">
+            <h3 id="pipeline-task-title" className={styles.title}>
+              {task.title || tid}
             </h3>
-            <div className={`pipeline-task-badges ${styles.pipelineTaskBadges}`}>
-              <span
-                id="pipeline-task-status"
-                className={`pipeline-status-badge is-${stageKey} ${styles.pipelineStatusBadge} ${STAGE_CLASS_MAP[stageKey]}`}
-              >
-                {`${statusGlyph} ${formatStatusLabel(task?.status)}`}
-              </span>
-              <span
-                id="pipeline-task-priority"
-                className={`pipeline-status-badge ${styles.pipelineStatusBadge}`}
-              >
-                {`Priority: ${formatPriorityLabel(task?.priority)}`}
-              </span>
-              <span
-                id="pipeline-task-depth"
-                className={`pipeline-status-badge ${styles.pipelineStatusBadge}`}
-              >
-                {typeof depth === 'number' ? `Depth ${depth}` : 'Unlinked'}
+            <div className={styles.states}>
+              <span id="pipeline-task-status">
+                <StateWord phase={phase} />
               </span>
               <span
                 id="pipeline-task-gate"
-                className={`status-pill ${gate.cls} ${styles.statusPill} ${GATE_CLASS_MAP[gate.cls]}`}
+                className={styles.gate}
+                data-waits={phase === 'approval' || undefined}
               >
-                {`${gate.glyph} ${gate.label}`}
+                {past && phase !== 'approval'
+                  ? 'Gate not known then'
+                  : `Gate ${gate.glyph} ${gate.label}`}
               </span>
             </div>
+            <div className={styles.states}>
+              <span id="pipeline-task-priority">{`Priority: ${formatPriorityLabel(task.priority)}`}</span>
+              <span id="pipeline-task-depth">
+                {typeof depth === 'number' ? `Depth ${depth}` : 'Unlinked'}
+              </span>
+            </div>
+            <div className={styles.actions}>
+              {phase === 'failed' ? (
+                <Btn
+                  variant="chosen"
+                  action={autopsy}
+                  arg={tid}
+                  data-testid="pipelines-open-autopsy"
+                >
+                  Open autopsy
+                </Btn>
+              ) : null}
+              <Btn
+                id="btn-pipeline-approve"
+                variant={phase === 'failed' ? 'outline' : 'chosen'}
+                title="Approve or unblock this task"
+                disabled={locked !== null}
+                onClick={() => approveSelectedTask()}
+              >
+                Approve / Unblock
+              </Btn>
+              <Btn
+                id="btn-pipeline-reassign"
+                title="Give this task to the next harness"
+                disabled={locked !== null}
+                onClick={() => reassignSelectedTask()}
+              >
+                Reassign
+              </Btn>
+            </div>
+            {locked ? <p className={styles.note}>{locked}</p> : null}
           </section>
 
-          <section
-            className={`inspector-well ${styles.inspectorWell}`}
-            aria-label="Harness, model and machine"
-          >
-            <h4 className={`inspector-section-label ${styles.inspectorSectionLabel}`}>
-              Who and where
-            </h4>
-            <KeyValue
+          <section className={styles.part} aria-label="Time and budget">
+            <Ladder
+              label={past ? `Work until ${clockText(at)}` : 'Work so far'}
+              unit="min"
+              format={decimals(1)}
               rows={[
-                ['Harness', <span id="pipeline-task-harness-note">{cleanHarness}</span>],
-                ['Model', <span id="pipeline-task-model">{model}</span>],
-                ['Machine', <span id="pipeline-task-machine">{machine}</span>],
+                {
+                  id: 'spent',
+                  label: 'Spent',
+                  value: spent === null ? null : spent / 60,
+                  target: budget ? budget / 60 : null,
+                  signal:
+                    spent !== null && budget && spent > budget
+                      ? { tone: 'wait', word: 'Over budget' }
+                      : {
+                          tone: PHASE[phase].tone === 'fail' ? 'fail' : 'ok',
+                          word: PHASE[phase].word,
+                        },
+                },
               ]}
             />
+            <p id="pipeline-task-timestamps" className={styles.note}>
+              {`${spent !== null ? `Elapsed ${fmtDuration(spent)}` : phase === 'unknown' || phase === 'done' ? 'Elapsed time not known' : 'Not started'} · Budget ${task.budget || 'not set'} · Updated ${formatTimestamp(task.updated_at)}`}
+            </p>
           </section>
 
-          <section className={`inspector-well ${styles.inspectorWell}`} aria-label="Task gates">
-            <h4 className={`inspector-section-label ${styles.inspectorSectionLabel}`}>Gates</h4>
-            <GateLadder label="Gate ladder" steps={gateSteps(task)} />
+          <section className={styles.part} aria-label="Task gates">
+            <SectionTitle>Gates</SectionTitle>
+            <GateLadder label="Gate ladder" steps={gateSteps(phase, task.gateState, past)} />
           </section>
 
-          <section className={`inspector-well ${styles.inspectorWell}`} aria-label="Task metadata">
-            <h4 className={`inspector-section-label ${styles.inspectorSectionLabel}`}>
-              Stage &amp; timing breakdown
-            </h4>
-            <dl
-              className={`inspector-dl inspector-dl-grid ${styles.inspectorDl} ${styles.inspectorDlGrid}`}
-            >
-              <div className={`inspector-dl-row ${styles.inspectorDlRow}`}>
-                <dt className={`inspector-dt ${styles.inspectorDt}`}>Pipeline stage</dt>
-                <dd id="pipeline-task-stage" className={`inspector-dd ${styles.inspectorDd}`}>
-                  {stageDisplayLabel(stageKey)}
-                </dd>
-              </div>
-              <div className={`inspector-dl-row ${styles.inspectorDlRow}`}>
-                <dt className={`inspector-dt ${styles.inspectorDt}`}>Isolation &amp; verifier</dt>
-                <dd
-                  id="pipeline-task-isolation"
-                  className={`inspector-dd ${styles.inspectorDd} ${styles.inspectorDdWrap}`}
-                >
-                  {`${task?.workspaceMode || 'inherit'} · Verifier: ${canonicalHarnessName(task?.verifier || 'Codex')}`}
-                </dd>
-              </div>
-              <div className={`inspector-dl-row is-wide ${styles.inspectorDlRow} ${styles.isWide}`}>
-                <dt className={`inspector-dt ${styles.inspectorDt}`}>Workspace</dt>
-                <dd
-                  id="pipeline-task-workspace"
-                  className={`inspector-dd is-prose ${styles.inspectorDd} ${styles.isProse}`}
-                >
-                  {activeWorkspace?.name || activeWorkspace?.workspace_id || ''}
-                </dd>
-              </div>
-              <div className={`inspector-dl-row is-wide ${styles.inspectorDlRow} ${styles.isWide}`}>
-                <dt className={`inspector-dt ${styles.inspectorDt}`}>Timing breakdown</dt>
-                <dd
-                  id="pipeline-task-timestamps"
-                  className={`inspector-dd ${styles.inspectorDd} ${styles.inspectorDdWrap}`}
-                >
-                  {`Elapsed ${task?.elapsed || '00m 00s'} · Budget ${task?.budget || '15m'} · Updated ${formatTimestamp(task?.updated_at)}`}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <section
-            className={`inspector-well ${styles.inspectorWell}`}
-            aria-label="Task dependencies"
-          >
-            <h4 className={`inspector-section-label ${styles.inspectorSectionLabel}`}>Depends on</h4>
-            <div id="pipeline-task-deps" className={`pipeline-dep-list ${styles.pipelineDepList}`}>
-              {deps.length === 0 ? (
-                <p className={`inspector-dd is-prose ${styles.inspectorDd} ${styles.isProse}`}>
-                  Ready immediately (no prerequisites)
-                </p>
-              ) : (
-                deps.map((depId) => {
-                  const linkedTask = byId.get(String(depId));
-                  const owner = linkedTask
-                    ? canonicalHarnessName(
-                        String(linkedTask.harness || 'Engine')
-                          .replace(/\s*\(Design Sample\)/i, '')
-                          .trim(),
-                      )
-                    : '';
-                  const lg = linkedTask ? gateBadgeInfo(linkedTask.gateState) : null;
-                  return (
-                    <button
-                      key={depId}
-                      type="button"
-                      className={`obs-btn obs-btn-ghost pipeline-dep-link ${styles.obsBtn} ${styles.obsBtnGhost} ${styles.pipelineDepLink}`}
-                      disabled={!linkedTask}
-                      onClick={() => linkedTask && onSelectDepTask(String(linkedTask.task_id))}
-                    >
-                      <span className={`pipeline-dep-link-title ${styles.pipelineDepLinkTitle}`}>
-                        {linkedTask ? linkedTask.title : 'External dependency'}
-                      </span>
-                      <span className={`pipeline-dep-link-id ${styles.pipelineDepLinkId}`}>
-                        {linkedTask && lg ? `${owner} · ${lg.shortLabel}` : 'Details unavailable'}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </section>
-
-          <section className={`inspector-well ${styles.inspectorWell}`} aria-label="Unlocks next">
-            <h4 className={`inspector-section-label ${styles.inspectorSectionLabel}`}>
-              Unlocks next
-            </h4>
-            <div
-              id="pipeline-task-dependents"
-              className={`pipeline-dep-list ${styles.pipelineDepList}`}
-            >
-              {downstream.length === 0 ? (
-                <p className={`inspector-dd is-prose ${styles.inspectorDd} ${styles.isProse}`}>
-                  Final milestone in this chain
-                </p>
-              ) : (
-                downstream.map((child) => {
-                  const owner = canonicalHarnessName(
-                    String(child.harness || 'Engine')
-                      .replace(/\s*\(Design Sample\)/i, '')
-                      .trim(),
-                  );
-                  const lg = gateBadgeInfo(child.gateState);
-                  return (
-                    <button
-                      key={child.task_id}
-                      type="button"
-                      className={`obs-btn obs-btn-ghost pipeline-dep-link ${styles.obsBtn} ${styles.obsBtnGhost} ${styles.pipelineDepLink}`}
-                      onClick={() => onSelectDepTask(String(child.task_id))}
-                    >
-                      <span className={`pipeline-dep-link-title ${styles.pipelineDepLinkTitle}`}>
-                        {child.title}
-                      </span>
-                      <span className={`pipeline-dep-link-id ${styles.pipelineDepLinkId}`}>
-                        {`${owner} · ${lg.shortLabel}`}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </section>
-
-          <section className={`inspector-well ${styles.inspectorWell}`} aria-label="Run log">
-            <h4 className={`inspector-section-label ${styles.inspectorSectionLabel}`}>
-              Task log tail
-            </h4>
-            <pre
-              id="pipeline-run-log"
-              className={`pipeline-log-preview ${styles.pipelineLogPreview}`}
-            >
-              {logLines.length ? logLines.join('\n') : 'No sample log entries available.'}
+          <section className={styles.part} aria-label="Task log">
+            <SectionTitle>Task log</SectionTitle>
+            <pre id="pipeline-run-log" className={styles.log}>
+              {lines.length
+                ? lines
+                    .map((event) =>
+                      [event.clock, event.tag && `[${event.tag}]`, event.text]
+                        .filter(Boolean)
+                        .join(' '),
+                    )
+                    .join('\n')
+                : own
+                  ? 'Nothing was written yet.'
+                  : 'This task has no log.'}
             </pre>
+            {own > lines.length ? (
+              <p
+                className={styles.note}
+              >{`${own - lines.length} later not shown: this is the past`}</p>
+            ) : null}
           </section>
 
-          <section className={`inspector-well ${styles.inspectorWell}`} aria-label="Task record">
-            <h4 className={`inspector-section-label ${styles.inspectorSectionLabel}`}>Task record</h4>
+          <section className={styles.part} aria-label="Task dependencies">
+            <SectionTitle>Depends on</SectionTitle>
+            <div id="pipeline-task-deps" className={styles.links}>
+              {deps.length === 0 ? (
+                <p className={styles.note}>Nothing. It could start at once.</p>
+              ) : null}
+              {deps.map((id) => {
+                const other = run.rows.get(String(id))?.task;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={styles.link}
+                    disabled={!other}
+                    onClick={() => onSelectDepTask(String(id))}
+                  >
+                    {other ? (
+                      link(other)
+                    ) : (
+                      <span className={styles.linkName}>{`${id}: not in this workspace`}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className={styles.part} aria-label="Unlocks next">
+            <SectionTitle>Unlocks next</SectionTitle>
+            <div id="pipeline-task-dependents" className={styles.links}>
+              {next.length === 0 ? (
+                <p className={styles.note}>Nothing. It is the end of this chain.</p>
+              ) : null}
+              {next.map((other) => (
+                <button
+                  key={other.task_id}
+                  type="button"
+                  className={styles.link}
+                  onClick={() => onSelectDepTask(String(other.task_id))}
+                >
+                  {link(other)}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className={styles.part} aria-label="Task record">
+            <SectionTitle>Who, where and record</SectionTitle>
             <KeyValue
               rows={[
-                ['Task ID', <span id="pipeline-task-id">{tid || '—'}</span>],
+                ['Harness', <span id="pipeline-task-harness-note">{harness}</span>],
+                ['Model', <span id="pipeline-task-model">{spec?.model ?? 'Not known'}</span>],
+                [
+                  'Machine',
+                  <span id="pipeline-task-machine">
+                    {HARNESS_SAMPLE[harnessId]?.machine ?? 'Not known'}
+                  </span>,
+                ],
+                ['Verifier', task.verifier ? canonicalHarnessName(task.verifier) : 'Not set'],
+                [
+                  'Works in',
+                  <span id="pipeline-task-isolation">{task.workspaceMode || 'inherit'}</span>,
+                ],
+                [
+                  'Workspace',
+                  <span id="pipeline-task-workspace">
+                    {activeWorkspace.name || activeWorkspace.workspace_id}
+                  </span>,
+                ],
+                ['Task ID', <span id="pipeline-task-id">{tid}</span>],
                 [
                   'Workspace ID',
                   <span id="pipeline-task-workspace-id">
-                    {task?.workspace_id || activeWorkspace?.workspace_id || '—'}
+                    {task.workspace_id || activeWorkspace.workspace_id}
                   </span>,
                 ],
-                ['Sequence', task?.seq ? `#${task.seq}` : '—'],
-                ['Created', formatTimestamp(task?.created_at)],
+                ['Sequence', task.seq ? `#${task.seq}` : 'Not known'],
+                ['Created', formatTimestamp(task.created_at)],
               ]}
             />
           </section>
-        </div>
 
-        <footer
-          className={`inspector-well inspector-footer ${styles.inspectorWell} ${styles.inspectorFooter}`}
-        >
-          <div className={`inspector-action-row ${styles.inspectorActionRow}`}>
-            <Btn
-              id="btn-pipeline-approve"
-              variant="chosen"
-              title="Approve or unblock selected task"
-              onClick={() => {
-                approveSelectedTask();
-              }}
-            >
-              <span>Approve / Unblock</span>
-            </Btn>
-            <Btn
-              id="btn-pipeline-reassign"
-              title="Reassign task to next harness"
-              onClick={() => {
-                reassignSelectedTask();
-              }}
-            >
-              <span>Reassign</span>
-            </Btn>
-          </div>
-        </footer>
-      </div>
-    </SlideIn>
+          {docked ? (
+            <section className={`${styles.part} ${styles.whole}`} aria-label="Whole run">
+              <SectionTitle>Log of the whole run</SectionTitle>
+              <RunLog run={run} at={at} selectedId={tid} nameOf={nameOf} />
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+    </DetailPanel>
   );
 }
+
+function ignore() {}

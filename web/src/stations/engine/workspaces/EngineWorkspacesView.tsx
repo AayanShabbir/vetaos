@@ -1,15 +1,56 @@
 import { useEffect, useRef, useState } from 'react';
-import { Btn, Empty, Panel, Row, RowList, SearchField, SectionTitle, Segments, StateChip } from '../../../components/kit/kit';
+import { Panel, type Source } from '../../../components/deck';
+import {
+  Btn,
+  Empty,
+  Meta,
+  Row,
+  RowList,
+  SearchField,
+  SectionTitle,
+  Segments,
+  StateChip,
+} from '../../../components/kit/kit';
 import { useEngine, type WorkspaceFilterScope } from '../../../data/engineStore';
 import { HARNESS_TOTAL_COUNT } from '../../../data/engineProvenance';
 import { RECENT_RUNS } from '../../../data/savant';
-import styles from '../pipelines/EnginePipelinesView.module.css';
+import { StateMark } from '../pipelines/parts/StateMark';
+import { FAILED_RUN } from '../pipelines/run/failedRunSample';
+import type { Phase } from '../pipelines/run/runModel';
+import styles from './EngineWorkspacesView.module.css';
 
 interface EngineWorkspacesViewProps {
   popoverOpen: boolean;
   onClosePopover: () => void;
   autoFocusSearch?: boolean;
+  /** The graph shows the failed run from the record. */
+  failedRunShown?: boolean;
+  onPickFailedRun?: () => void;
+  onPickCurrentRun?: () => void;
 }
+
+const SAMPLE: Source = { state: 'sample', asOf: null };
+const OFF: Source = { state: 'unknown', asOf: null, reason: 'The live read is off in this build' };
+
+interface RunLine {
+  time: string;
+  workspace: string;
+  phase: Phase;
+  outcome: string;
+  duration: string;
+  cause?: string;
+  /** It has a full record, so the graph can show it. */
+  recorded?: boolean;
+}
+
+/** The store's recent runs, then the sample run that failed. It is the oldest one. */
+const RUNS: readonly RunLine[] = [
+  ...RECENT_RUNS.map((run) => ({
+    ...run,
+    phase: run.tone === 'amber' ? ('approval' as const) : ('done' as const),
+  })),
+  { ...FAILED_RUN, phase: 'failed', outcome: 'Failed', recorded: true },
+];
 
 const WORKSPACE_FILTERS: ReadonlyArray<{
   key: WorkspaceFilterScope;
@@ -22,12 +63,11 @@ const WORKSPACE_FILTERS: ReadonlyArray<{
 ];
 
 const STATUS_FILTERS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: 'active', label: '● Active' },
-  { key: 'blocked', label: '▲ Blocked' },
-  { key: 'done', label: '✓ Done' },
+  { key: 'active', label: 'Active' },
+  { key: 'blocked', label: 'Blocked' },
+  { key: 'done', label: 'Done' },
 ];
 
-const cx = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ');
 const parseRunMinutes = (raw: string) => Number.parseInt(raw, 10) || 0;
 
 const PRIORITY_FILTERS: ReadonlyArray<{ key: string; label: string }> = [
@@ -40,6 +80,9 @@ export function EngineWorkspacesView({
   popoverOpen,
   onClosePopover,
   autoFocusSearch = false,
+  failedRunShown = false,
+  onPickFailedRun,
+  onPickCurrentRun,
 }: EngineWorkspacesViewProps) {
   const {
     mode,
@@ -87,32 +130,41 @@ export function EngineWorkspacesView({
     return () => document.removeEventListener('click', handleDocClick);
   }, [popoverOpen, onClosePopover]);
 
-  const maxRunMinutes = Math.max(1, ...RECENT_RUNS.map((run) => parseRunMinutes(run.duration)));
+  const maxRunMinutes = Math.max(1, ...RUNS.map((run) => parseRunMinutes(run.duration)));
 
   return (
     <>
       <Panel
         id="pipeline-left-nav"
-        className={styles.listPanel}
+        className={styles.panel}
+        title="Workspaces"
+        source={mode === 'demo' ? SAMPLE : OFF}
+        aria-labelledby={undefined}
         aria-label="Pipeline workspace navigator"
-        title={
-          <>
-            Workspaces · <span id="pipeline-ws-count">{mode === 'demo' ? filteredWorkspaces.length : 0}</span>
-          </>
-        }
-        meta={
-          <span id="pipeline-workspace-subtitle">
-            {mode === 'demo' ? `${HARNESS_TOTAL_COUNT}-harness workflow` : 'Offline preview · Zero network calls'}
-          </span>
-        }
-        actions={
-          <Btn id="btn-pipeline-refresh" icon aria-label="Refresh pipeline view" title="Refresh view" onClick={refresh}>
+      >
+        <div className={styles.lead}>
+          <p>
+            <strong id="pipeline-ws-count">
+              {mode === 'demo' ? filteredWorkspaces.length : 'Not known'}
+            </strong>
+            <Meta>
+              <span id="pipeline-workspace-subtitle">
+                {mode === 'demo' ? `shown · ${HARNESS_TOTAL_COUNT}-harness workflow` : ''}
+              </span>
+            </Meta>
+          </p>
+          <Btn
+            id="btn-pipeline-refresh"
+            icon
+            aria-label="Refresh pipeline view"
+            title="Refresh view"
+            onClick={refresh}
+          >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M13.5 8A5.5 5.5 0 1 1 12 4.2M13.5 2.5V5.5H10.5" />
             </svg>
           </Btn>
-        }
-      >
+        </div>
         <SearchField
           ref={searchInputRef}
           id="pipeline-workspace-search"
@@ -122,7 +174,11 @@ export function EngineWorkspacesView({
           onChange={(e) => setSearchQuery(e.target.value)}
         />
 
-        <div id="pipeline-filter-bar" className={styles.filters} aria-label="Filter pipelines by workspace, status, and priority">
+        <div
+          id="pipeline-filter-bar"
+          className={styles.filters}
+          aria-label="Filter pipelines by workspace, status, and priority"
+        >
           <Segments
             label="Show"
             ariaLabel="Workspace scope filter"
@@ -140,14 +196,22 @@ export function EngineWorkspacesView({
             ariaLabel="Status filter"
             value={statusFilters}
             onSelect={toggleStatusFilter}
-            options={STATUS_FILTERS.map((f) => ({ value: f.key, label: f.label, attrs: { 'data-pipeline-status': f.key } }))}
+            options={STATUS_FILTERS.map((f) => ({
+              value: f.key,
+              label: f.label,
+              attrs: { 'data-pipeline-status': f.key },
+            }))}
           />
           <Segments
             label="Priority"
             ariaLabel="Priority filter"
             value={priorityFilters}
             onSelect={togglePriorityFilter}
-            options={PRIORITY_FILTERS.map((f) => ({ value: f.key, label: f.label, attrs: { 'data-pipeline-priority': f.key } }))}
+            options={PRIORITY_FILTERS.map((f) => ({
+              value: f.key,
+              label: f.label,
+              attrs: { 'data-pipeline-priority': f.key },
+            }))}
           />
         </div>
 
@@ -162,7 +226,9 @@ export function EngineWorkspacesView({
             filteredWorkspaces.map((ws) => {
               const days = Math.max(0, Math.floor((nowMs - Date.parse(ws.updated_at)) / 86400000));
               const updatedLabel =
-                ws.updated_at && Number.isFinite(days) ? `updated ${days}d ago` : 'Last run unavailable';
+                ws.updated_at && Number.isFinite(days)
+                  ? `updated ${days}d ago`
+                  : 'Last run unavailable';
               const isSelected = ws.workspace_id === selectedWorkspaceId;
               return (
                 <li key={ws.workspace_id} role="presentation">
@@ -173,7 +239,11 @@ export function EngineWorkspacesView({
                     aria-selected={isSelected}
                     selected={isSelected}
                     title={ws.name || ws.workspace_id}
-                    trailing={<StateChip tone={ws.isOpen ? 'ok' : 'idle'}>{ws.isOpen ? 'Open' : 'Closed'}</StateChip>}
+                    trailing={
+                      <StateChip tone={ws.isOpen ? 'ok' : 'idle'}>
+                        {ws.isOpen ? 'Open' : 'Closed'}
+                      </StateChip>
+                    }
                     meta={`${ws.taskCount} tasks · ${updatedLabel}`}
                     onClick={() => {
                       selectWorkspace(ws.workspace_id);
@@ -186,55 +256,77 @@ export function EngineWorkspacesView({
           )}
         </RowList>
 
-        <Empty id="pipeline-ws-empty" title="No workspaces match" hidden={mode !== 'demo' || filteredWorkspaces.length > 0}>
+        <Empty
+          id="pipeline-ws-empty"
+          title="No workspaces match"
+          hidden={mode !== 'demo' || filteredWorkspaces.length > 0}
+        >
           <p id="pipeline-ws-empty-text">No workspaces match this filter.</p>
           <Btn id="btn-pipeline-ws-reset" onClick={resetFilters}>
             Reset filters
           </Btn>
         </Empty>
 
-        <SectionTitle>Recent runs</SectionTitle>
-        <ul className={styles.runs} aria-label="Recent sample runs">
-          {RECENT_RUNS.map((run, index) => {
-            const target = workspaces.find((ws) => (ws.name || ws.workspace_id) === run.workspace);
-            if (!target) return null;
-            const isCurrent = pickedRun === index && target.workspace_id === selectedWorkspaceId;
-            const minutes = parseRunMinutes(run.duration);
-            const barPct = Math.max(4, Math.round((minutes / maxRunMinutes) * 100));
-            return (
-              <li key={`${run.time}-${run.workspace}`}>
-                <button
-                  type="button"
-                  className={cx(styles.runRow, isCurrent && styles.runRowOn)}
-                  data-testid={`recent-run-${index}`}
-                  aria-pressed={isCurrent}
-                  title={`Select ${run.workspace}`}
-                  onClick={() => {
-                    setPickedRun(index);
-                    selectWorkspace(target.workspace_id);
-                    onClosePopover();
-                  }}
-                >
-                  <span className={styles.runLine}>
-                    <time className={styles.runTime}>{run.time}</time>
-                    <span className={styles.runName}>{run.workspace}</span>
-                    <span className={cx(styles.runOutcome, run.tone === 'amber' && styles.isAmber)}>
-                      {run.outcome}
+        <section
+          className={styles.recent}
+          aria-label="Recent runs"
+          hidden={workspaces.length === 0}
+        >
+          <SectionTitle>Recent runs</SectionTitle>
+          <ul className={styles.runs} aria-label="Recent sample runs">
+            {RUNS.map((run, index) => {
+              const target = workspaces.find(
+                (ws) => (ws.name || ws.workspace_id) === run.workspace,
+              );
+              if (!target) return null;
+              const isCurrent = run.recorded
+                ? failedRunShown
+                : !failedRunShown &&
+                  pickedRun === index &&
+                  target.workspace_id === selectedWorkspaceId;
+              const minutes = parseRunMinutes(run.duration);
+              const note = [run.outcome === 'Succeeded' ? null : run.outcome, run.cause]
+                .filter(Boolean)
+                .join('. ');
+              return (
+                <li key={`${run.time}-${run.workspace}`}>
+                  <button
+                    type="button"
+                    className={styles.run}
+                    data-testid={`recent-run-${index}`}
+                    data-phase={run.phase}
+                    aria-pressed={isCurrent}
+                    title={
+                      run.recorded
+                        ? `Show what happened in the run of ${run.time}`
+                        : `Select ${run.workspace}`
+                    }
+                    onClick={() => {
+                      setPickedRun(index);
+                      selectWorkspace(target.workspace_id);
+                      if (run.recorded) onPickFailedRun?.();
+                      else onPickCurrentRun?.();
+                      onClosePopover();
+                    }}
+                  >
+                    <time>{run.time}</time>
+                    <span className={styles.name}>{run.workspace}</span>
+                    <StateMark phase={run.phase} />
+                    <span className={styles.duration}>{run.duration}</span>
+                    <span className={styles.bar} aria-hidden="true">
+                      <span style={{ width: `${(minutes / maxRunMinutes) * 100}%` }} />
                     </span>
-                  </span>
-                  <span className={styles.runLine}>
-                    <span className={cx(styles.runBar, run.tone === 'amber' && styles.isAmber)} aria-hidden="true">
-                      <span style={{ width: `${barPct}%` }} />
-                    </span>
-                    <span className={styles.runDuration}>{run.duration}</span>
-                    {run.cause ? <span className={styles.runCause}>{run.cause}</span> : null}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-
+                    {note ? (
+                      <span className={styles.note}>{note}</span>
+                    ) : (
+                      <span className="sr-only">{run.outcome}</span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       </Panel>
 
       <div

@@ -1,0 +1,702 @@
+/* The hero. Its body is a column: controls, the answer in one sentence, the graph, the key. */
+.panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.panel > header + div {
+  gap: 8px;
+  padding: 8px 16px;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.zoom[hidden] {
+  display: none;
+}
+
+.zoom > span {
+  min-width: 40px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.headline {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 24px;
+}
+
+.headline[hidden] {
+  display: none;
+}
+
+.answer {
+  flex: 1;
+  min-width: 0;
+}
+
+.answer p {
+  margin: 0;
+}
+
+.sentence {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.sentence svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sentence > span,
+.counts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.counts {
+  padding-left: 26px;
+  color: var(--text-secondary);
+}
+
+.carries {
+  color: var(--apple-blue-label);
+}
+
+.clock {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  font: 500 var(--type-display-size)/40px var(--font-mono);
+}
+
+.clock strong {
+  padding: 0 8px;
+  border: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+  font: 500 var(--type-label-size)/22px var(--font-mono);
+}
+
+.panel[data-past] .clock strong {
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+  color: var(--hv-surface-obsidian);
+}
+
+.canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 -8px;
+  overflow: hidden;
+  background: var(--deck-scan, none);
+  cursor: grab;
+  user-select: none;
+}
+
+.canvas:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+/* The past has its own frame, so that nobody takes it for now. */
+.panel[data-past] .canvas {
+  background:
+    var(--deck-scan, none),
+    repeating-linear-gradient(90deg, var(--text-primary) 0 8px, transparent 8px 16px) 0 0 / 100% 1px
+      no-repeat,
+    repeating-linear-gradient(90deg, var(--text-primary) 0 8px, transparent 8px 16px) 0 100% / 100%
+      1px no-repeat;
+}
+
+.canvas[data-panning] {
+  cursor: grabbing;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.svg text {
+  font: 400 calc(var(--type-label-size) * var(--grow, 1)) var(--font-mono);
+}
+
+/* columns */
+
+.svg .columnName {
+  fill: var(--text-primary);
+  font-weight: 500;
+}
+
+.columnCount {
+  fill: var(--text-secondary);
+}
+
+.columnTimes {
+  fill: var(--text-tertiary);
+}
+
+.columnLine {
+  stroke: var(--hv-edge-dim);
+}
+
+.column[data-busy] .columnLine {
+  stroke: var(--apple-blue);
+  stroke-width: 3;
+}
+
+.column[data-busy='approval'] .columnLine {
+  stroke: var(--hv-status-attention);
+}
+
+.column[data-busy='failed'] .columnLine {
+  stroke: var(--hv-status-offline);
+}
+
+/* edges */
+
+.edge {
+  --ink: var(--border-hairline-strong);
+
+  fill: none;
+}
+
+.edge[data-critical] {
+  --ink: var(--text-primary);
+}
+
+.edge[data-touched] {
+  --ink: var(--hv-accent);
+}
+
+.edge[data-handover='held'] {
+  --ink: var(--hv-status-attention);
+}
+
+.edge[data-handover='broken'],
+.edge[data-cause] {
+  --ink: var(--hv-status-offline);
+}
+
+.line {
+  stroke: var(--ink);
+  shape-rendering: crispedges;
+}
+
+/* A double line: a wide one with the ground drawn into it. */
+.edge[data-critical] .line {
+  stroke-width: 5;
+}
+
+.core {
+  stroke: var(--hv-surface);
+  stroke-width: 3;
+  shape-rendering: crispedges;
+}
+
+.edge:is([data-handover='idle'], [data-handover='held'], [data-handover='broken']) .line {
+  stroke-dasharray: 4 4;
+}
+
+.arrow {
+  fill: var(--ink);
+}
+
+.held {
+  fill: var(--hv-status-attention);
+}
+
+.broken {
+  stroke: var(--hv-status-offline);
+  stroke-width: 2;
+}
+
+.waited {
+  fill: var(--text-secondary);
+}
+
+.packet {
+  fill: var(--apple-blue);
+  filter: var(--deck-glow, none);
+}
+
+.tail {
+  fill: none;
+  stroke: var(--apple-blue);
+  stroke-width: 3;
+}
+
+/* cards */
+
+.node {
+  cursor: pointer;
+  outline: none;
+}
+
+.node[data-dragging] {
+  cursor: grabbing;
+}
+
+.sheet {
+  overflow: visible;
+}
+
+.card {
+  --edge: var(--border-hairline-strong);
+  --strip: var(--hv-status-working);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 7px 8px 7px 13px;
+  border: 1px solid var(--edge);
+  background: var(--hv-panel-elevated);
+  color: var(--text-primary);
+  font: 400 calc(var(--type-label-size) * var(--grow, 1)) / calc(16px * var(--grow, 1))
+    var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.card::before {
+  position: absolute;
+  inset: -1px auto -1px -1px;
+  width: 5px;
+  background: var(--strip);
+  content: '';
+}
+
+.node:hover .card {
+  background: var(--surface-control-hover);
+}
+
+.node[data-phase='running'] .card {
+  --edge: var(--apple-blue-border);
+  --strip: var(--apple-blue);
+}
+
+.node[data-phase='approval'] .card {
+  --edge: var(--hv-status-attention);
+  --strip: var(--hv-status-attention);
+}
+
+.node[data-phase='failed'] .card {
+  --edge: var(--hv-status-offline);
+  --strip: var(--hv-status-offline);
+
+  animation: broke 180ms steps(1) 1;
+}
+
+.node:is(
+    [data-phase='waiting'],
+    [data-phase='queued'],
+    [data-phase='blocked'],
+    [data-phase='unknown']
+  )
+  .card {
+  --strip: transparent;
+
+  border-style: dashed;
+  background: var(--hv-surface);
+}
+
+.node[data-phase='ready'] .card {
+  --strip: repeating-linear-gradient(var(--hv-status-working) 0 2px, transparent 2px 4px);
+}
+
+.node:is([data-chain='first'], [data-chain='link']) .card {
+  --edge: var(--hv-status-offline);
+}
+
+.node[data-selected] .card {
+  border-color: var(--hv-accent);
+  border-style: solid;
+  background: var(--surface-node-selected);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--hv-accent) 40%, transparent);
+}
+
+.node:focus-visible .card {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 3px;
+}
+
+.who,
+.state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.priority {
+  flex: none;
+  width: 11px;
+  height: 8px;
+  fill: var(--hv-edge-dim);
+}
+
+.priority [data-on] {
+  fill: var(--text-secondary);
+}
+
+.title {
+  display: -webkit-box;
+  flex: none;
+  height: calc(32px * var(--grow, 1));
+  overflow: hidden;
+  font-weight: 500;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.info {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node[data-selected] .info {
+  color: var(--text-secondary);
+}
+
+.keyPath > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* What the task wrote: the newest line is the brightest one. */
+.inside {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  margin: 8px 0;
+  padding-top: 8px;
+  overflow: hidden;
+  border-top: 1px solid var(--hv-edge-dim);
+  color: var(--text-secondary);
+}
+
+.inside > span {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.inside > span:last-child {
+  color: var(--text-primary);
+}
+
+.inside > span:is([data-tone='warn'], [data-tone='fail']) {
+  color: var(--hv-status-offline);
+}
+
+.inside > span[data-tone='approval'] {
+  color: var(--hv-status-attention);
+}
+
+.state {
+  margin-top: auto;
+}
+
+.time {
+  color: var(--text-primary);
+}
+
+/* The budget as a rail: how far the work is, and a tick for every line it wrote. */
+.lane {
+  position: relative;
+  flex: none;
+  height: 6px;
+  margin-top: 4px;
+  border-bottom: 1px solid var(--border-hairline-strong);
+}
+
+.spent {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--strip);
+}
+
+.lane[data-over] .spent {
+  background: var(--hv-status-attention);
+}
+
+.step {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 6px;
+  background: var(--text-primary);
+}
+
+.step:is([data-tone='warn'], [data-tone='fail']) {
+  width: 3px;
+  background: var(--hv-status-offline);
+}
+
+/* Text keeps its size when the graph gets smaller, so a smaller card has room for fewer lines. */
+[data-tight] .node .info {
+  display: none;
+}
+
+/* Far away the text keeps its size on the screen, so only the lines that matter stay. */
+[data-far] :is(.info, .inside, .priority, .time, .waited, .columnTimes) {
+  display: none;
+}
+
+@keyframes broke {
+  0% {
+    clip-path: inset(0 0 55%);
+    transform: translateX(-3px);
+  }
+
+  35% {
+    clip-path: inset(45% 0 0);
+    transform: translateX(3px);
+  }
+
+  70% {
+    clip-path: inset(25% 0 30%);
+    transform: translateX(-1px);
+  }
+
+  100% {
+    clip-path: none;
+    transform: none;
+  }
+}
+
+:root[data-motion='reduced'] .card {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) .card {
+    animation: none;
+  }
+}
+
+/* foot */
+
+.foot {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 16px;
+  color: var(--text-secondary);
+}
+
+.foot p {
+  margin: 0;
+}
+
+.foot [hidden] {
+  display: none;
+}
+
+.key {
+  display: flex;
+  gap: 24px;
+  min-width: 0;
+}
+
+.keyPath,
+.keyItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.keyName {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.key svg {
+  flex: none;
+  width: 24px;
+  height: 8px;
+  stroke: var(--text-primary);
+}
+
+.key svg[data-packet] {
+  fill: var(--apple-blue);
+  stroke: var(--border-hairline-strong);
+}
+
+.notice {
+  flex: none;
+  color: var(--text-primary);
+}
+
+/* Beside an open detail panel the hero is narrow, so its big type steps down. */
+@container (width < 720px) {
+  /* The list at the left chooses the workspace too. */
+  .picker,
+  .longest {
+    display: none;
+  }
+
+  .sentence > span {
+    white-space: normal;
+  }
+
+  .headline {
+    gap: 16px;
+  }
+
+  .sentence {
+    font: 500 var(--type-heading-size)/24px var(--font-mono);
+  }
+
+  .clock {
+    gap: 8px;
+    font: 500 var(--type-title-size)/32px var(--font-mono);
+  }
+}
+
+@container (width < 480px) {
+  .headline {
+    flex-wrap: wrap;
+  }
+
+  .answer {
+    flex-basis: 100%;
+  }
+}
+
+/* states without a graph */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.overlay[hidden] {
+  display: none;
+}
+
+.overlayCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(480px, 100%);
+}
+
+.overlayCard h2 {
+  margin: 0;
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.overlayCard p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.overlayActions {
+  display: flex;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.overlayActions[hidden] {
+  display: none;
+}
+
+/* tasks outside the chain */
+
+.unlinked {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.unlinked[hidden] {
+  display: none;
+}
+
+.unlinkedToggle,
+.unlinkedChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border-hairline-strong);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.unlinkedToggle {
+  flex: none;
+}
+
+.unlinkedToggle:hover,
+.unlinkedChip:hover {
+  border-color: var(--hv-accent);
+  background: var(--surface-control-hover);
+}
+
+.unlinkedToggle:focus-visible,
+.unlinkedChip:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.unlinkedChip[aria-pressed='true'] {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+}
+
+.unlinkedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 96px;
+  overflow: auto;
+}
+
+.unlinkedList[hidden] {
+  display: none;
+}

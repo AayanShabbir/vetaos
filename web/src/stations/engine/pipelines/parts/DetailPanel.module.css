@@ -1,0 +1,34 @@
+.detail {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 20;
+  width: min(384px, 100%);
+  background: var(--bg-void);
+}
+
+.detail[data-docked] {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: auto;
+}
+
+.detail[hidden] {
+  display: none;
+}
+
+.close {
+  display: flex;
+  flex: none;
+}
+
+.close button {
+  height: 20px;
+  padding: 0 8px;
+  background: var(--hv-panel-elevated);
+}
+
+.close kbd {
+  color: var(--text-secondary);
+  font: inherit;
+}

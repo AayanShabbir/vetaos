@@ -1,0 +1,47 @@
+.mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  overflow: visible;
+  fill: none;
+  stroke: currentcolor;
+  color: var(--text-secondary);
+}
+
+.mark[data-solid] {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.mark[data-unknown] {
+  stroke-dasharray: 2 1.5;
+}
+
+.word {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.mark[data-tone='ok'],
+.word[data-tone='ok'] {
+  color: var(--hv-status-working);
+}
+
+.mark[data-tone='run'],
+.word[data-tone='run'] {
+  color: var(--apple-blue-label);
+}
+
+.mark[data-tone='wait'],
+.word[data-tone='wait'] {
+  color: var(--hv-status-attention);
+}
+
+.mark[data-tone='fail'],
+.word[data-tone='fail'] {
+  color: var(--hv-status-offline);
+}

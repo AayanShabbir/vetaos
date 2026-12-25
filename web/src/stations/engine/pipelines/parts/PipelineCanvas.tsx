@@ -5,64 +5,66 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
-import { Btn, hueProps, Meta, Panel, Segments } from '../../../../components/kit/kit';
+import { pressAction, type NamedAction } from '../../../../actions/namedActions';
+import { Panel, type Source } from '../../../../components/deck';
+import { Btn, Meta, Segments } from '../../../../components/kit/kit';
 import { useEngine } from '../../../../data/engineStore';
-import { HARNESS_SPECS, canonicalHarnessName } from '../../../../data/harnesses';
-import { HarnessSprite } from '../../../../components/HarnessSprite';
-import { HARNESS_SAMPLE } from '../../overview/overviewSample';
-import { toSpriteState } from '../../../../components/HarnessOrb';
+import type { PipelineNodeLayout } from '../../../../data/savant';
+import type { Autopsy } from '../run/autopsy';
+import { FAILED_RUN } from '../run/failedRunSample';
+import { edgePoints, HEADER_HEIGHT, pathOf, project } from '../run/graphGeometry';
+import { headlineAt } from '../run/headline';
 import {
-  COL_GAP,
-  CONSTELLATION_COL_GAP,
-  HEADER_H,
-  HEADER_Y,
-  NODE_W,
-  WORLD_PAD,
-  computeEdgePath,
-  formatStatusLabel,
-  gateBadgeInfo,
-  mapTaskStage,
-  type PipelineNodeLayout,
-} from '../../../../data/savant';
-import styles from '../EnginePipelinesView.module.css';
+  clockText,
+  criticalPath,
+  finalPhase,
+  handoverAt,
+  isCriticalEdge,
+  phaseAt,
+  type Run,
+} from '../run/runModel';
+import { GraphEdge } from './GraphEdge';
+import { GraphNode } from './GraphNode';
+import { fmtClock, fmtDuration } from './runTimelineModel';
+import { StateMark } from './StateMark';
+import styles from './PipelineGraph.module.css';
+
+export type RunChoice = 'current' | 'failed';
 
 interface PipelineCanvasProps {
+  source: Source;
+  run: Run;
+  at: number | null;
+  choice: RunChoice;
+  /** The workspace has a failed run in its record. */
+  hasFailedRun: boolean;
+  chooseRun: NamedAction;
+  openAutopsy: NamedAction;
+  autopsy: Autopsy | null;
+  /** Pixels that the detail panel takes from the graph. */
+  covered: number;
   popoverOpen: boolean;
   onTogglePopover: () => void;
   onSelectTaskWithExpand: (taskId: string) => void;
 }
 
-const HARNESS_ACCENT_MAP: Record<string, string | undefined> = {
-  antigravity: styles.isHarnessAntigravity,
-  claude: styles.isHarnessClaude,
-  codex: styles.isHarnessCodex,
-  hermes: styles.isHarnessHermes,
-  opencode: styles.isHarnessOpencode,
-};
-
-const GATE_CLASS_MAP = {
-  'is-green': styles.isGreen,
-  'is-amber': styles.isAmber,
-  'is-red': styles.isRed,
-  'is-neutral': styles.isNeutral,
-} as const;
-
-function applyTextFloor(group: SVGGElement | null, scale: number) {
-  if (!group || !(scale > 0)) return;
-  group.querySelectorAll('text').forEach((node) => {
-    if (!node.dataset.baseFontPx) {
-      node.style.fontSize = '';
-      node.dataset.baseFontPx = String(parseFloat(getComputedStyle(node).fontSize) || 12);
-    }
-    const base = Number(node.dataset.baseFontPx);
-    node.style.fontSize = base * scale < 12 ? `${(12 / scale).toFixed(2)}px` : '';
-  });
-}
+const PAN = 48;
+const SMALLEST_TEXT_SCALE = 1;
 
 export function PipelineCanvas({
+  source,
+  run,
+  at,
+  choice,
+  hasFailedRun,
+  chooseRun,
+  openAutopsy,
+  autopsy,
+  covered,
   popoverOpen,
   onTogglePopover,
   onSelectTaskWithExpand,
@@ -84,20 +86,14 @@ export function PipelineCanvas({
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const viewportRef = useRef<SVGGElement | null>(null);
   const [resizeTick, setResizeTick] = useState(0);
   const fitKey = `${mode}|${activeWorkspace?.workspace_id ?? ''}|${layout.nodes.length}|${refreshTick}|${resizeTick}`;
-  const [manualViewport, setManualViewport] = useState<{
+  const [manual, setManual] = useState<{
     key: string;
     vp: { tx: number; ty: number; scale: number };
   } | null>(null);
-  const [isCanvasDragging, setIsCanvasDragging] = useState(false);
-
-  const dragRef = useRef<{
-    active: boolean;
-    lastX: number;
-    lastY: number;
-  }>({ active: false, lastX: 0, lastY: 0 });
+  const [panning, setPanning] = useState(false);
+  const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
   const suppressNextNodeClickRef = useRef<string | null>(null);
   const activeDragCleanupRef = useRef<(() => void) | null>(null);
 
@@ -107,9 +103,7 @@ export function PipelineCanvas({
     if (!el) return;
     const measure = () => {
       const { width, height } = el.getBoundingClientRect();
-      setSize((prev) =>
-        prev.width === width && prev.height === height ? prev : { width, height },
-      );
+      setSize((old) => (old.width === width && old.height === height ? old : { width, height }));
     };
     measure();
     if (typeof ResizeObserver !== 'function') return;
@@ -118,843 +112,570 @@ export function PipelineCanvas({
     return () => observer.disconnect();
   }, [resizeTick]);
 
-  const getSafeCanvasRect = useCallback(
-    () => ({ width: size.width || 1000, height: size.height || 600 }),
-    [size],
-  );
-
-  // Fit the graph, then spread its columns and rows into what is left. Never past 1: text stays the size of the screen's.
-  const fit = useMemo(() => {
-    const safe = getSafeCanvasRect();
-    const { width, height } = layout.bounds;
-    const availW = safe.width - 32;
-    const availH = safe.height - 32;
-    const scale = Math.max(0.42, Math.min(1, availW / Math.max(1, width), availH / Math.max(1, height)));
-    const measured = size.width > 0;
-    const kx = measured ? Math.min(2.2, Math.max(1, availW / (width * scale))) : 1;
-    const ky = measured ? Math.min(2.4, Math.max(1, availH / (height * scale))) : 1;
-    return {
-      scale,
-      kx,
-      ky,
-      tx: (safe.width - width * kx * scale) / 2,
-      ty: Math.max(8, (safe.height - height * ky * scale) / 2),
-    };
-  }, [getSafeCanvasRect, layout.bounds, size.width]);
-
-  const { kx, ky } = fit;
-  const autoFitViewport = useMemo(
-    () => ({ tx: fit.tx, ty: fit.ty, scale: fit.scale }),
-    [fit],
-  );
-
+  const room = useMemo(() => ({ width: size.width || 1000, height: size.height || 600 }), [size]);
   const view = useMemo(() => {
-    const nodes = layout.nodes.map((n) => ({ ...n, x: n.x * kx, y: n.y * ky }));
-    const byId = new Map(nodes.map((n) => [String(n.task.task_id), n]));
-    return {
-      nodes,
-      colHeaders: layout.colHeaders.map((c) => ({ ...c, x: c.x * kx })),
-      edges: layout.edges.map((edge) => {
-        const from = byId.get(edge.sourceId);
-        const to = byId.get(edge.targetId);
-        return from && to ? { ...edge, d: computeEdgePath(from, to) } : edge;
-      }),
-      height: layout.bounds.height * ky,
-    };
-  }, [layout, kx, ky]);
+    // A panel at the side takes room from the view, not from the cards.
+    const shape = project(layout, { width: room.width + covered - 16, height: room.height - 16 });
+    const nodes = layout.nodes.map((node) => ({
+      ...node,
+      x: shape.left(node.x),
+      y: shape.top(node.y),
+      w: shape.cardW,
+      h: shape.cardH,
+    }));
+    return { shape, nodes, byId: new Map(nodes.map((node) => [String(node.task.task_id), node])) };
+  }, [layout, room, covered]);
+  const { shape } = view;
 
-  const viewport =
-    manualViewport && manualViewport.key === fitKey ? manualViewport.vp : autoFitViewport;
+  // The graph fills its room at full size. The chosen card moves out from under the detail panel.
+  const fitted = useMemo(() => {
+    const scale = Math.max(
+      0.42,
+      Math.min(1, (room.width + covered - 8) / shape.width, (room.height - 8) / shape.height),
+    );
+    let tx = (room.width + covered - shape.width * scale) / 2;
+    const chosen = selectedTaskId && covered ? view.byId.get(selectedTaskId) : undefined;
+    if (chosen) {
+      const right = tx + (chosen.x + chosen.w) * scale;
+      tx -= Math.max(0, right - (room.width - 24));
+    }
+    return { tx, ty: Math.max(4, (room.height - shape.height * scale) / 2), scale };
+  }, [room, shape, view, selectedTaskId, covered]);
+  const viewport = manual && manual.key === fitKey ? manual.vp : fitted;
 
-  const fitView = useCallback(() => {
-    setManualViewport(null);
-  }, []);
-
+  const fitView = useCallback(() => setManual(null), []);
   const zoomBy = useCallback(
     (factor: number) => {
-      const safe = getSafeCanvasRect();
-      const cx = safe.width / 2;
-      const cy = safe.height / 2;
-      setManualViewport((prev) => {
-        const cur = prev && prev.key === fitKey ? prev.vp : autoFitViewport;
-        const nextScale = Math.max(0.28, Math.min(2.2, cur.scale * factor));
-        const ratio = nextScale / cur.scale;
+      setManual((old) => {
+        const now = old && old.key === fitKey ? old.vp : fitted;
+        const scale = Math.max(0.28, Math.min(2.2, now.scale * factor));
+        const ratio = scale / now.scale;
+        const cx = room.width / 2;
+        const cy = room.height / 2;
         return {
           key: fitKey,
-          vp: {
-            scale: nextScale,
-            tx: cx - (cx - cur.tx) * ratio,
-            ty: cy - (cy - cur.ty) * ratio,
-          },
+          vp: { scale, tx: cx - (cx - now.tx) * ratio, ty: cy - (cy - now.ty) * ratio },
         };
       });
     },
-    [getSafeCanvasRect, fitKey, autoFitViewport],
+    [room, fitKey, fitted],
   );
-
   const panBy = useCallback(
     (dx: number, dy: number) => {
-      setManualViewport((prev) => {
-        const cur = prev && prev.key === fitKey ? prev.vp : autoFitViewport;
-        return {
-          key: fitKey,
-          vp: {
-            ...cur,
-            tx: cur.tx + dx,
-            ty: cur.ty + dy,
-          },
-        };
+      setManual((old) => {
+        const now = old && old.key === fitKey ? old.vp : fitted;
+        return { key: fitKey, vp: { ...now, tx: now.tx + dx, ty: now.ty + dy } };
       });
     },
-    [fitKey, autoFitViewport],
+    [fitKey, fitted],
   );
 
-  // Resize listener to refit graph
   useEffect(() => {
-    const onResize = () => {
-      setResizeTick((t) => t + 1);
-    };
+    const onResize = () => setResizeTick((tick) => tick + 1);
     window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  useEffect(() => {
-    return () => {
-      activeDragCleanupRef.current?.();
-    };
-  }, []);
+  useEffect(() => () => activeDragCleanupRef.current?.(), []);
 
-  // Non-passive wheel zoom listener
+  // React's wheel listener is passive, and this one has to stop the page zoom.
   useEffect(() => {
     const el = canvasRef.current;
     if (!el) return;
-    const onWheel = (e: globalThis.WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12);
-      }
+    const onWheel = (event: globalThis.WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, [zoomBy]);
 
-  // Measure & wrap SVG node titles in real Chromium, and enforce 12px text floor
-  useLayoutEffect(() => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    const SVG_NS = 'http://www.w3.org/2000/svg';
+  const headline = useMemo(() => headlineAt(run, at), [run, at]);
+  const path = useMemo(() => criticalPath(run), [run]);
+  const nameOf = (id: string) => run.rows.get(id)?.task.title || id;
+  const chainIds = autopsy?.chain.map((event) => event.taskId) ?? [];
+  const firstBad = autopsy?.causeKnown ? chainIds[0] : undefined;
 
-    let cancelled = false;
-    const measureAndWrap = () => {
-      if (cancelled || !viewportRef.current) return;
-      const curVp = viewportRef.current;
-      // Enlarge small text first, so titles wrap at the size they are drawn.
-      applyTextFloor(curVp, viewport.scale);
-      curVp.querySelectorAll<SVGTextElement>('.pipeline-node-title').forEach((first) => {
-        const parent = first.parentNode;
-        if (!parent) return;
-        parent.querySelectorAll('.pipeline-node-title-line2').forEach((extra) => extra.remove());
-
-        const full = first.getAttribute('data-full-title') || '';
-        first.textContent = full;
-        if (typeof first.getComputedTextLength !== 'function') return;
-
-        const words = full.split(/\s+/);
-        const lines = ['', ''];
-        let row = 0;
-        for (const word of words) {
-          const candidate = lines[row] ? `${lines[row]} ${word}` : word;
-          first.textContent = candidate;
-          if (first.getComputedTextLength() <= NODE_W - 20) {
-            lines[row] = candidate;
-            continue;
-          }
-          if (row === 0 && lines[0]) {
-            row = 1;
-            lines[1] = word;
-          } else {
-            lines[row] = candidate;
-            break;
-          }
-        }
-        const consumed = lines.join(' ').trim();
-        const currentLine = lines[row] ?? '';
-        first.textContent = currentLine;
-        if (consumed !== full || first.getComputedTextLength() > NODE_W - 20) {
-          let last = currentLine;
-          do {
-            first.textContent = `${last}…`;
-            if (first.getComputedTextLength() <= NODE_W - 20) break;
-            last = last.slice(0, -1);
-          } while (last);
-          lines[row] = `${last}…`;
-        }
-        first.textContent = lines[0] ?? '';
-        if (lines[1]) {
-          const second = document.createElementNS(SVG_NS, 'text');
-          second.setAttribute('x', '10');
-          second.setAttribute('y', '60');
-          second.setAttribute('class', `pipeline-node-title pipeline-node-title-line2 ${styles.pipelineNodeTitle}`);
-          second.textContent = lines[1];
-          parent.appendChild(second);
-        }
-      });
-
-      applyTextFloor(curVp, viewport.scale);
-    };
-
-    measureAndWrap();
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      void document.fonts.ready.then(measureAndWrap);
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [view.nodes, viewport.scale]);
-
-  // Overlay state calculation
-  let overlayVisible = false;
-  let overlayTitle = '';
-  let overlayBody = '';
-  let overlayActionsVisible = false;
-  let noticeText = '';
-  let noticeIsError = false;
-
+  let overlay: { title: string; body: string; actions?: boolean } | null = null;
+  let notice = '';
   if (mode !== 'demo') {
-    overlayVisible = true;
-    overlayTitle = 'Offline / Snapshot state preview';
-    overlayBody =
-      'Pure-design build with zero live backend wiring. Switch back to the sample flow to inspect interactive DAG pipelines.';
-    overlayActionsVisible = true;
-    noticeText = 'Offline State Preview · Pure Design Surface (zero backend calls)';
-    noticeIsError = true;
+    overlay = {
+      title: 'Offline / Snapshot state preview',
+      body: 'The live read is off in this build, so what happens inside is not known. The sample run still works.',
+      actions: true,
+    };
+    notice = 'Live read is off';
   } else if (!activeWorkspace) {
-    overlayVisible = true;
-    overlayTitle = 'No matching workspace';
-    overlayBody = 'Adjust workspace filters or reset to inspect the sample pipelines.';
+    overlay = {
+      title: 'No matching workspace',
+      body: 'Change the filters, or reset them, to see a pipeline.',
+    };
   } else if (allWorkspaceTasks.length === 0) {
-    overlayVisible = true;
-    overlayTitle = 'Empty sandbox workspace';
-    overlayBody = 'Empty state. Zero tasks recorded in this sandbox workspace.';
+    overlay = { title: 'Empty sandbox workspace', body: 'No task is recorded in this workspace.' };
   } else if (filteredTasks.length === 0) {
-    overlayVisible = true;
-    overlayTitle = 'No tasks match active filters';
-    overlayBody =
-      'Toggle Status (OR) or Priority (AND) chips to broaden the topological view.';
+    overlay = {
+      title: 'No tasks match active filters',
+      body: 'Switch off a Status or Priority filter to see more.',
+    };
   } else if (activeWorkspace.edgeCount === 0) {
-    noticeText = 'Unlinked tasks — grouped by stage';
+    notice = 'Unlinked tasks — grouped by stage';
   } else if (filteredTasks.length < allWorkspaceTasks.length) {
-    noticeText = `Filtered ${filteredTasks.length} of ${allWorkspaceTasks.length} tasks`;
+    notice = `Filtered ${filteredTasks.length} of ${allWorkspaceTasks.length} tasks`;
   }
 
-  // Connected nodes to selectedTaskId
-  const connectedIds = new Set<string>();
-  if (selectedTaskId) {
-    connectedIds.add(selectedTaskId);
-    layout.edges.forEach((edge) => {
-      if (edge.sourceId === selectedTaskId || edge.targetId === selectedTaskId) {
-        connectedIds.add(edge.sourceId);
-        connectedIds.add(edge.targetId);
-      }
-    });
-  }
-
-  // Title collision check
-  const titles = filteredTasks.map((t) => t.title || String(t.task_id));
-  const hasTitleCollision = new Set(titles).size < titles.length;
-  const cardNumbers = new Map(
-    [...filteredTasks.map((t) => String(t.task_id))].sort().map((tid, idx) => [tid, idx + 1]),
+  const titles = filteredTasks.map((task) => task.title || String(task.task_id));
+  const sameTitle = new Set(titles).size < titles.length;
+  const numbers = new Map(
+    filteredTasks
+      .map((task) => String(task.task_id))
+      .sort()
+      .map((id, index) => [id, index + 1]),
   );
 
-  // Canvas pointer pan handlers
-  const handleCanvasPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 && e.button !== 1) return;
-    const target = e.target as HTMLElement | null;
+  const onPanStart = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 && event.button !== 1) return;
     if (
-      target?.closest(
-        '.pipeline-node, button, a[href], input, select, textarea, [contenteditable], [role="button"]',
+      (event.target as HTMLElement | null)?.closest(
+        '.pipeline-node, button, a[href], [role="button"]',
       )
-    ) {
+    )
       return;
-    }
-    dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
-    setIsCanvasDragging(true);
-    if (typeof e.currentTarget.setPointerCapture === 'function') {
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore capture failure
-      }
+    dragRef.current = { active: true, lastX: event.clientX, lastY: event.clientY };
+    setPanning(true);
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // The pointer can be gone already. The drag then ends with the next event.
     }
   };
-
-  const handleCanvasPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current.active) return;
-    const dx = e.clientX - dragRef.current.lastX;
-    const dy = e.clientY - dragRef.current.lastY;
-    dragRef.current.lastX = e.clientX;
-    dragRef.current.lastY = e.clientY;
-    panBy(dx, dy);
+  const onPanMove = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    panBy(event.clientX - drag.lastX, event.clientY - drag.lastY);
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
   };
-
-  const endCanvasDrag = () => {
+  const onPanEnd = () => {
     if (!dragRef.current.active) return;
     dragRef.current.active = false;
-    setIsCanvasDragging(false);
+    setPanning(false);
   };
 
-  const handleCanvasKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const panStep = 48;
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      panBy(panStep, 0);
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      panBy(-panStep, 0);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      panBy(0, panStep);
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      panBy(0, -panStep);
-    } else if (e.key === '+' || e.key === '=') {
-      e.preventDefault();
-      zoomBy(1.15);
-    } else if (e.key === '-' || e.key === '_') {
-      e.preventDefault();
-      zoomBy(1 / 1.15);
-    } else if (e.key === '0') {
-      e.preventDefault();
-      fitView();
-    }
+  const onCanvasKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const keys: Record<string, () => void> = {
+      ArrowLeft: () => panBy(PAN, 0),
+      ArrowRight: () => panBy(-PAN, 0),
+      ArrowUp: () => panBy(0, PAN),
+      ArrowDown: () => panBy(0, -PAN),
+      '+': () => zoomBy(1.15),
+      '=': () => zoomBy(1.15),
+      '-': () => zoomBy(1 / 1.15),
+      _: () => zoomBy(1 / 1.15),
+      '0': fitView,
+    };
+    if (!Object.hasOwn(keys, event.key)) return;
+    event.preventDefault();
+    keys[event.key]!();
   };
 
-  const handleNodePointerDown = (e: PointerEvent<SVGGElement>, nodeLayout: PipelineNodeLayout) => {
-    if (e.button !== 0 || typeof window === 'undefined') return;
-    e.stopPropagation();
-    const gEl = e.currentTarget;
-    const tid = String(nodeLayout.task.task_id);
-    const startClientX = e.clientX;
-    const startClientY = e.clientY;
-    const origX = nodeLayout.x;
-    const origY = nodeLayout.y;
-    let curX = origX;
-    let curY = origY;
+  const onNodeGrab = (event: PointerEvent<SVGGElement>, node: PipelineNodeLayout) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    const el = event.currentTarget;
+    const id = String(node.task.task_id);
+    const from = { x: event.clientX, y: event.clientY };
     const scale = viewport.scale || 1;
-    let didDrag = false;
-    const nodeMap = new Map(view.nodes.map((n) => [String(n.task.task_id), { ...n }]));
+    const moved = { ...node };
+    let dragged = false;
 
-    const onMove = (moveEvt: globalThis.PointerEvent) => {
-      const dxScreen = moveEvt.clientX - startClientX;
-      const dyScreen = moveEvt.clientY - startClientY;
-      if (!didDrag && Math.hypot(dxScreen, dyScreen) < 4) return;
-      didDrag = true;
-      suppressNextNodeClickRef.current = tid;
-      gEl.classList.add('is-dragging');
-      if (styles.isDragging) gEl.classList.add(styles.isDragging);
-      curX = Math.round(origX + dxScreen / scale);
-      curY = Math.round(origY + dyScreen / scale);
-      gEl.setAttribute('transform', `translate(${curX}, ${curY})`);
-      const movedNode = nodeMap.get(tid);
-      if (movedNode) {
-        movedNode.x = curX;
-        movedNode.y = curY;
-      }
-      svgRef.current?.querySelectorAll('.pipeline-edge-group').forEach((edgeEl) => {
-        const srcId = edgeEl.getAttribute('data-edge-source');
-        const dstId = edgeEl.getAttribute('data-edge-target');
-        if (srcId !== tid && dstId !== tid) return;
-        const src = srcId ? nodeMap.get(srcId) : undefined;
-        const dst = dstId ? nodeMap.get(dstId) : undefined;
-        if (!src || !dst) return;
-        const d = computeEdgePath(src, dst);
-        edgeEl.querySelectorAll('path').forEach((p) => p.setAttribute('d', d));
+    const onMove = (move: globalThis.PointerEvent) => {
+      const dx = move.clientX - from.x;
+      const dy = move.clientY - from.y;
+      if (!dragged && Math.hypot(dx, dy) < 4) return;
+      dragged = true;
+      suppressNextNodeClickRef.current = id;
+      el.dataset.dragging = 'true';
+      moved.x = Math.round(node.x + dx / scale);
+      moved.y = Math.round(node.y + dy / scale);
+      el.setAttribute('transform', `translate(${moved.x}, ${moved.y})`);
+      svgRef.current?.querySelectorAll('.pipeline-edge-group').forEach((group) => {
+        const sourceId = group.getAttribute('data-edge-source');
+        const targetId = group.getAttribute('data-edge-target');
+        if (sourceId !== id && targetId !== id) return;
+        const source = sourceId === id ? moved : view.byId.get(sourceId ?? '');
+        const target = targetId === id ? moved : view.byId.get(targetId ?? '');
+        if (!source || !target) return;
+        const d = pathOf(edgePoints(source, target));
+        group.querySelectorAll('path[data-line]').forEach((line) => line.setAttribute('d', d));
       });
     };
-
     const cleanup = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       activeDragCleanupRef.current = null;
     };
-
     const onUp = () => {
       cleanup();
-      gEl.classList.remove('is-dragging');
-      if (styles.isDragging) gEl.classList.remove(styles.isDragging);
-      if (didDrag) {
-        setNodePosition(tid, Math.round(curX / kx), Math.round(curY / ky));
-        onSelectTaskWithExpand(tid);
-      }
+      delete el.dataset.dragging;
+      if (!dragged) return;
+      const place = shape.toLayout(moved.x, moved.y);
+      setNodePosition(id, place.x, place.y);
+      onSelectTaskWithExpand(id);
     };
-
     activeDragCleanupRef.current?.();
     activeDragCleanupRef.current = cleanup;
-
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   };
+  const onNodeOpen = (id: string) => {
+    if (suppressNextNodeClickRef.current === id) {
+      suppressNextNodeClickRef.current = null;
+      return;
+    }
+    onSelectTaskWithExpand(id);
+  };
 
-  const colDividerGap = layout.layoutMode === 'constellation' ? CONSTELLATION_COL_GAP : COL_GAP;
-  const activeWsName =
+  // The critical path lies on top, so that its line is never broken by another one.
+  const weight = (sourceId: string, targetId: string) => {
+    const { state } = handoverAt(run, sourceId, targetId, at);
+    return (
+      Number(isCriticalEdge(path, sourceId, targetId)) +
+      (state === 'held' || state === 'broken' ? 2 : 0)
+    );
+  };
+  const edges = [...layout.edges].sort(
+    (a, b) => weight(a.sourceId, a.targetId) - weight(b.sourceId, b.targetId),
+  );
+  const columns = layout.colHeaders.map((column) => {
+    const rows = view.nodes
+      .filter(
+        (node) =>
+          node.depth === column.depthIdx ||
+          (layout.layoutMode === 'constellation' && shape.left(column.x) === node.x),
+      )
+      .map((node) => String(node.task.task_id));
+    const starts = rows.flatMap((id) => run.rows.get(id)?.start ?? []);
+    const ends = rows.flatMap((id) => run.rows.get(id)?.end ?? []);
+    const phases = rows.map((id) => phaseAt(run, id, at));
+    const busy = (['failed', 'approval', 'running'] as const).find((phase) =>
+      phases.includes(phase),
+    );
+    return {
+      ...column,
+      x: shape.left(column.x),
+      times: starts.length
+        ? `${fmtClock(Math.min(...starts))} to ${fmtClock(Math.max(...ends))}`
+        : 'no times',
+      busy,
+    };
+  });
+  const packets = edges.flatMap((edge) => {
+    const handover = handoverAt(run, edge.sourceId, edge.targetId, at);
+    return handover.state === 'moving' ? [{ edge, waited: handover.waited }] : [];
+  });
+
+  const wsName =
     mode !== 'demo'
-      ? 'Offline State Preview'
+      ? 'Offline state preview'
       : activeWorkspace
         ? activeWorkspace.name || activeWorkspace.workspace_id
         : 'No matching workspace';
-  const activeWsCounts =
-    mode !== 'demo'
-      ? 'Snapshot paused'
-      : activeWorkspace
-        ? `${activeWorkspace.taskCount} tasks · ${activeWorkspace.edgeCount} edges`
-        : '0 tasks · 0 edges';
+  const wsCounts =
+    mode === 'demo' && activeWorkspace
+      ? `${activeWorkspace.taskCount} tasks · ${activeWorkspace.edgeCount} edges`
+      : mode === 'demo'
+        ? '0 tasks · 0 edges'
+        : 'counts not known';
 
   return (
     <Panel
       id="pipeline-graph-panel"
-      className={styles.graphPanel}
-      bodyClassName={styles.graphBody}
+      className={styles.panel}
+      title="What happens inside"
+      source={source}
+      hero
+      aria-labelledby={undefined}
       aria-label="Pipeline graph"
+      data-past={at !== null || undefined}
     >
-      <div id="pipeline-top-capsule" className={styles.toolbar} role="toolbar" aria-label="Pipeline canvas controls">
+      <div
+        id="pipeline-top-capsule"
+        className={styles.toolbar}
+        role="toolbar"
+        aria-label="Pipeline canvas controls"
+      >
         <Btn
           id="btn-workspace-picker"
+          className={styles.picker}
           aria-expanded={popoverOpen}
           aria-controls="pipeline-workspace-popover"
           onClick={onTogglePopover}
         >
-          <span id="pipeline-active-ws-name">{activeWsName}</span>
+          <span id="pipeline-active-ws-name">{wsName}</span>
           <Meta>
-            <span id="pipeline-active-ws-counts">{activeWsCounts}</span>
+            <span id="pipeline-active-ws-counts">{wsCounts}</span>
           </Meta>
         </Btn>
-        <div className={styles.modeSwitch}>
-          <Segments
-            kind="tab"
-            ariaLabel="Pipeline data source mode"
-            value={mode === 'demo' ? 'demo' : 'live'}
-            onSelect={(next) => next !== mode && setMode(next)}
+        <Segments
+          kind="tab"
+          ariaLabel="Pipeline data source mode"
+          value={mode === 'demo' ? 'demo' : 'live'}
+          onSelect={(next) => next !== mode && setMode(next)}
+          options={[
+            {
+              value: 'demo',
+              label: 'Snapshot',
+              id: 'btn-mode-demo',
+              testId: 'pipeline-mode-demo',
+              attrs: { 'data-pipeline-mode': 'demo' },
+            },
+            {
+              value: 'live',
+              label: 'Live',
+              id: 'btn-mode-live',
+              testId: 'pipeline-mode-live',
+              attrs: { 'data-pipeline-mode': 'live' },
+            },
+          ]}
+        />
+        {hasFailedRun ? (
+          <Segments<RunChoice>
+            ariaLabel="Run that is shown"
+            value={choice}
+            onSelect={(next) => pressAction(chooseRun.name, next)}
             options={[
-              { value: 'demo', label: 'Snapshot', id: 'btn-mode-demo', testId: 'pipeline-mode-demo', attrs: { 'data-pipeline-mode': 'demo' } },
-              { value: 'live', label: 'Live', id: 'btn-mode-live', testId: 'pipeline-mode-live', attrs: { 'data-pipeline-mode': 'live' } },
+              { value: 'current', label: 'This run', testId: 'pipelines-run-current' },
+              {
+                value: 'failed',
+                label: `Failed run ${FAILED_RUN.time}`,
+                testId: 'pipelines-run-failed',
+              },
             ]}
           />
-        </div>
-        <Btn
-          id="btn-pipeline-fit"
-          data-graph-action="fit"
-          aria-label="Center and auto-frame workflow graph"
-          title="Center graph (0)"
-          hidden={overlayVisible}
-          onClick={fitView}
-        >
-          Center
-        </Btn>
-        <Btn icon aria-label="Zoom out" hidden={overlayVisible} onClick={() => zoomBy(1 / 1.15)}>
-          −
-        </Btn>
-        <Meta className={styles.zoom}>
-          <span id="pipeline-zoom-readout" aria-live="polite">{`${Math.round(viewport.scale * 100)}%`}</span>
-        </Meta>
-        <Btn icon aria-label="Zoom in" hidden={overlayVisible} onClick={() => zoomBy(1.15)}>
-          +
-        </Btn>
-        <span
-          className={styles.legend}
-          id="pipeline-stage-legend"
-          title="Drag tasks to reposition. Arrow keys pan. Plus and minus keys zoom. 0 centers."
-          hidden={overlayVisible}
-        >
-          <span className={`${styles.legendDot} ${styles.isAmber}`} aria-hidden="true" /> Critical
-          <span className={`${styles.legendDot} ${styles.isBlue}`} aria-hidden="true" /> Ready
-          <span className={`${styles.legendDot} ${styles.isGreen}`} aria-hidden="true" /> Done
+        ) : null}
+        <span className={styles.zoom} hidden={overlay !== null}>
+          <Btn
+            id="btn-pipeline-fit"
+            data-graph-action="fit"
+            aria-label="Center and auto-frame workflow graph"
+            title="Center graph (0)"
+            onClick={fitView}
+          >
+            Center
+          </Btn>
+          <Btn icon aria-label="Zoom out" onClick={() => zoomBy(1 / 1.15)}>
+            −
+          </Btn>
+          <span
+            id="pipeline-zoom-readout"
+            aria-live="polite"
+          >{`${Math.round(viewport.scale * 100)}%`}</span>
+          <Btn icon aria-label="Zoom in" onClick={() => zoomBy(1.15)}>
+            +
+          </Btn>
         </span>
       </div>
+
+      <div className={styles.headline} hidden={overlay !== null}>
+        <div className={styles.answer} data-testid="pipelines-headline" data-phase={headline.phase}>
+          <p className={styles.sentence}>
+            <StateMark phase={headline.phase} />
+            <span>{headline.text}</span>
+          </p>
+          <p className={styles.counts}>
+            {headline.counts}
+            {packets.slice(-1).map(({ edge, waited }) => (
+              <span key={edge.sourceId} className={styles.carries}>
+                {` · Handover ${waited ? `${fmtDuration(waited)} ` : ''}on the way to ${nameOf(edge.targetId)}`}
+              </span>
+            ))}
+          </p>
+        </div>
+        {headline.failedId && !autopsy ? (
+          <Btn
+            variant="chosen"
+            action={openAutopsy}
+            arg={headline.failedId}
+            data-testid="pipelines-headline-autopsy"
+          >
+            Open autopsy
+          </Btn>
+        ) : null}
+        {run.hasTime ? (
+          <p className={styles.clock} data-testid="pipelines-graph-moment">
+            <strong>{at === null ? 'LATEST' : 'PAST'}</strong>
+            <span>{clockText(at ?? run.end)}</span>
+          </p>
+        ) : null}
+      </div>
+
       <div
         ref={canvasRef}
         id="pipeline-flow-canvas"
-        className={`pipeline-stage-canvas ${styles.pipelineStageCanvas} ${isCanvasDragging ? `is-dragging ${styles.isDragging}` : ''}`}
+        className={`pipeline-stage-canvas ${styles.canvas}`}
+        data-panning={panning || undefined}
         tabIndex={0}
         role="region"
-        aria-label="Interactive dependency-first topological pipeline canvas"
-        onPointerDown={handleCanvasPointerDown}
-        onPointerMove={handleCanvasPointerMove}
-        onPointerUp={endCanvasDrag}
-        onPointerCancel={endCanvasDrag}
-        onKeyDown={handleCanvasKeyDown}
+        aria-label="Interactive pipeline graph. Arrow keys pan, plus and minus zoom, 0 centers."
+        onPointerDown={onPanStart}
+        onPointerMove={onPanMove}
+        onPointerUp={onPanEnd}
+        onPointerCancel={onPanEnd}
+        onLostPointerCapture={onPanEnd}
+        onKeyDown={onCanvasKeyDown}
       >
         <svg
           ref={svgRef}
           id="pipeline-svg"
-          className={`pipeline-svg ${styles.pipelineSvg}`}
+          className={styles.svg}
           role="group"
-          aria-label="Dependency-first task topology graph"
+          aria-label="Tasks and what they wait for"
         >
-          {!overlayVisible && (
-            <>
-              <defs>
-                <marker
-                  id="pipeline-arrow-rest"
-                  viewBox="0 0 10 10"
-                  refX="8.5"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
+          {overlay ? null : (
+            <g
+              id="pipeline-svg-viewport"
+              transform={`translate(${viewport.tx.toFixed(2)}, ${viewport.ty.toFixed(2)}) scale(${viewport.scale.toFixed(4)})`}
+              style={
+                { '--grow': Math.max(SMALLEST_TEXT_SCALE, 1 / viewport.scale) } as CSSProperties
+              }
+              data-far={viewport.scale < 0.8 || undefined}
+              data-tight={viewport.scale < 0.96 || undefined}
+            >
+              {columns.map((column) => (
+                <g
+                  key={column.depthIdx}
+                  transform={`translate(${column.x}, 0)`}
+                  className={styles.column}
+                  data-busy={column.busy}
                 >
-                  <path d="M 0 1 L 9 5 L 0 9 z" className={`pipeline-arrow-rest ${styles.pipelineArrowRest}`} />
-                </marker>
-                <marker
-                  id="pipeline-arrow-active"
-                  viewBox="0 0 10 10"
-                  refX="8.5"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 9 5 L 0 9 z" className={`pipeline-arrow-active ${styles.pipelineArrowActive}`} />
-                </marker>
-                <marker
-                  id="pipeline-arrow-done"
-                  viewBox="0 0 10 10"
-                  refX="8.5"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 9 5 L 0 9 z" className={`pipeline-arrow-done ${styles.pipelineArrowDone}`} />
-                </marker>
-                <marker
-                  id="pipeline-arrow-todo"
-                  viewBox="0 0 10 10"
-                  refX="8.5"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 9 5 L 0 9 z" className={`pipeline-arrow-todo ${styles.pipelineArrowTodo}`} />
-                </marker>
-              </defs>
-
-              <g
-                ref={viewportRef}
-                id="pipeline-svg-viewport"
-                transform={`translate(${viewport.tx.toFixed(2)}, ${viewport.ty.toFixed(2)}) scale(${viewport.scale.toFixed(4)})`}
-              >
-                {view.colHeaders.map((col, idx) => (
-                  <g key={`${col.depthIdx}-${col.label}`}>
-                    {idx > 0 && (
-                      <line
-                        x1={col.x - ((NODE_W + colDividerGap) * kx - NODE_W) / 2}
-                        y1={HEADER_Y}
-                        x2={col.x - ((NODE_W + colDividerGap) * kx - NODE_W) / 2}
-                        y2={view.height - WORLD_PAD}
-                        className={`pipeline-depth-divider ${styles.pipelineDepthDivider}`}
-                      />
-                    )}
-                    <rect
-                      x={col.x}
-                      y={col.y}
-                      width={col.width}
-                      height={HEADER_H}
-                      rx={10}
-                      className={`pipeline-depth-header-bg ${styles.pipelineDepthHeaderBg}`}
+                  <text className={`pipeline-depth-title ${styles.columnName}`} x={0} y={12}>
+                    {column.label}
+                  </text>
+                  <text className={styles.columnCount} x={shape.cardW} y={12} textAnchor="end">
+                    {String(column.count)}
+                  </text>
+                  <text className={styles.columnTimes} x={0} y={29}>
+                    {column.times}
+                  </text>
+                  <path
+                    className={styles.columnLine}
+                    d={`M0 ${HEADER_HEIGHT - 1.5}H${shape.cardW}`}
+                  />
+                </g>
+              ))}
+              <g>
+                {edges.map((edge) => {
+                  const from = view.byId.get(edge.sourceId);
+                  const to = view.byId.get(edge.targetId);
+                  if (!from || !to) return null;
+                  const links = chainIds.some(
+                    (id, index) => id === edge.sourceId && chainIds[index + 1] === edge.targetId,
+                  );
+                  return (
+                    <GraphEdge
+                      key={`${edge.sourceId}->${edge.targetId}`}
+                      edge={edge}
+                      points={edgePoints(from, to)}
+                      handover={handoverAt(run, edge.sourceId, edge.targetId, at)}
+                      critical={isCriticalEdge(path, edge.sourceId, edge.targetId)}
+                      touched={edge.sourceId === selectedTaskId || edge.targetId === selectedTaskId}
+                      cause={links}
+                      names={[nameOf(edge.sourceId), nameOf(edge.targetId)]}
                     />
-                    <text
-                      x={col.x + 12}
-                      y={col.y + 21}
-                      className={`pipeline-depth-title ${styles.pipelineDepthTitle}`}
-                    >
-                      {col.label}
-                    </text>
-                    <text
-                      x={col.x + col.width - 12}
-                      y={col.y + 21}
-                      textAnchor="end"
-                      className={`pipeline-depth-count ${styles.pipelineDepthCount}`}
-                    >
-                      {String(col.count)}
-                    </text>
-                  </g>
-                ))}
-
-                <g className="pipeline-edges-layer">
-                  {view.edges.map(({ sourceId, targetId, d, edgeState }) => {
-                    const edgeSelected = Boolean(
-                      selectedTaskId && (sourceId === selectedTaskId || targetId === selectedTaskId),
-                    );
-                    const edgeDimmed = Boolean(selectedTaskId && !edgeSelected);
-                    const markerUrl =
-                      edgeSelected || edgeState === 'critical'
-                        ? 'url(#pipeline-arrow-active)'
-                        : edgeState === 'done'
-                          ? 'url(#pipeline-arrow-done)'
-                          : edgeState === 'todo'
-                            ? 'url(#pipeline-arrow-todo)'
-                            : 'url(#pipeline-arrow-rest)';
-
-                    return (
-                      <g
-                        key={`${sourceId}->${targetId}`}
-                        className={`pipeline-edge-group ${styles.pipelineEdgeGroup}${edgeState === 'critical' ? ' is-critical' : ''}${edgeSelected ? ` is-selected ${styles.isSelected}` : ''}${edgeDimmed ? ` is-dimmed ${styles.isDimmed}` : ''}`}
-                        data-edge-source={sourceId}
-                        data-edge-target={targetId}
-                        data-edge-state={edgeState}
-                      >
-                        <path d={d} className={`pipeline-edge-halo ${styles.pipelineEdgeHalo}`} />
-                        <path
-                          d={d}
-                          className={`pipeline-edge-mid ${styles.pipelineEdgeMid}`}
-                          markerEnd={markerUrl}
-                        />
-                        <path d={d} className={`pipeline-edge-core ${styles.pipelineEdgeCore}`} />
-                      </g>
-                    );
-                  })}
-                </g>
-
-                <g className="pipeline-nodes-layer">
-                  {view.nodes.map((nodeLayout) => {
-                    const { task, stageKey, x, y, w, h } = nodeLayout;
-                    const tid = String(task.task_id);
-                    const priority = String(task.priority || 'medium').toLowerCase();
-                    const cardNumber = hasTitleCollision ? cardNumbers.get(tid) : null;
-                    const hLabel = canonicalHarnessName(String(task.harness || 'AGY'));
-                    const hSpec = HARNESS_SPECS.find((sp) => sp.name === hLabel);
-                    const hSlug = hSpec?.id || 'antigravity';
-                    const harnessCls = HARNESS_ACCENT_MAP[hSlug] || '';
-                    const model = hSpec?.model ?? '—';
-                    const machine = HARNESS_SAMPLE[hSlug]?.machine ?? '—';
-                    const depCount = Array.isArray(task.depends_on) ? task.depends_on.length : 0;
-                    const hue = hueProps(hSlug);
-                    const titleText = cardNumber
-                      ? `#${cardNumber} ${task.title || tid}`
-                      : task.title || tid;
-                    const gate = gateBadgeInfo(task.gateState);
-                    const gatePillW = 106;
-                    const gatePillH = 20;
-                    const pillW = 66;
-                    const pillH = 20;
-                    const ch = 10;
-                    const isSelected = tid === selectedTaskId;
-                    const isConnected = Boolean(
-                      selectedTaskId && !isSelected && connectedIds.has(tid),
-                    );
-                    const polyPoints = `${ch},0 ${w},0 ${w},${h - ch} ${w - ch},${h} 0,${h} 0,${ch}`;
-
-                    return (
-                      <g
-                        key={tid}
-                        className={`pipeline-node ${styles.pipelineNode} ${hue.className}${isSelected ? ` is-selected ${styles.isSelected}` : ''}${isConnected ? ' is-connected' : ''}`}
-                        transform={`translate(${x}, ${y})`}
-                        data-task-node={tid}
-                        data-stage={stageKey}
-                        data-priority={priority}
-                        data-harness={hue['data-harness']}
-                        tabIndex={0}
-                        role="button"
-                        aria-pressed={isSelected}
-                        aria-label={`${task.title || tid}${cardNumber ? ` · Card ${cardNumber}` : ''} · ${formatStatusLabel(task.status)}`}
-                        onPointerDown={(e) => handleNodePointerDown(e, nodeLayout)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (suppressNextNodeClickRef.current === tid) {
-                            suppressNextNodeClickRef.current = null;
-                            return;
-                          }
-                          onSelectTaskWithExpand(tid);
-                          const pulse = e.currentTarget.querySelector('.pipeline-node-pulse');
-                          if (
-                            pulse &&
-                            typeof pulse.animate === 'function' &&
-                            typeof window.matchMedia === 'function' &&
-                            !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-                          ) {
-                            if (typeof pulse.getAnimations === 'function') {
-                              pulse.getAnimations().forEach((anim) => anim.cancel());
-                            }
-                            pulse.animate(
-                              [
-                                { opacity: 1, transform: 'scale(1)' },
-                                { opacity: 0, transform: 'scale(1.08)' },
-                              ],
-                              { duration: 300, easing: 'ease-out' },
-                            );
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onSelectTaskWithExpand(tid);
-                          }
-                        }}
-                      >
-                        <title>{task.title || 'Untitled task'}</title>
-                        <polygon
-                          points={polyPoints}
-                          className={`pipeline-node-box ${styles.pipelineNodeBox}`}
-                        />
-                        <polygon
-                          points={polyPoints}
-                          className={`pipeline-node-pulse ${styles.pipelineNodePulse}`}
-                          aria-hidden="true"
-                        />
-                        <line
-                          x1={ch + 4}
-                          y1={1}
-                          x2={w - 6}
-                          y2={1}
-                          className={`pipeline-node-specular ${styles.pipelineNodeSpecular}`}
-                        />
-                        <rect
-                          x={0}
-                          y={ch + 2}
-                          width={3}
-                          height={h - ch - 10}
-                          className={`pipeline-node-accent is-harness-${hSlug} ${styles.pipelineNodeAccent} ${harnessCls}`}
-                        />
-                        <circle
-                          cx={18}
-                          cy={18}
-                          r={8}
-                          className={`pipeline-harness-orb is-harness-${hSlug} ${styles.pipelineHarnessOrb} ${harnessCls}`}
-                        />
-                        {hSpec?.disc && (
-                          <circle
-                            cx={18}
-                            cy={18}
-                            r={7}
-                            className={`pipeline-orb-disc ${styles.pipelineOrbDisc}`}
-                          />
-                        )}
-                        {hSpec && (
-                          <foreignObject x={10} y={10} width={16} height={16}>
-                            <HarnessSprite harnessId={hSpec.id} state={toSpriteState(String(task.status))} size={16} />
-                          </foreignObject>
-                        )}
-                        <text
-                          x={32}
-                          y={22}
-                          className={`pipeline-node-harness-chip ${styles.pipelineNodeHarnessChip}`}
-                        >
-                          {hLabel}
-                        </text>
-                        <circle
-                          cx={w - 13}
-                          cy={16}
-                          r={3.5}
-                          className={`pipeline-node-priority-dot ${styles.pipelineNodePriorityDot}`}
-                        />
-                        <text
-                          x={10}
-                          y={42}
-                          className={`pipeline-node-title ${styles.pipelineNodeTitle}`}
-                          data-full-title={titleText}
-                        >
-                          {titleText}
-                        </text>
-                        <text
-                          x={10}
-                          y={80}
-                          className={`pipeline-node-info ${styles.pipelineNodeInfo}`}
-                        >
-                          {model}
-                        </text>
-                        <text
-                          x={10}
-                          y={97}
-                          className={`pipeline-node-info ${styles.pipelineNodeInfo}`}
-                        >
-                          {machine}
-                        </text>
-                        <rect
-                          x={8}
-                          y={h - gatePillH - 7}
-                          width={gatePillW}
-                          height={gatePillH}
-                          rx={3}
-                          className={`pipeline-node-gate-pill ${gate.cls} ${styles.pipelineNodeGatePill} ${GATE_CLASS_MAP[gate.cls]}`}
-                        />
-                        <text
-                          x={8 + gatePillW / 2}
-                          y={h - 13}
-                          textAnchor="middle"
-                          className={`pipeline-node-gate-text ${gate.cls} ${styles.pipelineNodeGateText} ${GATE_CLASS_MAP[gate.cls]}`}
-                        >
-                          {gate.shortLabel}
-                        </text>
-                        <rect
-                          x={w - pillW - 6}
-                          y={h - pillH - 7}
-                          width={pillW}
-                          height={pillH}
-                          rx={3}
-                          className={`pipeline-node-dep-pill ${styles.pipelineNodeDepPill}`}
-                        />
-                        <text
-                          x={w - pillW / 2 - 6}
-                          y={h - 13}
-                          textAnchor="middle"
-                          className={`pipeline-node-dep-text ${styles.pipelineNodeDepText}`}
-                        >
-                          {`${depCount} dep${depCount === 1 ? '' : 's'}`}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </g>
+                  );
+                })}
               </g>
-            </>
+              <g>
+                {view.nodes.map((node) => {
+                  const id = String(node.task.task_id);
+                  return (
+                    <GraphNode
+                      key={`${choice}-${id}`}
+                      node={node}
+                      run={run}
+                      at={at}
+                      width={shape.cardW}
+                      height={shape.cardH}
+                      number={sameTitle ? (numbers.get(id) ?? null) : null}
+                      selected={id === selectedTaskId}
+                      critical={path.ids.includes(id)}
+                      chain={
+                        id === firstBad && id !== autopsy?.taskId
+                          ? 'first'
+                          : id === autopsy?.taskId
+                            ? 'last'
+                            : chainIds.includes(id)
+                              ? 'link'
+                              : null
+                      }
+                      onOpen={() => onNodeOpen(id)}
+                      onGrab={(event) => onNodeGrab(event, node)}
+                    />
+                  );
+                })}
+              </g>
+            </g>
           )}
         </svg>
 
-        <div
-          id="pipeline-canvas-overlay"
-          className={`pipeline-canvas-overlay ${styles.pipelineCanvasOverlay}`}
-          hidden={!overlayVisible}
-        >
-          <div
-            className={`pipeline-overlay-card v4-liquid-glass hv-glass-island ${styles.pipelineOverlayCard} ${styles.v4LiquidGlass} ${styles.hvGlassIsland}`}
-          >
-            <h2
-              id="pipeline-overlay-title"
-              className={`pipeline-canvas-empty-title ${styles.pipelineCanvasEmptyTitle}`}
-            >
-              {overlayTitle || 'Loading workspace snapshot…'}
-            </h2>
-            <p
-              id="pipeline-overlay-body"
-              className={`pipeline-canvas-empty-body ${styles.pipelineCanvasEmptyBody}`}
-            >
-              {overlayBody || 'Preparing topological pipeline graph for display.'}
-            </p>
+        <div id="pipeline-canvas-overlay" className={styles.overlay} hidden={overlay === null}>
+          <div className={styles.overlayCard}>
+            <h2 id="pipeline-overlay-title">{overlay?.title}</h2>
+            <p id="pipeline-overlay-body">{overlay?.body}</p>
             <div
               id="pipeline-overlay-actions"
-              className={`pipeline-truth-actions ${styles.pipelineTruthActions}`}
-              hidden={!overlayActionsVisible}
+              className={styles.overlayActions}
+              hidden={!overlay?.actions}
             >
-              <Btn
-                id="btn-overlay-retry"
-              variant="chosen"
-                onClick={refresh}
-              >
-                Retry snapshot
+              <Btn id="btn-overlay-demo" variant="chosen" onClick={() => setMode('demo')}>
+                Show the sample run
               </Btn>
-              <Btn
-                id="btn-overlay-demo"
-                onClick={() => setMode('demo')}
-              >
-                Switch to Simulated Demo
+              <Btn id="btn-overlay-retry" onClick={refresh}>
+                Retry snapshot
               </Btn>
             </div>
           </div>
         </div>
+      </div>
+
+      <div className={styles.foot}>
+        <p id="pipeline-stage-legend" className={styles.key} hidden={overlay !== null}>
+          {path.ids.length > 1 ? (
+            <span className={styles.keyPath}>
+              <svg viewBox="0 0 24 8" aria-hidden="true">
+                <path d="M0 2.5h24M0 5.5h24" />
+              </svg>
+              <span>
+                <strong className={styles.keyName}>Critical path</strong>
+                {` ${fmtDuration(path.work)} of work, ${fmtDuration(path.waited)} of waiting`}
+                {path.longestWait ? (
+                  <span className={styles.longest}>
+                    {`. Longest wait ${fmtDuration(path.longestWait.seconds)}, before ${nameOf(path.longestWait.taskId)}`}
+                  </span>
+                ) : null}
+              </span>
+            </span>
+          ) : null}
+          <span className={styles.keyItem}>
+            <svg viewBox="0 0 24 8" aria-hidden="true" data-packet>
+              <path d="M0 4h18" />
+              <path d="M16 0h8v8h-8z" />
+            </svg>
+            Handover
+          </span>
+        </p>
+        <p
+          id="pipeline-canvas-notice"
+          className={styles.notice}
+          hidden={!notice}
+          role="status"
+          aria-live="polite"
+        >
+          <span id="pipeline-canvas-notice-text">{notice}</span>
+        </p>
       </div>
 
       <div
@@ -964,93 +685,51 @@ export function PipelineCanvas({
         role="status"
         aria-live="polite"
       >
-        {mode === 'demo' ? 'Active Flow' : 'Offline Preview'}
-      </div>
-
-      <div
-        id="pipeline-canvas-notice"
-        className={`pipeline-canvas-notice v4-liquid-glass ${styles.pipelineCanvasNotice} ${styles.v4LiquidGlass} ${noticeIsError ? 'is-error' : 'is-demo'}`}
-        hidden={!noticeText}
-        role="status"
-        aria-live="polite"
-      >
-        <span id="pipeline-canvas-notice-text">{noticeText}</span>
+        {mode === 'demo' ? 'Sample run' : 'Live read is off'}
       </div>
 
       <div
         id="pipeline-unlinked-ribbon"
-        className={`pipeline-unlinked-ribbon ${styles.pipelineUnlinkedRibbon}`}
+        className={styles.unlinked}
         data-expanded={String(unlinkedExpanded)}
-        hidden={overlayVisible || layout.unlinkedTasks.length === 0}
+        hidden={overlay !== null || layout.unlinkedTasks.length === 0}
       >
-        <div
-          className={`pipeline-unlinked-bar v4-liquid-glass ${styles.pipelineUnlinkedBar} ${styles.v4LiquidGlass}`}
+        <button
+          id="btn-toggle-unlinked"
+          className={styles.unlinkedToggle}
+          type="button"
+          aria-expanded={unlinkedExpanded}
+          aria-controls="pipeline-unlinked-list"
+          onClick={toggleUnlinked}
         >
-          <button
-            id="btn-toggle-unlinked"
-            className={`pipeline-unlinked-toggle ${styles.pipelineUnlinkedToggle}`}
-            type="button"
-            aria-expanded={unlinkedExpanded}
-            aria-controls="pipeline-unlinked-list"
-            onClick={toggleUnlinked}
-          >
-            <span id="pipeline-unlinked-summary">
-              {`Unlinked tasks (${layout.unlinkedTasks.length})`}
-            </span>
-            <span className={`pipeline-unlinked-hint ${styles.pipelineUnlinkedHint}`}>
-              Isolated from dependency chain
-            </span>
-            <svg
-              className="pipeline-unlinked-chevron"
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M4 10L8 6L12 10"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        </div>
+          <span id="pipeline-unlinked-summary">{`Unlinked tasks (${layout.unlinkedTasks.length})`}</span>
+          <span aria-hidden="true">{unlinkedExpanded ? '−' : '+'}</span>
+        </button>
         <div
           id="pipeline-unlinked-list"
-          className={`pipeline-unlinked-drawer ${styles.pipelineUnlinkedDrawer}`}
+          className={styles.unlinkedList}
           hidden={!unlinkedExpanded}
           role="list"
           aria-label="Unlinked workspace tasks"
         >
           {layout.unlinkedTasks.map((task) => {
-            const tid = String(task.task_id);
-            const stage = mapTaskStage(task.status);
-            const dotCls =
-              stage === 'done'
-                ? `is-green ${styles.isGreen}`
-                : stage === 'active'
-                  ? `is-amber ${styles.isAmber}`
-                  : `is-blue ${styles.isBlue}`;
+            const id = String(task.task_id);
             return (
               <button
-                key={tid}
+                key={id}
                 type="button"
-                className={`pipeline-unlinked-chip ${styles.pipelineUnlinkedChip}`}
-                data-unlinked-task={tid}
-                aria-pressed={tid === selectedTaskId}
-                onClick={() => onSelectTaskWithExpand(tid)}
+                className={styles.unlinkedChip}
+                data-unlinked-task={id}
+                aria-pressed={id === selectedTaskId}
+                onClick={() => onSelectTaskWithExpand(id)}
               >
-                <span className={`legend-dot ${styles.legendDot} ${dotCls}`} />
-                <span className="pipeline-unlinked-chip-title">{task.title || tid}</span>
+                <StateMark phase={at === null ? finalPhase(task) : phaseAt(run, id, at)} />
+                <span>{task.title || id}</span>
               </button>
             );
           })}
         </div>
       </div>
-
     </Panel>
   );
 }

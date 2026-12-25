@@ -1,64 +1,120 @@
-import { DataTable, Panel, StateChip, type Tone } from '../../../../components/kit/kit';
-import type { ReactNode } from 'react';
-import { useEngine } from '../../../../data/engineStore';
+import { DataTable, StateChip } from '../../../../components/kit/kit';
 import { canonicalHarnessName } from '../../../../data/harnesses';
 import {
   formatPriorityLabel,
-  formatStatusLabel,
   formatTimestamp,
   gateBadgeInfo,
   type SavantTask,
 } from '../../../../data/savant';
-import styles from '../EnginePipelinesView.module.css';
+import { PHASE } from '../run/phases';
+import { phaseAt, spentAt, type Run } from '../run/runModel';
+import { fmtDuration } from './runTimelineModel';
+import { StateWord } from './StateMark';
+import styles from './PipelineTaskTable.module.css';
 
-const GATE_TONE: Record<string, Tone> = { 'is-green': 'ok', 'is-amber': 'wait', 'is-red': 'fail', 'is-neutral': 'idle' };
-
-/** The graph's tasks as rows: the same selection, readable at a glance. */
+/** The graph's tasks as rows: the same moment and the same choice, readable at a glance. */
 export function PipelineTaskTable({
+  run,
+  shownIds,
+  at,
+  selectedId,
   onSelect,
-  actions,
   wide = false,
 }: {
+  run: Run;
+  shownIds: ReadonlySet<string>;
+  at: number | null;
+  selectedId: string | null;
   onSelect: (taskId: string) => void;
-  actions?: ReactNode;
   wide?: boolean;
 }) {
-  const { mode, filteredTasks, selectedTaskId } = useEngine();
-  if (mode !== 'demo' || filteredTasks.length === 0) return null;
-  const titleOf = new Map(filteredTasks.map((t) => [String(t.task_id), t.title]));
+  const past = at !== null;
+  const titleOf = new Map(run.tasks.map((task) => [String(task.task_id), task.title]));
+  // "Architect: merge findings" is enough to find the row, and the table shows the full name there.
+  const short = (id: string) => (titleOf.get(id) ?? id).replace(/^\w+: /, '');
   return (
-    <Panel
-      className={styles.tablePanel}
-      title={`Tasks · ${filteredTasks.length}`}
-      aria-label="Pipeline tasks"
-      actions={actions}
-    >
+    <div className={styles.table}>
       <DataTable<SavantTask>
         label="Tasks"
-        rows={filteredTasks}
-        rowKey={(t) => String(t.task_id)}
-        selectedKey={selectedTaskId}
+        rows={run.tasks.filter((task) => shownIds.has(String(task.task_id)))}
+        rowKey={(task) => String(task.task_id)}
+        selectedKey={selectedId}
         onSelect={onSelect}
         columns={[
-          { key: 'title', label: 'Task', render: (t) => t.title },
-          { key: 'harness', label: 'Harness', render: (t) => canonicalHarnessName(String(t.harness || '')) },
-          { key: 'status', label: 'Status', render: (t) => formatStatusLabel(t.status) },
           {
-            key: 'gate',
-            label: 'Gate',
-            render: (t) => {
-              const gate = gateBadgeInfo(t.gateState);
-              return <StateChip tone={GATE_TONE[gate.cls]}>{gate.label}</StateChip>;
+            key: 'title',
+            label: 'Task',
+            render: (task) => <span className={styles.name}>{task.title}</span>,
+          },
+          {
+            key: 'harness',
+            label: 'Harness',
+            render: (task) => canonicalHarnessName(String(task.harness || '')),
+          },
+          {
+            key: 'state',
+            label: past ? 'State then' : 'State',
+            render: (task) => {
+              const phase = phaseAt(run, String(task.task_id), at);
+              const verified =
+                phase === 'done' && !past && String(task.gateState).toUpperCase() === 'VERIFIED';
+              return (
+                <StateWord phase={phase}>
+                  {!wide && verified ? 'Done, verified' : PHASE[phase].word}
+                </StateWord>
+              );
             },
           },
-          { key: 'priority', label: 'Priority', render: (t) => formatPriorityLabel(t.priority) },
-          { key: 'elapsed', label: 'Elapsed', render: (t) => t.elapsed || '—' },
+          ...(wide
+            ? [
+                {
+                  key: 'gate',
+                  label: 'Gate',
+                  render: (task: SavantTask) => {
+                    if (past) return <span className={styles.none}>not known then</span>;
+                    const gate = gateBadgeInfo(task.gateState);
+                    const tone =
+                      gate.cls === 'is-green' ? 'ok' : gate.cls === 'is-amber' ? 'wait' : 'idle';
+                    return (
+                      <StateChip tone={tone}>
+                        {gate.label.charAt(0) + gate.label.slice(1).toLowerCase()}
+                      </StateChip>
+                    );
+                  },
+                },
+              ]
+            : []),
+          {
+            key: 'priority',
+            label: 'Priority',
+            render: (task) => formatPriorityLabel(task.priority),
+          },
+          {
+            key: 'spent',
+            label: 'Spent',
+            render: (task) => {
+              const spent = spentAt(run, String(task.task_id), at);
+              return (
+                <span className={spent ? undefined : styles.none}>
+                  {spent ? fmtDuration(spent) : 'none'}
+                </span>
+              );
+            },
+          },
+          ...(wide
+            ? [{ key: 'budget', label: 'Budget', render: (task: SavantTask) => task.budget || '—' }]
+            : []),
           {
             key: 'after',
             label: 'After',
-            render: (t) => (
-              <span className={styles.after}>
-                {(t.depends_on ?? []).map((id) => titleOf.get(String(id)) ?? id).join(', ') || '—'}
+            render: (task) => (
+              <span
+                className={styles.after}
+                title={(task.depends_on ?? [])
+                  .map((id) => titleOf.get(String(id)) ?? id)
+                  .join(', ')}
+              >
+                {(task.depends_on ?? []).map((id) => short(String(id))).join(', ') || '—'}
               </span>
             ),
           },
@@ -67,19 +123,23 @@ export function PipelineTaskTable({
                 {
                   key: 'verifier',
                   label: 'Verifier',
-                  render: (t: SavantTask) =>
-                    t.verifier ? canonicalHarnessName(String(t.verifier)) : '—',
+                  render: (task: SavantTask) =>
+                    task.verifier ? canonicalHarnessName(String(task.verifier)) : '—',
                 },
-                { key: 'mode', label: 'Mode', render: (t: SavantTask) => t.workspaceMode || '—' },
+                {
+                  key: 'mode',
+                  label: 'Mode',
+                  render: (task: SavantTask) => task.workspaceMode || '—',
+                },
                 {
                   key: 'updated',
                   label: 'Updated',
-                  render: (t: SavantTask) => formatTimestamp(t.updated_at),
+                  render: (task: SavantTask) => formatTimestamp(task.updated_at).slice(5, 16),
                 },
               ]
             : []),
         ]}
       />
-    </Panel>
+    </div>
   );
 }

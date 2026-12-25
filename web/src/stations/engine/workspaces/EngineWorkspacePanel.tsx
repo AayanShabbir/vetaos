@@ -1,9 +1,25 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
-import { Btn, KeyValue, Row, RowList, Segments, StateChip, type Tone } from '../../../components/kit/kit';
+import { Panel, Wire, type Source, type WireEdge, type WireNode } from '../../../components/deck';
+import {
+  Btn,
+  KeyValue,
+  Row,
+  RowList,
+  Segments,
+  StateChip,
+  type Tone,
+} from '../../../components/kit/kit';
 import { useEngine } from '../../../data/engineStore';
-import { DEMO_SNAPSHOT } from '../../../data/savant';
+import { DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
 import { useStation } from '../../../shell/useStation';
 import type { Workspace } from '../../../workspace/readContract';
+import { RunLog } from '../pipelines/parts/RunLog';
+import { RunTimeline } from '../pipelines/parts/RunTimeline';
+import { fmtDuration } from '../pipelines/parts/runTimelineModel';
+import { headlineAt } from '../pipelines/run/headline';
+import { PHASE } from '../pipelines/run/phases';
+import { buildRun, criticalPath, finalPhase } from '../pipelines/run/runModel';
+import { useWide } from '../shared/useWide';
 import styles from './EngineWorkspacePanel.module.css';
 
 function formatUtcStamp(iso: string | null): string {
@@ -33,6 +49,8 @@ function formatAgeLabel(iso: string | null): string {
   return `${diffDays}d ago`;
 }
 
+const NO_TASKS: readonly SavantTask[] = [];
+
 function rowTone(status: string): Tone {
   return status.toLowerCase() === 'open' ? 'ok' : 'idle';
 }
@@ -52,6 +70,8 @@ export function EngineWorkspacePanel() {
     selectedLiveWorkspaceId,
     selectedWorkspaceId,
     workspaces: previewWorkspaces,
+    activeWorkspace,
+    allWorkspaceTasks,
     setWorkspaceSourceMode,
     refreshLiveWorkspaces,
     selectLiveWorkspace,
@@ -82,13 +102,14 @@ export function EngineWorkspacePanel() {
   }, [hasLiveSnapshot, isLiveMode, liveWorkspaces, previewWorkspaces]);
 
   const activeId = isLiveMode
-    ? selectedLiveWorkspaceId ?? items[0]?.workspace_id ?? null
-    : selectedWorkspaceId ?? items[0]?.workspace_id ?? null;
+    ? (selectedLiveWorkspaceId ?? items[0]?.workspace_id ?? null)
+    : (selectedWorkspaceId ?? items[0]?.workspace_id ?? null);
 
   const selectedItem = items.find((w) => w.workspace_id === activeId) ?? items[0] ?? null;
-  const previewMeta = !isLiveMode && selectedItem
-    ? previewWorkspaces.find((w) => w.workspace_id === selectedItem.workspace_id) ?? null
-    : null;
+  const previewMeta =
+    !isLiveMode && selectedItem
+      ? (previewWorkspaces.find((w) => w.workspace_id === selectedItem.workspace_id) ?? null)
+      : null;
 
   const handleSelectItem = (id: string) => {
     if (isLiveMode) {
@@ -157,6 +178,88 @@ export function EngineWorkspacePanel() {
       ? `Cached · as of ${formatUtcStamp(liveFetchedAt)}`
       : `Live · confirmed ${formatUtcStamp(liveFetchedAt)}`;
 
+  const source: Source = !isLiveMode
+    ? { state: 'sample', asOf: null }
+    : workspaceReadStatus === 'live'
+      ? { state: 'live', asOf: liveFetchedAt }
+      : workspaceReadStatus === 'cached'
+        ? { state: 'stale', asOf: liveFetchedAt }
+        : { state: 'unknown', asOf: null, reason: statusText };
+
+  const wide = useWide();
+  // The store holds tasks for its sample workspaces only. The live snapshot has names and states.
+  const known = previewMeta !== null && activeWorkspace?.workspace_id === previewMeta.workspace_id;
+  const tasks = known ? allWorkspaceTasks : NO_TASKS;
+  const run = useMemo(() => buildRun(tasks), [tasks]);
+  const path = useMemo(() => criticalPath(run), [run]);
+  const headline = useMemo(() => headlineAt(run, null), [run]);
+  const nodes = useMemo<WireNode[]>(
+    () =>
+      tasks.map((task) => {
+        const { tone, word } = PHASE[finalPhase(task)];
+        return { id: String(task.task_id), label: task.title, signal: { tone, word } };
+      }),
+    [tasks],
+  );
+  const edges = useMemo<WireEdge[]>(
+    () =>
+      tasks.flatMap((task) =>
+        task.depends_on.map((from) => ({
+          id: `${from}>${task.task_id}`,
+          from: String(from),
+          to: String(task.task_id),
+        })),
+      ),
+    [tasks],
+  );
+  const everyId = useMemo(() => new Set(nodes.map((node) => node.id)), [nodes]);
+  const nameOf = (id: string) => run.rows.get(id)?.task.title ?? id;
+  const openTask = (taskId: string | null) => {
+    if (!selectedItem) return;
+    jumpToPipelineWorkspace(selectedItem.workspace_id, taskId);
+    selectEngineTab('pipelines');
+  };
+
+  const problem = isDenied
+    ? {
+        title: 'Workspace access denied',
+        text: 'Access to Engine workspaces was denied. Cached and previous workspace details are hidden. Check your local Savant grant in Settings → Harnesses.',
+      }
+    : isUnavailable
+      ? {
+          title: 'Workspaces unavailable',
+          text: 'The local snapshot bridge did not return a valid read-only workspace snapshot. No live data was loaded.',
+        }
+      : null;
+
+  const facts = selectedItem ? (
+    <KeyValue
+      rows={[
+        ['ID', <span className={styles.workspaceId}>{selectedItem.workspace_id}</span>],
+        [
+          'Status',
+          <StateChip tone={rowTone(selectedItem.status)}>
+            {statusWord(selectedItem.status)}
+          </StateChip>,
+        ],
+        ['Source', sourceText],
+        ...(nodes.length
+          ? ([
+              ['Tasks', headline.counts],
+              ...(path.ids.length > 1
+                ? ([
+                    [
+                      'Critical path',
+                      `${fmtDuration(path.work)} of work, ${fmtDuration(path.waited)} of waiting`,
+                    ],
+                  ] as const)
+                : []),
+            ] as const)
+          : []),
+      ]}
+    />
+  ) : null;
+
   return (
     <section
       ref={panelRef}
@@ -166,18 +269,27 @@ export function EngineWorkspacePanel() {
       aria-label="Engine workspace"
       tabIndex={-1}
     >
-      <div className={styles.topBar}>
+      <header className={styles.topBar}>
         <Btn
           id="workspace-back-to-earth"
           className={styles.backBtn}
           data-testid="workspace-back-to-earth"
-          aria-label="Back to Earth"
+          aria-label="Back to Map"
           onClick={leaveWorkspaceToEarth}
         >
           <span aria-hidden="true">←</span>
-          <span>Back to Earth</span>
+          <span>Back to Map</span>
         </Btn>
-
+        <Segments
+          ariaLabel="Workspace data source"
+          kind="tab"
+          value={isLiveMode ? 'live' : 'preview'}
+          onSelect={(mode) => setWorkspaceSourceMode(mode)}
+          options={[
+            { value: 'preview', label: 'Simulated preview', testId: 'workspace-mode-preview' },
+            { value: 'live', label: 'Live snapshot', testId: 'workspace-mode-live' },
+          ]}
+        />
         {isLiveMode ? (
           <Btn
             id="workspace-refresh"
@@ -190,20 +302,6 @@ export function EngineWorkspacePanel() {
             Refresh
           </Btn>
         ) : null}
-      </div>
-
-      <header className={styles.header}>
-        <Segments
-          ariaLabel="Workspace data source"
-          kind="tab"
-          value={isLiveMode ? 'live' : 'preview'}
-          onSelect={(mode) => setWorkspaceSourceMode(mode)}
-          options={[
-            { value: 'preview', label: 'Simulated preview', testId: 'workspace-mode-preview' },
-            { value: 'live', label: 'Live snapshot', testId: 'workspace-mode-live' },
-          ]}
-        />
-
         <div
           className={styles.statusRegion}
           data-testid="workspace-status-region"
@@ -220,72 +318,42 @@ export function EngineWorkspacePanel() {
         </div>
       </header>
 
-      <div className={styles.scrollBody}>
-        {isLoading ? (
-          <div className={styles.loadingBlock}>
-            <h2 className={styles.stateHeading}>Reading Savant workspace snapshot</h2>
-            <p className={styles.stateCopy}>
-              Verifying read-only contract and snapshot freshness.
-            </p>
-          </div>
-        ) : null}
-
-        {isDenied ? (
-          <div className={styles.stateCard} role="alert">
-            <h2 className={styles.stateHeading}>Workspace access denied</h2>
-            <p className={styles.stateCopy}>
-              Access to Engine workspaces was denied. Cached and previous workspace details are
-              hidden. Check your local Savant grant in Settings → Harnesses.
-            </p>
-            <div className={styles.stateActions}>
-              <Btn
-                className={styles.primaryBtn}
-                data-testid="workspace-retry"
-                onClick={() => {
-                  void refreshLiveWorkspaces();
-                }}
-              >
-                Retry
-              </Btn>
+      {isLoading || problem || items.length === 0 ? (
+        <Panel title="Workspaces" source={source} className={styles.alone}>
+          {isLoading ? (
+            <div className={styles.message}>
+              <h2>Reading Savant workspace snapshot</h2>
+              <p>Checking the read-only contract and the age of the snapshot.</p>
             </div>
-          </div>
-        ) : null}
-
-        {isUnavailable ? (
-          <div className={styles.stateCard} role="alert">
-            <h2 className={styles.stateHeading}>Workspaces unavailable</h2>
-            <p className={styles.stateCopy}>
-              The local snapshot bridge did not return a valid read-only workspace snapshot. No
-              live data was loaded.
-            </p>
-            <div className={styles.stateActions}>
-              <Btn
-                className={styles.primaryBtn}
-                data-testid="workspace-retry"
-                onClick={() => {
-                  void refreshLiveWorkspaces();
-                }}
-              >
-                Retry
-              </Btn>
-              <Btn
-                data-testid="workspace-use-preview"
-                onClick={() => setWorkspaceSourceMode('preview')}
-              >
-                Open simulated preview
-              </Btn>
+          ) : problem ? (
+            <div className={styles.message} role="alert">
+              <h2>{problem.title}</h2>
+              <p>{problem.text}</p>
+              <div className={styles.buttons}>
+                <Btn
+                  className={styles.primaryBtn}
+                  data-testid="workspace-retry"
+                  onClick={() => {
+                    void refreshLiveWorkspaces();
+                  }}
+                >
+                  Retry
+                </Btn>
+                {isUnavailable ? (
+                  <Btn
+                    data-testid="workspace-use-preview"
+                    onClick={() => setWorkspaceSourceMode('preview')}
+                  >
+                    Open simulated preview
+                  </Btn>
+                ) : null}
+              </div>
             </div>
-          </div>
-        ) : null}
-
-        {!isLoading && !isDenied && !isUnavailable ? (
-          items.length === 0 ? (
-            <div className={styles.stateCard}>
-              <h2 className={styles.stateHeading}>No workspaces yet</h2>
-              <p className={styles.stateCopy}>
-                The read-only snapshot returned zero workspaces.
-              </p>
-              <div className={styles.stateActions}>
+          ) : (
+            <div className={styles.message}>
+              <h2>No workspaces yet</h2>
+              <p>The read-only snapshot returned zero workspaces.</p>
+              <div className={styles.buttons}>
                 <Btn
                   className={styles.primaryBtn}
                   onClick={() => {
@@ -296,72 +364,105 @@ export function EngineWorkspacePanel() {
                 </Btn>
               </div>
             </div>
-          ) : (
-            <>
-              <RowList role="listbox" aria-label="Engine workspaces list">
-                {items.map((ws, idx) => {
-                  const selected = selectedItem?.workspace_id === ws.workspace_id;
-                  return (
-                    <li key={ws.workspace_id} role="presentation">
-                      <Row
-                        role="option"
-                        data-testid={`workspace-item-${ws.workspace_id}`}
-                        aria-selected={selected}
-                        selected={selected}
-                        title={ws.name}
-                        meta={ws.workspace_id}
-                        trailing={
-                          <StateChip tone={rowTone(ws.status)}>{statusWord(ws.status)}</StateChip>
-                        }
-                        onClick={() => handleSelectItem(ws.workspace_id)}
-                        onKeyDown={(e) => handleRowKeyDown(e, idx)}
-                      />
-                    </li>
-                  );
-                })}
-              </RowList>
+          )}
+        </Panel>
+      ) : (
+        <div className={styles.columns}>
+          <Panel title="Workspaces" source={source} className={styles.list}>
+            <RowList role="listbox" aria-label="Engine workspaces list">
+              {items.map((ws, idx) => {
+                const selected = selectedItem?.workspace_id === ws.workspace_id;
+                return (
+                  <li key={ws.workspace_id} role="presentation">
+                    <Row
+                      role="option"
+                      data-testid={`workspace-item-${ws.workspace_id}`}
+                      aria-selected={selected}
+                      selected={selected}
+                      title={ws.name}
+                      meta={ws.workspace_id}
+                      trailing={
+                        <StateChip tone={rowTone(ws.status)}>{statusWord(ws.status)}</StateChip>
+                      }
+                      onClick={() => handleSelectItem(ws.workspace_id)}
+                      onKeyDown={(e) => handleRowKeyDown(e, idx)}
+                    />
+                  </li>
+                );
+              })}
+            </RowList>
+          </Panel>
 
-              {selectedItem ? (
-                <article
-                  className={styles.detailCard}
-                  data-testid="workspace-detail"
-                  aria-label="Selected workspace details"
-                >
-                  <h2 className={styles.detailHeading}>{selectedItem.name}</h2>
-                  <KeyValue
-                    rows={[
-                      ['ID', <span className={styles.workspaceId}>{selectedItem.workspace_id}</span>],
-                      [
-                        'Status',
-                        <StateChip tone={rowTone(selectedItem.status)}>
-                          {statusWord(selectedItem.status)}
-                        </StateChip>,
-                      ],
-                      ['Source', sourceText],
-                    ]}
-                  />
-                  {previewMeta?.description ? (
-                    <p className={styles.detailDescription}>{previewMeta.description}</p>
-                  ) : null}
+          {selectedItem ? (
+            <Panel
+              title="Inside the workspace"
+              hero
+              source={
+                isLiveMode
+                  ? {
+                      state: 'unknown',
+                      asOf: null,
+                      reason: 'The live snapshot holds names and states, not tasks',
+                    }
+                  : source
+              }
+              className={styles.inside}
+            >
+              <article
+                className={styles.detail}
+                data-testid="workspace-detail"
+                aria-label="Selected workspace details"
+              >
+                <div className={styles.lead}>
+                  <div>
+                    <h2>{selectedItem.name}</h2>
+                    <p>{previewMeta?.description || 'What happens inside is not known here.'}</p>
+                  </div>
                   {!isLiveMode ? (
-                    <div className={styles.stateActions}>
-                      <Btn
-                        data-testid="workspace-open-pipelines"
-                        onClick={() => {
-                          jumpToPipelineWorkspace(selectedItem.workspace_id);
-                          selectEngineTab('pipelines');
-                        }}
-                      >
-                        Open topology in Pipelines →
-                      </Btn>
-                    </div>
+                    <Btn data-testid="workspace-open-pipelines" onClick={() => openTask(null)}>
+                      Open topology in Pipelines →
+                    </Btn>
                   ) : null}
-                </article>
-              ) : null}
-            </>
-          )
-        ) : null}
-      </div>
+                </div>
+                {nodes.length ? (
+                  <>
+                    <p className={styles.answer}>{headline.text}</p>
+                    <div className={styles.graph}>
+                      <Wire
+                        label="Tasks and what they wait for"
+                        nodes={nodes}
+                        edges={edges}
+                        onPick={openTask}
+                      />
+                      <div className={styles.lanes}>
+                        <RunTimeline
+                          run={run}
+                          shownIds={everyId}
+                          now={run.end}
+                          past={false}
+                          selectedId={null}
+                          onSelect={openTask}
+                          laneHeight={wide ? 88 : 40}
+                        />
+                        {facts}
+                      </div>
+                    </div>
+                  </>
+                ) : isLiveMode ? null : (
+                  <p className={styles.answer}>No task is recorded in this workspace</p>
+                )}
+                {nodes.length ? null : facts}
+              </article>
+            </Panel>
+          ) : null}
+
+          {wide && nodes.length ? (
+            <Panel title="Log" source={source} className={styles.log}>
+              <RunLog run={run} at={null} selectedId={null} nameOf={nameOf} />
+            </Panel>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }

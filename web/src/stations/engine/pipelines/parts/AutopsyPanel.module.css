@@ -1,0 +1,103 @@
+.verdict,
+.part {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+/* The log of the whole run takes the room that is left in the column. */
+.whole {
+  flex: 1 0 240px;
+  min-height: 240px;
+}
+
+.verdict h3 {
+  margin: 0;
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.verdict p,
+.part p,
+.at {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.verdict p {
+  color: var(--text-primary);
+}
+
+.text {
+  display: block;
+  white-space: normal;
+}
+
+.chain {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The rail at the left: hollow where it began, solid where it ended. */
+.chain li {
+  position: relative;
+  padding-left: 24px;
+}
+
+.chain li::before {
+  position: absolute;
+  top: 8px;
+  left: 4px;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--hv-status-offline);
+  background: var(--hv-surface);
+  content: '';
+}
+
+.chain li[data-last]::before {
+  background: var(--hv-status-offline);
+}
+
+.chain li:not([data-last])::after {
+  position: absolute;
+  top: 17px;
+  bottom: -8px;
+  left: 8px;
+  width: 1px;
+  background: var(--hv-status-offline);
+  content: '';
+}
+
+.main {
+  align-self: flex-start;
+}
+
+.packet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--hv-edge-dim);
+  background: var(--hv-panel-elevated);
+}
+
+.packet dd {
+  text-align: left;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.packet .state {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

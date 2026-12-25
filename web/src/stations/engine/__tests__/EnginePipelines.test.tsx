@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { vi } from 'vitest';
+import { pressAction } from '../../../actions/namedActions';
 import { AppRoutes } from '../../../App';
 import { buildTopologicalFlowLayout, DEMO_SNAPSHOT, type SavantTask } from '../../../data/savant';
 
@@ -492,5 +493,244 @@ describe('EnginePipelines (T1–T8)', () => {
       winAddSpy.mockRestore();
       winRemSpy.mockRestore();
     }
+  });
+});
+
+describe('EnginePipelines, inside the run', () => {
+  const open = () => {
+    render(
+      <MemoryRouter initialEntries={['/engine/pipelines']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    return screen.getByTestId('pipelines-scrubber');
+  };
+  const phaseOf = (id: string) =>
+    document.querySelector(`.pipeline-node[data-task-node="${id}"]`)!.getAttribute('data-phase');
+  const laneOf = (id: string) =>
+    document.querySelector(`[aria-label="Run timeline"] [data-task-id="${id}"]`)!.getAttribute('data-phase');
+  const edgeOf = (from: string, to: string) =>
+    document.querySelector(`.pipeline-edge-group[data-edge-source="${from}"][data-edge-target="${to}"]`)!;
+  const seek = (moment: string) => act(() => void pressAction('pipelines.seek', moment));
+  const graphMoment = () => screen.getByTestId('pipelines-graph-moment');
+  const moment = () => screen.getByTestId('pipelines-moment');
+
+  it('starts at the latest moment and says so in words', () => {
+    const slider = open();
+    expect(moment()).toHaveTextContent('LATEST11:16:34');
+    expect(graphMoment()).toHaveTextContent('LATEST11:16:34');
+    expect(slider).toHaveAttribute('aria-valuetext', '11:16:34, the latest moment');
+    expect(screen.getByTestId('pipelines-latest')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('pipelines-headline')).toHaveTextContent('Engineer: worker core waits for your approval');
+  });
+
+  it('rewinds the graph, the timeline and the log to the same moment', () => {
+    open();
+    seek('09:37:20');
+    expect(moment()).toHaveTextContent('PAST09:37:20');
+    expect(graphMoment()).toHaveTextContent('PAST09:37:20');
+    for (const [id, phase] of [
+      ['demo-t02', 'done'],
+      ['demo-t03', 'running'],
+      ['demo-t04', 'running'],
+      ['demo-t05', 'waiting'],
+      ['demo-t06', 'waiting'],
+    ] as const) {
+      expect(phaseOf(id)).toBe(phase);
+      expect(laneOf(id)).toBe(phase);
+    }
+    expect(screen.getByTestId('pipelines-headline')).toHaveTextContent('2 tasks run side by side');
+
+    fireEvent.click(screen.getByTestId('pipelines-lower-log'));
+    const lines = Array.from(document.querySelectorAll('[aria-label="Run log"] time')).map((el) => el.textContent!);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((line) => line <= '09:37:20')).toBe(true);
+    expect(screen.getByTestId('pipelines-run-log')).toHaveTextContent('not shown: this is the past');
+
+    fireEvent.click(screen.getByTestId('pipelines-latest'));
+    expect(moment()).toHaveTextContent('LATEST');
+    expect(phaseOf('demo-t06')).toBe('approval');
+    expect(screen.getByTestId('pipelines-run-log')).not.toHaveTextContent('not shown: this is the past');
+  });
+
+  it('moves with the arrow keys, from event to event, and to both ends', () => {
+    const slider = open();
+    const now = () => Number(slider.getAttribute('aria-valuenow'));
+    const end = now();
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    expect(now()).toBe(end - 10);
+    fireEvent.keyDown(slider, { key: 'ArrowLeft', shiftKey: true });
+    expect(now()).toBe(end - 70);
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(now()).toBe(end - 60);
+    fireEvent.keyDown(slider, { key: 'PageDown' });
+    expect(moment()).toHaveTextContent('PAST11:14:53');
+    fireEvent.keyDown(slider, { key: 'Home' });
+    expect(now()).toBe(Number(slider.getAttribute('aria-valuemin')));
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    expect(now()).toBe(Number(slider.getAttribute('aria-valuemin')));
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(moment()).toHaveTextContent('LATEST');
+    expect(now()).toBe(end);
+  });
+
+  it('follows a drag', () => {
+    const slider = open();
+    slider.getBoundingClientRect = () => new DOMRect(100, 0, 400, 40);
+    const min = Number(slider.getAttribute('aria-valuemin'));
+    const max = Number(slider.getAttribute('aria-valuemax'));
+    fireEvent.pointerDown(slider, { button: 0, buttons: 1, clientX: 200 });
+    expect(Number(slider.getAttribute('aria-valuenow'))).toBe(Math.round(min + (max - min) / 4));
+    fireEvent.pointerMove(slider, { buttons: 1, clientX: 300 });
+    expect(Number(slider.getAttribute('aria-valuenow'))).toBe(Math.round(min + (max - min) / 2));
+    fireEvent.pointerMove(slider, { buttons: 0, clientX: 120 });
+    expect(Number(slider.getAttribute('aria-valuenow'))).toBe(Math.round(min + (max - min) / 2));
+    fireEvent.pointerMove(slider, { buttons: 1, clientX: 900 });
+    expect(moment()).toHaveTextContent('LATEST');
+  });
+
+  it('plays from 1x to 60x and stops at the latest moment', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'setInterval', 'clearInterval', 'performance'] });
+    try {
+      const slider = open();
+      const now = () => Number(slider.getAttribute('aria-valuenow'));
+      const speeds = Array.from(document.querySelectorAll('[data-speed]')).map((el) => el.textContent);
+      expect(speeds).toEqual(['1x', '5x', '15x', '30x', '60x']);
+
+      const gained = (speed: string) => {
+        seek('09:30:00');
+        fireEvent.click(document.querySelector(`[data-speed="${speed}"]`)!);
+        fireEvent.click(screen.getByTestId('pipelines-play'));
+        const from = now();
+        act(() => void vi.advanceTimersByTime(2000));
+        fireEvent.click(screen.getByTestId('pipelines-play'));
+        return now() - from;
+      };
+      const slow = gained('1');
+      const fast = gained('60');
+      expect(slow).toBeGreaterThanOrEqual(1);
+      expect(slow).toBeLessThanOrEqual(3);
+      expect(fast).toBeGreaterThanOrEqual(100);
+      expect(fast).toBeLessThanOrEqual(130);
+
+      seek('11:16:00');
+      fireEvent.click(screen.getByTestId('pipelines-play'));
+      expect(screen.getByTestId('pipelines-play')).toHaveTextContent('Pause');
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(moment()).toHaveTextContent('LATEST');
+      expect(screen.getByTestId('pipelines-play')).toHaveTextContent('Play');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a packet only while a real handover is on its way', () => {
+    open();
+    expect(edgeOf('demo-t06', 'demo-t08')).toHaveAttribute('data-handover', 'held');
+    seek('09:15:00');
+    expect(screen.queryAllByTestId('pipelines-packet')).toHaveLength(0);
+    expect(edgeOf('demo-t01', 'demo-t02')).toHaveAttribute('data-handover', 'idle');
+    // The plan is done at 09:18:14 and the next task starts at 09:22:11.
+    seek('09:20:00');
+    expect(edgeOf('demo-t01', 'demo-t02')).toHaveAttribute('data-handover', 'moving');
+    expect(within(edgeOf('demo-t01', 'demo-t02') as unknown as HTMLElement).getByTestId('pipelines-packet')).toBeInTheDocument();
+    seek('09:22:11');
+    expect(edgeOf('demo-t01', 'demo-t02')).toHaveAttribute('data-handover', 'delivered');
+    expect(screen.queryAllByTestId('pipelines-packet')).toHaveLength(0);
+  });
+
+  it('marks the critical path in the graph, in the timeline and in words', () => {
+    open();
+    const critical = Array.from(document.querySelectorAll('.pipeline-node[data-critical]')).map((el) =>
+      el.getAttribute('data-task-node'),
+    );
+    expect(critical).toEqual(['demo-t01', 'demo-t02', 'demo-t03', 'demo-t05', 'demo-t06']);
+    expect(document.querySelectorAll('.pipeline-edge-group[data-critical]')).toHaveLength(4);
+    const lanes = Array.from(document.querySelectorAll('[aria-label="Run timeline"] [data-task-id][data-critical]'));
+    expect(lanes.map((el) => el.getAttribute('data-task-id'))).toEqual(critical);
+    expect(document.getElementById('pipeline-stage-legend')).toHaveTextContent(
+      'Critical path 47m 57s of work, 1h 18m of waiting. Longest wait 1h 10m, before Engineer: worker core',
+    );
+  });
+
+  it('locks Approve and Reassign in the past, and frees them at the latest moment', () => {
+    open();
+    seek('11:10:00');
+    expect(document.getElementById('btn-pipeline-approve')).toBeDisabled();
+    expect(document.getElementById('btn-pipeline-reassign')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('pipelines-latest'));
+    expect(document.getElementById('btn-pipeline-approve')).toBeEnabled();
+    expect(document.getElementById('btn-pipeline-reassign')).toBeEnabled();
+  });
+
+  it('takes a failed node apart: first bad event, cause chain, last good step', () => {
+    open();
+    expect(document.querySelectorAll('.pipeline-node[data-phase="failed"]')).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('pipelines-run-failed'));
+    expect(phaseOf('demo-t06')).toBe('failed');
+    expect(screen.getByTestId('pipelines-headline')).toHaveTextContent('Engineer: worker core failed');
+    expect(document.getElementById('btn-pipeline-approve')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('pipelines-headline-autopsy'));
+    const autopsy = within(screen.getByTestId('pipelines-autopsy'));
+    const chain = within(autopsy.getByRole('region', { name: 'Cause chain' })).getAllByRole('listitem');
+    expect(chain.map((el) => el.textContent!.match(/\d\d:\d\d:\d\d/)![0])).toEqual([
+      '07:21:15',
+      '07:27:02',
+      '07:35:48',
+      '07:41:52',
+    ]);
+    expect(chain[0]).toHaveTextContent('First bad event · Researcher: library options');
+    const good = autopsy.getByRole('region', { name: 'Last good step' });
+    expect(good).toHaveTextContent('Briefs sent to both researchers');
+    expect(good).toHaveTextContent('07:16:02');
+
+    // A line of the chain takes the whole screen to its moment.
+    fireEvent.click(within(chain[0]!).getByRole('button'));
+    expect(moment()).toHaveTextContent('PAST07:21:15');
+    expect(phaseOf('demo-t03')).toBe('running');
+    expect(laneOf('demo-t03')).toBe('running');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('pipelines-autopsy')).toBeNull();
+  });
+
+  it('prepares a retry, asks for a confirm, and sends nothing', () => {
+    open();
+    fireEvent.click(screen.getByTestId('pipelines-run-failed'));
+    act(() => void pressAction('pipelines.autopsy', 'demo-t06'));
+    expect(pressAction('pipelines.confirmRetry')).toEqual({ ok: false, reason: 'There is no retry to confirm' });
+    expect(screen.queryByTestId('pipelines-retry-confirm')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('pipelines-retry-prepare'));
+    const retry = screen.getByTestId('pipelines-retry');
+    expect(retry).toHaveAttribute('data-stage', 'review');
+    expect(retry).toHaveTextContent('Researcher: library options');
+    expect(retry).toHaveTextContent('5,000 nodes');
+    expect(retry).not.toHaveTextContent('Prepared, not sent');
+
+    fireEvent.click(screen.getByTestId('pipelines-retry-confirm'));
+    expect(retry).toHaveAttribute('data-stage', 'prepared');
+    expect(retry).toHaveTextContent('Prepared, not sent');
+    expect(phaseOf('demo-t06')).toBe('failed');
+
+    act(() => void pressAction('pipelines.cancelRetry'));
+    expect(screen.queryByTestId('pipelines-retry')).toBeNull();
+  });
+
+  it('refuses an autopsy of a task that did not fail', () => {
+    open();
+    const answer = pressAction('pipelines.autopsy', 'demo-t02');
+    expect(answer.ok).toBe(false);
+    expect(screen.queryByTestId('pipelines-autopsy')).toBeNull();
+  });
+
+  it('shows UNKNOWN and no numbers while the live read is off', () => {
+    open();
+    fireEvent.click(screen.getByTestId('pipeline-mode-live'));
+    expect(screen.queryByTestId('pipelines-scrubber')).toBeNull();
+    expect(document.getElementById('pipeline-ws-count')).toHaveTextContent('Not known');
+    expect(document.getElementById('pipeline-graph-panel')).toHaveTextContent('UNKNOWN');
+    expect(document.getElementById('pipeline-graph-panel')).not.toHaveTextContent('SAMPLE');
   });
 });

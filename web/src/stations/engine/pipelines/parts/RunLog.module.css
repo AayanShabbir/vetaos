@@ -1,0 +1,62 @@
+.log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.log ol {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.log ol:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: 2px;
+}
+
+.log li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  padding: 4px 8px;
+  color: var(--text-secondary);
+}
+
+.log time {
+  color: var(--text-tertiary);
+}
+
+.log .who {
+  margin-right: 8px;
+  color: var(--text-primary);
+}
+
+.log li[data-newest] {
+  background: var(--hv-panel-elevated);
+  color: var(--text-primary);
+}
+
+.log li[data-own] .who {
+  color: var(--hv-accent);
+}
+
+.log li[data-tone='approval'] .what {
+  color: var(--hv-status-attention);
+}
+
+.log li:is([data-tone='fail'], [data-tone='warn']) .what {
+  color: var(--hv-status-offline);
+}
+
+.log p {
+  flex: none;
+  margin: 0;
+  color: var(--text-secondary);
+}

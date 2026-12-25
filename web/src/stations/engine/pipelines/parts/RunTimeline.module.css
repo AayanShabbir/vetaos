@@ -1,26 +1,21 @@
+/* The lanes and the scrubber share these three columns, so one upright line runs through both. */
 .timeline {
-  --label-w: 204px;
-  --gutter-w: 96px;
-
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 4px;
   min-width: 0;
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  color: var(--hv-text-primary);
+  color: var(--text-primary);
 }
 
 .empty {
-  padding: 12px;
-  font-size: var(--type-label-size);
-  color: var(--hv-text-secondary);
+  color: var(--text-secondary);
 }
 
-.axisRow {
-  display: grid;
-  grid-template-columns: var(--label-w) minmax(0, 1fr) var(--gutter-w);
-  height: 20px;
+.axis,
+.plot,
+.over {
+  margin-right: var(--run-right);
+  margin-left: var(--run-left);
 }
 
 .axis {
@@ -30,39 +25,34 @@
 
 .tick {
   position: absolute;
-  bottom: 2px;
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  color: var(--hv-text-secondary);
+  top: 0;
+  color: var(--text-tertiary);
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
 }
 
-.axisGutter {
+.tick[data-edge='start'] {
+  transform: none;
+}
+
+.tick[data-edge='end'] {
+  transform: translateX(-100%);
+}
+
+.lanes {
   position: relative;
-  height: 20px;
+  border-top: 1px solid var(--hv-edge-dim);
 }
 
-.snapshotTag {
+.plot,
+.over {
   position: absolute;
-  bottom: 2px;
-  left: 4px;
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  color: var(--hv-accent);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.body {
-  position: relative;
-}
-
-.plot {
-  position: absolute;
-  inset: 0 var(--gutter-w) 0 var(--label-w);
-  z-index: 0;
+  inset: 0;
   pointer-events: none;
+}
+
+.over {
+  z-index: 3;
 }
 
 .gridline {
@@ -70,279 +60,195 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  transform: translateX(-50%);
-  background: color-mix(in srgb, var(--hv-text-secondary) 16%, transparent);
+  background: var(--hv-edge-dim);
 }
 
-.snapshotLine {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  transform: translateX(-50%);
-  background: var(--hv-accent);
-  opacity: 0.75;
-}
-
-.connectorH {
-  position: absolute;
-  height: 1px;
-  transform: translateY(-50%);
-  background: color-mix(in srgb, var(--hv-text-secondary) 32%, transparent);
-}
-
-.connectorV {
+.link {
   position: absolute;
   width: 1px;
-  transform: translateX(-50%);
-  background: color-mix(in srgb, var(--hv-text-secondary) 32%, transparent);
+  background: var(--border-hairline-strong);
 }
 
-.connectorStrong {
-  background: var(--hv-accent);
-  opacity: 0.8;
+/* The critical path is a double line everywhere: in the graph, here and in the key. */
+.link[data-critical] {
+  width: 3px;
+  border: solid var(--text-primary);
+  border-width: 0 1px;
+  background: transparent;
+  transform: translateX(-1px);
 }
 
-.connectorH.connectorStrong {
-  height: 2px;
-}
-
-.connectorV.connectorStrong {
-  width: 2px;
+.link[data-future] {
+  opacity: 0.32;
 }
 
 .lane {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: var(--label-w) minmax(0, 1fr) var(--gutter-w);
+  grid-template-columns: var(--run-left) minmax(0, 1fr);
   align-items: center;
   width: 100%;
-  height: 28px;
+  height: var(--lane);
   margin: 0;
-  padding: 0;
+  padding: 0 var(--run-right) 0 0;
   border: 0;
-  background: none;
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease;
-}
-
-.criticalLane {
-  background: color-mix(in srgb, var(--hv-accent) 4%, transparent);
 }
 
 .lane:hover {
-  background: color-mix(in srgb, var(--hv-accent) 7%, transparent);
+  background: color-mix(in srgb, var(--surface-control-hover) 56%, transparent);
+}
+
+.lane[aria-pressed='true'] {
+  background: var(--surface-node-selected);
 }
 
 .lane:focus-visible {
-  outline: 2px solid var(--hv-focus-ring, var(--hv-accent));
-  outline-offset: -2px;
-}
-
-.selected {
-  background: color-mix(in srgb, var(--hv-accent) 14%, transparent);
-  box-shadow: inset 2px 0 0 var(--hv-accent);
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
 }
 
 .label {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   padding: 0 8px;
-  font-size: var(--type-label-size);
-  line-height: 28px;
-  color: var(--hv-text-primary);
-  white-space: nowrap;
+}
+
+.name {
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lane[data-critical] .name {
+  font-weight: 500;
+}
+
+.lane[aria-pressed='true'] .name {
+  color: var(--hv-accent);
 }
 
 .track {
   position: relative;
-  min-width: 0;
   height: 100%;
 }
 
-.gutter {
-  display: block;
-  height: 100%;
-}
-
-.noTime {
+.bar,
+.wait {
   position: absolute;
-  top: 50%;
-  left: 0;
-  transform: translateY(-50%);
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  color: var(--hv-text-secondary);
+  top: calc(50% - 4px);
+  height: 8px;
 }
 
 .bar {
-  position: absolute;
-  top: 4px;
-  z-index: 1;
-  box-sizing: border-box;
-  min-width: 4px;
-  height: 10px;
-  border-radius: 2px;
+  min-width: 2px;
+  background: var(--hv-status-working);
 }
 
-.criticalBar {
-  z-index: 2;
-  box-shadow:
-    0 0 0 1.5px var(--hv-accent),
-    0 0 10px color-mix(in srgb, var(--hv-accent) 45%, transparent);
+.bar.outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-hairline-strong);
 }
 
-.duration {
-  position: absolute;
-  top: 2px;
-  z-index: 2;
-  margin-left: 4px;
-  font-size: var(--type-label-size);
-  line-height: 14px;
-  color: var(--hv-text-secondary);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.lane[data-critical] .bar:not(.outline) {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
 }
 
-.criticalText {
-  color: var(--hv-text-primary);
-  font-weight: 600;
+.lane[data-phase='running'] .bar:not(.outline) {
+  background: var(--apple-blue);
+}
+
+.lane[data-phase='approval'] .bar:not(.outline) {
+  background: var(--hv-status-attention);
+}
+
+.lane[data-phase='ready'] .bar:not(.outline) {
+  background: linear-gradient(var(--hv-status-working), var(--hv-status-working)) 0 100% / 100% 3px
+    no-repeat;
+}
+
+.lane[data-phase='failed'] .bar:not(.outline) {
+  background: var(--hv-status-offline);
 }
 
 .wait {
-  position: absolute;
-  top: 4px;
-  box-sizing: border-box;
-  height: 10px;
-  border: 1px dashed color-mix(in srgb, var(--hv-text-secondary) 45%, transparent);
+  top: calc(50% - 2px);
+  height: 4px;
   background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--hv-text-secondary) 42%, transparent) 0 2px,
-    transparent 2px 6px
+    90deg,
+    var(--border-hairline-strong) 0 1px,
+    transparent 1px 4px
   );
 }
 
-.waitStrong {
-  border-color: var(--hv-accent);
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--hv-accent) 55%, transparent) 0 2px,
-    transparent 2px 6px
-  );
-}
-
-.waitLabel {
+.waitWords,
+.duration,
+.noTime {
   position: absolute;
-  top: -5px;
-  left: 50%;
-  z-index: 2;
-  padding: 0 3px;
-  transform: translateX(-50%);
+  top: 50%;
+  z-index: 1;
   background: var(--hv-surface);
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: 14px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.done {
-  background: var(--hue, var(--hv-accent));
-  border: 1px solid var(--hue, var(--hv-accent));
-}
-
-.progress {
-  background: repeating-linear-gradient(
-    135deg,
-    var(--hue, var(--hv-accent)) 0 4px,
-    color-mix(in srgb, var(--hue, var(--hv-accent)) 40%, transparent) 4px 8px
-  );
-  border: 1px solid var(--hue, var(--hv-accent));
-  animation: pulse 1.6s ease-in-out infinite;
-}
-
-.ready {
-  background: none;
-  border: 1px solid var(--hue, var(--hv-accent));
-}
-
-.blocked {
-  background: color-mix(in srgb, var(--hv-status-offline) 16%, transparent);
-  border: 1px dashed var(--hv-status-offline);
-}
-
-.todo {
-  background: none;
-  border: 1px dashed color-mix(in srgb, var(--hv-text-secondary) 70%, transparent);
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--type-label-size);
+  color: var(--text-secondary);
   line-height: 16px;
-  color: var(--hv-text-secondary);
-}
-
-.legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   white-space: nowrap;
+  transform: translateY(-50%);
 }
 
-.swatch {
-  display: inline-block;
-  flex: none;
-  box-sizing: border-box;
-  width: 14px;
-  height: 8px;
-  border-radius: 2px;
+.waitWords {
+  padding: 0 8px;
+  transform: translate(-50%, -50%);
 }
 
-.waitSwatch {
-  border: 1px dashed color-mix(in srgb, var(--hv-text-secondary) 45%, transparent);
+.lane:hover :is(.waitWords, .duration, .noTime) {
+  background: var(--surface-control-hover);
+}
+
+.lane[aria-pressed='true'] :is(.waitWords, .duration, .noTime) {
+  background: var(--surface-node-selected);
+}
+
+.duration {
+  margin-left: 6px;
+  padding: 0 2px;
+}
+
+.lane[data-critical] .duration {
+  color: var(--text-primary);
+}
+
+.duration[data-future],
+.noTime {
+  color: var(--text-tertiary);
+}
+
+.lane[aria-pressed='true'] :is(.duration[data-future], .noTime) {
+  color: var(--text-secondary);
+}
+
+.future {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
   background: repeating-linear-gradient(
     135deg,
-    color-mix(in srgb, var(--hv-text-secondary) 42%, transparent) 0 2px,
-    transparent 2px 6px
+    color-mix(in srgb, var(--border-hairline-strong) 24%, transparent) 0 1px,
+    transparent 1px 8px
   );
 }
 
-.criticalSwatch {
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
   background: var(--hv-accent);
-  box-shadow: 0 0 0 1.5px var(--hv-accent);
-}
-
-.snapshotSwatch {
-  display: inline-block;
-  flex: none;
-  width: 2px;
-  height: 12px;
-  background: var(--hv-accent);
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.6;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lane {
-    transition: none;
-  }
-
-  .progress {
-    animation: none;
-  }
 }

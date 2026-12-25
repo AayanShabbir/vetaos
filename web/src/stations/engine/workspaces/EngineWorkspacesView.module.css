@@ -1,0 +1,161 @@
+.panel {
+  min-height: 0;
+}
+
+.panel > header + div {
+  gap: 8px;
+  padding: 8px;
+}
+
+.lead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lead p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.lead strong {
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.filters {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+
+.recent {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+}
+
+.recent[hidden] {
+  display: none;
+}
+
+.recent > h3 {
+  padding: 0 8px;
+}
+
+.runs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 10px 32px;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.run:hover {
+  background: var(--surface-control-hover);
+}
+
+.run:focus-visible {
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
+}
+
+.run[aria-pressed='true'] {
+  background: var(--surface-node-selected);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run[aria-pressed='true'] .name {
+  color: var(--hv-accent);
+}
+
+.run time {
+  color: var(--text-secondary);
+}
+
+.duration {
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+/* How long it ran, on one scale for all runs: a line under the row. */
+.bar {
+  grid-column: 2 / -1;
+  height: 1px;
+  background: var(--hv-edge-dim);
+}
+
+.bar > span {
+  display: block;
+  height: 1px;
+  background: var(--hv-status-working);
+}
+
+.run[data-phase='approval'] .bar > span {
+  background: var(--hv-status-attention);
+}
+
+.run[data-phase='failed'] .bar > span {
+  background: var(--hv-status-offline);
+}
+
+.note {
+  grid-column: 2 / -1;
+  color: var(--text-secondary);
+}
+
+@media (width >= 2400px) {
+  .run {
+    padding: 8px;
+  }
+
+  .bar,
+  .bar > span {
+    height: 3px;
+  }
+
+  .bar {
+    background: transparent;
+  }
+}
+
+.popover {
+  position: absolute;
+  top: 72px;
+  left: 280px;
+  z-index: 24;
+  padding: 8px 16px;
+  border: 1px solid var(--border-hairline-strong);
+  background: var(--hv-panel-elevated);
+}
+
+.popover[hidden] {
+  display: none;
+}
