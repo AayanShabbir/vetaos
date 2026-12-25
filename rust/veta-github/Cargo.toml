@@ -1,0 +1,24 @@
+[package]
+name = "veta-github"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "Reads GitHub for the dashboard: one JSON deck, and it says how sure it is of each part"
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# "webpki-roots" ships the CA list in the binary, so an image needs no CA package.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+rustix = { version = "1.1", features = ["fs", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+time = { version = "0.3", features = ["formatting", "macros", "parsing", "serde"] }
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net", "rt-multi-thread"] }
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Answers like `gh api --include` from the files next to it. Everything in here is fake.
+here=$(dirname "$0")
+printf '%s\n' "$*" >> "$here/log"
+echo 'gh: token ghx_fake_secret in /private/path' >&2
+[ -e "$here/signed-out" ] && exit 4
+[ -e "$here/hang" ] && exec sleep 60
+for path; do :; done
+file=$here/$(printf '%s' "$path" | tr -c 'A-Za-z0-9' _)
+if [ ! -e "$file" ]; then
+    printf 'HTTP/2.0 404 Not Found\nX-Ratelimit-Limit: 5000\r\n\r\n{"message":"Not Found"}'
+    exit 1
+fi
+case "$*" in
+    *'If-None-Match: "fake"'*)
+        printf 'HTTP/2.0 304 Not Modified\nEtag: "fake"\r\n\r\n'
+        exit 1
+        ;;
+esac
+cat "$file"
+[ ! -e "$here/cut-off" ]
