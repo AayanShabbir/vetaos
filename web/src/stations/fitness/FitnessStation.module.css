@@ -1,633 +1,115 @@
-/* Fitness: Apple Fitness+ dark station. Body Scan is the only cyan HUD accent. */
+/* Fills the panel by itself: the host around it has no height of its own.
+   The station frame takes its ground from these two names. The screen stands on the bare window ground,
+   and the panels inside get their own ground back. */
+.skin {
+  --hv-panel-solid: var(--bg-void);
 
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
 
+.screen {
+  --hv-panel-solid: var(--hv-surface);
 
-.fitnessPane {
-  flex: 1 1 auto;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.fitnessSummary {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: 16px;
-}
-
-.fitnessLeft {
-  grid-column: span 4;
-  grid-row: 1;
-}
-
-.fitnessCenter {
-  grid-column: span 5;
-  grid-row: 1;
-}
-
-.fitnessScanCol {
-  grid-column: span 3;
-  grid-row: 1;
-}
-
-.fitnessBottom {
-  grid-column: span 12;
-  grid-row: 2;
+  gap: 8px;
+  height: 100%;
   min-width: 0;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: 20px minmax(0, 1fr);
+
+  /* The deck draws brackets 4px outside a hero. */
+  padding: 0 4px 4px;
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px 16px;
 }
 
-.fitnessCol {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.fitnessCardHead {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 24px;
-  min-height: 24px;
-  gap: 8px;
-}
-
-.fitnessChart svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-width: 100%;
-}
-
-.fitnessRingsBody {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
-}
-
-.fitnessRingsBody .fitnessChart {
-  flex: none;
-  width: 42%;
-  height: 100%;
-}
-
-.fitnessRingsBody .fitnessChart > div {
-  height: 100%;
-  min-width: 0;
-}
-
-.fitnessRingsBody .chartRings {
-  display: block;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-}
-
-.fitnessRingValues,
-  .fitnessStats,
-  .fitnessHistoryList {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.fitnessRingValue,
-  .fitnessStat {
-  flex: 1 1 32px;
-  width: 100%;
-  min-height: 0;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border: 0;
-  border-bottom: 1px solid var(--apple-fitness-row-divider);
-  background: transparent;
-  color: inherit;
-  padding: 0;
-  font: inherit;
-  font-size: var(--type-heading-size);
-  line-height: 20px;
-  font-variant-numeric: tabular-nums;
-  text-align: left;
-}
-
-.fitnessRingSwatch {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.isMove {
-  background: var(--apple-fitness-ring-move);
-}
-
-.isExercise {
-  background: var(--apple-fitness-ring-exercise);
-}
-
-.isStand {
-  background: var(--apple-fitness-cyan);
-}
-
-.fitnessRingLabel {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-}
-
-.fitnessRingFigure {
-  flex: none;
-  text-align: right;
-}
-
-.fitnessRingFigure,
-  .fitnessStatValue,
-  .fitnessWorkoutTitle,
-  .fitnessHistoryTitle {
-  font-weight: 600;
-  min-width: 0;
-}
-
-.fitnessStatLabel,
-  .fitnessWorkoutMeta,
-  .fitnessHistoryMeta {
-  color: var(--apple-fitness-meta);
-  font-size: var(--type-data-size);
-  line-height: 16px;
-  font-weight: 400;
-}
-
-.fitnessHistoryTitle,
-  .fitnessWorkoutTitle,
-  .fitnessStatLabel {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fitnessRange {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 0;
-  background: var(--hud-card-bg);
-}
-
-.fitnessRangeIndicator {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: 0;
-  background: var(--hv-prism-tab-active-bg);
-  box-shadow: var(--hv-selection-glow);
-  transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.fitnessRangeBtn {
-  font-family: var(--font-mono);
-  position: relative;
-  z-index: 1;
-  height: 24px;
-  min-width: 36px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--hv-text-secondary);
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  padding: 0 7px;
-  cursor: pointer;
-}
-
-.fitnessRangeBtn.isActive {
-  color: var(--apple-focus-white);
-}
-
-.fitnessScanStage {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-}
-
-.fitnessScanSvg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  overflow: hidden;
-}
-
-.fitnessScanlineStroke {
-  stroke: var(--apple-fitness-cyan);
-  stroke-opacity: 0.28;
-}
-
-.fitnessScanFigure {
-  fill: var(--apple-fitness-cyan-fill);
-  stroke: var(--apple-fitness-cyan);
-}
-
-.fitnessScanReticle {
-  stroke: var(--apple-fitness-cyan-reticle);
-}
-
-.fitnessScanLine {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .fitnessScanLine {
-    animation: fitness-scan-sweep 2.8s linear infinite;
+/* On the line of the tabs, where there is room for it. */
+@media (width >= 1100px) {
+  .bar {
+    position: absolute;
+    top: 45px;
+    right: 16px;
+    left: 336px;
+    height: 28px;
   }
 }
 
-.fitnessScanLineStroke {
-  stroke: var(--apple-fitness-cyan-reticle);
+.about {
+  flex: 1 1 200px;
+  margin: 0;
+  color: var(--text-secondary);
 }
 
-.fitnessScanCaution {
-  fill: none;
-  stroke: var(--apple-fitness-cyan);
-  opacity: 0.9;
-}
-
-.fitnessScanBase {
-  stroke: var(--apple-fitness-cyan);
-  stroke-opacity: 0.55;
-}
-
-.fitnessScanPointers {
-  stroke: var(--apple-fitness-cyan);
-}
-
-@keyframes fitness-scan-sweep {
-  from {
-    transform: translateY(0);
-  }
-
-  to {
-    transform: translateY(240px);
-  }
-}
-
-.fitnessCalloutText {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  color: var(--apple-secondary-label);
-}
-
-.fitnessCalloutText strong {
-  font-size: var(--type-heading-size);
-  line-height: 20px;
-  font-weight: 600;
-  color: var(--apple-label);
-}
-
-.fitnessSummaryHistory {
-  display: none;
-}
-
-.fitnessWorkoutImg {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.fitnessWorkoutFoot {
-  flex: none;
-  height: 64px;
-  min-height: 64px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px 0 16px;
-}
-
-.fitnessWorkoutCopy {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.fitnessPlay {
-  font: inherit;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--apple-fitness-play-bg);
-  color: var(--apple-focus-white);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-
-.fitnessWorkoutsPane {
+.summary,
+.workouts {
   display: grid;
-  grid-template-rows: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: 16px;
+  flex: 1 0 auto;
+  gap: 8px;
+  height: 0;
+  min-height: 744px;
 }
 
-.fitnessWorkoutGrid {
+.summary {
+  grid-template: 'body muscle' minmax(0, 13fr) 'body bench' minmax(0, 12fr) / minmax(0, 1fr) clamp(400px, 32%, 480px);
+}
+
+.summary[data-wide] {
+  min-height: 1240px;
+  grid-template:
+    'body muscle tape' minmax(0, 21fr)
+    'body bench weeks' minmax(0, 29fr)
+    'body log formula' minmax(0, 24fr) / minmax(0, 1fr) 480px minmax(720px, 26%);
+}
+
+.workouts {
+  grid-template:
+    'tape tape weeks' minmax(0, 13fr)
+    'formula log weeks' minmax(0, 3fr)
+    'formula log order' minmax(0, 7fr) / minmax(0, 9fr) minmax(0, 11fr) minmax(0, 10fr);
+}
+
+.workouts[data-wide] {
+  min-height: 1240px;
+  grid-template:
+    'tape tape weeks' minmax(0, 23fr)
+    'formula log muscle' minmax(0, 15fr)
+    'formula log order' minmax(0, 11fr) / minmax(0, 10fr) minmax(0, 11fr) minmax(0, 12fr);
+}
+
+.vitals {
+  flex: 1 1 0;
   min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
 }
 
-.fitnessTrends {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-}
-
-@media (width >= 1700px) {
-  .fitnessBottom {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .fitnessSummaryHistory {
+/* Too narrow for two columns: one under the other, and the page of this tab scrolls. */
+@media (width < 1100px) {
+  .summary,
+  .workouts {
     display: flex;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fitnessRangeIndicator {
-    transition: none;
+    flex-direction: column;
+    height: auto;
   }
 
-  .fitnessScanLine {
-    animation: none;
+  .summary > *,
+  .workouts > * {
+    flex: none;
   }
-}
 
-:root[data-motion='reduced'] .fitnessRangeIndicator {
-  transition: none;
-}
-
-:root[data-motion='reduced'] .fitnessScanLine {
-  animation: none;
-}
-
-/* G05 Fitness read-only slice. Shared engine tokens only; no raw colour literals. */
-.briefPanel,
-.inspector {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 720px;
-  padding: 14px 16px;
-  border: 1px solid var(--hv-card-border);
-  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
-  border-radius: var(--cut-panel) 0;
-  corner-shape: bevel;
-}
-
-.eyebrow {
-  margin: 0;
-  color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.panelTitle,
-.inspectorTitle {
-  margin: 0;
-  color: var(--hv-text-primary);
-  font: 600 var(--text-md) / 1.3 var(--font-ui);
-  overflow-wrap: anywhere;
-}
-
-.bodyCopy {
-  margin: 0;
-  max-width: 70ch;
-  color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / 1.45 var(--font-ui);
-}
-
-.rowsProvenance {
-  margin: 0;
-  color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-}
-
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.row {
-  border: 1px solid var(--hv-card-border);
-  background: color-mix(in srgb, var(--hv-panel-solid) 88%, transparent);
-}
-
-.rowBtn {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: var(--row-height-regular);
-  padding: 8px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--hv-text-primary);
-  font: 500 var(--text-sm) / 1.35 var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-
-.rowBtn:hover {
-  background: var(--hv-card-bg-hover);
-}
-
-.rowBtn[aria-current='true'] {
-  border-color: var(--hv-selection-outline);
-  background: color-mix(in srgb, var(--hv-accent) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--hv-accent);
-}
-
-.rowChip {
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--hv-card-border);
-  color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
-.rowTitle {
-  flex: 1 1 180px;
-  min-width: 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.rowState {
-  flex: none;
-  color: var(--hv-text-secondary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-}
-
-.rowMeta {
-  flex: none;
-  color: var(--hv-text-tertiary);
-  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.kv {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-}
-
-.kvRow {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-  min-height: 32px;
-  padding: 2px 0;
-  border-bottom: 1px solid var(--hv-card-border);
-}
-
-.kvRow:last-child {
-  border-bottom: 0;
-}
-
-.kvRow dt {
-  color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
-.kvRow dd {
-  margin: 0;
-  color: var(--hv-text-primary);
-  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
-  overflow-wrap: anywhere;
-}
-
-.routeLine {
-  margin: 4px 0 0;
-  color: var(--hv-text-secondary);
-  font: 400 var(--text-xs) / var(--type-heading-size) var(--font-ui);
-}
-
-.routeLabel {
-  color: var(--hv-text-tertiary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
-.routeBtn {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--hv-text-primary);
-  font: 500 var(--text-xs) / var(--type-heading-size) var(--font-ui);
-  text-align: left;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.decisionRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 8px;
-}
-
-.primaryBtn,
-.secondaryBtn {
-  min-height: var(--hit-target-min);
-  padding: 4px 12px;
-  border: 1px solid var(--hv-selection-outline);
-  font: 500 var(--text-sm) / var(--type-title-size) var(--font-ui);
-  cursor: pointer;
-}
-
-.primaryBtn {
-  background: color-mix(in srgb, var(--hv-accent) 18%, transparent);
-  color: var(--hv-text-primary);
-}
-
-.secondaryBtn {
-  background: transparent;
-  color: var(--hv-text-primary);
-}
-
-.secondaryBtn:hover {
-  background: var(--hv-card-bg-hover);
-}
-
-.actionScope {
-  margin: 0;
-  max-width: 70ch;
-  color: var(--hv-text-tertiary);
-  font: 400 var(--text-xs) / 1.45 var(--font-ui);
-}
-
-.routeBtn:focus-visible,
-.primaryBtn:focus-visible,
-.secondaryBtn:focus-visible,
-.rowBtn:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: 2px;
-}
-
-@media (width <= 1000px), (height <= 700px) {
-  .kvRow {
-    grid-template-columns: 96px minmax(0, 1fr);
+  .summary > :first-child {
+    height: 640px;
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .rowBtn,
-  .primaryBtn,
-  .secondaryBtn,
-  .routeBtn {
-    transition: none;
+  .workouts > :first-child {
+    height: 440px;
   }
-}
-
-:root[data-motion='reduced'] .rowBtn,
-:root[data-motion='reduced'] .primaryBtn,
-:root[data-motion='reduced'] .secondaryBtn,
-:root[data-motion='reduced'] .routeBtn {
-  transition: none;
 }
