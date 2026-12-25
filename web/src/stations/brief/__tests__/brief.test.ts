@@ -5,7 +5,7 @@ import { DEMO_MONEY_PAPER, moneyQuote } from '../../../data/money';
 import { INITIAL_SCHOOL_DUE_ITEMS } from '../../../data/school';
 import { GITHUB_SAMPLE } from '../../engine/github/githubSample';
 import type { Ask, Inbox } from '../../inbox/asks';
-import { buildBrief, minutesOf, MOST_LINES, phaseAt, type BriefInput } from '../brief';
+import { buildBrief, minutesOf, MOST_LINES, phaseAt, type BriefInput, type OwnDay } from '../brief';
 
 const at = (hour: number, day = 25) => new Date(2026, 11, day, hour, 0);
 const ask = {
@@ -14,7 +14,9 @@ const ask = {
   title: 'Define export contract',
   question: 'Send it?',
   holds: [{ id: 'P-06' }, { id: 'P-07' }],
+  since: null,
   state: 'sample',
+  asOf: null,
   place: { path: '/engine/plan' },
 } as unknown as Ask;
 const inbox = (asks: Ask[] = [ask]): Inbox => ({
@@ -22,29 +24,30 @@ const inbox = (asks: Ask[] = [ask]): Inbox => ({
   readers: [],
   source: { state: 'sample', asOf: null },
 });
-const input = (over: Partial<BriefInput> = {}): BriefInput => ({
-  now: at(7),
-  phase: 'morning',
-  inbox: inbox(),
-  pulls: GITHUB_SAMPLE.pulls,
-  pullState: 'sample',
+const own: OwnDay = {
   school: INITIAL_SCHOOL_DUE_ITEMS,
   tasks: INITIAL_LIFE_TASKS,
   routine: INITIAL_ROUTINE_ANCHORS,
   activity: DEMO_ACTIVITY,
   holdings: DEMO_MONEY_PAPER.holdings,
   quote: moneyQuote,
+};
+const input = (over: Partial<BriefInput> = {}): BriefInput => ({
+  now: at(7),
+  phase: 'morning',
+  inbox: inbox(),
+  pulls: GITHUB_SAMPLE.pulls,
+  pullState: 'sample',
+  pullsAsOf: null,
+  own,
+  unread: [],
   ...over,
 });
 const quiet = (over: Partial<BriefInput> = {}) =>
   input({
     inbox: inbox([]),
     pulls: [],
-    school: [],
-    tasks: [],
-    routine: [],
-    activity: [],
-    holdings: {},
+    own: { ...own, school: [], tasks: [], routine: [], activity: [], holdings: {} },
     // A Saturday, so no class follows today or tomorrow.
     now: at(12, 26),
     ...over,
@@ -79,11 +82,13 @@ describe('the lines', () => {
 
   it('use red only for a failed check, never for late work or a falling price', () => {
     const falling = () => ({ ...moneyQuote('NVDA'), changePct: -6 });
-    const { lines, left } = buildBrief(input({ quote: falling }));
+    const { lines, left } = buildBrief(input({ own: { ...own, quote: falling } }));
     const red = [...lines, ...left].filter((line) => line.tone === 'fail');
     expect(red.map((line) => line.module)).toEqual(['GitHub']);
     expect([...lines, ...left].find((line) => line.module === 'Money')).toMatchObject({
-      tone: 'wait',
+      tone: 'idle',
+      word: 'fell',
+      text: 'NVDA fell 6.00% in a day',
     });
     expect(lines.find((line) => line.id === 'school:late')).toMatchObject({
       tone: 'wait',
@@ -100,6 +105,34 @@ describe('the lines', () => {
     const line = buildBrief(quiet({ inbox: unread })).lines[0]!;
     expect(line).toMatchObject({ id: 'inbox:unknown', state: 'unknown', note: 'No answer.' });
     expect(line.text).not.toMatch(/\d/);
+  });
+
+  it('hold no sample of the own day in the desktop app, and say what was not read', () => {
+    const unread = ['School', 'Life'].map((name) => ({
+      name,
+      reason: 'No live list.',
+      place: { path: '/life' },
+    }));
+    const { lines, left, first } = buildBrief(input({ own: null, unread, pulls: [] }));
+    expect(lines.map(({ id, state }) => [id, state])).toEqual([
+      ['inbox:waiting', 'sample'],
+      ['unread:school', 'unknown'],
+      ['unread:life', 'unknown'],
+    ]);
+    expect(left).toEqual([]);
+    expect(first!.title).toBe(ask.title);
+    // It never takes the place of a thing that matters.
+    expect(buildBrief(input({ unread })).lines.some((line) => line.state === 'unknown')).toBe(
+      false,
+    );
+  });
+
+  it('do not say that nothing is held when nobody records it', () => {
+    const note = (holds: Ask['holds']) =>
+      buildBrief(quiet({ inbox: inbox([{ ...ask, holds }, ask].map((a) => ({ ...a, holds }))) }))
+        .lines[0]!.note;
+    expect(note(null)).toBe('None is known to hold other work');
+    expect(note([])).toBe('None of them holds other work');
   });
 
   it('are none on a quiet day', () => {
@@ -123,6 +156,23 @@ describe('the first step', () => {
   it('frees the agents first in the morning', () => {
     expect(first({})).toMatchObject({ title: 'Define export contract', button: 'Open in Plan' });
     expect(first({})!.reason).toContain('2 tasks');
+  });
+
+  it('claims no more about the other decisions than is recorded', () => {
+    const blind = { ...ask, id: 'request:r', holds: null };
+    expect(first({})!.reason).toContain('No other open decision holds more.');
+    expect(first({ inbox: inbox([ask, blind]) })!.reason).toContain(
+      'No other is known to hold more.',
+    );
+    const reason = (asks: Ask[]) => buildBrief(quiet({ inbox: inbox(asks) })).first!.reason;
+    expect(reason([blind])).toBe('Send it? It is the only decision that waits.');
+    expect(reason([blind, blind])).toContain('How long the decisions wait is not recorded.');
+  });
+
+  it('keeps the age of what it was read from', () => {
+    const asOf = '2026-12-25T09:00:00.000Z';
+    const stale: Ask = { ...ask, state: 'stale', asOf };
+    expect(first({ inbox: inbox([stale]) })).toMatchObject({ state: 'stale', asOf });
   });
 
   it('finishes what is due today first at night', () => {

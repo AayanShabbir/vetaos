@@ -5,7 +5,7 @@ import { Btn, KeyValue, SectionTitle, StateChip } from '../../components/kit/kit
 import type { MoveProps } from '../../motion';
 import { latest, noDataReason } from '../../requests/useEngineData';
 import type { createRequestAdapter } from '../../requests/requestAdapter';
-import { plural, requestFacts, type Ask } from './asks';
+import { openLabel, plural, requestFacts, type Ask } from './asks';
 import styles from './Inbox.module.css';
 
 export type ReadRequest = ReturnType<typeof createRequestAdapter>['read'];
@@ -71,9 +71,7 @@ export function Evidence({
         {ask.about ? <p>{ask.about}</p> : null}
         <div className={styles.openLine}>
           <Btn variant="chosen" action={open} arg={ask.id} data-testid="inbox-open">
-            {ask.place.veta
-              ? 'Open Veta'
-              : `Open in ${ask.origin === 'GitHub' ? 'Overview' : ask.origin}`}
+            {openLabel(ask.place)}
           </Btn>
           <span>
             <kbd>Enter</kbd> does the same. Nothing is answered here.
@@ -83,7 +81,7 @@ export function Evidence({
       <div className={styles.blocks}>
         <section className={styles.block}>
           <SectionTitle>If you wait</SectionTitle>
-          {ask.holds.length ? (
+          {ask.holds?.length ? (
             <>
               <p>{plural(ask.holds.length, 'task')} cannot start:</p>
               <ul className={styles.facts}>

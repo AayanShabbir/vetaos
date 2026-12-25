@@ -19,6 +19,8 @@ export interface Place {
   path: string;
   /** CSS selector of the row that shows it. */
   row?: string;
+  /** CSS selector of the switch that shows the part of the screen with the row. */
+  via?: string;
   /** Approval lists one workspace at a time, so the right one is chosen first. */
   task?: { workspaceId: string; id: string };
   /** The part of Life to show. */
@@ -55,10 +57,17 @@ export interface Ask {
   who: string | null;
   /** Since when it waits. Null when that is not recorded. */
   since: string | null;
-  holds: Held[];
-  /** Said when `holds` is empty: nothing else waits, or nobody recorded what does. */
+  /** What the answer itself lets go on. */
+  then: string;
+  /** One more fact beside it. Without one the graphic says `holdsNote` there. */
+  detail?: string;
+  /** Null when nobody records what waits for it. That is not the same as none. */
+  holds: Held[] | null;
+  /** Said when there is no held work to show: none waits, or nobody records it. */
   holdsNote: string;
   state: SourceState;
+  /** When its own source was read. */
+  asOf: string | null;
   facts: Array<readonly [string, string]>;
   proof: Proof[];
   files: Pull['files'];
@@ -67,12 +76,21 @@ export interface Ask {
   place: Place;
 }
 
+/** An ask before its source has put the time of the read on it. */
+type Draft = Omit<Ask, 'asOf'>;
+
 /** One place the Inbox looked at. `asks` is null when it could not be read. */
 export interface Reader {
   id: string;
   name: string;
+  /** What it asks when it asks. */
+  wants: string;
+  /** Where the owner can look himself. Null when no screen shows it. */
+  place: Place | null;
   source: Source;
   asks: number | null;
+  /** True when its list goes on after what was read. */
+  partial?: boolean;
   note: string | null;
 }
 
@@ -80,6 +98,15 @@ export interface Inbox {
   asks: Ask[];
   readers: Reader[];
   source: Source;
+}
+
+/** What the Inbox needs of the GitHub view. */
+export interface GitHubFacts {
+  source: GitHubView['source'];
+  pulls: readonly Pull[];
+  fetchedAt: string | null;
+  /** Why it could not be read. */
+  reason: string | null;
 }
 
 export interface AsksInput {
@@ -91,12 +118,30 @@ export interface AsksInput {
   tasks: readonly SavantTask[] | null;
   workspaces: readonly SavantWorkspace[];
   plan: PlanDataset;
-  github: GitHubView;
+  github: GitHubFacts;
   harnesses: Readonly<Record<string, HarnessSample>>;
   veta: { client: Pick<VetaClient, 'offline' | 'feed'>; pending: readonly VetaAction[] };
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Overview lists the pull requests in its dashboard, which is not the view it opens with. */
+export const pullPlace = ({ number }: Pick<Pull, 'number'>): Place => ({
+  path: '/engine/overview',
+  via: '[data-testid="overview-view-dashboard"]',
+  row: `[data-testid="overview-pull-${number}"]`,
+});
+
+const SCREENS: Readonly<Record<string, string>> = {
+  '/engine/approval': 'Approval',
+  '/engine/plan': 'Plan',
+  '/engine/overview': 'Overview',
+  '/engine/fleet': 'Fleet',
+  '/life': 'Life',
+};
+/** The words on a button that goes there. */
+export const openLabel = (place: Place) =>
+  place.veta ? 'Open Veta' : `Open in ${SCREENS[place.path] ?? 'its screen'}`;
 
 /** Text from outside: one line, no characters that hide or turn text around. */
 const clean = (text: string) =>
@@ -110,24 +155,38 @@ interface Work {
   done: boolean;
 }
 
-/** All unfinished work behind `id`, also through other work. A loop in the data cannot hang it. */
+/**
+ * All unfinished work behind `id`, also through other work. Work stands one step behind the last thing
+ * it waits for. In a loop nothing is last, so what is nearest to the ask goes first.
+ */
 export function heldBehind(id: string, work: readonly Work[]): Held[] {
-  const depth = new Map<string, number>();
+  const near = new Map([[id, 0]]);
   let edge = [id];
-  for (let step = 1; edge.length && step <= work.length; step += 1) {
+  for (let step = 1; edge.length; step += 1) {
     const next = work.filter(
-      (item) => !item.done && item.id !== id && item.after.some((from) => edge.includes(from)),
+      (item) => !item.done && !near.has(item.id) && item.after.some((from) => edge.includes(from)),
     );
-    for (const item of next) depth.set(item.id, step);
+    for (const item of next) near.set(item.id, step);
     edge = next.map((item) => item.id);
   }
+  const depth = new Map([[id, 0]]);
+  const open = work
+    .filter((item) => item.id !== id && near.has(item.id))
+    .sort((a, b) => near.get(a.id)! - near.get(b.id)!);
+  while (open.length) {
+    const free = open.findIndex((item) =>
+      item.after.every((from) => !near.has(from) || depth.has(from)),
+    );
+    const [item] = open.splice(Math.max(0, free), 1);
+    depth.set(item!.id, 1 + Math.max(0, ...item!.after.map((from) => depth.get(from) ?? 0)));
+  }
   return work
-    .filter((item) => depth.has(item.id))
+    .filter((item) => item.id !== id && depth.has(item.id))
     .map((item) => ({
       id: item.id,
       title: item.title,
       who: item.who,
-      after: item.after.filter((from) => from === id || depth.has(from)),
+      after: item.after.filter((from) => depth.has(from)),
       depth: depth.get(item.id)!,
     }))
     .sort((a, b) => a.depth - b.depth);
@@ -136,7 +195,8 @@ export function heldBehind(id: string, work: readonly Work[]): Held[] {
 const ALONE = 'Holds nothing else.';
 const SAMPLE: Source = { state: 'sample', asOf: null };
 const unknown = (reason: string): Source => ({ state: 'unknown', asOf: null, reason });
-const NO_LIVE_LIST = 'No live list exists yet. Samples are not mixed with real records.';
+/** In the desktop app. A sample is not put in its place, because it would stand beside real records. */
+export const NO_LIVE_LIST = 'No live list exists yet.';
 
 export function requestFacts(detail: RequestDetail): Ask['facts'] {
   return [
@@ -147,7 +207,7 @@ export function requestFacts(detail: RequestDetail): Ask['facts'] {
   ];
 }
 
-function requestAsk(row: RequestRow, state: SourceState): Ask {
+function requestAsk(row: RequestRow, state: SourceState): Draft {
   const draft = row.state === 'draft';
   const reason = row.reason ? clean(row.reason.replaceAll('_', ' ')) : null;
   return {
@@ -161,8 +221,14 @@ function requestAsk(row: RequestRow, state: SourceState): Ask {
       : `The Engine stopped here and asks for you. ${reason ? `Reason: ${reason}.` : 'It gave no reason.'}`,
     who: canonicalHarnessName(row.lead_harness),
     since: row.created_at,
-    holds: [],
-    holdsNote: 'Holds only itself.',
+    then: draft ? 'This request starts' : 'This request moves again',
+    detail: `${canonicalHarnessName(row.lead_harness)} leads, ${
+      draft
+        ? `${plural(row.max_runs, 'run')} at most`
+        : `${row.runs_used} of ${plural(row.max_runs, 'run')} used`
+    }`,
+    holds: null,
+    holdsNote: 'The Engine does not record what waits for it.',
     state,
     facts: [
       ['Kind', row.kind === 'report' ? 'Report' : 'Code change'],
@@ -173,12 +239,14 @@ function requestAsk(row: RequestRow, state: SourceState): Ask {
     ],
     proof: [],
     files: [],
-    confirm: 'Approve it on Approval, beside its limits and its hash.',
+    confirm: draft
+      ? 'Approve it on Approval, beside its limits and its hash.'
+      : 'Read on Approval why it stopped, and decide there.',
     place: { path: '/engine/approval', row: `[data-testid="request-row-${row.request_id}"]` },
   };
 }
 
-function gateAsk(task: SavantTask, tasks: readonly SavantTask[], workspace: string): Ask {
+function gateAsk(task: SavantTask, tasks: readonly SavantTask[], workspace: string): Draft {
   return {
     id: `gate:${task.task_id}`,
     origin: 'Approval',
@@ -188,6 +256,7 @@ function gateAsk(task: SavantTask, tasks: readonly SavantTask[], workspace: stri
     about: `A gate in “${workspace}”. The work is built and stands still at its check.`,
     who: canonicalHarnessName(task.harness),
     since: task.updated_at,
+    then: 'This work goes on',
     holds: heldBehind(
       task.task_id,
       tasks.map((item) => ({
@@ -222,9 +291,9 @@ function gateAsk(task: SavantTask, tasks: readonly SavantTask[], workspace: stri
   };
 }
 
-function planAsks(plan: PlanDataset): Ask[] {
+function planAsks(plan: PlanDataset): Draft[] {
   if (plan.dispatch.status !== 'not-dispatched') return [];
-  return plan.dispatch.scopeTaskIds.flatMap((id): Ask[] => {
+  return plan.dispatch.scopeTaskIds.flatMap((id): Draft[] => {
     const task = plan.tasks.find((item) => item.id === id);
     if (!task || task.status !== 'ready') return [];
     return [
@@ -237,6 +306,7 @@ function planAsks(plan: PlanDataset): Ask[] {
         about: task.scope,
         who: task.role,
         since: null,
+        then: 'A harness starts this task',
         holds: heldBehind(
           id,
           plan.tasks.map((item) => ({
@@ -279,6 +349,8 @@ function planAsks(plan: PlanDataset): Ask[] {
 /** What GitHub would take from the owner now, or null while checks run, fail or block it. */
 export function pullWants(pull: Pull): 'approve' | 'merge' | null {
   if (pull.state !== 'open' || pull.mergeable === false) return null;
+  // Somebody asked for changes, so it waits for its author.
+  if (pull.review === 'changes') return null;
   if (pull.checks.some((check) => check.state === 'fail' || check.state === 'running')) return null;
   if (pull.review === 'approved') return pull.mergeable === true ? 'merge' : null;
   return pull.canApprove ? 'approve' : null;
@@ -287,20 +359,27 @@ export function pullWants(pull: Pull): 'approve' | 'merge' | null {
 const CHECK_TONE = { pass: 'ok', fail: 'fail', running: 'wait', skipped: 'idle' } as const;
 const CHECK_WORD = { pass: 'passed', fail: 'failed', running: 'runs', skipped: 'skipped' } as const;
 
-function pullAsk(pull: Pull, want: 'approve' | 'merge', state: SourceState): Ask {
+/** No check at all is not a passed check. */
+function checkWords({ checks }: Pull): string {
+  if (!checks.length) return 'GitHub reports no checks for it.';
+  const passed = checks.filter((check) => check.state === 'pass').length;
+  return passed === checks.length
+    ? `${passed === 1 ? 'Its one check' : `All ${passed} checks`} passed.`
+    : `${passed} of ${plural(checks.length, 'check')} passed, the rest were skipped.`;
+}
+
+function pullAsk(pull: Pull, want: 'approve' | 'merge', state: SourceState): Draft {
   return {
     id: `pull:${pullKey(pull)}`,
     origin: 'GitHub',
     want: 'a yes',
     title: `#${pull.number} ${clean(pull.title)}`,
     question: want === 'merge' ? `Merge it into ${pull.base}?` : 'Approve this change?',
-    about:
-      want === 'merge'
-        ? 'It is approved and its checks passed.'
-        : 'Its checks passed. It has no approval yet.',
+    about: `${want === 'merge' ? 'It is approved.' : 'It has no approval yet.'} ${checkWords(pull)}`,
     who: pull.repo.split('/').pop() ?? pull.repo,
     since: pull.updatedAt,
-    holds: [],
+    then: want === 'merge' ? `It goes into ${pull.base}` : 'It counts as approved',
+    holds: null,
     holdsNote: 'GitHub does not say what waits for it.',
     state,
     facts: [
@@ -320,12 +399,16 @@ function pullAsk(pull: Pull, want: 'approve' | 'merge', state: SourceState): Ask
     ],
     files: pull.files,
     confirm: `${want === 'merge' ? 'Merge' : 'Approve'} it in the pull request on Overview. The desktop app asks once more before it sends.`,
-    place: { path: '/engine/overview', row: `[data-testid="overview-pull-${pull.number}"]` },
+    place: pullPlace(pull),
   };
 }
 
-function signInAsk(id: string, sample: HarnessSample): Ask {
+function signInAsk(id: string, sample: HarnessSample, tasks: readonly SavantTask[] | null): Draft {
   const name = canonicalHarnessName(id);
+  // Its own open tasks stand still. What waits for those tasks is not followed any further.
+  const own = tasks?.filter(
+    (task) => task.status !== 'done' && canonicalHarnessName(task.harness) === name,
+  );
   return {
     id: `signin:${id}`,
     origin: 'Fleet',
@@ -335,8 +418,16 @@ function signInAsk(id: string, sample: HarnessSample): Ask {
     about: 'It takes no work until you sign in on its machine.',
     who: sample.machine,
     since: null,
-    holds: [],
-    holdsNote: 'No open task is given to it.',
+    then: `${name} takes work again`,
+    holds:
+      own?.map((task) => ({
+        id: task.task_id,
+        title: clean(task.title),
+        who: name,
+        after: [id],
+        depth: 1,
+      })) ?? null,
+    holdsNote: own ? 'No open task is given to it.' : 'Its tasks were not read.',
     state: 'sample',
     facts: [
       ['Machine', sample.machine],
@@ -350,7 +441,7 @@ function signInAsk(id: string, sample: HarnessSample): Ask {
   };
 }
 
-const vetaAsk = (action: VetaAction, state: SourceState): Ask => ({
+const vetaAsk = (action: VetaAction, state: SourceState): Draft => ({
   id: `veta:${action.confirmId}`,
   origin: 'Veta',
   want: 'a yes',
@@ -359,8 +450,9 @@ const vetaAsk = (action: VetaAction, state: SourceState): Ask => ({
   about: null,
   who: 'Veta',
   since: null,
-  holds: [],
-  holdsNote: 'Holds only her answer.',
+  then: 'Veta does it',
+  holds: null,
+  holdsNote: 'She does not record what waits for it.',
   state,
   facts: [],
   proof: [
@@ -390,7 +482,8 @@ export function mergeSources(
   const worst = [...(used.length ? used : read)].sort(
     (a, b) =>
       RANK[b.source.state] - RANK[a.source.state] ||
-      Date.parse(a.source.asOf ?? '') - Date.parse(b.source.asOf ?? ''),
+      // An age that nobody knows counts as the oldest.
+      (Date.parse(a.source.asOf ?? '') || 0) - (Date.parse(b.source.asOf ?? '') || 0),
   )[0]!;
   return {
     state: worst.source.state,
@@ -399,7 +492,12 @@ export function mergeSources(
   };
 }
 
-function requestSource({ desktop, requests }: AsksInput): Source {
+/** One read is not live for ever. Past this age it is an old copy, whatever its bridge called it. */
+export const LIVE_MS = { requests: 2 * 60_000, github: 10 * 60_000 };
+export const isOld = (asOf: string | null, now: number, limit: number) =>
+  !(now - Date.parse(asOf ?? '') <= limit);
+
+function requestSource({ desktop, requests, now }: AsksInput): Source {
   if (requests.example) {
     return desktop ? unknown('This app has no link to the Engine’s requests.') : SAMPLE;
   }
@@ -407,29 +505,59 @@ function requestSource({ desktop, requests }: AsksInput): Source {
   if (!snapshot) return unknown(noDataReason(requests.read));
   const failed = requests.read!.state !== 'live' && requests.read!.state !== 'old';
   return {
-    state: requests.read!.state === 'live' ? 'live' : 'stale',
+    state:
+      requests.read!.state === 'live' && !isOld(snapshot.fetched_at, now, LIVE_MS.requests)
+        ? 'live'
+        : 'stale',
     asOf: snapshot.fetched_at,
     ...(failed ? { reason: noDataReason(requests.read) } : {}),
   };
 }
 
-function githubSource(github: GitHubView, desktop: boolean): Source {
-  if (github.source === 'sample') return desktop ? unknown(NO_LIVE_LIST) : SAMPLE;
-  if ('reason' in github) return unknown(github.reason);
-  return { state: github.source === 'live' ? 'live' : 'stale', asOf: github.fetchedAt };
+function githubSource({ github, desktop, now }: AsksInput): Source {
+  const { source, fetchedAt, reason } = github;
+  if (source === 'sample') return desktop ? unknown(NO_LIVE_LIST) : SAMPLE;
+  if (source !== 'live' && source !== 'cached') return unknown(reason ?? 'Reason not given.');
+  const live = source === 'live' && !isOld(fetchedAt, now, LIVE_MS.github);
+  return { state: live ? 'live' : 'stale', asOf: fetchedAt };
 }
 
-/** Most held work first, then what waits longest. Without a time it goes after the ones that have one. */
+/** She says herself how far her answers can be trusted. */
+function vetaSource({ client }: AsksInput['veta'], now: number): Source {
+  if (client.offline) return unknown('No brain is connected to Veta.');
+  if (client.feed === 'UNKNOWN') return unknown('Veta does not say where her answers come from.');
+  // Her prepared actions live in this window, so a live one is as new as the window itself.
+  const live = client.feed === 'LIVE';
+  return {
+    state: client.feed.toLowerCase() as SourceState,
+    asOf: live ? new Date(now).toISOString() : null,
+  };
+}
+
+/** How much work an ask is known to hold. */
+export const holdsOf = (ask: Pick<Ask, 'holds'>) => ask.holds?.length ?? 0;
+
+/** Most work known to be held first, then what waits longest. Without a time it goes last. */
 export function byHold(a: Ask, b: Ask): number {
   const since = (ask: Ask) => {
     const at = Date.parse(ask.since ?? '');
     return Number.isNaN(at) ? Infinity : at;
   };
-  const order = b.holds.length - a.holds.length;
+  const order = holdsOf(b) - holdsOf(a);
   if (order) return order;
   const [first, second] = [since(a), since(b)];
   return first === second ? a.id.localeCompare(b.id) : first - second;
 }
+
+const WHERE: Readonly<Record<string, readonly [wants: string, place: Place | null]>> = {
+  requests: ['Drafts to start, and what is stuck', { path: '/engine/approval' }],
+  gates: ['Built work that stands at its check', { path: '/engine/approval' }],
+  plan: ['Tasks that are ready to send', { path: '/engine/plan' }],
+  github: ['Pull requests to approve or merge', { path: '/engine/overview' }],
+  fleet: ['Harnesses that are signed out', { path: '/engine/fleet' }],
+  veta: ['What she prepared and may not do alone', { path: '', veta: true }],
+  clipping: ['Clips to review', null],
+};
 
 export function buildInbox(input: AsksInput): Inbox {
   const { desktop, now, tasks, workspaces, plan, github, harnesses, veta } = input;
@@ -439,12 +567,23 @@ export function buildInbox(input: AsksInput): Inbox {
     id: string,
     name: string,
     source: Source,
-    build: () => Ask[],
+    build: () => Draft[],
     note: string | null = null,
+    partial = false,
   ) => {
     const found = source.state === 'unknown' ? null : build();
-    readers.push({ id, name, source, asks: found?.length ?? null, note: source.reason ?? note });
-    if (found) asks.push(...found);
+    const [wants, place] = WHERE[id]!;
+    readers.push({
+      id,
+      name,
+      wants,
+      place,
+      source,
+      asks: found?.length ?? null,
+      ...(partial ? { partial } : {}),
+      note: source.reason ?? note,
+    });
+    if (found) asks.push(...found.map((ask) => ({ ...ask, asOf: source.asOf })));
   };
   const samples = (loaded: boolean): Source =>
     desktop ? unknown(NO_LIVE_LIST) : loaded ? SAMPLE : unknown('Live tasks are not read yet.');
@@ -463,6 +602,7 @@ export function buildInbox(input: AsksInput): Inbox {
     snapshot?.data.next
       ? `Only the newest ${plural(snapshot.data.requests.length, 'request')}.`
       : null,
+    Boolean(snapshot?.data.next),
   );
 
   const open = new Map(
@@ -470,6 +610,7 @@ export function buildInbox(input: AsksInput): Inbox {
       .filter((item) => item.status === 'open')
       .map((item) => [item.workspace_id, item.name]),
   );
+  const running = tasks?.filter((task) => open.has(task.workspace_id)) ?? null;
   add('gates', 'Gates', samples(tasks !== null), () =>
     tasks!
       .filter((task) => task.gateState === 'AWAITING APPROVAL' && open.has(task.workspace_id))
@@ -477,7 +618,7 @@ export function buildInbox(input: AsksInput): Inbox {
   );
   add('plan', 'Plan', samples(true), () => planAsks(plan));
 
-  const pulls = githubSource(github, desktop);
+  const pulls = githubSource(input);
   const later = github.pulls.filter(
     (pull) => (pull.state === 'open' || pull.state === 'draft') && !pullWants(pull),
   ).length;
@@ -495,14 +636,9 @@ export function buildInbox(input: AsksInput): Inbox {
   add('fleet', 'Sign-ins', samples(true), () =>
     Object.entries(harnesses)
       .filter(([, item]) => !item.signedIn)
-      .map(([id, item]) => signInAsk(id, item)),
+      .map(([id, item]) => signInAsk(id, item, running)),
   );
-  const hers: Source = veta.client.offline
-    ? unknown('No brain is connected to Veta.')
-    : {
-        state: veta.client.feed.toLowerCase() as SourceState,
-        asOf: new Date(now).toISOString(),
-      };
+  const hers = vetaSource(veta, now);
   add('veta', 'Veta', hers, () => veta.pending.map((action) => vetaAsk(action, hers.state)));
   add(
     'clipping',
@@ -516,9 +652,14 @@ export function buildInbox(input: AsksInput): Inbox {
   return { asks, readers, source: mergeSources(readers, shown) };
 }
 
-/** All held work, each counted once although two asks can hold it. */
+/** All held work, each counted once although two asks can hold it. Plan has a list of its own. */
 export const heldCount = (asks: readonly Ask[]) =>
-  new Set(asks.flatMap((ask) => ask.holds.map((item) => `${ask.origin}:${item.id}`))).size;
+  new Set(
+    asks.flatMap(
+      (ask) =>
+        ask.holds?.map((item) => `${ask.origin === 'Plan' ? 'plan' : 'task'}:${item.id}`) ?? [],
+    ),
+  ).size;
 
 /** The five-second answer. */
 export function inboxWords({ asks, source }: Inbox): string {
@@ -531,10 +672,25 @@ export function inboxWords({ asks, source }: Inbox): string {
   }
   const waits = `${plural(asks.length, 'decision waits', 'decisions wait')} for you.`;
   const held = heldCount(asks);
-  if (!held) return `${waits} None of them holds other work.`;
-  return first.holds.length === held
-    ? `${waits} The first one holds all ${plural(held, 'blocked task')}.`
-    : `${waits} The first one frees ${first.holds.length} of ${plural(held, 'blocked task')}.`;
+  if (!held) return `${waits} ${holdWords(asks)}.`;
+  const tasks = asks.every((ask) => ask.holds)
+    ? plural(held, 'blocked task')
+    : `${plural(held, 'task')} known to wait`;
+  return holdsOf(first) === held
+    ? `${waits} The first one holds ${held === 1 ? '' : 'all '}${tasks}.`
+    : `${waits} The first one frees ${holdsOf(first)} of ${tasks}.`;
+}
+
+/** What the queue holds, for a line of its own. What nobody records is never called none. */
+export function holdWords(asks: readonly Ask[]): string {
+  const most = asks[0] ? holdsOf(asks[0]) : 0;
+  const sure = asks.every((ask) => ask.holds);
+  if (asks.length === 1) {
+    if (most) return `It holds ${plural(most, 'task')}`;
+    return sure ? 'It holds no other work' : 'What it holds is not recorded';
+  }
+  if (most) return `The first one holds ${plural(most, 'task')}`;
+  return sure ? 'None of them holds other work' : 'None is known to hold other work';
 }
 
 /** "3 h", "29 d". Null when it was not recorded or lies in the future. */

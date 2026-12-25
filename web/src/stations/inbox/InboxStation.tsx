@@ -56,6 +56,7 @@ export function InboxView({
   const actions = useMemo(() => {
     const missing = (id: string) =>
       asks.some((item) => item.id === id) ? null : 'It does not wait in the Inbox any more.';
+    const reader = (id: string) => readers.find((item) => item.id === id);
     const name = (id: string) => asks.find((item) => item.id === id)?.title ?? 'this item';
     return {
       pick: {
@@ -73,9 +74,19 @@ export function InboxView({
           if (item) go(item.place);
         },
       } satisfies NamedAction,
+      look: {
+        name: 'inbox.look',
+        label: (id) => `Look at ${reader(id)?.name ?? 'this module'} on its own screen`,
+        blocked: (id) => (reader(id)?.place ? null : 'No screen shows it.'),
+        run: (id) => go(reader(id)!.place!),
+      } satisfies NamedAction,
     };
-  }, [asks, go, pickAt]);
-  useEffect(() => registerActions(Object.values(actions)), [actions]);
+  }, [asks, readers, go, pickAt]);
+  // Without a queue there is nothing to pick or open, only a place to look.
+  useEffect(
+    () => registerActions(ask ? [actions.open, actions.pick] : [actions.look]),
+    [actions, ask],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -101,8 +112,7 @@ export function InboxView({
   const evidence: Source = ask
     ? {
         state: ask.state,
-        asOf:
-          readers.find((r) => r.source.state === ask.state && r.source.asOf)?.source.asOf ?? null,
+        asOf: ask.asOf,
       }
     : source;
   const hero = move(0);
@@ -143,7 +153,7 @@ export function InboxView({
               onPick={actions.pick.run}
             />
           ) : (
-            <OpenGate readers={readers} />
+            <OpenGate readers={readers} look={actions.look} />
           )}
         </Panel>
         {ask ? (

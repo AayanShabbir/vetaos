@@ -22,8 +22,10 @@ const ask = (id: string, holds = 0): Ask => ({
     after: [id.split(':')[1]!],
     depth: 1,
   })),
+  then: 'It goes on',
   holdsNote: 'Holds nothing else.',
   state: 'sample',
+  asOf: null,
   facts: [],
   proof: [],
   files: [],
@@ -36,6 +38,8 @@ const inboxOf = (asks: Ask[]): Inbox => ({
     {
       id: 'plan',
       name: 'Plan',
+      wants: 'Tasks to send',
+      place: { path: '/engine/plan' },
       source: { state: 'sample', asOf: null },
       asks: asks.length,
       note: null,
@@ -43,6 +47,8 @@ const inboxOf = (asks: Ask[]): Inbox => ({
     {
       id: 'clipping',
       name: 'Clipping',
+      wants: 'Clips to review',
+      place: null,
       source: { state: 'unknown', asOf: null, reason: 'Not kept.' },
       asks: null,
       note: 'Not kept.',
@@ -109,6 +115,26 @@ describe('Inbox keys', () => {
   });
 });
 
+describe('what a row and its evidence claim', () => {
+  const NOW = Date.parse('2026-12-25T12:00:00Z');
+  const show = (over: Partial<Ask>) =>
+    render(<InboxView inbox={inboxOf([{ ...ask('plan:a'), ...over }])} now={NOW} go={go} />);
+
+  it('never shows a held count that nobody records as 0', () => {
+    show({ holds: null, holdsNote: 'Nobody records it.' });
+    expect(row('plan:a')).toHaveTextContent('not known how many held');
+    expect(row('plan:a')).not.toHaveTextContent('0');
+    expect(screen.getByTestId('inbox-evidence')).toHaveTextContent('Nobody records it.');
+  });
+
+  it('shows the age of its own source beside the evidence', () => {
+    show({ state: 'stale', asOf: new Date(Date.now() - 3.5 * 3_600_000).toISOString() });
+    expect(
+      screen.getByTestId('inbox-evidence').querySelector('[data-part="truth"]'),
+    ).toHaveTextContent(/STALE\s*3\s*h/);
+  });
+});
+
 describe('Inbox actions', () => {
   it('has no way to approve: the only actions pick and open', () => {
     render(view());
@@ -117,6 +143,14 @@ describe('Inbox actions', () => {
       'inbox.pick',
     ]);
     expect(screen.queryByRole('button', { name: /approve|merge|confirm|send/i })).toBeNull();
+  });
+
+  it('offers a look at each screen that was not read, and nothing where there is none', () => {
+    render(view(inboxOf([])));
+    expect(listActions().filter((name) => name.startsWith('inbox.'))).toEqual(['inbox.look']);
+    fireEvent.click(screen.getByRole('button', { name: /Plan/ }));
+    expect(go).toHaveBeenCalledExactlyOnceWith({ path: '/engine/plan' });
+    expect(pressAction('inbox.look', 'clipping')).toMatchObject({ ok: false });
   });
 
   it('refuses an item that is gone', () => {
@@ -149,7 +183,7 @@ describe('/lab/inbox', () => {
     const { container } = await lab();
     expect(row('request:example-1')).toBeInTheDocument();
     expect(screen.getByTestId('inbox-words')).toHaveTextContent(
-      '6 decisions wait for you. The first one frees 3 of 5 blocked tasks.',
+      '6 decisions wait for you. The first one frees 3 of 5 tasks known to wait.',
     );
     expect(container.querySelectorAll('[data-hero]')).toHaveLength(1);
     expect(screen.queryByText('▲')).toBeNull();

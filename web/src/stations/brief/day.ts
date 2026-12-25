@@ -71,10 +71,13 @@ export function dayAt(items: readonly DayItem[], now: number): DayBlock[] {
   });
 }
 
+/** Each way of not arriving has a length of its own, so it reads without colour. */
+const REACH = { ahead: 0.75, 'not done': 0.5, 'cut short': 0.35, runs: 0.2 } as const;
+
 export interface Thread {
   from: number;
   to: number;
-  /** How far down it gets: 1 reaches what happened, less hangs in the air. */
+  /** How far down it gets: 1 reaches what happened, and only that. Less hangs in the air. */
   reach: number;
 }
 
@@ -85,14 +88,15 @@ export function threads({ plan, real, outcome }: DayBlock, now: number): Thread[
   return Array.from({ length: count + 1 }, (_, index) => {
     const share = index / count;
     const from = plan[0] + share * length(plan);
-    if (!real) return { from, to: from, reach: outcome === 'ahead' ? 1 : 0.5 };
+    if (!real)
+      return { from, to: from, reach: outcome === 'ahead' ? REACH.ahead : REACH['not done'] };
     if (outcome === 'cut short') {
       const to = real[0] + share * length(plan);
-      return to <= real[1] ? { from, to, reach: 1 } : { from, to: from, reach: 0.5 };
+      return to <= real[1] ? { from, to, reach: 1 } : { from, to: from, reach: REACH['cut short'] };
     }
     if (outcome === 'runs') {
       const to = real[0] + share * length(plan);
-      return to <= now ? { from, to, reach: 1 } : { from, to: from, reach: 0.25 };
+      return to <= now ? { from, to, reach: 1 } : { from, to: from, reach: REACH.runs };
     }
     return { from, to: real[0] + share * length(real), reach: 1 };
   });
@@ -116,11 +120,13 @@ export function blockWords({ plan, real, outcome, slip }: DayBlock): string {
   return `${planned}, happened ${span(real)}${began}${outcome === 'cut short' ? ', cut short' : ''}`;
 }
 
-/** The tag on a block: what went different, in the shortest words. */
-export function blockTag({ outcome, slip, plan, real }: DayBlock): string {
-  if (outcome === 'late' && slip > 10) return `+${slip} min`;
-  if (outcome === 'late' && plan && real) return `+${Math.round((real[1] - plan[1]) * 60)} min`;
-  return outcome;
+const SHORT: Partial<Record<Outcome, string>> = { 'cut short': 'cut', 'not planned': 'added' };
+
+/** The tag on a block: what went different, in the longest words that have room. */
+export function blockTag({ outcome, slip, plan, real }: DayBlock, room = Infinity): string | null {
+  const late = slip > 10 ? slip : plan && real ? Math.round((real[1] - plan[1]) * 60) : 0;
+  const words = outcome === 'late' ? [`+${late} min`, `+${late}`] : [outcome, SHORT[outcome] ?? ''];
+  return words.find((word) => word && word.length <= room) ?? null;
 }
 
 export type Tally = Record<Outcome, number>;

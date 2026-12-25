@@ -22,6 +22,13 @@ const MOST_CHANGES = 6;
 const DAYS_BACK = SAMPLE_WEEKS.you.map((_, index) => `-${SAMPLE_WEEKS.you.length - index}`);
 const WEEKS = [SAMPLE_WEEKS.you, SAMPLE_WEEKS.agents];
 const WHO = ['You', 'Agents'];
+/** What a visit keeps, for the first one, when there is nothing to compare yet. */
+const KEPT = [
+  { name: 'Inbox', text: 'what waits for you, and how far each task is' },
+  { name: 'GitHub', text: 'checks and reviews of each pull request' },
+  { name: 'School', text: 'what is open and what is done' },
+  { name: 'Life', text: 'what is open and what is done' },
+];
 
 const join = (...names: Array<string | undefined>) => names.filter(Boolean).join(' ');
 
@@ -37,7 +44,7 @@ export function BriefStation({
   last?: Visit | null;
 }) {
   const [choice, setChoice] = useState<Phase | null>(null);
-  const { now, phase, brief, changes, visit, sources, source } = useBrief(
+  const { now, phase, brief, changes, partial, visit, sources, source } = useBrief(
     (time) => choice ?? phaseAt(time),
     at,
     last,
@@ -136,12 +143,7 @@ export function BriefStation({
               </h2>
               <p>{first.reason}</p>
             </div>
-            <Truth
-              source={{
-                state: first.state,
-                asOf: first.state === source.state ? source.asOf : null,
-              }}
-            />
+            <Truth source={{ state: first.state, asOf: first.asOf }} />
           </>
         ) : (
           <div>
@@ -193,7 +195,9 @@ export function BriefStation({
                   <span>{line.note}</span>
                   <em>
                     {line.module}
-                    {line.state === source.state ? '' : ` ${line.state.toUpperCase()}`}
+                    {line.state === source.state || line.state === 'unknown'
+                      ? ''
+                      : ` ${line.state.toUpperCase()} ${waited(line.asOf, now.getTime()) ?? ''}`}
                   </em>
                 </ActionButton>
               </li>
@@ -243,7 +247,23 @@ export function BriefStation({
             ))}
           </ul>
         ) : null}
-        {changes && !changes.list.length && !changes.gone ? <p>Nothing moved.</p> : null}
+        {visit ? null : (
+          <ul className={styles.kept} aria-label="What the next visit is compared with">
+            {KEPT.map(({ name, text }) => {
+              const { state, asOf } = sources.find((item) => item.name === name)!.source;
+              return (
+                <li key={name}>
+                  <b>{name}</b>
+                  <span>{text}</span>
+                  {state === 'unknown' ? <span>not read</span> : <Truth source={{ state, asOf }} />}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {changes && !changes.list.length && !changes.gone ? (
+          <p>{partial ? 'Nothing moved in what was read.' : 'Nothing moved.'}</p>
+        ) : null}
         {more > 0 || changes?.gone ? (
           <p className={styles.left}>
             {[

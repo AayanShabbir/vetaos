@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGo } from '../useGo';
 
@@ -42,6 +42,53 @@ it('gives up on a row that never comes', () => {
   act(() => void vi.advanceTimersByTime(10_000));
   const { press } = addRow();
   act(() => void vi.advanceTimersByTime(10_000));
+  expect(press).not.toHaveBeenCalled();
+});
+
+it.each(['pointerDown', 'keyDown', 'wheel'] as const)(
+  'takes nothing from the owner after a %s on the next screen',
+  (input) => {
+    const { result } = renderHook(useGo);
+    result.current({ path: '/engine/plan', row: '.row' });
+    act(() => void vi.advanceTimersByTime(500));
+    fireEvent[input](document.body);
+    const { row, press } = addRow();
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(press).not.toHaveBeenCalled();
+    expect(row).not.toHaveFocus();
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+
+it('shows the part of the screen that has the row, once, and then picks the row', () => {
+  const tab = document.createElement('button');
+  tab.className = 'tab';
+  const turn = vi.fn();
+  tab.addEventListener('click', turn);
+  document.body.append(tab);
+  const { result } = renderHook(useGo);
+  result.current({ path: '/engine/overview', via: '.tab', row: '.row' });
+  act(() => void vi.advanceTimersByTime(500));
+  const { press } = addRow();
+  act(() => void vi.advanceTimersByTime(500));
+  expect(turn).toHaveBeenCalledOnce();
+  expect(press).toHaveBeenCalledOnce();
+});
+
+it('goes on waiting while the key of the jump is still held down', () => {
+  const { result } = renderHook(useGo);
+  result.current({ path: '/engine/plan', row: '.row' });
+  fireEvent.keyDown(document.body, { key: 'Enter', repeat: true });
+  const { press } = addRow();
+  act(() => void vi.advanceTimersByTime(500));
+  expect(press).toHaveBeenCalledOnce();
+});
+
+it('lets a newer jump from another screen end the wait', () => {
+  renderHook(useGo).result.current({ path: '/engine/plan', row: '.row' });
+  renderHook(useGo).result.current({ path: '/life' });
+  const { press } = addRow();
+  act(() => void vi.advanceTimersByTime(5000));
   expect(press).not.toHaveBeenCalled();
 });
 

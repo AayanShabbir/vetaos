@@ -23,6 +23,8 @@ const PLAN = 26;
 const DONE = 42;
 const BETWEEN = 20;
 const LETTER = 7.25;
+/** Padding and border of the smallest block. */
+const LEAST = 14;
 const STUB = 5;
 const SIDES = [
   { id: 'you', name: 'You' },
@@ -33,12 +35,14 @@ const SIDES = [
 const KEY: ReadonlyArray<readonly [Outcome, string]> = [
   ['on time', 'M4 1V15M8 1V15M12 1V15'],
   ['late', 'M1 1C1 8 7 8 7 15M5 1C5 8 11 8 11 15M9 1C9 8 15 8 15 15'],
-  ['cut short', 'M4 1V15M8 1V8M12 1V8'],
-  ['not done', 'M4 1V8M8 1V8M12 1V8'],
+  ['cut short', 'M4 1V15M8 1V6M12 1V6'],
+  ['not done', 'M4 1V8M8 1V8M12 1V8M2 8.5H14'],
   ['not planned', 'M2 9H14V15H2Z'],
-  ['runs', 'M4 1V15M8 1V15M12 1V5'],
-  ['ahead', 'M4 1V3M4 6V8M4 11V13M8 1V3M8 6V8M8 11V13M12 1V3M12 6V8M12 11V13'],
+  ['runs', 'M4 1V15M8 1V15M12 1V4'],
+  ['ahead', 'M4 1V11M8 1V11M12 1V11'],
 ];
+
+const missed = (block: DayBlock) => Number(block.outcome === 'not done');
 
 /** The hero. Threads run from the plan down to what happened. */
 export function DayLoom({
@@ -66,9 +70,10 @@ export function DayLoom({
     left: x(from),
     width: Math.max(3, (to - from) * hour - 1),
   });
-  /** A word that is cut to one letter says nothing. The readout has every name in full. */
-  const fits = (text: string, [from, to]: Span, least = text.length) =>
-    ((to - from) * hour - 15) / LETTER >= least ? text : null;
+  const room = ([from, to]: Span) => Math.floor(((to - from) * hour - 15) / LETTER);
+  /** Cut to one letter a name says nothing. The readout has every name in full. */
+  const fits = (text: string, span: Span) =>
+    room(span) >= Math.min(STUB, text.length) ? text : null;
   const watch = (id: string) => ({
     onPointerEnter: () => setPicked(id),
     onPointerLeave: () => setPicked(null),
@@ -98,24 +103,41 @@ export function DayLoom({
                   <line className={styles.rail} x1={gutter} x2={box.width} y1={end} y2={end} />
                   {blocks
                     .filter((block) => block.side === side.id && block.plan)
+                    // What was not done ends on a clean edge, in front of what leans past it.
+                    .sort((a, b) => missed(a) - missed(b))
                     .map((block) => (
-                      <path
-                        key={block.id}
-                        className={styles.threads}
-                        data-outcome={block.outcome}
-                        data-on={block.id === picked || undefined}
-                        style={
-                          { '--thread': TONE_COLOR[OUTCOME_TONE[block.outcome]] } as CSSProperties
-                        }
-                        d={threads(block, now)
-                          .map(({ from, to, reach }) => {
-                            const low = start + (end - start) * reach;
-                            const bend = (start + low) / 2;
-                            const [a, b] = [x(from).toFixed(1), x(to).toFixed(1)];
-                            return `M${a} ${start}C${a} ${bend} ${b} ${bend} ${b} ${low}`;
-                          })
-                          .join('')}
-                      />
+                      <g key={block.id}>
+                        {missed(block) ? (
+                          <rect
+                            className={styles.mask}
+                            x={x(block.plan![0]) - 4}
+                            y={start + 1}
+                            width={(block.plan![1] - block.plan![0]) * hour + 8}
+                            height={(end - start) / 2 + 24}
+                          />
+                        ) : null}
+                        <path
+                          className={styles.threads}
+                          data-outcome={block.outcome}
+                          data-on={block.id === picked || undefined}
+                          style={
+                            { '--thread': TONE_COLOR[OUTCOME_TONE[block.outcome]] } as CSSProperties
+                          }
+                          d={threads(block, now)
+                            .map(({ from, to, reach }) => {
+                              const low = start + (end - start) * reach;
+                              const bend = (start + low) / 2;
+                              const [a, b] = [x(from).toFixed(1), x(to).toFixed(1)];
+                              return `M${a} ${start}C${a} ${bend} ${b} ${bend} ${b} ${low}`;
+                            })
+                            .join('')
+                            .concat(
+                              missed(block)
+                                ? `M${x(block.plan![0])} ${(start + end) / 2}H${x(block.plan![1])}`
+                                : '',
+                            )}
+                        />
+                      </g>
                     ))}
                 </g>
               );
@@ -172,6 +194,9 @@ export function DayLoom({
                       ...watch(block.id),
                     };
                     const { plan, real } = block;
+                    // Nothing has happened to the right of now, so a running block is named there.
+                    const beside =
+                      block.outcome === 'runs' && real && room(real) < block.title.length;
                     return (
                       <div key={block.id}>
                         {plan && real ? (
@@ -182,7 +207,7 @@ export function DayLoom({
                             aria-hidden="true"
                             {...watch(block.id)}
                           >
-                            {fits(block.title, plan!, Math.min(STUB, block.title.length))}
+                            {fits(block.title, plan)}
                           </span>
                         ) : null}
                         {real ? (
@@ -191,10 +216,8 @@ export function DayLoom({
                             className={styles.done}
                             style={{ top: down, height: DONE, ...place(...real) }}
                           >
-                            <span>
-                              {fits(block.title, real, Math.min(STUB, block.title.length))}
-                            </span>
-                            <small>{fits(blockTag(block), real)}</small>
+                            <span>{beside ? null : fits(block.title, real)}</span>
+                            <small>{beside ? null : blockTag(block, room(real))}</small>
                           </ActionButton>
                         ) : (
                           <ActionButton
@@ -202,9 +225,23 @@ export function DayLoom({
                             className={styles.plan}
                             style={{ top, height: PLAN, ...place(...plan!) }}
                           >
-                            {fits(block.title, plan!, Math.min(STUB, block.title.length))}
+                            {fits(block.title, plan!)}
                           </ActionButton>
                         )}
+                        {beside ? (
+                          <span
+                            className={styles.beside}
+                            style={{
+                              top: down,
+                              height: DONE,
+                              left: Math.max(x(real[1]), x(real[0]) + LEAST) + 8,
+                            }}
+                            aria-hidden="true"
+                          >
+                            {block.title}
+                            <small>runs</small>
+                          </span>
+                        ) : null}
                         {block.outcome === 'not done' ? (
                           <span
                             className={styles.missed}
