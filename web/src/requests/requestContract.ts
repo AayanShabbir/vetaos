@@ -11,7 +11,7 @@ export type RunUsage = {
 };
 
 /** The sum of the runs that said what they used, and how many did not. */
-type UsageTotal = { known: number | null; unknown_runs: number };
+export type UsageTotal = { known: number | null; unknown_runs: number };
 
 export type RequestUsage = {
   tokens_in: UsageTotal;
@@ -85,6 +85,38 @@ export type RequestEvent = {
   payload: Record<string, unknown> | null;
 };
 
+export type EngineTool = {
+  harness: string;
+  enabled: boolean;
+  version: string | null;
+  queued: number;
+  last_run_at: string | null;
+  last_run_ok: boolean | null;
+  last_error: string | null;
+};
+
+export type EngineTools = { tools: EngineTool[] };
+
+export type UsageDayTotal = {
+  day: string;
+  harness: string;
+  model: string | null;
+  runs: number;
+  tokens_in: UsageTotal;
+  tokens_out: UsageTotal;
+  tokens_cached: UsageTotal;
+  cost_usd: UsageTotal;
+  cost_sources: string[];
+};
+
+export type UsageDaily = {
+  days: number;
+  from: string;
+  to: string;
+  longest_run_seconds: number | null;
+  totals: UsageDayTotal[];
+};
+
 export type RequestPage = { requests: RequestRow[]; next: string | null };
 export type RequestBatch = { events: RequestEvent[]; after: string | null; ended: boolean };
 
@@ -115,6 +147,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 const isText: Check = (value) => typeof value === 'string' && value.trim().length > 0;
+const isShortText: Check = (value) => typeof value === 'string' && isText(value) && value.length <= 256;
+const isDay: Check = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+};
 const isString: Check = (value) => typeof value === 'string';
 const isBoolean: Check = (value) => typeof value === 'boolean';
 const isCount: Check = (value) => Number.isSafeInteger(value) && (value as number) >= 0;
@@ -294,6 +332,54 @@ export function parseResultReply(raw: unknown, requestId: string): Reply<Request
     });
     return result.request_id === requestId ? result : invalid();
   });
+}
+
+const TOOL_CHECKS: Checks = {
+  harness: isText,
+  enabled: isBoolean,
+  version: orNull(isShortText),
+  queued: isCount,
+  last_run_at: orNull(isUtcInstant),
+  last_run_ok: orNull(isBoolean),
+  last_error: orNull(isShortText),
+};
+
+const DAILY_TOTAL_CHECKS: Checks = {
+  day: isDay,
+  harness: isText,
+  model: orNull(isShortText),
+  runs: isCount,
+  tokens_in: totalOf(isCount),
+  tokens_out: totalOf(isCount),
+  tokens_cached: totalOf(isCount),
+  cost_usd: totalOf(isAmount),
+  cost_sources: (sources) => Array.isArray(sources) && sources.every(isText),
+};
+
+export function parseToolsReply(raw: unknown): Reply<EngineTools> {
+  return parseReply(raw, { tools: Array.isArray }, (body) => ({
+    tools: (body.tools as unknown[]).map((tool) => parse<EngineTool>(tool, TOOL_CHECKS)),
+  }));
+}
+
+export function parseUsageReply(raw: unknown): Reply<UsageDaily> {
+  return parseReply(
+    raw,
+    {
+      days: (days) => isCount(days) && (days as number) >= 1 && (days as number) <= 400,
+      from: isDay,
+      to: isDay,
+      longest_run_seconds: orNull(isAmount),
+      totals: Array.isArray,
+    },
+    (body) => ({
+      days: body.days as number,
+      from: body.from as string,
+      to: body.to as string,
+      longest_run_seconds: body.longest_run_seconds as number | null,
+      totals: (body.totals as unknown[]).map((item) => parse<UsageDayTotal>(item, DAILY_TOTAL_CHECKS)),
+    }),
+  );
 }
 
 export function parseWatchReply(raw: unknown): Reply<RequestBatch> {

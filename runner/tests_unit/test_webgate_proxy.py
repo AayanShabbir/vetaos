@@ -1,8 +1,11 @@
 """The proxy forwards a report run's request to the web gate and refuses everything else."""
 import http.server
 import importlib.util
+import os
 import socket
+import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -20,7 +23,7 @@ def _load_proxy():
 
 class _Gate(http.server.BaseHTTPRequestHandler):
     def _answer(self):
-        self.server.seen.append((self.command, self.path, dict(self.headers)))
+        self.server.seen.append((self.command, self.path, self.headers))  # names match in any case
         body = self.server.body
         self.send_response(self.server.status)
         self.send_header("Content-Type", "application/json")
@@ -53,11 +56,49 @@ def gate():
     server.server_close()
 
 
+# Set to the Rust program to run the same tests against it.
+BIN = os.environ.get("VETA_PROXY_BIN")
+
+
+class _RustProxy:
+    def __init__(self, process):
+        self.process = process
+
+    def shutdown(self):
+        self.process.kill()
+        self.process.wait()
+
+    def server_close(self):
+        pass
+
+
+def _start_rust(webgate_url, engine_url):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    process = subprocess.Popen([BIN], env={
+        "PROXY_BIND": "127.0.0.1", "PROXY_PORT": str(port),
+        "PROXY_ALLOWED_HOSTS": "",
+        "PROXY_ENGINE_URL": engine_url or "", "PROXY_WEBGATE_URL": webgate_url or "",
+    })
+    for _ in range(250):
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+            return _RustProxy(process), port
+        except OSError:
+            time.sleep(0.02)
+    process.kill()
+    process.wait()
+    pytest.fail("the proxy did not start")
+
+
 def _proxy(gate=None, url=None, engine_url=None):
-    module = _load_proxy()
     webgate_url = url if url is not None else (
         f"http://127.0.0.1:{gate.server_address[1]}" if gate is not None else None
     )
+    if BIN:
+        return _start_rust(webgate_url, engine_url)
+    module = _load_proxy()
     server = _serve(module.make_server(set(), "127.0.0.1", 0, engine_url=engine_url,
                                        webgate_url=webgate_url))
     return server, server.server_address[1]
@@ -167,6 +208,8 @@ def test_requests_that_are_not_a_gate_get_are_refused(gate, raw):
 
 
 def test_gate_request_rules_without_sockets():
+    if BIN:
+        pytest.skip("the rules are tested inside the Rust program")
     module = _load_proxy()
     webgate = module.parse_webgate("http://Gate.test:7819/")
     assert webgate == ("http", "gate.test", 7819, "")

@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createRequestAdapter, type DesktopRequestBridge, type WatchUpdate } from './requestAdapter';
-import { parseListReply, parseRequestReply, parseResultReply, parseWatchReply } from './requestContract';
+import {
+  parseListReply,
+  parseRequestReply,
+  parseResultReply,
+  parseToolsReply,
+  parseUsageReply,
+  parseWatchReply,
+} from './requestContract';
 
 const T0 = Date.parse('2026-12-23T10:00:00.000Z');
 const FETCHED = '2026-12-23T10:00:00.000Z';
@@ -44,6 +51,40 @@ const DETAIL = {
 };
 const EVENT = { run_id: 'run-1', seq: 1, type: 'output', state: null, at: FETCHED, payload: { data: 'hi' } };
 const listReply = (rows: unknown[] = [ROW]) => ({ state: 'live', fetched_at: FETCHED, requests: rows, next: null });
+const TOOL = {
+  harness: 'claude',
+  enabled: true,
+  version: '2.1.357',
+  queued: 1,
+  last_run_at: FETCHED,
+  last_run_ok: false,
+  last_error: 'no_memory',
+};
+const USAGE_TOTAL = {
+  day: '2026-12-23',
+  harness: 'claude',
+  model: 'claude-sonnet-4-5-20250929',
+  runs: 2,
+  tokens_in: { known: 100, unknown_runs: 1 },
+  tokens_out: { known: 50, unknown_runs: 0 },
+  tokens_cached: { known: 50, unknown_runs: 1 },
+  cost_usd: { known: 0.1, unknown_runs: 1 },
+  cost_sources: ['claude_result'],
+};
+const USAGE = {
+  days: 30,
+  from: '2026-11-24',
+  to: '2026-12-23',
+  longest_run_seconds: 120,
+  totals: [USAGE_TOTAL],
+};
+const toolsReply = (tools: unknown[] = [TOOL]) => ({ state: 'live', fetched_at: FETCHED, tools });
+const usageReply = (overrides: Record<string, unknown> = {}) => ({
+  state: 'live',
+  fetched_at: FETCHED,
+  ...USAGE,
+  ...overrides,
+});
 
 function setup(overrides: Partial<Record<keyof DesktopRequestBridge, unknown>> = {}) {
   const clock = { now: T0 };
@@ -98,6 +139,39 @@ describe('request contract', () => {
       parseWatchReply({ state: 'live', fetched_at: FETCHED, events: [{ ...EVENT, seq: '1' }], after: null, ended: false }),
     ).toThrow(TypeError);
   });
+
+  it('accepts tool status and daily usage, and rejects a bad row or window', () => {
+    expect(parseToolsReply(toolsReply())).toEqual({
+      state: 'live',
+      fetched_at: FETCHED,
+      data: { tools: [TOOL] },
+    });
+    expect(parseUsageReply(usageReply())).toEqual({
+      state: 'live',
+      fetched_at: FETCHED,
+      data: USAGE,
+    });
+    for (const bad of [
+      toolsReply([{ ...TOOL, extra: true }]),
+      toolsReply([{ ...TOOL, enabled: 'yes' }]),
+      toolsReply([{ ...TOOL, last_error: 'e'.repeat(257) }]),
+      toolsReply([{ ...TOOL, last_run_at: 'now' }]),
+    ]) {
+      expect(() => parseToolsReply(bad)).toThrow(TypeError);
+    }
+    for (const bad of [
+      usageReply({ extra: 1 }),
+      usageReply({ days: 0 }),
+      usageReply({ days: 401 }),
+      usageReply({ from: '2026-02-30' }),
+      usageReply({ longest_run_seconds: -1 }),
+      usageReply({ totals: [{ ...USAGE_TOTAL, tokens_in: { known: 1 } }] }),
+      usageReply({ totals: [{ ...USAGE_TOTAL, model: 'm'.repeat(257) }] }),
+      { ...usageReply(), state: 'accepted' },
+    ]) {
+      expect(() => parseUsageReply(bad)).toThrow(TypeError);
+    }
+  });
 });
 
 describe('request adapter', () => {
@@ -129,6 +203,26 @@ describe('request adapter', () => {
     read.mockResolvedValue({ state: 'live', fetched_at: FETCHED, request: DETAIL });
     clock.now = T0 + 1001;
     expect(await adapter.read('req-1')).toMatchObject({ state: 'old', fetched_at: FETCHED });
+  });
+
+  it('does not refill lastRead from a read started before access was denied', async () => {
+    let release!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce(listReply())
+      .mockReturnValueOnce(pending)
+      .mockResolvedValue({ state: 'unreachable' });
+    const create = vi.fn().mockResolvedValue({ state: 'denied' });
+    const { adapter } = setup({ list, create });
+    await adapter.list();
+    const slow = adapter.list();
+    await adapter.create({} as never);
+    release(listReply());
+    expect(await slow).toMatchObject({ state: 'live' });
+    expect(await adapter.list()).toMatchObject({ state: 'unreachable', last: null });
   });
 
   it('drops earlier data when access is denied', async () => {
@@ -183,6 +277,29 @@ describe('request adapter', () => {
     await adapter.watch('req-1', (update) => updates.push(update), new AbortController().signal);
     expect(watch.mock.calls.map((args) => args[1])).toEqual([null, 'run-1:1', 'run-1:1']);
     expect(updates.map((update) => update.state)).toEqual(['live', 'unreachable', 'live']);
+  });
+
+  it('reads tool status and daily usage, and invents nothing on a bad or unreachable reply', async () => {
+    const tools = vi.fn().mockResolvedValueOnce(toolsReply()).mockResolvedValueOnce({ state: 'unavailable' });
+    const usage = vi
+      .fn()
+      .mockResolvedValueOnce(usageReply())
+      .mockResolvedValueOnce(usageReply())
+      .mockResolvedValueOnce({ state: 'live', fetched_at: FETCHED, days: 30 });
+    const { adapter } = setup({ tools, usage });
+    expect(await adapter.tools()).toEqual({
+      state: 'live',
+      fetched_at: FETCHED,
+      data: { tools: [TOOL] },
+    });
+    expect(await adapter.tools()).toEqual({
+      state: 'unavailable',
+      last: { state: 'old', fetched_at: FETCHED, data: { tools: [TOOL] } },
+    });
+    expect(await adapter.usage()).toEqual({ state: 'live', fetched_at: FETCHED, data: USAGE });
+    expect(await adapter.usage(7)).toEqual({ state: 'live', fetched_at: FETCHED, data: USAGE });
+    expect(await adapter.usage(30)).toEqual({ state: 'unavailable', last: null });
+    expect(usage.mock.calls).toEqual([[null], [7], [30]]);
   });
 
   it('stops watching when aborted or refused', async () => {

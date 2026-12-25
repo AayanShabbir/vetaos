@@ -34,7 +34,27 @@ def _hash_entries(entries) -> str:
     return digest.hexdigest()
 
 
-def snapshot_tree(root) -> str:
+class Snapshot:
+    """Digest of a tree plus its per-path entries, so a changed tree can name its entries."""
+
+    def __init__(self, digest: str, entries):
+        self.digest = digest
+        self.entries = {rel: (kind, payload) for rel, kind, payload in entries}
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, Snapshot) and self.digest == other.digest
+
+
+def _changed_names(before: Snapshot, after: Snapshot) -> List[str]:
+    names = set()
+    for entries, other in ((before.entries, after.entries), (after.entries, before.entries)):
+        for rel, entry in entries.items():
+            if other.get(rel) != entry:
+                names.add(rel)
+    return sorted(names)
+
+
+def snapshot_tree(root) -> Snapshot:
     """sha256 over the sorted relative paths and contents of a directory tree.
 
     Uses lstat only, reads regular files with O_NOFOLLOW|O_NONBLOCK and bounds the total read.
@@ -58,6 +78,9 @@ def snapshot_tree(root) -> str:
             except OSError as exc:
                 raise ScopeViolation(f"cannot lstat {rel}: {exc.strerror or exc}") from exc
             mode = info.st_mode
+            # git status refreshes this index after the work tree is made writable; host git reads git-host only.
+            if not rel_dir and name == "index" and stat.S_ISREG(mode):
+                continue
             if stat.S_ISLNK(mode):
                 try:
                     target = os.readlink(path)
@@ -99,7 +122,7 @@ def snapshot_tree(root) -> str:
     if not stat.S_ISDIR(info.st_mode):
         raise ScopeViolation("snapshot root is not a folder")
     walk(root, "")
-    return _hash_entries(entries)
+    return Snapshot(_hash_entries(entries), entries)
 
 
 def precheck_tree(work_dir) -> None:
@@ -228,11 +251,15 @@ def git_status_paths(work_dir, git_dir=None) -> List[str]:
     return parse_porcelain_z(proc.stdout)
 
 
-def check_scope(work_dir, paths: List[str], snapshot_before: str, git_dir=None) -> None:
+def check_scope(work_dir, paths: List[str], snapshot_before: Snapshot, git_dir=None) -> None:
     work = Path(work_dir)
     precheck_tree(work)
-    if snapshot_tree(work / ".git") != snapshot_before:
-        raise ScopeViolation("git tree changed")
+    after = snapshot_tree(work / ".git")
+    if after != snapshot_before:
+        names = _changed_names(snapshot_before, after)
+        shown = ", ".join(names[:20])
+        more = f" (+{len(names) - 20} more)" if len(names) > 20 else ""
+        raise ScopeViolation(f"git tree changed: {shown}{more}" if names else "git tree changed")
     escaping = find_escaping_symlinks(work)
     if escaping:
         raise ScopeViolation(f"symlink escapes the work dir: {escaping[0]}")

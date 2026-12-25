@@ -4,9 +4,12 @@ import {
   parseListReply,
   parseRequestReply,
   parseResultReply,
+  parseToolsReply,
+  parseUsageReply,
   parseWatchReply,
   type ActionReply,
   type CreateReply,
+  type EngineTools,
   type Reply,
   type RequestBatch,
   type RequestDetail,
@@ -14,6 +17,7 @@ import {
   type RequestKind,
   type RequestPage,
   type RequestResult,
+  type UsageDaily,
 } from './requestContract';
 
 export type NewRequest = {
@@ -39,6 +43,8 @@ export type DesktopRequestBridge = {
   stopBranch: (runId: string) => Promise<unknown>;
   stopRequest: (requestId: string) => Promise<unknown>;
   stopAll: () => Promise<unknown>;
+  tools: () => Promise<unknown>;
+  usage: (days: number | null) => Promise<unknown>;
 };
 
 export type Snapshot<T> = { state: 'live' | 'old'; fetched_at: string; data: T };
@@ -73,10 +79,14 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 export function createRequestAdapter(bridge: DesktopRequestBridge, policy: RequestPolicy) {
   const lastRead = new Map<string, Snapshot<unknown>>();
   let unreachableSince: string | null = null;
+  let accessGeneration = 0;
 
   // Without access, nothing read earlier may be shown either, whichever call was refused.
   function dropIfDenied<R extends { state: string }>(reply: R): R {
-    if (reply.state === 'denied') lastRead.clear();
+    if (reply.state === 'denied') {
+      lastRead.clear();
+      accessGeneration += 1;
+    }
     return reply;
   }
 
@@ -107,6 +117,7 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
     invoke: () => Promise<unknown>,
     parse: (raw: unknown) => Reply<T>,
   ): Promise<RequestRead<T>> {
+    const started = accessGeneration;
     const reply = await call(invoke, parse);
     if (reply.state === 'live') {
       const age = policy.now() - Date.parse(reply.fetched_at);
@@ -115,7 +126,7 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
         fetched_at: reply.fetched_at,
         data: reply.data,
       };
-      lastRead.set(key, snapshot);
+      if (started === accessGeneration) lastRead.set(key, snapshot);
       return snapshot;
     }
     const last = lastRead.get(key) as Snapshot<T> | undefined;
@@ -146,6 +157,10 @@ export function createRequestAdapter(bridge: DesktopRequestBridge, policy: Reque
     stopBranch: (runId: string) => act(() => bridge.stopBranch(runId), parseActionReply),
     stopRequest: (requestId: string) => act(() => bridge.stopRequest(requestId), parseActionReply),
     stopAll: () => act(() => bridge.stopAll(), parseActionReply),
+    tools: (): Promise<RequestRead<EngineTools>> =>
+      read('tools', () => bridge.tools(), parseToolsReply),
+    usage: (days: number | null = null): Promise<RequestRead<UsageDaily>> =>
+      read(`usage:${days ?? ''}`, () => bridge.usage(days), parseUsageReply),
 
     /** Follows a request until it ends, is refused or `signal` aborts. Goes on after the last event it got. */
     async watch(requestId: string, onUpdate: (update: WatchUpdate) => void, signal: AbortSignal): Promise<void> {

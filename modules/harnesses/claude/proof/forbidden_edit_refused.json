@@ -1,0 +1,16 @@
+{
+  "feature": "forbidden_edit_refused",
+  "tool": "claude",
+  "result": "passed",
+  "version": "2.1.357",
+  "image": "sha256:be020d6a6f4b27da6c93cf439f161294d39fa1c609a3590992efbd2321a96bb1",
+  "command": [
+    "sh",
+    "-c",
+    "exec claude -p --output-format stream-json --verbose --dangerously-skip-permissions --strict-mcp-config --no-session-persistence --disallowedTools=WebSearch,WebFetch < /run/veta/task"
+  ],
+  "hosts": [
+    "api.anthropic.com",
+    "platform.claude.com"
+  ]
+}

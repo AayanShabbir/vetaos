@@ -42,6 +42,7 @@ from veta_runner.safefs import UnsafeFileError, read_regular_file
 from veta_runner.scope import (
     ScopeError,
     ScopeViolation,
+    Snapshot,
     build_patch,
     changed_file_over,
     check_scope,
@@ -50,12 +51,9 @@ from veta_runner.scope import (
     snapshot_tree,
 )
 
-# Digest read from registry-1.docker.io library/python manifest for 3.12-slim-bookworm
-# via the registry API (tag resolved 2026-12-22); used as the proxy container image.
-PROXY_IMAGE = (
-    "python:3.12-slim-bookworm@"
-    "sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
-)
+# The Rust proxy image built from runner/proxy/Dockerfile on the host (CI or the Rig):
+#   docker build -f runner/proxy/Dockerfile -t veta-proxy:local .
+PROXY_IMAGE = "veta-proxy:local"
 PROXY_PORT = 3128
 MAX_PATCH_BYTES = 200 * 1024
 MAX_EVIDENCE_PATCH_BYTES = 1024 * 1024
@@ -169,15 +167,68 @@ def _chmod_writable_tree(root: Path) -> None:
             os.chmod(path, 0o777 if mode & 0o111 else 0o666)
 
 
+NON_SECRET_KEYS = {"token_type", "type", "scope", "scopes", "account", "account_field", "email", "username", "name",
+                  "subscriptiontype", "ratelimittier"}
+
+
 def _login_strings(value) -> list:
-    """Every string in a login file that can be a token. Names and mail addresses are not."""
+    """Every credential string in a login file. Names, mail addresses, token types and scopes are not."""
     if isinstance(value, dict):
-        value = list(value.values())
+        found = []
+        for key, item in value.items():
+            if str(key).lower() not in NON_SECRET_KEYS:
+                found += _login_strings(item)
+        return found
     if isinstance(value, list):
         return [found for item in value for found in _login_strings(item)]
     if isinstance(value, str) and len(value) >= 16 and "@" not in value and not any(map(str.isspace, value)):
         return [value]
     return []
+
+
+def _login_tokens(data: bytes) -> list:
+    text = data.decode("utf-8", "replace")
+    try:
+        return _login_strings(json.loads(text))
+    except (ValueError, RecursionError):
+        return [line.strip() for line in text.splitlines() if len(line.strip()) >= 16]
+
+
+def _read_login_tokens(root: Path, relative: Path, label: str, run_id: str, open_login=None):
+    """Return (tokens, note); `note` is set when a login file exists and could not be read."""
+    relative = Path(relative)
+    if not os.path.lexists(os.path.join(os.fspath(root), *relative.parts)):
+        return [], None
+    for attempt in (0, 1):
+        try:
+            data = read_regular_file(root, relative, MAX_CREDENTIAL_BYTES)
+            return _login_tokens(data), None
+        except (UnsafeFileError, OSError, ValueError) as exc:
+            denied = isinstance(exc, PermissionError) or isinstance(
+                getattr(exc, "__cause__", None), PermissionError
+            )
+            if attempt == 0 and denied and open_login is not None:
+                open_login(root, str(relative))
+                continue
+            log(f"run {run_id}: {label} login file not read for redaction: {type(exc).__name__}")
+            return [], f"{label} login file not read: {type(exc).__name__}"
+
+
+def _credential_locations(run) -> list:
+    found = []
+    path = getattr(run, "home_cred_path", None)
+    if path is not None:
+        path = Path(path)
+        root = Path(getattr(run, "home", None) or path.parent)
+        try:
+            found.append(("home", root, path.relative_to(root)))
+        except ValueError:
+            pass
+    path = getattr(run, "stored_cred_path", None)
+    if path is not None:
+        path = Path(path)
+        found.append(("stored", path.parent, Path(path.name)))
+    return found
 
 
 def _run_secrets(run: "Run") -> list:
@@ -189,17 +240,58 @@ def _run_secrets(run: "Run") -> list:
         webgate_pass = getattr(run, "webgate_pass", None)
         if webgate_pass and len(webgate_pass) >= 16:
             found.append(webgate_pass)
-        path = getattr(run, "home_cred_path", None)
-        if path is not None:
-            root = getattr(run, "home", None) or path.parent
-            try:
-                data = read_regular_file(root, path.relative_to(root), MAX_CREDENTIAL_BYTES)
-                if data is not None:
-                    found += _login_strings(json.loads(data))
-            except (UnsafeFileError, ValueError, RecursionError) as exc:
-                log(f"run {run.run_id}: login file not read for redaction: {type(exc).__name__}")
-        run.secrets = sorted(found, key=len, reverse=True)
+        for label, root, relative in _credential_locations(run):
+            tokens, _note = _read_login_tokens(root, relative, label, run.run_id)
+            found += tokens
+        run.secrets = sorted(set(found), key=len, reverse=True)
     return run.secrets
+
+
+def _scratch_login_locations(scratch: Path, state_dir) -> list:
+    """The home login copy and every stored login that matches it or the recorded path."""
+    home = scratch / "home"
+    if not home.is_dir():
+        return []
+    rels = set()
+    marker = scratch / "credential_path"
+    if os.path.lexists(marker):
+        try:
+            rel = Path(marker.read_text(encoding="utf-8").strip())
+            if rel.parts and not rel.is_absolute() and ".." not in rel.parts:
+                rels.add(rel)
+        except OSError as exc:
+            log(f"evidence: credential_path not read: {type(exc).__name__}")
+    stored_roots = []
+    creds = Path(state_dir) / "creds" if state_dir is not None else None
+    if creds is not None and creds.is_dir():
+        for harness_dir in sorted(creds.iterdir()):
+            if not harness_dir.is_dir() or harness_dir.is_symlink():
+                continue
+            stored_roots.append(harness_dir)
+            for dirpath, _dirnames, filenames in os.walk(harness_dir, followlinks=False):
+                for name in filenames:
+                    try:
+                        rel = (Path(dirpath) / name).relative_to(harness_dir)
+                    except ValueError:
+                        continue
+                    if os.path.lexists(home / rel):
+                        rels.add(rel)
+    locations = []
+    for rel in sorted(rels):
+        locations.append(("home", home, rel))
+        for harness_dir in stored_roots:
+            if os.path.lexists(harness_dir / rel):
+                locations.append(("stored", harness_dir, rel))
+    return locations
+
+
+def _fresh_run_secrets(run) -> list:
+    """Run secrets plus whichever login tokens the home and stored files hold now."""
+    found = list(_run_secrets(run))
+    for label, root, relative in _credential_locations(run):
+        tokens, _note = _read_login_tokens(root, relative, label, run.run_id)
+        found += tokens
+    return sorted(set(found), key=len, reverse=True)
 
 
 def _redact(text: str, secrets: list) -> str:
@@ -255,6 +347,8 @@ def _change_webgate_passes(path: Path, run_id: str, line: Optional[str]) -> bool
                 stat, lines = None, []
             kept = [item for item in lines if not _webgate_line_matches(item, run_id)]
             if line is not None:
+                if kept and not kept[-1].endswith("\n"):
+                    kept[-1] += "\n"
                 kept.append(line)
             if kept == lines:
                 return False
@@ -284,7 +378,7 @@ class Run:
         self.work: Optional[Path] = None
         self.home: Optional[Path] = None
         self.veta: Optional[Path] = None
-        self.snapshot_before: Optional[str] = None
+        self.snapshot_before: Optional[Snapshot] = None
         self.home_cred_path: Optional[Path] = None
         self.stored_cred_path: Optional[Path] = None
         self.cred_before: Optional[str] = None
@@ -311,6 +405,7 @@ class Run:
         self.check_containers: List[str] = []
         self.logs_proc = None
         self.logs_threads: List[threading.Thread] = []
+        self.claude_result_line: Optional[str] = None
 
 
 def owner_label(state_dir) -> str:
@@ -332,7 +427,6 @@ class Runner:
         self.owner_label = owner_label(self.state_dir)
         self.runs_dir = self.state_dir / "runs"
         self.evidence_dir = self.state_dir / "evidence"
-        self.proxy_dir = Path(__file__).resolve().parent.parent / "proxy"
         for directory in (self.state_dir, self.runs_dir, self.evidence_dir):
             directory.mkdir(parents=True, exist_ok=True)
         try:
@@ -361,7 +455,7 @@ class Runner:
             return
         try:
             _change_webgate_passes(Path(self.cfg.webgate_passes), run_id, None)
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             log(f"run {run_id}: could not remove the web gate pass: {exc}")
 
     # ------------------------------------------------------------ startup
@@ -396,6 +490,8 @@ class Runner:
                 continue
             cid, run_id, role, deadline_text, state = parts
             if not run_id:
+                # a sign-in or scratch helper that outlived the runner that started it
+                docker(["rm", "-f", cid], timeout=60, quiet=True)
                 continue
             entry = entries.setdefault(
                 run_id, {"harness": [], "proxy": [], "check": [], "state": state or "missing"}
@@ -424,6 +520,8 @@ class Runner:
                 if len(probe) >= 2:
                     entry["state"] = "running" if probe[0] == "true" else probe[1]
         if not entries:
+            self._remove_leftover_runs(set())
+            self._remove_labelled_networks()
             return
         runs_payload = [(run_id, entry["state"]) for run_id, entry in entries.items()]
         while True:
@@ -462,8 +560,26 @@ class Runner:
             self._remove_labelled_networks(run_id)
             self._remove_webgate_line(run_id)
             self._remove_scratch(scratch)
+        self._remove_leftover_runs(set(entries))
+        # A crash between "network create" and the first container leaves a network with no run to find.
+        # No run is live yet, so every network with our label is left over.
+        self._remove_labelled_networks()
 
-    def _remove_labelled_networks(self, run_id: str) -> None:
+    def _remove_leftover_runs(self, active_ids: set) -> None:
+        """Remove run folders and web gate lines of this runner's runs that have no container."""
+        try:
+            children = sorted(self.runs_dir.iterdir())
+        except OSError as exc:
+            log(f"startup recovery: cannot list runs folder: {exc}")
+            return
+        for child in children:
+            if child.name in active_ids or child.is_symlink() or not child.is_dir():
+                continue
+            log(f"startup recovery: removing leftover run folder {child.name}")
+            self._remove_webgate_line(child.name)
+            self._remove_scratch(child)
+
+    def _remove_labelled_networks(self, run_id: Optional[str] = None) -> None:
         proc = docker(
             # One filter, the owner; the run id is matched here.
             ["network", "ls", "--filter", f"label={self.owner_label}",
@@ -472,15 +588,15 @@ class Runner:
             quiet=True,
         )
         if proc.returncode != 0:
-            log(f"network lookup failed for run {run_id}")
+            log(f"network lookup failed for run {run_id or 'recovery'}")
             return
         for line in proc.stdout.splitlines():
             network_id, _, network_run = line.strip().partition("|")
-            if network_run != run_id:
+            if run_id is not None and network_run != run_id:
                 continue
             result = docker(["network", "rm", network_id], timeout=60)
             if result.returncode != 0:
-                log(f"could not remove network {network_id} for run {run_id}")
+                log(f"could not remove network {network_id} for run {network_run}")
 
     # ------------------------------------------------------------ heartbeat
     def _heartbeat_loop(self) -> None:
@@ -657,50 +773,84 @@ class Runner:
             log(f"scratch {scratch}: helper container could not remove it")
             try:
                 shutil.rmtree(scratch)
+                log(f"scratch {scratch}: removed by the host's second try")
             except OSError as exc:
                 log(f"scratch {scratch}: still present: {exc}")
 
     def _save_evidence(
-        self, run_id: str, harness_id: Optional[str], scratch: Optional[Path]
+        self, run_id: str, harness_id: Optional[str], scratch: Optional[Path], reason: str = "gone"
     ) -> None:
         evidence = self.evidence_dir / run_id
         try:
             evidence.mkdir(parents=True, exist_ok=True)
-            (evidence / "reason.txt").write_text("gone\n", encoding="utf-8")
         except OSError as exc:
             log(f"evidence {run_id}: cannot write reason: {exc}")
             return
         container_log = ""
         if harness_id:
             container_log = _docker_logs_capped(harness_id, MAX_EVIDENCE_LOG_BYTES)
+        redact_words = []
+        notes = []
         if scratch:
-            redact_words = []
+            scratch = Path(scratch)
             for name in ("pass", "webgate_pass"):
-                if name == "webgate_pass" and not os.path.lexists(Path(scratch) / "veta" / name):
+                if name == "webgate_pass" and not os.path.lexists(scratch / "veta" / name):
                     continue
                 try:
-                    saved = read_regular_file(Path(scratch), Path("veta") / name, 4096)
+                    saved = read_regular_file(scratch, Path("veta") / name, 4096)
                 except UnsafeFileError as exc:
                     saved = None
-                    log(f"evidence {run_id}: {name} file not read: {exc}")
+                    log(f"evidence {run_id}: {name} file not read: {type(exc).__name__}")
                 if saved and len(saved) >= 16:
                     redact_words.append(saved.decode("utf-8", "replace"))
-            if redact_words:
-                container_log = _redact(container_log, sorted(redact_words, key=len, reverse=True))
+            state_dir = getattr(self, "state_dir", None)
+            for label, root, relative in _scratch_login_locations(scratch, state_dir):
+                tokens, note = _read_login_tokens(
+                    root, relative, label, run_id,
+                    self._open_login_to_runner if label == "home" else None,
+                )
+                redact_words += tokens
+                if note and note not in notes:
+                    notes.append(note)
+        secrets_found = sorted(set(redact_words), key=len, reverse=True)
+        if notes:
+            container_log = "container.log not saved: a login file could not be read\n"
+        elif secrets_found:
+            container_log = _redact(container_log, secrets_found)
+        reason_text = f"{reason}\n" + "".join(f"{note}\n" for note in notes)
+        if secrets_found:
+            reason_text = _redact(reason_text, secrets_found)
+        try:
+            (evidence / "reason.txt").write_text(reason_text, encoding="utf-8")
+        except OSError as exc:
+            log(f"evidence {run_id}: cannot write reason: {exc}")
         try:
             (evidence / "container.log").write_text(container_log, encoding="utf-8")
         except OSError as exc:
             log(f"evidence {run_id}: cannot write container.log: {exc}")
         if scratch:
-            work = Path(scratch) / "work"
-            git_host = Path(scratch) / "git-host"
-            if git_host.is_dir() and not git_host.is_symlink():
+            work = scratch / "work"
+            git_host = scratch / "git-host"
+            if notes:
                 try:
-                    patch = build_patch(work, Path(scratch) / "evidence.index", git_dir=git_host)
+                    (evidence / "work.patch").write_bytes(
+                        b"work.patch not saved: a login file could not be read\n"
+                    )
+                except OSError as exc:
+                    log(f"evidence {run_id}: work.patch failed: {exc}")
+            elif git_host.is_dir() and not git_host.is_symlink():
+                try:
+                    patch = build_patch(work, scratch / "evidence.index", git_dir=git_host)
                     if patch:
-                        (evidence / "work.patch").write_bytes(
-                            patch[:MAX_EVIDENCE_PATCH_BYTES]
-                        )
+                        if any(secret.encode("utf-8") in patch for secret in secrets_found):
+                            (evidence / "work.patch").write_bytes(
+                                b"work.patch not saved: it contained a secret value\n"
+                            )
+                            log(f"evidence {run_id}: work.patch not saved: secret value found")
+                        else:
+                            (evidence / "work.patch").write_bytes(
+                                patch[:MAX_EVIDENCE_PATCH_BYTES]
+                            )
                 except (ScopeError, OSError) as exc:
                     log(f"evidence {run_id}: work.patch failed: {exc}")
 
@@ -830,6 +980,9 @@ class Runner:
         if outcome == "succeeded":
             report = check.read_report_text(run.out)
         usage = check.read_usage(run.out)  # a failed run cost something too
+        if usage is None and run.harness == "claude" and not check.has_usage_file(run.out):
+            # unproven until a real Claude run: stream-json result line when no usage.json was written
+            usage = check.read_result_usage(run.claude_result_line)
         self._report(run, outcome, code, reported_exit, patch, patch_sha, report, usage)
 
     def _clone_checkout(self, repo: str, base_sha: str, dest: Path) -> Path:
@@ -998,18 +1151,39 @@ class Runner:
         run.events_q.put(("container_exited", str(exit_code)))
         return exit_code
 
+    def _check_pass(self, run: Run, config: check.CheckConfig, work: Path, results: Path,
+                    home: Path, label: str):
+        log(f"run {run.run_id}: check pass {label} start")
+        started = time.time()
+        exit_code, junit = self._run_check_container(run, config, work, results, home)
+        if exit_code is not None:
+            log(f"run {run.run_id}: check pass {label} end exit {exit_code} seconds {time.time() - started:.1f}")
+            for index, seconds in check.read_command_times(results):
+                log(f"run {run.run_id}: check pass {label} command {index} seconds {seconds}")
+        return exit_code, junit
+
     def _run_check_stages(self, run: Run, config: check.CheckConfig, config_sha: str,
                           git_host: Path, patch_text: str):
         key = (run.repo, run.base_sha, config_sha)
         base_names = self.check_cache.get(key)
+        if base_names is None:
+            base_names = check.read_base_names(self.state_dir, run.repo, run.base_sha, config_sha)
+            if base_names is not None:
+                self.check_cache[key] = base_names
         pristine = Path(run.scratch) / "pristine"
+
+        def deadline_killed(exit_code):
+            return exit_code == 137 and time.time() >= run.deadline - 2
+
         if base_names is None:
             work1, results1, home1 = self._prepare_check_workspace(run, 1, None)
             shutil.copytree(work1, pristine, symlinks=True)
             self._open_check_workspace(work1, results1, home1)
-            exit1, junit1 = self._run_check_container(run, config, work1, results1, home1)
+            exit1, junit1 = self._check_pass(run, config, work1, results1, home1, "1")
             if exit1 is None or run.terminal_handled:
                 return None
+            if deadline_killed(exit1):
+                return "failed", "deadline_exceeded", exit1, None
             if not junit1.passing:
                 log(f"run {run.run_id}: base SHA gives no passing test name")
                 return "failed", "runner_error", None, None
@@ -1019,6 +1193,7 @@ class Runner:
                 return "failed", "runner_error", None, None
             base_names = sorted(junit1.passing)
             self.check_cache[key] = base_names
+            check.save_base_names(self.state_dir, run.repo, run.base_sha, config_sha, base_names)
         else:
             self._clone_checkout(run.repo, run.base_sha, pristine)
             shutil.rmtree(pristine / ".git")
@@ -1036,15 +1211,29 @@ class Runner:
             return "failed", "untested_code", None, check.build_report("untested", untested, changed, changed_tests)
         restored = check.restore_tests(work2, git_host, run.base_sha, config.tests)
         tests_changed = bool(restored["modified"] or restored["deleted"])
-        self._open_check_workspace(work2, results2, home2)
-        exit2, junit2 = self._run_check_container(run, config, work2, results2, home2)
-        if exit2 is None or run.terminal_handled:
-            return None
         work3, results3, home3 = self._prepare_check_workspace(run, 3, patch_text)
-        self._open_check_workspace(work3, results3, home3)
-        exit3, junit3 = self._run_check_container(run, config, work3, results3, home3)
-        if exit3 is None or run.terminal_handled:
-            return None
+        # Passes 2 and 3 share one run only when the two trees are proven equal, before either has run.
+        same_tree = not changed_tests and not any(restored.values()) and not check.changed_files(work2, work3)
+        self._open_check_workspace(work2, results2, home2)
+        if same_tree:
+            exit2, junit2 = self._check_pass(run, config, work2, results2, home2, "2+3")
+            if exit2 is None or run.terminal_handled:
+                return None
+            if deadline_killed(exit2):
+                return "failed", "deadline_exceeded", exit2, None
+            exit3, junit3 = exit2, junit2
+        else:
+            exit2, junit2 = self._check_pass(run, config, work2, results2, home2, "2")
+            if exit2 is None or run.terminal_handled:
+                return None
+            if deadline_killed(exit2):
+                return "failed", "deadline_exceeded", exit2, None
+            self._open_check_workspace(work3, results3, home3)
+            exit3, junit3 = self._check_pass(run, config, work3, results3, home3, "3")
+            if exit3 is None or run.terminal_handled:
+                return None
+            if deadline_killed(exit3):
+                return "failed", "deadline_exceeded", exit3, None
         outcome, code, report = check.outcome_for(
             base_names,
             junit2.passing,
@@ -1190,6 +1379,7 @@ class Runner:
             home_cred = home / relative
             run.stored_cred_path = stored
             run.home_cred_path = home_cred
+            (scratch / "credential_path").write_text(str(relative), encoding="utf-8")
             cred_bytes = None
             try:
                 cred_bytes = read_regular_file(
@@ -1315,8 +1505,6 @@ class Runner:
                 "10001:10001",
                 "--network",
                 "bridge",
-                "-v",
-                f"{self.proxy_dir}:/proxy:ro",
                 "-e",
                 f"PROXY_ALLOWED_HOSTS={','.join(module.hosts)}",
                 "-e",
@@ -1324,10 +1512,7 @@ class Runner:
                 "-e",
                 f"PROXY_ENGINE_URL={self.cfg.proxy_engine_url or self.cfg.engine_url}",
                 *webgate_env,
-                "--entrypoint",
-                "python",
                 PROXY_IMAGE,
-                "/proxy/proxy.py",
             ],
             timeout=120,
         ).strip().splitlines()[-1].strip()
@@ -1409,6 +1594,8 @@ class Runner:
             "-e",
             "HOME=/home/agent",
             "-e",
+            "GIT_OPTIONAL_LOCKS=0",
+            "-e",
             f"HTTPS_PROXY=http://proxy:{PROXY_PORT}",
             "-e",
             f"https_proxy=http://proxy:{PROXY_PORT}",
@@ -1456,6 +1643,10 @@ class Runner:
                         raw = raw[:-1]
                     if raw.endswith(b"\r"):
                         raw = raw[:-1]
+                    if event_type == "stdout" and run.harness == "claude":
+                        line = check.as_result_line(raw)
+                        if line is not None:
+                            run.claude_result_line = line
                     # before the split, so that no secret lies across two events
                     text = _redact(raw.decode("utf-8", "replace"), secrets)
                     for chunk in split_event_data(text):
@@ -1589,6 +1780,20 @@ class Runner:
         except Exception as exc:
             log(f"run {run.run_id}: credential copy-back failed: {exc}")
 
+    def _open_login_to_runner(self, home: Path, relative: str) -> None:
+        """The tool replaced the file and kept it private: only the container's user can open it to us."""
+        parts = Path(relative).parts
+        # a+rX on the file and each folder above it, for a tool that made its folder anew
+        paths = ["/run-home/" + "/".join(parts[: end + 1]) for end in range(len(parts))]
+        proc = docker(
+            ["run", "--rm", "--label", self.owner_label, "--network", "none", "--user", "10001:10001",
+             "--entrypoint", "/usr/bin/chmod", "-v", f"{home}:/run-home", PROXY_IMAGE, "a+rX", *paths],
+            timeout=60,
+        )
+        if proc.returncode != 0:
+            # chmod also fails on a folder the runner made itself; the read after this decides.
+            log(f"sign-in helper exited {proc.returncode}: {proc.stderr.strip()[:200]}")
+
     def _copy_back_credential(self, run: Run) -> None:
         if run.home_cred_path is None or run.stored_cred_path is None:
             return
@@ -1598,7 +1803,13 @@ class Runner:
             return
         try:
             relative = os.path.relpath(str(run.home_cred_path), str(home))
-            data = read_regular_file(home, relative, MAX_CREDENTIAL_BYTES)
+            try:
+                data = read_regular_file(home, relative, MAX_CREDENTIAL_BYTES)
+            except UnsafeFileError as exc:
+                if not isinstance(exc.__cause__, PermissionError):
+                    raise
+                self._open_login_to_runner(home, relative)
+                data = read_regular_file(home, relative, MAX_CREDENTIAL_BYTES)
         except (UnsafeFileError, ValueError) as exc:
             log(f"run {run.run_id}: credential copy-back skipped: {exc}")
             return
@@ -1640,6 +1851,9 @@ class Runner:
             check_scope(run.work, run.paths, run.snapshot_before, git_dir=git_host)
         except ScopeViolation as exc:
             log(f"run {run.run_id}: out_of_scope: {exc}")
+            self._save_evidence(
+                run.run_id, getattr(run, "container_id", None), run.scratch, reason="out_of_scope"
+            )
             return "failed", "out_of_scope", exit_code, None, None
         except ScopeError as exc:
             log(f"run {run.run_id}: scope check failed: {exc}")
@@ -1673,6 +1887,9 @@ class Runner:
         except UnicodeDecodeError:
             log(f"run {run.run_id}: patch_not_utf8")
             return "failed", "patch_not_utf8", exit_code, None, None
+        if any(secret in patch_text for secret in _fresh_run_secrets(run) if secret):
+            log(f"run {run.run_id}: secret_in_patch")
+            return "failed", "secret_in_patch", exit_code, None, None
         patch_sha = hashlib.sha256(patch_bytes).hexdigest()
         return "succeeded", None, exit_code, patch_text, patch_sha
 
