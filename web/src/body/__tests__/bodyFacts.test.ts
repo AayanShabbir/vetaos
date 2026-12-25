@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, overallText, percent, strainWord } from '../bodyFacts';
+import { ago, overallText, percent, sourceLine, strainWord } from '../bodyFacts';
 import { bodyLayout, hudSize, rungs } from '../bodyLayout';
 import { beatAt, stanceAt, stand } from '../bodyMotion';
 import { nearestTurn } from '../bodyScene';
@@ -27,6 +27,19 @@ describe('body facts', () => {
     expect(ago('not a time', NOW)).toBe('Unknown');
   });
 
+  it('writes the age of a stale source, and says so when there is none', () => {
+    expect(sourceLine({ state: 'stale', asOf: '2026-12-24T10:00:00Z' }, NOW)).toBe('STALE · 26 h');
+    expect(sourceLine({ state: 'stale', asOf: '2026-12-25T11:58:00Z' }, NOW)).toBe('STALE · 2 min');
+    expect(sourceLine({ state: 'stale', asOf: null }, NOW)).toBe('STALE · age unknown');
+    expect(sourceLine({ state: 'sample', asOf: null }, NOW)).toBe('SAMPLE');
+  });
+
+  it('has one word for one shown number', () => {
+    const word = (strain: number) => strainWord({ strain, recovery: null, lastTrained: null });
+    expect([word(0.496), word(0.5), word(0.504)]).toEqual(['Loaded', 'Loaded', 'Loaded']);
+    expect([word(0.494), word(0.196), word(0.746)]).toEqual(['Light', 'Light', 'High']);
+  });
+
   it('says injured before anything else', () => {
     expect(strainWord({ strain: 0.1, recovery: 0.9, lastTrained: null, injured: true })).toBe('Injured');
   });
@@ -48,9 +61,9 @@ describe('body layout', () => {
     expect(strain.x + strain.width).toBeLessThanOrEqual(width - 24);
     expect(recovered.x + recovered.width).toBeLessThan(strain.x);
     expect(recovered.y + recovered.height).toBeLessThan(height);
-    // Name and number above it, 12 px away, and the note below it.
-    expect(recovered.y).toBeGreaterThanOrEqual(12 + hudSize(height) * 4);
-    expect(height - strain.y - strain.height).toBeGreaterThanOrEqual(24 + hudSize(height));
+    // Above it, 12 px away: the name, the number and the usual range, and over them the row of buttons.
+    const words = hudSize(height) * 1.35 * 2 + Math.max(28, height * 0.03) * 1.15;
+    expect(recovered.y - 12 - words).toBeGreaterThanOrEqual(36);
   });
 
   it('never makes text smaller than 12 px', () => {
@@ -62,9 +75,15 @@ describe('body layout', () => {
     expect(bodyLayout(500, 760).dock).toBeGreaterThan(50);
     expect(bodyLayout(640, 760).dock).toBeGreaterThan(50);
     expect(bodyLayout(1060, 760).dock).toBe(0);
-    // With the strip, the ladders and their note still end above it.
-    const { strain, dock } = bodyLayout(500, 760);
-    expect(strain.y + strain.height + 36).toBeLessThan(760 - dock);
+    // With the strip, the ladders still end above it.
+    for (const [width, height] of [
+      [482, 672],
+      [696, 710],
+      [500, 760],
+    ] as const) {
+      const { strain, dock } = bodyLayout(width, height);
+      expect(strain.y + strain.height + 12).toBeLessThan(height - dock);
+    }
   });
 
   it('keeps the head clear of the words at the top, whatever the height', () => {
@@ -74,6 +93,13 @@ describe('body layout', () => {
       expect(crown + (height - dock - crown) * 0.05).toBeGreaterThan(hudSize(height) * 1.6 + 8);
     }
     expect(bodyLayout(1060, 790).crown).toBe(0);
+  });
+
+  it('puts the head under the buttons only where it does not fit between them, or where the pulse is there too', () => {
+    expect(bodyLayout(482, 672).crown).toBeLessThan(10);
+    expect(bodyLayout(440, 672).crown + 672 * 0.05).toBeGreaterThan(36);
+    expect(bodyLayout(640, 672, true).crown + 672 * 0.05).toBeGreaterThan(36 + 16);
+    expect(bodyLayout(1060, 790, true).crown).toBe(0);
   });
 
   it('draws fewer rungs on a short ladder, well apart', () => {

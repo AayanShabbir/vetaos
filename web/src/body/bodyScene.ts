@@ -385,11 +385,20 @@ export function createBodyScene(
       }
     } catch (error) {
       if (stop.signal.aborted) return;
+      stuck = true;
+      // On a cold start nothing is built yet, but the coarser files may already be here.
+      while (!shapes.length && blobs.length) {
+        try {
+          rebuild();
+          options.onReady?.();
+        } catch {
+          blobs.pop(); // this file came, but it is broken
+        }
+      }
       if (!shapes.length) {
         options.onFail?.(error);
         return;
       }
-      stuck = true;
       console.warn('A finer body did not load; the coarser one stays', error);
     } finally {
       loading = false;
@@ -401,7 +410,7 @@ export function createBodyScene(
     const h = tall();
     const half = Math.tan((FOV * Math.PI) / 360);
     // The label strip under the feet and the words above the head take their height from the figure.
-    const { dock, crown: above } = bodyLayout(width, height);
+    const { dock, crown: above } = bodyLayout(width, height, Boolean(data?.heart));
     const free = 1 - (dock + above) / height;
     const distance = (h * 0.585) / half / eye.zoom / free;
     const near = clamp((eye.zoom - 1) / 1.6, 0, 1);
@@ -452,7 +461,7 @@ export function createBodyScene(
   };
 
   const drawGauges = (part: number) => {
-    const layout = bodyLayout(width, height);
+    const layout = bodyLayout(width, height, Boolean(data?.heart));
     const from = gaugeFrom;
     const to: [number | null, number | null] = [share(data?.overall.recovered), share(data?.overall.strain)];
     const spots: number[] = [];

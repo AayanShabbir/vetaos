@@ -61,6 +61,7 @@ let frames: FrameRequestCallback[] = [];
 let time = 0;
 let asked: string[] = [];
 let broken: string | null = null;
+let cut: string | null = null;
 let scene: BodyScene | null = null;
 
 /** Runs the frames that were asked for, and lets the files arrive between them. */
@@ -75,14 +76,15 @@ async function run(count: number) {
 }
 
 beforeEach(() => {
-  [frames, time, asked, broken] = [[], 0, [], null];
+  [frames, time, asked, broken, cut] = [[], 0, [], null, null];
   vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
   vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.stubGlobal('fetch', async (url: string) => {
     const name = path.basename(url);
     asked.push(name);
     if (name === broken) return { ok: false, status: 404 };
-    const bytes = new Uint8Array(fs.readFileSync(path.join(folder, name)));
+    const whole = new Uint8Array(fs.readFileSync(path.join(folder, name)));
+    const bytes = name === cut ? whole.slice(0, 1000) : whole;
     return {
       ok: true,
       json: async () => JSON.parse(new TextDecoder().decode(bytes)),
@@ -171,6 +173,26 @@ describe('body scene', () => {
     await run(2);
     expect(seen.pictures).toBeGreaterThan(before);
   });
+
+  it.each(['missing', 'cut'])(
+    'starts with the coarser body when the finest file is %s on a cold start',
+    async (how) => {
+      if (how === 'missing') broken = 'body-high.bin';
+      else cut = 'body-high.bin';
+      const [onFail, onReady] = [vi.fn(), vi.fn()];
+      const { made, seen } = start({ onFail, onReady }, 900);
+      made.update(sampleBody('push', NOW));
+      await run(12);
+      expect(onFail).not.toHaveBeenCalled();
+      expect(onReady).toHaveBeenCalledTimes(1);
+      expect(made.stats().level).toBe('mid');
+      expect(made.stats().meshBytes).toBeGreaterThan(0);
+      expect(asked.filter((name) => name === 'body-high.bin')).toHaveLength(1);
+      const before = seen.pictures;
+      await run(2);
+      expect(seen.pictures).toBeGreaterThan(before);
+    },
+  );
 
   it('fails once when there is no body at all', async () => {
     broken = 'body-low.bin';
