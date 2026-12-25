@@ -27,7 +27,7 @@ export function PullReview({ className }: { className?: string }) {
   return (
     <section className={[styles.review, className].filter(Boolean).join(' ')} aria-label="Pull requests">
       <div className={styles.top}>
-        <Meta>{failed ? 'Not known' : open ? `${list.length} open` : 'None open · recent'}</Meta>
+        <Meta>{failed ? 'Not known' : open ? `${list.length} open` : list.length ? 'None open · recent' : 'None open'}</Meta>
         <Truth source={sourceOf(github)} />
       </div>
       {pull ? (

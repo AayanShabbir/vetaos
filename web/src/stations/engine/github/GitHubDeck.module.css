@@ -13,6 +13,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The heading over another screen. In the tab it is the kit's PageHeading. */
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 2px 4px 2px 12px;
+  border: 1px solid var(--hv-edge-dim);
+  background: var(--hv-surface);
+}
+
+.bar h1 {
+  margin: 0;
+  font: 500 var(--type-label-size)/16px var(--font-mono);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .rate {
   display: inline-flex;
   align-items: center;
@@ -29,6 +54,10 @@
   padding: 0 4px;
 }
 
+.stage[data-parts='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .tray {
   display: flex;
   flex: 0 0 296px;
@@ -38,23 +67,50 @@
   padding: 0 4px 4px;
 }
 
+/* A year with a line about its source above it needs this much. */
+@media (height >= 940px) {
+  .tray {
+    flex-basis: 324px;
+  }
+}
+
 .trayPanel {
   flex: 1;
 }
 
 @media (width >= 2400px) {
-  .stage {
+  .stage[data-parts='3'] {
     grid-template-columns: minmax(0, 1fr) 520px 560px;
   }
 
+  .stage[data-parts='2'] {
+    grid-template-columns: minmax(0, 1fr) 640px;
+  }
+
   .lower {
-    display: grid;
-    flex: 0 0 328px;
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.1fr);
+    display: flex;
+    flex: 0 0 372px;
     gap: 16px;
     min-height: 0;
     padding: 0 4px 4px;
   }
+}
+
+/* Shares of the width: twenty commits need the most. */
+.actions {
+  flex: 1.25 1 0;
+}
+
+.issues {
+  flex: 0.9 1 0;
+}
+
+.year {
+  flex: 1.1 1 0;
+}
+
+.unknown {
+  flex: 1 1 0;
 }
 
 /* Too low or too narrow for one view: the parts keep their size and the screen scrolls. */
@@ -78,5 +134,10 @@
 @media (width < 1100px) {
   .stage {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stage[data-parts='1'] {
+    flex: 1 0 auto;
+    grid-auto-rows: minmax(640px, 1fr);
   }
 }

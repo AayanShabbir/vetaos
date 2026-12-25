@@ -19,7 +19,7 @@ describe('GitHub review', () => {
   });
 
   const bridge = (pulls = GITHUB_SAMPLE.pulls): GitHubBridge => ({
-    read: () => Promise.resolve({ state: 'live', fetchedAt: '2026-12-23T11:00:00Z', ...GITHUB_SAMPLE, pulls }),
+    read: () => Promise.resolve({ state: 'live', fetchedAt: new Date().toISOString(), ...GITHUB_SAMPLE, pulls }),
     approve: vi.fn().mockResolvedValue({ ok: true }),
     merge: vi.fn().mockResolvedValue({ ok: true }),
   });

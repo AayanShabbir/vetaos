@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GitHubBridge, GitHubData, GitHubRead } from './githubContract';
+import { useOld } from './freshness';
 import { GITHUB_SAMPLE } from './githubSample';
 
 export type GitHubView =
@@ -25,10 +26,12 @@ export function useGitHub(): GitHubView & { refresh: () => void } {
     void bridge?.read().then(land, () => land({ state: 'unavailable', reason: 'GitHub could not be read.' }));
   }, [bridge]);
   useEffect(refresh, [refresh]);
+  // It is read once and when asked. After some minutes that is a kept copy, on every screen that shows it.
+  const old = useOld([read && 'fetchedAt' in read ? read.fetchedAt : null]) === '1';
 
   if (!bridge) return { ...GITHUB_SAMPLE, source: 'sample', fetchedAt: null, bridge, refresh };
   if (!read) return { ...NONE, source: 'unavailable', reason: 'Reading GitHub…', bridge, refresh };
   if ('reason' in read) return { ...NONE, source: read.state, reason: read.reason, bridge, refresh };
   const { state, ...data } = read;
-  return { ...data, source: state, bridge, refresh };
+  return { ...data, source: state === 'live' && old ? 'cached' : state, bridge, refresh };
 }

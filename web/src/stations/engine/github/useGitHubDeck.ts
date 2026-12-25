@@ -4,6 +4,7 @@ import { fromDeckJson } from './deckJson';
 import {
   fromBridge,
   mergePulls,
+  shownPulls,
   unknownPart,
   type DeckData,
   type DeckDay,
@@ -11,6 +12,7 @@ import {
   type Part,
 } from './deckModel';
 import { DECK_SAMPLE, SAMPLE_PULLS } from './deckSample';
+import { aged, useOld } from './freshness';
 import { useGitHub, type GitHubView } from './useGitHub';
 
 const DAY = 86_400_000;
@@ -48,6 +50,22 @@ function bridgeYear(github: GitHubView): DeckData['year'] {
 const SAMPLE = fromDeckJson(DECK_SAMPLE);
 
 /**
+ * The desktop app's pull requests with what the deck knows more. One panel has one truth, so rows that only
+ * an older deck has make the whole panel as old as that deck, and a sample is never mixed into a reading.
+ */
+function joinPulls(github: GitHubView, deck: DeckData['pulls'] | undefined): Part<DeckPull[]> {
+  const source = sourceOf(github);
+  if (!deck?.data || deck.source.state === 'sample') return { source, data: github.pulls.map(fromBridge) };
+  const old = deck.source.state === 'stale';
+  // An age that was counted then is wrong now, so an old deck adds who wrote it and nothing that moves.
+  const data = mergePulls(github.pulls, deck.data).map((pull) => (old && pull.own ? { ...pull, ageDays: null } : pull));
+  const kept = old && shownPulls(data).list.some((pull) => pull.own === null);
+  return { source: kept ? { ...deck.source, reason: 'some of these are from a kept copy of the deck' } : source, data };
+}
+
+const PARTS = ['pulls', 'issues', 'actions', 'year', 'unreleased', 'rate'] as const;
+
+/**
  * One view of GitHub for the screen. Pull requests come from the desktop app, since only those can be
  * acted on. The rest comes from the deck JSON when there is one. Without a desktop app and without JSON it
  * is the marked sample.
@@ -57,12 +75,7 @@ export function deckView(github: GitHubView, json: DeckData | null): DeckData {
     return json ?? { ...SAMPLE, pulls: { source: sourceOf(github), data: mergePulls(SAMPLE_PULLS, SAMPLE.pulls.data ?? []) } };
   }
   const read = github.source === 'live' || github.source === 'cached';
-  const pulls: Part<DeckPull[]> = read
-    ? {
-        source: sourceOf(github),
-        data: json?.pulls.data ? mergePulls(github.pulls, json.pulls.data) : github.pulls.map(fromBridge),
-      }
-    : { source: sourceOf(github), data: null };
+  const pulls: Part<DeckPull[]> = read ? joinPulls(github, json?.pulls) : { source: sourceOf(github), data: null };
   const none = unknownPart(NOT_SENT);
   return {
     generatedAt: json?.generatedAt ?? null,
@@ -78,7 +91,22 @@ export function deckView(github: GitHubView, json: DeckData | null): DeckData {
 /** `json` is what `veta-github deck` printed, once something passes it on. Undefined until then. */
 export function useGitHubDeck(json?: unknown) {
   const github = useGitHub();
-  const parsed = useMemo(() => (json === undefined ? null : fromDeckJson(json)), [json]);
+  const printed = useMemo(() => (json === undefined ? null : fromDeckJson(json)), [json]);
+  // The deck is printed once, so what it calls live gets old on the screen.
+  const old = useOld(PARTS.map((name) => printed?.[name].source.asOf ?? null));
+  const parsed = useMemo(() => {
+    if (!printed) return null;
+    const now = <T,>(part: Part<T>, name: (typeof PARTS)[number]): Part<T> => ({ ...part, source: aged(part.source, old[PARTS.indexOf(name)] === '1') });
+    return {
+      ...printed,
+      pulls: now(printed.pulls, 'pulls'),
+      issues: now(printed.issues, 'issues'),
+      actions: now(printed.actions, 'actions'),
+      year: now(printed.year, 'year'),
+      unreleased: now(printed.unreleased, 'unreleased'),
+      rate: now(printed.rate, 'rate'),
+    };
+  }, [printed, old]);
   const { source, pulls, commitsPerDay, bridge, refresh } = github;
   const fetchedAt = 'fetchedAt' in github ? github.fetchedAt : null;
   const reason = 'reason' in github ? github.reason : '';

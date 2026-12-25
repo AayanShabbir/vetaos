@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { pressAction } from '../../../actions/namedActions';
 import { BigNumber, Truth, type Source } from '../../../components/deck';
 import { useCursor } from '../../../components/deck/cursor';
@@ -80,7 +80,7 @@ function Facts({
             .filter(([, many]) => many > 0)
             .map(([tone, many, word]) => <Verdicts key={word} verdict={{ tone, word: `${many} ${word}` }} />)
         : null}
-      {known && !open ? <Meta>{pulls.length ? 'None open · recent' : 'No pull requests'}</Meta> : null}
+      {!known ? <Meta>No pull request is shown.</Meta> : open ? null : <Meta>{pulls.length ? 'None open · recent' : 'No pull requests'}</Meta>}
       {line ? (
         <div className={styles.second}>
           <BigNumber label={line.tag ? `On ${line.branch} since ${line.tag}` : `On ${line.branch}, not released`} value={line.count} unit="commits" />
@@ -106,6 +106,7 @@ export function MergeLine({
   day,
   page,
   from,
+  missing,
 }: {
   pulls: readonly DeckPull[];
   known: boolean;
@@ -118,6 +119,8 @@ export function MergeLine({
   day: string | null;
   page: number;
   from: string | null;
+  /** Given when nothing at all is known: what is missing, and why. It stands inside the empty way. */
+  missing?: ReactNode;
 }) {
   const [ref, box] = useBox<HTMLDivElement>(880, 480);
   const commits = useMemo(() => line?.commits ?? [], [line]);
@@ -128,12 +131,13 @@ export function MergeLine({
   const first = pulls.length > at.lanes ? (page * at.lanes) % pulls.length : 0;
   const lanes = laneOrder(pulls, first, at.lanes);
   const columns = checkColumns(pulls, at.checks);
-  const heads = [...columns.names, ...(columns.rest.length ? [`+${columns.rest.length}`] : []), 'review', 'conflicts', 'merge'];
+  const heads = [...(known ? columns.names : ['checks']), ...(columns.rest.length ? [`+${columns.rest.length}`] : []), 'review', 'conflicts', 'merge'];
   const slot = (index: number) => at.slot(index, heads.length);
   const letters = Math.floor(at.gates / heads.length / 7.25);
   const roomy = at.laneHeight >= 68;
   const spacious = at.gates >= 720;
-  const tall = box.height >= 640;
+  // Room for the second number between the first one and the line of main.
+  const tall = box.height >= 440;
 
   const shown = commits.slice(0, at.commits);
   const oldest = at.commitX(shown.length);
@@ -167,7 +171,7 @@ export function MergeLine({
   };
 
   return (
-    <div ref={ref} className={styles.field}>
+    <div ref={ref} className={styles.field} data-known={known}>
       <svg className={styles.drawing} width={box.width} height={box.height} aria-hidden="true">
         {/* The way back to main, the same for all. */}
         <path className={styles.ahead} d={`M${at.now} ${at.trunk}H${at.bus}`} />
@@ -306,6 +310,12 @@ export function MergeLine({
         >
           {`${lanes.length} of ${pulls.length} shown · next`}
         </Btn>
+      ) : null}
+
+      {missing ? (
+        <div className={styles.missing} style={{ left: at.now, top: at.laneLine(0) + 32, width: at.bus - at.now, height: at.trunk - at.laneLine(0) - 32 }}>
+          {missing}
+        </div>
       ) : null}
 
       {/* What is on main and not released */}

@@ -2,6 +2,7 @@
 .actions {
   display: grid;
   flex: 1;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr) 328px minmax(208px, 272px);
   gap: 16px 32px;
   min-height: 0;
@@ -20,7 +21,6 @@
   overflow: hidden;
   padding-right: 8px;
   color: var(--text-primary);
-  line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -44,6 +44,17 @@
 
 .runs svg {
   display: block;
+}
+
+.time {
+  fill: none;
+  stroke: var(--border-hairline-strong);
+  stroke-width: 2;
+}
+
+.words {
+  grid-column: 1 / -1;
+  padding-bottom: 8px;
 }
 
 .rail {
@@ -84,6 +95,7 @@
 .issues {
   display: grid;
   flex: 1;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 16px 32px;
   min-height: 0;
@@ -181,6 +193,20 @@
   gap: 8px;
 }
 
+/* Three panels side by side: the days get the whole width, and the numbers stand under them. */
+@media (width >= 2400px) {
+  .year {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .yearSide {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 8px 24px;
+  }
+}
+
 /* Commits: one line of history, a full mark for a person and an open one for an agent */
 .commitHead {
   display: flex;
@@ -227,8 +253,43 @@
   background: var(--text-primary);
 }
 
+/* What nothing is known of */
+.missing {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-auto-rows: minmax(40px, 128px);
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 2fr) minmax(0, 2fr);
+  align-content: safe center;
+  gap: 0 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.missing li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  border-top: 1px solid var(--hv-edge-dim);
+}
+
+.missing li:first-child {
+  border-top: 0;
+}
+
+.missing b {
+  font-weight: 500;
+}
+
+.missing span {
+  color: var(--text-secondary);
+}
+
 @container (width < 920px) {
   .actions {
+    grid-template-rows: none;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
@@ -240,6 +301,7 @@
 @container (width < 720px) {
   .year,
   .issues {
+    grid-template-rows: none;
     grid-template-columns: minmax(0, 1fr);
   }
 }

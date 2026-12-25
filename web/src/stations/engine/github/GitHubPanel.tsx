@@ -49,6 +49,13 @@ export function GitHubPanel({ className }: { className?: string }) {
   const [whole, setWhole] = useState(false);
   const { open, list } = listedPulls(github.pulls);
   const days = github.commitsPerDay;
+  const failed = github.source === 'denied' || github.source === 'unavailable';
+
+  // Both have Approve and Merge under the same name, so only one of them may be on the screen.
+  const openWhole = () => {
+    setChosenKey(null);
+    setWhole(true);
+  };
 
   return (
     <>
@@ -59,8 +66,8 @@ export function GitHubPanel({ className }: { className?: string }) {
         source={sourceOf(github)}
       >
         <div className={styles.top}>
-          <Meta>{github.pulls.length ? `${open ? `${list.length} open` : 'None open · recent'}` : 'No pull request is shown.'}</Meta>
-          <Btn data-testid="github-open" onClick={() => setWhole(true)}>
+          <Meta>{failed ? 'No pull request is shown.' : open ? `${list.length} open` : list.length ? 'None open · recent' : 'No pull requests.'}</Meta>
+          <Btn data-testid="github-open" onClick={openWhole}>
             Open GitHub
           </Btn>
         </div>

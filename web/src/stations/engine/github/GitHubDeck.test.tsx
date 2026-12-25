@@ -1,8 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listActions, pressAction } from '../../../actions/namedActions';
 import FIXTURE from './deckJson.test.fixture.json';
 import type { GitHubBridge, GitHubRead } from './githubContract';
+import { PageHeading } from '../../../components/kit/kit';
+import { FRESH_MS, useOld } from './freshness';
 import { GitHubDeck } from './GitHubDeck';
 import { GitHubPanel } from './GitHubPanel';
 import { GITHUB_SAMPLE } from './githubSample';
@@ -16,6 +18,13 @@ const bridge = (read: Partial<GitHubRead> = {}): GitHubBridge => ({
   approve: vi.fn().mockResolvedValue({ ok: true }),
   merge: vi.fn().mockResolvedValue({ ok: true }),
 });
+
+/** The deck of the tests as if it was printed a moment ago. */
+const printed = (at = new Date().toISOString()) => {
+  const deck = structuredClone(FIXTURE) as unknown as Record<string, { source?: { state: string; as_of: string | null } }>;
+  for (const part of Object.values(deck)) if (part?.source?.as_of) part.source.as_of = at;
+  return deck;
+};
 
 const state = (name: string) => screen.getByRole('region', { name }).getAttribute('data-state');
 const detail = () => within(screen.getByTestId('github-detail'));
@@ -97,7 +106,7 @@ describe('GitHub deck', () => {
   it('fills the rest from the deck JSON, and lets nobody act on what the desktop app did not send', async () => {
     const github = bridge();
     host.vetaosDesktop = { github };
-    render(<GitHubDeck json={FIXTURE} />);
+    render(<GitHubDeck json={printed()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'n' }));
     expect(screen.getByTestId('pull-pick-12')).toHaveAttribute('aria-pressed', 'true');
     expect(state('Actions')).toBe('live');
@@ -140,9 +149,92 @@ describe('GitHub deck', () => {
     act(() => void vi.advanceTimersByTime(HOLD_MS));
     expect(github.merge).not.toHaveBeenCalled();
     fireEvent.keyDown(button, { key: ' ' });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(HOLD_MS - 100)));
     fireEvent.keyDown(button, { key: ' ', repeat: true });
+    expect(github.merge).not.toHaveBeenCalled();
+    // The end of the first press, not 900 ms after the repeat.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(github.merge).toHaveBeenCalledTimes(1);
     await act(async () => void (await vi.advanceTimersByTimeAsync(HOLD_MS)));
     expect(github.merge).toHaveBeenCalledTimes(1);
+  });
+
+  it('never takes a mouse click for a press without its hold', async () => {
+    const github = bridge();
+    host.vetaosDesktop = { github };
+    render(<GitHubDeck />);
+    fireEvent.click(await screen.findByTestId('pull-merge'), { detail: 1 });
+    expect(github.merge).not.toHaveBeenCalled();
+  });
+
+  it('ends the hold when another commit comes in under the finger', async () => {
+    const github = bridge();
+    const pulls = GITHUB_SAMPLE.pulls.map((pull) => ({ ...pull, headSha: `new${pull.number}` }));
+    host.vetaosDesktop = { github };
+    render(<GitHubDeck />);
+    const button = await screen.findByTestId('pull-merge');
+    vi.mocked(github.read).mockResolvedValue({ state: 'live', fetchedAt: new Date().toISOString(), ...GITHUB_SAMPLE, pulls });
+    vi.useFakeTimers();
+    fireEvent.pointerDown(button, { button: 0 });
+    await act(async () => void pressAction('github.refresh'));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(HOLD_MS)));
+    expect(github.merge).not.toHaveBeenCalled();
+  });
+
+  it('turns STALE when nobody reads again, and has no timer while the tab is hidden', async () => {
+    vi.useFakeTimers();
+    host.vetaosDesktop = { github: bridge() };
+    render(<GitHubDeck json={printed()} />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect([state('On the way to main'), state('Actions')]).toEqual(['live', 'live']);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(FRESH_MS)));
+    expect([state('On the way to main'), state('Actions')]).toEqual(['stale', 'stale']);
+    cleanup();
+
+    // The same without a deck: then it is the reading of the desktop app itself that gets old.
+    host.vetaosDesktop = { github: bridge() };
+    render(<GitHubDeck />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(state('On the way to main')).toBe('live');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(FRESH_MS)));
+    expect(state('On the way to main')).toBe('stale');
+    cleanup();
+
+    const readAt = new Date().toISOString();
+    const { result, unmount } = renderHook(() => useOld([readAt]));
+    expect(result.current).toBe('0');
+    expect(vi.getTimerCount()).toBe(1);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(vi.getTimerCount()).toBe(0);
+    vi.setSystemTime(Date.now() + FRESH_MS);
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(result.current).toBe('1');
+    expect(vi.getTimerCount()).toBe(0);
+    hidden.mockRestore();
+    unmount();
+  });
+
+  it('gives one picture with every reason when nothing is known, not six empty frames', async () => {
+    host.vetaosDesktop = { github: { ...bridge(), read: () => Promise.resolve({ state: 'denied', reason: 'Sign in with gh first.' }) } };
+    render(<GitHubDeck />);
+    await screen.findAllByText('Sign in with gh first.');
+    expect(screen.getAllByRole('region').filter((panel) => panel.hasAttribute('data-state'))).toHaveLength(1);
+    expect(within(screen.getByRole('list', { name: 'Not known' })).getAllByRole('listitem')).toHaveLength(6);
+  });
+
+  it('puts what is not known in one panel on a very wide window', async () => {
+    const wide = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    vi.stubGlobal('matchMedia', wide);
+    host.vetaosDesktop = { github: bridge() };
+    render(<GitHubDeck />);
+    await screen.findByTestId('pull-pick-39');
+    expect(state('A year of commits')).toBe('live');
+    expect(state('Not known')).toBe('unknown');
+    expect(within(screen.getByRole('list', { name: 'Not known' })).getAllByRole('listitem').map((item) => item.querySelector('b')!.textContent)).toEqual(['Actions', 'Issues', 'Release line', 'Calls left']);
+    expect(screen.queryByRole('region', { name: 'Issues' })).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it('moves between the lanes with the arrows', () => {
@@ -180,6 +272,26 @@ describe('GitHub deck', () => {
     expect(pressAction('github.runAgain', '8940')).toEqual({ ok: true });
     expect(links.runAgain).toHaveBeenCalledWith(expect.objectContaining({ id: 8940 }), 'example/vetaos');
     expect(pressAction('github.runAgain', '1')).toEqual({ ok: false, reason: 'This run is not on this screen.' });
+    fireEvent.click(screen.getByTestId('github-tab-commits'));
+    fireEvent.click(screen.getByRole('button', { name: /Ask before stopping a run/ }));
+    fireEvent.click(detail().getByRole('button', { name: 'Open the diff' }));
+    expect(links.openDiff).toHaveBeenCalledWith(expect.objectContaining({ title: 'Ask before stopping a run' }), 'example/vetaos');
+  });
+
+  it('does not make up the attempt of a run that only the flaky list knows', () => {
+    const deck = printed() as unknown as { actions: { flaky_tests: { failed_run_id: number }[] } };
+    deck.actions.flaky_tests[0]!.failed_run_id = 7;
+    const runAgain = vi.fn();
+    render(<GitHubDeck json={deck} runAgain={runAgain} />);
+    expect(pressAction('github.runAgain', '7')).toEqual({ ok: true });
+    expect(runAgain).toHaveBeenCalledWith(expect.objectContaining({ id: 7, attempt: null }), 'o/n');
+  });
+
+  it('refuses a day that is not in the calendar', () => {
+    render(<GitHubDeck />);
+    fireEvent.click(screen.getByTestId('github-tab-commits'));
+    act(() => expect(pressAction('github.day', '2026-13-40')).toEqual({ ok: false, reason: 'A day looks like 2026-12-24.' }));
+    expect(screen.getByRole('list', { name: 'Commits not released' })).toBeInTheDocument();
   });
 
   it('filters the commits by the day that is pressed in the year', () => {
@@ -216,5 +328,42 @@ describe('GitHub deck', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('github-deck')).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('leaves the actions of the screen below alone, and closes the small panel that has the same ones', async () => {
+    const github = bridge();
+    host.vetaosDesktop = { github };
+    const reread = vi.fn();
+    render(
+      <>
+        <PageHeading title="Pipelines" sources={[{ id: 'ledger', name: 'Ledger', tone: 'ok', state: 'OK', reread }]} />
+        <GitHubPanel />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /#39/ }));
+    await screen.findByTestId('pull-merge');
+    fireEvent.click(screen.getByTestId('github-open'));
+    expect(await screen.findAllByTestId('pull-merge')).toHaveLength(1);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    act(() => expect(pressAction('page.diagnostics')).toEqual({ ok: true }));
+    expect(screen.getByTestId('diagnostics-button')).toHaveAttribute('aria-expanded', 'true');
+    expect(pressAction('page.reread', 'ledger')).toEqual({ ok: true });
+    expect(reread).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /#39/ }));
+    await screen.findByTestId('pull-merge');
+    await act(async () => void pressAction('github.merge', 'example/vetaos#39'));
+    expect(github.merge).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells no pull requests from none that could be read', async () => {
+    host.vetaosDesktop = { github: bridge({ pulls: [] }) };
+    render(<GitHubPanel />);
+    expect(await screen.findByText('No pull requests.')).toBeInTheDocument();
+    expect(state('GitHub')).toBe('live');
+    cleanup();
+    host.vetaosDesktop = { github: { ...bridge(), read: () => Promise.resolve({ state: 'denied', reason: 'Sign in with gh first.' }) } };
+    render(<GitHubPanel />);
+    expect((await screen.findAllByText('Sign in with gh first.')).length).toBeGreaterThan(0);
+    expect(screen.getByText('No pull request is shown.')).toBeInTheDocument();
   });
 });

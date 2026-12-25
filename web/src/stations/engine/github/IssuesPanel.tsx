@@ -1,11 +1,13 @@
 import { pressAction } from '../../../actions/namedActions';
-import { useWidth } from '../../../components/deck/hooks';
 import { Meta, Row, RowList } from '../../../components/kit/kit';
-import type { DeckIssue } from './deckModel';
+import { staleNote, type DeckIssue } from './deckModel';
 import { Mark, MarkShape } from './Mark';
 import styles from './panels.module.css';
+import { rowHeight } from './RunsPanel';
+import { useBox } from './useBox';
 
-const LANE = 26;
+/** The scale and the legend under the lanes. */
+const WORDS = 48;
 const NAME = 88;
 const TICKS: [days: number, name: string][] = [
   [0, 'new'],
@@ -34,8 +36,10 @@ export const ageAt = (days: number) => Math.min(1, Math.log1p(Math.max(0, days))
 
 /** Labels down, age across. The list beside it has the same issues for the keyboard. */
 function AgeField({ issues, picked }: { issues: readonly DeckIssue[]; picked: string | null }) {
-  const [ref, width] = useWidth<HTMLDivElement>(520);
+  const [ref, { width, height: tall }] = useBox<HTMLElement>(520, 0);
   const lanes = labelLanes(issues, 6);
+  const LANE = rowHeight(tall - WORDS, lanes.length, 26);
+  const hidden = issues.filter((issue) => issue.ageDays === null).length;
   const room = Math.max(120, width - NAME - 24);
   const x = (days: number) => NAME + 12 + Math.round(ageAt(days) * room);
   const height = lanes.length * LANE;
@@ -81,6 +85,7 @@ function AgeField({ issues, picked }: { issues: readonly DeckIssue[]; picked: st
       </svg>
       <figcaption className={styles.legend}>
         <Mark state="pass" /> moving <Mark state="wait" /> stale
+        {hidden ? <span>{`${hidden} of an age that is not known`}</span> : null}
       </figcaption>
     </figure>
   );
@@ -98,13 +103,12 @@ export function IssuesPanel({
   if (!issues.length) return <Meta>No open issue.</Meta>;
   // Stale ones first, then the ones with the oldest news.
   const list = [...issues].sort((a, b) => (b.idleDays ?? -1) - (a.idleDays ?? -1));
-  const stale = issues.filter((issue) => issue.stale).length;
   return (
     <div className={styles.issues}>
       <AgeField issues={issues} picked={picked} />
       <div className={styles.issueList}>
         <Meta>
-          {`${issues.length} open · ${stale} stale${staleAfter === null ? '' : `, no news for ${staleAfter} days`}`}
+          {`${issues.length} open · ${staleNote(issues)}${staleAfter === null ? '' : `, no news for ${staleAfter} days`}`}
         </Meta>
         <RowList aria-label="Issues">
           {list.map((issue) => (

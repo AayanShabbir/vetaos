@@ -4,10 +4,11 @@ import { Panel, Tick, Truth, type Source } from '../../../components/deck';
 import { Btn, Meta, PageHeading, Segments, type DiagnosticSource } from '../../../components/kit/kit';
 import { useWide } from '../shared/useWide';
 import { CommitsPanel } from './CommitsPanel';
-import { shortRepo, shownPulls, verdictOf, type DeckCommit, type DeckData, type DeckIssue, type DeckRun } from './deckModel';
+import { isDay, runsNote, shortRepo, shownPulls, staleNote, verdictOf, type DeckCommit, type DeckData, type DeckIssue } from './deckModel';
 import styles from './GitHubDeck.module.css';
 import { IssuesPanel } from './IssuesPanel';
 import { MergeLine } from './MergeLine';
+import { Missing, type MissingPart } from './Missing';
 import { CommitDetail, IssueDetail, RunDetail, type RunFacts } from './Picked';
 import { PullDetail } from './PullDetail';
 import { pullPick } from './pullStatus';
@@ -30,6 +31,16 @@ const TITLES: Record<Tab, string> = {
   year: 'A year of commits',
   commits: 'Not released',
 };
+
+/** Every part with its name, and what stands there once it is known. */
+const PARTS: readonly { key: 'pulls' | 'actions' | 'issues' | 'year' | 'unreleased' | 'rate'; name: string; shows: string }[] = [
+  { key: 'pulls', name: 'Pull requests', shows: 'what can merge, and what is stuck where' },
+  { key: 'actions', name: 'Actions', shows: 'runs, slowest jobs, flaky tests' },
+  { key: 'issues', name: 'Issues', shows: 'open ones by label and age' },
+  { key: 'year', name: 'Commits by day', shows: 'a year, by people and by agents' },
+  { key: 'unreleased', name: 'Release line', shows: 'what is on main and not released' },
+  { key: 'rate', name: 'Calls left', shows: 'how often GitHub can be asked this hour' },
+];
 
 const readPick = (arg: string): Pick | null => {
   const at = arg.indexOf(' ');
@@ -57,7 +68,8 @@ const TONE: Record<Source['state'], DiagnosticSource['tone']> = { live: 'ok', st
 
 /** What the app can do once a source for it exists. Until then the button is there and says why it is off. */
 export interface GitHubDeckLinks {
-  runAgain?: (run: DeckRun, repo: string) => void;
+  /** The attempt is null when only the list of flaky jobs knows the run. It starts work on GitHub, so ask first. */
+  runAgain?: (run: RunFacts['run'], repo: string) => void;
   planTask?: (issue: DeckIssue) => void;
   openDiff?: (commit: DeckCommit, repo: string) => void;
 }
@@ -148,7 +160,7 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
       day: {
         name: 'github.day',
         label: (arg) => (arg ? `Filter the commits by ${arg}` : 'Clear the day filter'),
-        blocked: (arg) => (arg === '' || /^\d{4}-\d{2}-\d{2}$/.test(arg) ? null : 'A day looks like 2026-12-24.'),
+        blocked: (arg) => (arg === '' || isDay(arg) ? null : 'A day looks like 2026-12-24.'),
         run: (arg) => setDay(arg || null),
       },
       yearRepo: {
@@ -177,7 +189,7 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
         blocked: (arg) => (!runAgain ? 'The desktop app cannot start a run yet.' : runOf(arg) ? null : 'This run is not on this screen.'),
         run: (arg) => {
           const found = runOf(arg);
-          if (found) runAgain?.({ ...found.run, attempt: found.run.attempt ?? 1 }, found.repo);
+          if (found) runAgain?.(found.run, found.repo);
         },
       },
       planTask: {
@@ -204,19 +216,18 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
   useEffect(() => registerActions(Object.values(actions)), [actions]);
 
   const id = (kind: Kind) => (picked?.kind === kind ? picked.id : null);
-  const failedRuns = view.actions.data?.matrix.find((one) => one.repo === repo)?.rows.filter((row) => row.cells.find(Boolean)?.state === 'fail').length;
+  const runs = view.actions.data?.matrix.find((one) => one.repo === repo)?.rows;
   const issues = view.issues.data?.items.filter((issue) => issue.repo === repo);
-  const stale = issues?.filter((issue) => issue.stale).length;
 
   const panels: Record<Tab, { source: Source; note: string; body: ReactNode }> = {
     actions: {
       source: view.actions.source,
-      note: failedRuns === undefined ? 'not known' : failedRuns ? `${failedRuns} failing now` : 'none failing now',
+      note: runs ? runsNote(runs) : 'not known',
       body: view.actions.data ? <RunsPanel data={view.actions.data} repo={repo} picked={id('run')} /> : null,
     },
     issues: {
       source: view.issues.source,
-      note: issues ? `${issues.length} open, ${stale} stale` : 'not known',
+      note: issues ? `${issues.length} open, ${staleNote(issues)}` : 'not known',
       body: issues ? <IssuesPanel issues={issues} staleAfter={view.issues.data?.staleAfterDays ?? null} picked={id('issue')} /> : null,
     },
     year: {
@@ -260,55 +271,61 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
             ),
           };
 
-  const sources: DiagnosticSource[] = (
-    [
-      ['pulls', 'Pull requests', view.pulls.source],
-      ['actions', 'Actions', view.actions.source],
-      ['issues', 'Issues', view.issues.source],
-      ['year', 'Commits by day', view.year.source],
-      ['unreleased', 'Release line', view.unreleased.source],
-      ['rate', 'Calls left', view.rate.source],
-    ] as const
-  ).map(([key, name, source]) => ({
-    id: `github-${key}`,
-    name,
-    tone: TONE[source.state],
-    state: source.state.toUpperCase(),
-    detail: source.reason,
-    ...(key === 'pulls' && bridge ? { reread: refresh } : {}),
-  }));
+  const sources = PARTS.map(({ key, name }): DiagnosticSource => {
+    const { source } = view[key];
+    return {
+      id: `github-${key}`,
+      name,
+      tone: TONE[source.state],
+      state: source.state.toUpperCase(),
+      detail: source.reason,
+      ...(key === 'pulls' && bridge ? { reread: refresh } : {}),
+    };
+  });
+  const missing = PARTS.filter(({ key }) => view[key].source.state === 'unknown').map(
+    ({ key, name, shows }): MissingPart => ({ name, shows, reason: view[key].source.reason ?? 'reason not given' }),
+  );
+  // With nothing to show there is one picture that says so, not six empty frames.
+  const nothing = PARTS.every(({ key }) => key === 'rate' || view[key].data === null);
+  const lost = (name: Tab) => panels[name].source.state === 'unknown';
+  const facts = !pullsKnown ? 'Pull requests not known' : open ? `${list.length} open in ${shortRepo(repo ?? '')}` : list.length ? 'None open · recent' : 'No pull requests';
+  const tools = (
+    <>
+      {repos.length > 1 ? (
+        <Segments<string>
+          ariaLabel="Repository"
+          value={repo ?? ''}
+          onSelect={(value) => actions.repo.run(value)}
+          options={repos.map((name) => ({ value: name, label: shortRepo(name) }))}
+        />
+      ) : null}
+      <span className={styles.rate}>
+        <Meta>Calls left</Meta>
+        <Tick value={view.rate.data?.left ?? null} label="Calls left this hour" />
+        {view.rate.data?.limit ? <Meta>{`of ${view.rate.data.limit.toLocaleString('en-US')}`}</Meta> : null}
+        <span title={view.rate.source.reason}>
+          <Truth source={{ ...view.rate.source, reason: view.rate.source.state === 'unknown' ? 'not sent' : undefined }} />
+        </span>
+      </span>
+      {bridge ? <Btn action={actions.refresh}>Read again</Btn> : null}
+      {onClose ? <Btn onClick={onClose}>Close</Btn> : null}
+    </>
+  );
 
   return (
     <div className={styles.deck} data-testid="github-deck">
-      <PageHeading
-        title="GitHub"
-        facts={pullsKnown ? (open ? `${list.length} open in ${shortRepo(repo ?? '')}` : 'None open · recent') : 'Pull requests not known'}
-        sources={sources}
-        actions={
-          <>
-            {repos.length > 1 ? (
-              <Segments<string>
-                ariaLabel="Repository"
-                value={repo ?? ''}
-                onSelect={(value) => actions.repo.run(value)}
-                options={repos.map((name) => ({ value: name, label: shortRepo(name) }))}
-              />
-            ) : null}
-            <span className={styles.rate}>
-              <Meta>Calls left</Meta>
-              <Tick value={view.rate.data?.left ?? null} label="Calls left this hour" />
-              {view.rate.data?.limit ? <Meta>{`of ${view.rate.data.limit.toLocaleString('en-US')}`}</Meta> : null}
-              <span title={view.rate.source.reason}>
-                <Truth source={{ ...view.rate.source, reason: view.rate.source.state === 'unknown' ? 'not sent' : undefined }} />
-              </span>
-            </span>
-            {bridge ? <Btn action={actions.refresh}>Read again</Btn> : null}
-            {onClose ? <Btn onClick={onClose}>Close</Btn> : null}
-          </>
-        }
-      />
+      {onClose ? (
+        // Over another screen the names of PageHeading are taken: that screen's own Diagnostics would lose them.
+        <header className={styles.bar}>
+          <h1>GitHub</h1>
+          <Meta>{facts}</Meta>
+          <div className={styles.tools}>{tools}</div>
+        </header>
+      ) : (
+        <PageHeading title="GitHub" facts={facts} sources={sources} actions={tools} />
+      )}
 
-      <div className={styles.stage}>
+      <div className={styles.stage} data-parts={nothing ? 1 : wide && !lost('commits') ? 3 : 2}>
         <Panel hero className={styles.hero} title="On the way to main" source={view.pulls.source}>
           <MergeLine
             pulls={list}
@@ -321,19 +338,25 @@ export function GitHubDeck({ json, onClose, runAgain, planTask, openDiff }: GitH
             day={day}
             page={page}
             from={from}
+            missing={nothing ? <Missing parts={missing} /> : null}
           />
         </Panel>
-        <Panel className={styles.detail} title={detail.title} source={detail.source} data-testid="github-detail">
-          {detail.body}
-        </Panel>
-        {wide ? panel('commits', styles.commits) : null}
+        {nothing ? null : (
+          <Panel className={styles.detail} title={detail.title} source={detail.source} data-testid="github-detail">
+            {detail.body}
+          </Panel>
+        )}
+        {wide && !lost('commits') ? panel('commits', styles.commits) : null}
       </div>
 
-      {wide ? (
+      {nothing ? null : wide ? (
         <div className={styles.lower}>
-          {panel('actions')}
-          {panel('issues')}
-          {panel('year')}
+          {(['actions', 'issues', 'year'] as const).filter((name) => !lost(name)).map((name) => panel(name, styles[name]))}
+          {missing.length ? (
+            <Panel className={styles.unknown} title="Not known" source={{ state: 'unknown', asOf: null, reason: 'each part says why' }}>
+              <Missing parts={missing} />
+            </Panel>
+          ) : null}
         </div>
       ) : (
         <div className={styles.tray}>

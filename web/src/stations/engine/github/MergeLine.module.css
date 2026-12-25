@@ -15,6 +15,20 @@
   pointer-events: none;
 }
 
+/* What was not read has nothing that could shine. */
+.field[data-known='false'] {
+  --deck-glow: none;
+}
+
+.missing {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: auto;
+  padding: 16px 40px;
+}
+
 .drawing {
   position: absolute;
   inset: 0;
@@ -75,7 +89,7 @@
 [data-tone='run'] > .next {
   stroke: var(--apple-blue-label);
   stroke-dasharray: 8 4;
-  animation: travel 900ms linear infinite;
+  animation: travel 900ms steps(6) infinite;
 }
 
 @keyframes travel {

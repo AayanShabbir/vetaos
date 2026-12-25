@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { checkColumns, clock, fromBridge, frontOf, mergePulls, shownPulls, stationsOf, verdictOf } from './deckModel';
+import { isDay, runsNote, staleNote, checkColumns, clock, fromBridge, frontOf, mergePulls, shownPulls, stationsOf, verdictOf } from './deckModel';
 import type { CheckState, Pull } from './githubContract';
 import { GITHUB_SAMPLE } from './githubSample';
 import { ageAt, labelLanes } from './IssuesPanel';
 import { mergeLineLayout } from './mergeLineLayout';
-import { daysFromBridge } from './useGitHubDeck';
+import { FRESH_MS, aged, isOld } from './freshness';
+import { rowHeight } from './RunsPanel';
+import { daysFromBridge, deckView } from './useGitHubDeck';
+import { fromDeckJson } from './deckJson';
+import FIXTURE from './deckJson.test.fixture.json';
 import { dayUnder, wholeYear } from './YearPanel';
 
 const checks = (...states: CheckState[]) => states.map((state, i) => ({ name: `c${i}`, state }));
@@ -125,5 +129,56 @@ describe('days, ages and labels', () => {
 
   it('writes a time as a clock', () => {
     expect([clock(0), clock(372), clock(3840)]).toEqual(['0:00', '6:12', '1:04:00']);
+  });
+});
+
+describe('what is not known, not live, or not there', () => {
+  it('knows the days of the calendar', () => {
+    expect(['2026-12-24', '2028-02-29'].map(isDay)).toEqual([true, true]);
+    expect(['2026-13-40', '2026-02-30', '2027-02-29', '2026-1-1', ''].map(isDay)).toEqual([false, false, false, false, false]);
+  });
+
+  it('does not call a newest run that is not known a good one', () => {
+    const row = (...states: (CheckState | null | undefined)[]) => ({
+      workflow: 'web',
+      event: 'push',
+      cells: states.map((state, id) => (state === undefined ? null : { id, attempt: 1, state, seconds: null })),
+    });
+    expect(runsNote([row('pass'), row(undefined, 'pass', 'fail')])).toBe('none failing now');
+    expect(runsNote([row('pass'), row(null, 'pass')])).toBe('1 not known');
+    expect(runsNote([row('fail'), row(null)])).toBe('1 failing now');
+    expect(runsNote([row(undefined)])).toBe('no runs');
+  });
+
+  it('does not count an issue as fresh when nobody said so', () => {
+    const issue = (stale: boolean | null) => ({ key: '', repo: '', number: 1, title: '', author: null, labels: [], ageDays: null, idleDays: null, stale });
+    expect(staleNote([issue(null), issue(null)])).toBe('stale not known');
+    expect(staleNote([issue(true), issue(null), issue(false)])).toBe('1 stale, 1 not known');
+    expect(staleNote([])).toBe('0 stale');
+  });
+
+  it('calls a reading live for five minutes only, and never one without a time', () => {
+    const asOf = '2026-12-25T12:00:00Z';
+    const then = Date.parse(asOf);
+    expect(isOld(asOf, then + FRESH_MS - 1)).toBe(false);
+    expect(isOld(asOf, then + FRESH_MS)).toBe(true);
+    expect(isOld(null, then)).toBe(true);
+    expect(aged({ state: 'live', asOf }, true)).toEqual({ state: 'stale', asOf, reason: 'GitHub was not read again since' });
+    expect(aged({ state: 'live', asOf }, false).state).toBe('live');
+    expect(aged({ state: 'sample', asOf: null }, true).state).toBe('sample');
+  });
+
+  it('never shows rows of an old or a sample deck under LIVE', () => {
+    const json = fromDeckJson(FIXTURE);
+    const github = { source: 'live' as const, fetchedAt: '2026-12-25T12:09:00Z', bridge: null, ...GITHUB_SAMPLE };
+    const from = (state: 'live' | 'stale' | 'sample') => deckView(github, { ...json, pulls: { ...json.pulls, source: { state, asOf: '2026-12-25T09:00:00Z' } } }).pulls;
+    expect(from('live').source).toEqual({ state: 'live', asOf: github.fetchedAt });
+    expect(from('stale').source).toMatchObject({ state: 'stale', asOf: '2026-12-25T09:00:00Z' });
+    expect(from('sample').source.state).toBe('live');
+    expect(from('sample').data).toHaveLength(GITHUB_SAMPLE.pulls.length);
+  });
+
+  it('gives the rows the height there is, within limits', () => {
+    expect([rowHeight(-56, 5, 22), rowHeight(160, 5, 22), rowHeight(900, 5, 22), rowHeight(100, 0, 22)]).toEqual([22, 32, 40, 40]);
   });
 });
