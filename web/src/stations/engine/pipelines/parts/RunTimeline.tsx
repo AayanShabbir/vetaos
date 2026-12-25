@@ -1,203 +1,191 @@
 import type { JSX } from 'react';
-import { hueProps } from '../../../../components/kit/kit';
-import { resolveHarnessRecord } from '../../../../data/harnesses';
-import type { SavantTask } from '../../../../data/savant';
-import { buildTimeline, fmtClock, fmtDuration } from './runTimelineModel';
+import { phaseAt, type Run } from '../run/runModel';
+import { PHASE } from '../run/phases';
+import { fmtClock, fmtDuration } from './runTimelineModel';
+import { StateMark } from './StateMark';
 import styles from './RunTimeline.module.css';
 
-const LANE_H = 28;
-const BAR_Y = 9;
 const TICK_STEPS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 14400];
+/** A wait at least this wide, in percent, has room for its words. */
+const WORDS = 22;
+/** A bar that ends past this share of the axis has room for its own time only. */
+const FULL = 80;
 
 const cx = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ');
 
-const statusClass = (status: string): string => {
-  const s = status.toLowerCase();
-  if (s === 'done') return styles.done ?? '';
-  if (s === 'in-progress' || s === 'active' || s === 'running') return styles.progress ?? '';
-  if (s === 'ready') return styles.ready ?? '';
-  if (s === 'blocked') return styles.blocked ?? '';
-  return styles.todo ?? '';
-};
-
+/**
+ * The lanes of a run up to one moment. What comes after that moment is only an outline, so the past
+ * never looks like the present.
+ */
 export function RunTimeline({
-  tasks,
+  run,
+  shownIds,
+  now,
+  past,
   selectedId,
   onSelect,
+  laneHeight = 28,
 }: {
-  tasks: readonly SavantTask[];
+  run: Run;
+  /** The tasks that pass the filters. The time axis stays that of the whole run. */
+  shownIds: ReadonlySet<string>;
+  now: number;
+  past: boolean;
   selectedId: string | null;
   onSelect: (taskId: string) => void;
+  laneHeight?: number;
 }): JSX.Element {
-  if (tasks.length === 0) {
-    return <div className={styles.empty}>No runs to plot.</div>;
-  }
+  const rows = run.timeline.rows.filter((row) => shownIds.has(String(row.task.task_id)));
+  if (rows.length === 0) return <div className={styles.empty}>No runs to plot.</div>;
 
-  const { rows, hasTime, minStart, maxEnd, snapshot } = buildTimeline(tasks);
-  const domainStart = hasTime ? minStart : 0;
-  const rawSpan = hasTime ? Math.max(maxEnd - minStart, 600) : 1;
-  const pct = (t: number) => ((t - domainStart) / rawSpan) * 100;
+  const at = past ? now : null;
+  const span = Math.max(1, run.end - run.start);
+  const pct = (time: number) => ((time - run.start) / span) * 100;
+  const width = (from: number, to: number) => `${Math.max(0, pct(to) - pct(from))}%`;
 
   const ticks: number[] = [];
-  if (hasTime) {
-    const step = TICK_STEPS.find((s) => rawSpan / s <= 6) ?? 14400;
-    for (let t = Math.ceil(domainStart / step) * step; t <= maxEnd; t += step) {
-      ticks.push(t);
-    }
+  if (run.hasTime) {
+    const step = TICK_STEPS.find((size) => span / size <= 6) ?? 14400;
+    for (let time = Math.ceil(run.start / step) * step; time <= run.end; time += step)
+      ticks.push(time);
   }
 
-  const indexById = new Map(rows.map((row, index) => [String(row.task.task_id), index] as const));
-
-  const connectors: JSX.Element[] = [];
-  rows.forEach((row, laneIndex) => {
-    if (row.start === null) return;
-    for (const depId of row.task.depends_on ?? []) {
-      const depIndex = indexById.get(String(depId));
-      if (depIndex === undefined) continue;
-      const dep = rows[depIndex];
-      if (!dep || dep.end === null) continue;
-      const x1 = pct(dep.end);
-      const x2 = pct(row.start);
-      const y1 = depIndex * LANE_H + BAR_Y;
-      const y2 = laneIndex * LANE_H + BAR_Y;
-      const strong = row.critical && dep.critical;
-      const key = `${row.task.task_id}->${depId}`;
-      connectors.push(
+  const middle = laneHeight / 2;
+  const indexOf = new Map(rows.map((row, index) => [String(row.task.task_id), index] as const));
+  const chain = run.timeline.criticalIds;
+  const links = rows.flatMap((row, lane) => {
+    if (row.start === null) return [];
+    const { start } = row;
+    return (row.task.depends_on ?? []).flatMap((id) => {
+      const from = indexOf.get(String(id));
+      const source = from === undefined ? undefined : rows[from];
+      if (from === undefined || !source || source.end === null || from === lane) return [];
+      const index = chain.indexOf(String(row.task.task_id));
+      return [
         <span
-          key={`${key}:h`}
-          className={cx(styles.connectorH, strong && styles.connectorStrong)}
-          style={{ left: `${Math.min(x1, x2)}%`, width: `${Math.abs(x2 - x1)}%`, top: y2 }}
+          key={`${id}->${row.task.task_id}`}
+          className={styles.link}
+          data-critical={(index >= 0 && chain[index + 1] === String(id)) || undefined}
+          data-future={now < start || undefined}
+          style={{
+            left: `${pct(source.end)}%`,
+            top: Math.min(from, lane) * laneHeight + middle,
+            height: Math.abs(lane - from) * laneHeight,
+          }}
         />,
-      );
-      if (depIndex !== laneIndex) {
-        connectors.push(
-          <span
-            key={`${key}:v`}
-            className={cx(styles.connectorV, strong && styles.connectorStrong)}
-            style={{ left: `${x1}%`, top: Math.min(y1, y2), height: Math.abs(y1 - y2) }}
-          />,
-        );
-      }
-    }
+      ];
+    });
   });
 
   return (
-    <div className={styles.timeline} role="group" aria-label="Run timeline">
-      {hasTime || snapshot !== null ? (
-        <div className={styles.axisRow} aria-hidden="true">
-          <span />
-          <div className={styles.axis}>
-            {ticks.map((t) => {
-              const p = pct(t);
-              const shift = p <= 2 ? 'translateX(0)' : p >= 98 ? 'translateX(-100%)' : 'translateX(-50%)';
-              return (
-                <span key={t} className={styles.tick} style={{ left: `${p}%`, transform: shift }}>
-                  {fmtClock(t)}
-                </span>
-              );
-            })}
-          </div>
-          <div className={styles.axisGutter}>
-            {snapshot !== null ? (
-              <span className={styles.snapshotTag}>{`Snapshot ${fmtClock(snapshot)}`}</span>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-      <div className={styles.body} style={{ height: rows.length * LANE_H }}>
+    <div
+      className={styles.timeline}
+      role="group"
+      aria-label="Run timeline"
+      data-past={past || undefined}
+      style={{ '--lane': `${laneHeight}px` } as React.CSSProperties}
+    >
+      <div className={styles.axis} aria-hidden="true">
+        {ticks.map((time) => (
+          <span
+            key={time}
+            className={styles.tick}
+            data-edge={pct(time) < 3 ? 'start' : pct(time) > 97 ? 'end' : undefined}
+            style={{ left: `${pct(time)}%` }}
+          >
+            {fmtClock(time)}
+          </span>
+        ))}
+      </div>
+      <div className={styles.lanes}>
         <div className={styles.plot} aria-hidden="true">
-          {ticks.map((t) => (
-            <span
-              key={`grid-${t}`}
-              className={styles.gridline}
-              style={{ left: `${pct(t)}%` }}
-            />
+          {ticks.map((time) => (
+            <span key={time} className={styles.gridline} style={{ left: `${pct(time)}%` }} />
           ))}
-          {snapshot !== null ? (
-            <span
-              className={styles.snapshotLine}
-              style={{ left: `${pct(snapshot)}%` }}
-            />
-          ) : null}
-          {connectors}
+          {links}
         </div>
         {rows.map((row) => {
-          const { task } = row;
-          const selected = task.task_id === selectedId;
-          const { spec } = resolveHarnessRecord(task.harness);
-          const hue = hueProps(spec?.id ?? '');
-          const timed = row.start !== null && row.end !== null;
-          const waitWidth = row.wait ? pct(row.wait.to) - pct(row.wait.from) : 0;
+          const id = String(row.task.task_id);
+          const phase = phaseAt(run, id, at);
+          const { start, end, wait } = row;
+          const timed = start !== null && end !== null;
+          const waitShare = wait ? pct(wait.to) - pct(wait.from) : 0;
           return (
             <button
-              key={task.task_id}
+              key={id}
               type="button"
-              className={cx(
-                styles.lane,
-                selected && styles.selected,
-                row.critical && styles.criticalLane,
-                hue.className,
-              )}
-              data-harness={hue['data-harness']}
-              data-task-id={task.task_id}
-              data-critical={row.critical ? 'true' : undefined}
-              aria-pressed={selected}
-              onClick={() => onSelect(String(task.task_id))}
+              className={styles.lane}
+              data-task-id={id}
+              data-phase={phase}
+              data-critical={row.critical || undefined}
+              aria-pressed={id === selectedId}
+              onClick={() => onSelect(id)}
             >
-              <span className={styles.label}>{task.title || task.task_id}</span>
+              <span className={styles.label}>
+                <StateMark phase={phase} />
+                <span className={styles.name}>{row.task.title || id}</span>
+                <span className="sr-only">{PHASE[phase].word}</span>
+              </span>
               <span className={styles.track}>
-                {row.wait ? (
+                {wait && now > wait.from ? (
                   <span
-                    className={cx(styles.wait, row.critical && styles.waitStrong)}
-                    style={{ left: `${pct(row.wait.from)}%`, width: `${waitWidth}%` }}
-                    title={`Wait ${fmtDuration(row.wait.seconds)}`}
+                    className={styles.wait}
+                    style={{
+                      left: `${pct(wait.from)}%`,
+                      width: width(wait.from, Math.min(now, wait.to)),
+                    }}
+                  />
+                ) : null}
+                {wait && now >= wait.to && waitShare >= WORDS ? (
+                  <span
+                    className={styles.waitWords}
+                    style={{ left: `${pct(wait.from) + waitShare / 2}%` }}
                   >
-                    {waitWidth >= 22 ? (
-                      <span className={styles.waitLabel}>{`wait ${fmtDuration(row.wait.seconds)}`}</span>
-                    ) : null}
+                    {`waited ${fmtDuration(wait.seconds)}`}
                   </span>
                 ) : null}
                 {timed ? (
                   <>
                     <span
-                      className={cx(
-                        styles.bar,
-                        statusClass(task.status),
-                        row.critical && styles.criticalBar,
-                      )}
-                      style={{
-                        left: `${pct(row.start!)}%`,
-                        width: `${Math.max(pct(row.end!) - pct(row.start!), 0)}%`,
-                      }}
+                      className={cx(styles.bar, styles.outline)}
+                      style={{ left: `${pct(start)}%`, width: width(start, end) }}
                     />
+                    {now > start ? (
+                      <span
+                        className={styles.bar}
+                        style={{ left: `${pct(start)}%`, width: width(start, Math.min(now, end)) }}
+                      />
+                    ) : null}
                     <span
-                      className={cx(styles.duration, row.critical && styles.criticalText)}
-                      style={{ left: `${pct(row.end!)}%` }}
+                      className={styles.duration}
+                      data-future={now < start || undefined}
+                      style={{ left: `${pct(end)}%` }}
                     >
-                      {row.wait && waitWidth < 22
-                        ? `${fmtDuration(row.duration)} · waited ${fmtDuration(row.wait.seconds)}`
-                        : fmtDuration(row.duration)}
+                      {now < start
+                        ? `starts ${fmtClock(start)}`
+                        : now < end
+                          ? `${fmtDuration(now - start)} so far`
+                          : wait && waitShare < WORDS && pct(end) <= FULL
+                            ? `${fmtDuration(row.duration)} · waited ${fmtDuration(wait.seconds)}`
+                            : fmtDuration(row.duration)}
                     </span>
                   </>
                 ) : (
-                  <span className={styles.noTime}>{row.queued ? 'queued' : 'no time'}</span>
+                  <span className={styles.noTime}>
+                    {phase === 'unknown' ? 'no time recorded' : 'not started in this record'}
+                  </span>
                 )}
               </span>
-              <span className={styles.gutter} aria-hidden="true" />
             </button>
           );
         })}
+        {run.hasTime ? (
+          <div className={styles.over} aria-hidden="true">
+            <span className={styles.future} style={{ left: `${pct(now)}%` }} />
+            <span className={styles.playhead} style={{ left: `${pct(now)}%` }} />
+          </div>
+        ) : null}
       </div>
-      <ul className={styles.legend} aria-label="Timeline legend">
-        <li><span className={cx(styles.swatch, styles.done)} />Done</li>
-        <li><span className={cx(styles.swatch, styles.progress)} />In progress</li>
-        <li><span className={cx(styles.swatch, styles.ready)} />Ready</li>
-        <li><span className={cx(styles.swatch, styles.blocked)} />Blocked</li>
-        <li><span className={cx(styles.swatch, styles.todo)} />Queued</li>
-        <li><span className={cx(styles.swatch, styles.waitSwatch)} />Wait</li>
-        <li><span className={cx(styles.swatch, styles.criticalSwatch)} />Longest chain</li>
-        <li><span className={styles.snapshotSwatch} />Snapshot</li>
-      </ul>
     </div>
   );
 }

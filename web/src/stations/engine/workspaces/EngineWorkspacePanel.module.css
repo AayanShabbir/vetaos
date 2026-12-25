@@ -1,211 +1,210 @@
+/* The sheet over the Map tab. Its own ground is flat, and the deck panels stand on it. */
 .panel {
   position: absolute;
   inset: 56px auto 56px 88px;
   z-index: 16;
-  width: min(520px, calc(100vw - 112px));
-  max-width: 560px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
-  overflow: hidden;
+  gap: 8px;
+  width: min(520px, calc(100vw - 112px));
+  min-height: 0;
+  border-radius: var(--cut-panel);
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
   pointer-events: auto;
-  font-family: var(--font-ui);
-  font-size: var(--type-body-size);
-  line-height: 20px;
-  color: var(--hv-text-primary);
-  background: color-mix(in srgb, var(--hv-surface) 76%, transparent);
-  border: 1px solid var(--hv-edge-dim);
-  box-shadow:
-    inset 0 1px 0 var(--hv-edge-inner),
-    var(--hv-glass-shadow);
-  backdrop-filter: blur(18px) saturate(145%);
-  border-radius: var(--cut-panel) 0;
-  corner-shape: bevel;
 }
 
-.panel:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: -2px;
-}
-
-:root[data-theme='light'] .panel {
-  background: color-mix(in srgb, var(--hv-surface) 84%, transparent);
-}
-
-:root[data-transparency='reduced'] .panel {
-  background: var(--hv-surface);
-  backdrop-filter: none;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root:not([data-transparency='full']) .panel {
-    background: var(--hv-surface);
-    backdrop-filter: none;
+@media (width >= 1000px) {
+  .panel {
+    right: 0;
+    width: auto;
   }
+}
+
+/* Focus lands here when the sheet opens. The Back button in it is the first thing to act on. */
+.panel:focus-visible {
+  outline: none;
 }
 
 .topBar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--hv-edge-dim);
+  background: var(--hv-surface);
 }
 
-.primaryBtn {
-  border-color: var(--hv-accent);
-  background: var(--hv-accent);
-  color: var(--hv-surface);
-  font-weight: 600;
+.panel:focus-visible .topBar {
+  border-color: var(--hv-focus-ring);
 }
 
 .backBtn,
 .primaryBtn {
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.primaryBtn {
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+  color: var(--hv-surface-obsidian);
 }
 
 .backBtn:focus-visible,
 .primaryBtn:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
+  outline: 1px solid var(--hv-focus-ring);
   outline-offset: -2px;
 }
 
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: none;
+.primaryBtn:focus-visible {
+  outline-color: var(--hv-surface-obsidian);
 }
 
 .statusRegion {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
+  gap: 0 16px;
+  min-width: 0;
+  padding-right: 8px;
+}
+
+.ageStamp,
+.workspaceId {
+  color: var(--text-secondary);
+}
+
+.columns {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--hv-edge-dim);
-  background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
-  font-size: var(--type-label-size);
-  line-height: 16px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.columns > * {
   flex: none;
 }
 
-.ageStamp {
-  font-family: var(--font-mono);
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  color: var(--hv-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.scrollBody {
-  flex: 1;
-  min-height: 220px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  overflow-y: auto;
-  padding-bottom: 16px;
-  scroll-padding-bottom: 16px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--hv-edge-dim) transparent;
-}
-
-.stateCard {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--hv-edge-dim);
-  background: color-mix(in srgb, var(--hv-surface) 72%, transparent);
-  max-width: 64ch;
-}
-
-.stateHeading {
-  margin: 0;
-  font-size: var(--type-heading-size);
-  line-height: 24px;
-  font-weight: 600;
-  color: var(--hv-text-primary);
-}
-
-.stateCopy {
-  margin: 0;
-  font-size: var(--type-body-size);
-  line-height: 20px;
-  color: var(--hv-text-secondary);
-}
-
-.stateActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.workspaceId {
-  font-family: var(--font-mono);
-  font-size: var(--type-label-size);
-  line-height: 16px;
-  color: var(--hv-text-secondary);
-}
-
-.detailCard {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--hv-edge-dim);
-  background: color-mix(in srgb, var(--hv-surface) 74%, transparent);
-  max-width: 68ch;
-}
-
-.detailHeading {
-  margin: 0;
-  font-size: var(--type-heading-size);
-  line-height: 24px;
-  font-weight: 600;
-  color: var(--hv-text-primary);
-}
-
-.detailDescription {
-  margin: 0;
-  font-size: var(--type-body-size);
-  line-height: 20px;
-  color: var(--hv-text-secondary);
-}
-
-.loadingBlock {
-  min-height: 120px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  padding: 16px;
-  border: 1px solid var(--hv-edge-dim);
-  background: color-mix(in srgb, var(--hv-surface) 64%, transparent);
-}
-
-@media (width <= 720px) {
-  .panel {
-    inset: 56px 16px 56px 84px;
-    width: auto;
-    max-width: none;
-    padding: 16px;
+@media (width >= 1000px) {
+  .columns {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    padding: 0 4px 4px 0;
+    overflow: visible;
   }
 }
 
-:root[data-motion='reduced'] .panel,
-:root[data-motion='reduced'] button {
+@media (width >= 2400px) {
+  .columns {
+    grid-template-columns: 360px minmax(0, 1fr) 520px;
+    gap: 16px;
+  }
+}
+
+.list > header + div {
+  padding: 8px;
+}
+
+.alone {
+  flex: 1;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 64ch;
+}
+
+.message h2,
+.lead h2 {
+  margin: 0;
+  font: 500 var(--type-title-size)/32px var(--font-mono);
+}
+
+.message p,
+.lead p,
+.answer {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.answer {
+  color: var(--text-primary);
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* The wires are a column where the window is not wide enough for six steps in a row. */
+.graph {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+@media (1200px <= width < 2400px) {
+  .graph {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}
+
+.lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+
+  --run-left: 208px;
+  --run-right: 112px;
+
+  min-width: 0;
+}
+
+.detail dl {
+  max-width: 640px;
+}
+
+.detail dl dd {
+  text-align: left;
+}
+
+:root[data-motion='reduced'] .panel button {
   transition: none;
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel,
-  button {
+  .panel button {
     transition: none;
     animation: none;
   }

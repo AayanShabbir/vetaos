@@ -1,0 +1,35 @@
+.table {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.none {
+  color: var(--text-secondary);
+}
+
+.name {
+  display: block;
+  max-width: 184px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.after {
+  display: block;
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (width >= 2400px) {
+  .name {
+    max-width: none;
+  }
+
+  .after {
+    max-width: 168px;
+  }
+}

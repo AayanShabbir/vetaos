@@ -123,4 +123,29 @@ describe('EngineWorkspaces (T9–T13)', () => {
     expect(popover).not.toHaveAttribute('hidden');
     expect(picker).toHaveAttribute('aria-expanded', 'true');
   });
+
+  it('opens the failed sample run from the recent runs', () => {
+    render(
+      <MemoryRouter initialEntries={['/engine/workspaces']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('recent-run-8'));
+    expect(screen.getByTestId('pipelines-run-failed')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pipelines-headline')).toHaveTextContent('Engineer: worker core failed');
+  });
+
+  it('shows the tasks of a sample workspace on the Map sheet, and a pick opens that task in Pipelines', () => {
+    render(
+      <MemoryRouter initialEntries={['/engine/workspace']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const detail = screen.getByTestId('workspace-detail');
+    expect(screen.getByTestId('workspace-back-to-earth')).toHaveTextContent('Back to Map');
+    expect(detail).toHaveTextContent('Engineer: worker core waits for your approval');
+    fireEvent.click(detail.querySelector('[data-task-id="demo-t05"]')!);
+    expect(document.getElementById('v4-pipelines-stage')).toBeInTheDocument();
+    expect(document.getElementById('pipeline-task-title')).toHaveTextContent('Architect: merge findings');
+  });
 });
