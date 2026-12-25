@@ -263,7 +263,7 @@ export function drawGround(
     context.globalAlpha = 0.42;
     context.fillStyle = ink.raised;
     context.fill(path, 'evenodd');
-    context.globalAlpha = 0.3 + (level / TOP_LEVEL) * 0.45;
+    context.globalAlpha = 0.15 + (level / TOP_LEVEL) * 0.225;
     context.strokeStyle = ink.strong;
     context.stroke(path);
   }
@@ -367,7 +367,8 @@ export interface Focus {
   hover: string | null;
   hits: ReadonlySet<string> | null;
   trail: readonly string[];
-  accent: string;
+  /** Not drawn any more: the open note is white now. Kept so callers and tests keep their shape. */
+  accent?: string;
 }
 
 /** What the owner does: the answer, the way here, the open note with its links, and the note under the pointer. */
@@ -380,7 +381,7 @@ export function drawFocus(
   camera: Camera,
   view: View,
   names: ReadonlyMap<string, Label>,
-  { chosen, hover, hits, trail, accent }: Focus,
+  { chosen, hover, hits, trail }: Focus,
 ) {
   const place = (id: string) => {
     const node = model.byId.get(id);
@@ -502,7 +503,7 @@ export function drawFocus(
   };
 
   if (chosen) {
-    links(chosen, accent, 0.6);
+    links(chosen, ink.ink, 0.6);
     const at = place(chosen);
     if (at) {
       const half = Math.max(4, at.half + 1);
@@ -512,23 +513,10 @@ export function drawFocus(
         .sort((a, b) => index.near.get(b)!.size - index.near.get(a)!.size)
         .slice(0, camera.scale > 1.4 ? 14 : 5);
       for (const id of next) label(id, ink.ink);
-      label(chosen, accent, true);
+      label(chosen, ink.ink, true);
       // The open note is the one bright thing on the map, so it comes last.
-      context.fillStyle = accent;
+      context.fillStyle = ink.ink;
       context.fillRect(at.x - half, at.y - half, half * 2, half * 2);
-      context.beginPath();
-      for (const [sx, sy] of [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ] as const) {
-        context.moveTo(at.x + sx * far, at.y + sy * (far - 5));
-        context.lineTo(at.x + sx * far, at.y + sy * far);
-        context.lineTo(at.x + sx * (far - 5), at.y + sy * far);
-      }
-      context.strokeStyle = accent;
-      context.stroke();
     }
   }
 

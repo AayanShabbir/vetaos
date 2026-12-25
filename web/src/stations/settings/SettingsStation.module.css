@@ -38,15 +38,15 @@
   align-items: center;
   height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--border-hairline-strong);
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--text-primary);
   font: inherit;
   cursor: pointer;
 }
 
 .back:hover {
-  border-color: var(--hv-accent);
   background: var(--surface-control-hover);
 }
 
@@ -259,7 +259,8 @@
   position: relative;
   width: 24px;
   height: 12px;
-  border: 1px solid var(--border-hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-control);
 }
 
 .switchMark::after {
@@ -271,12 +272,12 @@
 }
 
 .switch[aria-checked='true'] .switchMark {
-  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
 }
 
 .switch[aria-checked='true'] .switchMark::after {
   inset: 1px 1px 1px auto;
-  background: var(--hv-accent);
+  background: var(--text-primary);
 }
 
 .facts,

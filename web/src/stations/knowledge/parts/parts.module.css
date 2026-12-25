@@ -273,7 +273,7 @@
 .profile input::-webkit-slider-thumb {
   width: 8px;
   height: 16px;
-  border: 1px solid var(--hv-accent);
+  border: 1px solid var(--text-secondary);
   border-radius: 0;
   appearance: none;
   background: var(--hv-surface);
@@ -282,7 +282,7 @@
 .profile input::-moz-range-thumb {
   width: 6px;
   height: 14px;
-  border: 1px solid var(--hv-accent);
+  border: 1px solid var(--text-secondary);
   border-radius: 0;
   background: var(--hv-surface);
 }
@@ -354,8 +354,9 @@
   gap: 8px;
   height: 28px;
   padding: 0 8px 0 4px;
-  border: 1px solid var(--border-hairline-strong);
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--text-primary);
   font: inherit;
   white-space: nowrap;
@@ -363,7 +364,6 @@
 }
 
 .step:hover {
-  border-color: var(--hv-accent);
   background: var(--surface-control-hover);
 }
 

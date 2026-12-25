@@ -49,7 +49,7 @@
 }
 
 .stem[data-on] {
-  stroke: var(--hv-accent);
+  stroke: var(--text-primary);
 }
 
 .stem .replaced {

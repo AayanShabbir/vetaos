@@ -8,9 +8,9 @@
   min-width: 0;
   height: 40px;
   padding: 0 12px;
-  border: 1px solid var(--border-hairline-strong);
-  border-radius: 0;
-  background: var(--bg-void);
+  border: 1px solid transparent;
+  border-radius: var(--radius-row);
+  background: var(--surface-control);
   color: var(--text-primary);
   font: 400 var(--type-heading-size)/24px var(--font-ui);
 }
@@ -21,7 +21,7 @@
 }
 
 .name:hover {
-  border-color: var(--hv-accent);
+  background: var(--surface-control-hover);
 }
 
 .nameLine button {

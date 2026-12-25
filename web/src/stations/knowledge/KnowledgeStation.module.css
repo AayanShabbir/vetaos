@@ -251,7 +251,7 @@
 }
 
 .inlineLink:hover {
-  text-decoration-color: var(--hv-accent);
+  text-decoration-color: var(--text-primary);
 }
 
 .inlineLink:focus-visible {

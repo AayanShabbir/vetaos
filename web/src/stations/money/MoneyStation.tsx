@@ -18,7 +18,7 @@ import {
   type StationReadState,
 } from '../../components/StationReadout';
 import { useStation } from '../../shell';
-import { BudgetLadder, SubscriptionRadar } from './Budget';
+import { BudgetLadder, SubscriptionLine } from './Budget';
 import { EquityHero } from './EquityHero';
 import { MovedToday, Treemap } from './Holdings';
 import { limitVerdict, monthEnd, moved } from './model';
@@ -353,7 +353,7 @@ export function MoneyStation({ readState }: MoneyStationProps) {
   );
   const subscriptionPanel = (
     <Panel title="Subscriptions" source={source} className={styles.subscriptions}>
-      <SubscriptionRadar items={known ? SUBSCRIPTIONS : null} />
+      <SubscriptionLine items={known ? SUBSCRIPTIONS : null} />
     </Panel>
   );
   const ladder = <BudgetLadder rows={budget} day={MONTH.day} days={MONTH.days} />;

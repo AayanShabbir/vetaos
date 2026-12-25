@@ -245,7 +245,6 @@
 }
 
 .rows .row[aria-current] {
-  border-color: var(--hv-accent);
   background: var(--surface-node-selected);
 }
 

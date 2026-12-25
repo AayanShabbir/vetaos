@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { NamedAction } from '../../actions/namedActions';
-import { BigNumber, Dial, Ladder, Panel, type Source } from '../../components/deck';
+import { BigNumber, Ladder, Panel, type Source } from '../../components/deck';
 import { Btn, KeyValue, Meta, StateChip } from '../../components/kit/kit';
 import {
   addDays,
@@ -146,11 +146,6 @@ export function ExamCountdown({
               </strong>{' '}
               topics covered
             </p>
-            <div className={styles.cells} aria-hidden="true">
-              {exam.topics.map((topic) => (
-                <span key={topic.name} data-covered={topic.covered || undefined} />
-              ))}
-            </div>
             <ul>
               {exam.topics.map((topic) => (
                 <li key={topic.name} data-covered={topic.covered || undefined}>
@@ -176,7 +171,7 @@ export interface CourseStanding {
   expected: number;
 }
 
-const NO_COURSES = Array.from({ length: 4 }, () => ({ id: 'Course', done: null, expected: null }));
+const NO_COURSES = [{ id: 'Courses', done: null, expected: null }];
 
 /** Shows how much of each course is handed in. It never holds or shows a grade. */
 export function CourseDials({
@@ -188,25 +183,24 @@ export function CourseDials({
 }) {
   return (
     <Panel title="Weight handed in" source={source} data-testid="school-dials">
-      <div className={styles.dials} data-empty={courses ? undefined : ''}>
-        {(courses ?? NO_COURSES).map((course, index) => (
-          <Dial
-            key={index}
-            label={course.id}
-            value={course.done}
-            max={100}
-            unit="%"
-            target={course.expected === course.done ? undefined : course.expected}
-            signal={
-              course.done !== null && course.expected !== null && course.expected > course.done
-                ? { tone: 'wait', word: 'behind' }
-                : course.done !== null
-                  ? { tone: 'ok', word: 'on time' }
-                  : undefined
-            }
-          />
-        ))}
-      </div>
+      <ul className={styles.courses}>
+        {(courses ?? NO_COURSES).map((course, index) => {
+          const known = course.done !== null;
+          const behind = known && course.expected !== null && course.expected > course.done;
+          const word = !known ? 'not known' : behind ? 'behind' : 'on time';
+          return (
+            <li key={index} className={styles.course} data-tone={behind ? 'wait' : undefined}>
+              <span className={styles.courseId}>{course.id}</span>
+              <span className={styles.track} data-known={known ? '' : undefined}>
+                {known ? <span className={styles.fill} style={{ width: `${course.done}%` }} /> : null}
+                {behind ? <span className={styles.mark} style={{ left: `${course.expected}%` }} /> : null}
+              </span>
+              <span className={styles.figure}>{known ? `${course.done}%` : ''}</span>
+              <span className={styles.word}>{word}</span>
+            </li>
+          );
+        })}
+      </ul>
       {courses ? <Meta>This is work handed in, not a grade. Grades are never stored.</Meta> : null}
     </Panel>
   );
