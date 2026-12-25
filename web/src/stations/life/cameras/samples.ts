@@ -128,6 +128,12 @@ export const LANES: Record<string, readonly WaterfallLane[]> = Object.fromEntrie
   ]),
 );
 
+/** The highest reading, or null when nothing was read at all. A missing reading is not a zero. */
+export function highest(readings: ReadonlyArray<{ value: number | null }>): number | null {
+  const known = readings.flatMap(({ value }) => (value === null ? [] : [value]));
+  return known.length ? Math.max(...known) : null;
+}
+
 export interface SampleFrame {
   id: string;
   time: string;
@@ -171,10 +177,7 @@ export const FRAMES: Record<string, readonly SampleFrame[]> = Object.fromEntries
     Array.from({ length: (TO - FROM) / SLOT }, (_, slot): SampleFrame => {
       const start = FROM + slot * SLOT;
       const highs = LANES[camera.id]!.map((lane) => {
-        const values = lane.readings
-          .filter(({ t, value }) => t >= start && t < start + SLOT && value !== null)
-          .map(({ value }) => value!);
-        return values.length ? Math.max(...values) : null;
+        return highest(lane.readings.filter(({ t }) => t >= start && t < start + SLOT));
       });
       const known = highs.every((value) => value !== null);
       const zones = known

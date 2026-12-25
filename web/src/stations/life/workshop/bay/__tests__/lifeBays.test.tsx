@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pressAction } from '../../../../../actions/namedActions';
-import { fitSheet } from '../../../cameras/ContactSheet';
+import { listActions, pressAction } from '../../../../../actions/namedActions';
+import { fitSheet, pageOf } from '../../../cameras/ContactSheet';
 import { G13CamerasExample } from '../../../cameras/G13CamerasExample';
-import { FRAMES, LANES } from '../../../cameras/samples';
+import { FRAMES, highest, LANES } from '../../../cameras/samples';
 import { G11ClippingExample } from '../../../clipping/G11ClippingExample';
 import { G10WorkshopExample } from '../../G10WorkshopExample';
 import { recordingLight, WorkshopProject } from '../../WorkshopProject';
@@ -34,10 +34,11 @@ describe('the recording light', () => {
     expect(recordingLight('frozen', 'idle').on).toBe(true);
     expect(recordingLight('off', 'holding')).toEqual({ on: true, word: 'on · microphone' });
     expect(recordingLight('live', 'holding').word).toBe('on · camera and microphone');
+    // The device can open before the state says so, so asking for it counts as open.
+    expect(recordingLight('arming', 'idle')).toEqual({ on: true, word: 'on · camera opening' });
     for (const state of ['off', 'released', 'permission-denied', 'device-unavailable'] as const) {
       expect(recordingLight(state, 'idle'), state).toEqual({ on: false, word: 'off · nothing records' });
     }
-    expect(recordingLight('arming', 'idle')).toEqual({ on: false, word: 'off · camera asked for' });
   });
 
   it('stands in the top line of Cameras in every read state', () => {
@@ -76,20 +77,44 @@ describe('the recording light', () => {
 });
 
 describe('the camera panel', () => {
+  const truth = () =>
+    screen
+      .getByTestId('workshop-capture')
+      .closest('section:has([data-part="truth"])')!
+      .querySelector('[data-part="truth"]')!;
+  const play = (video: HTMLVideoElement) => {
+    Object.defineProperty(video, 'readyState', { configurable: true, value: 4 });
+    fireEvent(video, new Event('playing'));
+    expect(truth()).toHaveAttribute('data-state', 'unknown');
+    Object.defineProperty(video, 'paused', { configurable: true, value: false });
+    fireEvent(video, new Event('playing'));
+  };
+
   it('says LIVE only while the preview plays', () => {
     const videoRef = createRef<HTMLVideoElement>();
     render(<WorkshopProject captureState="live" videoRef={videoRef} />);
-    const panel = screen.getByTestId('workshop-capture').closest('section:has([data-part="truth"])')!;
-    const truth = () => panel.querySelector('[data-part="truth"]')!;
     expect(truth()).toHaveAttribute('data-state', 'unknown');
     expect(truth()).toHaveTextContent('the camera is open, but its picture is not moving');
-    Object.defineProperty(videoRef.current!, 'readyState', { configurable: true, value: 4 });
-    fireEvent(videoRef.current!, new Event('playing'));
-    expect(truth()).toHaveAttribute('data-state', 'unknown');
-    Object.defineProperty(videoRef.current!, 'paused', { configurable: true, value: false });
-    fireEvent(videoRef.current!, new Event('playing'));
+    play(videoRef.current!);
     expect(truth()).toHaveAttribute('data-state', 'live');
     expect(truth()).toHaveTextContent('the camera gives no time for its frames');
+  });
+
+  it('sees the preview when the caller holds it with a function', () => {
+    let video: HTMLVideoElement | null = null;
+    const hold = (element: HTMLVideoElement | null) => {
+      video = element;
+    };
+    render(<WorkshopProject captureState="live" videoRef={hold} />);
+    play(video!);
+    expect(truth()).toHaveAttribute('data-state', 'live');
+  });
+
+  it('says how old a frozen picture is', () => {
+    render(<WorkshopProject captureState="frozen" frozenSeconds={42} />);
+    expect(truth()).toHaveAttribute('data-state', 'stale');
+    expect(truth()).toHaveTextContent('42s');
+    expect(truth()).not.toHaveTextContent('age not known');
   });
 });
 
@@ -121,6 +146,28 @@ describe('Clipping by keyboard', () => {
     fireEvent.keyDown(film(), { key: 'o' });
     expect(point('out')).toHaveTextContent('Out · 01:48');
     expect(screen.getByTestId('g11-note')).toHaveTextContent('The out point has to be after the in point.');
+  });
+
+  it('never lets the time at the playhead cut a time of the ruler in half', () => {
+    render(<G11ClippingExample />);
+    const times = () => [...document.querySelectorAll('[class*="time"][data-side]')].map((time) => time.textContent);
+    expect(times()).toContain('00:00');
+    expect(times()).not.toContain(document.querySelector('[class*="head"] > [data-side]')?.textContent);
+    expect(times()).not.toContain('00:50');
+  });
+
+  it('says why a blocked button did nothing, and forgets it when the next press works', () => {
+    render(<G11ClippingExample />);
+    fireEvent.keyDown(film(), { key: 'Home' });
+    fireEvent.click(screen.getByTestId('g11-set-out'));
+    expect(screen.getByTestId('g11-note')).toHaveTextContent('The out point has to be after the in point.');
+    fireEvent.click(screen.getByTestId('g11-set-in'));
+    expect(point('in')).toHaveTextContent('In · 00:00');
+    expect(screen.getByTestId('g11-note')).not.toHaveTextContent('has to be');
+    fireEvent.keyDown(film(), { key: 'o' });
+    expect(screen.getByTestId('g11-note')).toHaveTextContent('has to be after');
+    fireEvent.keyDown(point('in'), { key: 'ArrowRight' });
+    expect(screen.getByTestId('g11-note')).not.toHaveTextContent('has to be');
   });
 
   it('leaves I and O alone with a modifier, while the key repeats, and in the draft', () => {
@@ -158,10 +205,53 @@ describe('Cameras by keyboard', () => {
     expect(screen.getByTestId('g13-frame').textContent).toBe(before);
   });
 
+  it('always draws the chosen frame, for both cameras and at both ends of the day', () => {
+    render(<G13CamerasExample />);
+    const drawn = () => [...document.querySelectorAll('button[data-chosen]')];
+    const time = () => /· (\d\d:\d\d) ·/.exec(screen.getByTestId('g13-frame').textContent!)![1]!;
+    const check = () => {
+      expect(drawn()).toHaveLength(1);
+      expect(drawn()[0]).toHaveTextContent(time());
+    };
+    check();
+    const gate = screen.getByTestId('g13-row-side-gate');
+    fireEvent.click(gate);
+    expect(time()).toBe('07:00');
+    check();
+    fireEvent.keyDown(gate, { key: 'ArrowRight' });
+    expect(time()).toBe('07:30');
+    check();
+    for (let i = 0; i < 48; i += 1) fireEvent.keyDown(gate, { key: 'ArrowLeft' });
+    expect(time()).toBe('18:00');
+    check();
+    for (let i = 0; i < 60; i += 1) fireEvent.keyDown(gate, { key: 'ArrowRight' });
+    expect(time()).toBe('17:30');
+    check();
+  });
+
+  it('turns the sheet in whole pages from the newest frame back', () => {
+    expect(pageOf(48, 12, 47)).toEqual({ start: 36, end: 48 });
+    expect(pageOf(48, 12, 26)).toEqual({ start: 24, end: 36 });
+    expect(pageOf(48, 48, 0)).toEqual({ start: 0, end: 48 });
+    for (const size of [5, 6, 7, 12, 45, 48]) {
+      for (let slot = 0; slot < 48; slot += 1) {
+        const { start, end } = pageOf(48, size, slot);
+        expect(slot >= start && slot < end && end - start === size, `${size}/${slot}`).toBe(true);
+      }
+    }
+  });
+
+  it('keeps a missing reading missing: nothing read is not a zero', () => {
+    expect(highest([{ value: null }, { value: null }])).toBeNull();
+    expect(highest([])).toBeNull();
+    expect(highest([{ value: null }, { value: 0 }])).toBe(0);
+    expect(highest([{ value: 3 }, { value: null }, { value: 8 }])).toBe(8);
+  });
+
   it('makes each frame from the readings of the waterfall, and keeps a gap a gap', () => {
     for (const [id, frames] of Object.entries(FRAMES)) {
-      const highest = Math.max(...LANES[id]!.flatMap((lane) => lane.readings.map(({ value }) => value ?? 0)));
-      expect(Math.max(...frames.map((frame) => frame.top?.value ?? 0))).toBe(highest);
+      const top = highest(LANES[id]!.flatMap((lane) => lane.readings));
+      expect(Math.max(...frames.map((frame) => frame.top?.value ?? 0))).toBe(top);
     }
     expect(FRAMES['side-gate']!.some((frame) => frame.top === null)).toBe(true);
   });
@@ -203,15 +293,51 @@ describe('named actions of the bays', () => {
     expect(screen.getByTestId('g14-part-part-c2')).toHaveAttribute('aria-current', 'true');
   });
 
-  it('never open a camera or a microphone', () => {
-    const onGoLive = vi.fn();
-    const onHoldStart = vi.fn();
-    render(<WorkshopProject onGoLive={onGoLive} onHoldStart={onHoldStart} />);
-    for (const name of ['workshop.goLive', 'workshop.holdToTalk', 'workshop.hold']) {
-      expect(press(name).ok, name).toBe(false);
+  it('refuse while the example is withheld', () => {
+    for (const readState of ['empty', 'unavailable', 'denied'] as const) {
+      const cameras = render(<G13CamerasExample readState={readState} />);
+      for (const [name, arg] of [['cameras.choose', 'side-gate'], ['cameras.showFrame', 'side-gate:3']] as const) {
+        expect(press(name, arg), `${name} ${readState}`).toEqual({
+          ok: false,
+          reason: 'No example camera is shown in this state.',
+        });
+      }
+      cameras.unmount();
+      const workshop = render(<G10WorkshopExample readState={readState} />);
+      expect(press('workshop.openFrame', 'frame-1402')).toEqual({
+        ok: false,
+        reason: 'No saved frame is shown in this state.',
+      });
+      workshop.unmount();
     }
-    expect(onGoLive).not.toHaveBeenCalled();
-    expect(onHoldStart).not.toHaveBeenCalled();
+  });
+
+  it('never open a camera or a microphone, whichever of them is pressed', () => {
+    const open = { onGoLive: vi.fn(), onHoldStart: vi.fn() };
+    const bays = [
+      <WorkshopProject key="live" {...open} onClose={() => undefined} />,
+      <G10WorkshopExample key="example" onOpenLive={() => undefined} onClose={() => undefined} />,
+      <G13CamerasExample key="cameras" onClose={() => undefined} />,
+      <G11ClippingExample key="clipping" onClose={() => undefined} />,
+    ];
+    const getUserMedia = vi.fn();
+    const before = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+    try {
+      for (const bay of bays) {
+        const view = render(bay);
+        const names = listActions();
+        expect(names.length).toBeGreaterThan(0);
+        for (const name of names) for (const arg of ['', 'in', 'side-gate', 'camera', 'microphone']) press(name, arg);
+        view.unmount();
+      }
+    } finally {
+      if (before) Object.defineProperty(navigator, 'mediaDevices', before);
+      else Reflect.deleteProperty(navigator, 'mediaDevices');
+    }
+    expect(open.onGoLive).not.toHaveBeenCalled();
+    expect(open.onHoldStart).not.toHaveBeenCalled();
+    expect(getUserMedia).not.toHaveBeenCalled();
   });
 });
 
@@ -225,6 +351,18 @@ describe('hygiene of the three bays', () => {
       expect(text, file).not.toMatch(new RegExp('!' + 'important'));
       expect(text, file).not.toMatch(/from '[^']*(planet|PlanetAnchor|solar)/i);
       expect(text, file).not.toMatch(/position:\s*fixed;[^}]*\n\s*bottom:/);
+    }
+  });
+
+  it('keeps devices, network, storage and raw markup out of every file but the one that captures', () => {
+    const files = ['cameras', 'clipping', 'workshop', 'workshop/bay'].flatMap(sourcesIn);
+    for (const file of files) {
+      const text = readFileSync(file, 'utf8');
+      expect(text, file).not.toMatch(/innerHTML|dangerouslySet|\beval\(|new Function|https?:\/\//);
+      if (file.endsWith('WorkshopLiveMount.tsx')) continue;
+      expect(text, file).not.toMatch(
+        /getUserMedia|mediaDevices|MediaRecorder|vetaosDesktop|localStorage|sessionStorage|indexedDB|\bfetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon/,
+      );
     }
   });
 });

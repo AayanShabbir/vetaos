@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type Ref } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { NamedAction } from '../../../actions/namedActions';
-import { Panel, type Source } from '../../../components/deck';
+import { Panel, type PanelProps, type Source } from '../../../components/deck';
 import { useNow } from '../../../components/deck/hooks';
 import { Btn } from '../../../components/kit/kit';
 import { Bay, Facts, RecordingLight, type RecordingLightState } from './bay/Bay';
@@ -12,7 +12,7 @@ import styles from './Workshop.module.css';
 
 const CAMERA_WORD: Record<WorkshopCaptureState, string> = {
   off: 'off',
-  arming: 'asked for, not open yet',
+  arming: 'asked for, may be open',
   live: 'open',
   released: 'off, given back',
   frozen: 'open, frames stopped',
@@ -31,39 +31,62 @@ const MICROPHONE_WORD: Record<PushToTalkState, string> = {
 /** On from the moment a device may be open until it is given back. In doubt it is on. */
 export function recordingLight(camera: WorkshopCaptureState, microphone: PushToTalkState): RecordingLightState {
   const open = [
-    camera === 'live' || camera === 'frozen' ? 'camera' : null,
+    camera === 'live' || camera === 'frozen' ? 'camera' : camera === 'arming' ? 'camera opening' : null,
     microphone === 'holding' ? 'microphone' : null,
   ].filter(Boolean);
   if (open.length) return { on: true, word: `on · ${open.join(' and ')}` };
-  return { on: false, word: camera === 'arming' ? 'off · camera asked for' : 'off · nothing records' };
+  return { on: false, word: 'off · nothing records' };
 }
 
-/** Whether the preview is moving. An open camera is not yet a picture, and the panel must not say it is. */
-function usePicture(video: Ref<HTMLVideoElement> | undefined, state: WorkshopCaptureState): boolean {
+/**
+ * Whether the preview is moving. An open camera is not yet a picture, and the panel must not say it is.
+ * The video is found by its events inside the bay, so it does not matter how the caller holds its ref.
+ */
+function usePicture(state: WorkshopCaptureState) {
+  const [bay, setBay] = useState<HTMLDivElement | null>(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    const element = state === 'live' && video && typeof video === 'object' ? video.current : null;
-    if (!element) return;
-    const look = () => setShown(!element.paused && element.readyState >= 2);
+    if (!bay || state !== 'live') return;
+    const look = () => {
+      const video = bay.querySelector('video');
+      setShown(video !== null && !video.paused && video.readyState >= 2);
+    };
+    // These events do not bubble, but they can be caught on the way down.
     const events = ['playing', 'pause', 'emptied'] as const;
-    for (const name of events) element.addEventListener(name, look);
+    for (const name of events) bay.addEventListener(name, look, true);
+    look();
     return () => {
-      for (const name of events) element.removeEventListener(name, look);
+      for (const name of events) bay.removeEventListener(name, look, true);
       setShown(false);
     };
-  }, [video, state]);
-  return shown;
+  }, [bay, state]);
+  return [setBay, shown] as const;
 }
 
-function cameraSource(state: WorkshopCaptureState, picture: boolean): Source {
+function cameraSource(state: WorkshopCaptureState, picture: boolean, frozenSeconds: number, now: number): Source {
   if (state === 'live') {
     return picture
       ? { state: 'live', asOf: null, reason: 'the camera gives no time for its frames' }
       : { state: 'unknown', asOf: null, reason: 'the camera is open, but its picture is not moving' };
   }
-  if (state === 'frozen') return { state: 'stale', asOf: null, reason: 'frames are not arriving' };
+  if (state === 'frozen') return {
+      state: 'stale',
+      asOf: new Date(now - frozenSeconds * 1000).toISOString(),
+      reason: 'frames are not arriving',
+    };
   return { state: 'unknown', asOf: null, reason: 'no camera is open' };
 }
+
+/**
+ * A panel whose source has an age that depends on the clock. Only the panel follows the clock: what is in it
+ * is not rendered again each second.
+ */
+function ClockPanel({ read, ...rest }: Omit<PanelProps, 'source'> & { read: (now: number) => Source }) {
+  return <Panel {...rest} source={read(useNow())} />;
+}
+
+/** What this window holds open is known at every moment, so its age is always now. */
+const known = (now: number): Source => ({ state: 'live', asOf: new Date(now).toISOString() });
 
 export function WorkshopProject({
   captureState = 'off',
@@ -88,9 +111,7 @@ export function WorkshopProject({
   onClose,
   viewSwitch,
 }: WorkshopProjectProps) {
-  const picture = usePicture(videoRef, captureState);
-  // What this window holds open is known at every moment, so its age is always now.
-  const now = useNow();
+  const [bayRef, picture] = usePicture(captureState);
 
   // Go live and Hold to talk are left out on purpose: only the owner's own hand opens a device.
   const close = useMemo<NamedAction>(
@@ -106,6 +127,7 @@ export function WorkshopProject({
 
   return (
     <Bay
+      ref={bayRef}
       title="Workshop"
       facts={[
         ['Pinned project · Life', 'Route Life › Workshop › Camera Workshop'],
@@ -121,10 +143,10 @@ export function WorkshopProject({
       data-testid="workshop-project"
     >
       <div className={styles.project}>
-        <Panel
+        <ClockPanel
           hero
           title="Bench camera"
-          source={cameraSource(captureState, picture)}
+          read={(now) => cameraSource(captureState, picture, frozenSeconds, now)}
           className={styles.camera}
           headingLevel={3}
         >
@@ -141,15 +163,13 @@ export function WorkshopProject({
             onStop={onStop}
             onEscape={onEscape}
           />
-        </Panel>
+        </ClockPanel>
 
         <div className={styles.side}>
-          <Panel
+          <ClockPanel
             title="Voice note"
-            source={
-              pttState === 'holding'
-                ? { state: 'live', asOf: new Date(now).toISOString() }
-                : { state: 'unknown', asOf: null, reason: 'no microphone is open' }
+            read={(now) =>
+              pttState === 'holding' ? known(now) : { state: 'unknown', asOf: null, reason: 'no microphone is open' }
             }
             className={styles.voice}
             headingLevel={3}
@@ -164,11 +184,11 @@ export function WorkshopProject({
               onHoldEnd={onHoldEnd}
               onDraftDiscard={onDraftDiscard}
             />
-          </Panel>
+          </ClockPanel>
 
-          <Panel
+          <ClockPanel
             title="What this window holds open"
-            source={{ state: 'live', asOf: new Date(now).toISOString() }}
+            read={known}
             headingLevel={3}
           >
             <Facts
@@ -179,7 +199,7 @@ export function WorkshopProject({
                 ['Stops on', 'Stop · Esc · close · hidden window'],
               ]}
             />
-          </Panel>
+          </ClockPanel>
         </div>
       </div>
     </Bay>

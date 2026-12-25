@@ -21,7 +21,7 @@ import {
 } from '../workshop/bay/Bay';
 import { useActions } from '../workshop/bay/useActions';
 import { ContactSheet } from './ContactSheet';
-import { FRAMES, FROM, LANES, STEP, TO, type SampleFrame } from './samples';
+import { FRAMES, FROM, highest, LANES, STEP, TO, type SampleFrame } from './samples';
 import styles from './G13CamerasExample.module.css';
 
 export interface G13CamerasExampleProps {
@@ -105,7 +105,7 @@ function zoneRows(id: string, frame: SampleFrame) {
     id: lane.id,
     label: lane.label,
     value: frame.zones?.[index]?.value ?? null,
-    pair: Math.max(...lane.readings.map((reading) => reading.value ?? 0)),
+    pair: highest(lane.readings),
   }));
 }
 
@@ -133,14 +133,16 @@ export function G13CamerasExample({ readState, onClose }: G13CamerasExampleProps
 
   const selected = EXAMPLE_CAMERAS.find((camera) => camera.id === selectedId) ?? FIRST;
   const frameId = frameIds[selected.id]!;
-  const frame = FRAMES[selected.id]!.find((item) => item.id === frameId)!;
+  const slot = FRAMES[selected.id]!.findIndex((item) => item.id === frameId);
+  const frame = FRAMES[selected.id]![slot]!;
 
   const actions = useMemo(() => {
+    const notShown = dataState === null ? null : 'No example camera is shown in this state.';
     const nameOf = (id: string) => EXAMPLE_CAMERAS.find((camera) => camera.id === id)?.name;
     const choose: NamedAction = {
       name: 'cameras.choose',
       label: (id) => `Choose ${nameOf(id) ?? 'a camera'}. It opens no camera`,
-      blocked: (id) => (nameOf(id) ? null : 'Say which camera: front-entry or side-gate.'),
+      blocked: (id) => notShown ?? (nameOf(id) ? null : 'Say which camera: front-entry or side-gate.'),
       run: setSelectedId,
     };
     const showFrame: NamedAction = {
@@ -148,7 +150,7 @@ export function G13CamerasExample({ readState, onClose }: G13CamerasExampleProps
       label: () => 'Read the example movement of one half hour',
       blocked: (id) => {
         const known = FRAMES[id.split(':')[0]!]?.some((item) => item.id === id);
-        return known ? null : 'There is no such frame.';
+        return notShown ?? (known ? null : 'There is no such frame.');
       },
       run: (id) => {
         const camera = id.split(':')[0]!;
@@ -168,14 +170,10 @@ export function G13CamerasExample({ readState, onClose }: G13CamerasExampleProps
       run: () => onClose?.(),
     };
     return { choose, showFrame, openSettings, close };
-  }, [station, onClose]);
+  }, [dataState, station, onClose]);
   useActions(useMemo(() => Object.values(actions), [actions]));
 
-  const handleRowKeyDown = (
-    event: KeyboardEvent<HTMLButtonElement>,
-    index: number,
-    shown: readonly SampleFrame[],
-  ) => {
+  const handleRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const camera = EXAMPLE_CAMERAS[index]!;
     const nextIndex = nextIndexFor(event.key, index, EXAMPLE_CAMERAS.length);
     if (nextIndex !== null) {
@@ -187,9 +185,9 @@ export function G13CamerasExample({ readState, onClose }: G13CamerasExampleProps
     }
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
-      const at = shown.findIndex((item) => item.id === frameIds[camera.id]);
-      const to = at < 0 ? shown.length - 1 : at + (event.key === 'ArrowLeft' ? -1 : 1);
-      const next = shown[Math.min(shown.length - 1, Math.max(0, to))]!;
+      const frames = FRAMES[camera.id]!;
+      const to = frames.findIndex((item) => item.id === frameIds[camera.id]) + (event.key === 'ArrowLeft' ? -1 : 1);
+      const next = frames[Math.min(frames.length - 1, Math.max(0, to))]!;
       setFrameIds((old) => ({ ...old, [camera.id]: next.id }));
       return;
     }
@@ -269,10 +267,10 @@ export function G13CamerasExample({ readState, onClose }: G13CamerasExampleProps
                 name={camera.name}
                 frames={FRAMES[camera.id]!}
                 selected={camera.id === selected.id}
-                frameId={frameIds[camera.id]!}
+                slot={slot}
                 pick={actions.choose}
                 pickFrame={actions.showFrame}
-                onKeyDown={(event, shown) => handleRowKeyDown(event, index, shown)}
+                onKeyDown={(event) => handleRowKeyDown(event, index)}
               />
             ))}
           </ul>

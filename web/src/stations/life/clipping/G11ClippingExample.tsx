@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
 } from 'react';
 import { pressAction, type NamedAction } from '../../../actions/namedActions';
 import { BigNumber, Panel, type Source } from '../../../components/deck';
@@ -246,6 +247,7 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
       blocked: () => notCutting ?? (at < times.out ? null : 'The in point has to be before the out point.'),
       run: () => {
         setTimes((old) => ({ ...old, in: at }));
+        setRefusal(null);
         setSelectedPointId('in');
         setSelectionKept(false);
       },
@@ -256,6 +258,7 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
       blocked: () => notCutting ?? (at > times.in ? null : 'The out point has to be after the in point.'),
       run: () => {
         setTimes((old) => ({ ...old, out: at }));
+        setRefusal(null);
         setSelectedPointId('out');
         setSelectionKept(false);
       },
@@ -266,6 +269,7 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
       blocked: () => notCutting ?? (moved ? null : 'Both points are where the example has them.'),
       run: () => {
         setTimes(EXAMPLE_TIMES);
+        setRefusal(null);
         setSelectionKept(false);
       },
     };
@@ -341,6 +345,13 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
     return () => window.removeEventListener('keydown', onEscape, true);
   }, [view]);
 
+  /** A blocked button drops its press. Say here why, in words, and not only in its tooltip. */
+  const explain = (event: MouseEvent<HTMLElement>) => {
+    const name = (event.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
+    const action = [actions.setIn, actions.setOut, actions.resetPoints].find((item) => item.name === name);
+    if (action) setRefusal(action.blocked?.('') ?? null);
+  };
+
   const moveTo = (second: number) => {
     setAt(second);
     setRefusal(null);
@@ -361,6 +372,7 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
       event.preventDefault();
       const by = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 5 : 1);
       setSelectionKept(false);
+      setRefusal(null);
       setTimes((old) =>
         point.id === 'out'
           ? { ...old, out: Math.min(LENGTH, Math.max(old.in + 1, old.out + by)) }
@@ -483,7 +495,7 @@ export function G11ClippingExample({ readState, onClose }: G11ClippingExamplePro
                 <br />
                 {`of ${clock(LENGTH)} example source`}
               </p>
-              <div className={styles.cut}>
+              <div className={styles.cut} onClick={explain}>
                 <Btn action={actions.setIn} aria-keyshortcuts="I" data-testid="g11-set-in">
                   Set in <kbd aria-hidden="true">I</kbd>
                 </Btn>

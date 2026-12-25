@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   closeLifeOverlay,
   LIFE_OVERLAY_NAMES,
@@ -7,9 +7,9 @@ import {
 } from '../lifeOverlay';
 import { G13CamerasExample } from './G13CamerasExample';
 import bay from '../workshop/bay/Bay.module.css';
-import styles from './Cameras.module.css';
 
-export function CamerasLifeMount() {
+/** Life renders each second for its clock. This part has nothing to do with it and stays as it is. */
+export const CamerasLifeMount = memo(function CamerasLifeMount() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -110,7 +110,7 @@ export function CamerasLifeMount() {
       <button
         ref={triggerRef}
         type="button"
-        className={`${bay.pin} ${styles.slot}`}
+        className={bay.pin}
         data-testid="cameras-pinned-project"
         aria-expanded={open}
         disabled={blocked}
@@ -120,7 +120,7 @@ export function CamerasLifeMount() {
           setOpen(true);
         }}
       >
-        <span className={bay.pinKind}>Pinned project</span>
+        <span className="sr-only">Pinned project</span>
         <span className={bay.pinName}>Cameras</span>
         <span className={bay.pinStatus}>
           {blockedBy ? `Unavailable · ${blockedBy} open` : 'Example · Read-only'}
@@ -142,4 +142,4 @@ export function CamerasLifeMount() {
       ) : null}
     </>
   );
-}
+});

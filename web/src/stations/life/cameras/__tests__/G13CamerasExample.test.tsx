@@ -220,7 +220,6 @@ describe('G13 Cameras read-only example slice', () => {
     for (const file of [
       'G13CamerasExample.module.css',
       'G13CamerasExample.tsx',
-      'Cameras.module.css',
       'CamerasLifeMount.tsx',
     ]) {
       const text = readFileSync(join(dir, file), 'utf8');

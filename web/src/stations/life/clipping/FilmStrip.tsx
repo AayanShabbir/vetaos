@@ -17,6 +17,8 @@ const CAPTIONS = 28;
 const BAR = 3;
 
 const TICKS = [5, 10, 15, 30, 60];
+/** The widest a time such as 00:48 gets, with its padding. */
+const TIME_WIDTH = 46;
 
 /** A line of water or land across a frame: a few waves on top of each other, always the same for one seed. */
 function ridge(width: number, y: number, swing: number, seed: number, phase: number): string {
@@ -146,6 +148,12 @@ export function FilmStrip({
 
   const tick = TICKS.find((size) => (width / LENGTH) * size >= 64) ?? 60;
   const ticks = Array.from({ length: Math.floor(LENGTH / tick) + 1 }, (_, index) => index * tick);
+  // The time at the playhead covers the ruler, so a ruler time it would cut in half steps aside.
+  const tagFrom = x(at) > width - 60 ? x(at) - TIME_WIDTH : x(at);
+  const covered = (second: number) => {
+    const from = x(second) - (second === 0 ? 0 : x(second) > width - 24 ? TIME_WIDTH : TIME_WIDTH / 2);
+    return from < tagFrom + TIME_WIDTH && from + TIME_WIDTH > tagFrom;
+  };
 
   const move = (event: PointerEvent<HTMLElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -266,7 +274,7 @@ export function FilmStrip({
       </svg>
 
       <div className={styles.words} aria-hidden="true">
-        {ticks.map((second) => (
+        {ticks.filter((second) => !covered(second)).map((second) => (
           <span
             key={second}
             className={styles.time}

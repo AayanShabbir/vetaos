@@ -68,7 +68,11 @@
   align-items: center;
   justify-content: center;
   color: var(--text-secondary);
-  background: radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px;
+
+  /* The words in the middle stand on clear ground, not on a row of dots. */
+  background:
+    linear-gradient(var(--bg-void), var(--bg-void)) center / 176px 40px no-repeat,
+    radial-gradient(circle at 2px 12px, var(--border-hairline) 1px, transparent 1.5px) 0 0 / 8px 24px;
 }
 
 .statusRow {
@@ -188,7 +192,6 @@
   gap: 4px;
   width: 100%;
   min-height: 112px;
-  max-height: 560px;
   touch-action: none;
   user-select: none;
 }
@@ -247,10 +250,20 @@
   color: var(--text-secondary);
 }
 
-/* Very wide: the pad fills its column down to the panel under it. */
+/* Very wide: Stop and the words stand beside the picture, which keeps the shape of a camera picture. */
 @container bay (width >= 2400px) {
-  .pttPad {
-    max-height: none;
+  .project {
+    grid-template-columns: minmax(0, 1fr) 640px;
+  }
+
+  .capture {
+    display: grid;
+    grid-template: repeat(5, auto) minmax(0, 1fr) / minmax(0, 1fr) 336px;
+    gap: 8px 24px;
+  }
+
+  .capture > .bench {
+    grid-row: 1 / -1;
   }
 }
 

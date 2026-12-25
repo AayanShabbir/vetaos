@@ -1,6 +1,7 @@
 import type { KeyboardEvent, Ref } from 'react';
 import type { NamedAction } from '../../../actions/namedActions';
 import { ActionButton } from '../../../actions/ActionButton';
+import { pressProps } from '../workshop/bay/useActions';
 import { useBox } from '../workshop/bay/useBox';
 import type { SampleFrame } from './samples';
 import styles from './ContactSheet.module.css';
@@ -37,6 +38,16 @@ export function fitSheet(width: number, height: number, frames: number) {
     return { columns, rows: 1 };
   }
   return { columns: best.columns, rows: best.rows };
+}
+
+/**
+ * The frames on the sheet: the newest that fit, or an older page when the chosen one stands there. So the
+ * chosen frame is always drawn. Pages are counted from the newest frame back.
+ */
+export function pageOf(frames: number, size: number, chosen: number) {
+  const back = Math.floor((frames - 1 - chosen) / size);
+  const start = Math.max(0, frames - (back + 1) * size);
+  return { start, end: Math.min(frames, start + size) };
 }
 
 /** What each camera would look at, in lines. Drawn by hand for this example; not traced from a picture. */
@@ -91,13 +102,50 @@ function Frame({
   );
 }
 
+/**
+ * The whole day of one camera in one line: a bar for each half hour, and which of them are on the sheet.
+ * A press on a bar goes there. On the keyboard the left and right arrows do the same.
+ */
+function Day({
+  frames,
+  start,
+  end,
+  chosen,
+  action,
+}: {
+  frames: readonly SampleFrame[];
+  start: number;
+  end: number;
+  chosen: number | null;
+  action: NamedAction;
+}) {
+  const percent = (slot: number) => `${(slot / frames.length) * 100}%`;
+  return (
+    <span className={styles.day} aria-hidden="true">
+      <span className={styles.page} style={{ left: percent(start), width: percent(end - start) }} />
+      {frames.map((frame, slot) => (
+        <span
+          key={frame.id}
+          data-slot=""
+          data-chosen={slot === chosen || undefined}
+          data-gap={frame.top ? undefined : ''}
+          title={`${frame.time} · ${frame.top ? `${frame.top.value} of 100` : 'no reading'}`}
+          {...pressProps(action, frame.id)}
+        >
+          <span style={{ height: frame.top ? `${Math.max(6, frame.top.value)}%` : undefined }} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** One camera: its name line, which chooses it, and its frames, oldest first. */
 export function ContactSheet({
   id,
   name,
   frames,
   selected,
-  frameId,
+  slot,
   pick,
   pickFrame,
   onKeyDown,
@@ -107,16 +155,18 @@ export function ContactSheet({
   name: string;
   frames: readonly SampleFrame[];
   selected: boolean;
-  frameId: string;
+  /** The half hour that has to be on the sheet. Both cameras get the same one, so their hours match. */
+  slot: number;
   pick: NamedAction;
   pickFrame: NamedAction;
-  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>, shown: readonly SampleFrame[]) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   ref: Ref<HTMLButtonElement>;
 }) {
   const [box, { width, height }] = useBox<HTMLDivElement>({ width: 880, height: 220 });
   const { columns, rows } = fitSheet(width, height, frames.length);
-  const shown = frames.slice(-columns * rows);
-  const peak = shown.reduce<SampleFrame | null>(
+  const { start, end } = pageOf(frames.length, columns * rows, slot);
+  const shown = frames.slice(start, end);
+  const peak = frames.reduce<SampleFrame | null>(
     (best, frame) => (frame.top && frame.top.value > (best?.top?.value ?? -1) ? frame : best),
     null,
   );
@@ -131,17 +181,18 @@ export function ContactSheet({
           data-testid={`g13-row-${id}`}
           tabIndex={selected ? 0 : -1}
           aria-current={selected ? 'true' : undefined}
-          onKeyDown={(event) => onKeyDown(event, shown)}
+          onKeyDown={onKeyDown}
         >
           <span className={styles.nameText}>
             <span aria-hidden="true">{selected ? '▸ ' : '  '}</span>
             {name}
           </span>
-          <span>Example data · Read-only</span>
           <span>Not opened · Example data</span>
         </ActionButton>
+        <Day frames={frames} start={start} end={end} chosen={selected ? slot : null} action={pickFrame} />
         <span className={styles.peak}>
-          {peak?.top ? `most movement ${peak.top.value} of 100 · ${peak.top.label} · ${peak.time}` : 'no reading'}
+          {`${frames[start]!.time}–${frames[end % frames.length]!.time} · `}
+          {peak?.top ? `peak of the day ${peak.top.value}, ${peak.top.label} ${peak.time}` : 'no reading all day'}
         </span>
       </div>
       <div ref={box} className={styles.box}>
@@ -161,7 +212,7 @@ export function ContactSheet({
               key={frame.id}
               camera={name}
               frame={frame}
-              chosen={selected && frame.id === frameId}
+              chosen={selected && frame === frames[slot]}
               action={pickFrame}
             />
           ))}
