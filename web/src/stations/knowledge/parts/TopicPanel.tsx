@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Heatgrid, Ladder, Panel, type Source } from '../../../components/deck';
-import { ageOf, type VaultIndex } from '../vault';
+import { Meta } from '../../../components/kit/kit';
+import { ageOf, isStale, type VaultIndex } from '../vault';
 import styles from './parts.module.css';
 
 const MONTHS = 12;
@@ -23,7 +24,10 @@ export function TopicPanel({
         id: name,
         label: name,
         value: notes.length,
-        pair: notes.filter((note) => (ageOf(note, today) ?? 0) > limit).length,
+        // A topic without one check date is not a topic with nothing to check.
+        pair: notes.some((note) => ageOf(note, today) !== null)
+          ? notes.filter((note) => isStale(note, today, limit)).length
+          : null,
       })),
     [index, today, limit],
   );
@@ -49,6 +53,9 @@ export function TopicPanel({
         unit="notes"
         {...grid}
       />
+      {index.undated ? (
+        <Meta>{index.undated.toLocaleString('en-US')} without a check date, not in the grid</Meta>
+      ) : null}
     </Panel>
   );
 }

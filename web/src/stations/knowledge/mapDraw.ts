@@ -145,7 +145,7 @@ function addMark(context: Context, node: MapNode, x: number, y: number, half: nu
   } else context.rect(x - half, y - half, half * 2, half * 2);
 }
 
-interface Box {
+export interface Box {
   x: number;
   y: number;
   w: number;
@@ -154,6 +154,26 @@ interface Box {
 
 const clash = (a: Box, b: Box) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Whether a straight line runs through a box. */
+export function crosses(box: Box, a: Place, b: Place): boolean {
+  let from = 0;
+  let to = 1;
+  for (const [start, step, low, high] of [
+    [a.x, b.x - a.x, box.x, box.x + box.w],
+    [a.y, b.y - a.y, box.y, box.y + box.h],
+  ] as const) {
+    if (step === 0) {
+      if (start < low || start > high) return false;
+      continue;
+    }
+    const one = (low - start) / step;
+    const two = (high - start) / step;
+    from = Math.max(from, Math.min(one, two));
+    to = Math.min(to, Math.max(one, two));
+  }
+  return from <= to;
+}
 
 const TEXT = 12;
 const LINE = 16;
@@ -221,7 +241,16 @@ export function drawGround(
   model: MapModel,
   camera: Camera,
   view: View,
-  { quiet, topicCounts }: { quiet: boolean; topicCounts: ReadonlyMap<string, number> },
+  {
+    quiet,
+    topicCounts,
+    covered = [],
+  }: {
+    quiet: boolean;
+    topicCounts: ReadonlyMap<string, number>;
+    /** What stands over the map. No name is written under it. */
+    covered?: readonly Box[];
+  },
 ): Map<string, Label> {
   const { scale } = camera;
   const left = view.width / 2 - camera.x * scale;
@@ -322,7 +351,7 @@ export function drawGround(
     // A name keeps away from the marks of other topics, or it would look like theirs.
     const others = heads.filter((head) => head.node !== node).map((head) => head.box);
     const room = context.measureText(text + (count ?? '')).width + 8;
-    const box = findRoom([...others, ...boxes], x, y, half, room, view);
+    const box = findRoom([...covered, ...others, ...boxes], x, y, half, room, view);
     if (!box) continue;
     const label: Label = { box, text, count, topic: node.topic };
     boxes.push(box);
@@ -385,6 +414,16 @@ export function drawFocus(
     }
   }
 
+  // A line may pass under a name, never over it: the names it runs through are written again.
+  const onMap = new Map<string, { label: Label; color: string }>();
+  for (const [id, label] of names)
+    onMap.set(id, { label, color: label.topic ? ink.ink : ink.second });
+  const uncover = (lines: readonly (readonly [Place, Place])[]) => {
+    for (const { label, color } of onMap.values())
+      if (lines.some(([a, b]) => crosses(label.box, a, b)))
+        writeLabel(context, ink, font, label, color);
+  };
+
   // The way here: a dashed line from note to note, with the number of each step.
   const steps = trail.flatMap((id) => place(id) ?? []);
   if (steps.length > 1) {
@@ -396,6 +435,7 @@ export function drawFocus(
     context.stroke();
     context.setLineDash([]);
     context.globalAlpha = 1;
+    uncover(steps.slice(1).map((step, i) => [steps[i]!, step]));
   }
 
   const boxes: Box[] = [...names.values()].map((label) => label.box);
@@ -406,6 +446,7 @@ export function drawFocus(
     if (old) {
       // The name is on the ground already: write it again in the brighter ink.
       writeLabel(context, ink, font, old, color);
+      onMap.set(id, { label: old, color });
       return;
     }
     context.font = fontOf(false, font);
@@ -414,11 +455,19 @@ export function drawFocus(
     const box =
       findRoom(boxes, at.x, at.y, Math.max(at.half, 4), wide, view) ??
       (forced
-        ? { x: Math.min(view.width - wide - 4, at.x + 10), y: at.y - LINE / 2, w: wide, h: LINE }
+        ? {
+            // Beside the brackets of the open note, on the side that has room.
+            x: at.x + 14 + wide > view.width - 4 ? at.x - 14 - wide : at.x + 14,
+            y: at.y - LINE / 2,
+            w: wide,
+            h: LINE,
+          }
         : null);
     if (!box) return;
     boxes.push(box);
-    writeLabel(context, ink, font, { box, text, topic: false }, color);
+    const fresh: Label = { box, text, topic: false };
+    onMap.set(id, { label: fresh, color });
+    writeLabel(context, ink, font, fresh, color);
   };
 
   const links = (id: string, color: string, alpha: number) => {
@@ -435,6 +484,13 @@ export function drawFocus(
     context.globalAlpha = alpha;
     context.stroke();
     context.globalAlpha = 1;
+    uncover(
+      [...(index.near.get(id) ?? [])].flatMap((other) => {
+        const to = place(other);
+        return to ? [[from, to] as const] : [];
+      }),
+    );
+    // The marks come after the names, or a name would cut one.
     context.beginPath();
     for (const other of index.near.get(id) ?? []) {
       const to = place(other);

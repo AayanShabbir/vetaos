@@ -54,7 +54,9 @@ function AgeProfile({
         <span>limit {limit} days</span>
         <span>2 y</span>
       </div>
-      {undated ? <Meta>{undated} without a check date, not counted</Meta> : null}
+      {undated ? (
+        <Meta>{undated.toLocaleString('en-US')} without a check date, not counted</Meta>
+      ) : null}
     </div>
   );
 }
@@ -85,7 +87,10 @@ export function StalePanel({
     >
       <div className={styles.figureLine}>
         <span className={styles.figure}>
-          <Tick value={stale.length} label="Notes to check again" />
+          <Tick
+            value={index.undated === index.vault.notes.length ? null : stale.length}
+            label="Notes to check again"
+          />
         </span>
         <Meta>of {index.vault.notes.length.toLocaleString('en-US')} notes, most used first</Meta>
       </div>

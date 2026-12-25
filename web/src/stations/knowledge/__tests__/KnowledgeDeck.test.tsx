@@ -37,6 +37,8 @@ const LIVE: Vault = {
   source: { state: 'live', asOf: new Date().toISOString() },
 };
 
+const OWN = { vault: LIVE, selectedWorkspace: 'Veta OS' };
+
 describe('Knowledge deck', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -165,7 +167,7 @@ describe('Knowledge deck', () => {
   });
 
   it('shows a vault from the hub as LIVE and blocks writing while there is no port', () => {
-    const { container } = show({ vault: LIVE });
+    const { container } = show({ ...OWN });
     expect(container.querySelector('[data-hero] [data-part="truth"]')).toHaveTextContent(/^LIVE/);
     expect(document.body.textContent).not.toMatch(/Example data|SAMPLE/);
     press('knowledge.open', 'node-soil');
@@ -176,7 +178,7 @@ describe('Knowledge deck', () => {
   });
 
   it('says Empty for a hub vault without notes instead of drawing a map of nothing', () => {
-    show({ vault: { ...LIVE, notes: [] } });
+    show({ ...OWN, vault: { ...LIVE, notes: [] } });
     expect(screen.getByTestId('knowledge-graph-state')).toHaveAttribute('data-state', 'empty');
     expect(screen.queryByTestId('knowledge-map')).toBeNull();
   });
@@ -186,7 +188,7 @@ describe('Knowledge deck', () => {
       .fn()
       .mockRejectedValueOnce(new Error('refused'))
       .mockResolvedValueOnce(undefined);
-    show({ vault: LIVE, onWrite });
+    show({ ...OWN, onWrite });
     press('knowledge.open', 'node-soil');
     fireEvent.click(screen.getByTestId('knowledge-mark-checked'));
     expect(onWrite).not.toHaveBeenCalled();

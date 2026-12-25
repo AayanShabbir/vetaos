@@ -14,6 +14,7 @@ import {
   type Step,
   type Via,
 } from './knowledgeSelection';
+import { sendOnce, useSending } from './knowledgeWrites';
 import { keepPlaces, layoutVault, readPlaces } from './mapLayout';
 import { AskPanel } from './parts/AskPanel';
 import { OrphanPanel, StalePanel } from './parts/CarePanels';
@@ -96,6 +97,8 @@ export function KnowledgeDeck({
   const root = useRef<HTMLDivElement>(null);
   const confirmBox = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const asker = useRef<Element | null>(null);
+  const sending = useSending();
 
   const sample = given.source.state === 'sample';
   const vault = useMemo(() => applyChanges(given, changes), [given, changes]);
@@ -170,16 +173,21 @@ export function KnowledgeDeck({
   const missing = (id: string) =>
     index.byId.has(id) ? null : 'No note with this name is in the vault.';
   const noPort = sample || onWrite ? null : 'The hub has no write port for notes in this build.';
+  const keyOf = (id: string) => `${given.id}\n${id}`;
+  /** Why no change to this note can start now. */
+  const cannotWrite = (id: string) =>
+    missing(id) ??
+    noPort ??
+    (sending.has(keyOf(id)) ? 'The hub has not answered the last change to this note yet.' : null);
+  const askFor = (change: Change) => {
+    asker.current = document.activeElement;
+    setPending(change);
+  };
 
   const confirm = async () => {
     const change = pending;
     if (!change) return;
     setPending(null);
-    // The button that asked may be gone after the change. The reader takes the focus then.
-    requestAnimationFrame(() => {
-      if (document.activeElement !== document.body) return;
-      root.current?.querySelector<HTMLElement>('[data-testid="knowledge-reader-close"]')?.focus();
-    });
     if (sample) {
       setChanges((old) => [...old, change]);
       setOutcome({
@@ -189,9 +197,11 @@ export function KnowledgeDeck({
       });
       return;
     }
+    const sent = sendOnce(keyOf(change.note), () => onWrite!(change));
+    if (!sent) return;
     setOutcome({ note: change.note, tone: 'wait', text: 'Sent to the hub, no answer yet.' });
     try {
-      await onWrite!(change);
+      await sent;
       setChanges((old) => [...old, change]);
       setOutcome({ note: change.note, tone: 'ok', text: 'Written. The hub confirmed it.' });
     } catch {
@@ -203,12 +213,21 @@ export function KnowledgeDeck({
     }
   };
 
-  // The question takes the focus. The safe answer has it first.
+  // The question takes the focus, the safe answer first. After it the focus goes back to what asked, or
+  // to the reader when the change took that button away.
   useEffect(() => {
-    if (pending)
+    if (pending) {
       confirmBox.current
         ?.querySelector<HTMLElement>('[data-testid="knowledge-confirm-no"]')
         ?.focus();
+      return;
+    }
+    const back = asker.current;
+    if (!back) return;
+    asker.current = null;
+    if (back instanceof HTMLElement && back.isConnected && back !== document.body) back.focus();
+    else
+      root.current?.querySelector<HTMLElement>('[data-testid="knowledge-reader-close"]')?.focus();
   }, [pending]);
 
   const actions = {
@@ -294,21 +313,26 @@ export function KnowledgeDeck({
       name: 'knowledge.markChecked',
       label: (arg) => `Mark "${title(arg)}" as checked, after a confirm`,
       blocked: (arg) =>
-        missing(arg) ??
-        noPort ??
+        cannotWrite(arg) ??
         (index.byId.get(arg)!.checked === vault.today ? 'It was checked today.' : null),
-      run: (arg) => setPending({ kind: 'check', note: arg, on: vault.today }),
+      run: (arg) => askFor({ kind: 'check', note: arg, on: vault.today }),
     },
     link: {
       name: 'knowledge.linkNote',
       label: (arg) => `Link ${arg.split('>').map(title).join(' to ')}, after a confirm`,
       blocked: (arg) => {
         const [from = '', to = ''] = arg.split('>');
-        return missing(from) ?? missing(to) ?? noPort;
+        return (
+          missing(from) ??
+          missing(to) ??
+          (from === to ? 'A note cannot link to itself.' : null) ??
+          (index.byId.get(from)!.links.includes(to) ? 'This link is there already.' : null) ??
+          cannotWrite(from)
+        );
       },
       run: (arg) => {
         const [from = '', to = ''] = arg.split('>');
-        setPending({ kind: 'link', note: from, to });
+        askFor({ kind: 'link', note: from, to });
       },
     },
     confirm: {
@@ -414,7 +438,7 @@ export function KnowledgeDeck({
             <span data-testid="knowledge-graph-cap">{cap}</span>
           </Meta>
           <NoteList
-            label="Example graph nodes"
+            label={sample ? 'Example graph nodes' : 'Notes in this vault'}
             via="list"
             action={actions.open}
             chosen={openId}
@@ -472,7 +496,7 @@ export function KnowledgeDeck({
               ['Kept in', subject.origin],
               ['Checked', subject.checked ?? 'not known'],
               ...(subject.decided ? ([['Decided', subject.decided]] as const) : []),
-              ['Links out', subject.links.length],
+              ['Links out', new Set(subject.links.filter((id) => index.byId.has(id))).size],
               ['Links in', index.incoming.get(subject.id)?.length ?? 0],
               ['Sections', subject.sections.length],
               ['Vault', vault.name],
@@ -524,8 +548,17 @@ export function KnowledgeDeck({
                 {plural(index.linkCount, 'link')}
               </li>
               <li data-tone="wait">
-                <Mark kind="stale" /> {stale.length.toLocaleString('en-US')} to check
+                <Mark kind="stale" />{' '}
+                {index.undated === vault.notes.length
+                  ? 'UNKNOWN'
+                  : stale.length.toLocaleString('en-US')}{' '}
+                to check
               </li>
+              {index.undated ? (
+                <li>
+                  <Mark kind="undated" /> {index.undated.toLocaleString('en-US')} undated
+                </li>
+              ) : null}
               <li>
                 <Mark kind="decision" /> {plural(index.decisions.length, 'decision')}
               </li>
@@ -534,7 +567,7 @@ export function KnowledgeDeck({
               </li>
             </ul>
           </div>
-          <div className={styles.view}>
+          <div className={styles.view} data-map-view="">
             <KnowledgeMap
               ref={map}
               index={index}
@@ -545,7 +578,7 @@ export function KnowledgeDeck({
               hits={hits}
               onOpen={(id) => openNote({ id, via: 'map' })}
             />
-            <div className={styles.tools}>
+            <div className={styles.tools} data-over-map="">
               {typed ? (
                 <Btn action={actions.clear} data-testid="knowledge-clear">
                   {plural(answer.hits.length, 'match', 'matches')} · Clear
@@ -559,7 +592,7 @@ export function KnowledgeDeck({
               </Btn>
               <Btn action={actions.fit}>Whole map</Btn>
             </div>
-            <p className={styles.key}>
+            <p className={styles.key} data-over-map="">
               <svg viewBox="0 0 16 10" aria-hidden="true">
                 <path d="M1 5c0-3 4-4 7-4s7 1 7 4-4 4-7 4-7-1-7-4zM5 5c0-1 1-2 3-2s3 1 3 2-1 2-3 2-3-1-3-2z" />
               </svg>

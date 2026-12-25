@@ -7,7 +7,7 @@ import styles from './Timeline.module.css';
 
 const LETTER = 7.25;
 const LANE = 20;
-const LANES = 3;
+const LANES = 4;
 /** The line of time stands a little under the last lane, so a mark on it touches no name. */
 const AXIS = LANES * LANE + 8;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

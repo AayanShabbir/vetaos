@@ -51,6 +51,18 @@ describe('G07 Knowledge read-only example slice', () => {
     expect(screen.getByTestId('knowledge-station')).toHaveAttribute('data-station-state', 'unavailable');
     expect(document.body.textContent).not.toMatch(EXAMPLE_TITLES);
     expect(screen.queryByTestId('knowledge-graph-nodes')).toBeNull();
+    // The shipped route has its own made-up vault: every panel of it says SAMPLE, the owner's own
+    // notes are UNKNOWN, and nothing says LIVE.
+    const station = screen.getByTestId('knowledge-station');
+    const states = [...station.querySelectorAll('section[data-state]')].map((panel) => [
+      panel.querySelector('h2')!.textContent,
+      panel.getAttribute('data-state'),
+    ]);
+    expect(states.length).toBeGreaterThan(3);
+    for (const [title, state] of states)
+      expect([title, state]).toEqual([title, title === 'Your notes' ? 'unknown' : 'sample']);
+    expect(states.map(([title]) => title)).toContain('Your notes');
+    expect(station).toHaveTextContent('None of your notes was read.');
   });
 
   it('ignores a URL workspace string even when the explicit test read state is local', () => {
