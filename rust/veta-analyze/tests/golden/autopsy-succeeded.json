@@ -67,6 +67,7 @@
   "kind": "lead",
   "state": "succeeded",
   "cause": null,
+  "stopped": false,
   "certainty": null,
   "code": null,
   "exit_code": null,

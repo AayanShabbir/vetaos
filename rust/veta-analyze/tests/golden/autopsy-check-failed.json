@@ -117,6 +117,7 @@
   "kind": "check",
   "state": "failed",
   "cause": "test_failed",
+  "stopped": false,
   "certainty": "proven",
   "code": "check_failed",
   "exit_code": 1,

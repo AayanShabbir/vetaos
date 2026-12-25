@@ -82,7 +82,7 @@ pub struct NeedsOwner {
 pub struct Since {
     pub finished: Vec<String>,
     pub broke: Vec<Broke>,
-    /// Stopped runs neither finished nor broke.
+    /// Stopped runs neither finished nor broke. Events do not say who stopped them; `autopsy` can.
     pub stopped: Vec<String>,
     /// Runs without an end, also when they have no new event.
     pub waits: Vec<Waiting>,
@@ -150,15 +150,16 @@ pub fn since_with_requests(
             request_state: None,
         };
         let found = examine(&run, own);
-        match found.cause.unwrap_or(Cause::Unknown) {
-            Cause::StoppedByOwner => stopped.push(found.run_id),
-            cause => broke.push(Broke {
-                run_id: found.run_id,
-                cause,
-                certainty: found.certainty,
-                code: found.code,
-            }),
+        if found.stopped {
+            stopped.push(found.run_id);
+            continue;
         }
+        broke.push(Broke {
+            run_id: found.run_id,
+            cause: found.cause.unwrap_or(Cause::Unknown),
+            certainty: found.certainty,
+            code: found.code,
+        });
     }
     let needs_owner: Option<Vec<NeedsOwner>> = requests.map(|rows| {
         rows.iter()
@@ -211,13 +212,12 @@ pub fn since_with_requests(
     }
 }
 
-const CAUSES: [(Cause, &str); 8] = [
+const CAUSES: [(Cause, &str); 7] = [
     (Cause::TimeLimit, "time limit"),
     (Cause::SignIn, "sign-in"),
     (Cause::Quota, "quota"),
     (Cause::TestFailed, "test failed"),
     (Cause::ToolCrash, "tool crash"),
-    (Cause::StoppedByOwner, "stopped"),
     (Cause::LostMachine, "lost machine"),
     (Cause::Unknown, "unknown cause"),
 ];

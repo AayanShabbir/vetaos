@@ -78,7 +78,7 @@ const MANIFESTS: [&str; 12] = [
     "go.mod",
     "dockerfile",
 ];
-const AUTH_WORDS: [&str; 18] = [
+const AUTH_WORDS: [&str; 19] = [
     "auth",
     "authn",
     "authz",
@@ -97,6 +97,7 @@ const AUTH_WORDS: [&str; 18] = [
     "password",
     "passkey",
     "jwt",
+    "apikey",
 ];
 
 pub fn risk(facts: &ChangeFacts) -> Risk {
@@ -214,11 +215,13 @@ fn is_workflow(path: &str) -> bool {
         || matches!(path, ".gitlab-ci.yml" | "Jenkinsfile")
 }
 
+/// Two words count together too: `SignIn`, `log_in`, `api-key`.
 fn is_auth(path: &str) -> bool {
-    words(path)
-        .iter()
-        .any(|word| AUTH_WORDS.contains(&word.as_str()))
-        || path.to_lowercase().contains("sign-in")
+    path.split('/').map(words).any(|words| {
+        let pairs = words.windows(2).map(|pair| pair.concat());
+        let mut all = words.iter().cloned().chain(pairs);
+        all.any(|word| AUTH_WORDS.contains(&word.as_str()))
+    })
 }
 
 fn is_test(path: &str) -> bool {
@@ -244,19 +247,26 @@ fn is_manifest(path: &str) -> bool {
     MANIFESTS.contains(&name.as_str())
 }
 
-/// `src/AuthGate.tsx` gives src, auth, gate, tsx.
-fn words(path: &str) -> Vec<String> {
+/// `JWTAuthGate2.tsx` gives jwt, auth, gate, 2, tsx.
+fn words(name: &str) -> Vec<String> {
+    let chars: Vec<char> = name.chars().collect();
     let mut found = vec![String::new()];
-    let mut small = false;
-    for c in path.chars() {
-        if !c.is_alphanumeric() || (c.is_uppercase() && small) {
+    for (i, &c) in chars.iter().enumerate() {
+        if !c.is_alphanumeric() {
+            found.push(String::new());
+            continue;
+        }
+        let before = i.checked_sub(1).map(|i| chars[i]);
+        let next_is_small = chars.get(i + 1).is_some_and(|c| c.is_lowercase());
+        let starts = before.is_some_and(|before| {
+            before.is_numeric() != c.is_numeric()
+                || (c.is_uppercase() && (before.is_lowercase() || next_is_small))
+        });
+        if starts {
             found.push(String::new());
         }
-        if c.is_alphanumeric() {
-            let word = found.last_mut().expect("it starts with one word");
-            word.extend(c.to_lowercase());
-        }
-        small = c.is_lowercase();
+        let word = found.last_mut().expect("it starts with one word");
+        word.extend(c.to_lowercase());
     }
     found.retain(|word| !word.is_empty());
     found

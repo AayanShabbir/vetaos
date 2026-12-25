@@ -1,0 +1,135 @@
+{
+ "command": "autopsy",
+ "input": {
+  "run": {
+   "run_id": "run-d1",
+   "parent_run_id": null,
+   "harness": "codex",
+   "kind": "core",
+   "state": "failed",
+   "retry_of": null,
+   "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "tokens_cached": null,
+    "cost_usd": null,
+    "cost_source": null
+   }
+  },
+  "events": [
+   {
+    "run_id": "run-d1",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-d1",
+    "seq": 2,
+    "type": "container_started",
+    "state": null,
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "data": "3f2a9c"
+    }
+   },
+   {
+    "run_id": "run-d1",
+    "seq": 3,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:03:00.000Z",
+    "payload": {
+     "data": "{\"type\": \"text\", \"text\": \"reading\"}"
+    }
+   },
+   {
+    "run_id": "run-d1",
+    "seq": 4,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:04:00.000Z",
+    "payload": {
+     "data": "{\"type\": \"turn.failed\", \"error\": {\"message\": \"stream disconnected before completion\"}}"
+    }
+   },
+   {
+    "run_id": "run-d1",
+    "seq": 6,
+    "type": "container_exited",
+    "state": null,
+    "at": "2026-12-24T10:06:00.000Z",
+    "payload": {
+     "data": "1"
+    }
+   },
+   {
+    "run_id": "run-d1",
+    "seq": 7,
+    "type": "finished",
+    "state": "failed",
+    "at": "2026-12-24T10:07:00.000Z",
+    "payload": {
+     "outcome": "failed",
+     "code": "harness_exit",
+     "exit_code": 1
+    }
+   }
+  ]
+ },
+ "output": {
+  "run_id": "run-d1",
+  "harness": "codex",
+  "kind": "core",
+  "state": "failed",
+  "cause": "unknown",
+  "stopped": false,
+  "certainty": null,
+  "code": "harness_exit",
+  "exit_code": 1,
+  "first_bad": {
+   "seq": 4,
+   "type": "stdout",
+   "at": "2026-12-24T10:04:00Z"
+  },
+  "chain": [
+   {
+    "event": {
+     "seq": 7,
+     "type": "finished",
+     "at": "2026-12-24T10:07:00Z"
+    },
+    "why": "the tool gave up",
+    "proves": false
+   },
+   {
+    "event": {
+     "seq": 6,
+     "type": "container_exited",
+     "at": "2026-12-24T10:06:00Z"
+    },
+    "why": "the tool ended with an error code",
+    "proves": false
+   },
+   {
+    "event": {
+     "seq": 4,
+     "type": "stdout",
+     "at": "2026-12-24T10:04:00Z"
+    },
+    "why": "the tool reported an error that no rule knows",
+    "proves": false
+   }
+  ],
+  "last_good": {
+   "seq": 3,
+   "type": "stdout",
+   "at": "2026-12-24T10:03:00Z"
+  },
+  "shape": "9e212be51d9fd8b9"
+ }
+}

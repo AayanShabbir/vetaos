@@ -67,6 +67,7 @@
   "kind": "lead",
   "state": "failed",
   "cause": "unknown",
+  "stopped": false,
   "certainty": null,
   "code": "out_of_scope",
   "exit_code": 0,

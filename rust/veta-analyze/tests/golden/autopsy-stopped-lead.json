@@ -67,7 +67,8 @@
   "kind": "lead",
   "state": "cancelled",
   "cause": "stopped_by_owner",
-  "certainty": "likely",
+  "stopped": true,
+  "certainty": "proven",
   "code": null,
   "exit_code": 137,
   "first_bad": {
@@ -82,7 +83,7 @@
      "type": "finished",
      "at": "2026-12-24T10:04:00Z"
     },
-    "why": "the run was stopped",
+    "why": "the run was stopped, and only the owner can stop this one",
     "proves": true
    },
    {

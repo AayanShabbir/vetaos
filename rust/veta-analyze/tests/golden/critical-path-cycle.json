@@ -75,6 +75,16 @@
     "e"
    ]
   ],
+  "cycle_groups": [
+   [
+    "b",
+    "c",
+    "d"
+   ],
+   [
+    "e"
+   ]
+  ],
   "unknown_minutes": [],
   "missing": []
  }

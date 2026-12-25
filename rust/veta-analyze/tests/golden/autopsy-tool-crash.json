@@ -107,6 +107,7 @@
   "kind": "data",
   "state": "failed",
   "cause": "tool_crash",
+  "stopped": false,
   "certainty": "likely",
   "code": "harness_exit",
   "exit_code": 1,

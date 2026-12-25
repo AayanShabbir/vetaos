@@ -44,6 +44,8 @@ pub struct CriticalPath {
     pub savings: Vec<Saving>,
     /// One circle for each group of tasks that wait for each other, in waiting order.
     pub cycles: Vec<Vec<String>>,
+    /// All tasks of each of those groups, in the order of the list. A group can hold more circles than one.
+    pub cycle_groups: Vec<Vec<String>>,
     pub unknown_minutes: Vec<String>,
     /// Predecessors that are not in the list.
     pub missing: Vec<String>,
@@ -57,7 +59,7 @@ pub fn critical_path(tasks: &[Task]) -> Result<CriticalPath, Error> {
         }
     }
     let key = |i: usize| tasks[i].task_key.clone();
-    let lengths: Vec<Option<i64>> = tasks.iter().map(|task| to_ms(task.minutes)).collect();
+    let lengths: Vec<Option<i128>> = tasks.iter().map(|task| to_ms(task.minutes)).collect();
     let mut before = vec![Vec::new(); tasks.len()];
     let mut after = vec![Vec::new(); tasks.len()];
     let mut missing = Vec::new();
@@ -89,6 +91,7 @@ pub fn critical_path(tasks: &[Task]) -> Result<CriticalPath, Error> {
             .collect(),
         savings: Vec::new(),
         cycles: Vec::new(),
+        cycle_groups: Vec::new(),
         unknown_minutes: (0..tasks.len())
             .filter(|i| lengths[*i].is_none())
             .map(key)
@@ -97,10 +100,12 @@ pub fn critical_path(tasks: &[Task]) -> Result<CriticalPath, Error> {
     };
     let order = in_order(&before, &after);
     if order.len() < tasks.len() {
-        answer.cycles = cycles(&before, &after)
-            .into_iter()
-            .map(|circle| circle.into_iter().map(key).collect())
-            .collect();
+        for (circle, group) in cycles(&before, &after) {
+            answer.cycles.push(circle.into_iter().map(key).collect());
+            answer
+                .cycle_groups
+                .push(group.into_iter().map(key).collect());
+        }
         return Ok(answer);
     }
     if lengths.iter().all(Option::is_none) {
@@ -108,7 +113,7 @@ pub fn critical_path(tasks: &[Task]) -> Result<CriticalPath, Error> {
     }
 
     // An unknown duration adds nothing here, and only `at_least` is told.
-    let length: Vec<i64> = lengths.iter().map(|ms| ms.unwrap_or(0)).collect();
+    let length: Vec<i128> = lengths.iter().map(|ms| ms.unwrap_or(0)).collect();
     let mut head = vec![0; tasks.len()]; // longest chain up to the end of the task
     let mut rest = vec![0; tasks.len()]; // longest chain from its start
     for &i in &order {
@@ -135,7 +140,7 @@ pub fn critical_path(tasks: &[Task]) -> Result<CriticalPath, Error> {
         slack.slack_minutes = Some(to_minutes(total - (head[i] + rest[i] - length[i])));
     }
     let around = longest_without(&order, &after, &head, &rest);
-    let mut savings: Vec<(i64, usize)> = (0..tasks.len())
+    let mut savings: Vec<(i128, usize)> = (0..tasks.len())
         .map(|i| {
             let through = head[i] + rest[i] - 2 * length[i];
             (total - around[i].max(through), i)
@@ -153,13 +158,13 @@ pub fn critical_path(tasks: &[Task]) -> Result<CriticalPath, Error> {
     Ok(answer)
 }
 
-fn to_ms(minutes: Option<f64>) -> Option<i64> {
+fn to_ms(minutes: Option<f64>) -> Option<i128> {
     minutes
         .filter(|m| (0.0..=MAX_MINUTES).contains(m))
-        .map(|m| (m * MS).round() as i64)
+        .map(|m| (m * MS).round() as i128)
 }
 
-fn to_minutes(ms: i64) -> f64 {
+fn to_minutes(ms: i128) -> f64 {
     ms as f64 / MS
 }
 
@@ -183,7 +188,12 @@ fn in_order(before: &[Vec<usize>], after: &[Vec<usize>]) -> Vec<usize> {
 /// For each task, the longest chain that does not use it.
 ///
 /// Such a chain ends before the task in `order`, starts after it, or has one step that jumps over it.
-fn longest_without(order: &[usize], after: &[Vec<usize>], head: &[i64], rest: &[i64]) -> Vec<i64> {
+fn longest_without(
+    order: &[usize],
+    after: &[Vec<usize>],
+    head: &[i128],
+    rest: &[i128],
+) -> Vec<i128> {
     let mut place = vec![0; order.len()];
     for (at, &i) in order.iter().enumerate() {
         place[i] = at;
@@ -194,7 +204,7 @@ fn longest_without(order: &[usize], after: &[Vec<usize>], head: &[i64], rest: &[
     }
     let mut longest = vec![0; order.len()];
     let mut earlier = 0;
-    let mut jumps: BinaryHeap<(i64, usize)> = BinaryHeap::new();
+    let mut jumps: BinaryHeap<(i128, usize)> = BinaryHeap::new();
     for (at, &i) in order.iter().enumerate() {
         while jumps.peek().is_some_and(|(_, end)| *end <= at) {
             jumps.pop();
@@ -207,8 +217,8 @@ fn longest_without(order: &[usize], after: &[Vec<usize>], head: &[i64], rest: &[
     longest
 }
 
-/// One circle for each strongly connected group (Kosaraju, without recursion).
-fn cycles(before: &[Vec<usize>], after: &[Vec<usize>]) -> Vec<Vec<usize>> {
+/// One circle and all members for each strongly connected group (Kosaraju, without recursion).
+fn cycles(before: &[Vec<usize>], after: &[Vec<usize>]) -> Vec<(Vec<usize>, Vec<usize>)> {
     let count = before.len();
     let mut seen = vec![false; count];
     let mut finished = Vec::with_capacity(count);
@@ -238,9 +248,9 @@ fn cycles(before: &[Vec<usize>], after: &[Vec<usize>]) -> Vec<Vec<usize>> {
         }
         group[root] = root;
         let mut stack = vec![root];
-        let mut first = root;
+        let mut members = Vec::new();
         while let Some(i) = stack.pop() {
-            first = first.min(i);
+            members.push(i);
             for &p in &before[i] {
                 if group[p] == usize::MAX {
                     group[p] = root;
@@ -248,12 +258,13 @@ fn cycles(before: &[Vec<usize>], after: &[Vec<usize>]) -> Vec<Vec<usize>> {
                 }
             }
         }
+        members.sort_unstable();
         // Inside a group every task has a successor in it, so walking on must come back.
         let mut walk = Vec::new();
-        let mut next = Some(first);
+        let mut next = members.first().copied();
         while let Some(i) = next {
             if place[i] != usize::MAX {
-                found.push(walk.split_off(place[i]));
+                found.push((walk.split_off(place[i]), members));
                 break;
             }
             place[i] = walk.len();
