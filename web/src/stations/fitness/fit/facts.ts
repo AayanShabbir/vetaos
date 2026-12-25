@@ -1,6 +1,6 @@
-import { DAY, effortFactor, HOUR, loadOf, type FitSet, type Ledger, type Reason, type Row } from './fit';
+import { DAY, effortFactor, HOUR, loadOf, type FitSet, type Ledger, type Preview, type Reason, type Row } from './fit';
 import { liftName, shareOf } from './lifts';
-import { hoursOf, type RegionId } from './regions';
+import { hoursOf, REGIONS, type RegionId } from './regions';
 
 /** This screen's own limits, not the model's. They are written on the screen. */
 export const TIRED = 0.5;
@@ -23,6 +23,9 @@ export const REASON_WORDS: Record<Reason, string> = {
   no_weight: 'A set that counts here has no weight.',
   unknown_exercise: 'A lift in the log is not in the table.',
 };
+
+/** The regions that a plan loads. A load that is not known is still a load; only 0 is none. */
+export const hitBy = (planned: Preview): RegionId[] => REGIONS.filter((id) => planned.regions[id].added !== 0);
 
 const known = (value: number | Reason) => (typeof value === 'number' ? value : null);
 const counts = (row: Row, region: RegionId) => Boolean(row.lift && shareOf(row.lift, region));

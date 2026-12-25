@@ -2,9 +2,9 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ActionButton } from '../../../actions/ActionButton';
 import { Btn, Meta, Segments } from '../../../components/kit/kit';
 import { Panel, whole } from '../../../components/deck';
-import { REASON_WORDS, restOf } from '../fit/facts';
+import { hitBy, REASON_WORDS, restOf } from '../fit/facts';
 import { findLift, LIFT_GROUPS, LIFTS, liftName, liftsFor, shareOf } from '../fit/lifts';
-import { REGION_NAMES, REGIONS, type RegionId } from '../fit/regions';
+import { REGION_NAMES, type RegionId } from '../fit/regions';
 import { bareWeight, sayWeight, type WeightUnit } from '../fit/typedLog';
 import type { Draft, Fitness, PlannedLift } from '../useFitness';
 import { Shares } from './Shares';
@@ -101,14 +101,20 @@ function BodyWeight({ fitness }: { fitness: Fitness }) {
 function Effect({ fitness }: { fitness: Fitness }) {
   const { actions, day, planned, region: selected } = fitness;
   if (!planned) return null;
-  const load = (id: RegionId) => planned.regions[id].added ?? 0;
+  const load = (id: RegionId) => planned.regions[id].added;
   const tired = (id: RegionId) => restOf(day.regions[id].recovery) === 'tired';
-  const hit = REGIONS.filter((id) => load(id) > 0).sort(
-    (a, b) => Number(tired(b)) - Number(tired(a)) || load(b) - load(a),
+  const hit = hitBy(planned).sort(
+    (a, b) => Number(tired(b)) - Number(tired(a)) || (load(b) ?? 0) - (load(a) ?? 0),
   );
-  const unread = REGIONS.map((id) => planned.regions[id].reason).find((reason) => reason);
+  if (!hit.length) return <p className={styles.note}>The weights in the plan come to 0 kg, so nothing changes.</p>;
+  const reasons = [...new Set(hit.flatMap((id) => planned.regions[id].reason ?? []))];
   return (
     <>
+      {reasons.map((reason) => (
+        <p key={reason} className={styles.note}>
+          {REASON_WORDS[reason]}
+        </p>
+      ))}
       <table className={styles.effect} aria-label="What the plan hits">
         <thead>
           <tr>
@@ -121,6 +127,7 @@ function Effect({ fitness }: { fitness: Fitness }) {
         <tbody>
           {hit.map((id) => {
             const change = planned.regions[id];
+            const { added } = change;
             return (
               <tr key={id} data-tired={tired(id) || undefined} data-on={id === selected || undefined}>
                 <th scope="row">
@@ -130,10 +137,10 @@ function Effect({ fitness }: { fitness: Fitness }) {
                     {tired(id) ? <span className={styles.warn}> tired</span> : null}
                   </ActionButton>
                 </th>
-                <td>+{whole(load(id))}</td>
+                <td>{added === null ? 'not known' : `+${whole(added)}`}</td>
                 <td>
                   {percent(change.recovery_before)}
-                  {change.recovery_after === null ? null : <span> → {percent(change.recovery_after)}</span>}
+                  {change.recovery_before === null ? null : <span> → {percent(change.recovery_after)}</span>}
                 </td>
                 <td>
                   {change.strain_after === null ? 'not known' : `${Math.round(change.strain_after * 100)}%`}
@@ -143,14 +150,13 @@ function Effect({ fitness }: { fitness: Fitness }) {
           })}
         </tbody>
       </table>
-      {unread ? <p className={styles.note}>{REASON_WORDS[unread]}</p> : null}
     </>
   );
 }
 
 /** One set of fields for both jobs: see what a lift would do, or write down that it was done. */
 export function Bench({ fitness }: { fitness: Fitness }) {
-  const { actions, day, draft, lastWeight, plan, problem, region, said, removed, setDraft, source, choice, typed, unit } = fitness;
+  const { actions, day, draft, lastWeight, plan, problem, region, said, removedWords, setDraft, source, choice, typed, unit } = fitness;
   const set = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
   const lift = findLift(draft.exercise);
   // Escape in a field leaves the field, not the screen.
@@ -215,7 +221,7 @@ export function Bench({ fitness }: { fitness: Fitness }) {
       </form>
       <p className={styles.said} role="status">
         {said || problem}
-        {said && removed.length ? (
+        {said && said === removedWords ? (
           <ActionButton action={actions.setRestore} className={styles.undo}>
             Undo
           </ActionButton>

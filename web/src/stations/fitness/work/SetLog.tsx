@@ -12,7 +12,7 @@ const MOST = 60;
 
 /** The newest sets in the log. Lifts for the chosen region are marked. Only typed sets can go. */
 export function SetLog({ fitness }: { fitness: Fitness }) {
-  const { actions, choice, log, region, removed, said, source, unit } = fitness;
+  const { actions, choice, log, region, removedWords, source, unit } = fitness;
   const { days, older } = useMemo(() => {
     const byDay: { day: string; groups: ReturnType<typeof groupSets> }[] = [];
     const groups = groupSets(log.sets);
@@ -26,9 +26,9 @@ export function SetLog({ fitness }: { fitness: Fitness }) {
   }, [log]);
   return (
     <Panel title="Sets" source={source} className={styles.log} data-testid="fitness-sets">
-      {removed.length ? (
+      {removedWords ? (
         <p className={styles.said} role="status">
-          {said || `Removed ${removed.length} ${removed.length === 1 ? 'set' : 'sets'}.`}
+          {removedWords}
           <ActionButton action={actions.setRestore} className={styles.undo}>
             Undo
           </ActionButton>
