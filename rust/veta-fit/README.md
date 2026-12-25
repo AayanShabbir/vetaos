@@ -3,7 +3,7 @@
 Turns logged sets into load, strain and recovery for 24 muscle regions. Pure functions, the same code
 native and in the browser. It does not read a clock: the caller says for which moment it asks.
 
-**The numbers are estimates.** The shares in `src/lifts.rs`, the body-weight percents, the recovery hours
+**The numbers are estimates.** The shares in `src/lifts.rs`, the body-weight and slope percents, the recovery hours
 and the effort factor were chosen by hand for this crate. Nothing was measured and no study is behind
 them. They are good for comparing you with your own usual weeks, not with another person, and they are
 not advice.
@@ -23,24 +23,36 @@ not advice.
     { "exercise": "pull_up", "weight_g": 0, "reps": 8, "effort": null, "time": "2026-03-29T18:20:00-04:00" }
   ],
   "body_weight_g": 80000,
+  "weigh_ins": [{ "weight_g": 81000, "time": "2026-03-20T08:00:00-04:00" }],
+  "lifts": [{ "id": "farmer_carry", "shares": [["forearms", 60], ["traps_upper", 40]] }],
   "injuries": { "lats": 1 }
 }
 ```
 
 - `weight_g` is everything that moved, both dumbbells together. For a body-weight lift it is what was added:
   0 for nothing, below 0 for help from a band or a machine.
-- `body_weight_g` is one number for the whole log.
+- A set takes the last of the `weigh_ins` that is not later than the set. `body_weight_g` is for sets before the
+  first one, or for a log without any. So a new weigh-in does not change old loads.
+- `lifts` adds up to 200 own lifts, in the shape that `lifts()` returns. The shares are percents and must add up
+  to 100. `body` (0), `counts` (100) and `why` can be left out. An id from the table cannot be used again.
+  For a hold or a carry, add one and log a rep for every few seconds, always the same number of seconds.
 - `injuries` marks hurt regions: 1 a little, 2 clearly, 3 badly.
 - `null`, or leaving it out, means not known, for `weight_g`, `effort` and `body_weight_g`.
   A key with another name is an error, so a typing mistake is not taken for "not known".
+- `weigh_ins`, `lifts` and `injuries` can be left out.
 - A plan is a list of the same sets, with the times they are planned for.
+- Limits: 100000 sets, and 32 MB for a text.
 
 ## Formulas
 
 **Load of a set**, in kilogram x reps, for one region:
 
-    moved = weight + body weight x body percent of the lift      (never below 0)
+    moved = weight x counts percent of the lift
+          + body weight x body percent of the lift               (never below 0)
     load  = moved x reps x share of the region
+
+`counts` is 100, only 70 for the leg press and the hack squat: their sled runs on a slope of about 45 degrees,
+so only part of its weight pushes back.
 
 **7-day load** adds up the last 7 x 24 hours. A set exactly 7 days old is out, one at this moment is in.
 
@@ -67,7 +79,8 @@ usual week makes the same week easier.
     recovery      = 1 - all still felt                           (never below 0)
 
 So a whole usual week done in one go starts at 0, and everything is gone after 48 to 96 hours.
-A set without an effort counts with factor 1, and `effort_missing` says that this happened.
+A set without an effort counts with factor 1.2, so recovery may be too low but never too high because of it.
+`effort_missing` says that this happened.
 A hurt region stays at or below 0.75, 0.5 or 0.25 for level 1, 2 or 3, however long it rests.
 
 | Hours | Regions |
@@ -86,15 +99,18 @@ A value that is not known is `null`, and `reason` says why:
 - `short_history`: the log starts less than 14 days before the moment. All values are null, only
   `last_trained` stays, because that is known. In `history` the load of a week is told as soon as the log
   covers the whole week, and strain after 14 days.
-- `no_body_weight`: a body-weight lift counts for this region and `body_weight_g` is null.
+- `no_body_weight`: a body-weight lift counts for this region, and there is neither a weigh-in up to that set
+  nor a `body_weight_g`.
 - `no_weight`: a set that counts for this region has no weight.
+- `unknown_exercise`: only for overall. A set is of a lift that is neither in the table nor in `lifts`.
 
 One region without a value also makes the overall value null.
 
 `last_trained` counts every lift with a share in the region, also a small one. It is null if there was none.
 
-A lift that is not in the table is not an error. It adds no load, and its id is in `unknown_exercises`.
-If that list is not empty, the real loads are higher than the ones shown.
+A lift that is in neither is not an error. Its id is in `unknown_exercises`, and overall is null while such
+a set counts. The regions keep their values, because nobody can say which of them it trained: one of them can
+have more load than shown. Add the lift under `lifts` and the gap is gone.
 
 ## Worked example
 
@@ -131,4 +147,4 @@ The log starts 30 days ago. The moment is 2026-03-30 18:00 UTC.
 `wasm-bindgen` must have the version that `Cargo.lock` has. The build uses one thread, so the page needs no
 special isolation headers, but its content policy must allow `'wasm-unsafe-eval'` in `script-src`.
 It exports `day(log, at)`, `history(log, at, weeks)`, `preview(log, plan)` and `lifts()`. All take and return
-text, and throw an `Error` that never quotes the input.
+text, and throw an `Error` that never quotes the input. A text over 32 MB is refused before it is copied in.
