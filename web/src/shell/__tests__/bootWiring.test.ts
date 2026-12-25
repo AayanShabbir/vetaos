@@ -44,7 +44,7 @@ describe('the start of the app', () => {
   it('covers the app in full, is healthy when the bridge answers, and ends by itself', async () => {
     await boot('/life', () => Response.json({ status: 'ok' }));
     expect(cover()).toHaveAttribute('data-plan', 'full');
-    await act(async () => void vi.advanceTimersByTime(2300));
+    await act(async () => void vi.advanceTimersByTime(100));
     expect(cover()).toHaveTextContent('Systems online.');
     await act(async () => void vi.advanceTimersByTime(400));
     expect(cover()).toBeNull();
@@ -52,7 +52,7 @@ describe('the start of the app', () => {
 
   it('does not take a web page for an answer of the bridge', async () => {
     await boot('/life', () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }));
-    await act(async () => void vi.advanceTimersByTime(2300));
+    await act(async () => void vi.advanceTimersByTime(100));
     expect(cover()).toHaveTextContent('Online with 2 faults.');
   });
 
@@ -60,7 +60,7 @@ describe('the start of the app', () => {
     const read = vi.fn(async (): Promise<unknown> => ({ ok: false, reason: 'denied' }));
     vi.stubGlobal('vetaosDesktop', { store: { cache: { read } } });
     await boot('/life', () => Response.json({}));
-    await act(async () => void vi.advanceTimersByTime(2300));
+    await act(async () => void vi.advanceTimersByTime(100));
     expect(read).toHaveBeenCalledOnce();
     expect(fetch).not.toHaveBeenCalled();
     expect(cover()).toHaveTextContent('Online with 1 fault.');

@@ -1,8 +1,5 @@
-/* Every animation starts at its own moment of the plan. In the lab `--held` moves the clock and stops it there. */
+/* The start: a plain dark ground, the name, and the checks as log lines in mono. Nothing moves. */
 .boot {
-  --light: var(--apple-blue);
-  --ice: var(--hv-accent);
-
   position: fixed;
   inset: 0;
   z-index: 10000;
@@ -13,78 +10,27 @@
   font-variant-numeric: tabular-nums;
   cursor: default;
   user-select: none;
-  animation: out var(--move-snap) linear calc(var(--end) - var(--move-snap) - var(--held)) forwards;
 }
 
-.boot[data-held],
-.boot[data-held] * {
-  animation-play-state: paused;
-}
-
-/* 0.0 s: one line of light, from the middle out. 0.4 s: it parts, and the room draws between the two halves. */
-.line {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 100%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--ice) 22%, var(--light) 50%, var(--ice) 78%, transparent);
-  animation:
-    strike var(--frames) var(--ease-settle) calc(0ms - var(--held)) backwards,
-    up var(--move-assemble) var(--ease-settle) calc(var(--frames) - var(--held)) forwards,
-    out var(--move-assemble) ease-in calc(var(--frames) - var(--held)) forwards;
-}
-
-.down {
-  animation-name: strike, down, out;
-}
-
-.bloom {
-  position: absolute;
-  top: calc(50% - 120px);
-  left: 0;
-  width: 100%;
-  height: 240px;
-  background: radial-gradient(
-    50% 50% at 50% 50%,
-    color-mix(in srgb, var(--ice) 26%, transparent),
-    color-mix(in srgb, var(--ice) 7%, transparent) 45%,
-    transparent
-  );
-  animation:
-    strike var(--frames) var(--ease-settle) calc(0ms - var(--held)) backwards,
-    dim var(--move-assemble) linear calc(var(--frames) - var(--held)) forwards;
-}
-
-/* The room (Room.tsx) */
-.room {
-  position: absolute;
-  inset: 0;
-  animation: open var(--move-assemble) var(--ease-settle) calc(var(--frames) - var(--held)) backwards;
-}
-
-/* The far end of the aisle, where the words stand */
 .console {
-  position: absolute;
-  top: calc(50% - var(--b));
-  left: calc(50% - var(--a));
-  display: grid;
-  grid-template-rows: 1fr 1fr;
-  width: calc(var(--a) * 2);
-  height: calc(var(--b) * 2);
-  padding: 0 24px;
-  border: 1px solid var(--border-hairline-strong);
-  background: var(--bg-void);
-  animation: open var(--move-assemble) var(--ease-settle) calc(var(--frames) - var(--held)) backwards;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(560px, calc(100vw - 48px));
+  margin: 0 auto;
+  padding-top: 18vh;
+}
+
+.name {
+  margin: 0;
+  color: var(--hv-text-secondary);
+  font: 500 var(--type-heading-size)/24px var(--font-ui);
 }
 
 .upper {
   display: flex;
   align-items: flex-end;
   gap: 24px;
-  min-height: 0;
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--hv-edge-dim);
 }
 
 .face {
@@ -92,7 +38,6 @@
   width: 96px;
   height: 96px;
   overflow: hidden;
-  animation: show var(--move-draw) linear calc(var(--face) - var(--held)) backwards;
 }
 
 .greeting {
@@ -100,7 +45,6 @@
   margin: 0;
   overflow-wrap: anywhere;
   font: 500 var(--type-title-size)/var(--type-title-line) var(--font-ui);
-  animation: show var(--move-snap) linear calc(var(--greet) - var(--held)) backwards;
 }
 
 .state,
@@ -122,22 +66,16 @@
   font-weight: 400;
 }
 
-.greeting .state[data-fault],
-.greeting .hello {
-  font-size: var(--type-display-size);
-  line-height: var(--type-display-line);
-}
-
 .checks {
-  display: grid;
-  grid-auto-rows: 24px;
-  align-content: start;
-  gap: 0 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
   min-height: 0;
   margin: 0;
-  padding: 16px 0 0;
-  overflow: hidden;
+  padding: 0;
   list-style: none;
+  color: var(--hv-text-secondary);
+  font: 400 var(--type-data-size)/20px var(--font-mono);
 }
 
 .check {
@@ -145,7 +83,6 @@
   align-items: center;
   gap: 16px;
   min-width: 0;
-  animation: show var(--move-snap) linear calc(var(--checks) + var(--row) * var(--move-step) - var(--held)) backwards;
 }
 
 .index {
@@ -169,9 +106,10 @@
   color: var(--hv-text-tertiary);
 }
 
+/* Still waiting: amber is for the owner, so this stays a grey word with a sign. */
 .open {
   gap: 6px;
-  color: var(--apple-blue);
+  color: var(--hv-text-secondary);
 }
 
 .hint {
@@ -181,30 +119,9 @@
   margin: 0;
   color: var(--hv-text-tertiary);
   font: 400 var(--type-label-size)/16px var(--font-ui);
-  animation: show var(--move-draw) linear calc(var(--checks) - var(--held)) backwards;
 }
 
-/* Calm: the same start in fades. Nothing travels and nothing comes in one after another. */
-.boot[data-calm] .line {
-  animation:
-    show var(--frames) linear calc(0ms - var(--held)) backwards,
-    out var(--move-draw) linear calc(var(--frames) - var(--held)) forwards;
-}
-
-.boot[data-calm] .bloom {
-  animation-name: show, dim;
-}
-
-.boot[data-calm] .room,
-.boot[data-calm] .console {
-  animation: show var(--move-draw) linear calc(var(--frames) - var(--held)) backwards;
-}
-
-.boot[data-calm] .check {
-  animation-delay: calc(var(--checks) - var(--held));
-}
-
-/* Reduced motion: no cover and no movement, one line at the top. The app under it is usable all the time. */
+/* Reduced motion: one line of text at the top. The app under it is usable all the time. */
 .quiet {
   position: fixed;
   top: 8px;
@@ -214,7 +131,7 @@
   margin: 0;
   padding: 5px 12px;
   transform: translateX(-50%);
-  border: 1px solid var(--hv-edge-dim);
+  border-radius: var(--radius-row);
   background: var(--hv-surface);
   color: var(--hv-text-primary);
   font: 400 var(--type-body-size)/20px var(--font-ui);
@@ -222,52 +139,5 @@
 }
 
 .quiet[data-empty] {
-  border-color: transparent;
   background: transparent;
-}
-
-@keyframes strike {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-@keyframes up {
-  to {
-    transform: translateY(-50vh);
-  }
-}
-
-@keyframes down {
-  to {
-    transform: translateY(50vh);
-  }
-}
-
-@keyframes out {
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes dim {
-  to {
-    opacity: 0.35;
-  }
-}
-
-@keyframes open {
-  from {
-    clip-path: inset(50% 0);
-  }
-
-  to {
-    clip-path: inset(0);
-  }
-}
-
-@keyframes show {
-  from {
-    opacity: 0;
-  }
 }

@@ -145,7 +145,7 @@ Motion only where it tells something. Controls stay at 120ms or less. No fake ty
 
 The `--move-*` values live in `web/src/motion/motion.css`. `useMotionLevel()` gives full, calm (fades only) or still. The owner sets it with `motion full|calm|still` in the command line; Reduce motion in Settings is still. The computer's own reduced motion always wins.
 
-**Start.** The app opens under a cold start: 2.6 s the first time each day, 0.6 s after that, one quiet line of text when motion is still. Any key or click ends it. Then the page heading has the focus. `/gallery` and `/lab` open at once.
+**Start.** The app opens under a plain start: the name, then each check as a log line with its real answer. Nothing moves. It ends 0.4 s after the last answer, and at the latest after 2.6 s the first time each day and 0.6 s after that. With motion still it is one quiet line of text. Any key or click ends it. Then the page heading has the focus. `/gallery` and `/lab` open at once.
 
 **Sound.** Off until the first key or click. `m` turns it off and on, and a line of text says which. A sound never stands alone: there is always a mark or a word.
 

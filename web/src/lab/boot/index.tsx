@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Btn, KeyValue, PageHeading, Panel, Segments, StateChip } from '../../components/kit/kit';
 import { useOptics } from '../../hooks/useOptics';
 import { MOVE, setCalmMotion, useAssemble, useCut, useMotionLevel, useMoves, type MotionLevel } from '../../motion';
-import { ColdStart, readOwnerName, Room, saveOwnerName, type BootCheck, type BootOutcome } from '../../shell/boot';
+import { ColdStart, readOwnerName, saveOwnerName, type BootCheck, type BootOutcome } from '../../shell/boot';
 import styles from './BootLab.module.css';
 
 type Case = 'ok' | 'faults' | 'slow';
@@ -37,10 +37,8 @@ const CASES: Record<Case, readonly BootCheck[]> = {
 };
 
 const MOMENTS = [
-  { at: 200, name: 'Line of light' },
-  { at: 520, name: 'Frames draw' },
+  { at: 200, name: 'Name' },
   { at: 1200, name: 'Checks answer' },
-  { at: 1950, name: 'Face' },
   { at: 2400, name: 'Greeting' },
 ] as const;
 const LENGTH = 2600;
@@ -88,7 +86,7 @@ export default function BootLab() {
     <main className={styles.page}>
       <PageHeading
         title="Cold start"
-        facts="2.6 s in full, 0.6 s short, any key or click skips"
+        facts="At most 2.6 s in full and 0.6 s short, any key or click skips"
         sources={[{ id: 'motion', name: 'Motion level', tone: 'ok', state: level }]}
         actions={
           <Btn variant="chosen" onClick={() => start()} data-testid="boot-play">
@@ -96,17 +94,6 @@ export default function BootLab() {
           </Btn>
         }
       />
-
-      <Panel
-        className={styles.hero}
-        title="Machine room"
-        meta={last ? 'As the last start left it, one bay for each check' : 'Dark until a start has been played'}
-        actions={<StateChip tone={last && checksCase === 'ok' ? 'ok' : 'idle'}>{!last ? 'UNKNOWN' : checksCase === 'ok' ? 'LIVE' : 'SAMPLE'}</StateChip>}
-      >
-        <div className={styles.room}>
-          <Room bays={last?.checks.map((check) => check.state) ?? REAL.map(() => 'dark')} width={1400} height={420} a={210} b={90} />
-        </div>
-      </Panel>
 
       <Panel title="Timeline" meta="Press a moment to stand still there" actions={<StateChip>SAMPLE</StateChip>}>
         <div className={styles.track}>

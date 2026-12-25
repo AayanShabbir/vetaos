@@ -6,22 +6,6 @@
   padding: 8px;
 }
 
-.hero {
-  flex: 1;
-  min-height: 280px;
-}
-
-.room {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-
-.room > svg {
-  position: absolute;
-  inset: 0;
-}
-
 .track {
   position: relative;
   height: 80px;

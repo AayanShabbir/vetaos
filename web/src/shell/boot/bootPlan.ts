@@ -6,19 +6,17 @@ export type BootMode = 'auto' | 'full' | 'short';
 export type BootPlan = 'full' | 'short' | 'line';
 
 export interface BootTimes {
-  frames: number;
   checks: number;
-  face: number;
   greet: number;
   end: number;
 }
 
-/** Milliseconds from the first frame. */
+/** Milliseconds from the first frame, at the latest: a start ends sooner when every check has answered. */
 export const BOOT_TIMES: Record<BootPlan, BootTimes> = {
-  full: { frames: 400, checks: 800, face: 1800, greet: 2200, end: 2600 },
-  short: { frames: 60, checks: 120, face: 120, greet: 120, end: 600 },
+  full: { checks: 800, greet: 2200, end: 2600 },
+  short: { checks: 120, greet: 120, end: 600 },
   // The greeting waits up to 600 ms for the checks, so that it does not change its words while it is read.
-  line: { frames: 0, checks: 0, face: 0, greet: 600, end: 2600 },
+  line: { checks: 0, greet: 600, end: 2600 },
 };
 
 const LAST_FULL_KEY = 'vetaos.boot.lastFull';

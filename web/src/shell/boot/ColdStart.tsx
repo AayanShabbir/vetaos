@@ -1,19 +1,10 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { StateChip } from '../../components/kit/kit';
 import { useMotionLevel } from '../../motion';
 import { BOOT_TIMES, greet, markFullBoot, planBoot, readOwnerName, type BootMode } from './bootPlan';
 import styles from './ColdStart.module.css';
 import { focusPageHeading } from './focusHeading';
 import { QuietLine } from './QuietLine';
-import { Room, type BayState } from './Room';
 
 export interface BootCheck {
   id: string;
@@ -51,25 +42,15 @@ export interface ColdStartProps {
   holdAt?: number;
 }
 
-const ROW = 24;
-const subscribeSize = (onChange: () => void) => {
-  window.addEventListener('resize', onChange);
-  return () => window.removeEventListener('resize', onChange);
-};
-
-function useWindowSize(): { width: number; height: number } {
-  const width = useSyncExternalStore(subscribeSize, () => window.innerWidth);
-  const height = useSyncExternalStore(subscribeSize, () => window.innerHeight);
-  return { width, height };
-}
+/** Once every check has answered, the words stay this long so that they can be read. */
+const READ_MS = 400;
 
 /**
- * The start of the app: a line of light opens a dark machine room, one bay for each check, and each bay comes on
- * when its check answers. It covers the app while the app loads and always ends on time.
+ * The start of the app: the name, then each check as a log line with its real answer. It covers the app while the
+ * app loads. It ends soon after the last answer, and never later than its plan says.
  */
 export function ColdStart({ checks, name, now, onDone, onLate, mode = 'auto', renderFace, holdAt }: ColdStartProps) {
   const level = useMotionLevel();
-  const { width, height } = useWindowSize();
   // Everything about this start is decided once, at its first frame.
   const [start] = useState(() => {
     const at = now ?? new Date();
@@ -80,6 +61,8 @@ export function ColdStart({ checks, name, now, onDone, onLate, mode = 'auto', re
   );
   const [clock, setClock] = useState(holdAt ?? 0);
   const [done, setDone] = useState(false);
+  // The lab's held picture shows its own moment, whatever has answered.
+  const settled = holdAt === undefined && results.every((row) => row.state !== 'pending');
   const asked = useRef(false);
   const ended = useRef(false);
   const late = useRef(onLate);
@@ -132,6 +115,12 @@ export function ColdStart({ checks, name, now, onDone, onLate, mode = 'auto', re
   }, [times, holdAt]);
 
   useEffect(() => {
+    if (!settled || quiet) return;
+    const id = window.setTimeout(() => finish(false), READ_MS);
+    return () => window.clearTimeout(id);
+  }, [settled, quiet]);
+
+  useEffect(() => {
     if (done) return;
     const onKey = (event: KeyboardEvent) => {
       // The covered app must not act on this key. Browser shortcuts still work.
@@ -156,8 +145,7 @@ export function ColdStart({ checks, name, now, onDone, onLate, mode = 'auto', re
 
   if (done) return null;
 
-  const settled = results.every((row) => row.state !== 'pending');
-  const speaking = clock >= times.greet || (quiet && settled);
+  const speaking = clock >= times.greet || settled;
   const words = greet(results.map((row) => row.state), start.name, start.at);
   const faulty = results.some((row) => row.state === 'off');
   const greeting = speaking ? (
@@ -175,52 +163,29 @@ export function ColdStart({ checks, name, now, onDone, onLate, mode = 'auto', re
 
   if (quiet) return <QuietLine>{greeting}</QuietLine>;
 
-  const columns = results.length > 6 && width >= 1000 ? 2 : 1;
   const face = renderFace?.();
-  const a = Math.min(columns === 2 ? 480 : 360, width / 2 - 16);
-  const b = Math.min(Math.max(168, Math.ceil(results.length / columns) * ROW + 72), height / 2 - 16);
-  const answering = clock >= times.checks;
-  const bays: BayState[] = results.length
-    ? results.map((row) => (answering ? row.state : 'dark'))
-    : ['dark', 'dark', 'dark', 'dark'];
-  const vars = {
-    '--frames': `${times.frames}ms`,
-    '--checks': `${times.checks}ms`,
-    '--face': `${times.face}ms`,
-    '--greet': `${times.greet}ms`,
-    '--end': `${times.end}ms`,
-    '--held': `${holdAt ?? 0}ms`,
-    '--a': `${a}px`,
-    '--b': `${b}px`,
-  } as CSSProperties;
+  const answering = settled || clock >= times.checks;
 
   return (
     <section
       className={styles.boot}
-      style={vars}
       aria-label="Starting"
       data-testid="cold-start"
       data-plan={plan}
       data-calm={start.calm || undefined}
       data-held={holdAt === undefined ? undefined : ''}
     >
-      <div className={styles.room}>
-        <Room bays={bays} width={width} height={height} a={a} b={b} />
-      </div>
-      <div className={styles.bloom} aria-hidden="true" />
-      <div className={`${styles.line} ${styles.up}`} aria-hidden="true" />
-      <div className={`${styles.line} ${styles.down}`} aria-hidden="true" />
-
       <div className={styles.console}>
+        <p className={styles.name}>VetaOS</p>
         <div className={styles.upper}>
           {face ? <div className={styles.face}>{face}</div> : null}
           <p className={styles.greeting} role="status">
             {greeting}
           </p>
         </div>
-        <ol className={styles.checks} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        <ol className={styles.checks}>
           {results.map((row, i) => (
-            <li key={row.id} className={styles.check} style={{ '--row': i } as CSSProperties}>
+            <li key={row.id} className={styles.check}>
               <span className={styles.index} aria-hidden="true">
                 {String(i + 1).padStart(2, '0')}
               </span>

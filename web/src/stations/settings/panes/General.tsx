@@ -6,10 +6,10 @@ import { Ladder, Panel } from '../../../components/deck';
 import { Btn, StateChip } from '../../../components/kit/kit';
 import { useMotionLevel } from '../../../motion';
 import { settingsFacts } from '../../../settingsMetadata';
-import { ColdStart, Room, type BootCheck } from '../../../shell/boot';
+import { ColdStart, type BootCheck } from '../../../shell/boot';
 import { BOOT_TIMES, dayGreeting, greet, planBoot, readOwnerName, saveOwnerName } from '../../../shell/boot/bootPlan';
 import { GROUNDS, INKS, isUsed, LEAST, measureContrast } from '../contrast';
-import { Facts, Field, PaneLayout, useActions, useBox, useLocalSource, type PaneProps } from '../parts';
+import { Facts, Field, PaneLayout, useActions, useLocalSource, type PaneProps } from '../parts';
 import { readStorageMap } from '../storageMap';
 import styles from './General.module.css';
 
@@ -83,7 +83,6 @@ export function General(pane: PaneProps) {
   const [playing, setPlaying] = useState(false);
   const [now] = useState(() => new Date());
   const [checks] = useState(() => CHECKS.map((check) => ({ ...check, found: check.test() })));
-  const [ref, box] = useBox();
 
   const { set, clear, start } = useMemo(() => {
     const keep = (next: string) => {
@@ -101,9 +100,6 @@ export function General(pane: PaneProps) {
   const called = name.trim() || 'operator';
   const words = greet(checks.map((check) => stateOf(check.found)), called, now);
   const next = planBoot('auto', level, now);
-  // The opening at the far end of the room holds the words, as in the start itself.
-  const a = Math.min(264, box.width / 2 - 24);
-  const b = Math.min(148, box.height / 2 - 24);
 
   return (
     <>
@@ -162,7 +158,7 @@ export function General(pane: PaneProps) {
               })}
             </dl>
             <Ladder
-              label="How long the start takes"
+              label="The longest a start takes"
               unit="ms"
               max={3000}
               rows={PLANS.map(({ id: plan, label }) => ({
@@ -185,15 +181,8 @@ export function General(pane: PaneProps) {
               </Btn>
             }
           >
-            <div ref={ref} className={styles.stage}>
-              <Room
-                bays={checks.map((check) => stateOf(check.found))}
-                width={box.width}
-                height={box.height}
-                a={a}
-                b={b}
-              />
-              <div className={styles.console} style={{ width: 2 * a, height: 2 * b }}>
+            <div className={styles.stage}>
+              <div className={styles.console}>
                 <p className={styles.greeting} data-testid="settings-greeting">
                   <span>{words.state}</span>
                   {words.hello ? <strong>{words.hello}</strong> : null}

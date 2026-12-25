@@ -40,14 +40,13 @@ function show(props: Partial<ColdStartProps> = {}) {
 const boot = () => screen.queryByTestId('cold-start');
 
 describe('ColdStart', () => {
-  it('takes 2.6 s in full, then the app is free and the page heading has focus', async () => {
+  it('ends 0.4 s after every check has answered, then the app is free and the page heading has focus', async () => {
     const { onDone } = show();
     expect(boot()).toHaveAttribute('data-plan', 'full');
-    await wait(2100);
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
-    await wait(200);
+    await wait(0);
     expect(screen.getByRole('status')).toHaveTextContent('Systems online. Good evening, operator.');
-    await wait(299);
+    await wait(399);
     expect(boot()).toBeInTheDocument();
     await wait(1);
     expect(boot()).toBeNull();
@@ -56,11 +55,12 @@ describe('ColdStart', () => {
     expect(onDone.mock.calls[0]![0]).toMatchObject({ skipped: false, checks: [{ state: 'ok' }, { state: 'ok' }] });
   });
 
-  it('is full once a day and 0.6 s after that', async () => {
+  it('is full once a day, and the short start ends 0.4 s after the answers too', async () => {
     show().unmount();
     const { onDone, unmount } = show();
     expect(boot()).toHaveAttribute('data-plan', 'short');
-    await wait(599);
+    await wait(0);
+    await wait(399);
     expect(onDone).not.toHaveBeenCalled();
     await wait(1);
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -101,7 +101,7 @@ describe('ColdStart', () => {
         }),
       ],
     });
-    await wait(2300);
+    await wait(100);
     expect(screen.getByRole('status')).toHaveTextContent(/^▲ Online with 3 faults\.$/);
     expect(screen.getAllByText('off')).toHaveLength(3);
   });
@@ -142,20 +142,9 @@ describe('ColdStart', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('has a fade for every part that travels, for calm', () => {
+  it('moves nothing: no keyframes, animation or transition', () => {
     const css = readFileSync('src/shell/boot/ColdStart.module.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const frames = [...css.matchAll(/@keyframes (\w+) \{([\s\S]*?)\n\}/g)];
-    const travel = frames.filter(([, , body]) => /transform|clip-path/.test(body!)).map(([, name]) => name!);
-    expect(travel).toEqual(expect.arrayContaining(['strike', 'up', 'down', 'open']));
-    const moving = new RegExp(`animation[^;]*\\b(${travel.join('|')})\\b`);
-    const rules = [...css.matchAll(/^(\.[^{@]+)\{([^}]*)\}/gm)].map(([, selector, body]) => ({ selector: selector!.trim(), body: body! }));
-    const calm = rules.filter(({ selector, body }) => selector.includes('[data-calm]') && /animation/.test(body));
-    for (const { body } of calm) expect(body).not.toMatch(moving);
-    // `.down` is the second half of `.line` and carries that class too.
-    const parts = rules.filter(({ body }) => moving.test(body)).map(({ selector }) => (selector === '.down' ? '.line' : selector));
-    expect(parts.length).toBeGreaterThan(3);
-    for (const part of parts) expect(calm.some(({ selector }) => selector.includes(`[data-calm] ${part}`)), part).toBe(true);
-    expect(calm.find(({ selector }) => selector.endsWith('.check'))?.body).not.toContain('--row');
+    expect(css).not.toMatch(/@keyframes|animation|transition/);
   });
 
   it('hands a late answer to the shell, also after it has left the page', async () => {

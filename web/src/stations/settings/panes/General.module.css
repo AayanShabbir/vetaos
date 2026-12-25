@@ -59,18 +59,6 @@
   background: var(--bg-void);
 }
 
-.stage > svg {
-  position: absolute;
-  inset: 0;
-}
-
-.stage::after {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  content: '';
-}
-
 .console {
   position: absolute;
   top: 50%;
@@ -79,8 +67,8 @@
   flex-direction: column;
   justify-content: center;
   gap: 24px;
+  width: min(528px, 100%);
   padding: 16px 24px;
-  background: var(--bg-void);
   transform: translate(-50%, -50%);
 }
 
