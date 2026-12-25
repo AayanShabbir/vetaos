@@ -1,42 +1,33 @@
-/* Engine Map: three places over a calm backdrop, one picked agent or place beside them. */
+/* Engine Topology: one graph of three machines, and beside it what is picked. The ground is flat. */
 .map {
   position: relative;
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 368px;
   grid-template-rows: minmax(0, 1fr);
-  gap: 8px;
+  gap: 16px;
   min-height: 0;
-  font: var(--type-label-size)/16px var(--font-ui);
+  padding: 0 4px 4px;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
   font-variant-numeric: tabular-nums;
-  color: var(--hv-text-primary);
 }
 
+/* The sheet lies on the first 520px. The graph stays in view beside it where there is room. */
 .map[data-workspace] {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 512px minmax(0, 1fr);
+}
+
+/* The rows in the details stand close, so that all of them fit at 900px. */
+.detailBody li > button {
+  min-height: 24px;
+  padding-block: 2px;
 }
 
 .map button:focus-visible {
-  outline: 2px solid var(--hv-focus-ring);
-  outline-offset: -2px;
-}
-
-.map [aria-disabled='true'] {
-  color: var(--hv-text-secondary);
-  cursor: not-allowed;
-}
-
-.named {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.named > :last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  outline: 1px solid var(--hv-focus-ring);
+  outline-offset: -1px;
 }
 
 /* The shared workspace sheet keeps its own offsets (56px up and down, 88px left); this box cancels them. */
@@ -47,265 +38,556 @@
   pointer-events: none;
 }
 
-/* ---- place field ---- */
-
-.field {
-  position: relative;
+.rail,
+.column {
   display: flex;
   flex-direction: column;
+  gap: 16px;
   min-width: 0;
   min-height: 0;
-  padding: 12px;
+}
+
+/* ---- hero ---- */
+
+.map[data-workspace] > .hero {
+  grid-column: 2;
+}
+
+.hero > :nth-child(2) {
+  gap: 8px;
   overflow: hidden;
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--cut-panel) 0;
-  corner-shape: bevel;
-  background:
-    radial-gradient(85% 70% at 50% 0%, color-mix(in srgb, var(--hv-accent) 14%, transparent), transparent 68%),
-    linear-gradient(180deg, color-mix(in srgb, var(--hv-accent) 6%, transparent), transparent 45%),
-    color-mix(in srgb, var(--hv-surface) 78%, transparent);
-  box-shadow:
-    inset 0 1px 0 var(--hv-edge-inner),
-    inset 0 0 64px color-mix(in srgb, var(--hv-accent) 7%, transparent),
-    var(--hv-glass-shadow);
-  backdrop-filter: blur(14px);
 }
 
-.field::before {
-  --tick: color-mix(in srgb, var(--hv-accent) 20%, transparent);
-
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 32px),
-    repeating-linear-gradient(to bottom, var(--tick) 0 1px, transparent 1px 32px);
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-.lane {
-  position: relative;
-  z-index: 1;
+.legend {
+  display: flex;
   flex: none;
-  height: 56px;
-  margin-bottom: 4px;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  margin: 0;
+  color: var(--text-secondary);
 }
 
-.links {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 56px;
-  overflow: visible;
+.legend > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
 }
 
-.linkTrack {
-  fill: none;
-  stroke: color-mix(in srgb, var(--hv-accent) 40%, transparent);
-  stroke-width: 1.5;
-  stroke-dasharray: 2 4;
-  vector-effect: non-scaling-stroke;
+.legend dt {
+  color: var(--text-tertiary);
 }
 
-.linkFlow {
-  fill: none;
-  stroke: var(--hv-status-working);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-dasharray: 7 93;
-  vector-effect: non-scaling-stroke;
-  animation: map-link 2.8s linear infinite;
+.legend dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
 }
 
-.laneText {
-  position: absolute;
-  inset: 0 0 auto;
+.waits {
+  flex: none;
   margin: 0;
   overflow: hidden;
-  font: var(--type-label-size)/16px var(--font-mono);
-  color: var(--hv-text-secondary);
+  color: var(--text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.places {
-  position: relative;
-  z-index: 1;
-  display: grid;
+.waits::before {
+  content: '▸▸ ';
+  color: var(--apple-blue-label);
+}
+
+.field {
   flex: 1;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  gap: 12px;
   min-height: 0;
+  overflow: hidden;
+  background: var(--bg-void);
 }
 
-.place {
-  min-height: 0;
+.graph {
+  position: relative;
+  height: 100%;
 }
 
-.place[data-picked] {
-  border-color: var(--hv-accent);
-  box-shadow:
-    inset 0 1px 0 var(--hv-edge-inner),
-    inset 0 -2px 0 var(--hv-accent),
-    inset 0 0 40px color-mix(in srgb, var(--hv-accent) 14%, transparent),
-    var(--hv-glass-shadow);
+/* Scanlines lie on the graphic only. */
+.graph::after {
+  position: absolute;
+  inset: 0;
+  background: var(--deck-scan, none);
+  content: '';
+  pointer-events: none;
 }
 
-.placePick {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.placeName {
-  font: 600 var(--type-heading-size)/20px var(--font-display);
-  letter-spacing: 0.01em;
-  transition: color 120ms ease;
-}
-
-.placePick:hover .placeName {
-  color: var(--hv-accent);
-}
-
-/* Never shrinks: on a short window the whole column body scrolls, so the footer cannot cover a card. */
-.agents {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 8px;
+.graph ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.agent {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--hv-text-primary) 16%, transparent);
-  border-left: 3px solid var(--hue, var(--hv-accent));
-  border-radius: var(--cut-panel) 0;
-  corner-shape: bevel;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--hue, var(--hv-accent)) 10%, transparent), transparent 68%),
-    color-mix(in srgb, var(--hv-surface) 66%, transparent);
-  color: var(--hv-text-primary);
-  font: var(--type-label-size)/16px var(--font-ui);
-  text-align: left;
+.wires {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.ground {
+  fill: var(--hv-surface);
+  stroke: var(--hv-edge-dim);
+  shape-rendering: crispedges;
+}
+
+.ground[data-picked] {
+  stroke: var(--hv-accent);
+}
+
+/* ---- links ---- */
+
+.wire {
+  --link: var(--border-hairline-strong);
+}
+
+.wire[data-band='middle'],
+.tag[data-band='middle'] {
+  --link: var(--hv-status-working);
+}
+
+.wire[data-band='slow'],
+.tag[data-band='slow'] {
+  --link: var(--hv-status-attention);
+}
+
+.wire[data-band='down'],
+.tag[data-band='down'] {
+  --link: var(--hv-status-offline);
+}
+
+.cable,
+.core,
+.flow,
+.hit,
+.handTrack,
+.handFlow {
+  fill: none;
+}
+
+.cable {
+  stroke: color-mix(in srgb, var(--link) 38%, transparent);
+}
+
+.core {
+  stroke: var(--link);
+  stroke-width: 1;
+}
+
+.wire[data-band='quiet'] .core {
+  stroke-dasharray: 2 4;
+}
+
+.wire[data-band='down'] .core {
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+
+.wire[data-lit] .cable {
+  stroke: color-mix(in srgb, var(--link) 62%, transparent);
+}
+
+.wire[data-picked] .core {
+  stroke-width: 2;
+  filter: var(--deck-glow, none);
+}
+
+/* What passes on the links of the picked thing. Its pace is the delay of the link. */
+.flow {
+  stroke: var(--text-primary);
+  stroke-width: 2;
+  stroke-dasharray: 6 58;
+  animation: map-flow 2s linear infinite;
+}
+
+.hit {
+  stroke: transparent;
+  stroke-width: 14;
   cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease,
-    translate 120ms ease;
+  pointer-events: stroke;
 }
 
-.agent:hover {
-  border-color: var(--hue, var(--hv-edge));
-  translate: 0 -1px;
+.wire:hover .core {
+  stroke-width: 2;
 }
 
-.agentChosen {
-  border-color: var(--hue, var(--hv-accent));
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--hue, var(--hv-accent)) 20%, transparent), transparent 74%),
-    color-mix(in srgb, var(--hv-accent) 10%, var(--hv-surface));
-  box-shadow:
-    inset 2px 0 0 var(--hue, var(--hv-accent)),
-    0 0 0 1px var(--hue, var(--hv-accent)),
-    inset 0 0 24px color-mix(in srgb, var(--hue, var(--hv-accent)) 22%, transparent);
+/* A link that drops while you look breaks once, then stays dashed. */
+.wire[data-broke] .core,
+.readLine[data-broke] {
+  animation: map-broke 180ms steps(1) 1;
 }
 
-.agentHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+.handTrack {
+  stroke: var(--apple-blue-label);
+  stroke-dasharray: 2 6;
+  opacity: 0.6;
 }
 
-.agentName {
-  overflow: hidden;
-  font: 600 var(--type-data-size)/16px var(--font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.handFlow {
+  stroke: var(--apple-blue-label);
+  stroke-width: 3;
+  stroke-dasharray: 10 118;
+  animation: map-hand 4s linear infinite;
 }
 
-.agentChip {
-  flex: none;
-  margin-left: auto;
+.tag {
+  --link: var(--text-secondary);
+
+  pointer-events: none;
 }
 
-.agentTask {
-  font: 500 var(--type-label-size)/16px var(--font-ui);
-  color: var(--hv-text-primary);
-  overflow-wrap: anywhere;
+.tag rect {
+  fill: var(--bg-void);
 }
 
-.agentFacts {
+.tag text {
+  fill: var(--link);
+  font: 400 var(--type-label-size)/16px var(--font-mono);
+}
+
+/* ---- nodes ---- */
+
+.placePick {
+  position: absolute;
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 2px 8px;
+  align-items: baseline;
+  gap: 0 12px;
+  height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.placeFoot {
+.placePick > * {
+  background: var(--hv-surface);
+}
+
+.placeName {
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.placePick:hover .placeName,
+.placePick[aria-pressed='true'] .placeName {
+  color: var(--hv-accent);
+}
+
+.node {
+  position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--hv-edge-dim);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cut-panel);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-/* ---- picked agent or place ---- */
+.nodeName {
+  margin-top: 4px;
+  padding: 0 4px;
+  background: var(--hv-surface);
+}
 
-.inspector {
+.word {
+  display: inline-flex;
+}
+
+/* A failed state keeps its own ground. */
+.word:not([data-tone='fail']),
+.passes {
+  background: var(--hv-surface);
+}
+
+.kind {
+  flex: none;
+  fill: var(--hv-panel-elevated);
+  stroke: var(--border-hairline-strong);
+  shape-rendering: crispedges;
+}
+
+.kind [data-kind='service'] {
+  fill: var(--text-secondary);
+  stroke: none;
+}
+
+.kind [data-kind='container'],
+.kind [data-kind='tool'] {
+  fill: none;
+  stroke: var(--text-secondary);
+}
+
+.agentMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  border: 1px solid var(--border-hairline-strong);
+  border-radius: var(--cut-panel);
+  background: var(--hv-panel-elevated);
+}
+
+.node[data-kind='agent'] {
+  color: var(--text-primary);
+}
+
+.node[data-near] {
+  color: var(--text-primary);
+}
+
+.node:hover .kind,
+.node:hover .agentMark {
+  stroke: var(--hv-accent);
+  border-color: var(--hv-accent);
+}
+
+.node[aria-selected='true'] .agentMark,
+.node[aria-pressed='true'] .kind {
+  border-color: var(--hv-accent);
+  background: var(--surface-node-selected);
+  fill: var(--surface-node-selected);
+  stroke: var(--hv-accent);
+  filter: var(--deck-glow, none);
+}
+
+.node[aria-selected='true'] .nodeName,
+.node[aria-pressed='true'] .nodeName {
+  background: var(--surface-node-selected);
+  color: var(--text-primary);
+}
+
+/* ---- picked thing ---- */
+
+.details {
+  flex: 1 1 auto;
+}
+
+.details > :nth-child(2) {
+  gap: 8px;
+  overflow: hidden;
+}
+
+.detailHead {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.detailName {
+  flex: 1 1 60%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 500 var(--type-title-size)/24px var(--font-mono);
+}
+
+.detailNote {
+  flex: 1 1 50%;
+}
+
+.detailBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
   min-height: 0;
+  overflow: auto;
+  scrollbar-color: var(--border-hairline-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.detailBody > * {
+  flex: none;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 0 16px;
+}
+
+.linkFacts {
+  display: inline-flex;
+  gap: 0 12px;
+  color: var(--text-secondary);
+}
+
+.linkFacts > :last-child {
+  min-width: 6ch;
+  text-align: right;
 }
 
 .step {
   margin: 0;
   padding: 8px;
   overflow-wrap: anywhere;
-  border: 1px solid var(--hv-edge-dim);
-  border-radius: var(--cut-control) 0;
-  corner-shape: bevel;
-  background: color-mix(in srgb, var(--hv-surface) 60%, transparent);
-  font: var(--type-label-size)/16px var(--font-mono);
-  color: var(--hv-text-secondary);
-}
-
-.actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 8px;
+  background: var(--hv-panel-elevated);
+  color: var(--text-secondary);
 }
 
 .hint {
   margin: 0;
-  color: var(--hv-text-secondary);
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions > * {
+  flex: 1 1 auto;
+}
+
+.actions > .hint {
+  flex-basis: 100%;
+}
+
+/* ---- links the window reads ---- */
+
+.reads {
+  flex: none;
+}
+
+.reads > :nth-child(2) {
+  gap: 8px;
+}
+
+.readList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.readList li {
+  display: grid;
+  grid-template-columns: auto minmax(24px, 1fr);
+  gap: 0 8px;
+  align-items: center;
+}
+
+.readList li > :last-child {
+  grid-column: 1 / -1;
+}
+
+.readLine {
+  width: 100%;
+  height: 12px;
+  stroke: var(--hv-accent);
+}
+
+.readLine[data-down] {
+  stroke: var(--border-hairline-strong);
+  stroke-dasharray: 6 5;
+}
+
+/* ---- ultrawide ---- */
+
+.machine {
+  display: grid;
+  flex: none;
+  gap: 8px;
+}
+
+.machine > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.machine > header strong {
+  font: 500 var(--type-heading-size)/24px var(--font-mono);
+}
+
+.machine > header > :last-child {
+  margin-left: auto;
+}
+
+.workFacts {
+  display: inline-flex;
+  gap: 16px;
+}
+
+.activity,
+.allLinks {
+  flex: 1 1 0;
+}
+
+.activityList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activityList li {
+  display: grid;
+  grid-template-columns: 8ch 18ch minmax(0, 1fr);
+  gap: 16px;
+  padding: 4px 0;
+  color: var(--text-secondary);
+}
+
+.activityList li > :last-child {
+  color: var(--text-primary);
+}
+
+.activityList li[data-picked] {
+  background: var(--surface-node-selected);
+}
+
+@media (width >= 1600px) {
+  .map:not([data-workspace]) {
+    grid-template-columns: minmax(0, 1fr) 480px;
+  }
+}
+
+@media (width < 1400px) {
+  .map[data-workspace] > .hero {
+    display: none;
+  }
+}
+
+@media (width >= 2400px) {
+  .map[data-workspace] {
+    grid-template-columns: 512px minmax(0, 1fr) clamp(400px, 15vw, 520px);
+  }
+
+  .map:not([data-workspace]) {
+    grid-template-columns: minmax(0, 2.1fr) minmax(520px, 1fr) clamp(400px, 15vw, 520px);
+  }
+
+  .details {
+    flex: 0 1 auto;
+  }
 }
 
 @media (width < 1200px) {
   .map:not([data-workspace]) {
-    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-columns: minmax(0, 1fr) 312px;
   }
 }
 
-@media (width <= 760px), (height <= 600px) {
+@media (width <= 1000px), (height <= 600px) {
   .map:not([data-workspace]) {
     display: flex;
     flex-direction: column;
@@ -316,8 +598,9 @@
     flex: none;
   }
 
-  .places {
-    grid-template-columns: minmax(0, 1fr);
+  .field {
+    flex: none;
+    height: 720px;
   }
 }
 
@@ -329,9 +612,19 @@
   }
 }
 
-@keyframes map-link {
-  from { stroke-dashoffset: 7; }
-  to { stroke-dashoffset: -93; }
+@keyframes map-flow {
+  to { stroke-dashoffset: -64; }
+}
+
+@keyframes map-hand {
+  to { stroke-dashoffset: -128; }
+}
+
+@keyframes map-broke {
+  0% { transform: translate(-3px, 2px); stroke-dasharray: 22 3; }
+  35% { transform: translate(4px, -2px); stroke-dasharray: 3 14; }
+  70% { transform: translate(-1px, 1px); stroke-dasharray: 12 2; }
+  100% { transform: none; }
 }
 
 :root[data-motion='reduced'] .map *,
@@ -342,124 +635,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .map *,
-  .map *::before,
-  .map *::after {
+  :root:not([data-motion='full']) .map *,
+  :root:not([data-motion='full']) .map *::before,
+  :root:not([data-motion='full']) .map *::after {
     animation: none;
     transition: none;
-  }
-}
-
-/* The cards share the column height, and each bar sits under the figure it measures. */
-.agents > li {
-  display: flex;
-  flex: 1 1 auto;
-  max-height: 152px;
-}
-
-.agents .agent {
-  justify-content: space-evenly;
-}
-
-.agentFacts > span {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.agentLog {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.trace {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.trace li {
-  overflow-wrap: anywhere;
-  font: var(--type-label-size)/16px var(--font-mono);
-  color: var(--hv-text-secondary);
-}
-
-/* Ultrawide: cards keep their natural height so the machine's work follows straight after them. */
-@media (width >= 2400px) {
-  .map:not([data-workspace]) {
-    grid-template-columns: minmax(0, 1fr) 420px;
-  }
-
-  .inspector {
-    align-self: start;
-    max-height: 100%;
-  }
-
-  .field {
-    gap: 12px;
-  }
-
-  /* Width follows content: the machine with the most agents gets two across. */
-  .places {
-    flex: 0 1 auto;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr) minmax(0, 0.8fr);
-    align-items: start;
-  }
-
-  .place {
-    max-height: 100%;
-  }
-
-  .place[data-place='Rig'] .agents,
-  .place[data-place='Rig'] ul[aria-label^='Work on'] {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .activity {
-    position: relative;
-    z-index: 1;
-    flex: 1 1 auto;
-    min-height: 160px;
-    overflow: auto;
-  }
-
-  .activityList {
-    columns: 2;
-    column-gap: 24px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font: var(--type-body-size)/22px var(--font-mono);
-  }
-
-  .activityList li {
-    display: grid;
-    grid-template-columns: 8ch 18ch minmax(0, 1fr);
-    gap: 12px;
-    padding: 8px 4px;
-    break-inside: avoid;
-    color: var(--hv-text-secondary);
-  }
-
-  .activityList li > :last-child {
-    color: var(--hv-text-primary);
-  }
-
-  .activityList li[data-picked] {
-    background: color-mix(in srgb, var(--hv-accent) 14%, transparent);
-  }
-
-  .agents > li {
-    flex: none;
-    max-height: none;
-  }
-
-  .agents .agent {
-    justify-content: flex-start;
   }
 }

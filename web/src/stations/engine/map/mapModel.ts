@@ -38,6 +38,9 @@ export interface LinkView {
   id: string;
   from: Place;
   to: Place;
+  /** The running task and the task that waits for it. */
+  fromTask: string;
+  toTask: string;
   label: string;
 }
 
@@ -84,7 +87,8 @@ export function currentTaskFor(tasks: readonly SavantTask[], agentId: string): S
 }
 
 function stateOf(signedIn: boolean, task: SavantTask | null): { state: Tone; stateLabel: string } {
-  if (!signedIn) return { state: 'fail', stateLabel: 'Signed out' };
+  // Nothing broke: only the owner can sign in, so it waits for the owner.
+  if (!signedIn) return { state: 'wait', stateLabel: 'Signed out' };
   if (!task) return { state: 'idle', stateLabel: 'Idle' };
   if (task.status === 'in-progress') {
     return task.gateState === 'AWAITING APPROVAL'
@@ -167,6 +171,8 @@ export function buildLinks(
           id: `${dep.task_id}-${task.task_id}`,
           from,
           to,
+          fromTask: dep.task_id,
+          toTask: task.task_id,
           label: `${dep.title} on ${from} is still running for ${task.title} on ${to}`,
         },
       ];
