@@ -144,6 +144,13 @@ impl Family {
         self.update(&listing.map_or_else(|_| Vec::new(), |listing| parse_list(listing.ok())));
     }
 
+    /// Stops the group before the last look, so that nobody can leave it between that look and the kill.
+    fn freeze(&self) {
+        if let Some(leader) = self.leader {
+            let _ = kill_process_group(leader, Signal::STOP);
+        }
+    }
+
     /// False means that the group did not exist any more: its number was already given away.
     fn kill(&self) -> bool {
         let Some(leader) = self.leader else {
@@ -162,6 +169,7 @@ impl Family {
 impl Drop for Family {
     fn drop(&mut self) {
         if self.leader.is_some() {
+            self.freeze();
             let listing = std::process::Command::new(PS)
                 .args(PS_ARGS)
                 .env_clear()
@@ -278,6 +286,7 @@ async fn run_into(job: &Job<'_>, stdout: &mut Tail, stderr: &mut Tail) -> End {
     // Again, because a process can start another one just before it is killed.
     for round in 0..3 {
         if looked || !in_time {
+            family.freeze();
             family.look().await;
         }
         if round > 0 && family.apart.is_empty() {
