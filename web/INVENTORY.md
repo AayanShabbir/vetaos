@@ -1,6 +1,6 @@
 # VetaOS React Rebuild — R0 Complete Port Inventory
 
-- **Authority Plan:** `.hermes/plans/2026-11-29-vetaos-react-rebuild.md` (v3)
+- **Authority Plan:** Not included in the public tree (internal planning notes).
 - **Tracking Issue:** `#2` (`R0: inventory`)
 - **Branch:** `rr/r0-inventory`
 - **Scope:** Complete 1:1 port map of the vanilla app (`index.html`, `gallery.html`, `js/*.js`, `styles/*.css`, `tokens.json`, `assets/*`, `vendor/*`, `tests/interaction/journeys/*.json`) into the React + TypeScript + Vite architecture under `web/`.
