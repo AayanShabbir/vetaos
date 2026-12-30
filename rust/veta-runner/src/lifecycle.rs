@@ -4453,11 +4453,26 @@ impl Runner {
             (exit3, junit3)
         };
         // A result file that is missing or not usable counts like a lost old test (pass 2) or a failed test (pass 3).
+        let missing2: Vec<String> = base_names
+            .iter()
+            .filter(|name| !junit2.passing.contains(*name))
+            .cloned()
+            .collect();
+        let failed2 = if missing2.is_empty() {
+            junit2.missing.clone()
+        } else {
+            missing2
+        };
+        let failed3 = if junit3.failing.is_empty() {
+            junit3.missing.clone()
+        } else {
+            junit3.failing.clone()
+        };
         let (outcome, code, report) = check::outcome_for(
-            &[base_names, junit2.missing].concat(),
+            &failed2,
             &junit2.passing,
             exit3 as i32,
-            &[junit3.failing, junit3.missing].concat(),
+            &failed3,
             junit3.total,
             tests_changed,
             &changed,

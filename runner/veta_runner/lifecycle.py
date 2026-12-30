@@ -1373,11 +1373,12 @@ class Runner:
             if deadline_killed(exit3):
                 return "failed", "deadline_exceeded", exit3, None
         # A result file that is missing or not usable counts like a lost old test (pass 2) or a failed test (pass 3).
+        missing2 = [name for name in base_names if name not in junit2.passing]
         outcome, code, report = check.outcome_for(
-            base_names + junit2.missing,
+            missing2 or junit2.missing,
             junit2.passing,
             exit3,
-            junit3.failing + junit3.missing,
+            junit3.failing or junit3.missing,
             junit3.total,
             tests_changed,
             changed_files=changed,

@@ -217,3 +217,21 @@ def test_a_result_file_missing_in_pass_two_or_three_fails_the_check(tmp_path, mo
     report = json.loads(payload["report"])
     assert report["failed"] == ["/results/b.xml"]
     assert report["stage"] == {2: "old_tests", 3: "delivered"}[lost_in]
+
+
+def test_missing_result_in_pass_two_reports_the_missing_test_names_not_the_path(tmp_path, monkeypatch):
+    repo, base_sha = _make_repo(tmp_path / "repos", {
+        "modules/repos/fixture.toml": CHECK_TOML, "src/calc.py": "base\n",
+        "tests/run_tests.py": "x\n", "tests/test_old.py": "old\n"})
+    patch = _make_patch(repo, tmp_path, {"tests/test_new.py": "new\n"})  # passes 2 and 3 run apart
+
+    def behave(index, _args):
+        return (0, None) if index == 2 else (0, PASS)
+
+    runner, _calls, _exits, _meta = _run_check_with_fake_docker(
+        tmp_path, monkeypatch, behave, patch_text=patch, existing_repo=(repo, base_sha))
+    payload = _finished(runner)
+    assert (payload["outcome"], payload["code"]) == ("failed", "check_failed")
+    report = json.loads(payload["report"])
+    assert report["failed"] == ["calc::a", "calc::b"]
+    assert report["stage"] == "old_tests"
