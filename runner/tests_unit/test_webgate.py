@@ -76,6 +76,30 @@ def _client(runner, finished=None):
     runner.client = types.SimpleNamespace(finish=finish, events=lambda *a: (200, {}))
 
 
+def test_a_passes_file_without_a_final_newline_is_not_joined_to_the_new_line(tmp_path):
+    passes = tmp_path / "passes"
+    original = f"other-run {'a' * 64}"
+    passes.write_text(original)
+    line = lifecycle._webgate_line("wg-new", "p" * 40)
+    assert lifecycle._change_webgate_passes(passes, "wg-new", line)
+    assert passes.read_text() == original + "\n" + line
+
+
+def test_teardown_removes_containers_when_the_passes_file_is_not_utf8(tmp_path, monkeypatch):
+    passes = tmp_path / "passes"
+    passes.write_bytes(b"\xff\xfe not utf8\n")
+    runner = _runner(tmp_path, webgate_url=URL, webgate_passes=str(passes))
+    calls = []
+    _fake_docker(monkeypatch, calls)
+    run = lifecycle.Run({**_meta("a" * 40), "run_id": "wg-bad", "request_kind": "report"})
+    run.webgate_active = True
+    run.container_id = "cid-1"
+    run.proxy_id = "proxy-1"
+    runner._teardown(run)
+    assert ["rm", "-f", "cid-1"] in calls
+    assert ["rm", "-f", "proxy-1"] in calls
+
+
 def test_report_run_gets_a_pass_and_the_line_is_removed_at_the_end(tmp_path, monkeypatch):
     base_sha = _setup(tmp_path)
     passes = tmp_path / "passes"
@@ -174,6 +198,26 @@ def test_runner_restart_removes_the_line_of_a_recovered_run(tmp_path, monkeypatc
     )
     runner._recover_startup()
     assert passes.read_text() == existing
+
+
+def test_runner_restart_removes_its_own_leftover_helper_and_empty_network(tmp_path, monkeypatch):
+    runner = _runner(tmp_path)
+    calls = []
+
+    def fake_docker(args, timeout=120, quiet=False):
+        calls.append(list(args))
+        out = ""
+        if args[0] == "ps":
+            out = "cid-helper||||exited\n"
+        elif args[:2] == ["network", "ls"]:
+            out = "net-1|run-crashed\n"
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    monkeypatch.setattr(lifecycle, "docker", fake_docker)
+    runner._recover_startup()
+    assert ["rm", "-f", "cid-helper"] in calls
+    assert ["network", "rm", "net-1"] in calls
+    assert f"label={runner.owner_label}" in calls[-2]
 
 
 def test_a_change_run_gets_no_pass_and_no_gate(tmp_path, monkeypatch):

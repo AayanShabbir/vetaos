@@ -78,6 +78,10 @@ def _free_port():
 
 @pytest.fixture(scope="module")
 def pg_cluster(tmp_path_factory):
+    port = os.environ.get("VETA_TEST_PG_PORT")
+    if port:  # a throwaway server already up on loopback, trusting user postgres (a host with no initdb)
+        yield int(port)
+        return
     initdb, pg_ctl = os.path.join(PG_BIN, "initdb"), os.path.join(PG_BIN, "pg_ctl")
     if not (os.path.exists(initdb) and os.path.exists(pg_ctl)):
         pytest.fail(f"Postgres binaries not found in {PG_BIN}")
@@ -93,8 +97,10 @@ def pg_cluster(tmp_path_factory):
     try:
         yield port
     finally:
-        subprocess.run([pg_ctl, "-D", str(data), "-m", "immediate", "-w", "stop"],
-                       capture_output=True, text=True)
+        # "immediate" leaves shared memory blocks behind on macOS
+        stop = [pg_ctl, "-D", str(data), "-w", "stop", "-m"]
+        if subprocess.run(stop + ["fast"], capture_output=True).returncode != 0:
+            subprocess.run(stop + ["immediate"], capture_output=True)
 
 
 @pytest.fixture
@@ -218,8 +224,10 @@ class Stack:
             "VETA_RUNNER_CLAIM_S": "0.5",
         }
         runner_env.update(env or {})
+        binary = os.environ.get("VETA_RUNNER_BIN")
+        command = [binary] if binary else [sys.executable, "-m", "veta_runner"]
         self.runner = subprocess.Popen(
-            [sys.executable, "-m", "veta_runner"],
+            command,
             cwd=RUNNER_DIR,
             env=self._env(runner_env),
             stdout=open(self.tmp / "runner.log", "ab"), stderr=subprocess.STDOUT,

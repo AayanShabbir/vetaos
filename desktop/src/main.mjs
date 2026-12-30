@@ -7,6 +7,7 @@ import { startStaticServer } from './staticServer.mjs';
 import { createWorkspaceReadService, WORKSPACE_READ_CHANNEL } from './workspaceReadService.mjs';
 import { createLocalStoreService, LOCAL_STORE_CHANNEL } from './localStoreService.mjs';
 import { createLedgerReadService, LEDGER_READ_CHANNEL } from './ledgerReadService.mjs';
+import { createMachineReadService, MACHINE_READ_CHANNEL } from './machineReadService.mjs';
 import {
   createEngineCommandService,
   createDialogConfirm,
@@ -58,6 +59,7 @@ let staticServer = null;
 let service = null;
 let storeService = null;
 let ledgerService = null;
+let machineService = null;
 let engineCommandService = null;
 let engineRequestService = null;
 let workshopCapture = null;
@@ -87,6 +89,7 @@ function cleanupOwned() {
       ipcHandlerRemoved: false,
       storeHandlerRemoved: false,
       ledgerHandlerRemoved: false,
+      machineHandlerRemoved: false,
       engineCommandHandlerRemoved: false,
       engineRequestHandlerRemoved: false,
       workshopHandlerRemoved: false,
@@ -108,6 +111,12 @@ function cleanupOwned() {
     try {
       ipcMain.removeHandler(LEDGER_READ_CHANNEL);
       report.ledgerHandlerRemoved = true;
+    } catch {
+      // Handler was never registered.
+    }
+    try {
+      ipcMain.removeHandler(MACHINE_READ_CHANNEL);
+      report.machineHandlerRemoved = true;
     } catch {
       // Handler was never registered.
     }
@@ -990,6 +999,13 @@ function startApp() {
       now: Date.now,
     });
     ipcMain.handle(LEDGER_READ_CHANNEL, (event, request) => ledgerService.handleInvoke(event, request));
+
+    machineService = createMachineReadService({
+      trustedOrigin: staticServer.origin,
+      getTrustedFrame: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null),
+      now: Date.now,
+    });
+    ipcMain.handle(MACHINE_READ_CHANNEL, (event, ...args) => machineService.handleInvoke(event, ...args));
 
     const engineConfirm = createDialogConfirm({
       dialog,

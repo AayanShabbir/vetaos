@@ -5,8 +5,11 @@ nothing else. No Docker: the proxy runs on a loopback port against a fake engine
 """
 import http.server
 import importlib.util
+import os
 import socket
+import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -22,10 +25,46 @@ def _load_proxy():
     return module
 
 
+# Set to the Rust program to run the same tests against it.
+BIN = os.environ.get("VETA_PROXY_BIN")
+
+
+@pytest.fixture
+def start():
+    """start(hosts, engine_url) -> port of a proxy that is stopped after the test."""
+    stops = []
+
+    def start_rust(hosts, engine_url):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        process = subprocess.Popen([BIN], env={
+            "PROXY_BIND": "127.0.0.1", "PROXY_PORT": str(port),
+            "PROXY_ALLOWED_HOSTS": ",".join(hosts), "PROXY_ENGINE_URL": engine_url or "",
+        })
+        stops.append(lambda: (process.kill(), process.wait()))
+        for _ in range(250):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                return port
+            except OSError:
+                time.sleep(0.02)
+        pytest.fail("the proxy did not start")
+
+    def start_python(hosts, engine_url):
+        server = _serve(_load_proxy().make_server(hosts, "127.0.0.1", 0, engine_url=engine_url))
+        stops.append(lambda: (server.shutdown(), server.server_close()))
+        return server.server_address[1]
+
+    yield start_rust if BIN else start_python
+    for stop in stops:
+        stop()
+
+
 class _Engine(http.server.BaseHTTPRequestHandler):
     def _answer(self):
         length = int(self.headers.get("Content-Length") or 0)
-        self.server.seen.append((self.command, self.path, dict(self.headers), self.rfile.read(length)))
+        self.server.seen.append((self.command, self.path, self.headers, self.rfile.read(length)))  # names in any case
         body = b'{"ok": true}'
         self.send_response(self.server.status)
         self.send_header("Content-Type", "application/json")
@@ -57,15 +96,8 @@ def engine():
 
 
 @pytest.fixture
-def proxy(engine):
-    module = _load_proxy()
-    server = _serve(module.make_server(
-        {"127.0.0.1", "registry.example.test"}, "127.0.0.1", 0,
-        engine_url=f"http://127.0.0.1:{engine.server_address[1]}",
-    ))
-    yield server.server_address[1]
-    server.shutdown()
-    server.server_close()
+def proxy(engine, start):
+    return start({"127.0.0.1", "registry.example.test"}, f"http://127.0.0.1:{engine.server_address[1]}")
 
 
 def _send(port, raw):
@@ -161,25 +193,21 @@ def test_the_engine_is_no_connect_target_even_when_its_host_is_listed(engine, pr
     assert got.startswith(b"HTTP/1.1 403")
 
 
-def test_connect_to_a_listed_engine_name_is_refused_before_it_is_resolved(monkeypatch):
-    module = _load_proxy()
-    monkeypatch.setattr(module, "resolve_public", lambda host: pytest.fail(f"resolved {host}"))
-    server = _serve(module.make_server({"engine.example.test"}, "127.0.0.1", 0,
-                                       engine_url="https://Engine.example.test:8000"))
-    try:
-        got = _send(server.server_address[1], b"CONNECT engine.example.test.:443 HTTP/1.1\r\n\r\n")
-        assert got.startswith(b"HTTP/1.1 403")
-    finally:
-        server.shutdown()
-        server.server_close()
+def test_connect_to_a_listed_engine_name_is_refused_before_it_is_resolved(monkeypatch, start):
+    if not BIN:  # the Rust program has the same order, but its resolver cannot be replaced from here
+        load = _load_proxy
+
+        def no_resolve():
+            module = load()
+            monkeypatch.setattr(module, "resolve_public", lambda host: pytest.fail(f"resolved {host}"))
+            return module
+
+        monkeypatch.setitem(globals(), "_load_proxy", no_resolve)
+    port = start({"engine.example.test"}, "https://Engine.example.test:8000")
+    got = _send(port, b"CONNECT engine.example.test.:443 HTTP/1.1\r\n\r\n")
+    assert got.startswith(b"HTTP/1.1 403")
 
 
-def test_without_an_engine_address_nothing_is_forwarded_and_a_dead_engine_is_502():
-    module = _load_proxy()
-    for engine_url, status in ((None, b"403"), ("http://127.0.0.1:9", b"502")):
-        server = _serve(module.make_server(set(), "127.0.0.1", 0, engine_url=engine_url))
-        try:
-            assert _send(server.server_address[1], _request()).startswith(b"HTTP/1.1 " + status)
-        finally:
-            server.shutdown()
-            server.server_close()
+@pytest.mark.parametrize("engine_url,status", [(None, b"403"), ("http://127.0.0.1:9", b"502")])
+def test_without_an_engine_address_nothing_is_forwarded_and_a_dead_engine_is_502(start, engine_url, status):
+    assert _send(start(set(), engine_url), _request()).startswith(b"HTTP/1.1 " + status)

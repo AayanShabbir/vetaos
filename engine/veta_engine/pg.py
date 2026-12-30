@@ -274,6 +274,7 @@ class _PgBase:
                 ("tokens_cached", "BIGINT"),
                 ("cost_usd", "NUMERIC"),
                 ("cost_source", "TEXT"),
+                ("model", "TEXT"),
             ):
                 conn.execute(
                     f"ALTER TABLE engine.engine_runs ADD COLUMN IF NOT EXISTS {column} {column_type}"

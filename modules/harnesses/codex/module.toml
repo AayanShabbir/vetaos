@@ -2,9 +2,9 @@
 version = "0.180.0"
 vendor = "openai"
 enabled = false
-disabled_reason = "The image is not built yet, so it has no digest, and the shared tool test has not run."
+disabled_reason = "The shared tool test has not run."
 # Digest of the built image (see Dockerfile). Empty until it is built: the runner starts nothing.
-image = ""
+image = "sha256:e6b0306403e7fa942af955ebdd6508232a1acc0d80d5f88548c7923f0ac26b3f"
 # apps and plugins off: they are the account's own connectors (mail, chat, GitHub). The container is the sandbox.
 command = ["sh", "-c", "exec codex exec --json --dangerously-bypass-approvals-and-sandbox --ephemeral --disable apps --disable plugins --web-search disabled - < /run/veta/task"]
 # The run holds its login and the proxy sees hosts, not paths, so it can change things in the account.

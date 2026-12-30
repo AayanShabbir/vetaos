@@ -7,9 +7,9 @@ hosts = []
 
 [check]
 # Digest-pinned image of the check container. It has no network and no harness.
-# Limit: this is still the plain Python image, without test tools, so a check of vetaos fails closed.
-# Build runner/check_image on the Rig, prove it (runner/check_image/prove.py), then put its image id here.
-image = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
+# Built on the Rig from runner/check_image and proved there with runner/check_image/prove.py (PROVED at d38069d).
+# The id exists only on that host: after any change to the image, build, prove and put the new id here.
+image = "sha256:9cc68318a74590f1158f9107ee48a3decc3aefa3c5676f4e007f608e95c9f102"
 # Each runs in /work with `sh`, in order, also after a failure; one failure fails the check.
 # Suites write a JUnit result file, one result per test. A skipped test counts as failed, so the one test
 # that needs a Docker bridge is left out; runner/tests needs Docker and runs in CI only.
@@ -78,6 +78,7 @@ tests = [
   "web/server/serve.test.mjs",
   "web/src/App.test.tsx",
   "web/src/desktop/bridge.test.ts",
+  "web/src/desktop/machineAdapter.test.ts",
   "web/src/gallery/GalleryPage.test.tsx",
   "web/src/ledger/ledgerContract.test.ts",
   "web/src/ledger/ledgerReader.test.ts",

@@ -26,8 +26,12 @@ the receipt. Run it from `runner/` with `python -m veta_runner` (Python 3.11+).
 A run reaches the engine only through its own proxy (`http://proxy:3128`), and there only `GET`/`POST` on
 `/agent/v1/...` with a plain path: no `%`, dot, backslash, empty segment or query. One request per
 connection. The engine address is never taken from the run, and `CONNECT` to the engine is refused. The
-engine checks the run pass itself. The `veta` command (`cli/veta.mjs`) is the client; harness images take
-it in slice D4.
+engine checks the run pass itself. The `veta` command is the Rust `rust/veta` binary, built in a build
+stage of each harness image and installed at `/opt/veta/veta` (`/usr/local/bin/veta`); `cli/veta.mjs`
+stays in the repository as the reference client. The per-run proxy container runs the Rust `veta-proxy`
+from the image built by `runner/proxy/Dockerfile`; build it from the repository root before starting the
+runner: `docker build -f runner/proxy/Dockerfile -t veta-proxy:local .` (`PROXY_IMAGE` in
+`runner/veta_runner/lifecycle.py`). `runner/proxy/proxy.py` stays in the repository as the reference guard.
 
 The pass and the login tokens of a run are replaced by `[secret]` in its events, its evidence log and its
 report.
@@ -102,8 +106,9 @@ folder (`git show <base_sha>:modules/repos/<repo>.toml`): `[check]` `image` (dig
 exact path, or `**/<name>` for a file name in every folder (test settings such as `conftest.py` or
 `pytest.ini`). No decision reads the patch text: three fresh copies of the base code run in
 `--network none` containers: base, patch with everything matching `tests` removed and the base tree
-version of all matches put back, then the full patch. Run 1 names are cached in memory per repo, base
-SHA and config hash. A base run with a missing result file, or a failure that no result names, is
+version of all matches put back, then the full patch. When the patch changes no `tests` path and the trees of
+runs 2 and 3 compare equal, they are one run. A run killed at the deadline ends `deadline_exceeded`. Run 1 names
+are saved in the state folder per repo, base SHA and config hash. A base run with a missing result file, or a failure that no result names, is
 `runner_error` and is not cached. A patch with a path in a `node_modules` folder is `check_failed` before
 run 2. A patch that touches an `untested` path (code that no command runs) fails with `untested_code` before run 2, so the
 owner decides and it is never called checked. Passing requires name-by-name in run 2 and exit 0, at least one testcase and no
@@ -127,9 +132,9 @@ task names the changed test files and changed files from the check report; witho
 says the list is missing, and it tells the reviewer to look for code that forges a test result or the
 result file on purpose (product code runs in the same process as the tests).
 
-Known limit: `modules/repos/vetaos.toml` still names the plain Python image, so a check of vetaos fails
-closed. `check_image/` holds the image with the test tools. To switch it on, on the Rig, from the root of a
-clean clone: `docker build --iidfile /tmp/check.iid -f runner/check_image/Dockerfile .`, then
+`modules/repos/vetaos.toml` names the check image built and proved on the Rig; the id exists only there.
+After any change to `check_image/`, on the Rig, from the root of a clean clone:
+`docker build --iidfile /tmp/check.iid -f runner/check_image/Dockerfile .`, then
 `python3 runner/check_image/prove.py --image "$(cat /tmp/check.iid)"`. When it prints `PROVED`, put that
 image id in `vetaos.toml`.
 

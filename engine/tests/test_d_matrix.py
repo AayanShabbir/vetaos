@@ -1565,6 +1565,19 @@ def test_d2x_a_check_that_cannot_run_needs_the_owner_and_never_repairs(d2):
     assert d2.request_row(lead.request_id, "state, reason") == ("needs_owner", "check_error")
 
 
+def test_d2x_a_check_killed_at_the_deadline_needs_the_owner_and_never_repairs(d2):
+    lead = d2.start()
+    _deliver(d2, lead)
+    run, _ = _gate_run(d2, "check")
+    done = d2.finish(run["run_id"], "failed", code="deadline_exceeded", exit_code=137)
+    assert done.status_code == 200, done.text
+    assert d2.request_row(lead.request_id, "state, reason, repair_rounds") == (
+        "needs_owner", "check_error", 0)
+    assert [r for r in d2.runs(lead.request_id, "run_id, parent_run_id")
+            if r[1] is None and r[0] != lead.run_id] == []
+    assert d2.claim_all() == {}
+
+
 def _seeded_lead(d2, request_id, lead_id="seed-lead"):
     """A request and a running lead that the engine did not create: its lead harness `fake` and repo
     `fixture` are not in roles.toml or repos/. The gate must still end in a clean answer, never a 500."""

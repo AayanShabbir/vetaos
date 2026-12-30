@@ -109,10 +109,10 @@ class D2Env:
         )
 
     def finish(self, run_id, outcome="succeeded", code=None, patch=None, report=None,
-               patch_sha256=None, runner=RUNNER):
+               patch_sha256=None, runner=RUNNER, exit_code=None):
         body = {
             "runner_id": runner, "outcome": outcome, "code": code,
-            "exit_code": 0 if outcome == "succeeded" else 1,
+            "exit_code": (0 if outcome == "succeeded" else 1) if exit_code is None else exit_code,
             "patch": patch, "patch_sha256": patch_sha256 or (None if patch is None else sha256_hex(patch)),
         }
         if report is not None:

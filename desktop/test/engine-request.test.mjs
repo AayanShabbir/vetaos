@@ -183,6 +183,12 @@ test('untrusted senders and malformed payloads are refused before any call', asy
         { operation: 'watch', requestId: 'req-1', after: 'run-1' },
         { operation: 'watch', requestId: 'req-1', after: 'run-1:1\r\nX: 1' },
         { operation: 'stopBranch', runId: '' },
+        { operation: 'tools', days: 30 },
+        { operation: 'usage' },
+        { operation: 'usage', days: 0 },
+        { operation: 'usage', days: 401 },
+        { operation: 'usage', days: 1.5 },
+        { operation: 'usage', days: '7' },
         { ...CREATE, goal: '  ' },
         { ...CREATE, goal: 'a\0b' },
         { ...CREATE, kind: 'merge' },
@@ -502,6 +508,185 @@ test('watch: a quiet stream ends the wait, a silent host is unreachable, bad eve
   assert.throws(() => parseStream('event: other\ndata: {}\n\n', null));
 });
 
+const TOOLS_ANSWER = {
+  tools: [
+    {
+      harness: 'claude',
+      enabled: true,
+      version: '2.1.357',
+      queued: 1,
+      last_run_at: '2026-12-23T08:30:00.123456Z',
+      last_run_ok: true,
+      last_error: null,
+    },
+    {
+      harness: 'codex',
+      enabled: false,
+      version: '0.180.0',
+      queued: 0,
+      last_run_at: '2026-12-23T09:00:00.000Z',
+      last_run_ok: false,
+      last_error: 'no_memory',
+    },
+    {
+      harness: 'opencode',
+      enabled: true,
+      version: null,
+      queued: 1,
+      last_run_at: null,
+      last_run_ok: null,
+      last_error: null,
+    },
+  ],
+};
+
+const USAGE_ANSWER = {
+  days: 30,
+  from: '2026-11-24',
+  to: '2026-12-23',
+  longest_run_seconds: 120,
+  totals: [
+    {
+      day: '2026-12-23',
+      harness: 'claude',
+      model: 'claude-sonnet-4-5-20250929',
+      runs: 2,
+      tokens_in: { known: 100, unknown_runs: 1 },
+      tokens_out: { known: 50, unknown_runs: 0 },
+      tokens_cached: { known: 50, unknown_runs: 1 },
+      cost_usd: { known: 0.1, unknown_runs: 1 },
+      cost_sources: ['claude_result'],
+    },
+    {
+      day: '2026-12-23',
+      harness: 'claude',
+      model: null,
+      runs: 1,
+      tokens_in: { known: 10, unknown_runs: 0 },
+      tokens_out: { known: 0, unknown_runs: 0 },
+      tokens_cached: { known: 0, unknown_runs: 0 },
+      cost_usd: { known: null, unknown_runs: 1 },
+      cost_sources: [],
+    },
+  ],
+};
+
+test('tools and usage reach the exact routes and are checked field by field', async () => {
+  let toolsBody = TOOLS_ANSWER;
+  let usageBody = USAGE_ANSWER;
+  await withEngine(
+    ({ url }) => {
+      if (url === '/engine/v1/tools') return [200, toolsBody];
+      // A reply echoes the asked window, except for 60: a reply for another window is not believed.
+      const asked = /days=(\d+)/.exec(url)?.[1];
+      return [200, asked && asked !== '60' ? { ...usageBody, days: Number(asked) } : usageBody];
+    },
+    async ({ invoke, hits }) => {
+      assert.deepEqual(await invoke({ operation: 'tools' }), {
+        state: 'live',
+        fetched_at: '2026-12-23T10:00:00.000Z',
+        ...TOOLS_ANSWER,
+      });
+      assert.deepEqual(await invoke({ operation: 'usage', days: null }), {
+        state: 'live',
+        fetched_at: '2026-12-23T10:00:00.000Z',
+        ...USAGE_ANSWER,
+      });
+      assert.equal((await invoke({ operation: 'usage', days: 30 })).days, 30);
+      assert.equal((await invoke({ operation: 'usage', days: 400 })).state, 'live');
+      assert.deepEqual(await invoke({ operation: 'usage', days: 60 }), { state: 'unavailable' });
+      assert.deepEqual(
+        hits.map((hit) => hit.url),
+        [
+          '/engine/v1/tools',
+          '/engine/v1/usage/daily',
+          '/engine/v1/usage/daily?days=30',
+          '/engine/v1/usage/daily?days=400',
+          '/engine/v1/usage/daily?days=60',
+        ],
+      );
+      for (const hit of hits) {
+        assert.equal(hit.method, 'GET');
+        assert.equal(hit.headers['x-session-token'], TOKEN);
+      }
+
+      for (const bad of [
+        { ...TOOLS_ANSWER, extra: [] },
+        { tools: [{ ...TOOLS_ANSWER.tools[0], enabled: 'yes' }] },
+        { tools: [{ ...TOOLS_ANSWER.tools[0], queued: -1 }] },
+        { tools: [{ ...TOOLS_ANSWER.tools[0], last_run_at: '2026-12-23 08:30:00' }] },
+        { tools: [{ ...TOOLS_ANSWER.tools[0], last_error: 'e'.repeat(257) }] },
+        { tools: [TOOLS_ANSWER.tools[0], TOOLS_ANSWER.tools[0]] },
+        { tools: 'none' },
+        null,
+      ]) {
+        toolsBody = bad;
+        assert.deepEqual(await invoke({ operation: 'tools' }), { state: 'unavailable' });
+      }
+      toolsBody = { tools: [{ ...TOOLS_ANSWER.tools[0], last_error: 'e'.repeat(256) }] };
+      assert.equal((await invoke({ operation: 'tools' })).state, 'live');
+      toolsBody = { tools: [{ ...TOOLS_ANSWER.tools[0], version: `v ${TOKEN}` }] };
+      assert.deepEqual(await invoke({ operation: 'tools' }), { state: 'unavailable' });
+
+      for (const bad of [
+        { ...USAGE_ANSWER, extra: 1 },
+        { ...USAGE_ANSWER, days: 0 },
+        { ...USAGE_ANSWER, days: 401 },
+        { ...USAGE_ANSWER, from: '2026-02-30' },
+        { ...USAGE_ANSWER, longest_run_seconds: -1 },
+        { ...USAGE_ANSWER, longest_run_seconds: 'long' },
+        { ...USAGE_ANSWER, totals: [{ ...USAGE_ANSWER.totals[0], runs: 1.5 }] },
+        { ...USAGE_ANSWER, totals: [{ ...USAGE_ANSWER.totals[0], tokens_in: { known: 1 } }] },
+        { ...USAGE_ANSWER, totals: [{ ...USAGE_ANSWER.totals[0], model: 'm'.repeat(257) }] },
+        { ...USAGE_ANSWER, totals: [{ ...USAGE_ANSWER.totals[0], cost_sources: ['bad source'] }] },
+        null,
+      ]) {
+        usageBody = bad;
+        assert.deepEqual(await invoke({ operation: 'usage', days: null }), { state: 'unavailable' });
+      }
+    },
+  );
+});
+
+test('tools and usage report the same states as other reads, with no sample values', async () => {
+  await withEngine(
+    () => [401, {}],
+    async ({ invoke }) => {
+      assert.deepEqual(await invoke({ operation: 'tools' }), { state: 'denied' });
+      assert.deepEqual(await invoke({ operation: 'usage', days: null }), { state: 'denied' });
+    },
+  );
+  await withEngine(
+    () => [503, { detail: 'dispatch_requires_postgres: x' }],
+    async ({ invoke }) => {
+      for (const request of [{ operation: 'tools' }, { operation: 'usage', days: null }]) {
+        assert.deepEqual(await invoke(request), { state: 'rejected', code: 'dispatch_requires_postgres' });
+      }
+    },
+  );
+  await withEngine(
+    () => [200, {}],
+    async ({ invoke, hits }) => {
+      assert.deepEqual(await invoke({ operation: 'tools' }), { state: 'unavailable' });
+      assert.deepEqual(await invoke({ operation: 'usage', days: null }), { state: 'unavailable' });
+      assert.equal(hits.length, 0);
+    },
+    { engineUrl: 'http://192.168.1.2:8000' },
+  );
+  const closed = http.createServer();
+  await new Promise((resolve) => closed.listen(0, '127.0.0.1', resolve));
+  const { port } = closed.address();
+  await new Promise((resolve) => closed.close(resolve));
+  await withEngine(
+    () => null,
+    async ({ invoke }) => {
+      assert.deepEqual(await invoke({ operation: 'tools' }), { state: 'unreachable' });
+      assert.deepEqual(await invoke({ operation: 'usage', days: 7 }), { state: 'unreachable' });
+    },
+    { engineUrl: `http://127.0.0.1:${port}` },
+  );
+});
+
 test('preload sends only literal operations and main registers and removes the channel', async () => {
   const preload = fs.readFileSync(path.join(SRC_DIR, 'preload.cjs'), 'utf8');
   const invokes = [];
@@ -523,13 +708,21 @@ test('preload sends only literal operations and main registers and removes the c
   api.dispatch.stopBranch('run-1');
   api.dispatch.stopRequest('req-1');
   api.dispatch.stopAll();
+  api.dispatch.tools();
+  api.dispatch.usage(30);
+  api.dispatch.usage(null);
   assert.ok(invokes.every(([channel]) => channel === ENGINE_REQUEST_CHANNEL));
   assert.deepEqual({ ...invokes[0][1] }, CREATE);
   assert.deepEqual(Object.keys(invokes[1][1]), Object.keys(CREATE));
   assert.deepEqual(
     invokes.slice(2).map(([, payload]) => payload.operation),
-    ['list', 'read', 'result', 'approve', 'watch', 'stopBranch', 'stopRequest', 'stopAll'],
+    ['list', 'read', 'result', 'approve', 'watch', 'stopBranch', 'stopRequest', 'stopAll', 'tools', 'usage', 'usage'],
   );
+  assert.deepEqual(invokes.slice(10).map(([, payload]) => ({ ...payload })), [
+    { operation: 'tools' },
+    { operation: 'usage', days: 30 },
+    { operation: 'usage', days: null },
+  ]);
 
   const main = fs.readFileSync(path.join(SRC_DIR, 'main.mjs'), 'utf8');
   assert.match(main, /ipcMain\.handle\(ENGINE_REQUEST_CHANNEL,/);

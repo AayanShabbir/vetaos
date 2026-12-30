@@ -145,7 +145,7 @@ def test_text_that_postgres_cannot_store_never_blocks_a_finish(env, bad):
 
 def test_the_reviewer_gets_the_report_as_it_was_sent(env):
     deep = "[" * 900 + "]" * 900
-    report = '{"text": "B is true", "text": %s, "claims": [{"claim": "a", "source": "s"}]}' % deep
+    report = '{"text": "B is true", "text": "b", "deep": %s, "claims": [{"claim": "a", "source": "s"}]}' % deep
     lead = env.start(kind="report")
     assert env.finish(lead.run_id, report=report).status_code == 200
     assert report in env.task_of(env.gate_runs(lead.request_id, "review")[-1][0])

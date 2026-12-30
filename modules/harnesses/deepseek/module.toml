@@ -2,9 +2,9 @@
 version = "0.3.0-rc.4"
 vendor = "deepseek"
 enabled = false
-disabled_reason = "Headless reads its key only from the environment or a .env file, and the runner can hide only a key from a JSON login file, so the key could reach the events. It also has no built image, no package lock and only a release candidate."
+disabled_reason = "Headless reads its key only from the environment or a .env file, and the runner can hide only a key from a JSON login file, so the key could reach the events. It also has no package lock and only a release candidate."
 # Digest of the built image (see Dockerfile). Empty until it is built: the runner starts nothing.
-image = ""
+image = "sha256:4550f1497221b6a24747c3eb736e65a4b794d6733203d418879ea3684a49ab13"
 command = ["sh", "-c", "exec dsh --profile headless --json - < /run/veta/task"]
 # The run holds its login and the proxy sees hosts, not paths, so it can change things in the account.
 external_write = true

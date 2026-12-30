@@ -280,7 +280,7 @@ test(
       const firstLaunch = await runLedgerSmoke(port);
       assert.equal(firstLaunch.code, 0, firstLaunch.stderr);
       const first = firstLaunch.result;
-      assert.deepEqual(first.renderer.bridgeKeys, ['listWorkspaces', 'store', 'workshop', 'listRuns', 'engine', 'dispatch']);
+      assert.deepEqual(first.renderer.bridgeKeys, ['listWorkspaces', 'store', 'workshop', 'listRuns', 'machine', 'engine', 'dispatch']);
       assert.equal(first.renderer.hasRequire, false);
       assert.equal(first.renderer.hasIpcRenderer, false);
       assert.equal(first.renderer.hasProcess, false);

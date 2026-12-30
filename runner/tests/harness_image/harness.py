@@ -262,6 +262,9 @@ elif MODE == "probe":
         probe(item, int(ARGS[0]))
 elif MODE == "agent":
     agent(ARGS[0], int(ARGS[1]))
+elif MODE == "agent-write":
+    agent(ARGS[0], int(ARGS[1]))
+    write("/work/" + ARGS[2], "inside\n")
 elif MODE == "webgate":
     webgate_fetch(ARGS[0])
 elif MODE == "webgate_raw":

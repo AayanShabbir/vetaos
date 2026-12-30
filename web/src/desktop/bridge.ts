@@ -8,6 +8,7 @@ import {
 import { parseLedgerReadRequest, parseLedgerReadResult } from '../ledger/ledgerContract';
 import type { LedgerTransport } from '../ledger/ledgerReader';
 import type { DesktopRequestBridge } from '../requests/requestAdapter';
+import { parseMachineReadResult, type MachineReadResult } from '../data/machine';
 
 export const OWNER_ACCOUNT_ID = 'owner';
 
@@ -59,6 +60,7 @@ type DesktopWorkspaceBridge = {
   listWorkspaces: (request: WorkspaceReadRequest) => Promise<unknown>;
   store?: DesktopLocalStoreBridge;
   listRuns?: (request: { operation: 'listRuns'; limit: number }) => Promise<unknown>;
+  machine?: () => Promise<unknown>;
   dispatch?: DesktopRequestBridge;
 };
 
@@ -108,6 +110,18 @@ export function desktopLedgerTransport(): LedgerTransport | null {
       return { status: 503, body: '' };
     }
   };
+}
+
+/** Browser mode has no bridge, so the screen keeps "Not read yet" and shows no values. */
+export async function readDesktopMachine(): Promise<MachineReadResult> {
+  if (typeof window === 'undefined') return { state: 'not-available' };
+  const machine = window.vetaosDesktop?.machine;
+  if (typeof machine !== 'function') return { state: 'not-available' };
+  try {
+    return parseMachineReadResult(await machine());
+  } catch {
+    return { state: 'unavailable' };
+  }
 }
 
 const ACCOUNT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;

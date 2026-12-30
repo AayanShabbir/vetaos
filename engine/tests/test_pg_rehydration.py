@@ -1,19 +1,12 @@
 import importlib
-import os
-import pathlib
-import socket
-import subprocess
-import sys
-import time
-import urllib.request
 import uuid
 
 import psycopg
 import pytest
-from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from approval_support import approve_submit
+from live_engine import running_engine, watched_engine
 
 AUTH_HEADERS = {
     "X-Session-Token": "sess-aayan-01",
@@ -43,50 +36,41 @@ def _approve_protocol(client, project_id):
     return info
 
 
-def test_dsn_ledger_record_survives_app_recreation(pg_dsn, monkeypatch):
+def test_dsn_ledger_record_survives_app_recreation(pg_dsn):
     """Red on base: VETA_ENGINE_DSN is ignored, the ledger is :memory:, the recorded run is lost."""
-    import veta_engine.api as api
-
     command_id = f"cmd-pg-{uuid.uuid4().hex[:8]}"
-    try:
-        with monkeypatch.context() as patch_env:
-            patch_env.setenv("VETA_ENGINE_DSN", pg_dsn)
-            patch_env.delenv("VETA_ENGINE_DB", raising=False)
-            patch_env.delenv("VETA_ENGINE_LEDGER_DB", raising=False)
-            importlib.reload(api)
-            client = TestClient(api.app)
-            info = _approve_protocol(client, f"proj-pg-{uuid.uuid4().hex[:8]}")
-            payload = {
-                "task_key": "context_repo_inventory",
-                "protocol_id": info["protocol_id"],
-                "protocol_digest": info["protocol_digest"],
-                "command_id": command_id,
-            }
-            approve_submit(client, command_id, payload)
-            submitted = client.post(
-                "/engine/v1/tasks/submit",
-                json=payload,
-                headers=AUTH_HEADERS,
-            )
-            assert submitted.status_code == 200, submitted.text
-            receipt = submitted.json()["receipt"]
+    with running_engine({"VETA_ENGINE_DSN": pg_dsn}) as engine:
+        client = engine.client
+        info = _approve_protocol(client, f"proj-pg-{uuid.uuid4().hex[:8]}")
+        payload = {
+            "task_key": "context_repo_inventory",
+            "protocol_id": info["protocol_id"],
+            "protocol_digest": info["protocol_digest"],
+            "command_id": command_id,
+        }
+        approve_submit(client, command_id, payload)
+        submitted = client.post(
+            "/engine/v1/tasks/submit",
+            json=payload,
+            headers=AUTH_HEADERS,
+        )
+        assert submitted.status_code == 200, submitted.text
+        receipt = submitted.json()["receipt"]
 
-            importlib.reload(api)
-            recreated = TestClient(api.app)
-            listing = recreated.get("/api/ledger/runs?limit=200", headers=AUTH_HEADERS)
-            assert listing.status_code == 200, listing.text
-            matching = [run for run in listing.json()["runs"] if run["command_id"] == command_id]
-            assert len(matching) == 1, (
-                "recorded command missing after app recreation with VETA_ENGINE_DSN"
-            )
-            assert matching[0]["state"] == "succeeded"
-            assert matching[0]["receipt_ref"] == receipt["run_id"]
-            protocol = recreated.get(
-                f"/engine/v1/protocols/{info['protocol_id']}", headers=AUTH_HEADERS
-            )
-            assert protocol.status_code == 200, protocol.text
-    finally:
-        importlib.reload(api)
+    with running_engine({"VETA_ENGINE_DSN": pg_dsn}) as engine:
+        recreated = engine.client
+        listing = recreated.get("/api/ledger/runs?limit=200", headers=AUTH_HEADERS)
+        assert listing.status_code == 200, listing.text
+        matching = [run for run in listing.json()["runs"] if run["command_id"] == command_id]
+        assert len(matching) == 1, (
+            "recorded command missing after app recreation with VETA_ENGINE_DSN"
+        )
+        assert matching[0]["state"] == "succeeded"
+        assert matching[0]["receipt_ref"] == receipt["run_id"]
+        protocol = recreated.get(
+            f"/engine/v1/protocols/{info['protocol_id']}", headers=AUTH_HEADERS
+        )
+        assert protocol.status_code == 200, protocol.text
 
 
 class _SimulatedCrash(BaseException):
@@ -144,61 +128,10 @@ def test_crash_during_execute_rehydrates_unknown_and_never_reexecutes(pg_dsn, mo
         importlib.reload(api)
 
 
-def _free_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 def test_uvicorn_default_logging_emits_rehydrate_line(pg_dsn):
-    port = _free_port()
-    repo_root = pathlib.Path(__file__).resolve().parents[1]
-    env = dict(os.environ)
-    env.update({
-        "VETA_ENGINE_DSN": pg_dsn,
-        "PYTHONPATH": str(repo_root),
-    })
-    env.pop("VETA_ENGINE_DB", None)
-    env.pop("VETA_ENGINE_LEDGER_DB", None)
-    proc = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            "veta_engine.api:app",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-        ],
-        cwd=str(repo_root),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
+    with watched_engine({"VETA_ENGINE_DSN": pg_dsn}, probe="/health/ready") as engine:
+        ready = engine.returncode is None
+    assert ready, f"engine did not become ready:\n{engine.output}"
+    assert "REHYDRATE pending=" in engine.output, (
+        f"REHYDRATE line missing from engine output:\n{engine.output}"
     )
-    output = ""
-    try:
-        deadline = time.time() + 30
-        ready = False
-        while time.time() < deadline:
-            if proc.poll() is not None:
-                break
-            try:
-                with urllib.request.urlopen(
-                    f"http://127.0.0.1:{port}/health/ready", timeout=0.5
-                ) as resp:
-                    if resp.status == 200:
-                        ready = True
-                        break
-            except Exception:
-                time.sleep(0.1)
-        assert ready, "uvicorn did not become ready"
-    finally:
-        proc.terminate()
-        try:
-            output = proc.communicate(timeout=10)[0]
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            output = proc.communicate()[0]
-    assert "REHYDRATE pending=" in output, f"REHYDRATE line missing from uvicorn output:\n{output}"
