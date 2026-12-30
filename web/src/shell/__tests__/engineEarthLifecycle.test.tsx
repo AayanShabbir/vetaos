@@ -8,6 +8,8 @@ describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () =
 
   beforeEach(() => {
     localStorage.clear();
+    // The Map draws its own Earth, so the backdrop Earth is tested behind Fleet.
+    localStorage.setItem('vetaos.v4.earthBackdrop', 'on');
     document.documentElement.classList.remove('is-earth-paused-hidden');
     document.documentElement.removeAttribute('data-motion');
     rafQueue = [];
@@ -41,7 +43,7 @@ describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () =
 
   it('synchronously pauses WebGL Earth on leaving Engine and resumes on next rAF on re-entry', () => {
     render(
-      <MemoryRouter initialEntries={['/engine/map']}>
+      <MemoryRouter initialEntries={['/engine/fleet']}>
         <AppRoutes />
       </MemoryRouter>,
     );
@@ -53,6 +55,7 @@ describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () =
     expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(true);
 
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
+    fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
     // Deferred start: must not resume synchronously in the click frame
     expect(simulateMock).toHaveBeenCalledTimes(1);
     flushRaf();
@@ -63,7 +66,7 @@ describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () =
 
   it('keeps pause/resume balanced across rapid Engine -> Life -> Engine reversals', () => {
     render(
-      <MemoryRouter initialEntries={['/engine/map']}>
+      <MemoryRouter initialEntries={['/engine/fleet']}>
         <AppRoutes />
       </MemoryRouter>,
     );
@@ -73,6 +76,7 @@ describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () =
     expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(true);
 
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
+    fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
     flushRaf();
     expect(simulateMock).toHaveBeenLastCalledWith(false);
     expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(false);
@@ -84,7 +88,7 @@ describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () =
       simulateWebGLFallback: simulateMock as unknown as (enable: boolean) => unknown,
     };
     render(
-      <MemoryRouter initialEntries={['/engine/map']}>
+      <MemoryRouter initialEntries={['/engine/fleet']}>
         <AppRoutes />
       </MemoryRouter>,
     );
@@ -94,6 +98,7 @@ describe('Engine Earth pause/resume lifecycle (arbiter stop-before-start)', () =
     expect(document.documentElement.classList.contains('is-earth-paused-hidden')).toBe(false);
 
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
+    fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
     expect(simulateMock).not.toHaveBeenCalled();
   });
 });

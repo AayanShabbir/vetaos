@@ -146,7 +146,8 @@ describe('Engine Fleet', () => {
     );
 
     fireEvent.click(document.querySelector('[data-harness-id="claude"]')!);
-    fireEvent.click(document.getElementById('btn-orbital-to-fleet')!);
+    fireEvent.click(document.getElementById('tab-btn-fleet')!);
+    fireEvent.click(screen.getByTestId('fleet-view-baseline'));
 
     expect(document.getElementById('panel-fleet')).toHaveClass('is-active');
     expect(document.getElementById('fleet-insp-name')).toHaveTextContent('Claude');

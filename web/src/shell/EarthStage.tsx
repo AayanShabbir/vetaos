@@ -1,13 +1,10 @@
-import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { HarnessOrb } from '../components/HarnessOrb';
-import { canonicalHarnessName, HARNESS_SPECS } from '../data/harnesses';
+import { forwardRef, memo, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useEngineMap } from '../data/engineMapStore';
-import { HARNESS_PROVENANCE, UNMAPPED_CLUSTER_IDS } from '../data/engineProvenance';
+import { HARNESS_PROVENANCE } from '../data/engineProvenance';
 import { useOptics } from '../hooks/useOptics';
 import { useStation } from './useStation';
 import './earthInjected.css';
 import styles from './EarthStage.module.css';
-import { curve } from './tetherCurve';
 
 export interface VetaEarthBridge {
   getState?: () => { mode?: string } | null;
@@ -277,23 +274,6 @@ function syncEarthMarkerLabels() {
     HARNESS_PROVENANCE.filter((h) => h.mapped && h.earthAnchorId).map((h) => [h.earthAnchorId as string, h]),
   );
 
-  const markersLayer = document.getElementById('earth-markers-layer');
-  if (markersLayer) {
-    markersLayer.querySelectorAll('.earth-marker-btn[data-marker-id]').forEach((btn) => {
-      const anchorId = btn.getAttribute('data-marker-id');
-      if (!anchorId) return;
-      const h = mappedByAnchor.get(anchorId);
-      if (!h) return;
-      btn.setAttribute('data-harness', h.id);
-      const displayName = canonicalHarnessName(h.name);
-      btn.setAttribute('aria-label', `${displayName} — ${h.locationChip}`);
-      const nameSpan = btn.querySelector('.earth-marker-name');
-      if (nameSpan && nameSpan.textContent !== displayName) nameSpan.textContent = displayName;
-      const citySpan = btn.querySelector('.earth-marker-city');
-      if (citySpan && citySpan.textContent !== h.locationChip) citySpan.textContent = h.locationChip;
-    });
-  }
-
   const fallbackPins = document.getElementById('earth-fallback-pins');
   if (fallbackPins) {
     fallbackPins.querySelectorAll('[data-fallback-pin]').forEach((pinEl) => {
@@ -306,52 +286,6 @@ function syncEarthMarkerLabels() {
       if (labelEl && labelEl.textContent !== h.name) labelEl.textContent = h.name;
     });
   }
-}
-
-function layoutEarthMarkerLabels() {
-  const layer = document.getElementById('earth-markers-layer');
-  if (!layer) return;
-  const orbPanel = document.getElementById('panel-orbital');
-  if (orbPanel && orbPanel.classList.contains('is-entering')) return;
-  const btns = Array.from(layer.querySelectorAll<HTMLElement>('.earth-marker-btn'));
-  const rects: { btn: HTMLElement; rect: DOMRect }[] = [];
-  for (const btn of btns) {
-    if (btn.style.display === 'none') continue;
-    if (btn.style.translate) {
-      btn.style.translate = '';
-      btn.style.removeProperty('--label-offset');
-    }
-    rects.push({ btn, rect: btn.getBoundingClientRect() });
-  }
-  const boxes: { left: number; right: number; top: number; bottom: number }[] = [];
-  for (const { btn, rect } of rects) {
-    let offset = 0;
-    for (let attempts = 0; attempts < boxes.length + 1; attempts++) {
-      const collision = boxes.find(
-        (b) =>
-          rect.left < b.right &&
-          rect.right > b.left &&
-          rect.top + offset < b.bottom + 4 &&
-          rect.bottom + offset > b.top - 4,
-      );
-      if (!collision) break;
-      offset = collision.bottom + 4 - rect.top;
-    }
-    if (offset) {
-      btn.style.translate = `0 ${offset}px`;
-      btn.style.setProperty('--label-offset', `${offset}px`);
-    }
-    boxes.push({
-      left: rect.left,
-      right: rect.right,
-      top: rect.top + offset,
-      bottom: rect.bottom + offset,
-    });
-  }
-}
-
-function specFor(id: string) {
-  return HARNESS_SPECS.find((item) => item.id === id) ?? HARNESS_SPECS[0];
 }
 
 const EarthHost = memo(function EarthHost({ forceFallback }: { forceFallback: boolean }) {
@@ -402,13 +336,8 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
   const { selectedHarnessId, selectHarness } = useEngineMap();
   const [importFailed, setImportFailed] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
-  const tetherRef = useRef<SVGSVGElement>(null);
   const isEngine = activeDomain === 'engine';
   const isEarthActive = active ?? isEngine;
-  const isOrbital = isEngine && activeEngineTab === 'orbital';
-  const showTethers = isOrbital && subView !== 'workspace' && optics.earthBackdrop === 'on';
-  const reduced =
-    optics.reducedMotion || document.documentElement.getAttribute('data-motion') === 'reduced';
 
   const activeRef = useRef(isEarthActive);
   activeRef.current = isEarthActive;
@@ -493,7 +422,6 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
           detail: { harness: { id: selectedHarnessRef.current } },
         }),
       );
-      layoutEarthMarkerLabels();
       onImportStateChangeRef.current?.('ready');
       return;
     }
@@ -563,7 +491,6 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
             detail: { harness: { id: selectedHarnessRef.current } },
           }),
         );
-        layoutEarthMarkerLabels();
         onImportStateChangeRef.current?.('ready');
       })
       .catch(() => {
@@ -583,18 +510,12 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
         detail: { harness: { id: selectedHarnessId } },
       }),
     );
-    if (isOrbital) {
-      layoutEarthMarkerLabels();
-    }
-  }, [isEarthActive, isOrbital, selectedHarnessId]);
+  }, [isEarthActive, selectedHarnessId]);
 
   useEffect(() => {
     if (typeof MutationObserver !== 'function') return;
-    const markersLayer = document.getElementById('earth-markers-layer');
     const fallbackPins = document.getElementById('earth-fallback-pins');
     let syncRaf = 0;
-    let layoutRaf = 0;
-    const previous = new WeakMap<Element, string>();
 
     const labelObs = new MutationObserver(() => {
       if (syncRaf) return;
@@ -603,43 +524,13 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
         syncEarthMarkerLabels();
       });
     });
-    if (markersLayer) labelObs.observe(markersLayer, { childList: true });
     if (fallbackPins) labelObs.observe(fallbackPins, { childList: true });
-
-    const layoutObs = new MutationObserver((records) => {
-      if (!isOrbital) return;
-      const changed = records.some((record) => {
-        if (record.type === 'childList') return true;
-        const target = record.target;
-        if (!(target instanceof HTMLElement) || !target.classList.contains('earth-marker-btn')) return false;
-        const projection = `${target.style.transform}|${target.style.display}`;
-        if (previous.get(target) === projection) return false;
-        previous.set(target, projection);
-        return true;
-      });
-      if (changed && !layoutRaf) {
-        layoutRaf = requestAnimationFrame(() => {
-          layoutRaf = 0;
-          layoutEarthMarkerLabels();
-        });
-      }
-    });
-    if (markersLayer) {
-      layoutObs.observe(markersLayer, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['style'],
-      });
-    }
 
     return () => {
       labelObs.disconnect();
-      layoutObs.disconnect();
       if (syncRaf) cancelAnimationFrame(syncRaf);
-      if (layoutRaf) cancelAnimationFrame(layoutRaf);
     };
-  }, [isOrbital]);
+  }, []);
 
   useEffect(() => {
     window.VetaV3Shell = {
@@ -656,91 +547,6 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
     };
   }, [optics.reducedMotion, selectHarness, selectedHarnessId, setReducedMotion]);
 
-  useLayoutEffect(() => {
-    const svg = tetherRef.current;
-    if (!svg) return;
-    const paint = () => {
-      svg.replaceChildren();
-      if (!showTethers) return;
-      const vw = window.innerWidth || 1440;
-      const vh = window.innerHeight || 900;
-      svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
-      const harness =
-        HARNESS_PROVENANCE.find((item) => item.id === selectedHarnessId) ?? HARNESS_PROVENANCE[0];
-      const markerId = harness?.earthAnchorId || selectedHarnessId;
-      const marker = document.querySelector(`[data-marker-id="${markerId}"]`);
-      const stage = stageRef.current;
-      let bx = vw * 0.5;
-      let by = vh * 0.5;
-      if (marker instanceof HTMLElement && marker.style.display !== 'none') {
-        const pr = marker.getBoundingClientRect();
-        if (pr.width || pr.height) {
-          bx = pr.left + pr.width * 0.5;
-          by = pr.top + pr.height * 0.5;
-        }
-      } else if (stage) {
-        const sr = stage.getBoundingClientRect();
-        if (sr.width && sr.height) {
-          bx = sr.left + sr.width * 0.5;
-          by = sr.top + sr.height * 0.5;
-        }
-      }
-      const roleClass = harness?.roleClass || 'root';
-      const add = (d: string, side: string, pulse: string | null, dur: string) => {
-        const tone = `is-role-${roleClass} is-harness-${selectedHarnessId}`;
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', d);
-        path.setAttribute('class', `hv-tether-path is-${side} ${tone} ${styles.tetherPath} ${side === 'left' ? styles.tetherLeft : ''}`);
-        path.setAttribute('data-tether-side', side);
-        path.setAttribute('data-harness-id', selectedHarnessId);
-        const fringe = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        fringe.setAttribute('d', d);
-        fringe.setAttribute('class', `hv-tether-fringe is-${side} ${styles.tetherFringe}`);
-        fringe.setAttribute('data-tether-side', side);
-        svg.append(path, fringe);
-        if (!pulse) return;
-        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        dot.setAttribute('r', pulse);
-        dot.setAttribute('class', `hv-tether-pulse ${tone} ${styles.tetherPulse}`);
-        dot.setAttribute('data-harness-id', selectedHarnessId);
-        const motion = document.createElementNS('http://www.w3.org/2000/svg', 'animateMotion');
-        motion.setAttribute('dur', dur);
-        motion.setAttribute('repeatCount', 'indefinite');
-        motion.setAttribute('path', d);
-        dot.appendChild(motion);
-        svg.appendChild(dot);
-      };
-      const inspector = document.getElementById('harness-inspector');
-      const dock = document.getElementById('harness-dock');
-      const comm = document.getElementById('harness-comm-bar');
-      if (inspector && inspector.getAttribute('data-collapsed') !== 'true') {
-        const rr = inspector.getBoundingClientRect();
-        add(curve(bx, by, rr.left, rr.top + rr.height * 0.36), 'right', reduced ? null : '3.2', '1.7s');
-      }
-      if (dock && dock.getAttribute('data-collapsed') !== 'true') {
-        const lr = dock.getBoundingClientRect();
-        const row = document.querySelector('#harness-dock-list .harness-row-btn[aria-selected="true"]');
-        const ar = row instanceof HTMLElement ? row.getBoundingClientRect() : null;
-        const ty =
-          ar && ar.height > 0
-            ? Math.max(lr.top + 30, Math.min(lr.bottom - 20, ar.top + ar.height * 0.5))
-            : lr.top + lr.height * 0.36;
-        add(curve(lr.right, ty, bx, by), 'left', reduced ? null : '2.8', '1.9s');
-      }
-      if (comm) {
-        const cr = comm.getBoundingClientRect();
-        add(curve(bx, by, cr.left + cr.width * 0.5, cr.top, true), 'comm', null, '1.7s');
-      }
-    };
-    paint();
-    window.addEventListener('resize', paint);
-    return () => window.removeEventListener('resize', paint);
-  }, [reduced, selectedHarnessId, showTethers]);
-
-  const unmapped = UNMAPPED_CLUSTER_IDS.map((id) => HARNESS_PROVENANCE.find((item) => item.id === id)).filter(
-    (item): item is NonNullable<typeof item> => Boolean(item),
-  );
-
   return (
     <>
       <div
@@ -756,25 +562,7 @@ export const EarthStage = forwardRef<EarthStageHandle, EarthStageProps>(function
         aria-hidden={!isEngine}
       >
         <EarthHost forceFallback={importFailed} />
-        <div
-          className={`engine-unmapped-cluster ${styles.unmappedCluster}`}
-          aria-label={`Unmapped: ${unmapped.map((item) => item.name).join(', ')}`}
-        >
-          <span>{`Unmapped · ${unmapped.length}`}</span>
-          {unmapped.map((item) => {
-            const spec = specFor(item.id);
-            if (!spec) return null;
-            return <HarnessOrb key={item.id} harness={spec} status={item.holoStatus} size={16} />;
-          })}
-        </div>
       </div>
-      <svg
-        ref={tetherRef}
-        id="tether-svg"
-        className={`tether-svg ${styles.tetherSvg}`}
-        data-space={isEngine ? 'engine' : 'apple'}
-        aria-hidden="true"
-      />
     </>
   );
 });

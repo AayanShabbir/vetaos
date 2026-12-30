@@ -56,8 +56,15 @@ export function isValidUtcInstant(value) {
   );
 }
 
-// Accept only http loopback: anything else is refused before a request leaves main.
-export function parseLoopbackEngineUrl(raw) {
+// Tailscale's 100.64.0.0/10. An IP literal, so no DNS answer can move the target.
+function isTailscaleIpv4(host) {
+  const match = /^100\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
+  return match !== null && Number(match[1]) >= 64 && Number(match[1]) <= 127;
+}
+
+// Accept http loopback, or the one private Tailscale origin named in main's own config, written
+// exactly as an origin. Anything else is refused before a request leaves main.
+export function parseEngineUrl(raw) {
   if (typeof raw !== 'string' || raw.trim().length === 0) return null;
   let url;
   try {
@@ -69,7 +76,7 @@ export function parseLoopbackEngineUrl(raw) {
   // No credentials in the upstream config: a URL carrying userinfo is refused.
   if (url.username !== '' || url.password !== '') return null;
   const host = url.hostname.toLowerCase();
-  if (!LOOPBACK_HOSTS.has(host)) return null;
+  if (!LOOPBACK_HOSTS.has(host) && !(isTailscaleIpv4(host) && raw === url.origin)) return null;
   return { host, port: url.port === '' ? 80 : Number(url.port) };
 }
 
@@ -207,7 +214,7 @@ export async function readEngineLedger({
   now = Date.now,
   timeoutMs = LEDGER_TIMEOUT_MS,
 } = {}) {
-  const target = parseLoopbackEngineUrl(engineUrl);
+  const target = parseEngineUrl(engineUrl);
   if (!target) return UNAVAILABLE;
   if (!isNonBlankString(sessionToken) || !isNonBlankString(workspaceId)) return UNAVAILABLE;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIST_LIMIT) return UNAVAILABLE;
@@ -254,7 +261,7 @@ export function createLedgerReadService({
     deniedSenders: 0,
     deniedOps: 0,
     calls: 0,
-    refusedConfig: parseLoopbackEngineUrl(engineUrl) === null,
+    refusedConfig: parseEngineUrl(engineUrl) === null,
   };
 
   const deny = (code, kind) => {

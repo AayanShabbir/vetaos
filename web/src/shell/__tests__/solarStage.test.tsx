@@ -578,6 +578,7 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
   });
 
   it('never draws Solar and Earth in the same scheduler frame and cancels deferred start on reversal', async () => {
+    localStorage.setItem('vetaos.v4.earthBackdrop', 'on');
     const scheduler = new FakeScheduler();
     const fake = createFakeThree();
     let currentFrame = 0;
@@ -635,6 +636,7 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
 
     // Navigate to Engine in frame 1: Solar stops synchronously, Earth is deferred to frame 2
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
+    fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
     expect(earthLoader).not.toHaveBeenCalled();
     expect(drawsByFrame.get(1)).toEqual(new Set(['solar']));
 
@@ -655,6 +657,7 @@ describe('SolarStage + backdrop arbiter lifecycle', () => {
 
     // Reversal back to Engine before deferred Solar start fires: cancels Solar start
     fireEvent.click(document.querySelector('[data-testid="dock-engine"]')!);
+    fireEvent.click(document.querySelector('[data-testid="engine-tab-fleet"]')!);
     currentFrame = 3;
     await act(async () => {
       scheduler.step(16);

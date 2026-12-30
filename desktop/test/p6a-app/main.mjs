@@ -301,7 +301,7 @@ if (scenario) {
         engineBackLabel: backBtn ? backBtn.getAttribute('aria-label') : null,
         harnessDock: !!document.getElementById('harness-dock'),
         harnessInspector: !!document.getElementById('harness-inspector'),
-        harnessCommDock: !!document.getElementById('harness-comm-dock'),
+        mapTimeline: !!document.getElementById('map-timeline'),
       };
     });
     assert(surface.shellDomain === 'engine', `Earth domain must be engine, got ${surface.shellDomain}`);
@@ -313,8 +313,8 @@ if (scenario) {
       `engine-back label must be "Back to Life", got ${surface.engineBackLabel}`,
     );
     assert(
-      surface.harnessDock && surface.harnessInspector && surface.harnessCommDock,
-      'Earth harness dock, inspector and comm dock must be present',
+      surface.harnessDock && surface.harnessInspector && surface.mapTimeline,
+      'Earth tool list, details and timeline must be present',
     );
 
     await waitFor(win, 'live ledger on Earth', ledgerLive, [], 12000);

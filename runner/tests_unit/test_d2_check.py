@@ -279,7 +279,8 @@ class _FakeClient:
 
 def _run_check_with_fake_docker(tmp_path, monkeypatch, behave, patch_text="", config_text=CHECK_TOML,
                                 repo_files=None, runner=None, calls=None, exits=None,
-                                existing_repo=None):
+                                existing_repo=None, deadline_at="2099-01-01T00:00:00Z",
+                                command_times=None):
     files = {
         "modules/repos/fixture.toml": config_text,
         "src/calc.py": "base\n",
@@ -325,6 +326,8 @@ def _run_check_with_fake_docker(tmp_path, monkeypatch, behave, patch_text="", co
         exit_code, xml_text = behave(index, args)
         if xml_text is not None:
             (results_dir / "junit.xml").write_text(xml_text)
+        if command_times and index in command_times:
+            (results_dir / "veta-command-times").write_text(command_times[index])
         cid = f"cid-{index}"
         exits[cid] = exit_code
         return cid + "\n"
@@ -334,7 +337,7 @@ def _run_check_with_fake_docker(tmp_path, monkeypatch, behave, patch_text="", co
     monkeypatch.setattr(lifecycle.Runner, "_start_logs", lambda self, run, cid: None)
     meta = {
         "run_id": f"check-{len(calls)}-{id(runner)}", "harness": "check", "repo": "fixture",
-        "base_sha": base_sha, "deadline_at": "2099-01-01T00:00:00Z", "paths": [],
+        "base_sha": base_sha, "deadline_at": deadline_at, "paths": [],
         "task": "t", "pass": "p", "account": None, "patch": patch_text,
         "patch_sha256": _sha(patch_text),
     }
@@ -382,7 +385,7 @@ def test_d2x_check_run_tests_changed_with_faked_docker(tmp_path, monkeypatch):
         assert call[call.index("--entrypoint") + 1] == "timeout"
         assert "vetaos.role=harness" not in call and "vetaos.role=check" in call
         assert f"vetaos.run_id={meta['run_id']}" in call
-        assert call[-3:] == ["sh", "-c", "python tests/run_tests.py"]
+        assert call[-3:] == ["sh", "-c", check.join_commands(["python tests/run_tests.py"])]
     removed = [c[2] for c in calls if c[0] == "rm" and c[1] == "-f"]
     assert sorted(removed) == ["cid-1", "cid-2", "cid-3"]
 
@@ -404,7 +407,13 @@ def test_d2x_check_run_check_failed_old_tests_and_delivered_with_faked_docker(tm
             return 0, _junit(("calc", "a", None), ("calc", "b", None))
         return 1, _junit(("calc", "a", None), ("calc", "b", None), ("calc", "c", "failure"))
 
-    runner2, _calls, _exits, meta2 = _run_check_with_fake_docker(tmp_path / "b", monkeypatch, behave2)
+    # The patch adds a test, so pass 3 has its own tree and runs on its own.
+    repo, base_sha = _make_repo(tmp_path / "b" / "repos", {
+        "modules/repos/fixture.toml": CHECK_TOML, "src/calc.py": "base\n",
+        "tests/run_tests.py": "x\n", "tests/test_old.py": "old\n"})
+    patch = _make_patch(repo, tmp_path / "b", {"tests/test_new.py": "new\n"})
+    runner2, _calls, _exits, meta2 = _run_check_with_fake_docker(
+        tmp_path / "b", monkeypatch, behave2, patch_text=patch, existing_repo=(repo, base_sha))
     payload2 = runner2.client.finished[0][1]
     assert (payload2["outcome"], payload2["code"]) == ("failed", "check_failed")
     assert json.loads(payload2["report"])["stage"] == "delivered"
@@ -420,11 +429,11 @@ def test_d2x_check_run_succeeds_and_caches_base_names(tmp_path, monkeypatch):
     report = json.loads(payload["report"])
     assert report["stage"] == "delivered" and report["failed"] == []
     assert report["changed_files"] == [] and report["changed_test_files"] == []
-    assert len([c for c in calls if c[0] == "run"]) == 3
+    assert len([c for c in calls if c[0] == "run"]) == 2
     runner._run_worker(lifecycle.Run({
         **meta, "run_id": "check-2", "patch_sha256": _sha(""),
     }))
-    assert len([c for c in calls if c[0] == "run"]) == 5, "run 1's names are cached per base and config"
+    assert len([c for c in calls if c[0] == "run"]) == 3, "run 1's names are cached per base and config"
 
 
 def test_d2x_gone_check_run_kills_and_removes_its_labelled_containers(tmp_path, monkeypatch):
@@ -471,7 +480,29 @@ def test_d2x_finish_payload_carries_report_only_when_given(tmp_path):
     assert seen[-1][1]["report"] == '{"ok": 1}'
     run.terminal_handled = False
     assert runner._finish_until_done(run, "succeeded", None, 0, None, None)
-    assert "report" not in seen[-1][1]
+    assert "report" not in seen[-1][1] and "usage" not in seen[-1][1]
+    run.terminal_handled = False
+    big = "r" * lifecycle.MAX_BODY_BYTES
+    assert runner._finish_until_done(run, "succeeded", None, 0, None, None, report=big, usage={"tokens_in": 5})
+    assert (seen[-1][1]["code"], seen[-1][1]["usage"]) == ("report_too_large", {"tokens_in": 5})
+
+
+def test_e2_usage_file_is_read_and_what_is_not_known_is_left_out(tmp_path):
+    def read(value):
+        (tmp_path / "usage.json").write_text(value if isinstance(value, str) else json.dumps(value))
+        return check.read_usage(tmp_path)
+
+    assert check.read_usage(tmp_path) is None
+    full = {"tokens_in": 9, "tokens_out": 2, "tokens_cached": 0, "cost_usd": 0.5, "cost_source": "tool"}
+    assert read({**full, "extra": "x"}) == full
+    assert read({"tokens_in": 9, "tokens_out": None, "cost_usd": 1.0}) == {"tokens_in": 9}  # a cost without a source
+    for bad in ("", "[]", "{", "[" * 4000, {"tokens_in": -1}, {"tokens_in": True}, {"tokens_in": "9"},
+                '{"cost_usd": NaN, "cost_source": "tool"}', {"cost_usd": 1, "cost_source": "A b"}, " " * 5000):
+        assert read(bad) is None, bad
+    (tmp_path / "usage.json").unlink()
+    (tmp_path / "real").write_text(json.dumps(full))
+    (tmp_path / "usage.json").symlink_to(tmp_path / "real")
+    assert check.read_usage(tmp_path) is None
 
 
 def test_d2x_check_runner_error_cases_with_faked_docker(tmp_path, monkeypatch):

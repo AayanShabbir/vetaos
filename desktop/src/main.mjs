@@ -7,11 +7,13 @@ import { startStaticServer } from './staticServer.mjs';
 import { createWorkspaceReadService, WORKSPACE_READ_CHANNEL } from './workspaceReadService.mjs';
 import { createLocalStoreService, LOCAL_STORE_CHANNEL } from './localStoreService.mjs';
 import { createLedgerReadService, LEDGER_READ_CHANNEL } from './ledgerReadService.mjs';
+import { createMachineReadService, MACHINE_READ_CHANNEL } from './machineReadService.mjs';
 import {
   createEngineCommandService,
   createDialogConfirm,
   ENGINE_COMMAND_CHANNEL,
 } from './engineCommandService.mjs';
+import { createEngineRequestService, ENGINE_REQUEST_CHANNEL } from './engineRequestService.mjs';
 import {
   createWorkshopCaptureService,
   WORKSHOP_CAPTURE_CHANNEL,
@@ -57,7 +59,9 @@ let staticServer = null;
 let service = null;
 let storeService = null;
 let ledgerService = null;
+let machineService = null;
 let engineCommandService = null;
+let engineRequestService = null;
 let workshopCapture = null;
 let cleanupPromise = null;
 
@@ -85,7 +89,9 @@ function cleanupOwned() {
       ipcHandlerRemoved: false,
       storeHandlerRemoved: false,
       ledgerHandlerRemoved: false,
+      machineHandlerRemoved: false,
       engineCommandHandlerRemoved: false,
+      engineRequestHandlerRemoved: false,
       workshopHandlerRemoved: false,
       windowDestroyed: false,
       staticServerClosed: false,
@@ -109,8 +115,20 @@ function cleanupOwned() {
       // Handler was never registered.
     }
     try {
+      ipcMain.removeHandler(MACHINE_READ_CHANNEL);
+      report.machineHandlerRemoved = true;
+    } catch {
+      // Handler was never registered.
+    }
+    try {
       ipcMain.removeHandler(ENGINE_COMMAND_CHANNEL);
       report.engineCommandHandlerRemoved = true;
+    } catch {
+      // Handler was never registered.
+    }
+    try {
+      ipcMain.removeHandler(ENGINE_REQUEST_CHANNEL);
+      report.engineRequestHandlerRemoved = true;
     } catch {
       // Handler was never registered.
     }
@@ -982,6 +1000,13 @@ function startApp() {
     });
     ipcMain.handle(LEDGER_READ_CHANNEL, (event, request) => ledgerService.handleInvoke(event, request));
 
+    machineService = createMachineReadService({
+      trustedOrigin: staticServer.origin,
+      getTrustedFrame: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null),
+      now: Date.now,
+    });
+    ipcMain.handle(MACHINE_READ_CHANNEL, (event, ...args) => machineService.handleInvoke(event, ...args));
+
     const engineConfirm = createDialogConfirm({
       dialog,
       getWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
@@ -995,6 +1020,17 @@ function startApp() {
       confirm: engineConfirm,
     });
     ipcMain.handle(ENGINE_COMMAND_CHANNEL, (event, request) => engineCommandService.handleInvoke(event, request));
+
+    engineRequestService = createEngineRequestService({
+      engineUrl: process.env.VETAOS_ENGINE_URL,
+      sessionToken: process.env.VETAOS_ENGINE_SESSION_TOKEN,
+      workspaceId: process.env.VETAOS_ENGINE_WORKSPACE_ID,
+      trustedOrigin: staticServer.origin,
+      getTrustedFrame: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null),
+      confirm: engineConfirm,
+      now: Date.now,
+    });
+    ipcMain.handle(ENGINE_REQUEST_CHANNEL, (event, request) => engineRequestService.handleInvoke(event, request));
 
     ipcMain.handle(WORKSHOP_CAPTURE_CHANNEL, (event, request) =>
       workshopCapture.handleInvoke(event, request),

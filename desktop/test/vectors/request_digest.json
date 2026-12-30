@@ -1,0 +1,119 @@
+{
+  "vectors": [
+    {
+      "name": "plain",
+      "terms": {
+        "goal": "Fix the retry loop",
+        "kind": "change",
+        "repo": "vetaos",
+        "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lead_harness": "claude",
+        "harnesses": [
+          "claude",
+          "codex"
+        ],
+        "paths": [
+          "engine/",
+          "README.md"
+        ],
+        "max_runs": 6,
+        "max_minutes": 60,
+        "host": "fake-host",
+        "accounts": {
+          "codex": "not verified",
+          "claude": "owner@example.test"
+        },
+        "roles_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "harnesses_dir_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "repo_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "digest": "6549a1f0360917abcd40c10e017fe6cdb7aa6c211207362366306b5ceb208a67"
+    },
+    {
+      "name": "escapes",
+      "terms": {
+        "goal": "Line one\nline \"two\" \\ tab\t\u001b\u007f / end",
+        "kind": "change",
+        "repo": "vetaos",
+        "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lead_harness": "claude",
+        "harnesses": [
+          "claude",
+          "codex"
+        ],
+        "paths": [
+          "engine/",
+          "README.md"
+        ],
+        "max_runs": 6,
+        "max_minutes": 60,
+        "host": "fake-host",
+        "accounts": {
+          "codex": "not verified",
+          "claude": "owner@example.test"
+        },
+        "roles_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "harnesses_dir_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "repo_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "digest": "dba067bcca072958e649f89e9f8538e4775a946398aa2e2164a311b81efe7157"
+    },
+    {
+      "name": "unicode",
+      "terms": {
+        "goal": "Pr\u00fcfe \u202e das \ud83d\ude80 \u2028 \u00e9",
+        "kind": "change",
+        "repo": "vetaos",
+        "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lead_harness": "claude",
+        "harnesses": [
+          "claude",
+          "codex"
+        ],
+        "paths": [
+          "docs/\u00e4.md"
+        ],
+        "max_runs": 6,
+        "max_minutes": 60,
+        "host": "fake-host",
+        "accounts": {
+          "codex": "not verified",
+          "claude": "owner@example.test"
+        },
+        "roles_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "harnesses_dir_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "repo_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "digest": "21b613ec0523b1a05debfd2de7784e66a4f5a9475f6dd2b7be49b705a7143c08"
+    },
+    {
+      "name": "report",
+      "terms": {
+        "goal": "Fix the retry loop",
+        "kind": "report",
+        "repo": "vetaos",
+        "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lead_harness": "claude",
+        "harnesses": [
+          "claude",
+          "codex"
+        ],
+        "paths": [
+          "engine/",
+          "README.md"
+        ],
+        "max_runs": 1,
+        "max_minutes": 5,
+        "host": "fake-host",
+        "accounts": {
+          "codex": "not verified",
+          "claude": "owner@example.test"
+        },
+        "roles_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "harnesses_dir_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "repo_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "digest": "c0770ca37e1ff784eea97a639977fd54728e5a81a11928df003418f776765c27"
+    }
+  ]
+}

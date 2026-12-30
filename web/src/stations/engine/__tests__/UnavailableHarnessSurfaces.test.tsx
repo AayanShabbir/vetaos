@@ -38,18 +38,13 @@ describe('Unavailable harness on each surface family, from the recorded payload 
     expect(screen.getByTestId('fleet-filter-local').textContent).toBe('Local · 3');
   });
 
-  it('Map: dock row labelled Unavailable harness, no sprite, dock filter counts from the roster', () => {
+  it('Map: shows only the three approved tools, never the retired record', () => {
     const { container } = renderAt('/engine/map');
-    expect(screen.getAllByText(UNAVAILABLE_HARNESS_LABEL).length).toBeGreaterThan(0);
-    const row = container.querySelector(`[data-harness-id="${RECORD_ID}"]`);
-    expect(row).not.toBeNull();
-    expect(row!.querySelector('[data-harness-sprite]')).toBeNull();
-    // R3: the dock row is not an option and cannot be selected.
-    expect(row!.closest('[role="option"]')).toBeNull();
-    expect(row!.getAttribute('aria-disabled')).toBe('true');
-    expect(container.querySelectorAll('#harness-dock-list [role="option"]').length).toBe(9);
-    expect(screen.getByText('6 mapped · 3 unmapped')).toBeTruthy();
-    expect(screen.getByText('All · 9')).toBeTruthy();
+    const ids = [...container.querySelectorAll('#harness-dock-list [role="option"]')].map((el) =>
+      el.getAttribute('data-harness-id'),
+    );
+    expect(ids).toEqual(['claude', 'codex', 'deepseek']);
+    expect(container.querySelector(`[data-harness-id="${RECORD_ID}"]`)).toBeNull();
   });
 
   it('Overview: matrix row labelled Unavailable harness with no sprite; run stream shows the label, not Cursor', () => {

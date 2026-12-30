@@ -178,3 +178,17 @@
   outline: 2px solid var(--hv-focus-ring);
   outline-offset: 2px;
 }
+
+/* The Map is full screen and draws its own glass. A blur here would also blur its planet. */
+.vetaStationWindow[data-station='engine-map'] {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.vetaStationWindow[data-station='engine-map'] .vetaPillarShell {
+  height: 100%;
+  padding: 0;
+}

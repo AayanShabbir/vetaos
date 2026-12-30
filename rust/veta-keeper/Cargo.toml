@@ -1,0 +1,15 @@
+[package]
+name = "veta-keeper"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "Hands runs a copy of a tool's sign-in and stores a renewed one only if nobody changed it meanwhile"
+
+[dependencies]
+rustix = { version = "1.1", features = ["fs", "process"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[lints.rust]
+unsafe_code = "forbid"

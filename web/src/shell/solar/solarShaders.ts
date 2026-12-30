@@ -426,6 +426,7 @@ export function createHeroPlanetMaterial(
       uRimStrength: { value: overviewStyle.rimStrength },
       uAlbedoBoost: { value: overviewStyle.albedoBoost },
       uNightLift: { value: overviewStyle.nightLift },
+      uTwilight: { value: 1 },
       uPlanetCenter: { value: new three.Vector3(0, 0, 0) },
       uRingNormal: { value: new three.Vector3(0, 1, 0) },
       uRingInner: { value: spec.radius * 1.32 },
@@ -472,6 +473,7 @@ export function createHeroPlanetMaterial(
       uniform float uRimStrength;
       uniform float uAlbedoBoost;
       uniform float uNightLift;
+      uniform float uTwilight;
 
       uniform vec3 uPlanetCenter;
       uniform vec3 uRingNormal;
@@ -645,7 +647,7 @@ export function createHeroPlanetMaterial(
         float twilightExp = uHasNight > 0.5 ? 8.5 : 4.6;
         float twilightStr = uIsMercury > 0.5 ? 0.0 : (uHasNight > 0.5 ? 0.04 : 0.08);
         float twilight = exp(-pow(sunDotMacro * twilightExp, 2.0)) * (1.0 - dayFactor * 0.50);
-        vec3 twilightGlow = vec3(0.84, 0.36, 0.14) * twilightStr * twilight;
+        vec3 twilightGlow = vec3(0.84, 0.36, 0.14) * twilightStr * twilight * uTwilight;
 
         // Rayleigh/Mie Fresnel rim (disabled for airless Mercury in hero view)
         float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);

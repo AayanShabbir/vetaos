@@ -33,16 +33,3 @@
   pointer-events: auto;
 }
 
-.tetherSvg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.tetherSvg[data-space='apple'] {
-  opacity: 0;
-  visibility: hidden;
-}

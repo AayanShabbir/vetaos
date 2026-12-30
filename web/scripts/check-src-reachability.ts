@@ -28,7 +28,8 @@ const PUBLIC_PREFIXES = ['/js/', '/vendor/', '/assets/', '/LICENSES/', '/styles/
 
 // Phase K / D1-D7 innerRadius() utility required by plan line 185 and unit-tested
 // by src/tokens/radius.test.ts; allowlisted here until D1 wires it into production.
-const ALLOWED_TEST_ONLY = new Set<string>(['src/tokens/radius.ts']);
+// src/veta/firstSign.ts waits the same way for its screen, whose look the owner still has to choose.
+const ALLOWED_TEST_ONLY = new Set<string>(['src/tokens/radius.ts', 'src/veta/firstSign.ts']);
 
 function isLegitimateTestOnly(relPath: string): boolean {
   return (

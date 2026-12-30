@@ -32,9 +32,9 @@
   animation: harness-sprite-breathe 3.2s ease-in-out infinite;
 }
 
-/* Attention: bounce. */
+/* Attention: bounce twice, then wait. The status dot keeps the message. */
 .sprite[data-state='attention'] .body {
-  animation: harness-sprite-bounce 0.7s ease-in-out infinite;
+  animation: harness-sprite-bounce 0.7s ease-in-out 2;
 }
 
 /* Offline: sleeping mascot, dimmed, very slow breathe. */
@@ -84,7 +84,7 @@
   }
 }
 
-[data-reduced-motion] .sprite[data-state] .reactor,
-[data-reduced-motion] .sprite[data-state] .body {
+:root[data-motion='reduced'] .sprite[data-state] .reactor,
+:root[data-motion='reduced'] .sprite[data-state] .body {
   animation: none;
 }

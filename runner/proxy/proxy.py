@@ -26,6 +26,7 @@ MAX_ANSWER_BYTES = 8 * 1024 * 1024
 ENGINE_TIMEOUT = 30
 # no dot, no percent, no backslash, no empty segment, no query
 REQUEST_LINE = re.compile(rb"(GET|POST) (/agent/v1(?:/[A-Za-z0-9_-]+)+) HTTP/1\.[01]")
+GATE_LINE = re.compile(rb"(GET|HEAD) (\S+) HTTP/1\.[01]")
 HEADER_LINE = re.compile(rb"([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*([\t\x20-\x7e\x80-\xff]*)")
 BLOCKED_NETWORKS = [
     ipaddress.ip_network(cidr)
@@ -98,14 +99,64 @@ def resolve_public(host: str):
     return resolved
 
 
+def gate_request(line: bytes, webgate):
+    """(method, path and query) of an HTTP-proxy request for the gate's routes, or None."""
+    if webgate is None:
+        return None
+    match = GATE_LINE.fullmatch(line)
+    if match is None:
+        return None
+    method = match.group(1).decode()
+    raw = match.group(2).decode("latin-1")
+    if any(ord(ch) < 0x21 or ord(ch) > 0x7E for ch in raw):
+        return None
+    try:
+        parts = urlsplit(raw)
+        port = parts.port or 80
+    except ValueError:
+        return None
+    scheme, host, expected_port, base = webgate
+    if (
+        parts.scheme != scheme
+        or not parts.hostname
+        or parts.username is not None
+        or parts.password is not None
+        or parts.fragment
+        or parts.hostname.lower() != host
+        or port != expected_port
+        or parts.path not in (base + "/v1/fetch", base + "/v1/search")
+    ):
+        return None
+    target = parts.path + (("?" + parts.query) if parts.query else "")
+    return method, target
+
+
+def parse_webgate(url):
+    """(scheme, lower host, port, base path) of the gate as the proxy reaches it, or None."""
+    if not url:
+        return None
+    parts = urlsplit(url)
+    if (
+        parts.scheme != "http"
+        or not parts.hostname
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        raise ValueError("PROXY_WEBGATE_URL must be an http address")
+    return parts.scheme, parts.hostname.lower(), parts.port or 80, parts.path.rstrip("/")
+
+
 class Handler(socketserver.BaseRequestHandler):
     def _reply(self, code: int) -> None:
         self._answer(code, b"", None)
 
-    def _answer(self, code: int, body: bytes, content_type) -> None:
+    def _answer(self, code: int, body: bytes, content_type, extra=()) -> None:
         head = f"HTTP/1.1 {code} {http.client.responses.get(code, 'Unknown')}\r\n"
         if content_type:
             head += f"Content-Type: {content_type}\r\n"
+        for name, value in extra:
+            if value is not None and not any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value):
+                head += f"{name}: {value}\r\n"
         head += f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
         try:
             self.request.sendall(head.encode("latin-1") + body)
@@ -120,27 +171,39 @@ class Handler(socketserver.BaseRequestHandler):
             pass
 
     def _relay(self, data: bytes) -> None:
-        """Forward one request for /agent/v1/ to the engine, or refuse it."""
+        """Forward one request for /agent/v1/ to the engine, a gate request to the gate, or refuse it."""
         head, separator, body = data.partition(b"\r\n\r\n")
         lines = head.split(b"\r\n")
-        line = REQUEST_LINE.fullmatch(lines[0])
+        engine_line = REQUEST_LINE.fullmatch(lines[0])
+        gate = gate_request(lines[0], self.server.webgate) if engine_line is None else None
         fields = [HEADER_LINE.fullmatch(item) for item in lines[1:]]
-        if self.server.engine is None or not separator or line is None or not all(fields):
+        if not separator or not all(fields) or (engine_line is None and gate is None):
             self._reply(403)
             return
+        if engine_line is not None:
+            if self.server.engine is None:
+                self._reply(403)
+                return
+            scheme, host, port, base = self.server.engine
+            method = engine_line.group(1).decode()
+            target = base + engine_line.group(2).decode()
+            route = "engine"
+        else:
+            scheme, host, port, base = self.server.webgate
+            method, target = gate
+            route = "gate"
         headers = {}
         for field in fields:
             headers.setdefault(field.group(1).lower(), []).append(field.group(2).strip())
         lengths = headers.get(b"content-length", [b"0"])
         authorization = headers.get(b"authorization", [])
-        method = line.group(1).decode()
         if (
             b"transfer-encoding" in headers
             or len(lengths) != 1
             or not re.fullmatch(rb"[0-9]{1,7}", lengths[0])
             or int(lengths[0]) > MAX_BODY_BYTES
             or len(authorization) > 1
-            or (method == "GET" and int(lengths[0]))
+            or (method in ("GET", "HEAD") and int(lengths[0]))
         ):
             self._reply(403)
             return
@@ -155,7 +218,33 @@ class Handler(socketserver.BaseRequestHandler):
             body += chunk
         body = body[:length]  # anything after it is a second request, and is dropped
 
-        scheme, host, port, base = self.server.engine
+        if route == "gate":
+            upstream = http.client.HTTPConnection(host, port, timeout=ENGINE_TIMEOUT)
+            try:
+                upstream.putrequest(method, target, skip_accept_encoding=True)
+                upstream.putheader("Connection", "close")
+                if authorization:
+                    upstream.putheader("Authorization", authorization[0])
+                upstream.endheaders(None)
+                response = upstream.getresponse()
+                answer = response.read(MAX_ANSWER_BYTES + 1)
+                status, content_type = response.status, response.getheader("Content-Type")
+                extra = [
+                    (name, response.getheader(name))
+                    for name in ("x-veta-status", "x-veta-final-url")
+                    if response.getheader(name) is not None
+                ]
+            except (OSError, http.client.HTTPException, ValueError):
+                self._reply(502)
+                return
+            finally:
+                upstream.close()
+            if len(answer) > MAX_ANSWER_BYTES:
+                self._reply(502)
+                return
+            self._answer(status, answer, content_type, extra)
+            return
+
         if scheme == "https":
             upstream = http.client.HTTPSConnection(
                 host, port, timeout=ENGINE_TIMEOUT, context=ssl.create_default_context()
@@ -163,7 +252,7 @@ class Handler(socketserver.BaseRequestHandler):
         else:
             upstream = http.client.HTTPConnection(host, port, timeout=ENGINE_TIMEOUT)
         try:
-            upstream.putrequest(method, base + line.group(2).decode(), skip_accept_encoding=True)
+            upstream.putrequest(method, target, skip_accept_encoding=True)
             upstream.putheader("Connection", "close")
             if authorization:
                 upstream.putheader("Authorization", authorization[0])
@@ -288,20 +377,22 @@ def parse_engine(url):
 
 
 def make_server(
-    allowed_hosts, host: str = "0.0.0.0", port: int = 3128, engine_url=None
+    allowed_hosts, host: str = "0.0.0.0", port: int = 3128, engine_url=None, webgate_url=None
 ) -> ProxyServer:
     engine = parse_engine(engine_url)
     server = ProxyServer((host, port), Handler)
     server.allowed_hosts = {normalize_host(item) for item in allowed_hosts}
     server.engine = engine
     server.engine_host = normalize_host(engine[1]) if engine else None
+    server.webgate = parse_webgate(webgate_url)
     return server
 
 
 def main() -> None:
     port = int(os.environ.get("PROXY_PORT", "3128"))
     server = make_server(
-        allowed_hosts_from_env(), "0.0.0.0", port, os.environ.get("PROXY_ENGINE_URL")
+        allowed_hosts_from_env(), "0.0.0.0", port, os.environ.get("PROXY_ENGINE_URL"),
+        os.environ.get("PROXY_WEBGATE_URL"),
     )
     try:
         server.serve_forever()

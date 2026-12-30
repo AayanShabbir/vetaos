@@ -121,7 +121,8 @@ export function ViewportShellCore({
     };
   }, [owner, scheduler]);
 
-  const earthActive = owner === 'earth' && settledOwner === 'earth';
+  // The Map draws its own Earth, so the backdrop Earth rests there.
+  const earthActive = owner === 'earth' && settledOwner === 'earth' && activeEngineTab !== 'orbital';
   const solarActive = owner === 'solar' && settledOwner === 'solar' && earthImportState !== 'loading';
 
   return (

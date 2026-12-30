@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -19,8 +20,17 @@ from veta_runner.safefs import UnsafeFileError, read_regular_file
 from veta_runner.scope import git_environment, git_safe_command
 
 MAX_JUNIT_BYTES = 1024 * 1024
+MAX_BASE_NAMES_BYTES = 1024 * 1024
+MAX_COMMAND_TIMES_BYTES = 4096
+MAX_COMMAND_TIMES = 1024
+BASE_NAMES_DIR = "check-base"
+COMMAND_TIMES_NAME = "veta-command-times"
 MAX_REPORT_BYTES = 262144
 REPORT_NAME = "report.json"
+USAGE_NAME = "usage.json"
+MAX_USAGE_BYTES = 4096
+MAX_RESULT_LINE_BYTES = 65536
+USAGE_MODEL = re.compile(r"[A-Za-z0-9._:\[\]-]{1,64}")
 MAX_REPORT_NAMES = 200
 MAX_REPORT_NAME_CHARS = 300
 COMPARE_CHUNK = 65536
@@ -36,6 +46,7 @@ class CheckConfig:
     commands: List[str]
     results: List[str]
     tests: List[str]
+    untested: List[str] = field(default_factory=list)  # code that no command runs
 
 
 @dataclass
@@ -43,6 +54,7 @@ class JUnitSummary:
     passing: Set[str] = field(default_factory=set)
     failing: List[str] = field(default_factory=list)
     total: int = 0
+    missing: List[str] = field(default_factory=list)  # result files that were absent or not usable
 
 
 # ------------------------------------------------------------------ config
@@ -103,7 +115,114 @@ def parse_check_config(raw: bytes) -> CheckConfig:
     tests = check.get("tests")
     if not isinstance(tests, list) or not all(_valid_tests_entry(t) for t in tests):
         raise CheckError("check config tests must be a list of relative paths")
-    return CheckConfig(image=image, commands=list(commands), results=list(results), tests=list(tests))
+    untested = check.get("untested", [])
+    if not isinstance(untested, list) or not all(_valid_tests_entry(t) for t in untested):
+        raise CheckError("check config untested must be a list of relative paths")
+    return CheckConfig(
+        image=image, commands=list(commands), results=list(results), tests=list(tests), untested=list(untested)
+    )
+
+
+def join_commands(commands: List[str]) -> str:
+    """One `sh -c` text: every command runs, each from /work, one failure fails the check, and each duration
+    is appended to /results/veta-command-times for the runner log.
+
+    With `&&` a failing first suite would hide the names of all later suites, also in the first run,
+    and then the old tests of those suites would guard nothing.
+    """
+    blocks = ["rc=0"]
+    for index, command in enumerate(commands, 1):
+        blocks.append(
+            "start=$(date +%s)\n"
+            f"(\n{command}\n) || rc=1\n"
+            "end=$(date +%s)\n"
+            f"{{ printf '%s %s\\n' {index} $((end-start)) >> /results/{COMMAND_TIMES_NAME}; }} 2>/dev/null || :"
+        )
+    blocks.append("exit $rc")
+    return "\n".join(blocks)
+
+
+def base_names_key(repo: str, base_sha: str, config_sha: str) -> str:
+    return hashlib.sha256(f"{repo}\0{base_sha}\0{config_sha}".encode("utf-8")).hexdigest()
+
+
+def base_names_path(state_dir, repo: str, base_sha: str, config_sha: str) -> Path:
+    return Path(state_dir) / BASE_NAMES_DIR / f"{base_names_key(repo, base_sha, config_sha)}.json"
+
+
+def read_base_names(state_dir, repo: str, base_sha: str, config_sha: str) -> Optional[List[str]]:
+    """Saved base pass names for this repo, base and config, or None when absent, unreadable or wrong."""
+    relative = Path(BASE_NAMES_DIR) / f"{base_names_key(repo, base_sha, config_sha)}.json"
+    if not os.path.lexists(Path(state_dir) / relative):
+        return None
+    try:
+        data = read_regular_file(state_dir, relative, MAX_BASE_NAMES_BYTES)
+        parsed = json.loads(data)
+    except (UnsafeFileError, ValueError, RecursionError) as exc:
+        log(f"base names not used: {exc}")
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    if (
+        parsed.get("repo") != repo
+        or parsed.get("base_sha") != base_sha
+        or parsed.get("config_sha") != config_sha
+    ):
+        return None
+    names = parsed.get("names")
+    if not isinstance(names, list) or not names or not all(isinstance(name, str) and name for name in names):
+        return None
+    return sorted(names)
+
+
+def save_base_names(state_dir, repo: str, base_sha: str, config_sha: str, names: List[str]) -> None:
+    """Save base pass names atomically. A failed save only logs; the run goes on."""
+    folder = Path(state_dir) / BASE_NAMES_DIR
+    temp_name = None
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        os.chmod(folder, 0o700)
+        payload = json.dumps(
+            {"repo": repo, "base_sha": base_sha, "config_sha": config_sha, "names": sorted(names)}
+        ).encode("utf-8")
+        fd, temp_path = tempfile.mkstemp(prefix=".base-names.", dir=str(folder))
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_path, base_names_path(state_dir, repo, base_sha, config_sha))
+            temp_path = None
+        finally:
+            if temp_path is not None:
+                try:
+                    os.unlink(temp_path)
+                except OSError:
+                    pass
+    except OSError as exc:
+        log(f"base names not saved: {exc}")
+
+
+def read_command_times(results_dir) -> List[tuple]:
+    """(index, seconds) pairs from /results/veta-command-times. Missing or bad gives none; never fails a run."""
+    if not os.path.lexists(os.path.join(results_dir, COMMAND_TIMES_NAME)):
+        return []
+    try:
+        data = read_regular_file(results_dir, COMMAND_TIMES_NAME, MAX_COMMAND_TIMES_BYTES)
+        text = data.decode("utf-8")
+    except (UnsafeFileError, UnicodeDecodeError) as exc:
+        log(f"command times not read: {exc}")
+        return []
+    times = []
+    for line in text.removesuffix("\n").split("\n") if text else []:
+        # One bad line makes the whole file untrusted, as in the Rust runner.
+        index, _, seconds = line.partition(" ")
+        if not re.fullmatch(r"[0-9]{1,4} [0-9]{1,18}", line) or not 1 <= int(index) <= MAX_COMMAND_TIMES:
+            log("command times not read: malformed line")
+            return []
+        times.append((int(index), int(seconds)))
+    return times
 
 
 def read_base_config(repo: str, base_sha: str, git_host, work_dir):
@@ -138,6 +257,12 @@ def matches_tests(rel: str, tests: List[str]) -> bool:
         elif rel == entry:
             return True
     return False
+
+
+def installed_package_paths(changed: List[str]) -> List[str]:
+    """Changed paths in a node_modules folder at any depth. Node takes those before the packages of the image,
+    so they would run inside the test tools and could forge every result."""
+    return [rel for rel in changed if "node_modules" in rel.split("/")]
 
 
 def _safe_parts(rel: str) -> List[str]:
@@ -400,14 +525,18 @@ def read_junit_results(results_dir, result_paths: List[str]) -> JUnitSummary:
             data = read_regular_file(results_dir, relative, MAX_JUNIT_BYTES)
         except UnsafeFileError as exc:
             log(f"result {result_path} not read: {exc}")
+            summary.missing.append(result_path)
             continue
         parsed = parse_junit_document(data)
         if parsed is None:
             log(f"result {result_path} is empty or not usable")
+            summary.missing.append(result_path)
             continue
         summary.passing |= parsed.passing
         summary.failing.extend(parsed.failing)
         summary.total += parsed.total
+    # a name that failed once is not passing, however often a second test of that name passes
+    summary.passing -= set(summary.failing)
     return summary
 
 
@@ -425,6 +554,105 @@ def read_report_text(root) -> Optional[str]:
     except UnicodeDecodeError:
         log("report file not used: not UTF-8")
         return None
+
+
+def _valid_count(value) -> bool:
+    return type(value) is int and 0 <= value <= 10**12
+
+
+def _clean_usage(data) -> dict:
+    """Keep only the usage fields that are known and make sense. A wrong value is left out, never 0."""
+    usage = {}
+    for name in ("tokens_in", "tokens_out", "tokens_cached"):
+        value = data.get(name)
+        if _valid_count(value):
+            usage[name] = value
+    cost, source = data.get("cost_usd"), data.get("cost_source")
+    if (
+        type(cost) in (int, float)
+        and 0 <= cost <= 10**6
+        and isinstance(source, str)
+        and re.fullmatch(r"[a-z_]{1,32}", source)
+    ):
+        usage["cost_usd"], usage["cost_source"] = cost, source
+    model = data.get("model")
+    if isinstance(model, str) and USAGE_MODEL.fullmatch(model):
+        usage["model"] = model
+    return usage
+
+
+def read_usage(root) -> Optional[dict]:
+    """What the run used, from usage.json below root. A wrong file means unknown: it never fails the run."""
+    try:
+        data = json.loads(read_regular_file(root, USAGE_NAME, MAX_USAGE_BYTES))
+    except (UnsafeFileError, ValueError, RecursionError) as exc:
+        log(f"usage file not used: {type(exc).__name__}")
+        return None
+    return (_clean_usage(data) or None) if isinstance(data, dict) else None
+
+
+def has_usage_file(root) -> bool:
+    """Whether the run left anything named usage.json; a present file wins, even when it is wrong."""
+    return os.path.lexists(os.path.join(root, USAGE_NAME))
+
+
+def as_result_line(raw: bytes) -> Optional[str]:
+    """The text when raw is one bounded Claude stream-json result message, else None."""
+    if len(raw) > MAX_RESULT_LINE_BYTES or b'"result"' not in raw:
+        return None
+    try:
+        text = raw.decode("utf-8")
+        data = json.loads(text)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or data.get("type") != "result":
+        return None
+    return text
+
+
+def read_result_usage(text) -> Optional[dict]:
+    """What a claude run used, from its last stream-json {"type":"result"} line.
+
+    Claude Code documents this shape (code.claude.com/docs, cost tracking); the real stream has not
+    been seen on this machine yet, so this stays unproven until a real run.
+    shortcut: one model per run, the modelUsage key with the highest costUSD; upgrade to per-model rows if needed.
+    """
+    if not isinstance(text, str) or len(text) > MAX_RESULT_LINE_BYTES:
+        return None
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or data.get("type") != "result":
+        return None
+    usage = {}
+    counts = data.get("usage")
+    if isinstance(counts, dict):
+        fresh, created = counts.get("input_tokens"), counts.get("cache_creation_input_tokens")
+        if _valid_count(fresh) and _valid_count(created) and fresh + created <= 10**12:
+            usage["tokens_in"] = fresh + created
+        out, cached = counts.get("output_tokens"), counts.get("cache_read_input_tokens")
+        if _valid_count(out):
+            usage["tokens_out"] = out
+        if _valid_count(cached):
+            usage["tokens_cached"] = cached
+    cost = data.get("total_cost_usd")
+    if type(cost) in (int, float) and 0 <= cost <= 10**6:
+        usage["cost_usd"], usage["cost_source"] = cost, "claude_result"
+    models = data.get("modelUsage")
+    if isinstance(models, dict):
+        best = None
+        for name, entry in models.items():
+            if not isinstance(name, str) or not USAGE_MODEL.fullmatch(name) or not isinstance(entry, dict):
+                continue
+            price = entry.get("costUSD")
+            if type(price) not in (int, float) or not (0 <= price <= 10**6):
+                continue
+            if best is None or price > best[1]:
+                best = (name, price)
+        if best is not None:
+            usage["model"] = best[0]
+    return usage or None
 
 
 # ------------------------------------------------------------------ outcome

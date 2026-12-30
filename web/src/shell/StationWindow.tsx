@@ -3,6 +3,7 @@ import chamferStyles from '../components/chamfer.module.css';
 import {
   STATION_WINDOW_TABS,
   type AppleStationId,
+  type StationId,
   type SubTabStation,
   type WindowTabStation,
 } from '../data/shell';
@@ -20,7 +21,7 @@ export interface StationWindowProps {
 }
 
 export function StationWindow({ station, shellClassName, children }: StationWindowProps) {
-  const { activeSubTabs, selectSubTab } = useStation();
+  const { activeEngineTab, activeSubTabs, selectSubTab } = useStation();
   const activeSubTab = activeSubTabs[station as SubTabStation];
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -72,6 +73,7 @@ export function StationWindow({ station, shellClassName, children }: StationWind
                 ? 'mercury'
                 : undefined;
   const showTabs = Boolean(tabConfig) && !isPlanet;
+  const isMap = (station as StationId) === 'engine' && activeEngineTab === 'orbital';
 
   return (
     <div
@@ -80,7 +82,7 @@ export function StationWindow({ station, shellClassName, children }: StationWind
       }`.trim()}
       data-hud={isHud ? 'on' : undefined}
       data-planet={planet}
-      data-station={isPlanet ? station : undefined}
+      data-station={isPlanet ? station : isMap ? 'engine-map' : undefined}
     >
       {showTabs && tabConfig && (
         <div

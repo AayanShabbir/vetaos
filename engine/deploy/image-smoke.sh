@@ -46,6 +46,8 @@ echo
 call() { docker exec "$name-engine" curl -fsS -H "X-Session-Token: $token" -H "X-Workspace-Id: default" "$@"; }
 
 # Creating a request reads roles.toml and modules/repos/vetaos.toml inside the image.
+# The tools in the repository may all be switched off, so one is switched on here, in this container only.
+docker exec --user 0 "$name-engine" sh -c 'sed -i "s/^enabled = false/enabled = true/" "$VETA_MODULES_DIR/harnesses/claude/module.toml"'
 call -H 'Content-Type: application/json' http://localhost:8000/engine/v1/requests -d '{
   "goal": "smoke", "kind": "report", "repo": "vetaos", "base_sha": "0000000000000000000000000000000000000000",
   "lead_harness": "claude", "harnesses": ["claude"], "paths": ["docs/"], "max_runs": 1, "max_minutes": 5}' >/dev/null

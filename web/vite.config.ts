@@ -13,6 +13,9 @@ function rewriteEarthAssets(req: IncomingMessage, _res: ServerResponse, next: ()
     req.url = `${earth[0]}${query}`;
   } else if (/\/js\/earth\.js$/.test(path) && path !== '/js/earth.js') {
     req.url = `/js/earth.js${query}`;
+  } else if (/^\/(js|vendor)\/.*\.js$/.test(path) && query.startsWith('?import')) {
+    // Vite adds ?import to dynamic imports, then refuses to serve public files that carry it.
+    req.url = path;
   }
   next();
 }
@@ -36,6 +39,8 @@ export default defineConfig({
     },
   },
   css: {
+    // Given here so that Vite never looks for a PostCSS config file.
+    postcss: {},
     modules: {
       localsConvention: 'camelCaseOnly',
     },

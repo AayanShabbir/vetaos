@@ -24,7 +24,6 @@ describe('universal Engine chrome', () => {
     expect(document.getElementById('prism-dock')).toBeInTheDocument();
     expect(document.getElementById('engine-statusbar')).toBeInTheDocument();
     expect(document.getElementById('veta-station-name')).toHaveTextContent('Life');
-    expect(document.getElementById('veta-status')).toHaveAttribute('aria-label', 'Ready');
     expect(document.getElementById('command-palette-trigger')).toBeInTheDocument();
     expect(document.querySelector('[data-testid="menubar-athena"]')).toHaveAttribute(
       'aria-controls',

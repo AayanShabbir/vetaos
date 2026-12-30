@@ -269,6 +269,12 @@ class _PgBase:
                 ("waiting_at", "TIMESTAMPTZ"),
                 ("pass_sha256", "TEXT"),
                 ("artifact_sha256", "TEXT"),
+                ("tokens_in", "BIGINT"),
+                ("tokens_out", "BIGINT"),
+                ("tokens_cached", "BIGINT"),
+                ("cost_usd", "NUMERIC"),
+                ("cost_source", "TEXT"),
+                ("model", "TEXT"),
             ):
                 conn.execute(
                     f"ALTER TABLE engine.engine_runs ADD COLUMN IF NOT EXISTS {column} {column_type}"
