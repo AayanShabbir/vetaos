@@ -806,6 +806,9 @@ fn test_command_times_script_and_untrusted_reader() {
         "1 2\n\n",
         "1 5\r2 7\n",
         "1 5\r\n",
+        "4 9 extra\n",
+        "5\n",
+        "6 4.5\n",
         &too_long,
     ] {
         assert_eq!(parse_command_times(data.as_bytes()), Vec::new(), "{data:?}");

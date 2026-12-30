@@ -1547,7 +1547,7 @@ async fn test_evidence_redacts_login_tokens_from_home_and_store_and_withholds_se
         "log_lines": [format!("log {renewed} and {stored} scope read:org")],
     }));
     runner
-        .save_evidence("r-secret", Some("cid"), Some(&scratch))
+        .save_evidence("r-secret", Some("cid"), Some(&scratch), &[])
         .await;
     let ev = world.state_dir.join("evidence/r-secret");
     for entry in fs::read_dir(&ev).unwrap() {
@@ -1579,6 +1579,45 @@ async fn test_evidence_redacts_login_tokens_from_home_and_store_and_withholds_se
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_evidence_redacts_a_login_token_seen_earlier_in_the_run() {
+    for after in ["cleared", "rotated"] {
+        let world = World::new();
+        let runner = world.runner(None);
+        let run_id = format!("r-mid-{after}");
+        let scratch = world.state_dir.join("runs").join(&run_id);
+        let first = format!("{}-{}", ["first", "login"].join("-"), "f".repeat(20));
+        let seen = format!("{}-{}", ["middle", "login"].join("-"), "m".repeat(20));
+        let last = format!("{}-{}", ["last", "login"].join("-"), "l".repeat(20));
+        let home_creds = scratch.join("home/.fake/creds.json");
+        fs::create_dir_all(home_creds.parent().unwrap()).unwrap();
+        let later = if after == "cleared" {
+            "{}".to_string()
+        } else {
+            json!({"access_token": last}).to_string()
+        };
+        fs::write(&home_creds, &later).unwrap();
+        fs::write(world.state_dir.join("creds/fake/.fake/creds.json"), &later).unwrap();
+        clone_work(&scratch, &world.repo_base.join("fixture"));
+        fs::write(scratch.join("work/src/a.txt"), format!("leak {seen}\n")).unwrap();
+        world.config(json!({"log_lines": [format!("log {seen}")]}));
+        runner
+            .save_evidence(&run_id, Some("cid"), Some(&scratch), &[first, seen.clone(), last])
+            .await;
+        let ev = world.state_dir.join("evidence").join(&run_id);
+        let log = fs::read_to_string(ev.join("container.log")).unwrap();
+        assert!(
+            !log.contains(&seen) && log.contains("[secret]"),
+            "{after}: {log}"
+        );
+        let patch = fs::read_to_string(ev.join("work.patch")).unwrap();
+        assert!(
+            !patch.contains(&seen) && patch.contains("not saved"),
+            "{after}: {patch}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_evidence_notes_an_unreadable_login_and_does_not_crash() {
     let world = World::new();
     let runner = world.runner(None);
@@ -1601,7 +1640,7 @@ async fn test_evidence_notes_an_unreadable_login_and_does_not_crash() {
     .unwrap();
     world.config(json!({"log_lines": [format!("leak {stored_token}")]}));
     runner
-        .save_evidence("r-unreadable", Some("cid"), Some(&scratch))
+        .save_evidence("r-unreadable", Some("cid"), Some(&scratch), &[])
         .await;
     let ev = world.state_dir.join("evidence/r-unreadable");
     let reason = fs::read_to_string(ev.join("reason.txt")).unwrap();
@@ -1645,7 +1684,7 @@ async fn test_unreadable_login_leaves_no_container_log_or_patch() {
     fs::write(scratch.join("work/src/a.txt"), "changed\n").unwrap();
     world.config(json!({"log_lines": [format!("leak {stored_token}")]}));
     runner
-        .save_evidence("r-unreadable-work", Some("cid"), Some(&scratch))
+        .save_evidence("r-unreadable-work", Some("cid"), Some(&scratch), &[])
         .await;
     let ev = world.state_dir.join("evidence/r-unreadable-work");
     let logged = fs::read_to_string(ev.join("container.log")).unwrap();
@@ -1680,7 +1719,7 @@ async fn test_evidence_opens_a_renewed_private_login_before_redaction() {
     fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
     world.config(json!({"log_lines": [format!("renewed {renewed}")]}));
     runner
-        .save_evidence("r-renewed", Some("cid"), Some(&scratch))
+        .save_evidence("r-renewed", Some("cid"), Some(&scratch), &[])
         .await;
     let ev = world.state_dir.join("evidence/r-renewed");
     assert!(
@@ -1720,7 +1759,7 @@ async fn test_login_file_subscription_type_is_not_a_secret() {
         )],
     }));
     runner
-        .save_evidence("r-tier", Some("cid"), Some(&scratch))
+        .save_evidence("r-tier", Some("cid"), Some(&scratch), &[])
         .await;
     let log = fs::read_to_string(world.state_dir.join("evidence/r-tier/container.log")).unwrap();
     assert!(!log.contains(&token), "{log}");
@@ -1743,7 +1782,7 @@ async fn test_evidence_redacts_a_non_json_login_file() {
     fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
     world.config(json!({"log_lines": [format!("plain {token}")]}));
     runner
-        .save_evidence("r-plain", Some("cid"), Some(&scratch))
+        .save_evidence("r-plain", Some("cid"), Some(&scratch), &[])
         .await;
     let log = fs::read_to_string(world.state_dir.join("evidence/r-plain/container.log")).unwrap();
     assert!(!log.contains(&token) && log.contains("[secret]"), "{log}");
@@ -1812,7 +1851,7 @@ async fn test_a_login_in_a_folder_closed_to_the_runner_is_opened_once_or_counts_
         let folder = scratch.join("home/.fake");
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
         runner
-            .save_evidence(&run_id, Some("cid"), Some(&scratch))
+            .save_evidence(&run_id, Some("cid"), Some(&scratch), &[])
             .await;
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(saved(&world, &run_id, "container.log"), "log [secret]\n");
@@ -1829,7 +1868,7 @@ async fn test_a_login_in_a_folder_closed_to_the_runner_is_opened_once_or_counts_
     fs::remove_dir_all(scratch.join("home/.fake")).unwrap();
     fs::write(scratch.join("home/.fake"), "").unwrap();
     runner
-        .save_evidence("not-a-folder", Some("cid"), Some(&scratch))
+        .save_evidence("not-a-folder", Some("cid"), Some(&scratch), &[])
         .await;
     assert_withheld(&world, "not-a-folder");
 }
@@ -1868,7 +1907,7 @@ async fn test_a_login_value_inside_a_binary_file_is_refused() {
         fs::write(scratch.join("work/src/a.txt"), "a\n").unwrap();
         fs::write(scratch.join("work/src/b.bin"), new).unwrap();
         fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
-        runner.save_evidence("binary", None, Some(&scratch)).await;
+        runner.save_evidence("binary", None, Some(&scratch), &[]).await;
         let patch = saved(&world, "binary", "work.patch");
         assert_eq!(patch.contains("GIT binary patch"), side == "none", "{side}");
     }
@@ -1959,7 +1998,7 @@ async fn test_a_log_cut_at_the_limit_does_not_end_in_half_a_login_value() {
     let filler = "x".repeat(1024 * 1024 - "first\n".len() - 15);
     world.config(json!({"log_lines": ["first", format!("{filler}{token}"), "last"]}));
     runner
-        .save_evidence("cut", Some("cid"), Some(&scratch))
+        .save_evidence("cut", Some("cid"), Some(&scratch), &[])
         .await;
     let log = saved(&world, "cut", "container.log");
     let tail = log.get(log.len().saturating_sub(80)..).unwrap();
@@ -1974,7 +2013,7 @@ async fn test_a_recorded_login_path_that_is_not_utf8_counts_as_an_unreadable_log
     fs::remove_dir_all(scratch.join("home/.fake")).unwrap();
     fs::write(scratch.join("credential_path"), b"\xff\xfe").unwrap();
     runner
-        .save_evidence("bad-path", Some("cid"), Some(&scratch))
+        .save_evidence("bad-path", Some("cid"), Some(&scratch), &[])
         .await;
     assert_withheld(&world, "bad-path");
 }

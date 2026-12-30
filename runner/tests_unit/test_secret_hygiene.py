@@ -163,6 +163,46 @@ def _evaluate_with_login(tmp_path, token):
     return runner._evaluate(run, 0)
 
 
+@pytest.mark.parametrize("after", ["cleared", "rotated"])
+def test_evidence_redacts_a_login_token_seen_earlier_in_the_run(tmp_path, monkeypatch, after):
+    runner = _runner(tmp_path)
+    scratch, work, _ = _work_repo(tmp_path, "run")
+    home = scratch / "home"
+    home_creds = home / ".tool" / "creds.json"
+    home_creds.parent.mkdir(parents=True)
+    stored = runner.state_dir / "creds" / "claude" / ".tool" / "creds.json"
+    stored.parent.mkdir(parents=True)
+    run = lifecycle.Run({
+        "run_id": "r-mid", "harness": "claude", "repo": "r", "base_sha": "a" * 40,
+        "deadline_at": "2999-01-01T00:00:00Z", "pass": "",
+    })
+    run.work, run.scratch = work, scratch
+    run.container_id = "cid"
+    run.paths, run.snapshot_before = ["src/"], snapshot_tree(work / ".git")
+    run.home, run.home_cred_path, run.stored_cred_path = home, home_creds, stored
+    first = "-".join(("first", "login")) + "-" + "f" * 20
+    seen = "-".join(("middle", "login")) + "-" + "m" * 20
+    for path in (home_creds, stored):
+        path.write_text(json.dumps({"access_token": first}))
+    lifecycle._run_secrets(run)  # the run sees the first token
+    for path in (home_creds, stored):
+        path.write_text(json.dumps({"access_token": seen}))
+    lifecycle._fresh_run_secrets(run)  # and then the middle token
+    later = "{}" if after == "cleared" else json.dumps({
+        "access_token": "-".join(("last", "login")) + "-" + "l" * 20,
+    })
+    for path in (home_creds, stored):
+        path.write_text(later)
+    (work / "README.md").write_text(f"leak {seen}\n")  # out of scope, so evidence is saved
+    monkeypatch.setattr(lifecycle, "_docker_logs_capped", lambda *a: f"log {seen}\n")
+    assert runner._evaluate(run, 0) == ("failed", "out_of_scope", 0, None, None)
+    ev = runner.evidence_dir / run.run_id
+    for name in ("reason.txt", "container.log", "work.patch"):
+        assert seen not in (ev / name).read_text(encoding="utf-8", errors="replace"), name
+    assert "[secret]" in (ev / "container.log").read_text()
+    assert "not saved" in (ev / "work.patch").read_text()
+
+
 def test_a_patch_holding_a_home_login_token_fails_with_secret_in_patch(tmp_path):
     token = "-".join(("home", "token")) + "-" + "h" * 20
     result = _evaluate_with_login(tmp_path, token)
@@ -368,6 +408,72 @@ def test_an_event_that_waited_in_the_queue_is_cleaned_with_the_login_valid_when_
     run.home_cred_path.write_text(json.dumps({"access_token": NEW_TOKEN}))
     runner._event_sender(run)
     assert sent == [("container_started", "cid"), ("stdout", "key [secret]")]
+
+
+def test_a_login_renewed_after_a_long_line_was_queued_is_redacted_whole(tmp_path, monkeypatch):
+    runner, run = _login_run(tmp_path)
+    line = "x" * 8180 + NEW_TOKEN + "\n"
+
+    class FakeLogs:
+        def __init__(self, *args, **kwargs):
+            self.stdout, self.stderr = _Stream((lambda: None, line)), _Stream()
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(lifecycle.subprocess, "Popen", FakeLogs)
+    runner._start_logs(run, "cid")
+    runner._finish_logs(run)
+    monkeypatch.undo()
+    run.home_cred_path.write_text(json.dumps({"access_token": NEW_TOKEN}))
+    sent = []
+    monkeypatch.setattr(runner.client, "events", lambda run_id, runner_id, batch: sent.extend(batch) or (200, {}))
+    run.events_q.put(None)
+    runner._event_sender(run)
+    stdout = [data for kind, data in sent if kind == "stdout"]
+    joined = "".join(stdout)
+    assert NEW_TOKEN not in joined and "[secret]" in joined
+    for chunk in stdout:
+        assert NEW_TOKEN[:12] not in chunk and NEW_TOKEN[12:] not in chunk
+
+
+def test_docker_logs_keeps_stdout_and_stderr_lines_apart(tmp_path, monkeypatch):
+    token = "-".join(("split", "login")) + "-" + "s" * 20
+    half = len(token) // 2
+    (tmp_path / "bin").mkdir()
+    program = tmp_path / "bin" / "docker"
+    program.write_text(
+        "#!/bin/sh\n"
+        f"printf 'pre %s' '{token[:half]}'\n"
+        "printf 'warn\\n' >&2\n"
+        f"printf '%s\\n' '{token[half:]}'\n"
+    )
+    program.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin") + os.pathsep + os.environ["PATH"])
+    runner = _runner(tmp_path)
+    scratch = tmp_path / "scratch"
+    creds = scratch / "home" / ".tool" / "creds.json"
+    creds.parent.mkdir(parents=True)
+    creds.write_text(json.dumps({"access_token": token}))
+    (scratch / "credential_path").write_text(".tool/creds.json")
+    runner._save_evidence("r-streams", "cid", scratch)
+    text = (runner.evidence_dir / "r-streams" / "container.log").read_text()
+    assert "[secret]" in text and "warn" in text and token not in text
+
+
+def test_more_login_value_shapes_are_found():
+    token = "-".join(("more", "shapes")) + "-" + "s" * 20
+    basic = "dXNlcjpzZWNyZXR0b2tlbjEyMzQ1"
+    for data in (
+        json.dumps({"url": f"https://{token}:x-oauth-basic@github.com/r"}),
+        json.dumps({"auth": f"Basic {basic}"}),
+        json.dumps({"auth": f"Token {token}"}),
+        f"oauth_token: {token}\n",
+        f"account=me token={token}\n",
+        f"machine example.invalid login user password {token}\n",
+    ):
+        expected = basic if "Basic" in data else token
+        assert expected in lifecycle._login_tokens(data.encode()), data
 
 
 def test_live_output_is_withheld_while_the_login_cannot_be_read(tmp_path, monkeypatch):

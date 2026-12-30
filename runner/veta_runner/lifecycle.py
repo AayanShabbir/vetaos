@@ -7,7 +7,6 @@ import os
 import queue
 import re
 import secrets
-import select
 import shutil
 import socket
 import subprocess
@@ -116,33 +115,58 @@ def _read_account_from(root: Path, relative: Path, account_field) -> str:
 def _docker_logs_capped(container_id: str, limit: int) -> str:
     try:
         proc = subprocess.Popen(
-            ["docker", "logs", container_id], stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+            ["docker", "logs", container_id], stdout=subprocess.PIPE, stderr=subprocess.PIPE
         )
     except OSError as exc:
         log(f"docker logs failed to start: {exc}")
         return ""
+    lines: "queue.Queue" = queue.Queue()
+
+    def read_lines(stream) -> None:
+        try:
+            while True:
+                line = stream.readline(limit + 1)
+                if not line:
+                    break
+                lines.put(line)
+        except (OSError, ValueError) as exc:
+            log(f"docker logs read failed: {exc}")
+        finally:
+            try:
+                stream.close()
+            except OSError:
+                pass
+            lines.put(None)
+
+    readers = [
+        threading.Thread(target=read_lines, args=(stream,), daemon=True)
+        for stream in (proc.stdout, proc.stderr)
+    ]
+    for reader in readers:
+        reader.start()
     chunks: List[bytes] = []
     total = 0
     ended = False
+    done = 0
     deadline = time.monotonic() + 60
     try:
-        fd = proc.stdout.fileno()
-        os.set_blocking(fd, False)
-        while total <= limit and time.monotonic() < deadline:
-            readable, _, _ = select.select([fd], [], [], 0.5)
-            if not readable:
-                if proc.poll() is not None:
-                    break
-                continue
-            try:
-                data = os.read(fd, min(65536, limit + 1 - total))
-            except BlockingIOError:
-                continue
-            if not data:
-                ended = True
+        while done < len(readers):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 break
-            chunks.append(data)
-            total += len(data)
+            try:
+                line = lines.get(timeout=min(0.5, remaining))
+            except queue.Empty:
+                continue
+            if line is None:
+                done += 1
+                continue
+            if total + len(line) > limit:
+                break
+            chunks.append(line)
+            total += len(line)
+        else:
+            ended = True
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -150,21 +174,39 @@ def _docker_logs_capped(container_id: str, limit: int) -> str:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
-        try:
-            proc.stdout.close()
-        except OSError:
-            pass
+        for reader in readers:
+            reader.join(timeout=1)
     data = b"".join(chunks)
     if ended and total <= limit:
         return data.decode("utf-8", "replace")
     # A cut can lie inside a login value, and half a value is not recognised: keep whole lines only.
-    return data[: data.rfind(b"\n", 0, limit) + 1].decode("utf-8", "replace") + LOG_CUT
+    return data.decode("utf-8", "replace") + LOG_CUT
 
 
 def _note_event_popped(run: "Run", item) -> None:
     if isinstance(item, tuple) and item and item[0] in ("stdout", "stderr"):
+        chunks = len(split_event_data(item[1]))
         with run.events_lock:
-            run.queued_event_chunks = max(0, run.queued_event_chunks - 1)
+            run.queued_event_chunks = max(0, run.queued_event_chunks - chunks)
+
+
+def _event_payloads(items) -> List[list]:
+    payloads = []
+    current = []
+    size = 0
+    for kind, data in items:
+        parts = split_event_data(data) if kind in ("stdout", "stderr") else [data]
+        for part in parts:
+            part_size = len(part.encode("utf-8")) + 64
+            if current and (len(current) >= 100 or size + part_size > 180 * 1024):
+                payloads.append(current)
+                current = []
+                size = 0
+            current.append((kind, part))
+            size += part_size
+    if current:
+        payloads.append(current)
+    return payloads
 
 
 def _chmod_writable_tree(root: Path) -> None:
@@ -182,20 +224,62 @@ NON_SECRET_KEYS = {"token_type", "type", "scope", "scopes", "account", "account_
                   "subscriptiontype", "ratelimittier"}
 
 
+AUTH_PREFIXES = ("bearer", "basic", "token", "api-key", "api_key", "apikey", "digest",
+                 "oauth", "oauth2", "jwt", "negotiate", "bot", "mutual", "hoba")
+SPACE_SECRET_KEYS = {"passwd", "pass", "secret", "token", "access_token", "refresh_token",
+                     "oauth_token", "api_key", "apikey", "api-key", "login"}
+
+
+def _secret_key(name: str) -> bool:
+    lower = name.lower()
+    if lower in NON_SECRET_KEYS:
+        return False
+    return (lower in SPACE_SECRET_KEYS or lower.startswith("auth")
+            or lower.endswith(("token", "key", "secret", "password", "passwd", "credential", "auth", "login")))
+
+
 def _secret_parts(text: str) -> list:
-    """The credential inside a string: x of NAME=x and of "Bearer x", and the password of an address."""
-    name, _, value = text.partition("=")
-    value = value.strip()
-    if value[:1] in ('"', "'"):
-        value = value[1:].partition(value[0])[0]
-    else:
-        value = "".join(value.split()[:1])
-    found = [] if "".join(name.split()[-1:]).lower() in NON_SECRET_KEYS else [value]
+    """Every credential inside a string: key/value pairs, auth prefixes and the login of an address."""
+    found = []
+    length = len(text)
+    for index, char in enumerate(text):
+        if char not in ("=", ":") or (char == ":" and text[index + 1:index + 3] == "//"):
+            continue
+        left = index - 1
+        while left >= 0 and text[left].isspace():
+            left -= 1
+        end = left + 1
+        while left >= 0 and (text[left].isalnum() or text[left] in "_.-"):
+            left -= 1
+        name = text[left + 1:end]
+        if not name or (char == "=" and name.lower() in NON_SECRET_KEYS) or (char == ":" and not _secret_key(name)):
+            continue
+        right = index + 1
+        while right < length and text[right].isspace():
+            right += 1
+        if right >= length:
+            continue
+        if text[right] in ('"', "'"):
+            close = text.find(text[right], right + 1)
+            value = text[right + 1:close] if close != -1 else ""
+        else:
+            stop = right
+            while stop < length and not text[stop].isspace() and text[stop] not in ",;":
+                stop += 1
+            value = text[right:stop]
+        if value:
+            found.append(value)
     words = text.split()
-    found += [word for before, word in zip(words, words[1:]) if before.lower().endswith("bearer")]
+    for before, word in zip(words, words[1:]):
+        previous = before.strip("\"',:;").lower()
+        if any(previous.endswith(prefix) for prefix in AUTH_PREFIXES) or _secret_key(previous):
+            found.append(word)
     for rest in text.split("://")[1:]:
-        user, _, password = re.split(r"[/?#\s]", rest, maxsplit=1)[0].rpartition("@")[0].partition(":")
-        found.append(password or user)
+        login = re.split(r"[/?#\s]", rest, maxsplit=1)[0].rpartition("@")[0]
+        user, sep, password = login.partition(":")
+        found.append(user)
+        if sep:
+            found.append(password)
     return [part for part in (part.strip("\"',;") for part in found) if len(part) >= 16]
 
 
@@ -760,7 +844,7 @@ class Runner:
         if cid:
             docker(["kill", cid], timeout=30)
         self._kill_proxy(run)
-        self._save_evidence(run_id, cid, run.scratch)
+        self._save_evidence(run_id, cid, run.scratch, secrets=_run_secrets(run))
         self._teardown(run)
 
     def _kill_proxy(self, run: Run) -> None:
@@ -827,7 +911,8 @@ class Runner:
                 log(f"scratch {scratch}: still present: {exc}")
 
     def _save_evidence(
-        self, run_id: str, harness_id: Optional[str], scratch: Optional[Path], reason: str = "gone"
+        self, run_id: str, harness_id: Optional[str], scratch: Optional[Path],
+        reason: str = "gone", secrets=(),
     ) -> None:
         evidence = self.evidence_dir / run_id
         try:
@@ -838,7 +923,7 @@ class Runner:
         container_log = ""
         if harness_id:
             container_log = _docker_logs_capped(harness_id, MAX_EVIDENCE_LOG_BYTES)
-        redact_words = []
+        redact_words = list(secrets or [])
         notes = []
         if scratch:
             scratch = Path(scratch)
@@ -1701,20 +1786,20 @@ class Runner:
                         line = check.as_result_line(raw)
                         if line is not None:
                             run.claude_result_line = line
-                    # before the split, so that no secret lies across two events
+                    # the whole line stays together: the sender splits it after redaction
                     text = self._live_texts(run, [raw.decode("utf-8", "replace")])[0]
-                    for chunk in split_event_data(text):
-                        with run.events_lock:
-                            if run.queued_event_chunks >= MAX_QUEUED_EVENT_CHUNKS:
-                                if not run.events_dropped:
-                                    run.events_dropped = True
-                                    log(
-                                        f"logs {event_type} for run {run.run_id}: "
-                                        "event queue is full; dropping output"
-                                    )
-                                continue
-                            run.queued_event_chunks += 1
-                        run.events_q.put((event_type, chunk))
+                    chunks = len(split_event_data(text))
+                    with run.events_lock:
+                        if run.queued_event_chunks + chunks > MAX_QUEUED_EVENT_CHUNKS:
+                            if not run.events_dropped:
+                                run.events_dropped = True
+                                log(
+                                    f"logs {event_type} for run {run.run_id}: "
+                                    "event queue is full; dropping output"
+                                )
+                            continue
+                        run.queued_event_chunks += chunks
+                    run.events_q.put((event_type, text))
             except (OSError, ValueError) as exc:
                 log(f"logs {event_type} for run {run.run_id} stopped: {exc}")
             finally:
@@ -1812,28 +1897,37 @@ class Runner:
                     return
                 # again, because the login can be renewed while an event waits in the queue
                 texts = self._live_texts(run, [data for _kind, data in batch])
-                batch = [
+                cleaned = [
                     (kind, text if kind in ("stdout", "stderr") else data)
                     for (kind, data), text in zip(batch, texts)
                 ]
-                try:
-                    status, _body = self.client.events(run.run_id, self.runner_id, batch)
-                except NetworkError as exc:
-                    log(f"events {run.run_id} unreachable: {exc}; retrying")
+                # split after redaction, so that no login value lies across two events
+                payloads = _event_payloads(cleaned)
+                retry = False
+                for payload in payloads:
+                    try:
+                        status, _body = self.client.events(run.run_id, self.runner_id, payload)
+                    except NetworkError as exc:
+                        log(f"events {run.run_id} unreachable: {exc}; retrying")
+                        self.stop_event.wait(self.cfg.heartbeat_s)
+                        retry = True
+                        break
+                    if status == 200:
+                        continue
+                    if status in (403, 404, 409):
+                        log(f"events {run.run_id} refused with {status}; stopping stream")
+                        run.events_stale = True
+                        run.events_done.set()
+                        return
+                    if status == 413:
+                        log(f"events {run.run_id} answered 413; dropping batch")
+                        break
+                    log(f"events {run.run_id} answered {status}; retrying")
                     self.stop_event.wait(self.cfg.heartbeat_s)
-                    continue
-                if status == 200:
+                    retry = True
                     break
-                if status in (403, 404, 409):
-                    log(f"events {run.run_id} refused with {status}; stopping stream")
-                    run.events_stale = True
-                    run.events_done.set()
-                    return
-                if status == 413:
-                    log(f"events {run.run_id} answered 413; dropping batch")
+                if not retry:
                     break
-                log(f"events {run.run_id} answered {status}; retrying")
-                self.stop_event.wait(self.cfg.heartbeat_s)
 
     def _wait_events(self, run: Run) -> bool:
         while True:
@@ -1921,7 +2015,8 @@ class Runner:
         except ScopeViolation as exc:
             log(f"run {run.run_id}: out_of_scope: {exc}")
             self._save_evidence(
-                run.run_id, getattr(run, "container_id", None), run.scratch, reason="out_of_scope"
+                run.run_id, getattr(run, "container_id", None), run.scratch,
+                reason="out_of_scope", secrets=_run_secrets(run),
             )
             return "failed", "out_of_scope", exit_code, None, None
         except ScopeError as exc:
@@ -2077,7 +2172,7 @@ class Runner:
         self._pop_run(run.run_id)
         run.forgotten = True
         if result is False and claimed:
-            self._save_evidence(run.run_id, run.container_id, run.scratch)
+            self._save_evidence(run.run_id, run.container_id, run.scratch, secrets=_run_secrets(run))
         if run.teardown_done:
             return
         self._teardown(run)
@@ -2090,5 +2185,5 @@ class Runner:
             run.forgotten = True
         self._pop_run(run.run_id)
         log(f"run {run.run_id}: engine no longer owns the run; keeping evidence")
-        self._save_evidence(run.run_id, run.container_id, run.scratch)
+        self._save_evidence(run.run_id, run.container_id, run.scratch, secrets=_run_secrets(run))
         self._teardown(run)

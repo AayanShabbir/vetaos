@@ -191,7 +191,7 @@ def test_one_wrong_line_makes_the_command_times_unusable_as_in_the_rust_runner(t
 
     assert read(b"1 5\n2 7\n") == [(1, 5), (2, 7)] and read(b"1024 0") == [(1024, 0)] and read(b"") == []
     for data in (b"1025 3\n", b"0 1\n1 2\n", b"1 5\n2 7\nx 3\n", b"1 5\n3 -1\n", b"1  2\n", b"1 2\n\n",
-                 b"1 5\r2 7\n", b"1 5\r\n", b"1 " + b"9" * 19 + b"\n"):
+                 b"1 5\r2 7\n", b"1 5\r\n", b"1 " + b"9" * 19 + b"\n", b"4 9 extra\n", b"5\n", b"6 4.5\n"):
         assert read(data) == [], data
 
 

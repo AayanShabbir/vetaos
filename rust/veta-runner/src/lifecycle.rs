@@ -429,41 +429,139 @@ fn split_lines(text: &str) -> impl Iterator<Item = &str> {
     .filter(|line| !line.is_empty())
 }
 
-/// The credential inside a string: x of NAME=x and of "Bearer x", and the password of an address.
+const AUTH_PREFIXES: &[&str] = &[
+    "bearer", "basic", "token", "api-key", "api_key", "apikey", "digest", "oauth", "oauth2",
+    "jwt", "negotiate", "bot", "mutual", "hoba",
+];
+const SPACE_SECRET_KEYS: &[&str] = &[
+    "passwd",
+    "pass",
+    "secret",
+    "token",
+    "access_token",
+    "refresh_token",
+    "oauth_token",
+    "api_key",
+    "apikey",
+    "api-key",
+    "login",
+];
+
+fn is_secret_key(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    if NON_SECRET_KEYS.contains(&lower.as_str()) {
+        return false;
+    }
+    SPACE_SECRET_KEYS.contains(&lower.as_str())
+        || lower.starts_with("auth")
+        || [
+            "token",
+            "key",
+            "secret",
+            "password",
+            "passwd",
+            "credential",
+            "auth",
+            "login",
+        ]
+        .iter()
+        .any(|suffix| lower.ends_with(suffix))
+}
+
+/// Every credential inside a string: key/value pairs, auth prefixes and the login of an address.
 fn secret_parts(text: &str, out: &mut Vec<String>) {
-    let mut found: Vec<&str> = Vec::new();
-    if let Some((name, value)) = text.split_once('=') {
-        let name = name.trim_matches(is_space).rsplit(is_space).next();
-        let value = value.trim_matches(is_space);
-        if !NON_SECRET_KEYS.contains(&name.unwrap_or_default().to_lowercase().as_str()) {
-            found.extend(match value.chars().next() {
-                Some(quote @ ('"' | '\'')) => value[1..].split(quote).next(),
-                _ => value.split(is_space).next(),
-            });
+    let mut found: Vec<String> = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    let length = chars.len();
+    for index in 0..length {
+        let sep = chars[index];
+        if sep != '=' && sep != ':' {
+            continue;
+        }
+        if sep == ':' && index + 2 < length && chars[index + 1] == '/' && chars[index + 2] == '/' {
+            continue;
+        }
+        let mut left = index as isize - 1;
+        while left >= 0 && is_space(chars[left as usize]) {
+            left -= 1;
+        }
+        let end = left + 1;
+        while left >= 0
+            && (chars[left as usize].is_alphanumeric()
+                || matches!(chars[left as usize], '_' | '.' | '-'))
+        {
+            left -= 1;
+        }
+        let name: String = chars[(left + 1) as usize..end as usize].iter().collect();
+        let lower_name = name.to_lowercase();
+        let allowed = if sep == '=' {
+            !name.is_empty() && !NON_SECRET_KEYS.contains(&lower_name.as_str())
+        } else {
+            is_secret_key(&name)
+        };
+        if !allowed {
+            continue;
+        }
+        let mut right = index + 1;
+        while right < length && is_space(chars[right]) {
+            right += 1;
+        }
+        if right >= length {
+            continue;
+        }
+        let value: String = if matches!(chars[right], '"' | '\'') {
+            let quote = chars[right];
+            let mut close = right + 1;
+            while close < length && chars[close] != quote {
+                close += 1;
+            }
+            if close == length {
+                String::new()
+            } else {
+                chars[right + 1..close].iter().collect()
+            }
+        } else {
+            let mut stop = right;
+            while stop < length && !is_space(chars[stop]) && !matches!(chars[stop], ',' | ';') {
+                stop += 1;
+            }
+            chars[right..stop].iter().collect()
+        };
+        if !value.is_empty() {
+            found.push(value);
         }
     }
     let words: Vec<&str> = text.split(is_space).filter(|w| !w.is_empty()).collect();
     for pair in words.windows(2) {
-        if pair[0].to_lowercase().ends_with("bearer") {
-            found.push(pair[1]);
+        let previous = pair[0]
+            .trim_matches(|c| matches!(c, '"' | '\'' | ',' | ':' | ';'))
+            .to_lowercase();
+        if AUTH_PREFIXES.iter().any(|prefix| previous.ends_with(prefix))
+            || is_secret_key(&previous)
+        {
+            found.push(pair[1].to_string());
         }
     }
     for rest in text.split("://").skip(1) {
         let host = rest.split(|c| matches!(c, '/' | '?' | '#') || is_space(c));
         let login = host.map(|part| part.rsplit_once('@')).next().flatten();
         let login = login.map_or("", |(login, _)| login);
-        found.push(match login.split_once(':') {
-            Some((user, "")) => user,
-            Some((_, password)) => password,
-            None => login,
-        });
+        match login.split_once(':') {
+            Some((user, password)) => {
+                found.push(user.to_string());
+                found.push(password.to_string());
+            }
+            None => found.push(login.to_string()),
+        }
     }
     out.extend(
         found
             .into_iter()
-            .map(|part| part.trim_matches(['"', '\'', ',', ';']))
-            .filter(|part| part.chars().count() >= 16)
-            .map(str::to_string),
+            .map(|part| {
+                part.trim_matches(['"', '\'', ',', ';'])
+                    .to_string()
+            })
+            .filter(|part| part.chars().count() >= 16),
     );
 }
 
@@ -898,11 +996,12 @@ impl Run {
         self.events_done_tx.send_replace(true);
     }
 
-    fn note_popped(&self, kind: &str) {
+    fn note_popped(&self, kind: &str, data: &str) {
         if kind == "stdout" || kind == "stderr" {
+            let chunks = split_event_data(data, 8192).len();
             self.queued_chunks
                 .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
-                    Some(n.saturating_sub(1))
+                    Some(n.saturating_sub(chunks))
                 })
                 .ok();
         }
@@ -1276,7 +1375,7 @@ impl Runner {
                 let _ = self.docker(&args, 30.0, true).await;
             }
             let scratch = self.runs_dir.join(&entry.run_id);
-            self.save_evidence(&entry.run_id, harness_cid.as_deref(), Some(&scratch))
+            self.save_evidence(&entry.run_id, harness_cid.as_deref(), Some(&scratch), &[])
                 .await;
             for (cid, _) in &entry.harness {
                 let args = vec!["rm".into(), "-f".into(), cid.clone()];
@@ -1567,7 +1666,8 @@ impl Runner {
             let _ = self.docker(&args, 30.0, false).await;
         }
         self.kill_proxy(&run).await;
-        self.save_evidence(run_id, cid.as_deref(), scratch.as_deref())
+        let secrets = self.run_secrets(&run).await;
+        self.save_evidence(run_id, cid.as_deref(), scratch.as_deref(), &secrets)
             .await;
         self.teardown(&run).await;
     }
@@ -1699,8 +1799,9 @@ impl Runner {
         run_id: &str,
         harness_id: Option<&str>,
         scratch: Option<&Path>,
+        secrets: &[String],
     ) {
-        self.save_evidence_reason(run_id, harness_id, scratch, "gone")
+        self.save_evidence_reason(run_id, harness_id, scratch, "gone", secrets)
             .await;
     }
 
@@ -1710,6 +1811,7 @@ impl Runner {
         harness_id: Option<&str>,
         scratch: Option<&Path>,
         reason_label: &str,
+        secrets: &[String],
     ) {
         let evidence = self.evidence_dir.join(run_id);
         if let Err(exc) = fs::create_dir_all(&evidence) {
@@ -1722,7 +1824,7 @@ impl Runner {
                 docker_logs_capped(&self.docker_program(), harness_id, MAX_EVIDENCE_LOG_BYTES)
                     .await;
         }
-        let mut redact_words: Vec<String> = Vec::new();
+        let mut redact_words: Vec<String> = secrets.to_vec();
         let mut notes: Vec<String> = Vec::new();
         if let Some(scratch) = scratch {
             for name in ["pass", "webgate_pass"] {
@@ -2826,7 +2928,7 @@ impl Runner {
                         continue;
                     }
                     Some(EventMsg::Data(kind, data)) => {
-                        run.note_popped(&kind);
+                        run.note_popped(&kind, &data);
                         Some((kind, data))
                     }
                     None => {
@@ -2845,7 +2947,7 @@ impl Runner {
                     } else {
                         match receiver.try_recv() {
                             Ok(EventMsg::Data(kind, data)) => {
-                                run.note_popped(&kind);
+                                run.note_popped(&kind, &data);
                                 Some((kind, data))
                             }
                             Ok(EventMsg::End) => {
@@ -2879,64 +2981,83 @@ impl Runner {
                     return;
                 }
                 // again, because the login can be renewed while an event waits in the queue
-                let texts = batch.iter().map(|(_, data)| data.clone()).collect();
-                for ((kind, data), text) in batch.iter_mut().zip(self.live_texts(&run, texts).await)
-                {
-                    if kind == "stdout" || kind == "stderr" {
-                        *data = text;
+                let texts: Vec<String> = batch.iter().map(|(_, data)| data.clone()).collect();
+                let cleaned: Vec<(String, String)> = batch
+                    .iter()
+                    .cloned()
+                    .zip(self.live_texts(&run, texts).await)
+                    .map(|((kind, data), text)| {
+                        let data = if kind == "stdout" || kind == "stderr" {
+                            text
+                        } else {
+                            data
+                        };
+                        (kind, data)
+                    })
+                    .collect();
+                // split after redaction, so that no login value lies across two events
+                let payloads = event_payloads(cleaned);
+                let mut retry = false;
+                for payload in payloads {
+                    let run_id = run.run_id.clone();
+                    let runner_id = self.runner_id.clone();
+                    let owned = payload;
+                    let answer = self
+                        .engine(move |client| {
+                            let refs: Vec<(&str, &str)> = owned
+                                .iter()
+                                .map(|(kind, data)| (kind.as_str(), data.as_str()))
+                                .collect();
+                            client.events(&run_id, &runner_id, &refs)
+                        })
+                        .await
+                        .unwrap_or_else(|exc| Err(NetworkError(exc)));
+                    match answer {
+                        Err(exc) => {
+                            log(&format!(
+                                "events {} unreachable: {exc}; retrying",
+                                run.run_id
+                            ));
+                            if self.stop_wait(self.cfg.heartbeat_s).await {
+                                run.set_done();
+                                return;
+                            }
+                            retry = true;
+                            break;
+                        }
+                        Ok((200, _)) => {}
+                        Ok((status @ (403 | 404 | 409), _)) => {
+                            log(&format!(
+                                "events {} refused with {status}; stopping stream",
+                                run.run_id
+                            ));
+                            run.events_stale.store(true, Ordering::SeqCst);
+                            run.set_done();
+                            return;
+                        }
+                        Ok((413, _)) => {
+                            log(&format!(
+                                "events {} answered 413; dropping batch",
+                                run.run_id
+                            ));
+                            break;
+                        }
+                        Ok((status, _)) => {
+                            log(&format!(
+                                "events {} answered {status}; retrying",
+                                run.run_id
+                            ));
+                            if self.stop_wait(self.cfg.heartbeat_s).await {
+                                run.set_done();
+                                return;
+                            }
+                            retry = true;
+                            break;
+                        }
                     }
                 }
-                let run_id = run.run_id.clone();
-                let runner_id = self.runner_id.clone();
-                let owned = batch.clone();
-                let answer = self
-                    .engine(move |client| {
-                        let refs: Vec<(&str, &str)> = owned
-                            .iter()
-                            .map(|(kind, data)| (kind.as_str(), data.as_str()))
-                            .collect();
-                        client.events(&run_id, &runner_id, &refs)
-                    })
-                    .await
-                    .unwrap_or_else(|exc| Err(NetworkError(exc)));
-                match answer {
-                    Err(exc) => {
-                        log(&format!(
-                            "events {} unreachable: {exc}; retrying",
-                            run.run_id
-                        ));
-                        if self.stop_wait(self.cfg.heartbeat_s).await {
-                            run.set_done();
-                            return;
-                        }
-                    }
-                    Ok((200, _)) => break,
-                    Ok((status @ (403 | 404 | 409), _)) => {
-                        log(&format!(
-                            "events {} refused with {status}; stopping stream",
-                            run.run_id
-                        ));
-                        run.events_stale.store(true, Ordering::SeqCst);
-                        run.set_done();
-                        return;
-                    }
-                    Ok((413, _)) => {
-                        log(&format!(
-                            "events {} answered 413; dropping batch",
-                            run.run_id
-                        ));
-                        break;
-                    }
-                    Ok((status, _)) => {
-                        log(&format!(
-                            "events {} answered {status}; retrying",
-                            run.run_id
-                        ));
-                        if self.stop_wait(self.cfg.heartbeat_s).await {
-                            run.set_done();
-                            return;
-                        }
-                    }
+                if !retry {
+                    break;
                 }
             }
         }
@@ -3213,11 +3334,13 @@ impl Runner {
                     let fields = run.fields.lock().await;
                     fields.container_id.clone()
                 };
+                let secrets = self.run_secrets(run).await;
                 self.save_evidence_reason(
                     &run.run_id,
                     container_id.as_deref(),
                     Some(&scratch),
                     "out_of_scope",
+                    &secrets,
                 )
                 .await;
                 return Ok((
@@ -3594,7 +3717,8 @@ impl Runner {
                 let fields = run.fields.lock().await;
                 (fields.container_id.clone(), fields.scratch.clone())
             };
-            self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref())
+            let secrets = self.run_secrets(run).await;
+            self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref(), &secrets)
                 .await;
         }
         if run.teardown_done.load(Ordering::SeqCst) {
@@ -3623,7 +3747,8 @@ impl Runner {
             let fields = run.fields.lock().await;
             (fields.container_id.clone(), fields.scratch.clone())
         };
-        self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref())
+        let secrets = self.run_secrets(run).await;
+        self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref(), &secrets)
             .await;
         self.teardown(run).await;
     }
@@ -3717,6 +3842,33 @@ fn chmod_writable_tree(root: &Path) {
     }
 }
 
+/// Splits redacted log lines into event chunks and packs them into request bodies.
+fn event_payloads(items: Vec<(String, String)>) -> Vec<Vec<(String, String)>> {
+    let mut payloads = Vec::new();
+    let mut current: Vec<(String, String)> = Vec::new();
+    let mut size = 0usize;
+    for (kind, data) in items {
+        let parts = if kind == "stdout" || kind == "stderr" {
+            split_event_data(&data, 8192)
+        } else {
+            vec![data]
+        };
+        for part in parts {
+            let part_size = part.len() + 64;
+            if !current.is_empty() && (current.len() >= 100 || size + part_size > 180 * 1024) {
+                payloads.push(std::mem::take(&mut current));
+                size = 0;
+            }
+            size += part_size;
+            current.push((kind.clone(), part));
+        }
+    }
+    if !current.is_empty() {
+        payloads.push(current);
+    }
+    payloads
+}
+
 async fn pump_logs<R: tokio::io::AsyncRead + Unpin>(
     runner: Arc<Runner>,
     run: Arc<Run>,
@@ -3745,32 +3897,31 @@ async fn pump_logs<R: tokio::io::AsyncRead + Unpin>(
             }
         }
         let text = String::from_utf8_lossy(&buffer).into_owned();
-        // before the split, so that no secret lies across two events
+        // the whole line stays together: the sender splits it after redaction
         let text = runner.live_texts(&run, vec![text]).await.concat();
-        for chunk in split_event_data(&text, 8192) {
-            let reserved = run
-                .queued_chunks
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
-                    if count >= MAX_QUEUED_EVENT_CHUNKS {
-                        None
-                    } else {
-                        Some(count + 1)
-                    }
-                })
-                .is_ok();
-            if !reserved {
-                if !run.events_dropped.swap(true, Ordering::SeqCst) {
-                    log(&format!(
-                        "logs {event_type} for run {}: event queue is full; dropping output",
-                        run.run_id
-                    ));
+        let chunks = split_event_data(&text, 8192).len();
+        let reserved = run
+            .queued_chunks
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
+                if count + chunks > MAX_QUEUED_EVENT_CHUNKS {
+                    None
+                } else {
+                    Some(count + chunks)
                 }
-                continue;
+            })
+            .is_ok();
+        if !reserved {
+            if !run.events_dropped.swap(true, Ordering::SeqCst) {
+                log(&format!(
+                    "logs {event_type} for run {}: event queue is full; dropping output",
+                    run.run_id
+                ));
             }
-            let _ = run
-                .events_tx
-                .send(EventMsg::Data(event_type.to_string(), chunk));
+            continue;
         }
+        let _ = run
+            .events_tx
+            .send(EventMsg::Data(event_type.to_string(), text));
     }
 }
 
@@ -4420,6 +4571,82 @@ mod tests {
         assert_eq!(login_tokens(mail.as_bytes()), [mail]);
     }
 
+    #[test]
+    fn more_login_value_shapes_are_found() {
+        let token = format!("{}-{}", ["more", "shapes"].join("-"), "s".repeat(20));
+        let basic = "dXNlcjpzZWNyZXR0b2tlbjEyMzQ1";
+        for data in [
+            json!({"url": format!("https://{token}:x-oauth-basic@github.com/r")}).to_string(),
+            json!({"auth": format!("Basic {basic}")}).to_string(),
+            json!({"auth": format!("Token {token}")}).to_string(),
+            format!("oauth_token: {token}\n"),
+            format!("account=me token={token}\n"),
+            format!("machine example.invalid login user password {token}\n"),
+        ] {
+            let expected = if data.contains("Basic") { basic } else { token.as_str() };
+            assert!(
+                login_tokens(data.as_bytes()).contains(&expected.to_string()),
+                "{data}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_login_renewed_after_a_long_line_was_queued_is_redacted_whole() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (runner, sent, run) = run_with_login(tmp.path()).await;
+        let token = format!("{}-{}", ["new", "login"].join("-"), "n".repeat(20));
+        let line = format!("{}{}\n", "x".repeat(8180), token);
+        pump_logs(
+            Arc::clone(&runner),
+            Arc::clone(&run),
+            line.as_bytes(),
+            "stdout",
+        )
+        .await;
+        let login = json!({"access_token": token}).to_string();
+        fs::write(tmp.path().join("creds.json"), login).unwrap();
+        run.events_tx.send(EventMsg::End).unwrap();
+        runner.event_sender(Arc::clone(&run)).await;
+        let events = sent.events.lock().unwrap();
+        let stdout: Vec<&str> = events
+            .iter()
+            .filter(|(kind, _)| kind == "stdout")
+            .map(|(_, data)| data.as_str())
+            .collect();
+        let joined: String = stdout.concat();
+        assert!(!joined.contains(&token), "{joined}");
+        assert!(joined.contains("[secret]"), "{joined}");
+        for chunk in &stdout {
+            assert!(
+                !chunk.contains(&token[..12]) && !chunk.contains(&token[12..]),
+                "{chunk}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn docker_logs_capped_keeps_stdout_and_stderr_lines_whole() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let token = format!("{}-{}", ["split", "login"].join("-"), "s".repeat(20));
+        let half = token.len() / 2;
+        let program = tmp.path().join("docker-logs");
+        fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\nprintf 'pre %s' '{}'\nprintf 'warn\\n' >&2\nprintf '%s\\n' '{}'\n",
+                &token[..half],
+                &token[half..]
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let text =
+            docker_logs_capped(&program.to_string_lossy(), "cid", MAX_EVIDENCE_LOG_BYTES).await;
+        assert!(text.contains(&token) && text.contains("warn\n"), "{text}");
+    }
+
     #[derive(Default)]
     struct Sent {
         events: std::sync::Mutex<Vec<(String, String)>>,
@@ -4486,6 +4713,43 @@ mod tests {
         }
         runner.run_secrets(&run).await;
         (Arc::new(runner), sent, run)
+    }
+
+    #[tokio::test]
+    async fn evidence_keeps_tokens_the_run_saw_earlier() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let (runner, _sent, run) = run_with_login(tmp.path()).await;
+        let token = format!("{}-{}", ["middle", "login"].join("-"), "m".repeat(20));
+        fs::write(
+            tmp.path().join("creds.json"),
+            json!({"access_token": token}).to_string(),
+        )
+        .unwrap();
+        runner.fresh_run_secrets(&run).await;
+        fs::write(tmp.path().join("creds.json"), "{}").unwrap();
+        let script = tmp.path().join("docker-evidence");
+        fs::write(&script, format!("#!/bin/sh\nprintf 'log {token}\\n'\n")).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let runner = Arc::try_unwrap(runner).ok().expect("runner is not shared");
+        let mut runner = runner;
+        runner.docker_program = script.to_string_lossy().into_owned();
+        let scratch = tmp.path().join("scratch");
+        fs::create_dir_all(&scratch).unwrap();
+        {
+            let mut fields = run.fields.lock().await;
+            fields.container_id = Some("cid".into());
+            fields.scratch = Some(scratch);
+        }
+        runner
+            .runs
+            .lock()
+            .await
+            .insert(run.run_id.clone(), Arc::clone(&run));
+        runner.handle_gone(&run.run_id).await;
+        let log =
+            fs::read_to_string(runner.evidence_dir.join(&run.run_id).join("container.log")).unwrap();
+        assert!(!log.contains(&token) && log.contains("[secret]"), "{log}");
     }
 
     #[tokio::test]
