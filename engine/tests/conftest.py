@@ -200,3 +200,37 @@ def api_env(backend, monkeypatch):
         for key in ("VETA_ENGINE_DSN", "VETA_ENGINE_DB", "VETA_ENGINE_LEDGER_DB"):
             monkeypatch.delenv(key, raising=False)
         importlib.reload(api)
+
+
+@pytest.fixture
+def live_engine(backend, monkeypatch):
+    """The engine as a separate process on the parametrized backend, reached over HTTP."""
+    from live_engine import STORE_SETTINGS, running_engine
+
+    backend.configure_env(monkeypatch)
+    settings = {key: os.environ[key] for key in STORE_SETTINGS if key in os.environ}
+    with running_engine(settings) as engine:
+        yield engine
+
+
+@pytest.fixture
+def start_engine(monkeypatch):
+    """Start an engine process on a backend (None: no store settings). A second call is a restart.
+
+    `run` is running_engine or watched_engine. The last engine stops when the test ends.
+    """
+    import contextlib
+
+    from live_engine import running_engine, store_settings
+
+    with contextlib.ExitStack() as current:
+
+        def start(backend=None, fixture=True, run=running_engine):
+            current.close()
+            if fixture:
+                monkeypatch.setenv("VETA_ENGINE_FIXTURE", "1")
+            else:
+                monkeypatch.delenv("VETA_ENGINE_FIXTURE", raising=False)
+            return current.enter_context(run(store_settings(backend) if backend else None))
+
+        yield start

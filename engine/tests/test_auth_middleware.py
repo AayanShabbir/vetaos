@@ -1,14 +1,16 @@
 import pytest
-import time
 import uuid
-from fastapi.testclient import TestClient
 from approval_support import approve_submit
-from veta_engine.api import app, store, session_service
+from live_engine import running_engine
 
 
-client = TestClient(app)
+@pytest.fixture(scope="module")
+def client():
+    """One engine for this file, on the default in-memory store."""
+    with running_engine() as engine:
+        yield engine.client
 
-def test_unauthorized_missing_token():
+def test_unauthorized_missing_token(client):
     """Requests without token must fail with 401."""
     payload = {
         "project_id": "proj-no-token",
@@ -20,7 +22,7 @@ def test_unauthorized_missing_token():
     assert resp.status_code == 401
     assert "Authentication required" in resp.json()["detail"]
 
-def test_unauthorized_invalid_unknown_token():
+def test_unauthorized_invalid_unknown_token(client):
     """Unrecognized session token must fail with 401."""
     payload = {
         "project_id": "proj-invalid-token",
@@ -46,7 +48,7 @@ def test_unauthorized_invalid_unknown_token():
     assert r2.status_code == 401
     assert "Invalid session token" in r2.json()["detail"]
 
-def test_unauthorized_expired_token():
+def test_unauthorized_expired_token(client):
     """Expired session token must fail with 401."""
     payload = {
         "project_id": "proj-expired-token",
@@ -62,7 +64,7 @@ def test_unauthorized_expired_token():
     assert resp.status_code == 401
     assert "Session token expired" in resp.json()["detail"]
 
-def test_forbidden_missing_workspace_header():
+def test_forbidden_missing_workspace_header(client):
     """Valid token without workspace header must fail with 403."""
     payload = {
         "project_id": "proj-no-ws",
@@ -78,7 +80,7 @@ def test_forbidden_missing_workspace_header():
     assert resp.status_code == 403
     assert "Workspace authorization required" in resp.json()["detail"]
 
-def test_forbidden_workspace_acl_denial():
+def test_forbidden_workspace_acl_denial(client):
     """Valid session token attempting to access workspace outside its ACL must fail with 403."""
     payload = {
         "project_id": "proj-forbidden-ws",
@@ -95,7 +97,7 @@ def test_forbidden_workspace_acl_denial():
     assert resp.status_code == 403
     assert "is not authorized for workspace" in resp.json()["detail"]
 
-def test_permitted_tokens_both_x_session_token_and_bearer():
+def test_permitted_tokens_both_x_session_token_and_bearer(client):
     """Valid tokens via X-Session-Token and Bearer in permitted workspaces succeed."""
     # 1. Bearer token
     payload_bearer = {
@@ -141,7 +143,7 @@ def test_permitted_tokens_both_x_session_token_and_bearer():
     assert data_token["principal_id"] == "worker-restricted"
     assert data_token["workspace_id"] == "ws-restricted-alpha"
 
-def test_reject_direct_task_submissions_lacking_approved_protocol_binding():
+def test_reject_direct_task_submissions_lacking_approved_protocol_binding(client):
     """
     Requirement 3: Reject direct task submissions that lack an approved protocol binding.
     """
