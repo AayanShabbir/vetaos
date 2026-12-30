@@ -1601,7 +1601,12 @@ async fn test_evidence_redacts_a_login_token_seen_earlier_in_the_run() {
         fs::write(scratch.join("work/src/a.txt"), format!("leak {seen}\n")).unwrap();
         world.config(json!({"log_lines": [format!("log {seen}")]}));
         runner
-            .save_evidence(&run_id, Some("cid"), Some(&scratch), &[first, seen.clone(), last])
+            .save_evidence(
+                &run_id,
+                Some("cid"),
+                Some(&scratch),
+                &[first, seen.clone(), last],
+            )
             .await;
         let ev = world.state_dir.join("evidence").join(&run_id);
         let log = fs::read_to_string(ev.join("container.log")).unwrap();
@@ -1907,7 +1912,9 @@ async fn test_a_login_value_inside_a_binary_file_is_refused() {
         fs::write(scratch.join("work/src/a.txt"), "a\n").unwrap();
         fs::write(scratch.join("work/src/b.bin"), new).unwrap();
         fs::write(scratch.join("credential_path"), ".fake/creds.json").unwrap();
-        runner.save_evidence("binary", None, Some(&scratch), &[]).await;
+        runner
+            .save_evidence("binary", None, Some(&scratch), &[])
+            .await;
         let patch = saved(&world, "binary", "work.patch");
         assert_eq!(patch.contains("GIT binary patch"), side == "none", "{side}");
     }

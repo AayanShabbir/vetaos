@@ -430,8 +430,20 @@ fn split_lines(text: &str) -> impl Iterator<Item = &str> {
 }
 
 const AUTH_PREFIXES: &[&str] = &[
-    "bearer", "basic", "token", "api-key", "api_key", "apikey", "digest", "oauth", "oauth2",
-    "jwt", "negotiate", "bot", "mutual", "hoba",
+    "bearer",
+    "basic",
+    "token",
+    "api-key",
+    "api_key",
+    "apikey",
+    "digest",
+    "oauth",
+    "oauth2",
+    "jwt",
+    "negotiate",
+    "bot",
+    "mutual",
+    "hoba",
 ];
 const SPACE_SECRET_KEYS: &[&str] = &[
     "passwd",
@@ -536,7 +548,9 @@ fn secret_parts(text: &str, out: &mut Vec<String>) {
         let previous = pair[0]
             .trim_matches(|c| matches!(c, '"' | '\'' | ',' | ':' | ';'))
             .to_lowercase();
-        if AUTH_PREFIXES.iter().any(|prefix| previous.ends_with(prefix))
+        if AUTH_PREFIXES
+            .iter()
+            .any(|prefix| previous.ends_with(prefix))
             || is_secret_key(&previous)
         {
             found.push(pair[1].to_string());
@@ -557,10 +571,7 @@ fn secret_parts(text: &str, out: &mut Vec<String>) {
     out.extend(
         found
             .into_iter()
-            .map(|part| {
-                part.trim_matches(['"', '\'', ',', ';'])
-                    .to_string()
-            })
+            .map(|part| part.trim_matches(['"', '\'', ',', ';']).to_string())
             .filter(|part| part.chars().count() >= 16),
     );
 }
@@ -3718,8 +3729,13 @@ impl Runner {
                 (fields.container_id.clone(), fields.scratch.clone())
             };
             let secrets = self.run_secrets(run).await;
-            self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref(), &secrets)
-                .await;
+            self.save_evidence(
+                &run.run_id,
+                container_id.as_deref(),
+                scratch.as_deref(),
+                &secrets,
+            )
+            .await;
         }
         if run.teardown_done.load(Ordering::SeqCst) {
             return Ok(());
@@ -3748,8 +3764,13 @@ impl Runner {
             (fields.container_id.clone(), fields.scratch.clone())
         };
         let secrets = self.run_secrets(run).await;
-        self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref(), &secrets)
-            .await;
+        self.save_evidence(
+            &run.run_id,
+            container_id.as_deref(),
+            scratch.as_deref(),
+            &secrets,
+        )
+        .await;
         self.teardown(run).await;
     }
 }
@@ -4583,7 +4604,11 @@ mod tests {
             format!("account=me token={token}\n"),
             format!("machine example.invalid login user password {token}\n"),
         ] {
-            let expected = if data.contains("Basic") { basic } else { token.as_str() };
+            let expected = if data.contains("Basic") {
+                basic
+            } else {
+                token.as_str()
+            };
             assert!(
                 login_tokens(data.as_bytes()).contains(&expected.to_string()),
                 "{data}"
@@ -4747,8 +4772,8 @@ mod tests {
             .await
             .insert(run.run_id.clone(), Arc::clone(&run));
         runner.handle_gone(&run.run_id).await;
-        let log =
-            fs::read_to_string(runner.evidence_dir.join(&run.run_id).join("container.log")).unwrap();
+        let log = fs::read_to_string(runner.evidence_dir.join(&run.run_id).join("container.log"))
+            .unwrap();
         assert!(!log.contains(&token) && log.contains("[secret]"), "{log}");
     }
 
