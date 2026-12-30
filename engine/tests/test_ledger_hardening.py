@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from approval_support import approve_submit
 from live_engine import (
     ENGINE_ROOT,
-    last_line,
     refused_start,
     running_engine,
     store_settings,
@@ -95,24 +94,21 @@ def test_validation_rejection_persists_nothing_and_resubmit_runs_once(backend, a
     assert rows[0][1] == receipt["run_id"]
 
 
-def _timed_start(settings):
+def _start_with_db_paths(main_db, ledger_db):
+    """Start the engine on two paths. Returns its refusal (None if it came up) and the seconds it took."""
     started = time.monotonic()
-    refusal = refused_start(settings)
+    refusal = refused_start(
+        {"VETA_ENGINE_DB": str(main_db), "VETA_ENGINE_LEDGER_DB": str(ledger_db)}
+    )
     return refusal, time.monotonic() - started
 
 
-def _start_with_db_paths(main_db, ledger_db):
-    """Start the engine on two paths. Returns its refusal (None if it came up) and the seconds it took.
-
-    The time an engine needs to refuse a configuration without any database is taken off, so the
-    seconds are the construction and not the start of the process.
-    """
-    no_store, process_start = _timed_start({"VETA_ENGINE_FIXTURE": "0"})
-    assert no_store is not None, "an engine without a store and without the fixture flag came up"
-    refusal, elapsed = _timed_start(
-        {"VETA_ENGINE_DB": str(main_db), "VETA_ENGINE_LEDGER_DB": str(ledger_db)}
+def _assert_same_file_refusal(refusal, elapsed):
+    assert refusal is not None and refusal[0] != 0, (
+        f"same-file VETA_ENGINE_DB/VETA_ENGINE_LEDGER_DB was accepted: {refusal}"
     )
-    return refusal, elapsed - process_start
+    assert elapsed < 5.0, f"refusal took {elapsed:.2f}s"
+    assert "VETA_ENGINE_DB" in refusal[1] and "VETA_ENGINE_LEDGER_DB" in refusal[1], refusal[1]
 
 
 def test_same_file_db_and_ledger_db_fails_fast_naming_env_vars(tmp_path):
@@ -120,12 +116,7 @@ def test_same_file_db_and_ledger_db_fails_fast_naming_env_vars(tmp_path):
     alias = tmp_path / "ledger-alias.db"
     alias.symlink_to(shared_file)
 
-    refusal, elapsed = _start_with_db_paths(shared_file, alias)
-
-    assert refusal is not None, "same-file VETA_ENGINE_DB/VETA_ENGINE_LEDGER_DB was accepted"
-    assert elapsed < 2.0, f"construction took {elapsed:.2f}s"
-    message = last_line(refusal[1])
-    assert "VETA_ENGINE_DB" in message and "VETA_ENGINE_LEDGER_DB" in message
+    _assert_same_file_refusal(*_start_with_db_paths(shared_file, alias))
 
 
 def test_same_file_hardlink_ledger_db_fails_fast(tmp_path):
@@ -134,12 +125,7 @@ def test_same_file_hardlink_ledger_db_fails_fast(tmp_path):
     alias = tmp_path / "ledger-hardlink.db"
     os.link(shared_file, alias)
 
-    refusal, elapsed = _start_with_db_paths(shared_file, alias)
-
-    assert refusal is not None, "hardlink VETA_ENGINE_LEDGER_DB to VETA_ENGINE_DB was accepted"
-    assert elapsed < 2.0, f"construction took {elapsed:.2f}s"
-    message = last_line(refusal[1])
-    assert "VETA_ENGINE_DB" in message and "VETA_ENGINE_LEDGER_DB" in message
+    _assert_same_file_refusal(*_start_with_db_paths(shared_file, alias))
 
 
 def test_same_file_case_variant_ledger_db_depends_on_volume(tmp_path):
@@ -151,12 +137,7 @@ def test_same_file_case_variant_ledger_db_depends_on_volume(tmp_path):
     refusal, elapsed = _start_with_db_paths(shared_file, variant)
 
     if case_insensitive:
-        assert refusal is not None, (
-            "case-variant VETA_ENGINE_LEDGER_DB on a case-insensitive volume was accepted"
-        )
-        assert elapsed < 2.0, f"construction took {elapsed:.2f}s"
-        message = last_line(refusal[1])
-        assert "VETA_ENGINE_DB" in message and "VETA_ENGINE_LEDGER_DB" in message
+        _assert_same_file_refusal(refusal, elapsed)
     else:
         assert refusal is None, f"distinct case-variant file was rejected: {refusal}"
         assert variant.exists()

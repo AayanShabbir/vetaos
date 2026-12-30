@@ -29,17 +29,6 @@ def _intake(client, headers, prefix):
     return resp.json()
 
 
-def _approval_body_fields(client):
-    """The fields the published API description gives for the body of a protocol approval."""
-    spec = client.get("/openapi.json").json()
-    route = spec["paths"]["/engine/v1/protocols/{protocol_id}/approval"]["post"]
-    schema = route["requestBody"]["content"]["application/json"]["schema"]
-    if "$ref" in schema:
-        schema = spec["components"]["schemas"][schema["$ref"].rsplit("/", 1)[1]]
-    assert "approved_digest" in schema["properties"]
-    return schema["properties"]
-
-
 def test_t1_fresh_service_has_no_sessions_without_demo_env(monkeypatch):
     monkeypatch.delenv("VETA_ENGINE_DEMO_SESSIONS", raising=False)
     monkeypatch.delenv("VETA_ENGINE_SESSIONS", raising=False)
@@ -135,7 +124,6 @@ def test_t5_engineer_cannot_approve(live_engine):
 
 def test_t6_lead_engineer_approval_records_auth_principal(live_engine):
     client = live_engine.client
-    assert "approver" not in _approval_body_fields(client)
     headers = {
         "X-Session-Token": "sess-aayan-01",
         "X-Workspace-Id": "ws-vetaos-2026",

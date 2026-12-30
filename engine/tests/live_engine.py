@@ -19,8 +19,12 @@ import httpx
 
 ENGINE_ROOT = Path(__file__).resolve().parents[1]
 STORE_SETTINGS = ("VETA_ENGINE_DSN", "VETA_ENGINE_DB", "VETA_ENGINE_LEDGER_DB")
+EXECUTED_STATES = ("running", "stopping", "succeeded", "failed")
 START_TIMEOUT_S = 60
+START_ATTEMPTS = 3
 STOP_TIMEOUT_S = 10
+_ACTIVE = set()
+_SIGTERM_INSTALLED = False
 
 
 class LiveEngine:
@@ -36,15 +40,16 @@ class LiveEngine:
 def executed_count(client, headers, protocol_id):
     """How many executions the engine shows over HTTP for a fresh database.
 
-    A run is normally in the ledger. An execution that skipped the ledger still moves its
+    Only a run that left queued counts. An execution that skipped the ledger still moves its
     protocol task out of pending, so take the larger of the two counts.
     """
     ledger = client.get("/api/ledger/runs", params={"limit": 200}, headers=headers)
     assert ledger.status_code == 200, ledger.text
     protocol = client.get(f"/engine/v1/protocols/{protocol_id}", headers=headers)
     assert protocol.status_code == 200, protocol.text
+    ran = [run for run in ledger.json()["runs"] if run["state"] in EXECUTED_STATES]
     started = [t for t in protocol.json()["tasks"] if t["status"] in ("running", "succeeded", "failed")]
-    return max(len(ledger.json()["runs"]), len(started))
+    return max(len(ran), len(started))
 
 
 def _free_port():
@@ -58,6 +63,19 @@ def _output(log):
     return log.read().decode("utf-8", errors="replace")
 
 
+def _ready_body(response):
+    """True only for the engine's own ready answer, not any 200 from a foreign server."""
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return (
+        isinstance(body, dict)
+        and body.get("status") == "ready"
+        and body.get("service") == "veta-engine"
+    )
+
+
 def _wait_until_healthy(process, engine, log):
     deadline = time.monotonic() + START_TIMEOUT_S
     last = "no answer"
@@ -69,12 +87,32 @@ def _wait_until_healthy(process, engine, log):
         try:
             response = engine.client.get("/health/ready", timeout=2)
             if response.status_code == 200:
-                return
-            last = f"{response.status_code} {response.text}"
+                if _ready_body(response):
+                    # Check again after the answer: a foreign server can answer before our
+                    # process fails to bind and exits.
+                    if process.poll() is None:
+                        return
+                    raise RuntimeError(
+                        f"engine exited with code {process.returncode} after answering healthy\n"
+                        f"{_output(log)}"
+                    )
+                last = f"foreign health body: {response.text[:200]!r}"
+            else:
+                last = f"{response.status_code} {response.text}"
         except httpx.HTTPError as exc:
             last = repr(exc)
         time.sleep(0.05)
     raise RuntimeError(f"engine not healthy after {START_TIMEOUT_S} s ({last})\n{_output(log)}")
+
+
+def _group_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def _signal_group(process, signum):
@@ -84,47 +122,96 @@ def _signal_group(process, signum):
 
 
 def _stop(process):
+    """SIGTERM the engine's process group, SIGKILL what is left, then reap it."""
+    if process.returncode is not None:
+        return  # already reaped: its pid may now belong to another process, so do not signal it
     _signal_group(process, signal.SIGTERM)
     try:
         process.wait(STOP_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         pass
-    finally:
-        _signal_group(process, signal.SIGKILL)
-        process.wait()
+    else:
+        # The leader is reaped; wait for any child a wrapper command left in its group.
+        deadline = time.monotonic() + STOP_TIMEOUT_S
+        while _group_alive(process.pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if not _group_alive(process.pid):
+            return
+    _signal_group(process, signal.SIGKILL)
+    process.wait()
+    deadline = time.monotonic() + STOP_TIMEOUT_S
+    while _group_alive(process.pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
 
 
-@contextlib.contextmanager
-def running_engine(settings=None):
-    """Start one engine with `settings` as environment variables; always stop it."""
-    port = _free_port()
-    engine = LiveEngine(f"http://127.0.0.1:{port}")
+def _on_sigterm(signum, frame):
+    # A terminated pytest must not leave its detached engine holding a port or lock.
+    for process in list(_ACTIVE):
+        _stop(process)
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+def _track(process):
+    global _SIGTERM_INSTALLED
+    if not _SIGTERM_INSTALLED:
+        with contextlib.suppress(ValueError, OSError):  # not the main thread
+            signal.signal(signal.SIGTERM, _on_sigterm)
+            _SIGTERM_INSTALLED = True
+    _ACTIVE.add(process)
+
+
+def _spawn(engine, port, settings, log):
     env = {key: value for key, value in os.environ.items() if key not in STORE_SETTINGS}
     env.update(settings or {})
     env["VETA_ENGINE_URL"] = engine.base_url
     override = os.environ.get("VETA_ENGINE_TEST_CMD")
-    if override:
-        command = shlex.split(override)
-    else:
-        command = [
-            sys.executable, "-m", "uvicorn", "veta_engine.api:app",
-            "--host", "127.0.0.1", "--port", str(port),
-        ]
-    with engine.client, tempfile.TemporaryFile() as log:
-        process = subprocess.Popen(
-            command,
-            cwd=ENGINE_ROOT,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-        try:
-            _wait_until_healthy(process, engine, log)
-            yield engine
-        finally:
-            _stop(process)
+    command = shlex.split(override) if override else [
+        sys.executable, "-m", "uvicorn", "veta_engine.api:app",
+        "--host", "127.0.0.1", "--port", str(port),
+    ]
+    return subprocess.Popen(
+        command,
+        cwd=ENGINE_ROOT,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+
+
+def _port_taken(message):
+    lowered = message.lower()
+    return "address already in use" in lowered or "eaddrinuse" in lowered
+
+
+@contextlib.contextmanager
+def running_engine(settings=None):
+    """Start one engine with `settings` as environment variables; always stop it.
+
+    A new port is tried when another process took the previous one before the engine bound it.
+    """
+    for attempt in range(START_ATTEMPTS):
+        port = _free_port()
+        engine = LiveEngine(f"http://127.0.0.1:{port}")
+        with engine.client, tempfile.TemporaryFile() as log:
+            process = _spawn(engine, port, settings, log)
+            _track(process)
+            try:
+                _wait_until_healthy(process, engine, log)
+            except RuntimeError as exc:
+                _ACTIVE.discard(process)
+                _stop(process)
+                if attempt < START_ATTEMPTS - 1 and _port_taken(str(exc)):
+                    continue
+                raise
+            try:
+                yield engine
+            finally:
+                _ACTIVE.discard(process)
+                _stop(process)
+        return
 
 
 def store_settings(backend):
@@ -148,24 +235,9 @@ def watched_engine(settings=None, probe="/health/live"):
     """
     port = _free_port()
     engine = WatchedEngine(f"http://127.0.0.1:{port}")
-    env = {key: value for key, value in os.environ.items() if key not in STORE_SETTINGS}
-    env.update(settings or {})
-    env["VETA_ENGINE_URL"] = engine.base_url
-    override = os.environ.get("VETA_ENGINE_TEST_CMD")
-    command = shlex.split(override) if override else [
-        sys.executable, "-m", "uvicorn", "veta_engine.api:app",
-        "--host", "127.0.0.1", "--port", str(port),
-    ]
     with engine.client, tempfile.TemporaryFile() as log:
-        process = subprocess.Popen(
-            command,
-            cwd=ENGINE_ROOT,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+        process = _spawn(engine, port, settings, log)
+        _track(process)
         try:
             deadline = time.monotonic() + START_TIMEOUT_S
             while True:
@@ -182,17 +254,15 @@ def watched_engine(settings=None, probe="/health/live"):
                 time.sleep(0.05)
             yield engine
         finally:
+            _ACTIVE.discard(process)
             _stop(process)
             engine.output = _output(log)
 
 
 def refused_start(settings=None):
-    """(exit code, output) of an engine that refuses to start, or None if it came up."""
+    """(exit code, output) of an engine that refuses to start, or None if it stayed up or exited 0."""
     with watched_engine(settings) as engine:
         pass
-    return None if engine.returncode is None else (engine.returncode, engine.output)
-
-
-def last_line(output):
-    lines = output.strip().splitlines()
-    return lines[-1] if lines else ""
+    if engine.returncode in (None, 0):
+        return None
+    return engine.returncode, engine.output
