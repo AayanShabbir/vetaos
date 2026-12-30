@@ -235,28 +235,27 @@ pub fn parse_command_times(data: &[u8]) -> Vec<(usize, i64)> {
     let Ok(text) = std::str::from_utf8(data) else {
         return Vec::new();
     };
-    let mut times = Vec::new();
-    for line in text.lines().take(MAX_COMMAND_TIMES) {
-        if line.len() > 64 {
-            continue;
-        }
-        let mut parts = line.split_whitespace();
-        let (Some(index), Some(seconds), None) = (parts.next(), parts.next(), parts.next()) else {
-            continue;
-        };
-        if !index.bytes().all(|byte| byte.is_ascii_digit())
-            || !seconds.bytes().all(|byte| byte.is_ascii_digit())
-        {
-            continue;
-        }
-        let (Ok(index), Ok(seconds)) = (index.parse::<usize>(), seconds.parse::<i64>()) else {
-            continue;
-        };
-        if (1..=MAX_COMMAND_TIMES).contains(&index) {
-            times.push((index, seconds));
-        }
+    if text.is_empty() {
+        return Vec::new();
     }
-    times
+    let number = |text: &str, digits: usize| {
+        let plain = text.len() <= digits && text.bytes().all(|byte| byte.is_ascii_digit());
+        plain.then(|| text.parse::<i64>().ok()).flatten()
+    };
+    // One bad line makes the whole file untrusted, as in the Python runner.
+    text.strip_suffix('\n')
+        .unwrap_or(text)
+        .split('\n')
+        .map(|line| {
+            let (index, seconds) = line.split_once(' ')?;
+            let index = number(index, 4)? as usize;
+            let seconds = number(seconds, 18)?;
+            (1..=MAX_COMMAND_TIMES)
+                .contains(&index)
+                .then_some((index, seconds))
+        })
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
 }
 
 pub fn read_command_times(results_dir: &Path) -> Vec<(usize, i64)> {
@@ -901,6 +900,7 @@ pub fn load_check_base(
     for item in items {
         names.push(item.as_str().filter(|name| !name.is_empty())?.to_string());
     }
+    names.sort();
     Some(names)
 }
 
@@ -918,6 +918,8 @@ pub fn save_check_base(
         .map_err(|exc| CheckError(format!("cannot set mode on {:?}: {exc}", CHECK_BASE_DIR)))?;
     let relative = check_base_relative(repo, base_sha, config_sha);
     let file_name = relative.rsplit('/').next().unwrap_or_default();
+    let mut names = names.to_vec();
+    names.sort();
     let body = serde_json::json!({
         "repo": repo,
         "base_sha": base_sha,

@@ -22,6 +22,7 @@ from veta_runner.scope import git_environment, git_safe_command
 MAX_JUNIT_BYTES = 1024 * 1024
 MAX_BASE_NAMES_BYTES = 1024 * 1024
 MAX_COMMAND_TIMES_BYTES = 4096
+MAX_COMMAND_TIMES = 1024
 BASE_NAMES_DIR = "check-base"
 COMMAND_TIMES_NAME = "veta-command-times"
 MAX_REPORT_BYTES = 262144
@@ -214,12 +215,11 @@ def read_command_times(results_dir) -> List[tuple]:
         log(f"command times not read: {exc}")
         return []
     times = []
-    for line in text.splitlines():
-        if not re.fullmatch(r"[0-9]+ [0-9]+", line):
+    for line in text.removesuffix("\n").split("\n") if text else []:
+        # One bad line makes the whole file untrusted, as in the Rust runner.
+        index, _, seconds = line.partition(" ")
+        if not re.fullmatch(r"[0-9]{1,4} [0-9]{1,18}", line) or not 1 <= int(index) <= MAX_COMMAND_TIMES:
             log("command times not read: malformed line")
-            return []
-        index, seconds = line.split(" ")
-        if int(index) < 1:
             return []
         times.append((int(index), int(seconds)))
     return times

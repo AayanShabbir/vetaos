@@ -367,7 +367,7 @@ def test_d1_login_swapped_for_a_link_to_a_host_file_is_not_stored_as_the_next_lo
     task = f"swap-login-link {secret_dir / 'creds.json'}" if how == "file" else f"swap-login-parent {secret_dir}"
     stack.seed(run_id, task)
     stack.start_runner()
-    assert _wait_state(stack, run_id, ("succeeded", "failed")) == "succeeded"
+    assert _wait_state(stack, run_id, ("succeeded", "failed")) == "failed"
     time.sleep(1)
     assert stack.creds.read_text() == original
     assert "HOST-ONLY" not in stack.creds.read_text()

@@ -28,7 +28,8 @@ use crate::engine::{
 use crate::hostproof;
 use crate::memory::{YoungRun, claim_allowance, read_mem_available_bytes, young_limit_bytes};
 use crate::scope::{
-    ScopeError, Snapshot, build_patch, changed_file_over, check_scope, git_capture, snapshot_tree,
+    ScopeError, Snapshot, build_patch, change_holds_value, changed_file_over, check_scope,
+    git_capture, snapshot_tree,
 };
 
 // Built on the host from runner/proxy/Dockerfile (CI or the Rig), like the Python runner's.
@@ -40,6 +41,9 @@ pub const MAX_EVIDENCE_LOG_BYTES: usize = 1024 * 1024;
 pub const MAX_CREDENTIAL_BYTES: usize = 1024 * 1024;
 pub const MAX_CHANGED_FILE_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_QUEUED_EVENT_CHUNKS: usize = 2048;
+const LOG_CUT: &str = "[log cut here: the rest is not saved]\n";
+const OUTPUT_WITHHELD: &str = "[output withheld: a login file could not be read]";
+const LOGIN_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
 pub const NOT_VERIFIED: &str = "not verified";
 pub const STOP_MARKER: &str = "STOP";
 
@@ -412,12 +416,171 @@ const NON_SECRET_KEYS: &[&str] = &[
     "ratelimittier",
 ];
 
+/// Python's str.isspace: four separators more than Rust's.
+fn is_space(c: char) -> bool {
+    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+}
+
+/// Python's str.splitlines, without the empty lines.
+fn split_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split(
+        |c| matches!(c, '\n'..='\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'),
+    )
+    .filter(|line| !line.is_empty())
+}
+
+const AUTH_PREFIXES: &[&str] = &[
+    "bearer", "basic", "token", "api-key", "api_key", "apikey", "digest", "oauth", "oauth2",
+    "jwt", "negotiate", "bot", "mutual", "hoba",
+];
+const SPACE_SECRET_KEYS: &[&str] = &[
+    "passwd",
+    "pass",
+    "secret",
+    "token",
+    "access_token",
+    "refresh_token",
+    "oauth_token",
+    "api_key",
+    "apikey",
+    "api-key",
+    "login",
+];
+
+fn is_secret_key(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    if NON_SECRET_KEYS.contains(&lower.as_str()) {
+        return false;
+    }
+    SPACE_SECRET_KEYS.contains(&lower.as_str())
+        || lower.starts_with("auth")
+        || [
+            "token",
+            "key",
+            "secret",
+            "password",
+            "passwd",
+            "credential",
+            "auth",
+            "login",
+        ]
+        .iter()
+        .any(|suffix| lower.ends_with(suffix))
+}
+
+/// Every credential inside a string: key/value pairs, auth prefixes and the login of an address.
+fn secret_parts(text: &str, out: &mut Vec<String>) {
+    let mut found: Vec<String> = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    let length = chars.len();
+    for index in 0..length {
+        let sep = chars[index];
+        if sep != '=' && sep != ':' {
+            continue;
+        }
+        if sep == ':' && index + 2 < length && chars[index + 1] == '/' && chars[index + 2] == '/' {
+            continue;
+        }
+        let mut left = index as isize - 1;
+        while left >= 0 && is_space(chars[left as usize]) {
+            left -= 1;
+        }
+        let end = left + 1;
+        while left >= 0
+            && (chars[left as usize].is_alphanumeric()
+                || matches!(chars[left as usize], '_' | '.' | '-'))
+        {
+            left -= 1;
+        }
+        let name: String = chars[(left + 1) as usize..end as usize].iter().collect();
+        let lower_name = name.to_lowercase();
+        let allowed = if sep == '=' {
+            !name.is_empty() && !NON_SECRET_KEYS.contains(&lower_name.as_str())
+        } else {
+            is_secret_key(&name)
+        };
+        if !allowed {
+            continue;
+        }
+        let mut right = index + 1;
+        while right < length && is_space(chars[right]) {
+            right += 1;
+        }
+        if right >= length {
+            continue;
+        }
+        let value: String = if matches!(chars[right], '"' | '\'') {
+            let quote = chars[right];
+            let mut close = right + 1;
+            while close < length && chars[close] != quote {
+                close += 1;
+            }
+            if close == length {
+                String::new()
+            } else {
+                chars[right + 1..close].iter().collect()
+            }
+        } else {
+            let mut stop = right;
+            while stop < length && !is_space(chars[stop]) && !matches!(chars[stop], ',' | ';') {
+                stop += 1;
+            }
+            chars[right..stop].iter().collect()
+        };
+        if !value.is_empty() {
+            found.push(value);
+        }
+    }
+    let words: Vec<&str> = text.split(is_space).filter(|w| !w.is_empty()).collect();
+    for pair in words.windows(2) {
+        let previous = pair[0]
+            .trim_matches(|c| matches!(c, '"' | '\'' | ',' | ':' | ';'))
+            .to_lowercase();
+        if AUTH_PREFIXES.iter().any(|prefix| previous.ends_with(prefix))
+            || is_secret_key(&previous)
+        {
+            found.push(pair[1].to_string());
+        }
+    }
+    for rest in text.split("://").skip(1) {
+        let host = rest.split(|c| matches!(c, '/' | '?' | '#') || is_space(c));
+        let login = host.map(|part| part.rsplit_once('@')).next().flatten();
+        let login = login.map_or("", |(login, _)| login);
+        match login.split_once(':') {
+            Some((user, password)) => {
+                found.push(user.to_string());
+                found.push(password.to_string());
+            }
+            None => found.push(login.to_string()),
+        }
+    }
+    out.extend(
+        found
+            .into_iter()
+            .map(|part| {
+                part.trim_matches(['"', '\'', ',', ';'])
+                    .to_string()
+            })
+            .filter(|part| part.chars().count() >= 16),
+    );
+}
+
 fn login_strings(value: &Value, out: &mut Vec<String>) {
     match value {
         Value::Object(map) => {
             for (key, item) in map {
                 if !NON_SECRET_KEYS.contains(&key.to_lowercase().as_str()) {
                     login_strings(item, out);
+                    continue;
+                }
+                // an "account" that is an object can hold a token; a plain name or a list of scopes cannot
+                for part in item
+                    .as_array()
+                    .map_or(std::slice::from_ref(item), Vec::as_slice)
+                {
+                    if part.is_object() {
+                        login_strings(part, out);
+                    }
                 }
             }
         }
@@ -426,12 +589,11 @@ fn login_strings(value: &Value, out: &mut Vec<String>) {
                 login_strings(item, out);
             }
         }
-        Value::String(text)
-            if text.chars().count() >= 16
-                && !text.contains('@')
-                && !text.chars().any(char::is_whitespace) =>
-        {
-            out.push(text.clone());
+        Value::String(text) => {
+            if text.chars().count() >= 16 && !text.contains('@') && !text.chars().any(is_space) {
+                out.push(text.clone());
+            }
+            secret_parts(text, out);
         }
         _ => {}
     }
@@ -443,8 +605,9 @@ fn login_tokens(data: &[u8]) -> Vec<String> {
     match serde_json::from_str::<Value>(&text) {
         Ok(value) => login_strings(&value, &mut found),
         Err(_) => {
-            for line in text.lines() {
-                let line = line.trim();
+            for line in split_lines(&text) {
+                secret_parts(line, &mut found);
+                let line = line.trim_matches(is_space);
                 if line.chars().count() >= 16 {
                     found.push(line.to_string());
                 }
@@ -494,10 +657,15 @@ fn run_credential_locations(
     found
 }
 
-fn patch_holds_secret(patch: &[u8], secrets: &[String]) -> bool {
-    secrets.iter().any(|secret| {
-        !secret.is_empty() && patch.windows(secret.len()).any(|w| w == secret.as_bytes())
-    })
+/// Longest first, so that a value is not torn by a shorter one inside it.
+fn sort_secrets(secrets: &mut Vec<String>) {
+    secrets.sort();
+    secrets.dedup();
+    secrets.sort_by_key(|secret| std::cmp::Reverse(secret.chars().count()));
+}
+
+fn is_missing(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_err_and(|exc| exc.kind() == std::io::ErrorKind::NotFound)
 }
 
 fn collect_stored_rels(
@@ -517,37 +685,41 @@ fn collect_stored_rels(
         if info.file_type().is_dir() && !info.file_type().is_symlink() {
             collect_stored_rels(stored_root, &path, home, rels);
         } else if let Ok(relative) = path.strip_prefix(stored_root)
-            && fs::symlink_metadata(home.join(relative)).is_ok()
+            && !is_missing(&home.join(relative))
         {
             rels.insert(relative.to_path_buf());
         }
     }
 }
 
+/// The home login copy and every stored login that matches it or the recorded path, and a note when that
+/// path is recorded but cannot be read.
 fn scratch_login_locations(
     scratch: &Path,
     state_dir: &Path,
-) -> Vec<(&'static str, PathBuf, PathBuf)> {
+) -> (Vec<(&'static str, PathBuf, PathBuf)>, Option<String>) {
     let home = scratch.join("home");
     if !home.is_dir() {
-        return Vec::new();
+        return (Vec::new(), None);
     }
     let mut rels: BTreeSet<PathBuf> = BTreeSet::new();
-    let marker = scratch.join("credential_path");
-    if fs::symlink_metadata(&marker).is_ok() {
-        match fs::read_to_string(&marker) {
-            Ok(text) => {
-                let relative = PathBuf::from(text.trim());
-                if !relative.as_os_str().is_empty()
-                    && relative.is_relative()
-                    && !relative
-                        .components()
-                        .any(|part| matches!(part, Component::ParentDir))
-                {
-                    rels.insert(relative);
-                }
+    let mut note = None;
+    match fs::read_to_string(scratch.join("credential_path")) {
+        Ok(text) => {
+            let relative = PathBuf::from(text.trim());
+            if !relative.as_os_str().is_empty()
+                && relative.is_relative()
+                && !relative
+                    .components()
+                    .any(|part| matches!(part, Component::ParentDir))
+            {
+                rels.insert(relative);
             }
-            Err(exc) => log(&format!("evidence: credential_path not read: {exc}")),
+        }
+        Err(exc) if exc.kind() == std::io::ErrorKind::NotFound => {}
+        Err(exc) => {
+            log(&format!("evidence: credential_path not read: {exc}"));
+            note = Some("login file not read: its recorded path is unreadable".to_string());
         }
     }
     let mut stored_roots: Vec<PathBuf> = Vec::new();
@@ -574,12 +746,10 @@ fn scratch_login_locations(
     for relative in rels {
         locations.push(("home", home.clone(), relative.clone()));
         for stored in &stored_roots {
-            if fs::symlink_metadata(stored.join(&relative)).is_ok() {
-                locations.push(("stored", stored.clone(), relative.clone()));
-            }
+            locations.push(("stored", stored.clone(), relative.clone()));
         }
     }
-    locations
+    (locations, note)
 }
 
 fn redact(text: &str, secrets: &[String]) -> String {
@@ -705,6 +875,7 @@ pub struct RunFields {
     stored_cred_path: Option<PathBuf>,
     cred_before: Option<String>,
     secrets: Option<Vec<String>>,
+    login_retry_at: Option<tokio::time::Instant>,
     network_name: Option<String>,
     proxy_id: Option<String>,
     container_id: Option<String>,
@@ -825,11 +996,12 @@ impl Run {
         self.events_done_tx.send_replace(true);
     }
 
-    fn note_popped(&self, kind: &str) {
+    fn note_popped(&self, kind: &str, data: &str) {
         if kind == "stdout" || kind == "stderr" {
+            let chunks = split_event_data(data, 8192).len();
             self.queued_chunks
                 .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
-                    Some(n.saturating_sub(1))
+                    Some(n.saturating_sub(chunks))
                 })
                 .ok();
         }
@@ -1203,7 +1375,7 @@ impl Runner {
                 let _ = self.docker(&args, 30.0, true).await;
             }
             let scratch = self.runs_dir.join(&entry.run_id);
-            self.save_evidence(&entry.run_id, harness_cid.as_deref(), Some(&scratch))
+            self.save_evidence(&entry.run_id, harness_cid.as_deref(), Some(&scratch), &[])
                 .await;
             for (cid, _) in &entry.harness {
                 let args = vec!["rm".into(), "-f".into(), cid.clone()];
@@ -1494,7 +1666,8 @@ impl Runner {
             let _ = self.docker(&args, 30.0, false).await;
         }
         self.kill_proxy(&run).await;
-        self.save_evidence(run_id, cid.as_deref(), scratch.as_deref())
+        let secrets = self.run_secrets(&run).await;
+        self.save_evidence(run_id, cid.as_deref(), scratch.as_deref(), &secrets)
             .await;
         self.teardown(&run).await;
     }
@@ -1626,8 +1799,9 @@ impl Runner {
         run_id: &str,
         harness_id: Option<&str>,
         scratch: Option<&Path>,
+        secrets: &[String],
     ) {
-        self.save_evidence_reason(run_id, harness_id, scratch, "gone")
+        self.save_evidence_reason(run_id, harness_id, scratch, "gone", secrets)
             .await;
     }
 
@@ -1637,6 +1811,7 @@ impl Runner {
         harness_id: Option<&str>,
         scratch: Option<&Path>,
         reason_label: &str,
+        secrets: &[String],
     ) {
         let evidence = self.evidence_dir.join(run_id);
         if let Err(exc) = fs::create_dir_all(&evidence) {
@@ -1649,7 +1824,7 @@ impl Runner {
                 docker_logs_capped(&self.docker_program(), harness_id, MAX_EVIDENCE_LOG_BYTES)
                     .await;
         }
-        let mut redact_words: Vec<String> = Vec::new();
+        let mut redact_words: Vec<String> = secrets.to_vec();
         let mut notes: Vec<String> = Vec::new();
         if let Some(scratch) = scratch {
             for name in ["pass", "webgate_pass"] {
@@ -1671,7 +1846,9 @@ impl Runner {
                     }
                 }
             }
-            for (label, root, relative) in scratch_login_locations(scratch, &self.state_dir) {
+            let (locations, path_note) = scratch_login_locations(scratch, &self.state_dir);
+            notes.extend(path_note);
+            for (label, root, relative) in locations {
                 let (tokens, note) = self
                     .read_login_tokens(&root, &relative, label, run_id, label == "home")
                     .await;
@@ -1683,9 +1860,7 @@ impl Runner {
                 }
             }
         }
-        redact_words.sort();
-        redact_words.dedup();
-        redact_words.sort_by_key(|word| std::cmp::Reverse(word.chars().count()));
+        sort_secrets(&mut redact_words);
         if !notes.is_empty() {
             container_log =
                 String::from("container.log not saved: a login file could not be read\n");
@@ -1726,13 +1901,16 @@ impl Runner {
                 let host_clone = git_host.clone();
                 let index = scratch.join("evidence.index");
                 let outcome = tokio::task::spawn_blocking(move || {
-                    build_patch(&work_clone, &index, Some(&host_clone))
+                    let git_dir = Some(host_clone.as_path());
+                    let patch = build_patch(&work_clone, &index, git_dir)?;
+                    change_holds_value(&work_clone, &index, &patch, &redact_words, git_dir)
+                        .map(|holds_secret| (patch, holds_secret))
                 })
                 .await;
                 match outcome {
-                    Ok(Ok(patch)) => {
+                    Ok(Ok((patch, holds_secret))) => {
                         if !patch.is_empty() {
-                            let write = if patch_holds_secret(&patch, &redact_words) {
+                            let write = if holds_secret {
                                 log(&format!(
                                     "evidence {run_id}: work.patch not saved: secret value found"
                                 ));
@@ -2305,15 +2483,17 @@ impl Runner {
                 )),
             }
         }
-        found.sort();
-        found.dedup();
-        found.sort_by_key(|secret| std::cmp::Reverse(secret.chars().count()));
+        sort_secrets(&mut found);
         run.fields.lock().await.secrets = Some(found.clone());
         found
     }
 
-    async fn fresh_run_secrets(&self, run: &Arc<Run>) -> Vec<String> {
-        let mut found = self.run_secrets(run).await;
+    /// Run secrets plus the login tokens the home and stored files hold now, and a note when one of the
+    /// files exists and could not be read.
+    async fn fresh_run_secrets(&self, run: &Arc<Run>) -> (Vec<String>, Option<String>) {
+        self.run_secrets(run).await;
+        let mut found = Vec::new();
+        let mut unread = None;
         let (home_cred_path, home, stored_cred_path) = {
             let fields = run.fields.lock().await;
             (
@@ -2327,19 +2507,39 @@ impl Runner {
             home.as_deref(),
             stored_cred_path.as_deref(),
         ) {
-            match read_login_file(&root, &relative) {
-                Ok(tokens) => found.extend(tokens),
-                Err(exc) => log(&format!(
-                    "run {}: {label} login file not read for redaction: {}",
-                    run.run_id,
-                    login_error_name(&exc)
-                )),
-            }
+            let (tokens, note) = self
+                .read_login_tokens(
+                    &root,
+                    Path::new(&relative),
+                    label,
+                    &run.run_id,
+                    label == "home",
+                )
+                .await;
+            found.extend(tokens);
+            unread = unread.or(note);
         }
-        found.sort();
-        found.dedup();
-        found.sort_by_key(|secret| std::cmp::Reverse(secret.chars().count()));
-        found
+        // a value seen once stays: the log pumps and the sender share this list
+        let mut fields = run.fields.lock().await;
+        let secrets = fields.secrets.get_or_insert_default();
+        secrets.extend(found);
+        sort_secrets(secrets);
+        (secrets.clone(), unread)
+    }
+
+    /// The texts without any login value the files hold now; nothing of them while a file cannot be read.
+    async fn live_texts(&self, run: &Arc<Run>, texts: Vec<String>) -> Vec<String> {
+        let retry_at = run.fields.lock().await.login_retry_at;
+        if retry_at.is_none_or(|at| tokio::time::Instant::now() >= at) {
+            let (secrets, unread) = self.fresh_run_secrets(run).await;
+            if unread.is_none() {
+                return texts.iter().map(|text| redact(text, &secrets)).collect();
+            }
+            // not one helper container per line
+            run.fields.lock().await.login_retry_at =
+                Some(tokio::time::Instant::now() + LOGIN_RETRY);
+        }
+        vec![OUTPUT_WITHHELD.to_string(); texts.len()]
     }
 
     async fn account_matches(&self, run: &Arc<Run>, module: &Module) -> bool {
@@ -2616,7 +2816,7 @@ impl Runner {
         Ok(cid)
     }
 
-    async fn start_logs(&self, run: &Arc<Run>, cid: &str) -> Result<(), RunnerError> {
+    async fn start_logs(self: &Arc<Self>, run: &Arc<Run>, cid: &str) -> Result<(), RunnerError> {
         let mut command = Command::new(&self.docker_program);
         command
             .args(["logs", "--follow", cid])
@@ -2630,21 +2830,15 @@ impl Runner {
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         run.fields.lock().await.logs_child = Some(child);
-        let secrets = self.run_secrets(run).await;
+        self.run_secrets(run).await;
         let mut tasks = Vec::new();
         if let Some(stdout) = stdout {
-            let run_clone = Arc::clone(run);
-            let secrets_clone = secrets.clone();
-            tasks.push(tokio::spawn(async move {
-                pump_logs(run_clone, stdout, "stdout", secrets_clone).await;
-            }));
+            let (runner, run) = (Arc::clone(self), Arc::clone(run));
+            tasks.push(tokio::spawn(pump_logs(runner, run, stdout, "stdout")));
         }
         if let Some(stderr) = stderr {
-            let run_clone = Arc::clone(run);
-            let secrets_clone = secrets;
-            tasks.push(tokio::spawn(async move {
-                pump_logs(run_clone, stderr, "stderr", secrets_clone).await;
-            }));
+            let (runner, run) = (Arc::clone(self), Arc::clone(run));
+            tasks.push(tokio::spawn(pump_logs(runner, run, stderr, "stderr")));
         }
         run.fields.lock().await.logs_tasks = tasks;
         Ok(())
@@ -2734,7 +2928,7 @@ impl Runner {
                         continue;
                     }
                     Some(EventMsg::Data(kind, data)) => {
-                        run.note_popped(&kind);
+                        run.note_popped(&kind, &data);
                         Some((kind, data))
                     }
                     None => {
@@ -2753,7 +2947,7 @@ impl Runner {
                     } else {
                         match receiver.try_recv() {
                             Ok(EventMsg::Data(kind, data)) => {
-                                run.note_popped(&kind);
+                                run.note_popped(&kind, &data);
                                 Some((kind, data))
                             }
                             Ok(EventMsg::End) => {
@@ -2786,57 +2980,84 @@ impl Runner {
                     run.set_done();
                     return;
                 }
-                let run_id = run.run_id.clone();
-                let runner_id = self.runner_id.clone();
-                let owned = batch.clone();
-                let answer = self
-                    .engine(move |client| {
-                        let refs: Vec<(&str, &str)> = owned
-                            .iter()
-                            .map(|(kind, data)| (kind.as_str(), data.as_str()))
-                            .collect();
-                        client.events(&run_id, &runner_id, &refs)
+                // again, because the login can be renewed while an event waits in the queue
+                let texts: Vec<String> = batch.iter().map(|(_, data)| data.clone()).collect();
+                let cleaned: Vec<(String, String)> = batch
+                    .iter()
+                    .cloned()
+                    .zip(self.live_texts(&run, texts).await)
+                    .map(|((kind, data), text)| {
+                        let data = if kind == "stdout" || kind == "stderr" {
+                            text
+                        } else {
+                            data
+                        };
+                        (kind, data)
                     })
-                    .await
-                    .unwrap_or_else(|exc| Err(NetworkError(exc)));
-                match answer {
-                    Err(exc) => {
-                        log(&format!(
-                            "events {} unreachable: {exc}; retrying",
-                            run.run_id
-                        ));
-                        if self.stop_wait(self.cfg.heartbeat_s).await {
+                    .collect();
+                // split after redaction, so that no login value lies across two events
+                let payloads = event_payloads(cleaned);
+                let mut retry = false;
+                for payload in payloads {
+                    let run_id = run.run_id.clone();
+                    let runner_id = self.runner_id.clone();
+                    let owned = payload;
+                    let answer = self
+                        .engine(move |client| {
+                            let refs: Vec<(&str, &str)> = owned
+                                .iter()
+                                .map(|(kind, data)| (kind.as_str(), data.as_str()))
+                                .collect();
+                            client.events(&run_id, &runner_id, &refs)
+                        })
+                        .await
+                        .unwrap_or_else(|exc| Err(NetworkError(exc)));
+                    match answer {
+                        Err(exc) => {
+                            log(&format!(
+                                "events {} unreachable: {exc}; retrying",
+                                run.run_id
+                            ));
+                            if self.stop_wait(self.cfg.heartbeat_s).await {
+                                run.set_done();
+                                return;
+                            }
+                            retry = true;
+                            break;
+                        }
+                        Ok((200, _)) => {}
+                        Ok((status @ (403 | 404 | 409), _)) => {
+                            log(&format!(
+                                "events {} refused with {status}; stopping stream",
+                                run.run_id
+                            ));
+                            run.events_stale.store(true, Ordering::SeqCst);
                             run.set_done();
                             return;
                         }
-                    }
-                    Ok((200, _)) => break,
-                    Ok((status @ (403 | 404 | 409), _)) => {
-                        log(&format!(
-                            "events {} refused with {status}; stopping stream",
-                            run.run_id
-                        ));
-                        run.events_stale.store(true, Ordering::SeqCst);
-                        run.set_done();
-                        return;
-                    }
-                    Ok((413, _)) => {
-                        log(&format!(
-                            "events {} answered 413; dropping batch",
-                            run.run_id
-                        ));
-                        break;
-                    }
-                    Ok((status, _)) => {
-                        log(&format!(
-                            "events {} answered {status}; retrying",
-                            run.run_id
-                        ));
-                        if self.stop_wait(self.cfg.heartbeat_s).await {
-                            run.set_done();
-                            return;
+                        Ok((413, _)) => {
+                            log(&format!(
+                                "events {} answered 413; dropping batch",
+                                run.run_id
+                            ));
+                            break;
+                        }
+                        Ok((status, _)) => {
+                            log(&format!(
+                                "events {} answered {status}; retrying",
+                                run.run_id
+                            ));
+                            if self.stop_wait(self.cfg.heartbeat_s).await {
+                                run.set_done();
+                                return;
+                            }
+                            retry = true;
+                            break;
                         }
                     }
+                }
+                if !retry {
+                    break;
                 }
             }
         }
@@ -2880,15 +3101,14 @@ impl Runner {
         run_id: &str,
         open_private: bool,
     ) -> (Vec<String>, Option<String>) {
-        if fs::symlink_metadata(root.join(relative)).is_err() {
-            return (Vec::new(), None);
-        }
         let relative_text = relative.to_string_lossy().into_owned();
         for attempt in 0..2 {
             match read_login_file(root, &relative_text) {
                 Ok(tokens) => return (tokens, None),
+                // only "no such file" (os error 2) means that there is no login file
+                Err(exc) if exc.0.ends_with("(os error 2)") => return (Vec::new(), None),
                 Err(exc) => {
-                    if attempt == 0 && open_private && exc.0.contains("os error 13") {
+                    if attempt == 0 && open_private {
                         if let Err(open_exc) = self
                             .open_login_to_runner(run_id, root, &relative_text)
                             .await
@@ -3114,11 +3334,13 @@ impl Runner {
                     let fields = run.fields.lock().await;
                     fields.container_id.clone()
                 };
+                let secrets = self.run_secrets(run).await;
                 self.save_evidence_reason(
                     &run.run_id,
                     container_id.as_deref(),
                     Some(&scratch),
                     "out_of_scope",
+                    &secrets,
                 )
                 .await;
                 return Ok((
@@ -3187,11 +3409,23 @@ impl Runner {
                 ));
             }
         }
+        let (secrets, unread) = self.fresh_run_secrets(run).await;
+        if let Some(note) = unread {
+            log(&format!("run {}: login_unreadable: {note}", run.run_id));
+            return Ok((
+                "failed".into(),
+                Some("login_unreadable".into()),
+                exit_code,
+                None,
+                None,
+            ));
+        }
         let work_clone = work.clone();
         let host_clone = git_host.clone();
         let index = scratch.join("patch.index");
+        let index_clone = index.clone();
         let patch_result = tokio::task::spawn_blocking(move || {
-            build_patch(&work_clone, &index, Some(&host_clone))
+            build_patch(&work_clone, &index_clone, Some(&host_clone))
         })
         .await
         .map_err(|exc| RunnerError::Other(exc.to_string()))?;
@@ -3238,11 +3472,30 @@ impl Runner {
                 ));
             }
         };
-        let secrets = self.fresh_run_secrets(run).await;
-        if secrets
-            .iter()
-            .any(|secret| !secret.is_empty() && patch_text.contains(secret.as_str()))
-        {
+        let patch_clone = patch_text.clone();
+        let searched = tokio::task::spawn_blocking(move || {
+            let patch = patch_clone.as_bytes();
+            change_holds_value(&work, &index, patch, &secrets, Some(&git_host))
+        })
+        .await
+        .map_err(|exc| RunnerError::Other(exc.to_string()))?;
+        let holds_secret = match searched {
+            Ok(holds_secret) => holds_secret,
+            Err(exc) => {
+                log(&format!(
+                    "run {}: changed files not searched for login values: {exc}",
+                    run.run_id
+                ));
+                return Ok((
+                    "failed".into(),
+                    Some("runner_error".into()),
+                    exit_code,
+                    None,
+                    None,
+                ));
+            }
+        };
+        if holds_secret {
             log(&format!("run {}: secret_in_patch", run.run_id));
             return Ok((
                 "failed".into(),
@@ -3275,6 +3528,19 @@ impl Runner {
         report: Option<&str>,
         usage: Option<&serde_json::Map<String, Value>>,
     ) -> Option<bool> {
+        let (mut outcome, mut code) = (outcome, code);
+        let (mut patch, mut patch_sha256) = (patch, patch_sha256);
+        let mut clean_report = None;
+        if let Some(report) = report {
+            let (secrets, unread) = self.fresh_run_secrets(run).await;
+            if let Some(note) = unread {
+                log(&format!("run {}: login_unreadable: {note}", run.run_id));
+                (outcome, code) = ("failed", Some("login_unreadable"));
+                (patch, patch_sha256) = (None, None);
+            } else {
+                clean_report = Some(redact(report, &secrets));
+            }
+        }
         let mut payload = serde_json::Map::new();
         payload.insert("runner_id".into(), Value::String(self.runner_id.clone()));
         payload.insert("outcome".into(), Value::String(outcome.into()));
@@ -3298,9 +3564,8 @@ impl Runner {
                 .map(|v| Value::String(v.into()))
                 .unwrap_or(Value::Null),
         );
-        if let Some(report) = report {
-            let secrets = self.run_secrets(run).await;
-            payload.insert("report".into(), Value::String(redact(report, &secrets)));
+        if let Some(report) = clean_report {
+            payload.insert("report".into(), Value::String(report));
         }
         if let Some(usage) = usage {
             payload.insert("usage".into(), Value::Object(usage.clone()));
@@ -3452,7 +3717,8 @@ impl Runner {
                 let fields = run.fields.lock().await;
                 (fields.container_id.clone(), fields.scratch.clone())
             };
-            self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref())
+            let secrets = self.run_secrets(run).await;
+            self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref(), &secrets)
                 .await;
         }
         if run.teardown_done.load(Ordering::SeqCst) {
@@ -3481,7 +3747,8 @@ impl Runner {
             let fields = run.fields.lock().await;
             (fields.container_id.clone(), fields.scratch.clone())
         };
-        self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref())
+        let secrets = self.run_secrets(run).await;
+        self.save_evidence(&run.run_id, container_id.as_deref(), scratch.as_deref(), &secrets)
             .await;
         self.teardown(run).await;
     }
@@ -3575,11 +3842,38 @@ fn chmod_writable_tree(root: &Path) {
     }
 }
 
+/// Splits redacted log lines into event chunks and packs them into request bodies.
+fn event_payloads(items: Vec<(String, String)>) -> Vec<Vec<(String, String)>> {
+    let mut payloads = Vec::new();
+    let mut current: Vec<(String, String)> = Vec::new();
+    let mut size = 0usize;
+    for (kind, data) in items {
+        let parts = if kind == "stdout" || kind == "stderr" {
+            split_event_data(&data, 8192)
+        } else {
+            vec![data]
+        };
+        for part in parts {
+            let part_size = part.len() + 64;
+            if !current.is_empty() && (current.len() >= 100 || size + part_size > 180 * 1024) {
+                payloads.push(std::mem::take(&mut current));
+                size = 0;
+            }
+            size += part_size;
+            current.push((kind.clone(), part));
+        }
+    }
+    if !current.is_empty() {
+        payloads.push(current);
+    }
+    payloads
+}
+
 async fn pump_logs<R: tokio::io::AsyncRead + Unpin>(
+    runner: Arc<Runner>,
     run: Arc<Run>,
     reader: R,
     event_type: &'static str,
-    secrets: Vec<String>,
 ) {
     let mut reader = BufReader::new(reader);
     let mut buffer: Vec<u8> = Vec::new();
@@ -3603,32 +3897,50 @@ async fn pump_logs<R: tokio::io::AsyncRead + Unpin>(
             }
         }
         let text = String::from_utf8_lossy(&buffer).into_owned();
-        let text = redact(&text, &secrets);
-        for chunk in split_event_data(&text, 8192) {
-            let reserved = run
-                .queued_chunks
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
-                    if count >= MAX_QUEUED_EVENT_CHUNKS {
-                        None
-                    } else {
-                        Some(count + 1)
-                    }
-                })
-                .is_ok();
-            if !reserved {
-                if !run.events_dropped.swap(true, Ordering::SeqCst) {
-                    log(&format!(
-                        "logs {event_type} for run {}: event queue is full; dropping output",
-                        run.run_id
-                    ));
+        // the whole line stays together: the sender splits it after redaction
+        let text = runner.live_texts(&run, vec![text]).await.concat();
+        let chunks = split_event_data(&text, 8192).len();
+        let reserved = run
+            .queued_chunks
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
+                if count + chunks > MAX_QUEUED_EVENT_CHUNKS {
+                    None
+                } else {
+                    Some(count + chunks)
                 }
-                continue;
+            })
+            .is_ok();
+        if !reserved {
+            if !run.events_dropped.swap(true, Ordering::SeqCst) {
+                log(&format!(
+                    "logs {event_type} for run {}: event queue is full; dropping output",
+                    run.run_id
+                ));
             }
-            let _ = run
-                .events_tx
-                .send(EventMsg::Data(event_type.to_string(), chunk));
+            continue;
         }
+        let _ = run
+            .events_tx
+            .send(EventMsg::Data(event_type.to_string(), text));
     }
+}
+
+/// Hands on whole lines only, so that no output of the other stream lands inside a login value. More than
+/// `limit` bytes are not read; the extra byte tells the caller that there was more.
+fn read_log_lines<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
+    stream: R,
+    limit: usize,
+    tx: mpsc::UnboundedSender<Vec<u8>>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut reader = BufReader::new(stream.take(limit as u64 + 1));
+        let mut line = Vec::new();
+        while matches!(reader.read_until(b'\n', &mut line).await, Ok(read) if read > 0) {
+            if tx.send(std::mem::take(&mut line)).is_err() {
+                break;
+            }
+        }
+    })
 }
 
 async fn docker_logs_capped(program: &str, container_id: &str, limit: usize) -> String {
@@ -3648,63 +3960,33 @@ async fn docker_logs_capped(program: &str, container_id: &str, limit: usize) -> 
     };
     let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
     let mut readers = Vec::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        let tx = tx.clone();
-        readers.push(tokio::spawn(async move {
-            let mut buffer = [0u8; 65536];
-            loop {
-                match stdout.read(&mut buffer).await {
-                    Ok(0) | Err(_) => break,
-                    Ok(read) => {
-                        if tx.send(buffer[..read].to_vec()).is_err() {
-                            break;
-                        }
-                    }
-                }
-            }
-        }));
+    if let Some(stdout) = child.stdout.take() {
+        readers.push(read_log_lines(stdout, limit, tx.clone()));
     }
-    if let Some(mut stderr) = child.stderr.take() {
-        let tx = tx.clone();
-        readers.push(tokio::spawn(async move {
-            let mut buffer = [0u8; 65536];
-            loop {
-                match stderr.read(&mut buffer).await {
-                    Ok(0) | Err(_) => break,
-                    Ok(read) => {
-                        if tx.send(buffer[..read].to_vec()).is_err() {
-                            break;
-                        }
-                    }
-                }
-            }
-        }));
+    if let Some(stderr) = child.stderr.take() {
+        readers.push(read_log_lines(stderr, limit, tx.clone()));
     }
     drop(tx);
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
     let mut data: Vec<u8> = Vec::new();
-    let mut total = 0usize;
-    while total < limit {
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() {
-            break;
+    let ended = loop {
+        match tokio::time::timeout_at(deadline, rx.recv()).await {
+            Ok(Some(line)) if data.len() + line.len() <= limit => data.extend(line),
+            Ok(None) => break true,
+            // A cut can lie inside a login value, and half a value is not recognised: no part of that line.
+            Ok(Some(_)) | Err(_) => break false,
         }
-        match tokio::time::timeout(remaining, rx.recv()).await {
-            Ok(Some(chunk)) => {
-                let take = chunk.len().min(limit - total);
-                data.extend_from_slice(&chunk[..take]);
-                total += take;
-            }
-            Ok(None) => break,
-            Err(_) => break,
-        }
-    }
+    };
     let _ = child.kill().await;
     let _ = child.wait().await;
     for reader in readers {
         reader.abort();
     }
-    String::from_utf8_lossy(&data).into_owned()
+    let mut text = String::from_utf8_lossy(&data).into_owned();
+    if !ended {
+        text.push_str(LOG_CUT);
+    }
+    text
 }
 
 fn string_list(value: Option<&Value>) -> Vec<String> {
@@ -4149,11 +4431,12 @@ impl Runner {
             }
             (exit3, junit3)
         };
+        // A result file that is missing or not usable counts like a lost old test (pass 2) or a failed test (pass 3).
         let (outcome, code, report) = check::outcome_for(
-            &base_names,
+            &[base_names, junit2.missing].concat(),
             &junit2.passing,
             exit3 as i32,
-            &junit3.failing,
+            &[junit3.failing, junit3.missing].concat(),
             junit3.total,
             tests_changed,
             &changed,
@@ -4259,6 +4542,263 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("urandom");
         assert!(read_random(&missing, 32).is_err());
+    }
+
+    #[test]
+    fn login_values_inside_other_strings_are_found() {
+        let token = format!("{}-{}", ["made", "up"].join("-"), "v".repeat(20));
+        for data in [
+            format!("API_KEY={token}\n"),
+            format!("export API_KEY = '{token}' # note\n"),
+            format!("AUTH=\"Bearer {token}\"\n"),
+            format!("Authorization: bearer {token}\n"),
+            format!("https://user:{token}@example.invalid/x\n"),
+            format!("{token}\r{}", "w".repeat(20)),
+            json!({"auth": format!("Bearer {token}")}).to_string(),
+            json!({"account": {"access_token": token}}).to_string(),
+            json!({"account": [{"id": 1, "key": token}]}).to_string(),
+            json!({"url": format!("https://user:{token}@example.invalid")}).to_string(),
+        ] {
+            assert!(login_tokens(data.as_bytes()).contains(&token), "{data}");
+        }
+        let plain = json!({
+            "account": "someone.long@example.invalid",
+            "scopes": ["repository:read:everything"],
+            "name": "a".repeat(20),
+        });
+        assert!(login_tokens(plain.to_string().as_bytes()).is_empty());
+        let mail = "email=a.b@example.invalid";
+        assert_eq!(login_tokens(mail.as_bytes()), [mail]);
+    }
+
+    #[test]
+    fn more_login_value_shapes_are_found() {
+        let token = format!("{}-{}", ["more", "shapes"].join("-"), "s".repeat(20));
+        let basic = "dXNlcjpzZWNyZXR0b2tlbjEyMzQ1";
+        for data in [
+            json!({"url": format!("https://{token}:x-oauth-basic@github.com/r")}).to_string(),
+            json!({"auth": format!("Basic {basic}")}).to_string(),
+            json!({"auth": format!("Token {token}")}).to_string(),
+            format!("oauth_token: {token}\n"),
+            format!("account=me token={token}\n"),
+            format!("machine example.invalid login user password {token}\n"),
+        ] {
+            let expected = if data.contains("Basic") { basic } else { token.as_str() };
+            assert!(
+                login_tokens(data.as_bytes()).contains(&expected.to_string()),
+                "{data}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_login_renewed_after_a_long_line_was_queued_is_redacted_whole() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (runner, sent, run) = run_with_login(tmp.path()).await;
+        let token = format!("{}-{}", ["new", "login"].join("-"), "n".repeat(20));
+        let line = format!("{}{}\n", "x".repeat(8180), token);
+        pump_logs(
+            Arc::clone(&runner),
+            Arc::clone(&run),
+            line.as_bytes(),
+            "stdout",
+        )
+        .await;
+        let login = json!({"access_token": token}).to_string();
+        fs::write(tmp.path().join("creds.json"), login).unwrap();
+        run.events_tx.send(EventMsg::End).unwrap();
+        runner.event_sender(Arc::clone(&run)).await;
+        let events = sent.events.lock().unwrap();
+        let stdout: Vec<&str> = events
+            .iter()
+            .filter(|(kind, _)| kind == "stdout")
+            .map(|(_, data)| data.as_str())
+            .collect();
+        let joined: String = stdout.concat();
+        assert!(!joined.contains(&token), "{joined}");
+        assert!(joined.contains("[secret]"), "{joined}");
+        for chunk in &stdout {
+            assert!(
+                !chunk.contains(&token[..12]) && !chunk.contains(&token[12..]),
+                "{chunk}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn docker_logs_capped_keeps_stdout_and_stderr_lines_whole() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let token = format!("{}-{}", ["split", "login"].join("-"), "s".repeat(20));
+        let half = token.len() / 2;
+        let program = tmp.path().join("docker-logs");
+        fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\nprintf 'pre %s' '{}'\nprintf 'warn\\n' >&2\nprintf '%s\\n' '{}'\n",
+                &token[..half],
+                &token[half..]
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let text =
+            docker_logs_capped(&program.to_string_lossy(), "cid", MAX_EVIDENCE_LOG_BYTES).await;
+        assert!(text.contains(&token) && text.contains("warn\n"), "{text}");
+    }
+
+    #[derive(Default)]
+    struct Sent {
+        events: std::sync::Mutex<Vec<(String, String)>>,
+        finish: std::sync::Mutex<Vec<Value>>,
+    }
+
+    impl EngineApi for Sent {
+        fn claim(&self, _: &str, _: bool, _: bool) -> Result<(u16, Value), NetworkError> {
+            unreachable!()
+        }
+        fn heartbeat(
+            &self,
+            _: &str,
+            _: &[(String, String)],
+            _: Option<&BTreeMap<String, String>>,
+        ) -> Result<(u16, Value), NetworkError> {
+            unreachable!()
+        }
+        fn events(
+            &self,
+            _: &str,
+            _: &str,
+            batch: &[(&str, &str)],
+        ) -> Result<(u16, Value), NetworkError> {
+            let batch = batch.iter().map(|(k, d)| (k.to_string(), d.to_string()));
+            self.events.lock().unwrap().extend(batch);
+            Ok((200, Value::Null))
+        }
+        fn finish(&self, _: &str, payload: &Value) -> Result<(u16, Value), NetworkError> {
+            self.finish.lock().unwrap().push(payload.clone());
+            Ok((200, Value::Null))
+        }
+    }
+
+    /// A run whose secrets were read before its login file `creds.json` in `root` got a value.
+    async fn run_with_login(root: &Path) -> (Arc<Runner>, Arc<Sent>, Arc<Run>) {
+        let folder = |name: &str| root.join(name).to_string_lossy().into_owned();
+        let mut runner = Runner::new(Config {
+            engine_url: "http://127.0.0.1:1".into(),
+            token: "t".into(),
+            modules_dir: folder("modules"),
+            state_dir: folder("state"),
+            repo_base: folder("repos"),
+            heartbeat_s: 0.05,
+            claim_s: 0.05,
+            proxy_engine_url: None,
+            webgate_url: None,
+            webgate_passes: None,
+        })
+        .unwrap();
+        runner.docker_program = "false".into();
+        let sent = Arc::new(Sent::default());
+        runner.client = sent.clone();
+        let run = Run::new(&json!({
+            "run_id": "r", "harness": "fake", "repo": "r", "base_sha": "a",
+            "deadline_at": "2099-01-01T00:00:00Z",
+        }))
+        .unwrap();
+        fs::write(root.join("creds.json"), "{}").unwrap();
+        {
+            let mut fields = run.fields.lock().await;
+            fields.home = Some(root.to_path_buf());
+            fields.home_cred_path = Some(root.join("creds.json"));
+        }
+        runner.run_secrets(&run).await;
+        (Arc::new(runner), sent, run)
+    }
+
+    #[tokio::test]
+    async fn evidence_keeps_tokens_the_run_saw_earlier() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let (runner, _sent, run) = run_with_login(tmp.path()).await;
+        let token = format!("{}-{}", ["middle", "login"].join("-"), "m".repeat(20));
+        fs::write(
+            tmp.path().join("creds.json"),
+            json!({"access_token": token}).to_string(),
+        )
+        .unwrap();
+        runner.fresh_run_secrets(&run).await;
+        fs::write(tmp.path().join("creds.json"), "{}").unwrap();
+        let script = tmp.path().join("docker-evidence");
+        fs::write(&script, format!("#!/bin/sh\nprintf 'log {token}\\n'\n")).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let runner = Arc::try_unwrap(runner).ok().expect("runner is not shared");
+        let mut runner = runner;
+        runner.docker_program = script.to_string_lossy().into_owned();
+        let scratch = tmp.path().join("scratch");
+        fs::create_dir_all(&scratch).unwrap();
+        {
+            let mut fields = run.fields.lock().await;
+            fields.container_id = Some("cid".into());
+            fields.scratch = Some(scratch);
+        }
+        runner
+            .runs
+            .lock()
+            .await
+            .insert(run.run_id.clone(), Arc::clone(&run));
+        runner.handle_gone(&run.run_id).await;
+        let log =
+            fs::read_to_string(runner.evidence_dir.join(&run.run_id).join("container.log")).unwrap();
+        assert!(!log.contains(&token) && log.contains("[secret]"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn an_event_that_waited_is_cleaned_with_the_login_valid_when_it_is_sent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (runner, sent, run) = run_with_login(tmp.path()).await;
+        let token = format!("{}-{}", ["new", "login"].join("-"), "n".repeat(20));
+        for (kind, data) in [
+            ("container_started", "cid".to_string()),
+            ("stdout", format!("key {token}")),
+        ] {
+            run.events_tx
+                .send(EventMsg::Data(kind.into(), data))
+                .unwrap();
+        }
+        run.events_tx.send(EventMsg::End).unwrap();
+        let login = json!({"access_token": token}).to_string();
+        fs::write(tmp.path().join("creds.json"), login).unwrap();
+        runner.event_sender(run).await;
+        let events = sent.events.lock().unwrap();
+        assert_eq!(events[0], ("container_started".into(), "cid".into()));
+        assert_eq!(events[1], ("stdout".into(), "key [secret]".into()));
+    }
+
+    #[tokio::test]
+    async fn a_report_is_not_sent_when_the_login_cannot_be_read_at_the_finish() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (runner, sent, run) = run_with_login(tmp.path()).await;
+        fs::remove_file(tmp.path().join("creds.json")).unwrap();
+        fs::create_dir(tmp.path().join("creds.json")).unwrap();
+        let (patch, sha, report) = (Some("patch"), Some("sha"), Some("report"));
+        runner
+            .finish_until_done(
+                &run,
+                "succeeded",
+                None,
+                Some(0),
+                patch,
+                sha,
+                false,
+                report,
+                None,
+            )
+            .await;
+        let payload = &sent.finish.lock().unwrap()[0];
+        assert_eq!(payload["outcome"], "failed", "{payload}");
+        assert_eq!(payload["code"], "login_unreadable");
+        assert!(payload["patch"].is_null() && payload["patch_sha256"].is_null());
+        assert!(payload.get("report").is_none());
     }
 
     #[test]
