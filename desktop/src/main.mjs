@@ -16,6 +16,7 @@ import {
 import { createEngineRequestService, ENGINE_REQUEST_CHANNEL } from './engineRequestService.mjs';
 import {
   createWorkshopCaptureService,
+  installCapturePermissions,
   WORKSHOP_CAPTURE_CHANNEL,
 } from './workshopCaptureService.mjs';
 import {
@@ -954,23 +955,7 @@ function startApp() {
         mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.mainFrame : null,
       now: Date.now,
     });
-    session.defaultSession.setPermissionRequestHandler(
-      (webContents, permission, callback, details) => {
-        callback(
-          workshopCapture.allowMediaPermissionRequest({ webContents, permission, details }),
-        );
-      },
-    );
-    session.defaultSession.setPermissionCheckHandler(
-      (webContents, permission, requestingOrigin, details) => {
-        return workshopCapture.allowMediaPermissionCheck({
-          webContents,
-          permission,
-          requestingOrigin,
-          details,
-        });
-      },
-    );
+    installCapturePermissions(session.defaultSession, workshopCapture);
 
     service = createWorkspaceReadService({
       upstreamHost: '127.0.0.1',

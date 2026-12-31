@@ -179,7 +179,8 @@ test('untrusted senders and malformed payloads are refused before any call', asy
         { operation: 'list' },
         { operation: 'list', before: 'a b' },
         { operation: 'read', requestId: '../x' },
-        { operation: 'approve', requestId: 'req-1', digest: 'a'.repeat(64) },
+        { operation: 'approve', requestId: 'req-1' },
+        { operation: 'approve', requestId: 'req-1', digest: 'a'.repeat(63) },
         { operation: 'watch', requestId: 'req-1', after: 'run-1' },
         { operation: 'watch', requestId: 'req-1', after: 'run-1:1\r\nX: 1' },
         { operation: 'stopBranch', runId: '' },
@@ -274,7 +275,7 @@ test('approve shows every hashed field, then sends that digest', async () => {
       ({ method }) =>
         method === 'GET' ? [200, requestBody(vector)] : [200, { request_id: 'req-1', state: 'active', lead_run_id: 'run-1' }],
       async ({ invoke, hits, confirms }) => {
-        assert.deepEqual(await invoke({ operation: 'approve', requestId: 'req-1' }), { state: 'accepted' });
+        assert.deepEqual(await invoke({ operation: 'approve', requestId: 'req-1', digest: vector.digest }), { state: 'accepted' });
         const { detail } = confirms[0];
         const t = vector.terms;
         const show = escapeDialogValue;
@@ -323,7 +324,7 @@ test('approve never sends when the terms do not match, are unknown, too long, no
     await withEngine(
       () => [200, body],
       async ({ invoke, hits, confirms }) => {
-        assert.deepEqual(await invoke({ operation: 'approve', requestId: 'req-1' }), expected);
+        assert.deepEqual(await invoke({ operation: 'approve', requestId: 'req-1', digest: body.digest }), expected);
         assert.equal(confirms.length, 0);
         assert.equal(hits.length, 1);
       },
@@ -333,12 +334,24 @@ test('approve never sends when the terms do not match, are unknown, too long, no
     await withEngine(
       () => [200, requestBody()],
       async ({ invoke, hits }) => {
-        assert.deepEqual(await invoke({ operation: 'approve', requestId: 'req-1' }), { state: 'declined' });
+        assert.deepEqual(await invoke({ operation: 'approve', requestId: 'req-1', digest: requestBody().digest }), { state: 'declined' });
         assert.equal(hits.length, 1);
       },
       { confirm },
     );
   }
+});
+
+test('approve stops before the question when the terms are not the ones the page showed', async () => {
+  await withEngine(
+    () => [200, requestBody()],
+    async ({ invoke, hits, confirms }) => {
+      const reply = await invoke({ operation: 'approve', requestId: 'req-1', digest: 'a'.repeat(64) });
+      assert.deepEqual(reply, { state: 'rejected', code: 'digest_changed' });
+      assert.equal(confirms.length, 0);
+      assert.equal(hits.length, 1);
+    },
+  );
 });
 
 test('read and result are checked field by field; the patch must match its hash', async () => {
@@ -401,7 +414,7 @@ test('every answer of the real Engine is read, and its draft can be approved', a
         assert.deepEqual((await invoke({ operation: 'read', requestId })).request.usage, read.usage);
         assert.deepEqual((await invoke({ operation: 'result', requestId })).result, result);
       }
-      assert.deepEqual(await invoke({ operation: 'approve', requestId: ANSWERS.draft.request_id }), { state: 'accepted' });
+      assert.deepEqual(await invoke({ operation: 'approve', requestId: ANSWERS.draft.request_id, digest: ANSWERS.draft.digest }), { state: 'accepted' });
     },
   );
 });
@@ -703,7 +716,7 @@ test('preload sends only literal operations and main registers and removes the c
   api.dispatch.list(null);
   api.dispatch.read('req-1');
   api.dispatch.result('req-1');
-  api.dispatch.approve('req-1');
+  api.dispatch.approve('req-1', 'a'.repeat(64));
   api.dispatch.watch('req-1', null);
   api.dispatch.stopBranch('run-1');
   api.dispatch.stopRequest('req-1');
@@ -718,6 +731,7 @@ test('preload sends only literal operations and main registers and removes the c
     invokes.slice(2).map(([, payload]) => payload.operation),
     ['list', 'read', 'result', 'approve', 'watch', 'stopBranch', 'stopRequest', 'stopAll', 'tools', 'usage', 'usage'],
   );
+  assert.deepEqual({ ...invokes[5][1] }, { operation: 'approve', requestId: 'req-1', digest: 'a'.repeat(64) });
   assert.deepEqual(invokes.slice(10).map(([, payload]) => ({ ...payload })), [
     { operation: 'tools' },
     { operation: 'usage', days: 30 },
