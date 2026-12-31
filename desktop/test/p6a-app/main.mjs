@@ -1016,15 +1016,24 @@ if (scenario) {
       }
 
       if (scenario === 'probe') {
-        const look = () => evalIn(win, () => ({ origin: performance.timeOrigin, focus: document.hasFocus(), tag: document.activeElement?.tagName }));
+        const look = () => evalIn(win, () => ({ origin: performance.timeOrigin, now: performance.now(), paints: performance.getEntriesByType('paint').map((e) => [e.name, Math.round(e.startTime)]), focus: document.hasFocus(), tag: document.activeElement?.tagName }));
         await applyPrefs(win);
         await setContentSize(win, WIDTH, HEIGHT);
+        if (process.env.PROBE_ARM === 'paint') {
+          await waitFor(win, 'first paint', () => performance.getEntriesByName('first-contentful-paint').length > 0, [], 10000);
+          await evalIn(win, () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
+        }
         record.before = await look();
         try {
           await tabTo(win, 'life-open-earth');
         } catch (error) {
           record.after = await look();
-          throw new Error(`${error.message} PROBE ${JSON.stringify({ reloaded: record.reloadedAfterWait, before: record.before, after: record.after })}`);
+          await sleep(3000);
+          record.late = await look();
+          await pressKey(win, 'Tab');
+          await sleep(1500);
+          record.second = await look();
+          throw new Error(`${error.message} PROBE ${JSON.stringify({ reloaded: record.reloadedAfterWait, before: record.before, after: record.after, late: record.late, second: record.second })}`);
         }
       } else if (scenario === 'journey-dark' || scenario === 'journey-light' || scenario === 'reduced-motion') {
         await runJourneyScenario(win);
