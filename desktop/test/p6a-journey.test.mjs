@@ -336,7 +336,7 @@ async function runScenarioOrThrow(params) {
 
 test(
   'real Electron keyboard-only P6a journey (Life -> Earth -> workspace -> Back) with theme, reduced-motion, viewport, ledger, offline and denied states',
-  { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 360000 },
+  { skip: process.platform === 'darwin' ? 'Mac GUI OFF by owner policy' : false, timeout: 1500000 },
   async () => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetaos-p6a-userdata-'));
     const resultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetaos-p6a-results-'));
@@ -366,6 +366,26 @@ test(
       // 1. Dark 1280x800: the full keyboard journey, live workspace selection, Back (control + Escape),
       //    ledger label/age on Earth, viewport geometry and dark screenshots.
       savant.setBehavior('live');
+      const tally = {};
+      const busy = [];
+      for (let i = 0; i < 120; i += 1) {
+        const loaded = i >= 60;
+        if (loaded && !busy.length) for (let n = 0; n < 8; n += 1) busy.push(spawn(process.execPath, ['-e', 'for(;;);'], { stdio: 'ignore' }));
+        const arm = i % 2 ? 'new' : 'old';
+        process.env.PROBE_ARM = arm;
+        const key = `${arm} ${loaded ? 'loaded' : 'idle'}`;
+        tally[key] ??= { ok: 0, fail: 0, early: 0 };
+        const run = await runP6aScenario({ scenario: 'probe', userDataDir, readPort: bridgePort, enginePort, theme: 'dark', width: 1280, height: 800, resultFile: path.join(resultDir, 'probe.json') });
+        if (run.result.reloadedAfterWait === false) tally[key].early += 1;
+        if (run.result.ok) tally[key].ok += 1;
+        else {
+          tally[key].fail += 1;
+          console.log(`PROBE_FAIL ${key} ${run.result.error}`);
+        }
+      }
+      for (const child of busy) child.kill('SIGKILL');
+      delete process.env.PROBE_ARM;
+      console.log(`PROBE_TALLY ${JSON.stringify(tally)}`);
       const dark = await launch('journey-dark', {
         theme: 'dark',
         width: 1280,

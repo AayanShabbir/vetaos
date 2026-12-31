@@ -262,8 +262,12 @@ if (scenario) {
       // Reload may destroy the execution context before the reply is delivered.
     }
     const deadline = Date.now() + 20000;
-    while (!reloaded && Date.now() < deadline) await sleep(50);
-    assert(reloaded, 'the prefs reload did not load a new page');
+    if (process.env.PROBE_ARM === 'old') await sleep(250);
+    else {
+      while (!reloaded && Date.now() < deadline) await sleep(50);
+      assert(reloaded, 'the prefs reload did not load a new page');
+    }
+    record.reloadedAfterWait = reloaded;
     await waitFor(win, 'Life station after prefs reload', lifeReady, [], 20000);
     await waitFor(
       win,
@@ -1011,7 +1015,18 @@ if (scenario) {
         // Best effort focus; sendInputEvent still targets the webContents.
       }
 
-      if (scenario === 'journey-dark' || scenario === 'journey-light' || scenario === 'reduced-motion') {
+      if (scenario === 'probe') {
+        const look = () => evalIn(win, () => ({ origin: performance.timeOrigin, focus: document.hasFocus(), tag: document.activeElement?.tagName }));
+        await applyPrefs(win);
+        await setContentSize(win, WIDTH, HEIGHT);
+        record.before = await look();
+        try {
+          await tabTo(win, 'life-open-earth');
+        } catch (error) {
+          record.after = await look();
+          throw new Error(`${error.message} PROBE ${JSON.stringify({ reloaded: record.reloadedAfterWait, before: record.before, after: record.after })}`);
+        }
+      } else if (scenario === 'journey-dark' || scenario === 'journey-light' || scenario === 'reduced-motion') {
         await runJourneyScenario(win);
       } else if (scenario === 'offline') {
         await runOfflineScenario(win);
