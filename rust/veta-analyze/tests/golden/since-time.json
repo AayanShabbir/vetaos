@@ -1,0 +1,128 @@
+{
+ "command": "since",
+ "input": {
+  "last_seen": "2026-12-24T10:12:00Z",
+  "events": [
+   {
+    "run_id": "run-1",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-1",
+    "seq": 2,
+    "type": "finished",
+    "state": "succeeded",
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "outcome": "succeeded",
+     "code": null,
+     "exit_code": 0
+    }
+   },
+   {
+    "run_id": "run-2",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:11:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-2",
+    "seq": 2,
+    "type": "finished",
+    "state": "failed",
+    "at": "2026-12-24T10:12:00.000Z",
+    "payload": {
+     "outcome": "failed",
+     "code": "deadline_exceeded",
+     "exit_code": 137
+    }
+   },
+   {
+    "run_id": "run-3",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:21:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-3",
+    "seq": 2,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:22:00.000Z",
+    "payload": {
+     "data": "hi"
+    }
+   },
+   {
+    "run_id": "run-4",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:31:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-4",
+    "seq": 2,
+    "type": "finished",
+    "state": "cancelled",
+    "at": "2026-12-24T10:32:00.000Z",
+    "payload": {
+     "outcome": "cancelled",
+     "code": null,
+     "exit_code": 137
+    }
+   },
+   {
+    "run_id": "run-5",
+    "seq": 1,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:41:00.000Z",
+    "payload": {
+     "data": "cut"
+    }
+   }
+  ]
+ },
+ "output": {
+  "finished": [],
+  "broke": [],
+  "stopped": [
+   "run-4"
+  ],
+  "waits": [
+   {
+    "run_id": "run-3",
+    "state": "running"
+   },
+   {
+    "run_id": "run-5",
+    "state": null
+   }
+  ],
+  "needs_owner": null,
+  "facts": [
+   "Finished: 0 runs, 1 stopped.",
+   "Broke: 0 runs.",
+   "Waits: 2 runs without an end, requests for the owner unknown.",
+   "New: 5 events from 3 runs, 2026-12-24T10:21:00Z to 2026-12-24T10:41:00Z."
+  ]
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "command": "risk",
+ "input": {
+  "changed_files": [
+   "web/src/tokens/tokens.css",
+   "web/src/tokens/radius.test.ts"
+  ],
+  "protected": [
+   "server.py"
+  ],
+  "changed_lines": 12,
+  "reviews": [
+   {
+    "reviewer": "codex",
+    "verdict": "PASS"
+   }
+  ]
+ },
+ "output": {
+  "score": 0,
+  "at_least": 0,
+  "at_most": 0,
+  "reasons": [],
+  "unknown": []
+ }
+}

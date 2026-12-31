@@ -1,0 +1,152 @@
+{
+ "command": "since",
+ "input": {
+  "last_seen": "run-1:2,run-2:1",
+  "events": [
+   {
+    "run_id": "run-1",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:01:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-1",
+    "seq": 2,
+    "type": "finished",
+    "state": "succeeded",
+    "at": "2026-12-24T10:02:00.000Z",
+    "payload": {
+     "outcome": "succeeded",
+     "code": null,
+     "exit_code": 0
+    }
+   },
+   {
+    "run_id": "run-2",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:11:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-2",
+    "seq": 2,
+    "type": "finished",
+    "state": "failed",
+    "at": "2026-12-24T10:12:00.000Z",
+    "payload": {
+     "outcome": "failed",
+     "code": "deadline_exceeded",
+     "exit_code": 137
+    }
+   },
+   {
+    "run_id": "run-3",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:21:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-3",
+    "seq": 2,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:22:00.000Z",
+    "payload": {
+     "data": "hi"
+    }
+   },
+   {
+    "run_id": "run-4",
+    "seq": 1,
+    "type": "claimed",
+    "state": "running",
+    "at": "2026-12-24T10:31:00.000Z",
+    "payload": {
+     "runner_id": "runner-1"
+    }
+   },
+   {
+    "run_id": "run-4",
+    "seq": 2,
+    "type": "finished",
+    "state": "cancelled",
+    "at": "2026-12-24T10:32:00.000Z",
+    "payload": {
+     "outcome": "cancelled",
+     "code": null,
+     "exit_code": 137
+    }
+   },
+   {
+    "run_id": "run-5",
+    "seq": 1,
+    "type": "stdout",
+    "state": null,
+    "at": "2026-12-24T10:41:00.000Z",
+    "payload": {
+     "data": "cut"
+    }
+   }
+  ],
+  "requests": [
+   {
+    "request_id": "req-9",
+    "state": "needs_owner",
+    "reason": "repair_limit"
+   },
+   {
+    "request_id": "req-8",
+    "state": "active",
+    "reason": null
+   }
+  ]
+ },
+ "output": {
+  "finished": [],
+  "broke": [
+   {
+    "run_id": "run-2",
+    "cause": "time_limit",
+    "certainty": "proven",
+    "code": "deadline_exceeded"
+   }
+  ],
+  "stopped": [
+   "run-4"
+  ],
+  "waits": [
+   {
+    "run_id": "run-3",
+    "state": "running"
+   },
+   {
+    "run_id": "run-5",
+    "state": null
+   }
+  ],
+  "needs_owner": [
+   {
+    "request_id": "req-9",
+    "reason": "repair_limit"
+   }
+  ],
+  "facts": [
+   "Finished: 0 runs, 1 stopped.",
+   "Broke: 1 run: 1 time limit.",
+   "Waits: 2 runs without an end, 1 request for the owner.",
+   "New: 6 events from 4 runs, 2026-12-24T10:12:00Z to 2026-12-24T10:41:00Z."
+  ]
+ }
+}
