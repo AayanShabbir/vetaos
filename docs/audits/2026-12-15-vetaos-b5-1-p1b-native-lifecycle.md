@@ -55,4 +55,4 @@ Base: `main` `c92f6b656c22a400f76351c531c52369e43863ba`
 
 ## Evidence locations
 
-- Evidence directory: `/Users/aayan/.hermes/work/veta-e3cd0c90/run-05/p1b/` (`SUMMARY.json`, red/green logs, peer transcripts, this audit copy).
+- Evidence directory: `~/.hermes/work/veta-e3cd0c90/run-05/p1b/` (`SUMMARY.json`, red/green logs, peer transcripts, this audit copy).

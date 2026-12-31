@@ -4,9 +4,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-# tests/interaction/mac/run.sh exports PLAYWRIGHT_CORE=/Users/aayan/.hermes/cache/scratch/macpw/node_modules/playwright-core
+# tests/interaction/mac/run.sh exports PLAYWRIGHT_CORE=~/.hermes/cache/scratch/macpw/node_modules/playwright-core
 # Ensure that scratch link resolves to web/node_modules/playwright-core without modifying tests/interaction/mac/run.sh.
-MACPW_PW="/Users/aayan/.hermes/cache/scratch/macpw/node_modules/playwright-core"
+MACPW_PW="$HOME/.hermes/cache/scratch/macpw/node_modules/playwright-core"
 WEB_PW="$REPO_ROOT/web/node_modules/playwright-core"
 if [ ! -e "$MACPW_PW" ] && [ -d "$WEB_PW" ]; then
   mkdir -p "$(dirname "$MACPW_PW")"

@@ -110,7 +110,7 @@ P5a ledger contract, and stamps its own receipt time. The renderer injects a liv
    SQLite hash before and after, access-log request counting after the submit. Log
    `run-07/p5b/logs/real-source.log`: `state=live`, entry keys exact, `equal=true`,
    `non_get_count=0`, `other_paths=0`, two `GET /api/ledger/runs?limit=200` lines.
-   Skips cleanly (exit 0) when `/Users/aayan/code/veta-engine` is absent, so vetaos CI
+   Skips cleanly (exit 0) when `~/code/veta-engine` is absent, so vetaos CI
    stays green.
 7. **Protected additions.** `ledgerContract.ts` and `ledgerReader.ts` are untouched
    (their additive change allowance was not needed). Only the one `'listRuns'`

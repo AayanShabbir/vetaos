@@ -6,11 +6,12 @@
  * checking console errors, page errors, failed network requests, horizontal overflow, and safe-area overlaps.
  */
 import fs from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('/home/zapitking/.hermes/work/figma-cua/node_modules/playwright-core');
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || `${homedir()}/.hermes/work/figma-cua/node_modules/playwright-core`);
 
 function parseArgs(argv) {
   const out = { url: 'http://127.0.0.1:8476/', offlineUrl: '', outDir: '/tmp/v4-captures', prefix: 'v4' };

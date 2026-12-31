@@ -17,7 +17,7 @@
      - Contrast:     composed text >= 4.5:1 across both themes.
 
    CANONICAL TOKEN AUTHORITY NOTE (read-only repo source of truth):
-     /Users/aayan/code/vetaos-engine-design/tokens.json
+     ~/code/vetaos-engine-design/tokens.json
      This file is design-only inside Phase 02 and is NOT a second runtime
      token source. Do not edit tokens.json from Phase 02.
    ========================================================================== */
