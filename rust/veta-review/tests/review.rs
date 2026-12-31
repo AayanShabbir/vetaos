@@ -436,6 +436,9 @@ async fn answers_that_prove_no_review_do_not_pass() {
         "head/src/main.rs",
         "./src/main.rs.",
         "read `src/main.rs`, all",
+        "- src/main.rs:12-40",
+        "(gone.txt)",
+        "**gone.txt**",
     ] {
         let report = ask("pass", &[named], &[]).await;
         assert_eq!(report.overall, Overall::Pass, "{named}");
@@ -455,7 +458,16 @@ async fn answers_that_prove_no_review_do_not_pass() {
         // Other files, whose names hold the name of a changed one.
         (
             "pass",
-            &["core/src/main.rs", "src/main.rs.bak", "ahead/gone.txt"][..],
+            &[
+                "core/src/main.rs",
+                "src/main.rs.bak",
+                "ahead/gone.txt",
+                "core\\src/main.rs",
+                "core:src/main.rs",
+                "a@src/main.rs",
+                "src/main.rs~",
+                "gone.txt+x",
+            ][..],
             &[][..],
             "no changed file",
         ),
