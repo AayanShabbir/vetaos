@@ -205,48 +205,17 @@ export function createWorkshopCaptureService({
     return true;
   };
 
-  const allowMediaPermissionCheck = ({
-    webContents,
-    permission,
-    requestingOrigin,
-    details,
-  } = {}) => {
-    if (permission !== 'media') {
-      stats.deniedNonMedia += 1;
-      stats.deniedPermissions += 1;
-      return false;
-    }
-    const active = activeGrant();
-    if (!active) {
-      stats.deniedPermissions += 1;
-      return false;
-    }
-    const origin = originFrom([
-      requestingOrigin,
-      details?.requestingUrl,
-      details?.securityOrigin,
-      webContents?.getURL?.(),
-    ]);
-    if (origin !== expectedOrigin) {
-      stats.deniedPermissions += 1;
-      return false;
-    }
-    const types = mediaTypesOf(details);
-    // Absent, unknown or different media type: deny and leave the grant armed.
-    if (!mediaTypesMatch(active.kind, types)) {
-      stats.deniedPermissions += 1;
-      return false;
-    }
-    // Electron skips the request handler when the check grants, so consume here too.
-    grant = null;
-    stats.grants += 1;
-    return true;
+  /** A check never opens anything: it is counted and refused, and the grant stays for the request. */
+  const refusePermissionCheck = (permission) => {
+    if (permission !== 'media') stats.deniedNonMedia += 1;
+    stats.deniedPermissions += 1;
+    return false;
   };
 
   return {
     handleInvoke,
     allowMediaPermissionRequest,
-    allowMediaPermissionCheck,
+    refusePermissionCheck,
     release: () => {
       const wasArmed = grant !== null;
       grant = null;
@@ -255,4 +224,16 @@ export function createWorkshopCaptureService({
     isArmed: () => activeGrant() !== null,
     getStats: () => ({ ...stats, armsByKind: { ...stats.armsByKind } }),
   };
+}
+
+/**
+ * The only way to a camera or a microphone. Chromium asks two questions: a check ("would it be allowed?"), which the
+ * sound of the app sets off too, and a request, which a real capture makes after a check was denied. Every check gets
+ * a no, so it can neither open a device nor use up the one-shot grant; only a request can.
+ */
+export function installCapturePermissions(session, service) {
+  session.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    callback(service.allowMediaPermissionRequest({ webContents, permission, details }));
+  });
+  session.setPermissionCheckHandler((_webContents, permission) => service.refusePermissionCheck(permission));
 }
