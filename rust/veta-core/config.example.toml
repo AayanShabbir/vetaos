@@ -1,0 +1,63 @@
+# veta-core CONFIG.toml
+# 127.0.0.1 only. The ports 3100, 4740, 7811, 7815, 8090 and 8768 are refused.
+listen = "127.0.0.1:7820"
+# Loopback or a Tailscale address (100.64.0.0/10), written as an address.
+engine_url = "http://127.0.0.1:8000"
+# Mode 0600 or 0400, a regular file of the same user. It holds one session token of the engine.
+engine_token_file = "/etc/veta/engine.token"
+workspace_id = "main"
+# JSON lines, made with mode 0600, in a folder that only this user can write. The gateway only ever adds to it.
+audit_file = "/var/lib/veta/actions.jsonl"
+# Browser pages that may call, for example "http://127.0.0.1:5173". The desktop's main process needs none.
+allowed_origins = []
+# How often the engine is asked for runs and tools.
+poll_ms = 2000
+
+# How the token of this start reaches the desktop app. Choose one:
+# fd = 3          an inherited pipe or socket (3 or higher) that gets the token and a newline
+# file = "..."    a file with mode 0600, replaced at every start, in a folder only this user can write
+[handover]
+fd = 3
+
+# The parts next door. Leave one out and only that one is missing.
+# The databases get mode 0600, in a folder with mode 0700 that is made for them.
+[health]
+db = "/var/lib/veta/health/health.db"
+
+[fit]
+sets = "/var/lib/veta/fit/sets.db"
+
+[github]
+# 1 to 20.
+repos = ["owner/name"]
+# True: api.github.com without sign-in. False: through `gh`, which has its own.
+public = false
+gh = "gh"
+cache = "/var/lib/veta/github"
+# More names that agents commit with.
+agents = []
+
+[veta]
+# A model that Ollama has already. Nothing is loaded, and nothing leaves this machine.
+model = "qwen3:8b"
+ollama = "127.0.0.1:11434"
+
+# Leave it out and Veta offers no report. The owner sees these terms before each one.
+[veta.report]
+repo = "vetaos"
+base_sha = "0000000000000000000000000000000000000000"
+lead_harness = "claude"
+harnesses = ["claude"]
+paths = ["docs"]
+max_runs = 2
+max_minutes = 30
+
+# What a tool may use before its limit, for its forecast. `unit`: tokens, cost_usd or runs.
+[[usage_limits]]
+tool = "claude"
+unit = "tokens"
+limit = 5000000
+# Any reset, and the days from one to the next. The engine counts whole UTC days: with another time than 00:00:00Z
+# there is no forecast when the day of the reset had runs.
+reset = "2026-12-21T00:00:00Z"
+every_days = 7
