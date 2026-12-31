@@ -10,7 +10,7 @@ import { readEngineLedger } from '../src/ledgerReadService.mjs';
 
 // P5b item 6: the real Engine at the merged P4a SHA, loopback only, no Electron.
 // Skips cleanly where the private checkout does not exist so vetaos CI stays green.
-const ENGINE_DIR = process.env.VETAOS_ENGINE_DIR || '/Users/aayan/code/veta-engine';
+const ENGINE_DIR = process.env.VETAOS_ENGINE_DIR || path.join(os.homedir(), 'code', 'veta-engine');
 const ENGINE_SHA = '05f92db17a1f957bc583afc60ad8009d38b576b6';
 const PYTHON = path.join(ENGINE_DIR, '.venv', 'bin', 'python');
 const SESSION_TOKEN = 'sess-aayan-01';

@@ -11,7 +11,7 @@ Read-only station shells in the Engine look, the light Engine palette, and Geist
 
 - Designer leg: `web/src/components/StationReadout.tsx` (+ CSS), `web/src/shell/StationSwitcher.tsx` (+ CSS), `web/src/shell/useStation.ts` (`leaveStation` return-station history), `web/src/hooks/useKeyboardShortcuts.ts` (Escape leaves a P6b station), the five station components `web/src/stations/{school,fitness,money,knowledge,settings}/`, `web/src/tokens/{tokens.css,hud.css}` and `tokens.json` light Engine `--hv-*` block, `web/src/tokens/lightEngineContrast.test.ts`, `web/src/gallery/GalleryPage.tsx`, and the rewritten per-station vitest suites.
 - Engineer leg: `desktop/test/p6b-stations.test.mjs`, test-only Electron entry `desktop/test/p6b-app/`, red test `web/src/stations/__tests__/p6bDeniedNoData.test.tsx`, `.github/workflows/ci.yml` (one appended upload step for `p6b-native-screens`), this audit doc.
-- `connectors-inventory.md` was not present in `/Users/aayan/Documents/VetaVault` or the repo; Settings Connections lists the B7 decision sources read-only, each with status text `Not connected`, under the user-facing note `Connection status is not tracked yet. Sources VetaOS will read:`.
+- `connectors-inventory.md` was not present in `~/Documents/VetaVault` or the repo; Settings Connections lists the B7 decision sources read-only, each with status text `Not connected`, under the user-facing note `Connection status is not tracked yet. Sources VetaOS will read:`.
 - Knowledge ships the honest Olympus shell (`Savant Olympus · Unavailable · Olympus read port not built`) with the static Obsidian note and no mock rail or deep link.
 
 Selector contract and state rules: `run-09/p6b/designer-plan.md` and `run-09/b7-root-decisions.md` section "L1 P6b" items 1-9.

@@ -12,7 +12,7 @@
 - Failures go back to the Engineer, with at most 2 repair loops before Root escalates.
 
 **Tech Stack:**
-- Repo: plain HTML/CSS/JS (no build step), at `/Users/aayan/code/vetaos-engine-design`, branch `design/wip-2026-11-27` (HEAD `2c30eac`).
+- Repo: plain HTML/CSS/JS (no build step), at `~/code/vetaos-engine-design`, branch `design/wip-2026-11-27` (HEAD `2c30eac`).
 - Test runners: Python pytest and Node `.cjs` tests.
 - Interaction testing: Playwright on the rig `thedon` (GTX 1660, Chromium with Vulkan).
 - Real-GPU feel check: Aayan's Mac browser via `browser_exec local=true`.

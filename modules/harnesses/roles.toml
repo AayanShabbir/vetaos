@@ -1,4 +1,4 @@
-# Fixed roles of the harnesses (dispatch contract V3, section 4). Aayan's decision.
+# Fixed roles of the harnesses (dispatch contract V3, section 4). The owner's decision.
 # The first kind of a harness is its default. A kind outside the list is 403 role_mismatch.
 # A target outside may_dispatch is 403 role_forbidden. A missing or invalid file stops the engine at start.
 [claude]

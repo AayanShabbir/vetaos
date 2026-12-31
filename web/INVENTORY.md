@@ -980,6 +980,6 @@ Per v3 plan constraints: shared data lives in typed modules under `web/src/data/
 
 Verification command run from repo root:
 ```bash
-python3 /Users/aayan/.hermes/cache/scratch/r0-verify-check.py
+python3 ~/.hermes/cache/scratch/r0-verify-check.py
 ```
 - Result: `missing_testids == 0`, `missing_ids == 0`, `missing_files == 0`, `missing_dispositions == 0`, exit code `0`.
