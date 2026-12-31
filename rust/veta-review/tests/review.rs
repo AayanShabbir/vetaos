@@ -432,6 +432,14 @@ async fn answers_that_prove_no_review_do_not_pass() {
         setup.raw_answer("truth", &answer.to_string());
         setup.ask(Agent::Truth).await
     };
+    for named in [
+        "head/src/main.rs",
+        "./src/main.rs.",
+        "read `src/main.rs`, all",
+    ] {
+        let report = ask("pass", &[named], &[]).await;
+        assert_eq!(report.overall, Overall::Pass, "{named}");
+    }
     let all = ["src/main.rs: read in full", "gone.txt"];
     let report = ask("pass", &all, &[]).await;
     assert_eq!(report.overall, Overall::Pass);
@@ -444,6 +452,13 @@ async fn answers_that_prove_no_review_do_not_pass() {
     for (verdict, checked, not_checked, why) in [
         ("pass", &[][..], &[][..], "no changed file"),
         ("pass", &["everything"][..], &[][..], "no changed file"),
+        // Other files, whose names hold the name of a changed one.
+        (
+            "pass",
+            &["core/src/main.rs", "src/main.rs.bak", "ahead/gone.txt"][..],
+            &[][..],
+            "no changed file",
+        ),
         ("pass", &[][..], &all[..], "no changed file"),
         ("fail", &all[..], &[][..], "named no block"),
     ] {

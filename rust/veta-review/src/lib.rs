@@ -348,6 +348,21 @@ async fn run_commands(
     Ok(results)
 }
 
+/// Whether a line like `head/src/main.rs: read in full` names this path. `core/Cargo.toml` does not
+/// name `Cargo.toml`.
+fn names_path(entry: &str, path: &str) -> bool {
+    let in_path = |c: char| c.is_alphanumeric() || matches!(c, '/' | '-' | '_' | '.');
+    entry.match_indices(path).any(|(at, _)| {
+        let before = &entry[..at];
+        // The agent sees the files below head/.
+        let before = before.strip_suffix("head/").unwrap_or(before);
+        let before = before.strip_suffix("./").unwrap_or(before);
+        // A dot can also end a sentence.
+        let after = entry[at + path.len()..].trim_start_matches('.');
+        !before.ends_with(in_path) && !after.starts_with(in_path)
+    })
+}
+
 fn printed(name: &str, ran: Ran) -> Files {
     vec![
         (format!("{name}.stdout.txt"), ran.stdout.bytes),
@@ -450,7 +465,7 @@ impl Asked<'_> {
                     .iter()
                     .any(|f| f.severity == Severity::Block);
                 let names = |list: &[String], file: &Changed| {
-                    list.iter().any(|entry| entry.contains(&file.path))
+                    list.iter().any(|entry| names_path(entry, &file.path))
                 };
                 let checked_one = self.changed.iter().any(|f| names(&answer.checked, f));
                 let not_named = self.changed.iter().filter(|file| {
