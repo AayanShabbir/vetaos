@@ -106,6 +106,8 @@ if (scenario) {
   function lifeReady() {
     return (
       document.readyState === 'complete' &&
+      // Chromium drops every key that arrives before the first paint.
+      performance.getEntriesByName('first-contentful-paint').length > 0 &&
       !!document.getElementById('panel-life') &&
       !!document.querySelector('[data-testid="dock-life"]')
     );
@@ -316,6 +318,11 @@ if (scenario) {
     await waitFor(win, 'initial Life station load', lifeReady, [], 25000);
     const current = await evalIn(win, () => localStorage.getItem('vetaos.v4.theme'));
     if (current !== THEME) {
+      // The page before the reload can look the same as the page after it, so wait for the navigation itself.
+      let reloaded = false;
+      win.webContents.once('did-navigate', () => {
+        reloaded = true;
+      });
       try {
         await evalIn(
           win,
@@ -330,7 +337,9 @@ if (scenario) {
       } catch {
         // Reload may destroy the execution context before the reply is delivered.
       }
-      await sleep(250);
+      const deadline = Date.now() + 20000;
+      while (!reloaded && Date.now() < deadline) await sleep(50);
+      assert(reloaded, 'the prefs reload did not load a new page');
       await waitFor(win, 'Life station after prefs reload', lifeReady, [], 20000);
     }
     await waitFor(
