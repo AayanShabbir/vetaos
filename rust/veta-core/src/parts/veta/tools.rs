@@ -604,11 +604,15 @@ async fn run_log(app: Arc<App>, args: OneRun) -> Lines {
             }
             line
         });
+        let more = (!story.complete).then(|| MORE_CAN_COME.to_owned());
         // Last, because the end is what stays.
-        events.chain([head]).collect()
+        events.chain(more).chain([head]).collect()
     })
     .await
 }
+
+#[cfg(feature = "analyze")]
+const MORE_CAN_COME: &str = "The request still works, so more events can follow.";
 
 #[cfg(feature = "analyze")]
 const AUTOPSY: About = About {
@@ -630,8 +634,19 @@ async fn autopsy(app: Arc<App>, args: OneRun) -> Lines {
         args.run_id,
         word(&autopsy["state"])
     )];
+    if !found.complete {
+        lines.push(MORE_CAN_COME.into());
+    }
     if autopsy["cause"].is_null() {
-        lines.push("it did not break".into());
+        let succeeded = autopsy["state"] == "succeeded";
+        lines.push(
+            if succeeded {
+                "it did not break"
+            } else {
+                "it has not ended"
+            }
+            .into(),
+        );
         return Ok(lines);
     }
     for key in ["cause", "certainty", "stopped", "code", "exit_code"] {
@@ -918,19 +933,21 @@ const AUDIT: About = About {
 
 async fn audit(app: Arc<App>, _: Nothing) -> Lines {
     let list = app.audit.list().await?;
-    let newest = list.entries.into_iter().rev().take(50);
-    Ok(newest
-        .map(|entry| {
-            format!(
-                "{}: {} {} of {}, code {}",
-                entry.at,
-                word(&entry.event),
-                entry.name,
-                word(&entry.target_id),
-                word(&entry.code)
-            )
-        })
-        .collect())
+    let unreadable = (list.unreadable > 0).then(|| {
+        let count = list.unreadable;
+        format!("This is not all. Lines of the audit list that cannot be read: {count}.")
+    });
+    let newest = list.entries.into_iter().rev().take(50).map(|entry| {
+        format!(
+            "{}: {} {} of {}, code {}",
+            entry.at,
+            word(&entry.event),
+            entry.name,
+            word(&entry.target_id),
+            word(&entry.code)
+        )
+    });
+    Ok(unreadable.into_iter().chain(newest).collect())
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@
 ))]
 mod support;
 
+use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -313,6 +314,61 @@ async fn what_the_gateway_forgot_is_not_passed_over() {
     let part = happened().await;
     assert!(!part.contains("run run-1 broke"), "{part}");
     assert!(part.contains("This is not all"), "{part}");
+}
+
+#[tokio::test]
+async fn what_is_missing_or_not_over_is_said() {
+    let engine = FakeEngine::start().await;
+    let ollama = FakeOllama::start().await;
+    let file = fresh_dir("missing-audit").join("audit.jsonl");
+    // Cut off by a crash.
+    std::fs::write(&file, "{\"at\":\"x\"").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let gateway = gateway_with("missing", &engine, |config| {
+        config.audit_file = file;
+        config.veta = Some(Veta {
+            model: "demo".into(),
+            ollama: ollama.address,
+            report: None,
+        });
+    })
+    .await;
+    let read = async || {
+        let plan = json!([
+            {"name": "audit", "args": {}},
+            {"name": "run_log", "args": {"run_id": "run-1"}},
+            {"name": "run_autopsy", "args": {"run_id": "run-1"}},
+        ]);
+        ollama.plan(plan).await;
+        let (id, mut client) = ask(&gateway, "What is going on?").await;
+        read_all(&mut client, &id).await;
+        let evidence = ollama.evidence().await;
+        ["audit", "run_log:run-1", "run_autopsy:run-1"].map(|id| evidence[id].1.clone())
+    };
+
+    engine
+        .set_story("req-1", "run-1", "running", &[("claimed", json!({}))])
+        .await;
+    engine.facts.lock().await.stories_stay_open = true;
+    let [audit, log, autopsy] = read().await;
+    assert!(audit.contains("that cannot be read: 1"), "{audit}");
+    assert!(log.contains("more events can follow"), "{log}");
+    assert!(autopsy.contains("more events can follow"), "{autopsy}");
+    assert!(autopsy.contains("it has not ended"), "{autopsy}");
+    assert!(!autopsy.contains("did not break"), "{autopsy}");
+
+    let story = [
+        ("claimed", json!({})),
+        ("finished", json!({"outcome": "succeeded"})),
+    ];
+    engine
+        .set_story("req-1", "run-1", "succeeded", &story)
+        .await;
+    engine.facts.lock().await.stories_stay_open = false;
+    let [_, log, autopsy] = read().await;
+    assert!(!log.contains("more events can follow"), "{log}");
+    assert!(autopsy.contains("it did not break"), "{autopsy}");
+    assert!(!autopsy.contains("more events can follow"), "{autopsy}");
 }
 
 #[tokio::test]
