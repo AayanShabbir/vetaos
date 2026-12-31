@@ -349,20 +349,20 @@ async fn run_commands(
 }
 
 /// Whether a line like `head/src/main.rs: read in full` names this path. `core/Cargo.toml` does not
-/// name `Cargo.toml`: only what can stand around a name in a sentence may stand there.
+/// name `Cargo.toml`: the name must start a word, with only quotes or brackets before it.
 /// shortcut: `my a.rs` still names `a.rs`, until agents answer with paths alone.
 fn names_path(entry: &str, path: &str) -> bool {
-    let quote = |c: char| c.is_whitespace() || "`'\"*,;".contains(c);
-    let opens = |c: char| quote(c) || "([<".contains(c);
-    let closes = |c: char| quote(c) || ")]>:#!?".contains(c);
+    let opens = |c: char| "`'\"*([<".contains(c);
+    let closes = |c: char| c.is_whitespace() || "`'\"*,;)]>:#!?".contains(c);
     entry.match_indices(path).any(|(at, _)| {
         let before = &entry[..at];
         // The agent sees the files below head/.
         let before = before.strip_suffix("head/").unwrap_or(before);
         let before = before.strip_suffix("./").unwrap_or(before);
+        let before = before.trim_end_matches(opens);
         // A dot can also end a sentence.
         let after = entry[at + path.len()..].trim_start_matches('.');
-        (before.is_empty() || before.ends_with(opens))
+        (before.is_empty() || before.ends_with(char::is_whitespace))
             && (after.is_empty() || after.starts_with(closes))
     })
 }
