@@ -83,6 +83,8 @@ if (scenario) {
     const shell = document.getElementById('v4-viewport-shell');
     return (
       document.readyState === 'complete' &&
+      // Chromium drops every key that arrives before the first paint.
+      performance.getEntriesByName('first-contentful-paint').length > 0 &&
       !!document.getElementById('panel-life') &&
       !!document.querySelector('[data-testid="life-open-earth"]') &&
       !!shell &&
@@ -262,12 +264,8 @@ if (scenario) {
       // Reload may destroy the execution context before the reply is delivered.
     }
     const deadline = Date.now() + 20000;
-    if (process.env.PROBE_ARM === 'old') await sleep(250);
-    else {
-      while (!reloaded && Date.now() < deadline) await sleep(50);
-      assert(reloaded, 'the prefs reload did not load a new page');
-    }
-    record.reloadedAfterWait = reloaded;
+    while (!reloaded && Date.now() < deadline) await sleep(50);
+    assert(reloaded, 'the prefs reload did not load a new page');
     await waitFor(win, 'Life station after prefs reload', lifeReady, [], 20000);
     await waitFor(
       win,
@@ -1015,27 +1013,7 @@ if (scenario) {
         // Best effort focus; sendInputEvent still targets the webContents.
       }
 
-      if (scenario === 'probe') {
-        const look = () => evalIn(win, () => ({ origin: performance.timeOrigin, now: performance.now(), paints: performance.getEntriesByType('paint').map((e) => [e.name, Math.round(e.startTime)]), focus: document.hasFocus(), tag: document.activeElement?.tagName }));
-        await applyPrefs(win);
-        await setContentSize(win, WIDTH, HEIGHT);
-        if (process.env.PROBE_ARM === 'paint') {
-          await waitFor(win, 'first paint', () => performance.getEntriesByName('first-contentful-paint').length > 0, [], 10000);
-          await evalIn(win, () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
-        }
-        record.before = await look();
-        try {
-          await tabTo(win, 'life-open-earth');
-        } catch (error) {
-          record.after = await look();
-          await sleep(3000);
-          record.late = await look();
-          await pressKey(win, 'Tab');
-          await sleep(1500);
-          record.second = await look();
-          throw new Error(`${error.message} PROBE ${JSON.stringify({ reloaded: record.reloadedAfterWait, before: record.before, after: record.after, late: record.late, second: record.second })}`);
-        }
-      } else if (scenario === 'journey-dark' || scenario === 'journey-light' || scenario === 'reduced-motion') {
+      if (scenario === 'journey-dark' || scenario === 'journey-light' || scenario === 'reduced-motion') {
         await runJourneyScenario(win);
       } else if (scenario === 'offline') {
         await runOfflineScenario(win);
