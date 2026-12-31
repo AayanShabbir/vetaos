@@ -1013,7 +1013,11 @@ if (scenario) {
         // Best effort focus; sendInputEvent still targets the webContents.
       }
 
-      if (scenario === 'journey-dark' || scenario === 'journey-light' || scenario === 'reduced-motion') {
+      if (scenario === 'probe') {
+        await applyPrefs(win);
+        await setContentSize(win, WIDTH, HEIGHT);
+        await goLifeToEarth(win);
+      } else if (scenario === 'journey-dark' || scenario === 'journey-light' || scenario === 'reduced-motion') {
         await runJourneyScenario(win);
       } else if (scenario === 'offline') {
         await runOfflineScenario(win);
