@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   CAPTURE_GRANT_TTL_MS,
   createWorkshopCaptureService,
+  installCapturePermissions,
   WORKSHOP_CAPTURE_NAMESPACE,
 } from '../src/workshopCaptureService.mjs';
 
@@ -17,7 +18,23 @@ function makeService(nowRef = { now: FIXED_NOW }) {
     getTrustedFrame: () => trustedFrame,
     now: () => nowRef.now,
   });
-  return { service, trustedFrame, trustedEvent: { senderFrame: trustedFrame } };
+  // The handlers as Electron calls them.
+  const handlers = {};
+  installCapturePermissions(
+    {
+      setPermissionRequestHandler: (handler) => (handlers.request = handler),
+      setPermissionCheckHandler: (handler) => (handlers.check = handler),
+    },
+    service,
+  );
+  const request = ({ permission, details }) => {
+    let answer;
+    handlers.request(null, permission, (allowed) => (answer = allowed), details);
+    return answer;
+  };
+  const check = ({ permission, requestingOrigin = `${TRUSTED_ORIGIN}/`, details }) =>
+    handlers.check(null, permission, requestingOrigin, details);
+  return { service, request, check, trustedFrame, trustedEvent: { senderFrame: trustedFrame } };
 }
 
 function armRequest(kind) {
@@ -123,27 +140,27 @@ test('unknown namespace or operation is DENIED:unknown-op; malformed shapes are 
 });
 
 test('media permission is denied before arm for every kind and non-media stays denied after arm', async () => {
-  const { service, trustedEvent } = makeService();
-  assert.equal(service.allowMediaPermissionRequest(mediaRequest('camera')), false);
-  assert.equal(service.allowMediaPermissionCheck(mediaRequest('camera')), false);
+  const { service, request, check, trustedEvent } = makeService();
+  assert.equal(request(mediaRequest('camera')), false);
+  assert.equal(check(mediaRequest('camera')), false);
   for (const permission of ['geolocation', 'notifications', 'clipboard-read']) {
     assert.equal(
-      service.allowMediaPermissionRequest({ permission, details: { requestingUrl: TRUSTED_ORIGIN } }),
+      request({ permission, details: { requestingUrl: TRUSTED_ORIGIN } }),
       false,
     );
     assert.equal(
-      service.allowMediaPermissionCheck({ permission, requestingOrigin: TRUSTED_ORIGIN }),
+      check({ permission, requestingOrigin: TRUSTED_ORIGIN }),
       false,
     );
   }
   await service.handleInvoke(trustedEvent, armRequest('camera'));
   for (const permission of ['geolocation', 'notifications', 'clipboard-read']) {
     assert.equal(
-      service.allowMediaPermissionRequest({ permission, details: { requestingUrl: TRUSTED_ORIGIN } }),
+      request({ permission, details: { requestingUrl: TRUSTED_ORIGIN } }),
       false,
     );
     assert.equal(
-      service.allowMediaPermissionCheck({ permission, requestingOrigin: TRUSTED_ORIGIN }),
+      check({ permission, requestingOrigin: TRUSTED_ORIGIN }),
       false,
     );
   }
@@ -152,57 +169,56 @@ test('media permission is denied before arm for every kind and non-media stays d
 });
 
 test('armed camera grants one matching mediaType from trusted origin, then consumed (one-shot)', async () => {
-  const { service, trustedEvent } = makeService();
+  const { service, request, check, trustedEvent } = makeService();
   await service.handleInvoke(trustedEvent, armRequest('camera'));
-  assert.equal(service.allowMediaPermissionCheck(mediaRequest('camera')), true);
+  assert.equal(request(mediaRequest('camera')), true);
   assert.equal(service.isArmed(), false);
-  assert.equal(service.allowMediaPermissionRequest(mediaRequest('camera')), false);
-  await service.handleInvoke(trustedEvent, armRequest('camera'));
-  assert.equal(service.allowMediaPermissionRequest(mediaRequest('camera')), true);
-  assert.equal(service.isArmed(), false);
-  assert.equal(service.allowMediaPermissionCheck(mediaRequest('camera')), false);
-  assert.equal(service.getStats().grants, 2);
-  assert.equal(service.getStats().armsByKind.camera, 2);
+  assert.equal(request(mediaRequest('camera')), false);
+  assert.equal(check(mediaRequest('camera')), false);
+  assert.equal(service.getStats().grants, 1);
+  assert.equal(service.getStats().armsByKind.camera, 1);
 });
 
 test('arm kind and mediaTypes must match; wrong kind, mixed types and foreign origin stay denied', async () => {
-  const { service, trustedEvent } = makeService();
+  const { service, request, trustedEvent } = makeService();
   await service.handleInvoke(trustedEvent, armRequest('camera'));
-  assert.equal(service.allowMediaPermissionRequest(mediaRequest('microphone')), false);
+  assert.equal(request(mediaRequest('microphone')), false);
   assert.equal(
-    service.allowMediaPermissionRequest({
+    request({
       permission: 'media',
       details: { mediaTypes: ['audio', 'video'], requestingUrl: `${TRUSTED_ORIGIN}/` },
     }),
     false,
   );
   assert.equal(
-    service.allowMediaPermissionRequest({
+    request({
       permission: 'media',
       details: { mediaTypes: ['video'], requestingUrl: 'https://evil.example/' },
     }),
     false,
   );
   assert.equal(
-    service.allowMediaPermissionRequest({
+    request({
       permission: 'media',
       details: { requestingUrl: `${TRUSTED_ORIGIN}/` },
     }),
     false,
   );
   assert.equal(service.isArmed(), true);
-  assert.equal(service.allowMediaPermissionRequest(mediaRequest('camera')), true);
+  assert.equal(request(mediaRequest('camera')), true);
 
   await service.handleInvoke(trustedEvent, armRequest('microphone'));
-  assert.equal(service.allowMediaPermissionRequest(mediaRequest('camera')), false);
-  assert.equal(service.allowMediaPermissionRequest(mediaRequest('microphone')), true);
+  assert.equal(request(mediaRequest('camera')), false);
+  assert.equal(request(mediaRequest('microphone')), true);
   assert.equal(service.isArmed(), false);
 });
 
-test('permission check without a known matching kind is denied and leaves the grant armed', async () => {
-  const { service, trustedEvent } = makeService();
+test('every permission check is denied and leaves the grant for the capture itself', async () => {
+  const { service, request, check, trustedEvent } = makeService();
   await service.handleInvoke(trustedEvent, armRequest('camera'));
   const deniedChecks = [
+    mediaRequest('camera'),
+    mediaRequest('microphone'),
     { permission: 'media', requestingOrigin: `${TRUSTED_ORIGIN}/`, details: { requestingUrl: `${TRUSTED_ORIGIN}/` } },
     {
       permission: 'media',
@@ -216,23 +232,23 @@ test('permission check without a known matching kind is denied and leaves the gr
     },
   ];
   for (const args of deniedChecks) {
-    assert.equal(service.allowMediaPermissionCheck(args), false);
+    assert.equal(check(args), false);
     assert.equal(service.isArmed(), true);
   }
-  assert.equal(service.allowMediaPermissionCheck(mediaRequest('camera')), true);
+  assert.equal(request(mediaRequest('camera')), true);
   assert.equal(service.isArmed(), false);
 });
 
 test('grant expires at the 10 s boundary and release disarms immediately', async () => {
   const nowRef = { now: FIXED_NOW };
-  const { service, trustedEvent } = makeService(nowRef);
+  const { service, request, check, trustedEvent } = makeService(nowRef);
   await service.handleInvoke(trustedEvent, armRequest('camera'));
   nowRef.now = FIXED_NOW + CAPTURE_GRANT_TTL_MS - 1;
-  assert.equal(service.allowMediaPermissionRequest(mediaRequest('camera')), true);
+  assert.equal(request(mediaRequest('camera')), true);
   nowRef.now = FIXED_NOW + 50_000;
   await service.handleInvoke(trustedEvent, armRequest('camera'));
   nowRef.now = FIXED_NOW + 50_000 + CAPTURE_GRANT_TTL_MS;
-  assert.equal(service.allowMediaPermissionCheck(mediaRequest('camera')), false);
+  assert.equal(request(mediaRequest('camera')), false);
   assert.equal(service.getStats().expired, 1);
   assert.equal(service.isArmed(), false);
 
@@ -240,7 +256,7 @@ test('grant expires at the 10 s boundary and release disarms immediately', async
   await service.handleInvoke(trustedEvent, armRequest('microphone'));
   assert.equal(service.isArmed(), true);
   assert.deepEqual(service.release(), { released: true, wasArmed: true });
-  assert.equal(service.allowMediaPermissionRequest(mediaRequest('microphone')), false);
+  assert.equal(request(mediaRequest('microphone')), false);
   assert.equal(service.isArmed(), false);
 });
 
